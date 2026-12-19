@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { installMatchMedia } from '@/test/match-media';
 import AdminTournamentsPage from './page';
 
 function row(id: string, overrides: Record<string, unknown> = {}) {
@@ -46,7 +47,9 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('대회 목록 공개 여부', () => {
-  it('공개 여부 필터가 조회 파라미터와 URL 로 간다 (선택 안 하면 파라미터 없음)', async () => {
+  it('768px 이상은 칩 줄 옆의 공개 여부 필터가 조회 파라미터와 URL 로 간다 (선택 안 하면 파라미터 없음)', async () => {
+    const media = installMatchMedia(1280);
+    onTestFinished(() => media.restore());
     const user = userEvent.setup();
     render(<AdminTournamentsPage />);
     expect(listMock.mock.lastCall?.[0]).not.toHaveProperty('visibility');

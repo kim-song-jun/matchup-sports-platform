@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHistoryRouter, nextPopState } from '@/test/history-router';
+import { installMatchMedia } from '@/test/match-media';
 import { installActualNextReplaceBoundary } from '@/test/helpers/next-history-boundary';
 import type { AdminListFilters, V1AdminInquiryRow } from '@/types/api';
 import AdminInquiriesPage from './page';
@@ -75,14 +76,17 @@ const searchInput = () => screen.getByLabelText('문의 검색');
 const params = () => new URLSearchParams(window.location.search);
 const detailPath = `/admin/inquiries/${row.inquiryId}`;
 let restoreNextBoundary: (() => void) | undefined;
+let media: ReturnType<typeof installMatchMedia>;
 
 beforeEach(() => {
+  media = installMatchMedia(1280);
   vi.clearAllMocks();
   state.error = false;
   window.history.replaceState(null, '', '/admin/inquiries');
 });
 afterEach(() => {
   cleanup();
+  media.restore();
   restoreNextBoundary?.();
   restoreNextBoundary = undefined;
   vi.useRealTimers();

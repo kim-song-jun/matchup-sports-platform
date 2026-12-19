@@ -5,9 +5,10 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import {
   AdminDataTable,
+  AdminDetailFilterRow,
   AdminEmpty,
-  AdminFilterBar,
   AdminLinkButton,
+  AdminListFilterBar,
   AdminPageHeader,
   AdminLeagueStatePill,
   AdminRowMenu,
@@ -16,7 +17,7 @@ import {
   AdminToasts,
   type AdminToastVariant,
 } from '@/components/admin';
-import { ADMIN_VISIBILITY_OPTIONS, AdminVisibilityFilter } from '@/components/admin/admin-visibility-filter';
+import { ADMIN_VISIBILITY_OPTIONS, AdminVisibilityFilter, adminVisibilityTags } from '@/components/admin/admin-visibility-filter';
 import { AdminVisibilityBadge, useLeagueVisibilityMenuAction } from '@/components/admin/competition-visibility-row-action';
 import { pickAllowedParam } from '../pick-allowed-param';
 import { rememberListUrl } from '../use-admin-url-list-query';
@@ -174,6 +175,7 @@ function LeagueHub() {
             onStatusChange={(value) => handleFiltersChange({ status: value })}
             visibility={visibility}
             onVisibilityChange={(value) => handleFiltersChange({ visibility: value })}
+            onReset={() => handleFiltersChange({ q: '', status: '', visibility: '' })}
           />
         )}
       </div>
@@ -189,6 +191,7 @@ function LeaguesPanel({
   onStatusChange,
   visibility,
   onVisibilityChange,
+  onReset,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -196,6 +199,7 @@ function LeaguesPanel({
   onStatusChange: (value: string) => void;
   visibility: string;
   onVisibilityChange: (value: string) => void;
+  onReset: () => void;
 }) {
   // 입력은 바로 주소에 남기고(상세에 다녀와도 유지), API 검색만 0.3초 늦춘다.
   const [debouncedSearch, setDebouncedSearch] = useState(search.trim());
@@ -219,9 +223,9 @@ function LeaguesPanel({
 
   return (
     <>
-      {/* 대회 목록과 같은 검색창 + 상태 칩 (공용 AdminFilterBar). */}
+      {/* 대회 목록과 같은 검색창 + 상태 칩 + 상세 조건 (공용 AdminListFilterBar). */}
       <div className="mb-4">
-        <AdminFilterBar
+        <AdminListFilterBar
           searchLabel="리그·체계 이름 검색"
           searchPlaceholder="리그·체계 이름 검색"
           searchValue={search}
@@ -229,7 +233,16 @@ function LeaguesPanel({
           statusOptions={statusOptions}
           activeStatus={status}
           onStatusChange={onStatusChange}
-          rightSlot={<AdminVisibilityFilter value={visibility} onChange={onVisibilityChange} />}
+          detailLabel="리그 상세 필터"
+          inline={<AdminVisibilityFilter value={visibility} onChange={onVisibilityChange} />}
+          panel={
+            <AdminDetailFilterRow label="공개 여부">
+              <AdminVisibilityFilter hideLabel fullWidth value={visibility} onChange={onVisibilityChange} />
+            </AdminDetailFilterRow>
+          }
+          tags={adminVisibilityTags(visibility, () => onVisibilityChange(''))}
+          hasAnyFilter={Boolean(search.trim() || status || visibility)}
+          onReset={onReset}
         />
       </div>
       <LeagueListTable

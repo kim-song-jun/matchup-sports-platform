@@ -2852,16 +2852,17 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
       expect(screen.getAllByRole('button', { name: '설정' })).toHaveLength(1);
     });
 
-    it('묶음은 보기 → 일정 도구 → 되돌리기 어려운 동작 순서이고 일정 초기화가 맨 끝이다', () => {
+    it('묶음은 일정 도구가 맨 위, 되돌리기 어려운 동작이 맨 아래이고 일정 초기화가 맨 끝이다', () => {
       resizeViewport(390);
       renderClient({ host: true });
       const panel = openSettings();
 
       const texts = rowNames();
       const at = (label: string) => texts.findIndex((text) => text.startsWith(label));
-      expect(panel.getByText('보기')).toBeInTheDocument();
-      expect(panel.getByText('일정 도구')).toBeInTheDocument();
-      expect(panel.getByText('되돌리기 어려운 동작')).toBeInTheDocument();
+      const headings = ['일정 도구', '보기', '되돌리기 어려운 동작'].map((label) => panel.getByText(label));
+      const follows = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(follows(headings[0], headings[1])).toBe(true);
+      expect(follows(headings[1], headings[2])).toBe(true);
       expect(at('팀 편성·재생성')).toBeGreaterThanOrEqual(0);
       expect(at('일정 초기화')).toBeGreaterThan(at('팀 편성·재생성'));
       expect(texts[texts.length - 1]).toMatch(/^일정 초기화/);

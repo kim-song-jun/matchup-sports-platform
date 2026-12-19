@@ -247,6 +247,22 @@ describe('league time assignment through the league API', () => {
       fireEvent.click(section.getByRole('button', { name: '구장 배정 닫기' }));
       expect(screen.queryByRole('region', { name: '구장 배정' })).not.toBeInTheDocument();
     });
+    it('저장하는 동안에는 패널의 시간 배정·구장 배정이 잠겨 저장 중인 시트를 닫지 못한다', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      server.use(http.patch('*/api/v1/admin/league-matches/l1/fixtures/f1', async () => { await gate; return ok({ teamMatchId: 'f1' }); }));
+      show();
+      const group = within(await screen.findByRole('group', { name: `${formatKstDateShort(stamp)} ${formatKstTime(stamp)}에 경기 배정` }));
+      fireEvent.click(group.getByRole('checkbox', { name: fixture.title }));
+      fireEvent.click(group.getByRole('button', { name: '선택한 1경기 배정' }));
+
+      fireEvent.click(screen.getByRole('button', { name: '설정' }));
+      const panel = within(screen.getByRole('dialog', { name: '설정·더보기' }));
+      await waitFor(() => expect(panel.getByRole('button', { name: /^구장 배정/ })).toBeDisabled());
+      expect(panel.getByRole('button', { name: /^시간 배정/ })).toBeDisabled();
+      release();
+      await waitFor(() => expect(panel.getByRole('button', { name: /^구장 배정/ })).toBeEnabled());
+    });
     it('경기가 없으면 「설정」도 없다', () => {
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

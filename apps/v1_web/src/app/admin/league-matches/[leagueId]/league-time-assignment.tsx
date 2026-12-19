@@ -71,6 +71,8 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
           label: tool.label,
           description: tool.description,
           groupLabel: '일정 도구',
+          disabled: busy,
+          disabledReason: busy ? '저장이 끝나면 바꿀 수 있어요' : undefined,
           onSelect: () => { if (!tool.active) tool.toggle(); },
         }))
       : [],

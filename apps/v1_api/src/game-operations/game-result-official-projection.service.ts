@@ -28,7 +28,7 @@ type LockedOfficialRevisionRow = Omit<OfficialRevisionRowRaw, 'officialAt'> & {
 export class GameResultOfficialProjectionService {
   private readonly facts = new GameResultOfficialFactsService();
   private readonly cache = new GameResultPublicCacheService();
-  private readonly bracket = new GameResultBracketProjectionService();
+  private readonly bracket: GameResultBracketProjectionService;
   private readonly standings = new GameResultStandingsProjectionService();
   private readonly terminal = new GameResultEscalationTerminalService();
   private readonly watermarks = new GameResultProjectionWatermarkService();
@@ -45,6 +45,7 @@ export class GameResultOfficialProjectionService {
   private readonly suspensionNotice: SuspensionNoticeProjectionService;
 
   constructor(webPush?: WebPushService) {
+    this.bracket = new GameResultBracketProjectionService(webPush);
     this.teamMatchCompletion = new TeamMatchCompletionNotificationService(webPush);
     this.tournamentFixtureCompletion = new TournamentFixtureCompletionNotificationService(webPush);
     this.suspensionNotice = new SuspensionNoticeProjectionService(webPush);
@@ -67,7 +68,7 @@ export class GameResultOfficialProjectionService {
     if (!publicProjection.isCurrent) return;
     if (repairRequired) await this.watermarks.writeRepairAudit(tx, claim, revision);
 
-    await this.bracket.project(tx, revision, score);
+    await this.bracket.project(tx, revision, score, claim);
     await this.standings.project(tx, revision);
     await this.leagueCompletion.project(tx, revision);
     // 2026-08-27 감사 41/44: 두 project() 호출에 claim을 넘겨 내부 웹 푸시가

@@ -30,6 +30,7 @@ import { ChatModule } from './chat/chat.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ProfileModule } from './profile/profile.module';
+import { MarketingConsentModule } from './marketing-consent/marketing-consent.module';
 import { AdminModule } from './admin/admin.module';
 import { AdsModule } from './ads/ads.module';
 import { RentalModule } from './rental/rental.module';
@@ -90,6 +91,7 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
     RealtimeModule,
     NotificationsModule,
     ProfileModule,
+    MarketingConsentModule,
     AdminModule,
     AdsModule,
     RentalModule,

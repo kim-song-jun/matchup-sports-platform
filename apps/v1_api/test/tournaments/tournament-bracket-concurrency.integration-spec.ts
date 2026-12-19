@@ -10,10 +10,12 @@ import { TournamentStaffAccessService } from '../../src/tournaments/staff/tourna
 import { handleCompetitionRosterResync } from '../../src/games/roster/game-roster-sync';
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'bracket-concurrency@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
-const bracket = (db = prisma) => new TournamentBracketService(db, new AdminContextService(db), games);
+const bracket = (db = prisma) => new TournamentBracketService(db, new AdminContextService(db), games, noopNotifications);
 const review = (db = prisma) => new TournamentResultReviewService(db, new TournamentStaffAccessService(db), new OperationAuditWriterService());
 const gate = () => {
   let resolve!: () => void;

@@ -12,6 +12,9 @@ import {
   type TournamentOperationsFieldAuditContext,
 } from './tournament-operations-fields.service';
 import { kindAwareFindFirst } from '../../../test/helpers/kind-aware-find-first';
+import { NotificationsService } from '../../notifications/notifications.service';
+import * as scheduleNotice from '../../tournaments/fixture-schedule-notice';
+import { isScheduleCapture, scheduleCaptureRows, toldTeams } from '../../../test/helpers/fixture-schedule-store';
 
 const tournamentId = '00000000-0000-4000-8000-000000000001';
 const fixtureId = '00000000-0000-4000-8000-000000000002';
@@ -42,7 +45,10 @@ type FakeTx = ReturnType<typeof createFakeTx>;
 function createFakeTx(initialFixtureFieldId: string | null) {
   const idempotency = new Map<string, { payloadHash: string; responseBody: unknown; expiresAt: Date }>();
   const fixture = { id: fixtureId, tournamentId, fieldId: initialFixtureFieldId,
-    placeName: 'Court A', placeAddress: null, placeLatitude: null, placeLongitude: null, placeProvider: null, placeProviderId: null };
+    placeName: 'Court A', placeAddress: null, placeLatitude: null, placeLongitude: null, placeProvider: null, placeProviderId: null,
+    startAt: new Date('2026-12-05T10:00:00Z'), hostTeamId: 'team-a', approvedApplicantTeamId: 'team-b' };
+  const bystander = { id: 'bystander-fixture', tournamentId, fieldId: 'other-field', placeName: 'Court Z',
+    startAt: new Date('2026-12-05T12:00:00Z'), hostTeamId: 'team-c', approvedApplicantTeamId: 'team-d' };
   const fieldStore: Array<{ id: string; name: string; scopeKey: string; sortOrder: number; active: boolean; version: number; placeSnapshot?: unknown }> = [];
 
   type IdempotencyKeyParts = {
@@ -138,7 +144,8 @@ function createFakeTx(initialFixtureFieldId: string | null) {
       })),
     },
     v1TeamMatch: {
-      findMany: jest.fn(async () => [fixture]),
+      findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
+        isScheduleCapture(where) ? scheduleCaptureRows([fixture, bystander], where) : [fixture]),
       findUniqueOrThrow: jest.fn(async () => fixture),
       findUnique: jest.fn(async () => ({
         ...fixture,
@@ -180,6 +187,7 @@ async function buildHarness(options: {
       TournamentOperationsFieldsService,
       { provide: PrismaService, useValue: prisma },
       { provide: TournamentStaffAccessService, useValue: { assertAccess: options.assertAccess } },
+      { provide: NotificationsService, useValue: { emitToManyDeferred: jest.fn() } },
       OperationAuditWriterService,
     ],
   }).compile();
@@ -188,6 +196,10 @@ async function buildHarness(options: {
 }
 
 describe('TournamentOperationsFieldsService', () => {
+  let notify: jest.SpyInstance;
+  beforeEach(() => { notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined); });
+  afterEach(() => notify.mockRestore());
+
   it('requires a name for explicit assigned-name synchronization before opening a transaction', async () => {
     const { service, moduleRef, prisma } = await buildHarness({ assertAccess: jest.fn().mockResolvedValue(platformOpsPrincipal()) });
     try {
@@ -213,6 +225,73 @@ describe('TournamentOperationsFieldsService', () => {
       expect(tx.v1TeamMatch.updateMany).toHaveBeenCalledWith({ where: { tournamentId, fieldId, deletedAt: null }, data: { placeName: '새 구장' } });
     } finally { await moduleRef.close(); }
   });
+  describe('경기 일정 알림', () => {
+    const fieldBefore = { id: fieldId, tournamentId, scopeKey: 'court-a', name: 'Court A', sortOrder: 0, active: true, version: 0 };
+
+    it('필드 배정으로 경기 장소가 바뀌면 그 경기의 두 팀에게 한 번 알리고, 같은 요청 재실행과 장소가 그대로인 재배정은 알리지 않는다', async () => {
+      const { service, moduleRef, tx } = await buildHarness({ assertAccess: jest.fn().mockResolvedValue(platformOpsPrincipal()) });
+      tx.fixture.placeName = '이전 구장';
+      try {
+        await service.assignFixtureField(actorUserId, tournamentId, fixtureId, { fieldId }, audit('notice-assign'));
+        expect(notify).toHaveBeenCalledTimes(1);
+        const [, input] = notify.mock.calls[0];
+        expect(input.competitionId).toBe(tournamentId);
+        expect(toldTeams(input)).toEqual(['team-a', 'team-b']);
+        await service.assignFixtureField(actorUserId, tournamentId, fixtureId, { fieldId }, audit('notice-assign'));
+        await service.assignFixtureField(actorUserId, tournamentId, fixtureId, { fieldId }, audit('notice-assign-again'));
+        expect(notify).toHaveBeenCalledTimes(1);
+      } finally { await moduleRef.close(); }
+    });
+
+    it('충돌로 거절된 배정은 알리지 않는다', async () => {
+      const { service, moduleRef, tx } = await buildHarness({ assertAccess: jest.fn().mockResolvedValue(platformOpsPrincipal()), fixtureFieldId: null });
+      tx.v1TeamMatch.updateMany.mockResolvedValueOnce({ count: 0 });
+      try {
+        await expect(service.assignFixtureField(actorUserId, tournamentId, fixtureId, { fieldId }, audit('notice-conflict'))).rejects.toBeInstanceOf(ConflictException);
+        expect(notify).not.toHaveBeenCalled();
+      } finally { await moduleRef.close(); }
+    });
+
+    it('이름 바꾸기에 배정된 경기의 장소 이름 동기화를 켜면 그 필드의 경기 두 팀만 알리고, 끄면 알리지 않는다', async () => {
+      const synced = await buildHarness({ assertAccess: jest.fn().mockResolvedValue(platformOpsPrincipal()), fixtureFieldId: fieldId });
+      synced.tx.v1TournamentField.findUnique.mockResolvedValueOnce(fieldBefore).mockResolvedValueOnce({ ...fieldBefore, name: '새 구장', version: 1 });
+      synced.tx.v1TournamentField.updateMany.mockResolvedValue({ count: 1 });
+      try {
+        await synced.service.update(actorUserId, tournamentId, fieldId, { expectedVersion: 0, name: '새 구장', syncAssignedFixtures: true }, audit('notice-rename-sync'));
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(toldTeams(notify.mock.calls[0][1])).toEqual(['team-a', 'team-b']);
+      } finally { await synced.moduleRef.close(); }
+
+      notify.mockClear();
+      const plain = await buildHarness({ assertAccess: jest.fn().mockResolvedValue(platformOpsPrincipal()), fixtureFieldId: fieldId });
+      plain.tx.v1TournamentField.findUnique.mockResolvedValueOnce(fieldBefore).mockResolvedValueOnce({ ...fieldBefore, name: '새 구장', version: 1 });
+      plain.tx.v1TournamentField.updateMany.mockResolvedValue({ count: 1 });
+      try {
+        await plain.service.update(actorUserId, tournamentId, fieldId, { expectedVersion: 0, name: '새 구장' }, audit('notice-rename-plain'));
+        expect(notify).not.toHaveBeenCalled();
+      } finally { await plain.moduleRef.close(); }
+    });
+
+    it('배정된 경기가 없는 필드의 이름을 동기화해도 알릴 경기가 없다', async () => {
+      const { service, moduleRef, tx } = await buildHarness({ assertAccess: jest.fn().mockResolvedValue(platformOpsPrincipal()), fixtureFieldId: null });
+      tx.v1TournamentField.findUnique.mockResolvedValueOnce(fieldBefore).mockResolvedValueOnce({ ...fieldBefore, name: '새 구장', version: 1 });
+      tx.v1TournamentField.updateMany.mockResolvedValue({ count: 1 });
+      tx.v1TeamMatch.findMany.mockResolvedValueOnce([]);
+      try {
+        await service.update(actorUserId, tournamentId, fieldId, { expectedVersion: 0, name: '새 구장', syncAssignedFixtures: true }, audit('notice-rename-empty'));
+        expect(notify).not.toHaveBeenCalled();
+      } finally { await moduleRef.close(); }
+    });
+
+    it('경기 장소 가져오기는 경기 일정을 바꾸지 않으므로 알리지 않는다', async () => {
+      const { service, moduleRef } = await buildHarness({ assertAccess: jest.fn().mockResolvedValue(platformOpsPrincipal()) });
+      try {
+        await service.importFixturePlaces(actorUserId, tournamentId, audit('notice-import'));
+        expect(notify).not.toHaveBeenCalled();
+      } finally { await moduleRef.close(); }
+    });
+  });
+
   it('경기 장소를 이름별로 가져오며 재실행·다른 주소·미정 장소·기존 배정을 보존한다', async () => {
     const { service, moduleRef, tx } = await buildHarness({ assertAccess: jest.fn().mockResolvedValue(platformOpsPrincipal()), fixtureFieldId: fieldId });
     tx.v1TeamMatch.findMany.mockResolvedValue([
@@ -501,6 +580,7 @@ describe('TournamentOperationsFieldsService', () => {
         TournamentOperationsFieldsService,
         { provide: PrismaService, useValue: prisma },
         { provide: TournamentStaffAccessService, useValue: { assertAccess } },
+        { provide: NotificationsService, useValue: { emitToManyDeferred: jest.fn() } },
         OperationAuditWriterService,
       ],
     }).compile();

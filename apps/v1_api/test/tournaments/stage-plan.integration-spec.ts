@@ -14,11 +14,12 @@ import { recalculateStandingsInTx } from '../../src/tournaments/tournament-brack
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { seedBracketTournament, seedSupportAdmin } from '../helpers/bracket-canvas-fixture';
 import { TournamentPeriodSettingsService } from '../../src/tournaments/competition-config/tournament-period-settings.service';
+import { noopNotifications } from '../helpers/noop-notifications';
 jest.setTimeout(120_000);
 const prisma = new PrismaService(), admins = new AdminContextService(prisma);
 const user = { id: ids.adminUserId, email: 'stages@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
-const templates = new BracketTemplateService(prisma, admins, games), stages = new StagePlanService(prisma, admins, templates, games);
+const templates = new BracketTemplateService(prisma, admins, games), stages = new StagePlanService(prisma, admins, templates, games, noopNotifications);
 async function official(fixtureId: string, home: number, away: number) {
   const game = await prisma.v1Game.findUniqueOrThrow({ where: { teamMatchId: fixtureId } });
   const count = await prisma.v1GameResultRevision.count({ where: { gameId: game.id } });

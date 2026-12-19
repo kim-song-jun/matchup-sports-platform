@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { buildPageInfo, paginationArgs } from '../common/pagination/page-args';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { rejectPartialPlaceUpdate, resolvePlaceSnapshot } from '../places/place-snapshot';
+import { scheduleBracketPublishNotice } from '../jobs/bracket-publish/bracket-publish-notice.service';
 import { captureCompetitionScheduleAfter, notifyFixtureSchedule } from './fixture-schedule-notice';
 import { isBracketPublished } from './tournament-detail.presenter';
 import { TOURNAMENT_SURFACE_KIND } from './tournament-surface';
@@ -1073,8 +1074,8 @@ export class TournamentsAdminService {
    * 조회 시점에 `isBracketPublished()` 가 하므로, 예약 시각이 지나는 순간 별도 작업 없이
    * 공개로 전환된다. 이미 지난 시각은 받지 않는다(즉시 공개와 구분되지 않아 혼란스럽다).
    *
-   * 즉시 공개가 실제로 일어난 경우에만 두 팀에게 경기 일정을 알린다(fixture-schedule-notice.ts). 예약 공개는
-   * 시각이 지나는 순간 실행되는 작업이 없어 알리지 않는다.
+   * 두 팀에게 경기 일정을 알리는 것은 즉시 공개가 실제로 일어난 때(fixture-schedule-notice.ts)와, 예약 공개 시각이
+   * 지난 때(워커 `BRACKET_PUBLISH_NOTICE` 잡)다. 예약을 거는 이 트랜잭션이 그 잡을 함께 예약한다.
    */
   async publishBracket(user: V1AuthUser, tournamentId: string, scheduledAt?: Date) {
     const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
@@ -1217,6 +1218,7 @@ export class TournamentsAdminService {
         },
         tx,
       );
+      await scheduleBracketPublishNotice(tx, { tournamentId, scheduledAt });
 
       return {
         tournamentId,

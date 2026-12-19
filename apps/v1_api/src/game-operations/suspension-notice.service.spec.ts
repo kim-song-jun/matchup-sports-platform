@@ -27,6 +27,7 @@ interface World {
   results: Array<{ participantId: string; userId: string; yellow: number; red: number }>;
   optedOut?: string[];
   priorOfficial?: boolean;
+  existingKeys?: string[];
 }
 
 function fakeTx(world: World) {
@@ -79,10 +80,12 @@ function fakeTx(world: World) {
       findMany: jest.fn(async () => (world.optedOut ?? []).map((userId) => ({ userId, teamMatchEnabled: false }))),
     },
     v1Notification: {
-      findMany: jest.fn(async () => []),
-      createMany: jest.fn(async ({ data }: { data: Array<Record<string, unknown>> }) => {
+      // skipDuplicates 대역 — world.existingKeys 에 있는 businessKey 는 만들지도 돌려주지도 않는다.
+      createManyAndReturn: jest.fn().mockImplementation(async ({ data }: { data: Array<Record<string, unknown>> }) => {
         created.push(...data);
-        return { count: data.length };
+        return data
+          .filter((row) => !(world.existingKeys ?? []).includes(String(row.businessKey)))
+          .map((row) => ({ id: `nid:${String(row.businessKey)}`, ...row }));
       }),
     },
     v1Team: {
@@ -154,15 +157,18 @@ describe('SuspensionNoticeProjectionService', () => {
   });
 
   it('웹 푸시는 커밋 뒤 훅에 담고, 이미 보낸 업무 키는 다시 보내지 않는다', async () => {
-    const { tx } = fakeTx(BASE_WORLD);
-    (tx.v1Notification.findMany as jest.Mock).mockResolvedValue([
-      { businessKey: 'player-suspension:rev-1:team-A:player_suspension_notice:mgr-A' },
-    ]);
+    // 이미 있던 키(재시도 또는 다른 워커가 먼저 저장)는 이번 insert 가 건너뛴다.
+    const { tx } = fakeTx({ ...BASE_WORLD, existingKeys: ['player-suspension:rev-1:team-A:player_suspension_notice:mgr-A'] });
     const webPush = { sendToUser: jest.fn(async () => undefined) };
     const afterCommit: Array<() => void> = [];
     await new SuspensionNoticeProjectionService(webPush as never).project(tx, REVISION, { afterCommit } as never);
     expect(webPush.sendToUser).not.toHaveBeenCalled();
     afterCommit.forEach((send) => send());
     expect(webPush.sendToUser).toHaveBeenCalledTimes(3);
+    // 푸시마다 그 사람의 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+    const stored = (await (tx.v1Notification.createManyAndReturn as jest.Mock).mock.results[0].value) as Array<{ id: string }>;
+    const pushedIds = (webPush.sendToUser.mock.calls as unknown as Array<[string, { notificationId?: string }]>).map(([, payload]) => payload.notificationId);
+    expect(pushedIds).toEqual(stored.map((row) => row.id));
+    expect(new Set(pushedIds).size).toBe(3);
   });
 });

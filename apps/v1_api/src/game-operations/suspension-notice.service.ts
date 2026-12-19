@@ -62,12 +62,9 @@ export class SuspensionNoticeProjectionService {
     const deliverable = rows.filter((row) => !optedOut.has(row.userId));
     if (deliverable.length === 0) return;
 
-    const existing = await tx.v1Notification.findMany({
-      where: { businessKey: { in: deliverable.map((row) => row.businessKey) } },
-      select: { businessKey: true },
-    });
-    const alreadyDelivered = new Set(existing.map((n) => n.businessKey));
-    await tx.v1Notification.createMany({
+    // Only rows this insert actually created are pushed: a key that already exists (a retry, or a
+    // concurrent projection) is skipped, and the push link names the stored row (`nid`).
+    const inserted = await tx.v1Notification.createManyAndReturn({
       data: deliverable.map((row) => {
         const copy = notificationCopyFor(row.type, 'team', null);
         return {
@@ -81,12 +78,16 @@ export class SuspensionNoticeProjectionService {
         };
       }),
       skipDuplicates: true,
+      select: { id: true, businessKey: true },
     });
+    const insertedIds = new Map(inserted.map((notification) => [notification.businessKey, notification.id]));
 
-    for (const row of deliverable.filter((candidate) => !alreadyDelivered.has(candidate.businessKey))) {
+    for (const row of deliverable) {
+      const notificationId = insertedIds.get(row.businessKey);
+      if (notificationId === undefined) continue;
       const title = notificationCopyFor(row.type, 'team', null).title;
       const send = () =>
-        void this.webPush?.sendToUser(row.userId, { title, body: row.body, url: row.deepLink }).catch((error: unknown) => {
+        void this.webPush?.sendToUser(row.userId, { notificationId, title, body: row.body, url: row.deepLink }).catch((error: unknown) => {
           this.logger.warn(`web push failed for suspension notice (revision=${revision.revisionId}): ${String(error)}`);
         });
       if (claim?.afterCommit === undefined) send();

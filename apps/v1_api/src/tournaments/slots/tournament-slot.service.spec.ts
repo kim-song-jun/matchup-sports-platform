@@ -1,9 +1,14 @@
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdminContextService } from '../../common/admin-context.service';
 import type { GamesService } from '../../games/games.service';
+import type { NotificationsService } from '../../notifications/notifications.service';
 import { FOOTBALL_V1_CONFIG } from '../competition-config/competition-config';
 import { assignSlotsBatchInTx, TournamentSlotService } from './tournament-slot.service';
 import { ensureGroupPhaseTeamsInTx, releaseUnusedGroupTeamsInTx } from '../tournament-bracket-tx';
+import * as scheduleNotice from '../fixture-schedule-notice';
+import * as moveBye from './move-bye';
+import * as byeSide from './bye-side';
+import { isScheduleCapture, scheduleCaptureRows, toldTeams } from '../../../test/helpers/fixture-schedule-store';
 
 const user = { id: 'u-1', email: 'u@test.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const adminRow = (adminRole: 'owner' | 'ops' | 'support') => ({
@@ -30,6 +35,7 @@ function build(admin: ReturnType<typeof adminRow> | null) {
     prisma as unknown as PrismaService,
     new AdminContextService(prisma as unknown as PrismaService),
     {} as GamesService,
+    { emitToManyDeferred: jest.fn() } as unknown as NotificationsService,
   );
   return { prisma, service };
 }
@@ -64,6 +70,7 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
     { description: '같은 상위 결선의 2위 팀은 1위 자리에 거절', registrationId: 'reg-2', rejected: true },
     { description: '실제 1위 팀은 허용', registrationId: 'reg-1', rejected: false },
   ])('직접 GROUP_RANK 배정: $description', async ({ registrationId, rejected }) => {
+    const notice = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
     const { prisma, service } = build(adminRow('ops'));
     const slot = {
       id: 'slot-upper-1', tournamentId: 'tournament-1', kind: 'GROUP_RANK', groupId: 'group-upper',
@@ -115,12 +122,16 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
         response: { code: 'BRACKET_TRACK_RANK_MISMATCH' },
       });
       expect(prisma.v1TournamentSlot.update).not.toHaveBeenCalled();
+      expect(notice).not.toHaveBeenCalled();
     } else {
       await expect(service.assignSlot(user, 'slot-upper-1', registrationId)).resolves.toMatchObject({
         slot: { registrationId: 'reg-1', bracketTrack: 'upper' },
       });
       expect(prisma.v1TournamentSlot.update).toHaveBeenCalledWith({ where: { id: 'slot-upper-1' }, data: { registrationId: 'reg-1' } });
+      expect(notice).toHaveBeenCalledTimes(1);
+      expect(notice.mock.calls[0][1]).toMatchObject({ competitionId: 'tournament-1' });
     }
+    notice.mockRestore();
   });
 
   it('ENTRY 슬롯 맞바꾸기(swapSlotId): 같은 entryScope 다른 조 맞바꾸기와 빈 자리 이동을 허용하고 scope 불일치는 거절한다', async () => {
@@ -306,5 +317,52 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
     expect([...standingsGroupSink]).toEqual(['group-1']);
     expect(released).toEqual({ standingsRecalculationNeeded: true });
     expect(tx.$executeRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('부전승 위치 변경의 경기 일정 알림', () => {
+  const MOVE = { side: 'AWAY' as const, expectedSide: 'HOME' as const, sourceFixtureId: 'fixture-a', targetFixtureId: 'fixture-b', expectedOrigin: 'origin-1' };
+
+  function setup() {
+    const { prisma, service } = build(adminRow('ops'));
+    const scheduled: Record<string, unknown>[] = [
+      { id: 'fixture-a', tournamentId: 'tournament-1', startAt: new Date('2026-12-10T10:00:00Z'), hostTeamId: 'team-x', approvedApplicantTeamId: null },
+      { id: 'fixture-b', tournamentId: 'tournament-1', startAt: new Date('2026-12-10T12:00:00Z'), hostTeamId: 'team-y', approvedApplicantTeamId: null },
+      { id: 'fixture-c', tournamentId: 'tournament-1', startAt: new Date('2026-12-10T14:00:00Z'), hostTeamId: 'team-p', approvedApplicantTeamId: 'team-q' },
+    ];
+    prisma.v1TournamentSlot.findUnique.mockResolvedValue({ tournamentId: 'tournament-1' });
+    prisma.v1Tournament.findFirst.mockResolvedValue({ id: 'tournament-1', kind: 'regular_tournament', format: 'group_knockout' });
+    prisma.v1TeamMatch.findMany.mockImplementation((async ({ where }: { where: Record<string, unknown> }) => (isScheduleCapture(where) ? scheduleCaptureRows(scheduled, where) : [])) as never);
+    prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma));
+    return { service, scheduled };
+  }
+  let notify: jest.SpyInstance;
+  beforeEach(() => { notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined); });
+  afterEach(() => { notify.mockRestore(); jest.restoreAllMocks(); });
+
+  it('부전승을 다른 경기로 옮기면 옮겨 간 경기와 떠난 경기에 걸린 두 팀에게만 알리고 무관한 경기의 팀은 알리지 않는다', async () => {
+    const { service, scheduled } = setup();
+    jest.spyOn(moveBye, 'moveByeInTx').mockImplementation(async () => {
+      Object.assign(scheduled[0], { hostTeamId: null });
+      Object.assign(scheduled[1], { approvedApplicantTeamId: 'team-x' });
+      return { affectedTeamMatchIds: ['fixture-a', 'fixture-b'], side: 'AWAY', sortOrder: 0 } as never;
+    });
+    await service.setByeSide(user, 'slot-1', 'AWAY', 'HOME', MOVE);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const [, input] = notify.mock.calls[0];
+    expect(input.competitionId).toBe('tournament-1');
+    expect(toldTeams(input)).toEqual(['team-x', 'team-y']);
+  });
+
+  it('같은 경기 안에서 쪽만 바꾸면 상대가 그대로라 알리지 않고, 거절된 이동도 알리지 않는다', async () => {
+    const { service } = setup();
+    const swap = jest.spyOn(byeSide, 'setByeSideInTx').mockResolvedValue({ slotId: 'slot-1' } as never);
+    await service.setByeSide(user, 'slot-1', 'AWAY', 'HOME');
+    expect(swap).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+
+    jest.spyOn(moveBye, 'moveByeInTx').mockRejectedValue(new Error('changed'));
+    await expect(service.setByeSide(user, 'slot-1', 'AWAY', 'HOME', MOVE)).rejects.toThrow('changed');
+    expect(notify).not.toHaveBeenCalled();
   });
 });

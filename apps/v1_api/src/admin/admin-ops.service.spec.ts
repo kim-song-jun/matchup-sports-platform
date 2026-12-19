@@ -357,7 +357,9 @@ describe('AdminOpsService', () => {
         'notification:new',
         expect.objectContaining({ recipientUserId: 'user-1' }),
       );
+      // 푸시 링크가 방금 만든 알림함 행을 가리켜야 열람이 그 행에 기록된다.
       expect(webPushService.sendToUser).toHaveBeenCalledWith('user-1', {
+        notificationId: 'notif-1',
         title: '점검 안내',
         body: '내일 새벽 점검이 있어요.',
         url: '/notices/1',

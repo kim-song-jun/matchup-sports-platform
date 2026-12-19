@@ -56,6 +56,8 @@ import {
   UpdatePlayerCardShapeDto,
 } from './dto/profile.dto';
 import { readEmailChangeToken } from './email-change-token';
+import { toMarketingConsentState } from '../marketing-consent/marketing-consent.service';
+import { hasMarketingConsent } from '../marketing-consent/marketing-consent-policy';
 
 // v1_notification_preferences row가 아직 없는 사용자에게 읽기 전용으로 보여줄 기본값 —
 // Prisma 컬럼 @default 값과 동일하다. 저장 없이 조회만 하는 경로(settings GET, theme-only
@@ -667,6 +669,7 @@ export class ProfileService {
       },
       theme: snapshot.themePreference,
       notifications: toSettingsNotifications(preferences),
+      marketingConsent: toMarketingConsentState(preferences),
     };
   }
 
@@ -700,14 +703,10 @@ export class ProfileService {
           ...(notificationInput.chatEnabled === undefined ? {} : { chatEnabled: notificationInput.chatEnabled }),
           ...(notificationInput.noticeEnabled === undefined ? {} : { noticeEnabled: notificationInput.noticeEnabled }),
         };
+        // Marketing consent is not a plain toggle — it goes through PUT /me/marketing-consent, which records it.
         nextPreferences = await tx.v1NotificationPreference.upsert({
           where: { userId: user.id },
-          update: {
-            ...individualNotifications,
-            ...(notificationInput.marketingEnabled === undefined
-              ? {}
-              : { marketingEnabled: notificationInput.marketingEnabled }),
-          },
+          update: individualNotifications,
           create: {
             userId: user.id,
             activityEnabled: notificationInput.activityEnabled ?? true,
@@ -716,7 +715,6 @@ export class ProfileService {
             teamMatchEnabled: notificationInput.teamMatchEnabled ?? true,
             chatEnabled: notificationInput.chatEnabled ?? true,
             noticeEnabled: notificationInput.noticeEnabled ?? true,
-            marketingEnabled: notificationInput.marketingEnabled ?? false,
           },
         });
       } else {
@@ -1464,6 +1462,7 @@ function toSettingsNotifications(preferences: {
   chatEnabled?: boolean;
   noticeEnabled?: boolean;
   marketingEnabled: boolean;
+  marketingConsentedAt?: Date | null;
 }) {
   return {
     activityEnabled: preferences.activityEnabled,
@@ -1472,7 +1471,7 @@ function toSettingsNotifications(preferences: {
     teamMatchEnabled: preferences.teamMatchEnabled ?? preferences.activityEnabled,
     chatEnabled: preferences.chatEnabled ?? preferences.activityEnabled,
     noticeEnabled: preferences.noticeEnabled ?? preferences.activityEnabled,
-    marketingEnabled: preferences.marketingEnabled,
+    marketingEnabled: hasMarketingConsent(preferences),
   };
 }
 

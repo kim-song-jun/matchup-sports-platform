@@ -64,9 +64,9 @@ describe('NotificationsController', () => {
   });
 
   it('updates preferences', async () => {
-    notificationsService.updatePreferences.mockResolvedValue({ marketingEnabled: true });
-    await expect(controller.updatePreferences(user, { marketingEnabled: true })).resolves.toEqual({
-      marketingEnabled: true,
+    notificationsService.updatePreferences.mockResolvedValue({ activityEnabled: false });
+    await expect(controller.updatePreferences(user, { activityEnabled: false })).resolves.toEqual({
+      activityEnabled: false,
     });
   });
 });

@@ -1,4 +1,7 @@
 import { SixTeamService } from './six-team.service';
+import * as scheduleNotice from '../fixture-schedule-notice';
+import * as sixTeamState from './six-team-state';
+import { isScheduleCapture, scheduleCaptureRows, toldTeams } from '../../../test/helpers/fixture-schedule-store';
 
 function setup() {
   const state = {
@@ -9,8 +12,15 @@ function setup() {
     sourceVersion: null,
     needsReview: false,
   };
+  // The three first-round fixtures keep their teams; the semifinal and final fill in as the winners are recomputed.
+  const scheduled: Record<string, unknown>[] = [
+    { id: 'a', tournamentId: 't', startAt: new Date('2026-12-10T10:00:00Z'), hostTeamId: 'team-a-home', approvedApplicantTeamId: 'team-a-away' },
+    { id: 's', tournamentId: 't', startAt: new Date('2026-12-11T10:00:00Z'), hostTeamId: null, approvedApplicantTeamId: null },
+    { id: 'f', tournamentId: 't', startAt: new Date('2026-12-12T10:00:00Z'), hostTeamId: null, approvedApplicantTeamId: null },
+  ];
   const tx = {
     $executeRaw: jest.fn(),
+    v1TeamMatch: { findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => (isScheduleCapture(where) ? scheduleCaptureRows(scheduled, where) : [])) },
     v1Tournament: {
       findFirst: jest
         .fn()
@@ -57,9 +67,16 @@ function setup() {
     getTournamentMutationAdmin: jest.fn().mockResolvedValue({ id: 'admin' }),
     logAdminAction: jest.fn(),
   };
-  const service = new SixTeamService(prisma as never, admins as never);
-  return { tx, admins, service };
+  const service = new SixTeamService(prisma as never, admins as never, { emitToManyDeferred: jest.fn() } as never);
+  return { tx, admins, service, scheduled };
 }
+let notify: jest.SpyInstance;
+let sync: jest.SpyInstance;
+beforeEach(() => {
+  notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
+  sync = jest.spyOn(sixTeamState, 'syncSixTeamBracket');
+});
+afterEach(() => { notify.mockRestore(); sync.mockRestore(); });
 describe('6강 관리자 계약', () => {
   it('읽기 권한 없는 사용자는 대진을 읽지 못한다', async () => {
     const { service, admins, tx } = setup();
@@ -76,6 +93,26 @@ describe('6강 관리자 계약', () => {
       service.decide({ id: 'user' } as never, 't', {} as never)
     ).rejects.toThrow('FORBIDDEN');
     expect(tx.v1Tournament.update).not.toHaveBeenCalled();
+  });
+  it('진출 결정으로 준결승·결승에 팀이 들어가면 그 경기의 팀만 한 번 알리고, 거절된 결정은 알리지 않는다', async () => {
+    const { service, tx, scheduled } = setup();
+    sync.mockImplementation(async () => {
+      Object.assign(scheduled[1], { hostTeamId: 'team-a-home', approvedApplicantTeamId: 'team-b-home' });
+      Object.assign(scheduled[2], { hostTeamId: 'team-c-home' });
+      return ['s', 'f'];
+    });
+    const preview = await service.preview({ id: 'user' } as never, 't');
+    await service.decide({ id: 'user' } as never, 't', { version: preview.version, reason: '확정', manual: false, winners: {} } as never);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const [, input] = notify.mock.calls[0];
+    expect(input.competitionId).toBe('t');
+    expect(toldTeams(input)).toEqual(['team-a-home', 'team-b-home', 'team-c-home']);
+    expect(tx.v1TeamMatch.findMany).toHaveBeenCalledTimes(2);
+
+    notify.mockClear();
+    await expect(service.decide({ id: 'user' } as never, 't', { version: 'stale', reason: '확정', manual: false, winners: {} } as never))
+      .rejects.toMatchObject({ response: { code: 'SIX_TEAM_STALE' } });
+    expect(notify).not.toHaveBeenCalled();
   });
   it('이전 버전의 진출 결정을 덮어쓰지 않는다', async () => {
     const { service, tx } = setup();

@@ -16,14 +16,16 @@ import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '.
 import { seedBracketTournament, type SeededBracketTournament } from '../helpers/bracket-canvas-fixture';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'tournament-slots@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const adminContext = new AdminContextService(prisma);
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const templates = new BracketTemplateService(prisma, adminContext, games);
-const slots = new TournamentSlotService(prisma, adminContext, games);
-const bracket = new TournamentBracketService(prisma, adminContext, games);
-const generator = new LeagueFixtureGeneratorService(prisma, adminContext, games);
+const slots = new TournamentSlotService(prisma, adminContext, games, noopNotifications);
+const bracket = new TournamentBracketService(prisma, adminContext, games, noopNotifications);
+const generator = new LeagueFixtureGeneratorService(prisma, adminContext, games, noopNotifications);
 // 팀이 보내는 취소 요청(`cancelRequest`)은 prisma 만 쓴다 — 알림·약관 의존성은 이 경로에서 불리지 않는다.
 const registrations = new TournamentRegistrationsService(prisma, {} as never, {} as never);
 const adminRegistrations = new AdminRegistrationsService(

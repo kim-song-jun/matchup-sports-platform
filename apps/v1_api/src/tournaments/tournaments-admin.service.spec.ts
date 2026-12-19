@@ -858,16 +858,35 @@ describe('TournamentsAdminService', () => {
       expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
     });
 
-    it('예약 공개는 지금 공개하는 것이 아니므로 알리지 않는다', async () => {
+    const bookedKeys = () =>
+      prisma.$executeRaw.mock.calls
+        .flatMap(([, ...values]: [unknown, ...unknown[]]) => values)
+        .filter((value: unknown): value is string => typeof value === 'string' && value.startsWith('bracket-publish-notice:'));
+
+    it('예약 공개는 지금 알리지 않고, 예약 시각에 알림을 보낼 작업을 같은 트랜잭션에서 예약한다', async () => {
       prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
       prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ bracketPublishedAt: null }));
       prisma.v1Tournament.updateMany.mockResolvedValue({ count: 1 });
       arrangeFixtures();
 
-      await service.publishBracket(ownerAuthUser, 'tournament-1', new Date(Date.now() + 86_400_000));
+      const scheduledAt = new Date(Date.now() + 86_400_000);
+      await service.publishBracket(ownerAuthUser, 'tournament-1', scheduledAt);
       await flush();
 
       expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
+      expect(bookedKeys()).toEqual([`bracket-publish-notice:tournament-1:${scheduledAt.toISOString()}`]);
+    });
+
+    it('예약을 받지 못했으면(경합에서 졌으면) 알림 작업도 예약하지 않는다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ bracketPublishedAt: null }));
+      prisma.v1Tournament.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.publishBracket(ownerAuthUser, 'tournament-1', new Date(Date.now() + 86_400_000))).rejects.toMatchObject({
+        response: { code: 'TOURNAMENT_BRACKET_ALREADY_PUBLISHED' },
+      });
+
+      expect(bookedKeys()).toEqual([]);
     });
   });
 

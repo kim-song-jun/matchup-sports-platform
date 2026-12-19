@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INQUIRY_SLACK_NOTIFICATION_TYPE } from '../inquiries/inquiry-slack-notifier';
 import {
   BadRequestException,
@@ -532,10 +533,14 @@ export class ChatService {
       notificationEnabledRecipientIds = new Set();
     }
     const roomTitle = getRoomTitle(room);
+    // Set only for rows that were actually stored, so a push link never names a missing row (`nid`).
+    const notificationIdByRecipient = new Map<string, string>();
     if (notificationEnabledRecipientIds.size > 0) {
       try {
+        const ids = new Map([...notificationEnabledRecipientIds].map((recipientUserId) => [recipientUserId, randomUUID()]));
         await this.prisma.v1Notification.createMany({
-          data: [...notificationEnabledRecipientIds].map((recipientUserId) => ({
+          data: [...ids].map(([recipientUserId, id]) => ({
+            id,
             recipientUserId,
             targetType: 'chat',
             targetId: room.id,
@@ -544,6 +549,7 @@ export class ChatService {
             deepLink: `/chat/${room.id}`,
           })),
         });
+        for (const [recipientUserId, id] of ids) notificationIdByRecipient.set(recipientUserId, id);
       } catch (err) {
         this.logger.warn({ roomId: room.id, err }, '채팅 알림함 저장 실패');
       }
@@ -568,6 +574,7 @@ export class ChatService {
       if (!notificationEnabledRecipientIds.has(recipientUserId)) continue;
       void this.webPushService
         .sendToUser(recipientUserId, {
+          notificationId: notificationIdByRecipient.get(recipientUserId),
           title: roomTitle,
           body: notificationText,
           url: `/chat/${room.id}`,

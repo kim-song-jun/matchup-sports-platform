@@ -1,4 +1,5 @@
 import { Prisma, PrismaClient, V1AuthProvider } from '@prisma/client';
+import { ALPHA_TEST_PHONE_BLOCKS, alphaTestPhone } from './alpha-test-phone';
 import { refreshAlphaTeamMembershipCounts } from './seed-alpha-membership-counts';
 
 /**
@@ -47,13 +48,14 @@ const DIRECTOR_USER_ID = 'ae200000-0000-4000-8000-000000009999';
 function email(teamNo: number, playerNo: number): string {
   return `kuff.t${String(teamNo).padStart(2, '0')}.p${String(playerNo).padStart(2, '0')}@teameet.test`;
 }
-/**
- * 실제 가입자 번호와 겹치면 안 된다(0103… 은 alpha 실사용자 번호와 부딪혀 시드가 `phone` 유니크 위반으로 배포를 막았다).
- * 010-0xxx-xxxx 는 배정되지 않는 대역이라 실제 번호가 될 수 없고, 다른 시드(01001…·01002…)와도 겹치지 않는다.
- */
-function phone(teamNo: number, playerNo: number): string {
-  return `01003${String(teamNo).padStart(2, '0')}${String(playerNo).padStart(2, '0')}00`;
+export function kuffPhone(teamNo: number, playerNo: number): string {
+  return alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.kuffDemo, (teamNo - 1) * ALPHA_KUFF_PLAYERS_PER_TEAM + (playerNo - 1));
 }
+/** 선수 번호 다음 자리 — 팀·선수 수가 늘어도 선수 번호와 겹치지 않는다. */
+export const ALPHA_KUFF_DIRECTOR_PHONE = alphaTestPhone(
+  ALPHA_TEST_PHONE_BLOCKS.kuffDemo,
+  ALPHA_KUFF_TEAM_COUNT * ALPHA_KUFF_PLAYERS_PER_TEAM,
+);
 
 async function upsertUser(
   tx: Prisma.TransactionClient,
@@ -83,7 +85,7 @@ async function seedTeam(tx: Prisma.TransactionClient, teamNo: number, sportId: s
     const name = kuffPlayerName(teamNo, playerNo);
     memberIds.push(
       await upsertUser(tx, {
-        id: kuffUserId(teamNo, playerNo), email: email(teamNo, playerNo), phone: phone(teamNo, playerNo),
+        id: kuffUserId(teamNo, playerNo), email: email(teamNo, playerNo), phone: kuffPhone(teamNo, playerNo),
         nickname: name, realName: name, gender: 'male', bio: 'KUFF 대학왕중왕전 시연용 가상 선수입니다.',
       }, passwordHash, now),
     );
@@ -133,7 +135,7 @@ export async function seedAlphaKuffDemo(
   // 시연용 대회 관리자 계정 — 어느 대회의 디렉터인지는 대회를 만든 뒤 관리자가 배정한다.
   await prisma.$transaction(
     (tx) => upsertUser(tx, {
-      id: DIRECTOR_USER_ID, email: ALPHA_KUFF_DIRECTOR_EMAIL, phone: '01003999900',
+      id: DIRECTOR_USER_ID, email: ALPHA_KUFF_DIRECTOR_EMAIL, phone: ALPHA_KUFF_DIRECTOR_PHONE,
       nickname: 'KUFF 운영본부', realName: '시연운영', gender: 'male', bio: 'KUFF 대학왕중왕전 시연용 대회 관리자 계정입니다.',
     }, source.passwordHash!, now),
     transactionOptions,

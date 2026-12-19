@@ -7,6 +7,7 @@ import {
   V1TeamMatchStatus,
   V1VisibilityMode,
 } from '@prisma/client';
+import { ALPHA_TEST_PHONE_BLOCKS, alphaTestPhone } from './alpha-test-phone';
 import { refreshAlphaTeamMembershipCounts } from './seed-alpha-membership-counts';
 // 같은 `prisma/` 폴더 안의 모듈이라 프로덕션 이미지에도 함께 복사된다(`seed-alpha-tournament-qa.ts`
 // 상단 주석과 같은 이유). `assertAlphaSeedAllowed`는 alpha 전용 4중 가드를 그대로 재사용하고,
@@ -101,17 +102,17 @@ export const LEAGUE_PLAYER_NAMES = [
 ] as const;
 
 export const SHOWCASE_RESERVE_PERSONAS = [
-  { id: 'ab200000-0000-4000-8000-000000000005', email: 'summer.cup.squad05@teameet.alpha', phone: '01002000005', nickname: '\uC815\uC7AC\uC6D0', realName: '\uC815\uC7AC\uC6D0', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000006', email: 'summer.cup.squad06@teameet.alpha', phone: '01002000006', nickname: '\uD55C\uC11C\uC724', realName: '\uD55C\uC11C\uC724', gender: 'female' },
-  { id: 'ab200000-0000-4000-8000-000000000007', email: 'summer.cup.squad07@teameet.alpha', phone: '01002000007', nickname: '\uC724\uD0DC\uD638', realName: '\uC724\uD0DC\uD638', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000008', email: 'summer.cup.squad08@teameet.alpha', phone: '01002000008', nickname: '\uC1A1\uC9C0\uC6B0', realName: '\uC1A1\uC9C0\uC6B0', gender: 'female' },
-  { id: 'ab200000-0000-4000-8000-000000000009', email: 'summer.cup.squad09@teameet.alpha', phone: '01002000009', nickname: '\uC784\uD604\uC218', realName: '\uC784\uD604\uC218', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000010', email: 'summer.cup.squad10@teameet.alpha', phone: '01002000010', nickname: '\uBC30\uC218\uBE48', realName: '\uBC30\uC218\uBE48', gender: 'female' },
-  { id: 'ab200000-0000-4000-8000-000000000011', email: 'summer.cup.squad11@teameet.alpha', phone: '01002000011', nickname: '\uC2E0\uB3C4\uC724', realName: '\uC2E0\uB3C4\uC724', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000012', email: 'summer.cup.squad12@teameet.alpha', phone: '01002000012', nickname: '\uBB38\uC608\uB9B0', realName: '\uBB38\uC608\uB9B0', gender: 'female' },
-  { id: 'ab200000-0000-4000-8000-000000000013', email: 'summer.cup.squad13@teameet.alpha', phone: '01002000013', nickname: '\uC870\uBBFC\uC11D', realName: '\uC870\uBBFC\uC11D', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000014', email: 'summer.cup.squad14@teameet.alpha', phone: '01002000014', nickname: '\uB958\uD558\uC740', realName: '\uB958\uD558\uC740', gender: 'female' },
-  { id: 'ab200000-0000-4000-8000-000000000015', email: 'summer.cup.squad15@teameet.alpha', phone: '01002000015', nickname: '\uC624\uC900\uD638', realName: '\uC624\uC900\uD638', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000005', email: 'summer.cup.squad05@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 4), nickname: '\uC815\uC7AC\uC6D0', realName: '\uC815\uC7AC\uC6D0', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000006', email: 'summer.cup.squad06@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 5), nickname: '\uD55C\uC11C\uC724', realName: '\uD55C\uC11C\uC724', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000007', email: 'summer.cup.squad07@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 6), nickname: '\uC724\uD0DC\uD638', realName: '\uC724\uD0DC\uD638', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000008', email: 'summer.cup.squad08@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 7), nickname: '\uC1A1\uC9C0\uC6B0', realName: '\uC1A1\uC9C0\uC6B0', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000009', email: 'summer.cup.squad09@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 8), nickname: '\uC784\uD604\uC218', realName: '\uC784\uD604\uC218', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000010', email: 'summer.cup.squad10@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 9), nickname: '\uBC30\uC218\uBE48', realName: '\uBC30\uC218\uBE48', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000011', email: 'summer.cup.squad11@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 10), nickname: '\uC2E0\uB3C4\uC724', realName: '\uC2E0\uB3C4\uC724', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000012', email: 'summer.cup.squad12@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 11), nickname: '\uBB38\uC608\uB9B0', realName: '\uBB38\uC608\uB9B0', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000013', email: 'summer.cup.squad13@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 12), nickname: '\uC870\uBBFC\uC11D', realName: '\uC870\uBBFC\uC11D', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000014', email: 'summer.cup.squad14@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 13), nickname: '\uB958\uD558\uC740', realName: '\uB958\uD558\uC740', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000015', email: 'summer.cup.squad15@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 14), nickname: '\uC624\uC900\uD638', realName: '\uC624\uC900\uD638', gender: 'male' },
 ] as const;
 
 export const SHOWCASE_SQUAD_PERSONAS = [...FEATURED_PERSONAS, ...SHOWCASE_RESERVE_PERSONAS] as const;
@@ -137,12 +138,8 @@ function teamId(teamNo: number): string {
 function personaEmail(teamNo: number, playerNo: number): string {
   return `league.qa.t${pad2(teamNo)}.p${pad2(playerNo)}@teameet.test`;
 }
-/**
- * 010 + 8자리. `0103` 대역을 써서 tournament QA 페르소나(`0100`)·alpha QA 스쿼드(`0102`)와
- * 겹치지 않는다.
- */
-function personaPhone(teamNo: number, playerNo: number): string {
-  return `0103${pad2(teamNo)}${pad2(playerNo)}000`;
+export function leaguePersonaPhone(teamNo: number, playerNo: number): string {
+  return alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.leagueQa, (teamNo - 1) * PLAYERS_PER_TEAM + (playerNo - 1));
 }
 function personaNickname(teamNo: number, playerNo: number): string {
   return LEAGUE_PLAYER_NAMES[teamNo - 1]?.[playerNo - 1] ?? `선수 ${teamNo}-${playerNo}`;
@@ -183,7 +180,7 @@ async function ensureLeagueTeams(
         where: { id },
         update: {
           email,
-          phone: personaPhone(teamNo, playerNo),
+          phone: leaguePersonaPhone(teamNo, playerNo),
           // 휴대폰 인증은 쓰기 전역 게이트의 조건이다(다른 alpha QA 페르소나와 동일 관행).
           phoneVerifiedAt: now,
           emailVerifiedAt: now,
@@ -194,7 +191,7 @@ async function ensureLeagueTeams(
         create: {
           id,
           email,
-          phone: personaPhone(teamNo, playerNo),
+          phone: leaguePersonaPhone(teamNo, playerNo),
           phoneVerifiedAt: now,
           emailVerifiedAt: now,
           accountStatus: 'active',

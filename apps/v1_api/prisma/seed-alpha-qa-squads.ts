@@ -1,4 +1,5 @@
 import { Prisma, PrismaClient, V1AuthProvider } from '@prisma/client';
+import { ALPHA_TEST_PHONE_BLOCKS, alphaTestPhone } from './alpha-test-phone';
 import { refreshAlphaTeamMembershipCounts } from './seed-alpha-membership-counts';
 
 /**
@@ -38,13 +39,8 @@ function email(teamNo: number, playerNo: number): string {
   return `alpha.qa.t${String(teamNo).padStart(2, '0')}.p${String(playerNo).padStart(2, '0')}@teameet.test`;
 }
 
-/**
- * `010` + 8자리 = 11자리. 앱의 휴대폰 형식(`/^\d{11}$/`)과 같은 길이로 맞춘다 — 자리수가
- * 어긋나면 화면·검증 경로에서 실제 번호처럼 다뤄지지 않는다. `2` 로 시작하는 대역을 써서
- * 기존 QA 번호(01090…)와도 겹치지 않는다.
- */
-function phone(teamNo: number, playerNo: number): string {
-  return `0102${String(teamNo).padStart(2, '0')}${String(playerNo).padStart(2, '0')}000`;
+export function alphaQaSquadPhone(teamNo: number, playerNo: number): string {
+  return alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.qaSquads, (teamNo - 1) * ALPHA_QA_SQUAD_MEMBERS_PER_TEAM + (playerNo - 1));
 }
 
 function nickname(teamNo: number, playerNo: number): string {
@@ -78,7 +74,7 @@ async function seedSquadTeam(
       where: { id },
       update: {
         email: userEmail,
-        phone: phone(teamNo, playerNo),
+        phone: alphaQaSquadPhone(teamNo, playerNo),
         // 휴대폰 인증은 쓰기 전역 게이트(V1AuthGuard)의 조건이다 — 미인증이면 로그인만 되고
         // 대회 신청·라인업 제출 같은 검증 동작을 아무것도 못 한다.
         phoneVerifiedAt: now,
@@ -90,7 +86,7 @@ async function seedSquadTeam(
       create: {
         id,
         email: userEmail,
-        phone: phone(teamNo, playerNo),
+        phone: alphaQaSquadPhone(teamNo, playerNo),
         phoneVerifiedAt: now,
         emailVerifiedAt: now,
         accountStatus: 'active',

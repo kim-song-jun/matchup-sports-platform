@@ -426,6 +426,43 @@ UI는 `/admin/ops/push-send`의 발송하기/발송 이력 탭이다. 발송 대
 MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생성하지 않는다.
 
 
+## 발송 캠페인 (Task 20261219 P2-2)
+
+정본: `admin/push-campaigns.controller.ts`, `admin/push-campaigns.service.ts`, `admin/push-campaign-reader.ts`,
+`admin/push-campaign-policy.ts`(시각·광고 틀 규칙), `admin/push-campaign-delivery.ts`(워커), `admin/dto/push-campaign.dto.ts`.
+위 「수동 푸시 발송과 이력」의 즉시 발송을 대신한다. 옛 `push-send`·`push-history` 는 웹이 새 화면으로 옮길 때까지 남는다(후속: 웹 레인에서 제거).
+
+| Method | Path (`/api/v1` prefix) | 권한 | 계약 |
+|---|---|---|---|
+| GET | `/admin/push-campaigns` | owner/ops/support | `status?`(8상태), `scope?=created\|approval`, `cursor?`, `limit=1..50`(기본 20). `{ items, pageInfo }`. `status=sent` 이고 `scope` 가 없으면 옛 즉시 발송 이력도 `source:'legacy'` 항목으로 같은 (시각, id) 내림차순에 섞는다. 그 외는 만든 시각 내림차순. `scope=approval` 은 남이 만든 승인 대기(광고는 owner 에게만). |
+| GET | `/admin/push-campaigns/summary` | owner/ops/support | 보드 칸 숫자 `{ draft, pendingApproval, scheduled, sending, sentLast7Days, awaitingMyApproval, adTemplateApproved }`. |
+| POST | `/admin/push-campaigns/preview` | owner/ops/support | 본문은 대상 조건(아래). `{ audience, noticeOff, recipients }`. 분당 30회. |
+| GET | `/admin/push-campaigns/:id` | owner/ops/support | 상세 + `delivered`(광고 틀을 씌운 실제 제목·본문) + `results`(발송 시작 뒤에만: `recipients, skipped, opened, push:{web,native}`) + `history`(감사 로그) + `viewer`(`canEdit, canSubmit, canApprove, canCancel, canSendUrgent, canTestSend` — 버튼 표시용, 판정은 서버). |
+| GET | `/admin/push-campaigns/:id/audience` | owner/ops/support | 저장된 조건으로 지금 센 `{ audience, noticeOff, recipients }`. |
+| GET | `/admin/push-campaigns/legacy/:id` | owner/ops/support | 목록의 `source:'legacy'` 항목 상세(옛 `push-history/:id` 와 같은 응답). |
+| POST | `/admin/push-campaigns` | owner/ops | 초안 만들기. 광고는 owner 만. |
+| PATCH | `/admin/push-campaigns/:id` | 작성자 | `expectedVersion` 필수. 초안·반려·승인 대기·예약됨을 고칠 수 있고, 고치면 초안으로 돌아가 승인이 풀리고 `version` 이 오른다. |
+| POST | `/admin/push-campaigns/:id/submit` | 작성자 | `{ expectedVersion }`. 대량은 승인 대기(24시간 또는 예약 시각 중 이른 때 만료). 1명 대상은 승인 없이 바로 발송하고, 같은 사람·같은 제목·본문·링크를 10분 안에 다시 보내면 첫 발송을 `replayed:true` 로 돌려주고 이 초안은 취소한다. |
+| POST | `/admin/push-campaigns/:id/approve` | 작성자가 아닌 owner/ops(광고는 owner) | `{ expectedVersion, lateSend?: 'now'\|'reschedule', rescheduleAt? }`. 밤에 미룬 9시가 지나 승인하면 409 `CAMPAIGN_SEND_TIME_PASSED`(`details.scheduledAt`) — 승인자가 `lateSend` 를 골라 다시 보낸다. |
+| POST | `/admin/push-campaigns/:id/reject` | 승인과 같음 | `{ expectedVersion, reason(1..500) }`. 작성자 알림함에 사유가 간다. |
+| POST | `/admin/push-campaigns/:id/cancel` | 예약됨·발송 중: owner/ops(광고는 owner) · 초안·대기·반려: 작성자 | 발송 중이면 남은 청크를 멈춘다(이미 만든 알림은 남는다). |
+| POST | `/admin/push-campaigns/:id/send-urgent` | 작성자 | `{ expectedVersion }`. 일반 공지만, 저장된 `urgentReason` 필수, 승인 없이 밤에도 바로. 다른 owner/ops 알림함에 사후 알림. 분당 5회. |
+| POST | `/admin/push-campaigns/:id/test-send` | owner/ops(광고는 owner) | 내 기기로만 「[시험] 」 머리를 붙여 보낸다. 알림함 행을 만들지 않는다. 광고 틀 확인 전에도 된다. 분당 5회. |
+
+쓰기 본문(`POST /`, `PATCH`): `title(1..120)`, `body?(≤2000)`, `deepLink?(≤500, 단일 / 시작)`, `requestedSendAt?`(비우면 「승인되면 바로」),
+`urgentReason?(≤500)`, `isAdvertisement?`, 대상 `target: user|broadcast|competition`, `targetUserId?`(user), `competitionId?`(competition),
+`gender?`, `sportIds?(≤10)`, `regionIds?(≤30)`, `lastLoginRule?: inactive_over|active_within` + `lastLoginDays(1..3650)`, `joinedFrom?`·`joinedTo?`(ISO).
+
+- 상태: `draft → pending_approval → scheduled → sending → sent`, 끝 상태 `expired`·`cancelled`·`rejected`. 고칠 때마다 `version` 이 올라 옛 예약·만료 일감은 워커가 무시한다.
+- 대상: 활성 회원 중 조건을 모두 만족하는 사람. 종목은 선호 종목, 지역은 그 지역과 바로 아래 지역, `inactive_over` 는 로그인 기록이 없는 사람도 포함한다. 광고성은 `marketingEnabled=true` 만, 모두 `noticeEnabled=false` 는 발송 때 건너뛴다(`skipped`). 1명 대상에는 조건(400 `CAMPAIGN_SEGMENT_BULK_ONLY`)·광고(400 `CAMPAIGN_AD_BULK_ONLY`)를 붙일 수 없다.
+- 2인 승인: 대량은 작성자와 다른 owner/ops 가 승인한다(403 `CAMPAIGN_SELF_APPROVAL`). 광고는 작성·승인 모두 owner(403 `CAMPAIGN_AD_OWNER_ONLY`)이고, 활성 owner 가 2명 미만이면 409 `CAMPAIGN_AD_NEEDS_TWO_OWNERS`.
+- 밤(21~09시 KST): 일반 공지의 「바로」는 다음 9시로 예약된다(`nightDeferred`). 긴급만 밤에 바로 나간다. 광고는 밤에 「바로」(409 `CAMPAIGN_AD_QUIET_HOURS`)도, 9~21시 밖 예약(400 `CAMPAIGN_SCHEDULE_OUT_OF_WINDOW`)도 안 된다. 발송 도중 21시가 되면 일반 공지의 남은 청크는 9시로 미뤄진다.
+- 광고 고정 틀: 제목 앞 `(광고) 팀밋 · ` 와 본문 끝 수신거부 안내를 서버가 붙인다. 링크는 `/events`·`/tournaments/campaigns/<slug>` 만(400 `CAMPAIGN_AD_LINK_NOT_EVENT_PAGE`). 서버 환경변수 `PUSH_AD_TEMPLATE_APPROVED=true` 전에는 승인 요청(409 `CAMPAIGN_AD_TEMPLATE_UNAPPROVED`)과 워커 발송이 막히고 시험 발송만 된다.
+- 판 번호가 다르면 409 `CAMPAIGN_VERSION_CONFLICT`, 만료된 대기를 승인하면 409 `CAMPAIGN_EXPIRED`.
+- 발송: 워커 일감 `PUSH_CAMPAIGN_DELIVER` 가 100명씩 알림함 행(`targetType=notice`, `pushCampaignId`, 업무 키 `push-campaign:<id>:<userId>`)을 만들고 커밋 뒤 푸시한다. 워커가 죽어도 커서·청크 번호로 이어 가며 같은 사람에게 두 번 가지 않는다. 승인 대기 만료는 `PUSH_CAMPAIGN_EXPIRE`.
+- 열람 수(`opened`)는 지금 알림을 읽은 시각(`readAt`)으로 센다. 옛 이력 항목은 `null`.
+- 모든 쓰기는 감사 로그(`targetType=push_campaign`, `push_campaign.*`)를 남긴다.
+
 ## 회원·팀 운영 정보 (2026-11-19)
 
 - `GET /api/v1/admin/{users|teams}/:id/operations`: active admin 전용. 대상이 없으면 404, 응답은 `private, no-store`.

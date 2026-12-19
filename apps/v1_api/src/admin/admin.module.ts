@@ -23,11 +23,14 @@ import { AdminTermsController } from './admin-terms.controller';
 import { AdminTermsService } from './admin-terms.service';
 import { GuestInquiryPurgeController } from './guest-inquiry-purge.controller';
 import { GuestInquiryPurgeService } from './guest-inquiry-purge.service';
+import { PushCampaignReader } from './push-campaign-reader';
+import { PushCampaignsController } from './push-campaigns.controller';
+import { PushCampaignsService } from './push-campaigns.service';
 
 @Module({
   imports: [GamesModule, TeamsModule, AdminContextModule, NotificationsModule, RealtimeModule, UploadsModule, KakaoUnlinkModule],
-  controllers: [MemberAccessController, AdminEntityOperationsController, MemberBracketPreviewController, AdminController, AdminMonitoringController, AdminOpsController, AdminTermsController, GuestInquiryPurgeController],
+  controllers: [MemberAccessController, AdminEntityOperationsController, MemberBracketPreviewController, AdminController, AdminMonitoringController, AdminOpsController, AdminTermsController, GuestInquiryPurgeController, PushCampaignsController],
   exports: [MemberAccessService],
-  providers: [MemberAccessService, AdminEntityOperationsService, MemberBracketPreviewService, AdminService, AdminOpsService, AdminPushHistoryService, AdminTermsService, GuestInquiryPurgeService, V1AuthGuard],
+  providers: [MemberAccessService, AdminEntityOperationsService, MemberBracketPreviewService, AdminService, AdminOpsService, AdminPushHistoryService, AdminTermsService, GuestInquiryPurgeService, PushCampaignReader, PushCampaignsService, V1AuthGuard],
 })
 export class AdminModule {}

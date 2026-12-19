@@ -2388,6 +2388,8 @@ model V1Notification {
   recipientUserId String                   @map("recipient_user_id")
   targetType      V1NotificationTargetType @map("target_type")
   targetId        String?                  @map("target_id")
+  /// 어드민 발송 캠페인이 만든 알림이면 그 캠페인. 캠페인의 발송·열람 수를 이 키로 센다.
+  pushCampaignId  String?                  @map("push_campaign_id")
   title           String
   body            String?
   deepLink        String?                  @map("deep_link")
@@ -2395,11 +2397,108 @@ model V1Notification {
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
 
-  recipientUser V1User @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  recipientUser V1User          @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  pushCampaign  V1PushCampaign? @relation(fields: [pushCampaignId], references: [id], onDelete: SetNull)
 
   @@index([recipientUserId, readAt, createdAt])
   @@index([targetType, targetId, createdAt])
+  @@index([pushCampaignId])
   @@map("v1_notifications")
+}
+
+enum V1PushCampaignStatus {
+  draft
+  pending_approval
+  scheduled
+  sending
+  sent
+  expired
+  cancelled
+  rejected
+}
+
+enum V1PushCampaignTarget {
+  user
+  broadcast
+  competition
+}
+
+enum V1PushCampaignLastLoginRule {
+  inactive_over
+  active_within
+}
+
+/// 어드민 발송 캠페인(Task 20261219 P2-2). 대량 발송은 작성자가 아닌 owner·ops 가 승인해야 나가고(광고성은 owner 끼리),
+/// 예약·만료·청크 발송은 아웃박스 워커가 한다. 수신자별 알림은 V1Notification(pushCampaignId)이다.
+model V1PushCampaign {
+  id                  String                       @id @default(uuid())
+  status              V1PushCampaignStatus         @default(draft)
+  /// 내용·대상·일정을 고칠 때마다 1 씩 오른다. 승인은 본 판의 번호를 보내야 하고, 예약된 발송 일감은 이 번호가 같을 때만 돈다.
+  version             Int                          @default(1)
+  /// 운영자가 쓴 그대로다. 광고성이면 발송할 때 고정 틀(「(광고)」·수신거부 안내)을 씌운다.
+  title               String
+  body                String?
+  deepLink            String?                      @map("deep_link")
+  isAdvertisement     Boolean                      @default(false) @map("is_advertisement")
+  target              V1PushCampaignTarget
+  targetUserId        String?                      @map("target_user_id")
+  competitionId       String?                      @map("competition_id")
+  gender              String?
+  sportIds            String[]                     @default([]) @map("sport_ids")
+  regionIds           String[]                     @default([]) @map("region_ids")
+  lastLoginRule       V1PushCampaignLastLoginRule? @map("last_login_rule")
+  lastLoginDays       Int?                         @map("last_login_days")
+  joinedFrom          DateTime?                    @map("joined_from")
+  joinedTo            DateTime?                    @map("joined_to")
+  /// 작성자가 고른 예약 시각. 비어 있으면 「승인되면 바로」.
+  requestedSendAt     DateTime?                    @map("requested_send_at")
+  /// 나갈 시각. 승인 대기 중에는 예정, 예약됨이면 확정. 「승인되면 바로」를 밤에 요청·승인하면 다음 9시다(nightDeferred).
+  scheduledAt         DateTime?                    @map("scheduled_at")
+  nightDeferred       Boolean                      @default(false) @map("night_deferred")
+  /// 긴급 공지 사유. 있으면 밤에도 바로 나가고 승인 없이 보낼 수 있다. 광고성에는 쓸 수 없다.
+  urgentReason        String?                      @map("urgent_reason")
+  estimatedRecipients Int?                         @map("estimated_recipients")
+  submittedAt         DateTime?                    @map("submitted_at")
+  expiresAt           DateTime?                    @map("expires_at")
+
+  createdByAdminUserId   String    @map("created_by_admin_user_id")
+  approvedByAdminUserId  String?   @map("approved_by_admin_user_id")
+  approvedAt             DateTime? @map("approved_at")
+  rejectedByAdminUserId  String?   @map("rejected_by_admin_user_id")
+  rejectedAt             DateTime? @map("rejected_at")
+  rejectionReason        String?   @map("rejection_reason")
+  cancelledByAdminUserId String?   @map("cancelled_by_admin_user_id")
+  cancelledAt            DateTime? @map("cancelled_at")
+
+  sendStartedAt    DateTime? @map("send_started_at")
+  sentAt           DateTime? @map("sent_at")
+  /// 마지막으로 처리한 수신자 id. 워커가 죽어도 다음 청크가 여기서 이어 간다.
+  deliveryCursor   String?   @map("delivery_cursor")
+  deliveryChunk    Int       @default(0) @map("delivery_chunk")
+  recipientCount   Int       @default(0) @map("recipient_count")
+  skippedCount     Int       @default(0) @map("skipped_count")
+  webSubscriptions Int       @default(0) @map("web_subscriptions")
+  webDelivered     Int       @default(0) @map("web_delivered")
+  webFailed        Int       @default(0) @map("web_failed")
+  nativeDevices    Int       @default(0) @map("native_devices")
+  nativeDelivered  Int       @default(0) @map("native_delivered")
+  nativeFailed     Int       @default(0) @map("native_failed")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  createdByAdminUser   V1AdminUser      @relation("V1PushCampaignCreatedBy", fields: [createdByAdminUserId], references: [id], onDelete: Restrict)
+  approvedByAdminUser  V1AdminUser?     @relation("V1PushCampaignApprovedBy", fields: [approvedByAdminUserId], references: [id], onDelete: SetNull)
+  rejectedByAdminUser  V1AdminUser?     @relation("V1PushCampaignRejectedBy", fields: [rejectedByAdminUserId], references: [id], onDelete: SetNull)
+  cancelledByAdminUser V1AdminUser?     @relation("V1PushCampaignCancelledBy", fields: [cancelledByAdminUserId], references: [id], onDelete: SetNull)
+  notifications        V1Notification[]
+
+  @@index([status, createdAt, id])
+  @@index([status, sentAt, id])
+  @@index([createdByAdminUserId])
+  @@index([approvedByAdminUserId])
+  @@index([rejectedByAdminUserId])
+  @@index([cancelledByAdminUserId])
+  @@map("v1_push_campaigns")
 }
 
 model V1PushSubscription {
@@ -2638,6 +2737,10 @@ model V1AdminUser {
   updatedAdCampaigns               V1AdCampaign[]                   @relation("V1AdCampaignUpdatedBy")
   createdLeagueSeries              V1LeagueSeries[]                 @relation("V1LeagueSeriesAdmin")
   decidedLeaguePromotions          V1LeaguePromotion[]              @relation("V1LeaguePromotionAdmin")
+  createdPushCampaigns             V1PushCampaign[]                 @relation("V1PushCampaignCreatedBy")
+  approvedPushCampaigns            V1PushCampaign[]                 @relation("V1PushCampaignApprovedBy")
+  rejectedPushCampaigns            V1PushCampaign[]                 @relation("V1PushCampaignRejectedBy")
+  cancelledPushCampaigns           V1PushCampaign[]                 @relation("V1PushCampaignCancelledBy")
 
   @@index([adminRole, status])
   @@index([grantedByAdminUserId])

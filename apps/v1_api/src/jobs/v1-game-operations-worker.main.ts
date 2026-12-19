@@ -58,6 +58,11 @@ import {
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
   TeamMatchNoOpponentCancelService,
 } from './team-match-no-opponent/team-match-no-opponent-cancel.service';
+import {
+  PUSH_CAMPAIGN_DELIVER_TYPE,
+  PUSH_CAMPAIGN_EXPIRE_TYPE,
+  PushCampaignDeliveryService,
+} from '../admin/push-campaign-delivery';
 import { V1GameOperationsWorkerModule } from './v1-game-operations-worker.module';
 import { V1GameOperationsWorkerService } from './v1-game-operations-worker.service';
 
@@ -167,6 +172,11 @@ async function bootstrap(): Promise<void> {
   const indexNowSubmit = new IndexNowSubmitService(prisma, { slackWebhookUrl: process.env.SLACK_INQUIRY_WEBHOOK_URL });
   worker.registerHandler(INDEXNOW_SUBMIT_SCAN_TYPE, indexNowSubmit.scanHandler);
   await prisma.$transaction((tx) => scheduleNextIndexNowScan(tx, new Date()));
+
+  // 어드민 발송 캠페인의 예약·청크 발송과 승인 대기 만료(Task 20261219 P2-2). 일감은 API 가 승인·요청 트랜잭션에 넣는다.
+  const pushCampaigns = new PushCampaignDeliveryService(prisma, webPush);
+  worker.registerHandler(PUSH_CAMPAIGN_DELIVER_TYPE, pushCampaigns.deliverHandler);
+  worker.registerHandler(PUSH_CAMPAIGN_EXPIRE_TYPE, pushCampaigns.expireHandler);
 
   // 30일이 지난 완료 일감 정리(지워도 되는 종류만). 같은 자기 예약 스캔이다.
   const outboxRetention = new OutboxRetentionService(prisma);

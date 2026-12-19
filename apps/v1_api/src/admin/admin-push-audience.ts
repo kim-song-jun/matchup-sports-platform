@@ -50,13 +50,55 @@ export function competitionMembersWhere(competitionId: string): Prisma.V1UserWhe
   };
 }
 
+/** 발송 캠페인의 추가 조건(Task 20261219 P2-2). 비운 조건은 제한이 없다. 여러 조건은 모두 만족해야 한다(AND). */
+export type PushAudienceSegments = {
+  /** 관심 종목(V1UserSportPreference) 중 하나라도 있으면 포함. */
+  sportIds?: readonly string[];
+  /** 활동 지역 중 하나라도 이 지역이거나 이 지역의 바로 아래 지역(시·도 → 시·군·구)이면 포함. */
+  regionIds?: readonly string[];
+  /** `inactive_over` 는 마지막 로그인이 N일보다 오래됐거나 기록이 없는 회원, `active_within` 은 N일 안에 로그인한 회원. */
+  lastLogin?: { rule: 'inactive_over' | 'active_within'; days: number };
+  /** 가입 시각 범위. from 이상, to 미만. */
+  joinedFrom?: Date;
+  joinedTo?: Date;
+};
+
 export type PushAudienceInput = {
   target: Exclude<PushSendTarget, 'user'>;
   competitionId?: string;
   gender?: PushAudienceGender;
+  segments?: PushAudienceSegments;
+  /** 광고성 발송이면 광고 수신에 동의한 회원만(S08). 동의 행이 없으면 미동의다. */
+  advertisement?: boolean;
+  /** 마지막 로그인 조건의 기준 시각. 캠페인은 발송을 시작한 시각을 넘겨 청크마다 대상이 흔들리지 않게 한다. */
+  now?: Date;
 };
 
-/** 대량 발송의 수신 후보 — 활성 계정 + (대회·리그면) 참가팀 팀원 + (성별을 골랐으면) 성별 조건. 공지 알림을 끈 회원은 발송 단계에서 건너뛴다. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function pushAudienceSegmentsWhere(segments: PushAudienceSegments, now: Date): Prisma.V1UserWhereInput[] {
+  const parts: Prisma.V1UserWhereInput[] = [];
+  if (segments.sportIds?.length) parts.push({ sportPreferences: { some: { sportId: { in: [...segments.sportIds] } } } });
+  if (segments.regionIds?.length) {
+    const regionIds = [...segments.regionIds];
+    parts.push({ regions: { some: { OR: [{ regionId: { in: regionIds } }, { region: { parentId: { in: regionIds } } }] } } });
+  }
+  if (segments.lastLogin) {
+    const boundary = new Date(now.getTime() - segments.lastLogin.days * DAY_MS);
+    parts.push(segments.lastLogin.rule === 'inactive_over'
+      ? { OR: [{ lastLoginAt: null }, { lastLoginAt: { lt: boundary } }] }
+      : { lastLoginAt: { gte: boundary } });
+  }
+  if (segments.joinedFrom || segments.joinedTo) {
+    parts.push({ createdAt: { ...(segments.joinedFrom ? { gte: segments.joinedFrom } : {}), ...(segments.joinedTo ? { lt: segments.joinedTo } : {}) } });
+  }
+  return parts;
+}
+
+/**
+ * 대량 발송의 수신 후보 — 활성 계정 + (대회·리그면) 참가팀 팀원 + (성별을 골랐으면) 성별 조건 + 캠페인 조건 + (광고성이면) 광고 수신 동의.
+ * 공지 알림을 끈 회원은 발송 단계에서 건너뛴다.
+ */
 export function buildPushAudienceWhere(input: PushAudienceInput): Prisma.V1UserWhereInput {
   const parts: Prisma.V1UserWhereInput[] = [{ accountStatus: 'active' }];
   if (input.target === 'competition') {
@@ -64,5 +106,10 @@ export function buildPushAudienceWhere(input: PushAudienceInput): Prisma.V1UserW
     parts.push(competitionMembersWhere(input.competitionId));
   }
   if (input.gender) parts.push(pushAudienceGenderWhere(input.gender));
+  if (input.segments) parts.push(...pushAudienceSegmentsWhere(input.segments, input.now ?? new Date()));
+  if (input.advertisement) parts.push({ notificationPreference: { is: { marketingEnabled: true } } });
   return parts.length === 1 ? parts[0] : { AND: parts };
 }
+
+/** 공지 알림을 끈 회원 — 알림 행이 없으면 켠 것으로 본다(notifications.service.ts 와 같은 기본값). */
+export const NOTICE_OFF_WHERE: Prisma.V1UserWhereInput = { notificationPreference: { is: { noticeEnabled: false } } };

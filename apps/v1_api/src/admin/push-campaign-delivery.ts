@@ -141,7 +141,8 @@ export class PushCampaignDeliveryService {
       await enqueueCampaignDelivery(tx, campaign, payload.chunk, resumeAt, `:after:${resumeAt.toISOString()}`);
       return;
     }
-    // 시작 시각은 첫 청크에서 한 번 고정한다 — 결과 공개 기준이고, 마지막 로그인 같은 상대 조건을 청크마다 같은 기준으로 센다.
+    // 시작 시각은 첫 청크에서 한 번 고정한다 — 결과 공개 기준이고, 마지막 로그인 같은 상대 조건의 경계 시각이다.
+    // 수신자 집합은 고정하지 않는다: 회원마다 자기 차례에 조건(로그인·소속·광고 동의·공지 알림·탈퇴)을 다시 확인받고, 업무 키로 두 번 받지 않는다.
     const startedAt = campaign.sendStartedAt ?? now;
     if (campaign.sendStartedAt === null) {
       const started = await tx.v1PushCampaign.updateMany({

@@ -459,7 +459,7 @@ MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생�
 - 밤(21~09시 KST): 일반 공지의 「바로」는 다음 9시로 예약된다(`nightDeferred`). 긴급만 밤에 바로 나간다. 광고는 밤에 「바로」(409 `CAMPAIGN_AD_QUIET_HOURS`)도, 9~21시 밖 예약(400 `CAMPAIGN_SCHEDULE_OUT_OF_WINDOW`)도 안 된다. 발송 도중 21시가 되면 일반 공지의 남은 청크는 9시로 미뤄진다.
 - 광고 고정 틀: 제목 앞 `(광고) 팀밋 · ` 와 본문 끝 수신거부 안내(`수신거부: 내 정보 › 알림 설정`)를 서버가 붙인다(`marketing-consent/advertising-message.ts` 공용 규칙). 광고는 9~21시(한국 시간)에만 나가고, 워커가 밤에 돌면 다음 9시로 미룬다. 링크는 `/events`·`/tournaments/campaigns/<slug>` 만(400 `CAMPAIGN_AD_LINK_NOT_EVENT_PAGE`). 서버 환경변수 `PUSH_AD_TEMPLATE_APPROVED=true`(운영 compose 가 `v1_api`·워커에 기본 `false` 로 넘긴다) 전에는 승인 요청(409 `CAMPAIGN_AD_TEMPLATE_UNAPPROVED`)과 워커 발송이 막히고 시험 발송만 된다.
 - 판 번호가 다르면 409 `CAMPAIGN_VERSION_CONFLICT`, 만료된 대기를 승인하면 409 `CAMPAIGN_EXPIRED`.
-- 발송: 워커 일감 `PUSH_CAMPAIGN_DELIVER` 가 100명씩 알림함 행(`targetType=notice`, `pushCampaignId`, 업무 키 `push-campaign:<id>:<userId>`)을 만들고 커밋 뒤 푸시한다. 워커가 죽어도 커서·청크 번호로 이어 가며 같은 사람에게 두 번 가지 않는다. 승인 대기 만료는 `PUSH_CAMPAIGN_EXPIRE`.
+- 발송: 워커 일감 `PUSH_CAMPAIGN_DELIVER` 가 100명씩 알림함 행(`targetType=notice`, `pushCampaignId`, 업무 키 `push-campaign:<id>:<userId>`)을 만들고 커밋 뒤 푸시한다. 워커가 죽어도 커서·청크 번호로 이어 가며 같은 사람에게 두 번 가지 않는다. 대상은 시작 때 목록으로 고정하지 않고 회원마다 자기 차례에 조건을 다시 확인한다 — 마지막 로그인 경계 시각만 발송 시작 시각(`sendStartedAt`)으로 고정하므로, 차례 전에 다시 로그인한 `inactive_over` 대상은 빠지고 그 사이 조건을 새로 만족한 회원은 들어간다. 승인 화면의 `estimatedRecipients` 는 예상치이고 실제 인원은 `recipientCount` 다. 승인 대기 만료는 `PUSH_CAMPAIGN_EXPIRE`.
 - `opened` 는 푸시를 눌러 연 인원(`pushOpenedAt`, 푸시 링크의 `nid` 로 기록), `read` 는 알림함에서 읽은 인원(`readAt`)이다. 푸시로 열면 읽음도 함께 남으므로 `read ⊇ opened`. 목록 항목도 같은 두 값을 내리고, 발송 시작 전·옛 이력 항목은 둘 다 `null`. 캠페인 푸시는 수신자별 알림 행 id 를 실어 보낸다.
 - 모든 쓰기는 감사 로그(`targetType=push_campaign`, `push_campaign.*`)를 남긴다.
 

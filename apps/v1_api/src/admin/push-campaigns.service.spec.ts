@@ -188,7 +188,7 @@ describe('PushCampaignsService', () => {
       await ctx.service.testSend(row.id, ownerA);
       expect(ctx.webPush.sendToUser).toHaveBeenCalledWith(ownerA.userId, {
         title: '[시험] (광고) 팀밋 · 겨울 리그 얼리버드',
-        body: '참가비 10% 할인돼요.\n수신거부: 내 정보 › 알림 설정에서 광고 알림 끄기',
+        body: '참가비 10% 할인돼요.\n수신거부: 내 정보 › 알림 설정',
         url: '/events',
       });
       expect(ctx.notifications).toHaveLength(0);

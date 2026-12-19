@@ -346,7 +346,7 @@ export class PushCampaignsService {
     const urgentReason = dto.urgentReason?.trim() || null;
     const requestedSendAt = dto.requestedSendAt ? new Date(dto.requestedSendAt) : null;
     if (requestedSendAt) {
-      const error = checkRequestedSendAt(requestedSendAt, now);
+      const error = checkRequestedSendAt(requestedSendAt, now, audience.isAdvertisement);
       if (error) timingFail(error);
     }
     if (urgentReason && requestedSendAt) fail(BadRequestException, 'CAMPAIGN_URGENT_IMMEDIATE_ONLY', '긴급 공지는 예약할 수 없어요. 바로 보내기로 골라 주세요.');

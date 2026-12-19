@@ -1,5 +1,6 @@
 import { isQuietHour, quietHoursEndAfter } from '../common/quiet-hours';
 import { isSafeAdLinkUrl } from '../ads/ad-link-url';
+import { advertisingSendAllowedAt } from '../marketing-consent/advertising-message';
 
 /** 승인 대기의 수명(Q-expiry=24h). 작성자가 고른 예약 시각이 더 이르면 그때 만료된다. */
 export const PUSH_CAMPAIGN_APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
@@ -7,24 +8,11 @@ export const PUSH_CAMPAIGN_APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
 export const PUSH_CAMPAIGN_SINGLE_DEDUPE_MS = 10 * 60 * 1000;
 
 /**
- * 광고 푸시의 고정 틀(S09). 운영자는 가운데 내용만 쓰고, 「(광고)」 머리와 수신거부 안내는 서버가 붙인다.
- * 문구는 법무 확인 전이다 — 확인 전에는 `isAdTemplateApproved()` 가 false 라 실제 회원에게 나가지 않는다.
+ * 법무가 광고 고정 틀(S09, `advertising-message.ts`)을 확인했다는 설정. 값이 정확히 'true' 일 때만 열린다(기본은 막힘).
+ * 확인 전에는 실제 회원에게 나가지 않고 시험 발송만 된다.
  */
-export const AD_TITLE_PREFIX = '(광고) 팀밋 · ';
-export const AD_OPT_OUT_NOTICE = '수신거부: 내 정보 › 알림 설정에서 광고 알림 끄기';
-
-/** 법무가 고정 틀을 확인했다는 설정. 값이 정확히 'true' 일 때만 열린다(기본은 막힘). */
 export function isAdTemplateApproved(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.PUSH_AD_TEMPLATE_APPROVED === 'true';
-}
-
-/** 운영자가 앞에 「(광고)」를 직접 붙여도 한 번만 남는다. */
-export function frameAdvertisement(title: string, body: string | null): { title: string; body: string } {
-  const content = title.replace(/^\s*(\(광고\)\s*)+/u, '').trim();
-  return {
-    title: `${AD_TITLE_PREFIX}${content}`,
-    body: body && body.trim() ? `${body.trim()}\n${AD_OPT_OUT_NOTICE}` : AD_OPT_OUT_NOTICE,
-  };
 }
 
 /**
@@ -56,10 +44,16 @@ export type SendPlan = { kind: 'send_now' } | { kind: 'schedule'; at: Date; nigh
 
 const scheduleError = (code: string, message: string): SendPlan => ({ kind: 'error', error: { code, message } });
 
-/** 작성자가 고른 예약 시각 검사 — 지금보다 뒤이고 9~21시(한국 시간) 안이어야 한다. 광고도 같은 창이다(S10). */
-export function checkRequestedSendAt(at: Date, now: Date): TimingError | null {
+/** 그 시각에 나갈 수 있나. 광고는 공용 광고 시간 규칙(S10)을, 긴급 공지는 밤에도 나간다. */
+export function canSendAt(at: Date, timing: Pick<CampaignTiming, 'urgent' | 'advertisement'>): boolean {
+  if (timing.advertisement) return advertisingSendAllowedAt(at);
+  return timing.urgent || !isQuietHour(at);
+}
+
+/** 작성자가 고른 예약 시각 검사 — 지금보다 뒤이고 9~21시(한국 시간) 안이어야 한다. */
+export function checkRequestedSendAt(at: Date, now: Date, advertisement: boolean): TimingError | null {
   if (at.getTime() <= now.getTime()) return { code: 'CAMPAIGN_SCHEDULE_IN_PAST', message: '예약 시각이 이미 지났어요.' };
-  if (isQuietHour(at)) return { code: 'CAMPAIGN_SCHEDULE_OUT_OF_WINDOW', message: '예약은 9시~21시(한국 시간) 사이만 고를 수 있어요.' };
+  if (!canSendAt(at, { urgent: false, advertisement })) return { code: 'CAMPAIGN_SCHEDULE_OUT_OF_WINDOW', message: '예약은 9시~21시(한국 시간) 사이만 고를 수 있어요.' };
   return null;
 }
 
@@ -72,10 +66,10 @@ function quietHoursPlan(now: Date, advertisement: boolean): SendPlan {
 /** 승인 요청(또는 1명 발송) 때 정하는 나갈 시각. `send_now` 는 「승인되면 바로」다. */
 export function planAtSubmit(timing: Pick<CampaignTiming, 'requestedSendAt' | 'urgent' | 'advertisement'>, now: Date): SendPlan {
   if (timing.requestedSendAt) {
-    const error = checkRequestedSendAt(timing.requestedSendAt, now);
+    const error = checkRequestedSendAt(timing.requestedSendAt, now, timing.advertisement);
     return error ? { kind: 'error', error } : { kind: 'schedule', at: timing.requestedSendAt, nightDeferred: false };
   }
-  if (timing.urgent || !isQuietHour(now)) return { kind: 'send_now' };
+  if (canSendAt(now, timing)) return { kind: 'send_now' };
   return quietHoursPlan(now, timing.advertisement);
 }
 
@@ -91,10 +85,10 @@ export function planAtApproval(timing: CampaignTiming, now: Date, late?: LateCho
   const passed = timing.nightDeferred && timing.scheduledAt !== null && timing.scheduledAt.getTime() <= now.getTime();
   if (late && !passed) return scheduleError('CAMPAIGN_LATE_CHOICE_NOT_NEEDED', '예약 시각이 지나지 않아 다시 정할 필요가 없어요.');
   if (late?.mode === 'reschedule') {
-    const error = checkRequestedSendAt(late.at, now);
+    const error = checkRequestedSendAt(late.at, now, timing.advertisement);
     return error ? { kind: 'error', error } : { kind: 'schedule', at: late.at, nightDeferred: false };
   }
-  if (late?.mode === 'now') return timing.urgent || !isQuietHour(now) ? { kind: 'send_now' } : quietHoursNowError(timing.advertisement);
+  if (late?.mode === 'now') return canSendAt(now, timing) ? { kind: 'send_now' } : quietHoursNowError(timing.advertisement);
   if (passed) {
     return {
       kind: 'error',
@@ -110,7 +104,7 @@ export function planAtApproval(timing: CampaignTiming, now: Date, late?: LateCho
     return { kind: 'schedule', at: timing.requestedSendAt, nightDeferred: false };
   }
   if (timing.nightDeferred && timing.scheduledAt) return { kind: 'schedule', at: timing.scheduledAt, nightDeferred: true };
-  if (timing.urgent || !isQuietHour(now)) return { kind: 'send_now' };
+  if (canSendAt(now, timing)) return { kind: 'send_now' };
   return quietHoursPlan(now, timing.advertisement);
 }
 

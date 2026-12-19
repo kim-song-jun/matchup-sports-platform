@@ -1,12 +1,13 @@
 import { Logger } from '@nestjs/common';
 import type { Prisma, V1PushCampaign } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { isQuietHour, quietHoursEndAfter } from '../common/quiet-hours';
+import { quietHoursEndAfter } from '../common/quiet-hours';
 import type { PushDeliverySummary, WebPushService } from '../notifications/web-push.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { GameOperationHandler } from '../jobs/v1-game-operations-worker.service';
 import { buildPushAudienceWhere, type PushAudienceGender } from './admin-push-audience';
-import { frameAdvertisement, isAdTemplateApproved } from './push-campaign-policy';
+import { advertisingBody, advertisingTitle } from '../marketing-consent/advertising-message';
+import { canSendAt, isAdTemplateApproved } from './push-campaign-policy';
 
 export const PUSH_CAMPAIGN_DELIVER_TYPE = 'PUSH_CAMPAIGN_DELIVER';
 export const PUSH_CAMPAIGN_EXPIRE_TYPE = 'PUSH_CAMPAIGN_EXPIRE';
@@ -26,9 +27,10 @@ export function campaignNotificationKey(campaignId: string, userId: string): str
   return `push-campaign:${campaignId}:${userId}`;
 }
 
-/** 실제로 나가는 제목·본문. 광고성은 고정 틀을 씌운다. */
+/** 실제로 나가는 제목·본문. 광고성은 공용 광고 틀(「(광고)」 머리·수신거부 안내)을 씌운다. */
 export function deliveredContent(campaign: Pick<V1PushCampaign, 'title' | 'body' | 'isAdvertisement'>): { title: string; body: string | null } {
-  return campaign.isAdvertisement ? frameAdvertisement(campaign.title, campaign.body) : { title: campaign.title.trim(), body: campaign.body };
+  if (!campaign.isAdvertisement) return { title: campaign.title.trim(), body: campaign.body };
+  return { title: advertisingTitle(campaign.title), body: advertisingBody(campaign.body ?? '') };
 }
 
 /** 대상 계산에 쓰는 캠페인 필드 — 미리보기(아직 저장 전)와 발송이 같은 함수를 쓴다. */
@@ -134,7 +136,7 @@ export class PushCampaignDeliveryService {
       await this.stop(tx, campaign, 'ad_template_unapproved');
       return;
     }
-    if (campaign.urgentReason === null && isQuietHour(now)) {
+    if (!canSendAt(now, { urgent: campaign.urgentReason !== null, advertisement: campaign.isAdvertisement })) {
       const resumeAt = quietHoursEndAfter(now);
       await enqueueCampaignDelivery(tx, campaign, payload.chunk, resumeAt, `:after:${resumeAt.toISOString()}`);
       return;

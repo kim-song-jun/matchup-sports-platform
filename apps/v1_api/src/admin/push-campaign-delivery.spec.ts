@@ -146,7 +146,29 @@ describe('PushCampaignDeliveryService', () => {
 
     const open = world({ users: 5, campaign: { isAdvertisement: true, title: '얼리버드' } });
     await run(open, new PushCampaignDeliveryService(open.prisma as never, open.webPush as never, { PUSH_AD_TEMPLATE_APPROVED: 'true' }, daytime), { campaignId: CAMPAIGN_ID, version: 3, chunk: 0 });
-    expect([...open.notifications.values()][0]).toMatchObject({ title: '(광고) 팀밋 · 얼리버드', body: '본문\n수신거부: 내 정보 › 알림 설정에서 광고 알림 끄기' });
+    expect([...open.notifications.values()][0]).toMatchObject({ title: '(광고) 팀밋 · 얼리버드', body: '본문\n수신거부: 내 정보 › 알림 설정' });
+  });
+
+  it.each([
+    ['(광고) 얼리버드', '본문', '본문\n수신거부: 내 정보 › 알림 설정'],
+    ['팀밋 · (광고) 얼리버드', null, '수신거부: 내 정보 › 알림 설정'],
+  ])('광고 제목 %s 은 머리가 한 번만 붙고, 본문 %s 끝에 수신거부 안내가 붙는다', async (title, body, sentBody) => {
+    const w = world({ users: 1, campaign: { isAdvertisement: true, title, body } });
+    await run(w, new PushCampaignDeliveryService(w.prisma as never, w.webPush as never, { PUSH_AD_TEMPLATE_APPROVED: 'true' }, daytime), { campaignId: CAMPAIGN_ID, version: 3, chunk: 0 });
+    expect([...w.notifications.values()][0]).toMatchObject({ title: '(광고) 팀밋 · 얼리버드', body: sentBody });
+  });
+
+  it('광고는 밤에 일감이 돌아도 보내지 않고 9시로 미룬다 — 같은 광고가 낮에는 나간다', async () => {
+    const night = () => kst('2026-12-19T21:30:00');
+    const ad = world({ users: 5, campaign: { isAdvertisement: true } });
+    await run(ad, new PushCampaignDeliveryService(ad.prisma as never, ad.webPush as never, { PUSH_AD_TEMPLATE_APPROVED: 'true' }, night), { campaignId: CAMPAIGN_ID, version: 3, chunk: 0 });
+    expect(ad.notifications.size).toBe(0);
+    expect(ad.webPush.sendToUser).not.toHaveBeenCalled();
+    expect(ad.events).toEqual([expect.objectContaining({ availableAt: kst('2026-12-20T09:00:00') })]);
+
+    const sameAdByDay = world({ users: 5, campaign: { isAdvertisement: true } });
+    await run(sameAdByDay, new PushCampaignDeliveryService(sameAdByDay.prisma as never, sameAdByDay.webPush as never, { PUSH_AD_TEMPLATE_APPROVED: 'true' }, daytime), { campaignId: CAMPAIGN_ID, version: 3, chunk: 0 });
+    expect(sameAdByDay.notifications.size).toBe(5);
   });
 
   describe('승인 대기 만료', () => {

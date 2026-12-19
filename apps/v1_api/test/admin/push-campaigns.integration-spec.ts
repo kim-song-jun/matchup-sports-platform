@@ -18,7 +18,7 @@ describe('push campaigns (real DB)', () => {
   const users = {
     soccer: id(), running: id(), seoul: id(), gangnam: id(), busan: id(),
     away31: id(), away29: id(), neverLoggedIn: id(), joined29: id(), joined31: id(),
-    adYes: id(), adNo: id(), adNoPreference: id(), noticeOff: id(),
+    adYes: id(), adFlagOnly: id(), adNo: id(), adNoPreference: id(), noticeOff: id(),
   };
   const sports = { soccer: id(), running: id() };
   const regions = { seoul: id(), gangnam: id(), busan: id(), bulk: id() };
@@ -71,9 +71,10 @@ describe('push campaigns (real DB)', () => {
       ...bulkUsers.map((userId) => ({ userId, regionId: regions.bulk })),
     ] });
     await prisma.v1NotificationPreference.createMany({ data: [
-      { userId: users.adYes, marketingEnabled: true },
+      { userId: users.adYes, marketingEnabled: true, marketingConsentedAt: daysAgo(10) },
+      { userId: users.adFlagOnly, marketingEnabled: true },
       { userId: users.adNo, marketingEnabled: false },
-      { userId: users.noticeOff, noticeEnabled: false, marketingEnabled: true },
+      { userId: users.noticeOff, noticeEnabled: false, marketingEnabled: true, marketingConsentedAt: daysAgo(10) },
       { userId: bulkUsers[7], noticeEnabled: false },
     ] });
     await prisma.v1AdminUser.create({ data: { id: adminId, userId: adminUserId, adminRole: 'ops' } });
@@ -121,10 +122,10 @@ describe('push campaigns (real DB)', () => {
       expect(await recipients({ target: 'broadcast', segments: { joinedFrom: daysAgo(60), joinedTo: daysAgo(30) } }, among)).toEqual(['joined31']);
     });
 
-    it('광고성이면 광고 수신에 동의한 사람만 — 미동의·설정 없음은 빠진다', async () => {
-      const among: Array<keyof typeof users> = ['adYes', 'adNo', 'adNoPreference'];
+    it('광고성이면 동의 기록이 있는 광고 수신 동의자만 — 기록 없는 켜짐·미동의·설정 없음은 빠진다', async () => {
+      const among: Array<keyof typeof users> = ['adYes', 'adFlagOnly', 'adNo', 'adNoPreference'];
       expect(await recipients({ target: 'broadcast', advertisement: true }, among)).toEqual(['adYes']);
-      expect(await recipients({ target: 'broadcast' }, among)).toEqual(['adNo', 'adNoPreference', 'adYes']);
+      expect(await recipients({ target: 'broadcast' }, among)).toEqual(['adFlagOnly', 'adNo', 'adNoPreference', 'adYes']);
     });
   });
 

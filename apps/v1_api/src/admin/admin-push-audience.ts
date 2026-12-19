@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { advertisingRecipientWhere } from '../marketing-consent/advertising-message';
 
 /**
  * 관리자 수동 푸시의 **수신 대상 계산 단일 소스**.
@@ -68,7 +69,7 @@ export type PushAudienceInput = {
   competitionId?: string;
   gender?: PushAudienceGender;
   segments?: PushAudienceSegments;
-  /** 광고성 발송이면 광고 수신에 동의한 회원만(S08). 동의 행이 없으면 미동의다. */
+  /** 광고성 발송이면 `advertisingRecipientWhere` 를 따르는 광고 수신 동의자만(S08). */
   advertisement?: boolean;
   /** 마지막 로그인 조건의 기준 시각. 캠페인은 발송을 시작한 시각을 넘겨 청크마다 대상이 흔들리지 않게 한다. */
   now?: Date;
@@ -107,7 +108,7 @@ export function buildPushAudienceWhere(input: PushAudienceInput): Prisma.V1UserW
   }
   if (input.gender) parts.push(pushAudienceGenderWhere(input.gender));
   if (input.segments) parts.push(...pushAudienceSegmentsWhere(input.segments, input.now ?? new Date()));
-  if (input.advertisement) parts.push({ notificationPreference: { is: { marketingEnabled: true } } });
+  if (input.advertisement) parts.push(advertisingRecipientWhere());
   return parts.length === 1 ? parts[0] : { AND: parts };
 }
 

@@ -1,5 +1,5 @@
 import {
-  approvalExpiresAt, frameAdvertisement, isAdEventLink, isAdTemplateApproved, planAtApproval, planAtSubmit, type CampaignTiming,
+  approvalExpiresAt, isAdEventLink, isAdTemplateApproved, planAtApproval, planAtSubmit, type CampaignTiming,
 } from './push-campaign-policy';
 
 /** 한국 시간 그대로 적는다(+09:00). */
@@ -88,17 +88,7 @@ describe('push campaign timing (P22-night=a, S10)', () => {
   });
 });
 
-describe('광고 고정 틀(S09·S11)', () => {
-  it('제목 앞 「(광고)」는 운영자가 직접 붙여도 한 번만, 본문 끝에 수신거부 안내', () => {
-    for (const title of ['겨울 리그 얼리버드', '(광고) 겨울 리그 얼리버드', '(광고)(광고) 겨울 리그 얼리버드']) {
-      const framed = frameAdvertisement(title, '참가비 10% 할인돼요.');
-      expect(framed.title).toBe('(광고) 팀밋 · 겨울 리그 얼리버드');
-      expect(framed.title.match(/\(광고\)/g)).toHaveLength(1);
-      expect(framed.body).toBe('참가비 10% 할인돼요.\n수신거부: 내 정보 › 알림 설정에서 광고 알림 끄기');
-    }
-    expect(frameAdvertisement('x', null).body).toBe('수신거부: 내 정보 › 알림 설정에서 광고 알림 끄기');
-  });
-
+describe('광고 링크·고정 틀 확인 설정(S09·S11)', () => {
   it.each([
     ['/events', true], ['/events?sport=futsal', true], ['/tournaments/campaigns/winter-2026', true],
     ['/matches', false], ['/events/../admin', false], ['/admin/events', false], ['//evil.example/events', false],

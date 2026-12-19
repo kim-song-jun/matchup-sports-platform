@@ -9,6 +9,7 @@ import {
 } from '@prisma/client';
 // 같은 `prisma/` 폴더 안의 모듈이라 프로덕션 이미지에도 함께 복사된다 — 아래 경고가 금지하는
 // 건 이 이미지에 없는 `../src/...` import 다.
+import { ALPHA_TEST_PHONE_BLOCKS, alphaTestPhone } from './alpha-test-phone';
 import { seedAlphaRound12Manual } from './seed-alpha-round12-manual';
 import { seedAlphaQaSquads } from './seed-alpha-qa-squads';
 import { seedAlphaKuffDemo } from './seed-alpha-kuff-demo';
@@ -233,10 +234,10 @@ export async function ensureAlphaQaRecordConsent(
 }
 
 export const PERSONAS: readonly PersonaSeed[] = [
-  { id: 'aa200000-0000-4000-8000-000000000001', email: 'alpha.qa.red@teameet.test', phone: '01001000001', nickname: '알파레드', realName: '김알파', gender: 'male' },
-  { id: 'aa200000-0000-4000-8000-000000000002', email: 'alpha.qa.blue@teameet.test', phone: '01001000002', nickname: '알파블루', realName: '이테스트', gender: 'female' },
-  { id: 'aa200000-0000-4000-8000-000000000003', email: 'alpha.qa.green@teameet.test', phone: '01001000003', nickname: '알파그린', realName: '박경기', gender: 'male' },
-  { id: 'aa200000-0000-4000-8000-000000000004', email: 'alpha.qa.gold@teameet.test', phone: '01001000004', nickname: '알파골드', realName: '최완료', gender: 'female' },
+  { id: 'aa200000-0000-4000-8000-000000000001', email: 'alpha.qa.red@teameet.test', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.tournamentQa, 0), nickname: '알파레드', realName: '김알파', gender: 'male' },
+  { id: 'aa200000-0000-4000-8000-000000000002', email: 'alpha.qa.blue@teameet.test', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.tournamentQa, 1), nickname: '알파블루', realName: '이테스트', gender: 'female' },
+  { id: 'aa200000-0000-4000-8000-000000000003', email: 'alpha.qa.green@teameet.test', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.tournamentQa, 2), nickname: '알파그린', realName: '박경기', gender: 'male' },
+  { id: 'aa200000-0000-4000-8000-000000000004', email: 'alpha.qa.gold@teameet.test', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.tournamentQa, 3), nickname: '알파골드', realName: '최완료', gender: 'female' },
 ] as const;
 
 export const TEAMS: readonly TeamSeed[] = [
@@ -250,10 +251,10 @@ export const TEAMS: readonly TeamSeed[] = [
 // separate from PERSONAS/TEAMS above so the alpha-QA teams never carry a
 // realistic-looking name, and vice versa.
 export const FEATURED_PERSONAS: readonly PersonaSeed[] = [
-  { id: 'ab200000-0000-4000-8000-000000000001', email: 'summer.cup.champion@teameet.alpha', phone: '01002000001', nickname: '김민준', realName: '김민준', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000002', email: 'summer.cup.runner@teameet.alpha', phone: '01002000002', nickname: '이서연', realName: '이서연', gender: 'female' },
-  { id: 'ab200000-0000-4000-8000-000000000003', email: 'summer.cup.scorer@teameet.alpha', phone: '01002000003', nickname: '박도윤', realName: '박도윤', gender: 'male' },
-  { id: 'ab200000-0000-4000-8000-000000000004', email: 'summer.cup.keeper@teameet.alpha', phone: '01002000004', nickname: '최유나', realName: '최유나', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000001', email: 'summer.cup.champion@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 0), nickname: '김민준', realName: '김민준', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000002', email: 'summer.cup.runner@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 1), nickname: '이서연', realName: '이서연', gender: 'female' },
+  { id: 'ab200000-0000-4000-8000-000000000003', email: 'summer.cup.scorer@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 2), nickname: '박도윤', realName: '박도윤', gender: 'male' },
+  { id: 'ab200000-0000-4000-8000-000000000004', email: 'summer.cup.keeper@teameet.alpha', phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.showcaseSquad, 3), nickname: '최유나', realName: '최유나', gender: 'female' },
 ] as const;
 
 export const FEATURED_TEAMS: readonly TeamSeed[] = [

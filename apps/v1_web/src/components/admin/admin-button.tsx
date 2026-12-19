@@ -19,14 +19,21 @@ const VARIANT_CLASSES: Record<AdminButtonVariant, string> = {
     'bg-[var(--red600)] text-white hover:bg-[var(--red700)]',
 };
 
+// md follows the admin density variable (36px inside the admin shell); the 40px fallback keeps
+// the same button on non-admin surfaces (tournament live console) unchanged.
 const SIZE_CLASSES: Record<AdminButtonSize, string> = {
-  md: 'h-[40px] px-4 rounded-xl text-[length:var(--font-size-label)]',
+  md: 'h-[var(--admin-control-h,40px)] px-4 rounded-xl text-[length:var(--font-size-label)]',
   sm: 'min-h-[36px] md:min-h-[32px] md:h-[32px] px-3 rounded-lg text-[length:var(--font-size-caption)]',
 };
+
+const POSITIONED = /(?:^|\s)(?:absolute|fixed|sticky|relative)(?:\s|$)/;
 
 function buildButtonClasses(variant: AdminButtonVariant, size: AdminButtonSize, className?: string): string {
   return [
     'inline-flex shrink-0 items-center justify-center gap-1.5 font-semibold whitespace-nowrap transition-colors',
+    // .tm-admin-hit grows the pointer target to 44px from a ::before that needs a positioned host.
+    'tm-admin-hit',
+    className && POSITIONED.test(className) ? '' : 'relative',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
     'disabled:cursor-not-allowed disabled:opacity-50',
     SIZE_CLASSES[size],

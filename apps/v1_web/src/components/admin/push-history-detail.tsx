@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useAdminPushHistoryDetail } from '@/hooks/use-admin-push-history';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import { useAdminScopeClass } from './admin-scope';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -31,13 +32,14 @@ function ChannelResult({ label, value }: { label: string; value: AdminPushDelive
 
 export function PushHistoryDetail({ id, open, onClose }: { id: string | null; open: boolean; onClose: () => void }) {
   const query = useAdminPushHistoryDetail(id);
+  const scopeClass = useAdminScopeClass();
   const { dialogRef, initialFocusRef, onBackdropClick, mounted, closing } = useModalA11y<HTMLButtonElement>({ open, onClose });
   if (!mounted) return null;
   const item = query.data;
   const hasContent = item?.content.source === 'snapshot' || item?.content.source === 'notification';
   const displayCount = (value: number | null) => value === null ? '미보관' : `${value.toLocaleString()}건`;
   return createPortal(
-    <div className={`fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark-32)] p-3 sm:p-6 tm-modal-scrim${closing ? ' is-closing' : ''}`} onClick={onBackdropClick}>
+    <div className={`fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark-32)] p-3 sm:p-6 tm-modal-scrim${closing ? ' is-closing' : ''}${scopeClass ? ` ${scopeClass}` : ''}`} onClick={onBackdropClick}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="push-history-dialog-title" className={`max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-[var(--card-surface)] p-5 sm:p-6 tm-modal-panel${closing ? ' is-closing' : ''}`}>
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 id="push-history-dialog-title" className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">발송 상세</h2>

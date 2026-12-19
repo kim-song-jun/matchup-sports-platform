@@ -187,3 +187,16 @@ describe('AdminDataTable renderMobileCard', () => {
     expect(list.querySelector('dl')).toBeNull();
   });
 });
+
+describe('AdminDataTable 기본 밀도', () => {
+  it('dense 옵션 없이도 머리·셀이 컴팩트 여백(py-2.5)이고 예전 넓은 여백(py-3.5)으로 돌아가지 않는다', () => {
+    render(<AdminDataTable<Row> columns={columns} rows={rows} keyExtractor={(row) => row.id} />);
+    const table = screen.getByRole('table');
+    const cells = [...within(table).getAllByRole('columnheader'), ...within(table).getAllByRole('cell')];
+    expect(cells).toHaveLength(2);
+    for (const cell of cells) {
+      expect(cell).toHaveClass('py-2.5');
+      expect(cell).not.toHaveClass('py-3.5');
+    }
+  });
+});

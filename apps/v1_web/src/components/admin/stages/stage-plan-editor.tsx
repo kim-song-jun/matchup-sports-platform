@@ -397,7 +397,7 @@ export function StagePlanEditor({ value, onChange, disabled = false }: { value: 
   }
   return <section className="space-y-5" aria-label="단계형 대회 구성">
     <SectionTitle title="단계와 편성" />
-    <p className="tm-text-label text-[var(--text-muted)]">한 단계만 만들어도 돼요. 단계마다 여러 풀리그·토너먼트를 두고, 다음 단계의 진출 출처와 시드 직행을 연결해요. 승점은 편성마다 새로 시작해요.</p>
+    <p className="tm-text-label text-[var(--text-muted)]">한 단계만 만들어도 돼요. 승점은 편성마다 새로 시작해요.</p>
     <fieldset disabled={disabled} className="space-y-5 min-w-0">
       <label className="flex min-h-11 items-center gap-2 tm-text-label"><input type="checkbox" checked={value.autoAdvance === true} onChange={e => onChange({ ...value, autoAdvance: e.target.checked })} />공식 순위가 확정되면 다음 단계 참가팀 자동 확정 · 동률은 운영자가 결정</label>
       <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3" role="group" aria-label="원클릭 시나리오 프리셋">

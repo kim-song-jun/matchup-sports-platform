@@ -272,7 +272,6 @@ function ActionLogPanel({ targetType, gameStartReverts = false }: { targetType: 
         keyExtractor={(r) => r.actionLogId}
         tableMaxWidth="max-w-none"
         fitContainer
-        dense
         stickyActions={false}
         renderMobileCard={(row) => (
           <div className="flex flex-col gap-1">
@@ -381,7 +380,6 @@ function StatusLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
         keyExtractor={(r) => r.statusChangeLogId}
         tableMaxWidth="max-w-none"
         fitContainer
-        dense
         stickyActions={false}
         renderMobileCard={(row) => (
           <div className="flex flex-col gap-1">

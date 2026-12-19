@@ -1,0 +1,42 @@
+/*
+ * Admin density: the admin type scale and control sizes sit one step below the global scale.
+ * Everything is scoped to the admin shell root and to `.tm-admin-scope`, which admin overlays
+ * carry because portals render outside the shell. Never target :root, html or body here —
+ * user-facing pages must keep the global tokens.
+ *
+ * `--font-size-caption`, `--font-size-label` and `--font-size-micro` stay global: they are the
+ * readability floor. `--font-size-input` stays 16px so iOS does not zoom on focus.
+ */
+.tm-admin-shell,
+.tm-admin-scope {
+  --font-size-body-sm: 13px;
+  --font-size-body: 14px;
+  --font-size-body-lg: 16px;
+  --font-size-subhead: 18px;
+  --font-size-heading: 22px;
+  --font-size-title-lg: 24px;
+  --font-size-kpi: 28px;
+
+  /* Visible height of buttons. The pointer target stays 44px through .tm-admin-hit. */
+  --admin-control-h: 36px;
+  /* Text fields and selects have no pseudo-element target, so touch keeps the full 44px. */
+  --admin-field-h: 36px;
+}
+
+@media (pointer: coarse) {
+  .tm-admin-shell,
+  .tm-admin-scope {
+    --admin-field-h: 44px;
+  }
+}
+
+.tm-admin-shell {
+  --admin-topbar-h: 48px;
+}
+
+/* Grows the pointer target of a short control to 44px without changing its layout box. */
+:is(.tm-admin-shell, .tm-admin-scope) .tm-admin-hit::before {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2));
+}

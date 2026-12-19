@@ -251,7 +251,7 @@ describe('registered assignment option editing', () => {
     fireEvent.keyDown(screen.getByLabelText('시간 수정 (한국 시간)'), { key: 'Escape' });
     expect(screen.queryByLabelText('시간 수정 (한국 시간)')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '구장 배정' }));
-    await screen.findByText('구장 등록은 플랫폼 운영자가 할 수 있어요. 등록된 구장은 배정할 수 있어요.');
+    await screen.findByText('구장 등록은 플랫폼 운영자가 할 수 있어요.');
     expect(screen.queryByRole('button', { name: /이름 수정$/ })).not.toBeInTheDocument();
     cleanup(); show(false, false); fireEvent.click(screen.getByRole('button', { name: '시간 배정' }));
     await screen.findByText(timeLabel(stamp), { selector: 'summary > span' });

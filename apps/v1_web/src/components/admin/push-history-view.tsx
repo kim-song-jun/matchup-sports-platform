@@ -57,7 +57,7 @@ export function PushHistoryView() {
       </div>
       <AdminDataTable columns={columns} rows={rows} keyExtractor={(row) => row.id} loading={query.isPending}
         error={query.isError && !query.data ? extractErrorMessage(query.error, '발송 이력을 불러오지 못했어요.') : undefined}
-        onRetry={() => void query.refetch()} fitContainer dense tableMaxWidth="max-w-none"
+        onRetry={() => void query.refetch()} fitContainer tableMaxWidth="max-w-none"
         stickyActions={false}
         onRowClick={(row) => { setSelectedId(row.id); setOpen(true); }}
         rowClickLabel={(row) => `${row.title ?? '제목 미보관'} 발송 상세 보기`}

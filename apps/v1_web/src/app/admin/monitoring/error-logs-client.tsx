@@ -321,7 +321,6 @@ export function ErrorLogsClient() {
         }
         tableMaxWidth="max-w-none"
         fitContainer
-        dense
         stickyActions={false}
         onRowClick={(row) => setSelectedId(row.id)}
         rowClickLabel={(row) => `${row.message} 상세 보기`}

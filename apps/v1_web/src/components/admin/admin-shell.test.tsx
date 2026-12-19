@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminShell } from './admin-shell';
+import { AdminDialog } from './admin-dialog';
 import { AdminTabNav } from '@/components/admin/admin-tab-nav';
 import { TAB_CONTAINER_SELECTOR, TAB_LINK_SELECTOR } from '@/components/v1-ui/navigation-tab-selectors';
 
@@ -261,13 +262,13 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
     );
 
     const hosts = ancestorClasses(screen.getByRole('navigation', { name: '섹션' }));
-    expect(hosts).toContain('[--admin-sticky-top:56px]');
+    // 하위 탭 줄이 붙는 고정 오프셋은 Topbar 높이 토큰과 같은 값이어야 한다.
+    expect(hosts).toContain('[--admin-sticky-top:var(--admin-topbar-h)]');
     expect(hosts).not.toContain('lg:[--admin-sticky-top:0px]');
-    expect(hosts).toContain('[--admin-sidebar-width:236px]');
+    expect(hosts).toContain('[--admin-sidebar-width:208px]');
     expect(hosts).toContain('[--admin-gutter:1.25rem]');
-    expect(hosts).toContain('md:[--admin-gutter:2rem]');
-    // 56px 는 모바일·데스크톱 공통 상단 Topbar 높이다.
-    expect(screen.getByRole('banner').className).toContain('h-[56px]');
+    expect(hosts).toContain('xl:[--admin-gutter:1.5rem]');
+    expect(screen.getByRole('banner').className).toContain('h-[var(--admin-topbar-h)]');
     expect(screen.getByRole('button', { name: '전역 검색 열기 (Cmd+K)' })).toBeInTheDocument();
   });
 
@@ -282,6 +283,18 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
     expect(expandBtn).toHaveAttribute('aria-pressed', 'true');
     expect(ancestorClasses(expandBtn)).toContain('[--admin-sidebar-width:64px]');
     expect(window.localStorage.getItem('teameet.admin.sidebarCollapsed')).toBe('1');
+  });
+
+  it('셸 안에서 연 모달은 포털로 셸 밖에 그려져도 어드민 크기 범위를 이어받는다', () => {
+    render(
+      <AdminShell>
+        <AdminDialog open title="포털 확인" onClose={() => {}}>내용</AdminDialog>
+      </AdminShell>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '포털 확인' });
+    expect(dialog.closest('.tm-admin-shell')).toBeNull();
+    expect(dialog.parentElement).toHaveClass('tm-admin-scope');
   });
 
   it('/admin/reports/teams 경로에서는 섹션 라벨이 "신고 누적 팀"으로 표시된다', () => {

@@ -73,7 +73,6 @@ export function LeagueSeriesView({
         // 캡이 남으면 탭을 오갈 때 카드 폭이 달라지고 1440 에서 오른쪽이 비어 보였다.
         tableMaxWidth="max-w-none"
         fitContainer
-        dense
         stickyActions={false}
         // 그룹 G(alpha 실측): 제목 텍스트를 Link로만 두면 실제 클릭 표면이 글자 높이(15px)뿐이라
         // 44px 터치 기준에 못 미친다. 행/카드 전체를 누르는 onRowClick(AdminDataTable 내장 기능,

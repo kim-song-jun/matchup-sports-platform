@@ -1265,7 +1265,6 @@ export default function LeagueMatchFixturesClient({
             // 캡을 풀고 표를 카드 폭에 맞춘다. 표는 읽기 전용 일정이라(수정은 행의 ⋯) 열이 넷뿐이다.
             tableMaxWidth="max-w-none"
             fitContainer
-            dense
             renderActions={(row) => {
               const canOpenConsole = row.status !== 'cancelled' && hasBothTeams(row);
               return (

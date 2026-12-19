@@ -52,7 +52,7 @@ export function TournamentDetailHeader({
       <Link
         href={listHref}
         aria-label={listLabel}
-        className={`order-1 -ml-2 inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
+        className={`order-1 -ml-2 tm-admin-hit relative inline-flex h-[var(--admin-control-h,40px)] w-[var(--admin-control-h,40px)] shrink-0 items-center justify-center rounded-full text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
       >
         <ChevronLeft size={24} aria-hidden="true" />
       </Link>
@@ -77,7 +77,7 @@ export function TournamentDetailHeader({
                 aria-expanded={expanded}
                 aria-haspopup={haspopup}
                 onClick={onToggle}
-                className={`inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] lg:border lg:border-[var(--list-row-border)] ${FOCUS_RING}`}
+                className={`tm-admin-hit relative inline-flex h-[var(--admin-control-h,40px)] w-[var(--admin-control-h,40px)] items-center justify-center rounded-xl text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] lg:border lg:border-[var(--list-row-border)] ${FOCUS_RING}`}
               >
                 <Ellipsis size={18} aria-hidden="true" />
               </button>
@@ -121,7 +121,7 @@ function LiveOpsButton({ href, label = '현장 운영', reasonLabel }: { href: s
       <button
         type="button"
         disabled
-        className="inline-flex min-h-[40px] flex-col items-start justify-center rounded-xl bg-[var(--surface-soft)] px-3 py-1 text-left text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)]"
+        className="inline-flex min-h-[var(--admin-control-h,40px)] flex-col items-start justify-center rounded-xl bg-[var(--surface-soft)] px-3 py-1 text-left text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)]"
       >
         <span>{label}</span>
         <span className="text-[length:var(--font-size-micro)] font-normal">{reasonLabel}</span>

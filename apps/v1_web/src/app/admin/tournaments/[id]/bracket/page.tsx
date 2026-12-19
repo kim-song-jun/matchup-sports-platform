@@ -129,12 +129,7 @@ function BracketPageBody() {
   const body = view === 'stages' && tournament?.stagePlan ? (
     <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 md:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
-        <div>
-          <h2 className="tm-text-subhead font-bold text-[var(--text-strong)]">단계·편성 관리</h2>
-          <p className="mt-0.5 tm-text-caption text-[var(--text-muted)]">
-            참가팀 배정, 경기 설정, 단계 구성을 모달 없이 한 화면에서 관리해요.
-          </p>
-        </div>
+        <h2 className="tm-text-subhead font-bold text-[var(--text-strong)]">단계·편성 관리</h2>
         <AdminButton size="sm" variant="secondary" onClick={() => changeView('canvas')}>
           대진표로 돌아가기
         </AdminButton>

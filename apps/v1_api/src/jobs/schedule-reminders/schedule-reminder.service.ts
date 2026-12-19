@@ -284,7 +284,7 @@ export class ScheduleReminderService {
 
   /**
    * Durable delivery for a reminder claim. Everything up to and including the
-   * `tx.v1Notification.createMany` call happens inside the caller's transaction (`tx`):
+   * `tx.v1Notification.createManyAndReturn` call happens inside the caller's transaction (`tx`):
    *
    *   1. Read each recipient's `teamEnabled` preference through `tx` (defaulting to enabled when
    *      no preference row exists — mirrors NotificationsService.createNotificationWithPrefCheck).
@@ -310,10 +310,9 @@ export class ScheduleReminderService {
    * fully, a forced reprocess of the SAME outbox claim previously re-sent a Web Push to every
    * recipient every single retry, even though `skipDuplicates` correctly kept the durable
    * `V1Notification` row to exactly one per recipient — the DB row was exactly-once, the push was
-   * not even "at-least-once" in the intended sense, it was "once per retry". Querying which
-   * recipients already have a durable row for this exact `businessKey` BEFORE issuing `createMany`
-   * — and only pushing to the ones that are genuinely new in *this* invocation — closes that gap:
-   * a forced re-delivery of an already-fully-delivered claim never re-pushes. A true delivery
+   * not even "at-least-once" in the intended sense, it was "once per retry". Pushing only to the
+   * rows `createManyAndReturn` reports as inserted by *this* invocation closes that gap: a forced
+   * re-delivery (or a concurrent worker that inserted first) never re-pushes. A true delivery
    * ledger with per-recipient retry (the review's suggested `(outboxId, recipientUserId, channel)
    * UNIQUE` table) would still be needed to make an individual failed push retryable — that
    * requires a migration and is out of scope here (HARD CONSTRAINTS forbid schema changes); see
@@ -348,13 +347,9 @@ export class ScheduleReminderService {
     if (enabledRecipients.length === 0) return;
 
     const businessKeyFor = (userId: string): string => `${claim.id}:${userId}`;
-    const alreadyDelivered = await tx.v1Notification.findMany({
-      where: { businessKey: { in: enabledRecipients.map(businessKeyFor) } },
-      select: { businessKey: true },
-    });
-    const alreadyDeliveredKeys = new Set(alreadyDelivered.map((n) => n.businessKey));
-
-    await tx.v1Notification.createMany({
+    // Only rows this insert actually created are pushed: a key that already exists (a retry, or a
+    // concurrent worker) is skipped, and the push link names the stored row (`nid`).
+    const inserted = await tx.v1Notification.createManyAndReturn({
       data: enabledRecipients.map((userId) => ({
         recipientUserId: userId,
         targetType: 'team',
@@ -365,15 +360,16 @@ export class ScheduleReminderService {
         businessKey: businessKeyFor(userId),
       })),
       skipDuplicates: true,
+      select: { id: true, recipientUserId: true },
     });
 
     // 밤에 보류한 푸시(push=false)도 알림함 행은 위에서 이미 남겼다(H1-night).
-    const newlyDeliveredRecipients = push ? enabledRecipients.filter((userId) => !alreadyDeliveredKeys.has(businessKeyFor(userId))) : [];
+    const newlyDelivered = push ? inserted : [];
 
-    for (const userId of newlyDeliveredRecipients) {
+    for (const { id: notificationId, recipientUserId: userId } of newlyDelivered) {
       const send = () =>
         void this.webPush
-          ?.sendToUser(userId, { title: event.title, body: event.body, url: event.deepLink ?? undefined })
+          ?.sendToUser(userId, { notificationId, title: event.title, body: event.body, url: event.deepLink ?? undefined })
           .catch(() => {
             // Best-effort only, and structurally unreachable before the createMany above has
             // resolved — a push failure must never undo or retry the already-durable notification.

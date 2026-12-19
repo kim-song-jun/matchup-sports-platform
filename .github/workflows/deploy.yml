@@ -1214,6 +1214,8 @@ jobs:
           SECRET_GABIA_SMS_ID: ${{ secrets.GABIA_SMS_ID }}
           SECRET_GABIA_API_KEY: ${{ secrets.GABIA_API_KEY }}
           SECRET_GABIA_SENDER_NUMBER: ${{ secrets.GABIA_SENDER_NUMBER }}
+          # 광고 동의 2년 확인 문자 보충 스위치(비밀 아님). 비워 두면 기존 값을 유지하므로 끌 때는 "false" 로 둔다.
+          SECRET_MARKETING_RECONFIRM_SMS_ENABLED: ${{ vars.MARKETING_RECONFIRM_SMS_ENABLED }}
           SECRET_SES_REGION: ${{ vars.SES_REGION }}
           SECRET_EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           SECRET_SLACK_INQUIRY_WEBHOOK_URL: ${{ secrets.SLACK_INQUIRY_WEBHOOK_URL }}

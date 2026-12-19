@@ -12,6 +12,7 @@ import {
 } from './dto/notifications.dto';
 import { REALTIME_NOTIFIER, RealtimeNotifierPort } from './realtime-notifier.port';
 import { WebPushService } from './web-push.service';
+import { hasMarketingConsent } from '../marketing-consent/marketing-consent-policy';
 
 /** Notification event types emitted by domain services. */
 export type NotificationEventType =
@@ -90,6 +91,11 @@ export type NotificationEventType =
   // 로그인한 계정의 이메일(연락·로그인 ID)이 바뀌었을 때 그 계정에게. 보안 알림이라 알림 설정과 무관하게 변경과 같은
   // 트랜잭션에서 남긴다(createInTransaction). 이메일 증명을 거친 변경에만 보내고, 주소는 가려서 싣는다.
   | 'email_changed'
+  // 광고성 정보 수신 동의·철회 처리 결과 통지(정보통신망법 제50조 ⑦)와 2년 확인 안내(⑧). 법이 정한 통지라 알림 설정과
+  // 무관하게 남긴다(createInTransaction). 광고가 아니므로 「(광고)」를 붙이지 않는다.
+  | 'marketing_consent_granted'
+  | 'marketing_consent_withdrawn'
+  | 'marketing_consent_reconfirm'
   // H3: 팀장·어드민이 팀을 보관(해체)하면 팀원 전원과 가입 신청자에게 한 번 알린다. 도착지는 해체된 팀 페이지.
   | 'team_dissolved'
   // Task 12, reminders lane: fired by the durable worker (jobs/schedule-reminders/schedule-reminder.service.ts)
@@ -369,7 +375,10 @@ function targetTypeForEvent(type: NotificationEventType, competitionKind?: V1Com
     type === 'social_identity_linked' ||
     type === 'social_identity_unlinked' ||
     type === 'phone_released_by_operator' ||
-    type === 'email_changed'
+    type === 'email_changed' ||
+    type === 'marketing_consent_granted' ||
+    type === 'marketing_consent_withdrawn' ||
+    type === 'marketing_consent_reconfirm'
   ) {
     return 'system';
   }
@@ -502,6 +511,8 @@ export function notificationCopyFor(
   };
 }
 
+const NOTIFICATION_SETTINGS_ROUTE = '/my/settings/notifications';
+
 /** 초대받은 사람이 수락·거절하는 내 초대함. 초대 도착 알림의 도착지이자, 그 알림을 찾는 열쇠다. */
 const TEAM_INVITATION_INBOX_LINK = '/my/invitations';
 
@@ -526,6 +537,12 @@ function deepLinkForEvent(
   }
   if (type === 'phone_released_by_operator') {
     return PHONE_VERIFICATION_ROUTE;
+  }
+  if (type === 'marketing_consent_granted' || type === 'marketing_consent_withdrawn') {
+    return NOTIFICATION_SETTINGS_ROUTE;
+  }
+  if (type === 'marketing_consent_reconfirm') {
+    return `${NOTIFICATION_SETTINGS_ROUTE}?notice=marketing-reconfirm`;
   }
   // 새 팀장·나간 멤버 알림은 멤버 관리(멤버 탭)로 — 나머지 역할 알림은 기본 팀 상세로 간다.
   if ((type === 'team_owner_received' || type === 'team_member_left') && targetId) {
@@ -696,6 +713,9 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   social_identity_unlinked: '로그인 수단이 해제됐어요',
   phone_released_by_operator: '휴대폰 번호가 해제됐어요',
   email_changed: '계정 이메일이 바뀌었어요',
+  marketing_consent_granted: '광고성 정보 수신 동의를 처리했어요',
+  marketing_consent_withdrawn: '광고성 정보 수신 동의 철회를 처리했어요',
+  marketing_consent_reconfirm: '광고성 정보 수신 동의를 확인해 주세요',
   team_dissolved: '팀이 해체됐어요',
   schedule_rsvp_deadline_reminder: '참석 여부를 알려주세요',
   schedule_guest_recruitment_close_reminder: '용병 모집이 곧 마감돼요',
@@ -797,6 +817,12 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   social_identity_unlinked: '{name} 로그인이 해제됐어요. 다른 기기는 로그아웃됐어요. 본인이 아니라면 고객센터로 문의해 주세요.',
   phone_released_by_operator: '운영자가 이 계정의 휴대폰 번호를 해제했어요. 계정은 그대로이고, 휴대폰 번호를 다시 인증해 주세요.',
   email_changed: '이메일이 {name}(으)로 바뀌었어요. 본인이 아니라면 고객센터로 문의해 주세요.',
+  marketing_consent_granted:
+    '팀밋이 {when}에 앱 푸시 광고 수신 동의를 처리했어요. 광고는 밤 9시~아침 9시에는 보내지 않아요. 바꾸려면: 내 정보 › 알림 설정',
+  marketing_consent_withdrawn:
+    '팀밋이 {when}에 앱 푸시 광고 수신 동의 철회를 처리했어요. 이제 광고 알림을 보내지 않아요. 다시 받으려면: 내 정보 › 알림 설정',
+  marketing_consent_reconfirm:
+    '{when} 앱 푸시 광고 수신에 동의했어요(보낸 곳: 팀밋). 계속 받으려면 그대로 두면 돼요. 그만 받으려면 내 정보 › 알림 설정에서 끄세요.',
   team_dissolved: '지난 기록은 그대로 남아요.',
   schedule_rsvp_deadline_reminder: '투표 마감 전에 참석 여부를 남겨주세요.',
   schedule_guest_recruitment_close_reminder: '모집 마감 전에 신청 현황을 확인해 주세요.',
@@ -1394,13 +1420,11 @@ export class NotificationsService {
       update: {
         ...(dto.importantEnabled === undefined ? {} : { importantEnabled: dto.importantEnabled }),
         ...(dto.activityEnabled === undefined ? {} : { activityEnabled: dto.activityEnabled }),
-        ...(dto.marketingEnabled === undefined ? {} : { marketingEnabled: dto.marketingEnabled }),
       },
       create: {
         userId: user.id,
         importantEnabled: dto.importantEnabled ?? true,
         activityEnabled: dto.activityEnabled ?? true,
-        marketingEnabled: dto.marketingEnabled ?? false,
       },
     });
     return toPreferencesResponse(preferences);
@@ -1411,12 +1435,13 @@ function toPreferencesResponse(preferences: {
   importantEnabled: boolean;
   activityEnabled: boolean;
   marketingEnabled: boolean;
+  marketingConsentedAt?: Date | null;
   updatedAt: Date;
 }) {
   return {
     importantEnabled: preferences.importantEnabled,
     activityEnabled: preferences.activityEnabled,
-    marketingEnabled: preferences.marketingEnabled,
+    marketingEnabled: hasMarketingConsent(preferences),
     updatedAt: preferences.updatedAt,
   };
 }

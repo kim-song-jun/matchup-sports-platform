@@ -22,6 +22,7 @@
 | `GET` | `/api/v1/users/:userId/public-profile` | Optional | - | 공개 프로필 |
 | `GET` | `/api/v1/me/settings` | Required | - | 계정·알림 설정 |
 | `PATCH` | `/api/v1/me/settings` | Required | `UpdateSettingsDto` | 알림 설정 수정 |
+| `PUT` | `/api/v1/me/marketing-consent` | Required | `UpdateMarketingConsentDto` | 광고성 정보 수신 동의·철회 |
 | `PATCH` | `/api/v1/me/regions` | Required | `UpdateMyRegionsDto` | 대표 활동 지역 수정 |
 | `PATCH` | `/api/v1/me/preferences` | Required | `UpdateMyPreferencesDto` | 종목·지역 선호 전체 동기화 |
 | `POST` | `/api/v1/auth/logout` | Controller guard 없음 | - | 세션 로그아웃 응답 |
@@ -113,10 +114,29 @@ PROFILE_COMPLETION_REQUIRED`와 `details.missingFields`, `details.next.route = "
 
 ### `GET/PATCH /me/settings`
 
-- 조회 응답은 `account`, `profile`, `notifications`를 반환한다.
-- `UpdateSettingsDto.notifications`의 선택 boolean 필드: `activityEnabled`, `matchEnabled`, `teamEnabled`, `teamMatchEnabled`, `chatEnabled`, `noticeEnabled`, `marketingEnabled`.
+- 조회 응답은 `account`, `profile`, `notifications`, `marketingConsent`를 반환한다.
+  `marketingConsent`는 `{ marketingEnabled, consentedAt, source: 'signup'|'settings'|null, nextReconfirmDueAt }`다.
+  `notifications.marketingEnabled`와 `marketingConsent.marketingEnabled`는 같은 값이고, 동의 기록 없이 켜져만 있던 옛 행은 `false`다.
+- `UpdateSettingsDto.notifications`의 선택 boolean 필드: `activityEnabled`, `matchEnabled`, `teamEnabled`, `teamMatchEnabled`, `chatEnabled`, `noticeEnabled`.
+  `marketingEnabled`는 받지 않는다(400) — 아래 `PUT /me/marketing-consent`로만 바꾼다.
 - 사용자 화면의 경기·대회 스위치는 `matchEnabled`, `teamMatchEnabled`, `activityEnabled`를 함께 갱신한다.
 - 수정 응답은 `{ profile, notifications, updatedAt }`이다.
+
+### `PUT /me/marketing-consent`
+
+```json
+{ "enabled": true }
+```
+
+- 광고성 정보(앱 푸시 광고) 수신 동의·철회. active 계정만(그 밖은 `403 PERMISSION_DENIED`).
+- 바뀔 때만 `v1_marketing_consent_events`에 `granted`/`withdrawn`(source `settings`)를 남기고, 알림 설정의
+  `marketingEnabled`·`marketingConsentedAt`·`marketingConsentSource`를 같은 트랜잭션에서 맞춘다. 같은 값을 다시 보내면
+  아무것도 남기지 않는다.
+- 바뀌면 처리 결과(일시·내용)를 알림함에 남기고 푸시한다(`marketing_consent_granted`/`_withdrawn`, 알림 설정과 무관).
+- 동의하면 동의일 기준 2년마다(만료 30일 전 10:00 KST) 확인 안내가 예약된다(outbox `MARKETING_CONSENT_RECONFIRM`).
+  철회하면 예약된 안내는 실행 때 스스로 끝난다. 가입 때 동의한 약관 문서(`signup_marketing`)가 있으면 철회 때
+  그 약관 기록에 `revoked`를 덧붙인다.
+- 응답 `data`: `{ marketingEnabled, consentedAt, source, nextReconfirmDueAt, processedAt }`.
 
 ### `PATCH /me/regions`
 

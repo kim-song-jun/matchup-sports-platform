@@ -180,6 +180,15 @@ services:
       APPLE_SIGN_IN_TEAM_ID: ${APPLE_SIGN_IN_TEAM_ID:-}
       APPLE_SIGN_IN_PRIVATE_KEY: ${APPLE_SIGN_IN_PRIVATE_KEY:-}
       APPLE_SIGN_IN_TOKEN_ENCRYPTION_KEY: ${APPLE_SIGN_IN_TOKEN_ENCRYPTION_KEY:-}
+      # 광고 동의 2년 확인 안내의 문자 보충(푸시가 닿지 않을 때). 플래그가 "true" 일 때만 보내고, 공급자·키는 v1_api 와 같다.
+      MARKETING_RECONFIRM_SMS_ENABLED: ${MARKETING_RECONFIRM_SMS_ENABLED:-false}
+      SMS_PROVIDER: ${SMS_PROVIDER:-solapi}
+      SOLAPI_API_KEY: ${SOLAPI_API_KEY:-}
+      SOLAPI_API_SECRET: ${SOLAPI_API_SECRET:-}
+      SOLAPI_SENDER_NUMBER: ${SOLAPI_SENDER_NUMBER:-}
+      GABIA_SMS_ID: ${GABIA_SMS_ID:-}
+      GABIA_API_KEY: ${GABIA_API_KEY:-}
+      GABIA_SENDER_NUMBER: ${GABIA_SENDER_NUMBER:-}
     logging:
       driver: json-file
       options:

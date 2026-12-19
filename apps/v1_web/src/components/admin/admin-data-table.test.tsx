@@ -189,14 +189,12 @@ describe('AdminDataTable renderMobileCard', () => {
 });
 
 describe('AdminDataTable 기본 밀도', () => {
-  it('dense 옵션 없이도 머리·셀이 컴팩트 여백(py-2.5)이고 예전 넓은 여백(py-3.5)으로 돌아가지 않는다', () => {
+  it('데스크톱 머리·셀 여백은 어드민 변수에서 오고, 변수가 없는 운영자 화면에서는 예전 여백(14px·12px)으로 돌아간다', () => {
     render(<AdminDataTable<Row> columns={columns} rows={rows} keyExtractor={(row) => row.id} />);
     const table = screen.getByRole('table');
-    const cells = [...within(table).getAllByRole('columnheader'), ...within(table).getAllByRole('cell')];
-    expect(cells).toHaveLength(2);
-    for (const cell of cells) {
-      expect(cell).toHaveClass('py-2.5');
-      expect(cell).not.toHaveClass('py-3.5');
-    }
+    const header = within(table).getByRole('columnheader');
+    const cell = within(table).getByRole('cell');
+    expect(header).toHaveClass('px-[var(--admin-cell-px,0.875rem)]', 'py-[var(--admin-head-py,0.75rem)]');
+    expect(cell).toHaveClass('px-[var(--admin-cell-px,0.875rem)]', 'py-[var(--admin-cell-py,0.875rem)]');
   });
 });

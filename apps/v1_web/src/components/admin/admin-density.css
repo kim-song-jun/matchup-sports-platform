@@ -26,6 +26,10 @@
   /* Gap under AdminPageHeader (and its skeleton). Components fall back to the global 1.25rem / 1.5rem. */
   --admin-header-mb: 1rem;
   --admin-header-mb-md: 1.25rem;
+  /* AdminDataTable desktop padding. Components fall back to the old 14px / 12px. */
+  --admin-cell-px: 0.75rem;
+  --admin-cell-py: 0.625rem;
+  --admin-head-py: 0.625rem;
 }
 
 @media (pointer: coarse) {

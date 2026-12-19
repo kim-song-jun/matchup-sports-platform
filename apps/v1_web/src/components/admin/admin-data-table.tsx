@@ -162,8 +162,9 @@ export function AdminDataTable<T>({
   // tableMaxWidth (the table sizes to its content inside a horizontally
   // scrollable wrapper instead).
   function renderTable(compact: boolean) {
-    const headerPad = 'px-3 py-2.5';
-    const cellPad = 'px-3 py-2.5';
+    // Admin scope sets the compact values; outside it (organizer pages reuse this table) the fallbacks keep the old padding.
+    const headerPad = compact ? 'px-3 py-2.5' : 'px-[var(--admin-cell-px,0.875rem)] py-[var(--admin-head-py,0.75rem)]';
+    const cellPad = compact ? 'px-3 py-2.5' : 'px-[var(--admin-cell-px,0.875rem)] py-[var(--admin-cell-py,0.875rem)]';
     // tableMaxWidth는 데스크톱 래퍼(아래 hidden lg:block div)에만 적용한다 —
     // 여기 <table> 자체에 같이 걸면 w-max로 콘텐츠 폭까지 자라야 할 테이블이
     // 그 cap에 눌려 overflow-x-auto 스크롤 대신 다시 컬럼 압축이 재발한다.

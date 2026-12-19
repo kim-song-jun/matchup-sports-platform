@@ -26,7 +26,8 @@ export interface TournamentStatusMenuProps {
   onToggleVisibility: (next: boolean) => void;
 }
 
-function StageProgress({ status }: { status: V1TournamentStatus }) {
+/** 진행 단계 막대 — 칩 메뉴와 설정 패널이 머리에 같이 쓴다. */
+export function StageProgress({ status }: { status: V1TournamentStatus }) {
   const current = stageIndex(status);
   return (
     <div>
@@ -56,6 +57,26 @@ function StageProgress({ status }: { status: V1TournamentStatus }) {
         </ol>
       )}
     </div>
+  );
+}
+
+function tournamentVisibilityLabel(status: V1TournamentStatus, isPublic: boolean): string | null {
+  return status === 'cancelled' ? null : isPublic ? '공개' : '비공개';
+}
+
+/** 누를 수 없는 상태 칩 — 상태와 공개 여부를 글자로만 보인다. */
+export function TournamentStatusInfo({ status, isPublic }: { status: V1TournamentStatus; isPublic: boolean }) {
+  const visibilityLabel = tournamentVisibilityLabel(status, isPublic);
+  return (
+    <span className="inline-flex h-[var(--admin-control-h,40px)] items-center gap-2 px-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
+      <AdminStatusPill status={status} label={tournamentStatusLabel(status)} hideIconOnPhone />
+      {visibilityLabel ? (
+        <>
+          <span aria-hidden="true" className="h-3 w-px bg-[var(--border-strong)]" />
+          <span className="text-[var(--text-body)]">{visibilityLabel}</span>
+        </>
+      ) : null}
+    </span>
   );
 }
 
@@ -96,22 +117,10 @@ export function TournamentStatusMenu({
   ];
 
   const chipLabel = tournamentStatusLabel(status);
-  const visibilityLabel = status === 'cancelled' ? null : isPublic ? '공개' : '비공개';
+  const visibilityLabel = tournamentVisibilityLabel(status, isPublic);
 
   // 열 항목이 없으면(조회 전용 관리자의 취소된 대회) 누를 수 없는 버튼 대신 상태만 보인다.
-  if (actions.length === 0) {
-    return (
-      <span className="inline-flex h-[var(--admin-control-h,40px)] items-center gap-2 px-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
-        <AdminStatusPill status={status} label={chipLabel} hideIconOnPhone />
-        {visibilityLabel ? (
-          <>
-            <span aria-hidden="true" className="h-3 w-px bg-[var(--border-strong)]" />
-            <span className="text-[var(--text-body)]">{visibilityLabel}</span>
-          </>
-        ) : null}
-      </span>
-    );
-  }
+  if (actions.length === 0) return <TournamentStatusInfo status={status} isPublic={isPublic} />;
 
   return (
     <ActionMenu

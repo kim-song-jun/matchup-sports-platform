@@ -3,14 +3,16 @@
 import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import {
+  AdminActionsHost,
+  AdminButton,
+  AdminPageActions,
   AdminTableSkeleton,
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
 import { AdminTabNav } from '@/components/admin/admin-tab-nav';
-import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
+import { ScoreboardEntryButton, ScoreboardEntrySheet } from '@/components/scoreboard/scoreboard-entry';
 import { GateConfirmModal } from '@/components/admin/operation-flag-gate-confirm-modal';
-import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
@@ -24,10 +26,11 @@ import { canWriteTournamentAdmin, deriveTournamentAdminRole, type TournamentAdmi
 import { useTournamentOpsAccess } from './tournament-ops-quick-links';
 import { TournamentAdminProvider, type TournamentStatusAdvance } from './tournament-admin-context';
 import { REVERT_COPY, formatDateRange, revertTargetStatus } from './tournament-admin-shared';
-import { TournamentDetailHeader } from './tournament-detail-header';
+import { buildTournamentActionItems } from './tournament-admin-actions';
+import { LiveOpsButton, TournamentDetailHeader } from './tournament-detail-header';
 import { buildTournamentNav } from './tournament-nav-model';
 import { buildTournamentSetupItems, requiredSetupLabels } from './tournament-overview-model';
-import { TournamentStatusMenu } from './tournament-status-menu';
+import { StageProgress, TournamentStatusInfo } from './tournament-status-menu';
 import { primaryStatusAction, statusConfirmOptions, type StatusAction } from './tournament-status-model';
 import { useAdminListReturnHref } from '../../use-admin-url-list-query';
 
@@ -54,8 +57,9 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
   const opsAccess = useTournamentOpsAccess({ tournamentId: id, staffSurface, basePath: navigation?.operationsBasePath });
   const [revertOpen, setRevertOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  // 태블릿·데스크톱(768+)에서는 다음 단계 주 버튼이 머리에, 폰에서는 개요 카드에 있다 — 한 곳에만 둔다.
-  const advanceInHeader = useMediaQuery(MD_UP_MEDIA_QUERY);
+  const [scoreboardOpen, setScoreboardOpen] = useState(false);
+  // 태블릿·데스크톱(768+)은 펼친 버튼 + ⋯, 폰은 주 버튼 + 「설정」이다. 다음 단계 주 버튼도 같은 폭에서 머리에 있고 폰에서는 개요 카드에 있다.
+  const expanded = useMediaQuery(MD_UP_MEDIA_QUERY);
   const { toasts, showToast } = useAdminToast();
   const { confirm: confirmStatusChange, ConfirmModal: StatusConfirmModal } = useConfirm();
   const pathname = usePathname();
@@ -159,16 +163,28 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
       }
     : null;
 
-  // 경기가 생기기 전에는 현장 운영이 머리에 없고 ⋯ 메뉴 안에 있다. 접근 판정은 스태프 배정 조회 하나라 둘이 같이 잠긴다.
+  // 경기가 생기기 전에는 현장 운영이 펼친 머리에 없고 패널 안에 있다. 접근 판정은 스태프 배정 조회 하나라 둘이 같이 잠긴다.
   const showLiveOpsInHeader = (counts?.fixtures ?? 0) > 0;
-  const opsAction = (key: string, label: string, path: string): ActionSheetAction =>
-    opsAccess.reasonLabel
-      ? { key, label, disabled: true, disabledReason: opsAccess.reasonLabel, onSelect: () => {} }
-      : { key, label, href: `${opsAccess.base}/${path}` };
-  const moreActions: ActionSheetAction[] = [
-    ...(showLiveOpsInHeader ? [] : [opsAction('live-ops', '현장 운영', 'operations')]),
-    opsAction('staff', '스태프 배정', 'staff'),
-  ];
+  const phoneLiveOps = tournament.status === 'in_progress' || tournament.status === 'closed';
+  const scoreboard = showLiveOpsInHeader && isPublic;
+  const actionItems = buildTournamentActionItems({
+    status: tournament.status,
+    isPublic,
+    canWrite,
+    canRevertStart,
+    statusPending: changeStatus.isPending,
+    visibilityPending: updateVisibility.isPending,
+    expanded,
+    headerAdvanceKey: expanded && primary ? primary.key : null,
+    phoneLiveOps,
+    expandedLiveOps: showLiveOpsInHeader,
+    scoreboard,
+    ops: opsAccess,
+    onStatusAction: (action) => void handleStatusAction(action),
+    onToggleVisibility: handleToggleVisibility,
+    onOpenScoreboard: () => setScoreboardOpen(true),
+  });
+  const liveOpsButton = <LiveOpsButton href={`${opsAccess.base}/operations`} reasonLabel={opsAccess.reasonLabel} />;
 
   const nav = buildTournamentNav({
     id,
@@ -190,80 +206,86 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
 
   return (
     <TournamentAdminProvider
-      value={{ tournamentId: id, basePath, liveBase: opsAccess.base, role, canWrite, showToast, overviewAdvance: advanceInHeader ? null : advance }}
+      value={{ tournamentId: id, basePath, liveBase: opsAccess.base, role, canWrite, showToast, overviewAdvance: expanded ? null : advance }}
     >
-      <TournamentDetailHeader
-        title={tournament.title}
-        meta={meta}
-        listHref={listHref}
-        statusMenu={
-          <TournamentStatusMenu
-            status={tournament.status}
-            isPublic={isPublic}
-            canWrite={canWrite}
-            canRevertStart={canRevertStart}
-            visibilityPending={updateVisibility.isPending}
-            statusPending={changeStatus.isPending}
-            onStatusAction={(action) => void handleStatusAction(action)}
-            onToggleVisibility={handleToggleVisibility}
-          />
-        }
-        inlineActions={
-          showLiveOpsInHeader && isPublic ? (
-            <ScoreboardEntryButton tournamentId={id} iconSize={16} className={headerSecondaryButton} />
-          ) : undefined
-        }
-        primaryAction={advanceInHeader && advance ? advance : undefined}
-        liveOps={showLiveOpsInHeader ? { href: `${opsAccess.base}/operations`, reasonLabel: opsAccess.reasonLabel } : undefined}
-        moreActions={moreActions}
-      />
-
-      <AdminTabNav
-        ariaLabel="대회 관리 섹션"
-        tabs={nav.tabs}
-        more={{ label: '더보기', groups: nav.more }}
-        basePath={basePath}
-        pathname={pathname}
-      />
-
-      <div className="mt-6 min-w-0">{children}</div>
-
-      {/* 상태 변경 확인과 사유 필수 게이트 */}
-      {StatusConfirmModal}
-      <GateConfirmModal
-        open={cancelOpen}
-        pending={changeStatus.isPending}
-        title="대회를 취소할까요?"
-        description="취소 사유를 남겨 주세요. 취소 후에도 초안으로 복구할 수 있어요."
-        confirmLabel="대회 취소하기"
-        cancelLabel="돌아가기"
-        tone="blue"
-        onConfirm={(reason) => {
-          if (!reason.trim() || !canWrite || changeStatus.isPending) return;
-          changeStatus.mutate({ status: 'cancelled', reason: reason.trim() }, {
-            onSuccess: () => {
-              setCancelOpen(false);
-              showToast('대회를 취소했어요.', 'success');
-            },
-            onError: (err) => showToast(extractErrorMessage(err, '대회 취소에 실패했어요.'), 'error'),
-          });
-        }}
-        onClose={() => setCancelOpen(false)}
-      />
-      {revertCopy && (
-        <GateConfirmModal
-          open={revertOpen}
-          pending={changeStatus.isPending}
-          title={revertCopy.title}
-          description={revertCopy.description}
-          confirmLabel={revertCopy.confirmLabel}
-          tone="blue"
-          onConfirm={onConfirmRevert}
-          onClose={() => setRevertOpen(false)}
+      <AdminActionsHost>
+        <TournamentDetailHeader
+          title={tournament.title}
+          meta={meta}
+          listHref={listHref}
+          statusMenu={<TournamentStatusInfo status={tournament.status} isPublic={isPublic} />}
+          actions={
+            <AdminPageActions
+              items={actionItems}
+              header={<StageProgress status={tournament.status} />}
+              primary={phoneLiveOps ? liveOpsButton : undefined}
+              expanded={
+                <>
+                  {scoreboard ? <ScoreboardEntryButton tournamentId={id} iconSize={16} className={headerSecondaryButton} /> : null}
+                  {showLiveOpsInHeader ? liveOpsButton : null}
+                  {advance ? (
+                    <AdminButton
+                      variant={advance.emphasis === 'primary' ? 'primary' : 'secondary'}
+                      disabled={advance.busy}
+                      onClick={advance.onClick}
+                    >
+                      {advance.label}
+                    </AdminButton>
+                  ) : null}
+                </>
+              }
+            />
+          }
         />
-      )}
 
-      <AdminToasts toasts={toasts} />
+        <AdminTabNav
+          ariaLabel="대회 관리 섹션"
+          tabs={nav.tabs}
+          more={{ label: '더보기', groups: nav.more }}
+          basePath={basePath}
+          pathname={pathname}
+        />
+
+        <div className="mt-6 min-w-0">{children}</div>
+
+        {/* 상태 변경 확인과 사유 필수 게이트 */}
+        {StatusConfirmModal}
+        <GateConfirmModal
+          open={cancelOpen}
+          pending={changeStatus.isPending}
+          title="대회를 취소할까요?"
+          description="취소 사유를 남겨 주세요. 취소 후에도 초안으로 복구할 수 있어요."
+          confirmLabel="대회 취소하기"
+          cancelLabel="돌아가기"
+          tone="blue"
+          onConfirm={(reason) => {
+            if (!reason.trim() || !canWrite || changeStatus.isPending) return;
+            changeStatus.mutate({ status: 'cancelled', reason: reason.trim() }, {
+              onSuccess: () => {
+                setCancelOpen(false);
+                showToast('대회를 취소했어요.', 'success');
+              },
+              onError: (err) => showToast(extractErrorMessage(err, '대회 취소에 실패했어요.'), 'error'),
+            });
+          }}
+          onClose={() => setCancelOpen(false)}
+        />
+        {revertCopy && (
+          <GateConfirmModal
+            open={revertOpen}
+            pending={changeStatus.isPending}
+            title={revertCopy.title}
+            description={revertCopy.description}
+            confirmLabel={revertCopy.confirmLabel}
+            tone="blue"
+            onConfirm={onConfirmRevert}
+            onClose={() => setRevertOpen(false)}
+          />
+        )}
+
+        <AdminToasts toasts={toasts} />
+        {scoreboardOpen ? <ScoreboardEntrySheet tournamentId={id} onClose={() => setScoreboardOpen(false)} /> : null}
+      </AdminActionsHost>
     </TournamentAdminProvider>
   );
 }

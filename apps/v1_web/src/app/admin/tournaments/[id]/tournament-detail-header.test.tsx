@@ -8,6 +8,9 @@ import { TournamentStatusMenu, type TournamentStatusMenuProps } from './tourname
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/admin/tournaments/tournament-1/overview' }));
 
+/** 리그 셸이 아직 쓰는 칸별 배치 쪽 props. */
+type SlottedHeaderProps = Extract<TournamentDetailHeaderProps, { moreActions: readonly unknown[] }>;
+
 let media: ReturnType<typeof installMatchMedia>;
 
 beforeEach(() => {
@@ -172,7 +175,7 @@ describe('TournamentStatusMenu', () => {
   });
 });
 
-const headerProps = (overrides: Partial<TournamentDetailHeaderProps> = {}): TournamentDetailHeaderProps => ({
+const headerProps = (overrides: Partial<SlottedHeaderProps> = {}): SlottedHeaderProps => ({
   title: '서울 풋살 챔피언십',
   meta: '서울 풋살장 · 2026. 12. 20. · 8팀',
   listHref: '/admin/tournaments',
@@ -258,7 +261,7 @@ describe('TournamentDetailHeader', () => {
       ['현장 운영만', { liveOps: LIVE_OPS }, () => screen.getByRole('link', { name: /현장 운영/ })],
       ['현장 운영 비활성(사유)만', { liveOps: { ...LIVE_OPS, reasonLabel: '스태프 배정이 필요해요.' } }, () => screen.getByRole('button', { name: /현장 운영/ })],
       ['현장 운영·주 버튼 모두', { liveOps: LIVE_OPS, primaryAction: PRIMARY }, () => screen.getByRole('link', { name: /현장 운영/ })],
-    ] as [string, Partial<TournamentDetailHeaderProps>, () => HTMLElement][])(
+    ] as [string, Partial<SlottedHeaderProps>, () => HTMLElement][])(
       '%s — 자동 여백은 오른쪽 묶음의 첫 컨트롤에 하나만 있다',
       (_name, overrides, firstControl) => {
         const { container } = render(<TournamentDetailHeader {...headerProps({ moreActions: MORE, ...overrides })} />);

@@ -239,11 +239,33 @@
 .helpSummary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  list-style: none;
   min-height: var(--size-touch-min);
   color: var(--text-strong);
   font-size: var(--font-size-body-sm);
   font-weight: 700;
   cursor: pointer;
+}
+
+.helpSummary::-webkit-details-marker {
+  display: none;
+}
+
+.helpChevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 150ms ease;
+}
+
+.help[open] .helpChevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helpChevron {
+    transition: none;
+  }
 }
 
 .helpSummary:focus-visible {

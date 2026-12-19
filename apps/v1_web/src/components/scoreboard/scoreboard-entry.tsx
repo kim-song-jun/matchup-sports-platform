@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronRight, Copy, ExternalLink, Tv } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, Tv } from 'lucide-react';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
@@ -272,7 +272,10 @@ function ScoreboardEntrySheet({
         ) : null}
 
         <details className={styles.help} open>
-          <summary className={styles.helpSummary}>TV 에 띄우는 법</summary>
+          <summary className={styles.helpSummary}>
+            TV 에 띄우는 법
+            <ChevronDown size={18} aria-hidden="true" className={styles.helpChevron} />
+          </summary>
           <ol className={styles.helpSteps}>
             <li>{guide.desktopButton}</li>
             <li>{guide.mobile}</li>

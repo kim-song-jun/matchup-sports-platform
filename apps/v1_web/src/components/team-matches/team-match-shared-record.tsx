@@ -703,14 +703,26 @@ export function TeamMatchRecordEntry({
     return null;
   }
 
+  const detailHome = data.sides.find((side) => side.key === 'HOME') ?? data.sides[0];
+  const detailAway = data.sides.find((side) => side.key === 'AWAY') ?? data.sides[1];
   return (
-    <section className={styles.board} aria-label="경기 현황">
-      <strong>{sharedRecordPhaseLabel(data.phase)}</strong>
-      <p className={styles.team}>
-        {data.sides
-          .map((side) => `${side.name}${side.score === null ? '' : ` ${side.score}`}`)
-          .join(' : ')}
-      </p>
+    <section className={styles.detailBoard} aria-label="경기 현황">
+      <div className={styles.detailBoardHead}>
+        <span className={styles.detailPhasePill} data-phase={data.phase}>
+          {data.phase === 'live' ? <span className={styles.detailPhaseDot} aria-hidden="true" /> : null}
+          <strong>{sharedRecordPhaseLabel(data.phase)}</strong>
+        </span>
+        <span className={styles.detailBoardCaption}>
+          {data.phase === 'live' ? '실시간 스코어' : '최종 결과'}
+        </span>
+      </div>
+      <div className={styles.detailScoreRow}>
+        <span className={styles.detailScoreTeamHome}>{detailHome?.name ?? '홈팀'}</span>
+        <strong className={styles.detailScoreValue}>
+          {detailHome?.score ?? '?'} : {detailAway?.score ?? '?'}
+        </strong>
+        <span className={styles.detailScoreTeamAway}>{detailAway?.name ?? '상대팀'}</span>
+      </div>
       {(data.subMatches?.length ?? 0) > 0 && (
         <div className={styles.detailSubMatches}>
           {data.subMatches.map((subMatch) => (

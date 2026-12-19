@@ -71,12 +71,6 @@ export function entryFieldOptions(entries: readonly PublicScheduleEntry[], nowMs
   return fieldNames(withField.filter((entry) => kstDateOf(entry) === nextDay));
 }
 
-/** 주소 칸에 보이는 `?mode=a&field=B구장` — 구장 이름을 퍼센트 부호 대신 글자 그대로 보인다. 복사·열기는 부호화된 `href` 를 쓴다. */
-function readableQuery(query: string): string {
-  const pairs = [...new URLSearchParams(query).entries()].map(([name, value]) => `${name}=${value}`);
-  return pairs.length === 0 ? '' : `?${pairs.join('&')}`;
-}
-
 const MODES: readonly { mode: ScoreboardMode; title: string; hint: string }[] = [
   { mode: 'c', title: '진행판', hint: '지금 경기 · 순위 · 다음 일정' },
   { mode: 'a', title: '한 구장 크게', hint: '구장마다 TV가 있을 때' },
@@ -159,9 +153,6 @@ function ScoreboardEntrySheet({
     options: maskDisabledOptionsForHref(options, availableOptionKeys),
   });
   const address = `${window.location.origin}${href}`;
-  const queryStart = href.indexOf('?');
-  const addressPath = `${window.location.origin}${queryStart === -1 ? href : href.slice(0, queryStart)}`;
-  const addressQuery = queryStart === -1 ? '' : readableQuery(href.slice(queryStart));
 
   async function copyAddress() {
     try {
@@ -177,8 +168,6 @@ function ScoreboardEntrySheet({
   return createPortal(
     <BottomSheet open onClose={onClose} title="전체 화면 보기">
       <div className={styles.sheet}>
-        <p className={`tm-text-body ${styles.lead}`}>TV·모니터에 띄울 화면을 골라요. 고른 대로 주소가 만들어져요.</p>
-
         <fieldset className={styles.group}>
           <legend className={styles.legend}>화면</legend>
           <div className={styles.modes}>
@@ -205,25 +194,27 @@ function ScoreboardEntrySheet({
           </div>
         </fieldset>
 
-        <div className={styles.pair}>
-          <div className={styles.field}>
-            <label htmlFor={fieldId} className={styles.groupLabel}>구장</label>
-            <select
-              id={fieldId}
-              className="tm-input tm-input-select"
-              value={field ?? ''}
-              disabled={mode !== 'a' || fieldsState !== 'ready'}
-              onChange={(event) => setPickedField(event.target.value)}
-            >
-              {fieldsState === 'ready' && optionsList !== undefined ? (
-                optionsList.map((name) => <option key={name} value={name}>{name}</option>)
-              ) : (
-                <option value="">
-                  {fieldsState === 'loading' ? '불러오는 중이에요' : fieldsState === 'failed' ? '불러오지 못했어요' : '구장이 없어요'}
-                </option>
-              )}
-            </select>
-          </div>
+        <div className={styles.pair} data-single={mode !== 'a' ? 'true' : 'false'}>
+          {mode === 'a' ? (
+            <div className={styles.field}>
+              <label htmlFor={fieldId} className={styles.groupLabel}>구장</label>
+              <select
+                id={fieldId}
+                className="tm-input tm-input-select"
+                value={field ?? ''}
+                disabled={fieldsState !== 'ready'}
+                onChange={(event) => setPickedField(event.target.value)}
+              >
+                {fieldsState === 'ready' && optionsList !== undefined ? (
+                  optionsList.map((name) => <option key={name} value={name}>{name}</option>)
+                ) : (
+                  <option value="">
+                    {fieldsState === 'loading' ? '불러오는 중이에요' : fieldsState === 'failed' ? '불러오지 못했어요' : '구장이 없어요'}
+                  </option>
+                )}
+              </select>
+            </div>
+          ) : null}
           <div className={styles.field}>
             <span className={styles.groupLabel}>화면색</span>
             <SegmentedTabs
@@ -258,7 +249,6 @@ function ScoreboardEntrySheet({
                 );
               })}
             </div>
-            <p className={`tm-text-caption ${styles.notice}`}>이 대회에서 공개하는 항목만 고를 수 있어요</p>
           </fieldset>
         ) : (
           <p role="status" className={`tm-text-caption ${styles.notice}`}>
@@ -272,10 +262,6 @@ function ScoreboardEntrySheet({
           <p role="status" className={`tm-text-caption ${styles.notice}`}>오늘이나 다음 경기일에 쓰는 구장이 없어요. 경기에 구장이 정해지면 한 구장 화면을 고를 수 있어요</p>
         ) : null}
 
-        <p className={styles.address}>
-          {addressPath}
-          <span className={styles.addressQuery}>{addressQuery}</span>
-        </p>
         {copyNotice !== null ? (
           copyNotice.ok ? (
             <p role="status" className={`tm-text-caption ${styles.notice}`}>주소를 복사했어요</p>

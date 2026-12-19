@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { makeEntry } from '@/test/msw/scoreboard-fixtures';
+import { DEFAULT_SCOREBOARD_OPTIONS } from '@/lib/scoreboard-route';
+import { makeCard, makeEntry } from '@/test/msw/scoreboard-fixtures';
 import { MatchStatusChip } from './match-status-chip';
 import { ScoreDigits } from './score-digits';
+import { TeamMatchMeta } from './team-match-meta';
 
 describe('MatchStatusChip', () => {
   it('진행 중이면 「경기 중」 글자와 시계를 함께 보여 준다', () => {
@@ -186,5 +188,41 @@ describe('ScoreDigits', () => {
     expect(container.querySelector('[data-side="home"]')).toHaveAttribute('data-roll', 'fix');
     expect(container.querySelector('[data-sb-digit-old]')).toBeNull();
     expect(container.querySelector('[data-rolling]')).toBeNull();
+  });
+});
+
+describe('TeamMatchMeta — 카드 고정 슬롯', () => {
+  it('density=a 에서 카드가 0장이면 예약 슬롯(data-fixed-slot=true, data-empty=true)을 숨김 상태로 유지해 파울 바 위치를 고정한다', () => {
+    const entry = makeEntry({
+      status: 'live',
+      teamFouls: { periodNumber: 1, home: 2, away: 1, threshold: 5 },
+      cards: [makeCard({ side: 'away', cardColor: 'YELLOW' })],
+    });
+    const { container } = render(
+      <TeamMatchMeta entry={entry} side="home" standings={[]} options={DEFAULT_SCOREBOARD_OPTIONS} density="a" />,
+    );
+    const slot = container.querySelector('[data-fixed-slot="true"]');
+    expect(slot).not.toBeNull();
+    expect(slot).toHaveAttribute('data-empty', 'true');
+    expect(slot).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('카드가 발생하면 data-empty=false 와 경고·퇴장 라벨이 노출된다', () => {
+    const entry = makeEntry({
+      status: 'live',
+      teamFouls: { periodNumber: 1, home: 2, away: 1, threshold: 5 },
+      cards: [
+        makeCard({ side: 'home', cardColor: 'YELLOW' }),
+        makeCard({ side: 'home', cardColor: 'YELLOW' }),
+        makeCard({ side: 'home', cardColor: 'RED' }),
+      ],
+    });
+    const { container } = render(
+      <TeamMatchMeta entry={entry} side="home" standings={[]} options={DEFAULT_SCOREBOARD_OPTIONS} density="a" />,
+    );
+    const slot = container.querySelector('[data-fixed-slot="true"]');
+    expect(slot).not.toBeNull();
+    expect(slot).toHaveAttribute('data-empty', 'false');
+    expect(slot).toHaveAttribute('aria-label', '경고 2장, 퇴장 1장');
   });
 });

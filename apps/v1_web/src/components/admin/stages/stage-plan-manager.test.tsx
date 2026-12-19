@@ -42,8 +42,7 @@ describe('단계별 참가팀 확정', () => {
     render(<QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation /></QueryClientProvider>);
     await screen.findByRole('combobox', { name: '1번 자리' });
     fireEvent.click(screen.getByRole('tab', { name: '구성 수정' }));
-    fireEvent.click(screen.getByText('단계·편성 구성 수정'));
-    const structure = () => within(screen.getByText('단계·편성 구성 수정').closest('details')!);
+    const structure = () => within(screen.getByText('단계·편성 구성 수정').closest('section')!);
     fireEvent.change(structure().getByLabelText('회전 수'), { target: { value: '2' } });
     fireEvent.change(structure().getByLabelText('구성 변경 사유'), { target: { value: '왕복 리그로 변경 중' } });
     fireEvent.click(screen.getByRole('tab', { name: '참가팀 배정' }));
@@ -52,7 +51,7 @@ describe('단계별 참가팀 확정', () => {
     fireEvent.click(screen.getByRole('button', { name: '표시 설정 저장' }));
     await screen.findByText('본선 · 서버에 저장한 이름');
     fireEvent.click(screen.getByRole('tab', { name: '구성 수정' }));
-    expect(screen.getByText('단계·편성 구성 수정').closest('details')).toHaveAttribute('open');
+    expect(screen.getByText('단계·편성 구성 수정')).toBeVisible();
     expect(structure().getByLabelText('회전 수')).toHaveValue('2');
     expect(structure().getByLabelText('구성 변경 사유')).toHaveValue('왕복 리그로 변경 중');
     expect(structure().getByRole('button', { name: '구성 변경 저장' })).toBeDisabled();
@@ -228,6 +227,49 @@ describe('단계별 참가팀 확정', () => {
       fireEvent.change(select, { target: { value: 'league' } });
       fireEvent.change(select, { target: { value: 'second' } });
       await waitFor(() => expect(scrolled).toHaveLength(2));
+    } finally {
+      restore();
+    }
+  });
+  it('열려 있는 작업 공간에 다른 편성을 가리키는 initialPoolKey 가 오면 그 편성의 입력을 연다', async () => {
+    const view = data(), second = tiedPool();
+    view.pools.push(second); view.config.stages.push({ key: 'next', name: '다음', pools: [second] });
+    server.use(http.get(base, () => success(view)));
+    const { scrolled, restore } = recordScroll();
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ui = (initialPoolKey?: string) => <QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation initialPoolKey={initialPoolKey} /></QueryClientProvider>;
+      const { rerender } = render(ui());
+      const select = (await screen.findAllByRole('combobox', { name: '관리할 편성' }))[0];
+      expect(select).toHaveValue('league');
+      fireEvent.click(screen.getByRole('tab', { name: '구성 수정' }));
+      rerender(ui('second'));
+      await waitFor(() => expect(select).toHaveValue('second'));
+      expect(screen.getByRole('tab', { name: '참가팀 배정' })).toHaveAttribute('aria-selected', 'true');
+      expect(assignmentForm().getByLabelText('동률 결정 사유')).toBeVisible();
+      await waitFor(() => expect(scrolled).toHaveLength(1));
+      expect(scrolled[0]).toContainElement(assignmentForm().getByLabelText('동률 결정 사유'));
+    } finally {
+      restore();
+    }
+  });
+  it('같은 편성을 다시 열어 달라는 요청(요청 번호만 바뀜)도 다른 편성·패널로 옮겨 간 작업 공간을 그 편성으로 되돌린다', async () => {
+    const view = data(), second = tiedPool();
+    view.pools.push(second); view.config.stages.push({ key: 'next', name: '다음', pools: [second] });
+    server.use(http.get(base, () => success(view)));
+    const { restore } = recordScroll();
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ui = (id: number) => <QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation initialPoolKey="second" initialPoolRequestId={id} /></QueryClientProvider>;
+      const { rerender } = render(ui(1));
+      const select = (await screen.findAllByRole('combobox', { name: '관리할 편성' }))[0];
+      await waitFor(() => expect(select).toHaveValue('second'));
+      fireEvent.change(select, { target: { value: 'league' } });
+      fireEvent.click(screen.getByRole('tab', { name: '구성 수정' }));
+      expect(select).toHaveValue('league');
+      rerender(ui(2));
+      await waitFor(() => expect(select).toHaveValue('second'));
+      expect(screen.getByRole('tab', { name: '참가팀 배정' })).toHaveAttribute('aria-selected', 'true');
     } finally {
       restore();
     }

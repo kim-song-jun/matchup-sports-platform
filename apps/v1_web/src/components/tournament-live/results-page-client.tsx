@@ -171,9 +171,9 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
           />
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)] lg:items-start">
+        <div className="grid gap-4 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start">
           {showList ? (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 lg:max-h-[calc(100vh-200px)] lg:overflow-y-auto lg:pr-1">
               {all.length >= 6 ? (
                 <AdminSearchInput
                   label="경기 검색"
@@ -201,7 +201,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
             </p>
           ) : null}
           {showPanel ? (
-            <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-[76px]">
               {!isDesktop ? (
                 <AdminButton
                   variant="ghost"

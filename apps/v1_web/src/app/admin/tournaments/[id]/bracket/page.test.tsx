@@ -46,14 +46,22 @@ vi.mock('@/components/admin/bracket-canvas/use-bracket-tools', () => ({
   },
 }));
 vi.mock('@/components/admin/bracket-canvas/bracket-tools-bar', () => ({
-  BracketToolsBar: (props: { view: string; onViewChange: (view: 'canvas' | 'list') => void; children: ReactNode }) => (
+  BracketToolsBar: (props: { view: string; staged?: boolean; onViewChange: (view: 'canvas' | 'list' | 'stages') => void; children: ReactNode }) => (
     <div data-testid="tools-bar" data-view={props.view}>
       <div role="tablist" aria-label="대진 보기 방식">
         <button role="tab" aria-selected={props.view === 'canvas'} onClick={() => props.onViewChange('canvas')}>그림</button>
         <button role="tab" aria-selected={props.view === 'list'} onClick={() => props.onViewChange('list')}>목록</button>
+        {props.staged ? (
+          <button role="tab" aria-selected={props.view === 'stages'} onClick={() => props.onViewChange('stages')}>단계·편성</button>
+        ) : null}
       </div>
       {props.children}
     </div>
+  ),
+}));
+vi.mock('@/components/admin/stages/stage-plan-manager', () => ({
+  StagePlanManager: (props: { compactNavigation?: boolean; initialPoolKey?: string | null }) => (
+    <div data-testid="stage-plan-manager-inline" data-compact={String(Boolean(props.compactNavigation))} data-pool-key={props.initialPoolKey ?? ''} />
   ),
 }));
 vi.mock('@/components/admin/bracket-canvas/fixture-assignment-workspace', () => ({
@@ -394,9 +402,9 @@ describe('AdminTournamentBracketPage — 자동 진출 완전 동률', () => {
     mocks.searchParams = new URLSearchParams('tie=main-2&view=list');
     renderPage();
 
-    expect(mocks.openStagePool).toHaveBeenCalledTimes(1);
-    expect(mocks.openStagePool).toHaveBeenCalledWith('main-2');
-    expect(mocks.replace).toHaveBeenCalledWith('/admin/tournaments/t-1/bracket?view=list', { scroll: false });
+    // A single navigation that both opens the stages view and drops `tie` — two replaces would race back to the list.
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/tournaments/t-1/bracket?view=stages', { scroll: false });
   });
 
   it('순위표에는 사유로 정하기 전의 동률 팀을 편성별로 넘긴다(그 팀들의 조만)', () => {
@@ -413,5 +421,24 @@ describe('AdminTournamentBracketPage — 자동 진출 완전 동률', () => {
 
     expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-tied', '');
+  });
+
+  it('다단계 대회에서 ?view=stages 로 열면 모달이 아닌 인라인 단계·편성 작업 공간을 렌더링한다', () => {
+    mocks.stageView.data = tiedView();
+    mocks.searchParams = new URLSearchParams('view=stages');
+    renderPage();
+
+    const inlineManager = screen.getByTestId('stage-plan-manager-inline');
+    expect(inlineManager).toHaveAttribute('data-compact', 'true');
+    expect(screen.queryByTestId('workspace')).not.toBeInTheDocument();
+
+    expect(typeof mocks.toolsInput?.onOpenStagePool).toBe('function');
+    act(() => {
+      mocks.toolsInput?.onOpenStagePool?.('main-2');
+    });
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/tournaments/t-1/bracket?view=stages', { scroll: false });
+
+    fireEvent.click(screen.getByRole('button', { name: '대진표로 돌아가기' }));
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/tournaments/t-1/bracket', { scroll: false });
   });
 });

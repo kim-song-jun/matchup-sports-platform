@@ -164,6 +164,60 @@ describe('ManagedTermsRuntimeService', () => {
     });
   });
 
+  describe('marketing consent item (signup_marketing)', () => {
+    const marketingDocumentId = '44444444-4444-4444-8444-444444444444';
+
+    it('flags only the signup_marketing policy as the marketing item, and shows nothing when it is not published', async () => {
+      prisma.v1ManagedTermsPolicy.findMany.mockResolvedValue([
+        policy('service', serviceDocumentId, 0),
+        policy('location', privacyDocumentId, 1, 'optional'),
+        policy('signup_marketing', marketingDocumentId, 2, 'optional'),
+      ]);
+      const withPolicy = await service.currentSignupTerms(undefined, now);
+      expect(withPolicy.items.map((item) => [item.code, item.marketingConsent])).toEqual([
+        ['service', false],
+        ['location', false],
+        ['signup_marketing', true],
+      ]);
+
+      prisma.v1ManagedTermsPolicy.findMany.mockResolvedValue([policy('service', serviceDocumentId, 0)]);
+      const withoutPolicy = await service.currentSignupTerms(undefined, now);
+      expect(withoutPolicy.items.some((item) => item.marketingConsent)).toBe(false);
+    });
+
+    it('reports the accepted marketing document on signup, and none when only the required terms were checked', async () => {
+      prisma.v1ManagedTermsPolicy.findMany.mockResolvedValue([
+        policy('service', serviceDocumentId, 0),
+        policy('signup_marketing', marketingDocumentId, 1, 'optional'),
+      ]);
+
+      const agreed = await service.assertSignupAcceptances([serviceDocumentId, marketingDocumentId]);
+      expect(agreed.acceptedMarketingDocumentId).toBe(marketingDocumentId);
+
+      const requiredOnly = await service.assertSignupAcceptances([serviceDocumentId]);
+      expect(requiredOnly.acceptedMarketingDocumentId).toBeNull();
+      expect(requiredOnly.notAcceptedDocumentIds).toEqual([marketingDocumentId]);
+    });
+
+    it('does not offer marketing in renewal: submitting it is rejected and no decision is recorded for it', async () => {
+      prisma.v1ManagedTermsPolicy.findMany.mockResolvedValue([
+        policy('service', serviceDocumentId, 0),
+        policy('signup_marketing', marketingDocumentId, 1, 'optional'),
+      ]);
+
+      await expect(service.acceptSignupTerms('user-1', [serviceDocumentId, marketingDocumentId])).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'MARKETING_CONSENT_SETTINGS_ONLY' }),
+      });
+      expect(prisma.v1ManagedTermsConsentEvent.createMany).not.toHaveBeenCalled();
+
+      await service.acceptSignupTerms('user-1', [serviceDocumentId]);
+      expect(prisma.v1ManagedTermsConsentEvent.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ documentId: serviceDocumentId, decision: 'accepted' })],
+        skipDuplicates: true,
+      });
+    });
+  });
+
   function policy(
     code: string,
     documentId: string,

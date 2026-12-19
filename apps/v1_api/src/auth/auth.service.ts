@@ -43,6 +43,11 @@ import { LoginSecurityService } from './login-security/login-security.service';
 import { LoginStepUpService } from './login-security/login-step-up.service';
 import type { LoginStepUpVerifyDto } from './dto/login-step-up.dto';
 import { ManagedTermsRuntimeService } from '../terms/managed-terms-runtime.service';
+import {
+  applyMarketingConsentChange,
+  deliverMarketingConsentNotice,
+  type PendingMarketingConsentNotice,
+} from '../marketing-consent/marketing-consent.service';
 import { PhoneVerificationService } from '../verification/phone-verification.service';
 import { verifyPhoneProofToken } from '../verification/phone-proof-token';
 import { isPhoneRegistered, isPhoneUniqueViolation } from '../verification/phone-registered';
@@ -225,6 +230,7 @@ export class AuthService {
     });
 
     const passwordHash = await hashPassword(dto.password);
+    let marketingNotice: PendingMarketingConsentNotice | null = null;
     const user = await this.prisma.$transaction(async (transaction) => {
       const created = await transaction.v1User.create({
       data: {
@@ -276,6 +282,7 @@ export class AuthService {
         created.id,
         signupTermsDecisions,
       );
+      marketingNotice = await this.recordSignupMarketingConsent(transaction, created.id, signupTermsDecisions);
       await recordSignupConsent(transaction, created.id, dto.recordConsent);
       return created;
     }).catch((error: unknown) => {
@@ -283,6 +290,7 @@ export class AuthService {
       if (isPhoneUniqueViolation(error)) throw phoneConflict();
       throw error;
     });
+    deliverMarketingConsentNotice(this.notifications, marketingNotice);
 
     return this.sessionResponse(user.id, user.email);
   }
@@ -1049,6 +1057,7 @@ export class AuthService {
     // Picked now so the review screen can show the nickname the account will get (shown as read-only, editable later).
     const autoNickname = await this.resolveAutoNickname(userId, null);
 
+    let marketingNotice: PendingMarketingConsentNotice | null = null;
     await this.prisma.$transaction(async (transaction) => {
       const transition = await transaction.v1User.updateMany({
         where: { id: userId, onboardingStatus: 'social_terms_required' },
@@ -1094,9 +1103,27 @@ export class AuthService {
         userId,
         signupTermsDecisions,
       );
+      marketingNotice = await this.recordSignupMarketingConsent(transaction, userId, signupTermsDecisions);
     });
+    deliverMarketingConsentNotice(this.notifications, marketingNotice);
 
     return this.sessionResponse(user.id, user.email, { social: true });
+  }
+
+  /** Marketing consent is optional: only an accepted marketing document turns it on (unchecked leaves the default off). */
+  private recordSignupMarketingConsent(
+    transaction: Prisma.TransactionClient,
+    userId: string,
+    decisions: { acceptedMarketingDocumentId?: string | null },
+  ): Promise<PendingMarketingConsentNotice | null> {
+    if (!decisions.acceptedMarketingDocumentId) return Promise.resolve(null);
+    return applyMarketingConsentChange(transaction, this.notifications, {
+      userId,
+      enabled: true,
+      source: 'signup',
+      termsDocumentId: decisions.acceptedMarketingDocumentId,
+      at: new Date(),
+    });
   }
 
   /** A random nickname nobody else uses; `preferred` (the one already previewed to the user) wins while it is still free. */

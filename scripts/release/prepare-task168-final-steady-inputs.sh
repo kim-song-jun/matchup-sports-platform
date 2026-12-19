@@ -70,7 +70,9 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-18: additive V1Team.recordsVisible (20261218120000_v1_team_records_visible); M11 remains unchanged.
 # 2026-12-19: additive V1Notification.pushOpenedAt (20261219120000_v1_notification_push_opened_at); M11 remains unchanged.
 # 2026-12-19: additive V1UserDailyActivity + V1DailyMetric, v1_tournament_registrations/v1_notifications created_at indexes (20261219150000_v1_daily_activity_metrics); M11 remains unchanged.
-[[ ( "$schema_sha" == 7611e24d188498ee9e96f1ec9c36a09f856ebd872cfcb0806af2ce20123df42e \
+# 2026-12-19: additive V1MarketingConsentEvent + V1NotificationPreference marketing consent columns (20261219170000_v1_marketing_consent_records); M11 remains unchanged.
+[[ ( "$schema_sha" == 4ea3794c4827949a515ea50d25732d0285a08ef03b0f82ab8a15f2da92266a0d \
+  || "$schema_sha" == 7611e24d188498ee9e96f1ec9c36a09f856ebd872cfcb0806af2ce20123df42e \
   || "$schema_sha" == f79ffb01dd9941ff7996a4923251c8fcb78ac1a5d62c53d9c23d1b99beda880e \
   || "$schema_sha" == cb7f7925dbcfd4b56219ab122dc18902fd213c5a62bcbac9b2a326e9dfba3af0 \
   || "$schema_sha" == e1ecb6b6b1659f40cd3db89fbb8611909d7319968c78be320b5afc6aac96e318 \

@@ -144,6 +144,26 @@ describe('AdminTermsService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('keeps the marketing consent policy optional at signup: required is rejected, optional goes through', async () => {
+    const marketingPolicy = (requirement: 'required' | 'optional') => ({
+      code: 'signup_marketing',
+      name: '광고성 정보 수신 동의',
+      placements: [{ context: 'signup' as const, requirement, displayOrder: 3, isActive: true }],
+      version: 'v1.0',
+      title: '광고성 정보 수신 동의',
+      content: '본문',
+    });
+
+    await expect(service.createPolicy(user, marketingPolicy('required'))).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'MANAGED_TERMS_MARKETING_MUST_BE_OPTIONAL' }),
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+
+    // Past validation the write starts; stopping it there is enough to show optional is accepted.
+    prisma.$transaction.mockRejectedValueOnce(new Error('write reached'));
+    await expect(service.createPolicy(user, marketingPolicy('optional'))).rejects.toThrow('write reached');
+  });
+
   it('publishes a draft, archives the previous published version, and writes audit in one transaction', async () => {
     const draft = {
       ...document,

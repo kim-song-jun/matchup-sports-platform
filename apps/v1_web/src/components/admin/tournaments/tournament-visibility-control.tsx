@@ -9,12 +9,13 @@ export function tournamentVisibilityHiddenReason(status: V1TournamentStatus): st
 export function tournamentVisibilityDescription(isPublic: boolean, status: V1TournamentStatus): string {
   if (status === 'draft') return isPublic ? '접수를 시작하면 공개돼요.' : '접수를 시작해도 비공개로 유지돼요.';
   return isPublic
-    ? '공개 대회 목록과 검색, 홈 화면에 보여요.'
-    : '일반 사용자에게 숨겨져요. 관리자 운영과 참가·대진 정보는 유지돼요.';
+    ? '대회 페이지를 참가자에게 보여요.'
+    : '대회 페이지가 일반 사용자에게 숨겨져요. 관리자 운영과 참가·대진 정보는 유지돼요.';
 }
 
 /**
- * 상태 칩 메뉴의 「참가자에게 공개」 스위치 항목. 취소된 대회는 공개 설정과 관계없이 숨으므로 항목이 없다.
+ * 상태 칩 메뉴·설정 패널의 「대회 공개」 스위치 항목. 대진 탭의 「참가자에게 대진 공개」와 헷갈리지 않게 이름에 대상을 둔다.
+ * 취소된 대회는 공개 설정과 관계없이 숨으므로 항목이 없다.
  * 준비 중인 대회는 접수를 시작해야 이 설정대로 보인다 — 설명에서 그대로 말한다.
  */
 export function tournamentVisibilityAction({
@@ -33,7 +34,7 @@ export function tournamentVisibilityAction({
   if (tournamentVisibilityHiddenReason(status)) return null;
   return {
     key: 'visibility',
-    label: '참가자에게 공개',
+    label: '대회 공개',
     description: tournamentVisibilityDescription(isPublic, status),
     groupLabel: '공개',
     checked: isPublic,

@@ -8,8 +8,10 @@ import {
   AdminLeagueStatePill,
   AdminLinkButton,
   AdminPageActions,
+  AdminStatusChipMenu,
   AdminTableSkeleton,
   AdminToasts,
+  leagueStatePillLabel,
   useAdminToast,
 } from '@/components/admin';
 import { AdminTabNav, splitTabGroups, type AdminTabNavGroup } from '@/components/admin/admin-tab-nav';
@@ -25,6 +27,7 @@ import { LeagueAdminProvider } from './league-admin-context';
 import { buildLeagueActionItems } from './league-admin-actions';
 import { LeagueRegistrationActions } from './league-registration-actions';
 import { LeagueStateModal } from './league-state-modal';
+import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 
 /** 탭 줄에 두는 섹션 수 — 넓은 데스크톱(1280+)에서는 사후 섹션까지 바로 펼친다. */
@@ -35,23 +38,25 @@ const DESKTOP_WIDE_MEDIA_QUERY = '(min-width: 1280px)';
 const HEADER_SECONDARY_BUTTON =
   'tm-admin-hit relative inline-flex h-[var(--admin-control-h,40px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2';
 
-/** 누를 수 없는 상태 칩 — 리그 상태와 공개 여부를 글자로만 보인다. 보류 중에는 공개 여부를 말하지 않는다. */
-function LeagueStatusInfo({ state, lifecycleStatus, isPublic, isOnHold }: {
+/**
+ * 상태 칩 — 768px 이상은 누르면 상태 변경·참가자 공개가 열리고, 폰은 리그 상태와 공개 여부를 글자로만 보인다.
+ * 보류 중에는 공개 여부를 말하지 않는다. `items` 는 설정 패널과 같은 배열(`buildLeagueActionItems`)에서 나온 칩 몫이다.
+ */
+function LeagueStatusMenu({ state, lifecycleStatus, isPublic, isOnHold, items }: {
   state: ComponentProps<typeof AdminLeagueStatePill>['state'];
   lifecycleStatus: string | undefined;
   isPublic: boolean;
   isOnHold: boolean;
+  items: readonly ActionSheetAction[];
 }) {
   return (
-    <span className="inline-flex h-[var(--admin-control-h,40px)] items-center gap-2 px-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
-      <AdminLeagueStatePill state={state} status={lifecycleStatus} />
-      {isOnHold ? null : (
-        <>
-          <span aria-hidden="true" className="h-3 w-px bg-[var(--border-strong)]" />
-          <span className="text-[var(--text-body)]">{isPublic ? '공개' : '비공개'}</span>
-        </>
-      )}
-    </span>
+    <AdminStatusChipMenu
+      label="리그 상태 · 공개 설정"
+      pill={<AdminLeagueStatePill state={state} status={lifecycleStatus} />}
+      statusLabel={leagueStatePillLabel(state, lifecycleStatus)}
+      visibilityLabel={isOnHold ? null : isPublic ? '공개' : '비공개'}
+      items={items}
+    />
   );
 }
 
@@ -155,7 +160,7 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
   const showScoreboardButton = series.isPublic && series.fixtures.length > 0;
   const seriesHref = series.seriesId ? `/admin/league-series/${encodeURIComponent(series.seriesId)}` : null;
   const canStart = canWrite && series.state === 'draft';
-  const actionItems = buildLeagueActionItems({
+  const { panel: panelItems, chip: chipItems } = buildLeagueActionItems({
     canWrite,
     isOnHold,
     isPublic: series.isPublic,
@@ -189,16 +194,17 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
             listHref={returnHref}
             listLabel="리그 목록으로"
             statusMenu={
-              <LeagueStatusInfo
+              <LeagueStatusMenu
                 state={series.state}
                 lifecycleStatus={series.lifecycleStatus}
                 isPublic={series.isPublic}
                 isOnHold={isOnHold}
+                items={chipItems}
               />
             }
             actions={
               <AdminPageActions
-                items={actionItems}
+                items={panelItems}
                 primary={liveOpsButton}
                 expanded={
                   <>

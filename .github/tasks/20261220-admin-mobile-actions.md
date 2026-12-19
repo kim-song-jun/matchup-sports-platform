@@ -1,6 +1,6 @@
 # Task 20261220: 어드민 화면별 버튼 정리 (폰: 주 버튼 1 + 「설정」 1)
 
-Status: In Progress — PR 1(공유 컴포넌트 · 대회 머리 · 대진 탭), PR 2(리그 셸 · 일정 도구 · 운영 보드) 구현 완료, PR 3 대기
+Status: In Progress — PR 1(공유 컴포넌트 · 대회 머리 · 대진 탭), PR 2(리그 셸 · 일정 도구 · 운영 보드) 구현 완료, PR 3(목록) 완료, 데스크톱 복원 수정(아래 「데스크톱 복원」) 완료
 **Owner**: Planning team → frontend-ui-dev
 **Created**: 2026-12-20
 
@@ -59,7 +59,7 @@ Steps:
 - [x] 0단계: 공유 `AdminPageActions` · `AdminActionsHost` · `useAdminPageActionItems`.
 - [x] 1단계: 대회 셸 머리(조직 `/tournament-management`는 같은 셸).
 - [x] 2단계: 대진 탭 도구 줄 · 엑셀 시트화 · 단계 편성 보기 · 방식·팀 수 변경.
-- [x] 3단계(PR 2): 리그 셸 머리(`buildLeagueActionItems`, 접수 시작·마감은 `LeagueRegistrationActions trigger="panel"`이 같은 패널에 항목을 올린다), 일정 탭 도구(시간 배정·구장 배정·일정 엑셀·팀 편성·시간 미정만 보기·일정 초기화), 운영 보드 머리(`buildOperationsBoardItems`). 머리의 칸별 배치 경로(`SlottedHeader`·`SlottedActionsProps`와 `moreActions`·`inlineActions`·`primaryAction`·`liveOps`·`moreLabel` 칸, 그 시험)를 지웠다. 머리는 `statusMenu`(상태 글자)와 `actions`(`AdminPageActions`) 두 칸만 받는다. `TournamentStatusMenu`는 PR 1에서 이미 지웠다.
+- [x] 3단계(PR 2): 리그 셸 머리(`buildLeagueActionItems`, 접수 시작·마감은 `LeagueRegistrationActions trigger="panel"`이 같은 패널에 항목을 올린다), 일정 탭 도구(시간 배정·구장 배정·일정 엑셀·팀 편성·시간 미정만 보기·일정 초기화), 운영 보드 머리(`buildOperationsBoardItems`). 머리의 칸별 배치 경로(`SlottedHeader`·`SlottedActionsProps`와 `moreActions`·`inlineActions`·`primaryAction`·`liveOps`·`moreLabel` 칸, 그 시험)를 지웠다. 머리는 `statusMenu`(상태 글자)와 `actions`(`AdminPageActions`) 두 칸만 받는다. `TournamentStatusMenu`는 PR 1에서 지웠다가 「데스크톱 복원」에서 항목 배열을 받는 얇은 칩 메뉴로 다시 만들었다.
 - [ ] 4단계(PR 3): 목록 화면.
 ### Sequential
 - [ ] 머지 후 alpha 3폭 갤러리(390·768·1440)와 폰 실조작 확인.
@@ -79,6 +79,13 @@ Steps:
 - 리그 머리: 폰은 상태 글자(상태 + 공개/비공개)·「운영 보드」 주 버튼·「설정」. 패널 묶음은 상태 바꾸기(접수 시작·마감, 리그 시작하기, 상태 변경) · 공개·화면(참가자 공개 스위치, 전체 화면 보기) · 운영(스태프 배정 콘솔, 리그 체계 · 승강 관리). 펼친 폭은 접수·전체 화면·운영 보드·리그 체계·리그 시작하기 버튼 + ⋯(상태 변경·공개·스태프).
 - 일정 탭(폰): 일정/목록 전환만 남고 시간 배정·구장 배정·일정 엑셀(옆 시트)·팀 편성·재생성·시간 미정만 보기(스위치)가 패널로 간다. 일정 초기화는 「되돌리기 어려운 동작」 빨간 항목으로 옮겼고 「초기화한다」 입력 확인은 그대로다.
 - 운영 보드(폰): 머리에는 대회명·날짜·개수·갱신 안내와 「설정」만 있고, 참가자 화면 보기·전체 화면 보기·새로고침·스태프·구장(스태프를 정할 수 있는 역할만)이 패널로 간다. 참가자 화면을 열 수 없는 대회는 이유 글자를 머리에 남기고 패널 항목은 같은 이유로 잠긴다.
+
+## 데스크톱 복원 (alpha QA 회귀 수정)
+M3=가(데스크톱은 펼친 컨트롤 그대로, ⋯ 만 같은 묶음 목록)를 PR 1·2가 어긴 곳을 되살렸다.
+- 대회·리그 머리의 상태 칩은 768px 이상에서 다시 누르면 메뉴가 열리는 칩이다(`AdminStatusChipMenu`). 항목은 화면의 항목 배열에서 떼어 온 `chip` 몫(대회: 상태 바꾸기 + 「대회 공개」, 리그: 상태 변경 + 「참가자에게 공개」)이고 같은 항목은 ⋯ 목록(`panel`)에서 빠진다. 대회 취소·되돌리기 등 위험 묶음은 ⋯ 맨 아래에 남는다. 폰은 칩이 글자이고 항목은 전부 「설정」 패널에 있다.
+- 엑셀 4종(대진표 엑셀 · 단계·진출 규칙 엑셀/빈 대진 엑셀로 만들기 · 조별 진출권 엑셀 · 정규 리그 일정 엑셀)은 `AdminToolDisclosure` 하나가 768px 이상에서 접이식 상자로, 폰에서 「설정」 패널 항목 → `SideSheet` 로 그린다(본문 하나, 두 모양). 그 밖에 #2804~#2806 이 데스크톱에서 빼앗은 펼친 컨트롤은 더 없음을 확인했다(대진 도구 메뉴 3개·공개 도구·방식 변경·단계 편성 불러오기·운영 보드 버튼·접수 버튼·일정 도구 버튼·목록 필터는 이미 768+ 에서 그대로).
+- 대회 머리 공개 스위치 이름을 「참가자에게 공개」 → 「대회 공개」로 바꿔 대진 탭 패널의 「참가자에게 대진 공개」와 구분한다.
+- 운영 보드 행동 줄은 어드민 셸 밖이라 `--admin-control-h` 가 비어 40px 였다. 행동 줄만 `tm-admin-scope` 로 감싸 36px + `tm-admin-hit` 44px 로 다른 화면과 같게 했다.
 
 ## Security Notes
 - 위험 동작(대회 취소·되돌리기·대진 초기화·공개 되돌리기)은 UI 위치만 옮기고 확인 창·사유 게이트·서버 권한 판정은 그대로다. 읽기 전용 역할은 쓰기 항목이 패널에 올라오지 않는다.

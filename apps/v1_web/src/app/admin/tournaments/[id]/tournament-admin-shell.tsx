@@ -30,7 +30,7 @@ import { buildTournamentActionItems } from './tournament-admin-actions';
 import { LiveOpsButton, TournamentDetailHeader } from './tournament-detail-header';
 import { buildTournamentNav } from './tournament-nav-model';
 import { buildTournamentSetupItems, requiredSetupLabels } from './tournament-overview-model';
-import { StageProgress, TournamentStatusInfo } from './tournament-status-menu';
+import { StageProgress, TournamentStatusMenu } from './tournament-status-menu';
 import { primaryStatusAction, statusConfirmOptions, type StatusAction } from './tournament-status-model';
 import { useAdminListReturnHref } from '../../use-admin-url-list-query';
 
@@ -167,7 +167,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
   const showLiveOpsInHeader = (counts?.fixtures ?? 0) > 0;
   const phoneLiveOps = tournament.status === 'in_progress' || tournament.status === 'closed';
   const scoreboard = showLiveOpsInHeader && isPublic;
-  const actionItems = buildTournamentActionItems({
+  const { panel: panelItems, chip: chipItems } = buildTournamentActionItems({
     status: tournament.status,
     isPublic,
     canWrite,
@@ -213,10 +213,10 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
           title={tournament.title}
           meta={meta}
           listHref={listHref}
-          statusMenu={<TournamentStatusInfo status={tournament.status} isPublic={isPublic} />}
+          statusMenu={<TournamentStatusMenu status={tournament.status} isPublic={isPublic} items={chipItems} />}
           actions={
             <AdminPageActions
-              items={actionItems}
+              items={panelItems}
               header={<StageProgress status={tournament.status} />}
               primary={phoneLiveOps ? liveOpsButton : undefined}
               expanded={

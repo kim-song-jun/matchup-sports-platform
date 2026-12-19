@@ -2911,16 +2911,15 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     });
   });
 
-  it('넓은 화면(1280)은 도구 줄에 같은 도구를 버튼으로 두고 폰 패널 항목은 만들지 않는다', () => {
+  it('넓은 화면(1280)은 도구 줄에 같은 도구를 버튼으로, 엑셀을 접이식 상자로 두고 폰 패널 항목은 만들지 않는다', () => {
     renderClient({ host: true });
 
     expect(screen.getByRole('checkbox', { name: '시간 미정 경기만 보기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '팀 편성·재생성 열기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '일정 초기화' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '설정·더보기' }));
-    const menu = within(screen.getByRole('menu', { name: '설정·더보기' }));
-    expect(menu.queryByRole('menuitem', { name: /^일정 초기화/ })).toBeNull();
-    expect(menu.queryByRole('menuitemcheckbox', { name: /시간 미정만 보기/ })).toBeNull();
+    expect(screen.getByText('정규 리그 일정 엑셀').closest('summary')).not.toBeNull();
+    // 패널에 올릴 항목이 하나도 없으므로 ⋯ 자체가 없다 — 폰 항목도 엑셀 항목도 ⋯ 로 새지 않는다.
+    expect(screen.queryByRole('button', { name: '설정·더보기' })).not.toBeInTheDocument();
   });
 
   it('initialView 가 list 면 처음부터 표를 보여 준다', () => {

@@ -26,11 +26,18 @@ export interface LeagueActionContext {
   onOpenScoreboard: () => void;
 }
 
+export interface LeagueActionItems {
+  /** 폰 「설정」 시트와 펼친 폭 ⋯ 팝오버의 항목 — 같은 배열이다. */
+  panel: ActionSheetAction[];
+  /** 펼친 폭의 상태 칩 메뉴 항목(상태 변경·참가자 공개). `panel` 에서 빠진 만큼이라 어느 항목도 두 곳에 나오지 않는다. 폰은 칩이 글자라 비어 있다. */
+  chip: ActionSheetAction[];
+}
+
 /**
- * 리그 머리 「설정」 패널의 항목 — 폰 시트와 데스크톱 ⋯ 팝오버가 이 배열 하나를 같이 쓴다.
- * 펼친 머리 버튼이 이미 하는 일(리그 시작하기·전체 화면 보기·리그 체계 링크)은 펼친 폭의 목록에서 뺀다.
+ * 리그 머리 항목 — 폰 시트와 데스크톱 ⋯ 팝오버가 `panel` 하나를 같이 쓰고, 펼친 폭의 상태 칩 메뉴는 같은 항목에서 떼어 간 `chip` 이다.
+ * 펼친 머리 버튼이 이미 하는 일(리그 시작하기·전체 화면 보기·리그 체계 링크)도 펼친 폭의 목록에서 뺀다.
  */
-export function buildLeagueActionItems(ctx: LeagueActionContext): ActionSheetAction[] {
+export function buildLeagueActionItems(ctx: LeagueActionContext): LeagueActionItems {
   const status: ActionSheetAction[] = [
     ...(ctx.canWrite && ctx.canStart && !ctx.expanded
       ? [{ key: 'start-league', label: '리그 시작하기', description: '리그를 진행 중으로 바꿔요.', groupLabel: LEAGUE_STATUS_GROUP, onSelect: ctx.onStartLeague }]
@@ -40,7 +47,7 @@ export function buildLeagueActionItems(ctx: LeagueActionContext): ActionSheetAct
       : []),
   ];
 
-  const show: ActionSheetAction[] = [
+  const visibilityItems: ActionSheetAction[] = [
     ...(!ctx.isOnHold
       ? [{
           key: 'visibility',
@@ -57,10 +64,11 @@ export function buildLeagueActionItems(ctx: LeagueActionContext): ActionSheetAct
           onSelect: () => ctx.onToggleVisibility(!ctx.isPublic),
         }]
       : []),
-    ...(ctx.scoreboard && !ctx.expanded
-      ? [{ key: 'scoreboard', label: '전체 화면 보기', description: '현장 TV에 띄워요.', groupLabel: SHOW_GROUP, onSelect: ctx.onOpenScoreboard }]
-      : []),
   ];
+  const scoreboardItems: ActionSheetAction[] =
+    ctx.scoreboard && !ctx.expanded
+      ? [{ key: 'scoreboard', label: '전체 화면 보기', description: '현장 TV에 띄워요.', groupLabel: SHOW_GROUP, onSelect: ctx.onOpenScoreboard }]
+      : [];
 
   const ops: ActionSheetAction[] = [
     ctx.ops.reasonLabel
@@ -71,5 +79,7 @@ export function buildLeagueActionItems(ctx: LeagueActionContext): ActionSheetAct
       : []),
   ];
 
-  return [...status, ...show, ...ops];
+  // 펼친 폭은 상태 칩이 상태 변경·공개를 맡고 ⋯ 는 나머지를 낸다. 폰은 칩이 글자라 전부 패널에 든다.
+  if (ctx.expanded) return { panel: [...scoreboardItems, ...ops], chip: [...status, ...visibilityItems] };
+  return { panel: [...status, ...visibilityItems, ...scoreboardItems, ...ops], chip: [] };
 }

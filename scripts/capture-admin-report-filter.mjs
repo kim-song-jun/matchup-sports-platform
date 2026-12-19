@@ -53,6 +53,8 @@ for (const theme of ['light', 'dark']) {
     await page.goto(`${BASE}/admin/inquiries`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
     await page.waitForTimeout(2500);
 
+    // 768 미만은 분류·사유가 「상세 필터」 패널 안에 있다.
+    if (vp.width < 768) await page.getByRole('button', { name: /^상세 필터/ }).click();
     // 분류를 '신고' 로 바꾼다 → 사유 필터가 나타난다.
     await page.getByLabel('문의 분류 필터').selectOption('report');
     await page.waitForTimeout(1200);

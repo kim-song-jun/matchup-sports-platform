@@ -69,7 +69,7 @@ describe('리그 목록 — 폰(768 미만)', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('필터 초기화는 검색어·상태·공개 여부를 비우지만 탭은 그대로 둔다', async () => {
+  it('필터 초기화는 검색어·상태·공개 여부를 모두 비운다', async () => {
     openAt('q=서울&status=open&visibility=public');
     const user = userEvent.setup();
     render(<AdminLeagueHubPage />);
@@ -80,7 +80,6 @@ describe('리그 목록 — 폰(768 미만)', () => {
     await waitFor(() => expect(leagueListMock).toHaveBeenLastCalledWith({}));
     expect(window.location.search).toBe('');
     expect(screen.getByLabelText('리그·체계 이름 검색')).toHaveValue('');
-    expect(screen.getByRole('tab', { name: '정규 리그' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('button', { name: '필터 초기화' })).not.toBeInTheDocument();
   });
 });

@@ -14,7 +14,15 @@ import {
 } from '@/hooks/use-admin-push-campaigns';
 import { adminActionLabel } from '@/lib/admin-labels';
 import { extractErrorCode, extractErrorDetails, extractErrorMessage } from '@/lib/error-message';
-import { sendPlanText, describeAudience, formatCampaignTime, sendTimingLabel, type AudienceNames } from '@/lib/push-campaign';
+import {
+  describeAudience,
+  formatCampaignTime,
+  sendPlanText,
+  sendTimingLabel,
+  singleSendConfirmText,
+  singleSendTitle,
+  type AudienceNames,
+} from '@/lib/push-campaign';
 import type { PushCampaignDetail, PushCampaignTestSendResult } from '@/types/admin-push-campaign';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { AdminButton } from '../admin-button';
@@ -27,6 +35,8 @@ import { PushCampaignPanelHeader } from './push-campaign-panel-header';
 import { PushCampaignStatusPill } from './push-campaign-status-pill';
 
 type PendingAction = 'approve' | 'reject' | 'cancel' | 'urgent' | 'submit' | null;
+
+const REPLAYED_MESSAGE = '10분 안에 같은 내용을 이미 보냈어요. 새로 보내지 않았어요.';
 
 export interface PushCampaignDetailPanelProps {
   id: string;
@@ -50,9 +60,12 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
   const query = useAdminPushCampaignDetail(id);
   const detail = query.data;
   const approvable = Boolean(detail?.viewer.canApprove && detail.status === 'pending_approval');
+  const single = detail?.target === 'user';
   // The server refuses `submit` for a one-person urgent send; it only goes out through send-urgent.
   const urgentOnly = detail?.target === 'user' && detail.urgent;
-  const audience = useAdminPushCampaignAudience(approvable ? id : null);
+  // An approver confirms against a fresh count; a draft's saved estimate can be stale or missing, so its author sees one too.
+  const countsLive = approvable || (detail?.status === 'draft' && !single);
+  const audience = useAdminPushCampaignAudience(countsLive ? id : null);
 
   const approve = useAdminPushCampaignApprove();
   const reject = useAdminPushCampaignReject();
@@ -129,9 +142,8 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
 
   const { viewer } = detail;
   const people = [detail.createdBy && `작성 ${detail.createdBy.name ?? '운영자'}`, detail.approvedBy && `승인 ${detail.approvedBy.name ?? '운영자'}`].filter(Boolean);
-  const expected = audience.data
-    ? `${audience.data.recipients.toLocaleString()}명`
-    : detail.estimatedRecipients === null ? null : `${detail.estimatedRecipients.toLocaleString()}명`;
+  const estimate = audience.data?.recipients ?? detail.estimatedRecipients;
+  const expected = single ? '1명' : estimate === null ? null : `${estimate.toLocaleString()}명`;
 
   return (
     <>
@@ -209,7 +221,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
           )}
           {viewer.canSubmit && !urgentOnly && (
             <AdminButton variant="primary" disabled={busy} onClick={() => setPending('submit')} icon={<Send size={16} aria-hidden="true" />} className="w-full">
-              승인 요청
+              {single ? '보내기' : '승인 요청'}
             </AdminButton>
           )}
           {viewer.canSendUrgent && (
@@ -271,12 +283,16 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
       />
       <ConfirmModal
         open={pending === 'submit'}
-        title="승인을 요청할까요?"
-        message="다른 owner·ops 가 승인하면 보내요."
-        confirmLabel="승인 요청"
+        title={single ? singleSendTitle(detail.targetUserName) : '승인을 요청할까요?'}
+        message={single ? singleSendConfirmText(detail, now) : '다른 owner·ops 가 승인하면 보내요.'}
+        confirmLabel={single ? '보내기' : '승인 요청'}
         busy={submit.isPending}
         error={error}
-        onConfirm={() => void attempt(async () => { await submit.mutateAsync({ id, expectedVersion: detail.version }); return '승인을 요청했어요.'; }, '승인을 요청하지 못했어요.')}
+        onConfirm={() => void attempt(async () => {
+          const result = await submit.mutateAsync({ id, expectedVersion: detail.version });
+          if (!single) return '승인을 요청했어요.';
+          return result.replayed ? REPLAYED_MESSAGE : '보냈어요.';
+        }, single ? '보내지 못했어요.' : '승인을 요청하지 못했어요.')}
         onCancel={close}
       />
       <ConfirmModal
@@ -287,7 +303,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
         tone="danger"
         busy={sendUrgent.isPending}
         error={error}
-        onConfirm={() => void attempt(async () => { const result = await sendUrgent.mutateAsync({ id, expectedVersion: detail.version }); return result.replayed ? '10분 안에 같은 내용을 이미 보냈어요. 새로 보내지 않았어요.' : '긴급 공지를 보냈어요.'; }, '보내지 못했어요.')}
+        onConfirm={() => void attempt(async () => { const result = await sendUrgent.mutateAsync({ id, expectedVersion: detail.version }); return result.replayed ? REPLAYED_MESSAGE : '긴급 공지를 보냈어요.'; }, '보내지 못했어요.')}
         onCancel={close}
       />
       <PushCampaignLateSendDialog

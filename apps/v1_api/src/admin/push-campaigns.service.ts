@@ -49,7 +49,7 @@ export class PushCampaignsService {
   }
 
   summary(viewer: V1ActiveAdmin) {
-    return this.reader.summary(viewer);
+    return this.reader.summary(viewer, this.pushHistory);
   }
 
   detail(id: string, viewer: V1ActiveAdmin) {
@@ -61,9 +61,11 @@ export class PushCampaignsService {
   }
 
   async create(dto: PushCampaignWriteDto, admin: V1ActiveAdmin) {
-    const data = await this.normalize(dto, admin, new Date());
+    const now = new Date();
+    const data = await this.normalize(dto, admin, now);
     const campaign = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.v1PushCampaign.create({ data: { ...data, createdByAdminUserId: admin.id } });
+      const estimatedRecipients = await this.estimateRecipients(data, now, tx);
+      const created = await tx.v1PushCampaign.create({ data: { ...data, estimatedRecipients, createdByAdminUserId: admin.id } });
       await this.audit(tx, admin, created, 'push_campaign.create', null, 'draft');
       return created;
     });
@@ -71,7 +73,8 @@ export class PushCampaignsService {
   }
 
   async update(id: string, dto: PushCampaignUpdateDto, admin: V1ActiveAdmin) {
-    const data = await this.normalize(dto, admin, new Date());
+    const now = new Date();
+    const data = await this.normalize(dto, admin, now);
     await this.prisma.$transaction(async (tx) => {
       const campaign = await this.lock(tx, id);
       this.requireAuthor(campaign, admin);
@@ -82,7 +85,8 @@ export class PushCampaignsService {
         where: { id },
         data: {
           ...data, status: 'draft', version: { increment: 1 }, submittedAt: null, expiresAt: null, scheduledAt: null, nightDeferred: false,
-          estimatedRecipients: null, approvedByAdminUserId: null, approvedAt: null, rejectedByAdminUserId: null, rejectedAt: null, rejectionReason: null,
+          estimatedRecipients: await this.estimateRecipients(data, now, tx),
+          approvedByAdminUserId: null, approvedAt: null, rejectedByAdminUserId: null, rejectedAt: null, rejectionReason: null,
         },
       });
       await this.audit(tx, admin, updated, 'push_campaign.update', campaign.status, 'draft');
@@ -372,6 +376,11 @@ export class PushCampaignsService {
       this.prisma.v1User.count({ where: { AND: [where, NOTICE_OFF_WHERE] } }),
     ]);
     return { audience: total, noticeOff, recipients: total - noticeOff };
+  }
+
+  /** 초안에 남기는 예상 인원 — 저장한 시점의 값이고, 승인 요청과 승인 때 다시 센다. 1명 대상은 항상 1명이다. */
+  private estimateRecipients(audience: CampaignInput, now: Date, tx: Tx): Promise<number> {
+    return audience.target === 'user' ? Promise.resolve(1) : this.countRecipients(audience as CampaignAudience, now, tx);
   }
 
   private async countRecipients(campaign: CampaignAudience, now: Date, tx: Tx): Promise<number> {

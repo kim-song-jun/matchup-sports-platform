@@ -8,7 +8,7 @@ const owner = { adminUserId: '00000000-0000-4000-8000-0000000000a1', name: '샘�
 export const adminPushCampaignFixture: PushCampaignItem = {
   source: 'campaign', id: '00000000-0000-4000-8000-0000000000c1', status: 'pending_approval', version: 3,
   title: '[샘플] 주말 경기 안내', isAdvertisement: false, urgent: false, target: 'broadcast',
-  targetUserId: null, competitionId: null, gender: null, sportIds: [], regionIds: [],
+  targetUserId: null, targetUserName: null, competitionId: null, gender: null, sportIds: [], regionIds: [],
   lastLoginRule: null, lastLoginDays: null, joinedFrom: null, joinedTo: null,
   requestedSendAt: null, scheduledAt: null, nightDeferred: false, estimatedRecipients: 22,
   createdBy: owner, approvedBy: null, createdAt: '2026-12-19T03:00:00.000Z', submittedAt: '2026-12-19T03:05:00.000Z',

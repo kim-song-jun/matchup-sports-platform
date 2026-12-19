@@ -46,7 +46,11 @@ function permissions(row: CampaignRow, viewer: V1ActiveAdmin) {
 type Engagement = { opened: number; read: number };
 const NO_ENGAGEMENT: Engagement = { opened: 0, read: 0 };
 
-function summary(row: CampaignRow, engagement: Engagement | null) {
+/** 1명 대상 발송의 받는 회원 이름. 이메일·전화번호는 읽지 않는다. */
+type TargetNames = ReadonlyMap<string, string | null>;
+const NO_TARGET_NAMES: TargetNames = new Map();
+
+function summary(row: CampaignRow, engagement: Engagement | null, targetNames: TargetNames) {
   return {
     source: 'campaign' as const,
     id: row.id,
@@ -57,6 +61,7 @@ function summary(row: CampaignRow, engagement: Engagement | null) {
     urgent: row.urgentReason !== null,
     target: row.target,
     targetUserId: row.targetUserId,
+    targetUserName: row.targetUserId ? targetNames.get(row.targetUserId) ?? null : null,
     competitionId: row.competitionId,
     gender: row.gender,
     sportIds: row.sportIds,
@@ -126,12 +131,15 @@ export class PushCampaignReader {
       orderBy: [{ [orderKey]: 'desc' }, { id: 'desc' }],
       take: limit + 1,
     });
-    const engagement = await this.engagementCounts(rows.filter((row) => row.sendStartedAt !== null).map((row) => row.id));
+    const [engagement, targetNames] = await Promise.all([
+      this.engagementCounts(rows.filter((row) => row.sendStartedAt !== null).map((row) => row.id)),
+      this.targetUserNames(rows),
+    ]);
     type Item = { at: Date; id: string; value: unknown };
     let items: Item[] = rows.map((row) => ({
       at: (sent ? row.sentAt : row.createdAt) as Date,
       id: row.id,
-      value: summary(row, row.sendStartedAt ? engagement.get(row.id) ?? NO_ENGAGEMENT : null),
+      value: summary(row, row.sendStartedAt ? engagement.get(row.id) ?? NO_ENGAGEMENT : null, targetNames),
     }));
     let legacyHasMore = false;
     if (sent && !query.scope) {
@@ -157,17 +165,19 @@ export class PushCampaignReader {
     };
   }
 
-  /** 보드 칸의 숫자와 사이드바 배지. 발송됨은 최근 7일. */
-  async summary(viewer: V1ActiveAdmin) {
-    const [grouped, sentRecent, awaitingMyApproval] = await Promise.all([
+  /** 보드 칸의 숫자와 사이드바 배지. 발송됨은 최근 7일이고, 칸 목록과 같게 캠페인 이전의 즉시 발송 이력도 센다. */
+  async summary(viewer: V1ActiveAdmin, history: AdminPushHistoryService) {
+    const since = new Date(Date.now() - SENT_WINDOW_MS);
+    const [grouped, sentRecent, legacyRecent, awaitingMyApproval] = await Promise.all([
       this.prisma.v1PushCampaign.groupBy({ by: ['status'], where: { status: { in: ['draft', 'pending_approval', 'scheduled', 'sending'] } }, _count: { _all: true } }),
-      this.prisma.v1PushCampaign.count({ where: { status: 'sent', sentAt: { gte: new Date(Date.now() - SENT_WINDOW_MS) } } }),
+      this.prisma.v1PushCampaign.count({ where: { status: 'sent', sentAt: { gte: since } } }),
+      history.countSince(since),
       viewer.adminRole === 'support' ? Promise.resolve(0) : this.prisma.v1PushCampaign.count({ where: this.awaitingApprovalWhere(viewer) }),
     ]);
     const count = (status: string) => grouped.find((row) => row.status === status)?._count._all ?? 0;
     return {
       draft: count('draft'), pendingApproval: count('pending_approval'), scheduled: count('scheduled'), sending: count('sending'),
-      sentLast7Days: sentRecent, awaitingMyApproval, adTemplateApproved: isAdTemplateApproved(),
+      sentLast7Days: sentRecent + legacyRecent, awaitingMyApproval, adTemplateApproved: isAdTemplateApproved(),
     };
   }
 
@@ -175,7 +185,7 @@ export class PushCampaignReader {
     const row = await this.prisma.v1PushCampaign.findUnique({ where: { id }, include: campaignInclude });
     if (!row) throw new NotFoundException({ code: 'CAMPAIGN_NOT_FOUND', message: '발송을 찾을 수 없어요.' });
     const started = row.sendStartedAt !== null;
-    const [engagement, competition, logs] = await Promise.all([
+    const [engagement, competition, logs, targetNames] = await Promise.all([
       started ? this.engagementCounts([row.id]).then((map) => map.get(row.id) ?? NO_ENGAGEMENT) : Promise.resolve(null),
       row.competitionId
         ? findTournamentOnSurface(this.prisma, [...ALL_COMPETITION_KINDS], { where: { id: row.competitionId }, select: { id: true, title: true } })
@@ -186,9 +196,10 @@ export class PushCampaignReader {
         take: 50,
         select: { action: true, createdAt: true, reason: true, adminUser: { select: adminSelect } },
       }),
+      this.targetUserNames([row]),
     ]);
     return {
-      ...summary(row, engagement),
+      ...summary(row, engagement, targetNames),
       body: row.body,
       deepLink: row.deepLink,
       urgentReason: row.urgentReason,
@@ -216,6 +227,14 @@ export class PushCampaignReader {
       viewer: permissions(row, viewer),
       adTemplateApproved: isAdTemplateApproved(),
     };
+  }
+
+  /** 1명 대상 행들의 받는 회원 이름(닉네임, 없으면 표시 이름) — 한 번에 조회한다. */
+  private async targetUserNames(rows: Array<Pick<CampaignRow, 'targetUserId'>>): Promise<TargetNames> {
+    const ids = [...new Set(rows.flatMap((row) => (row.targetUserId ? [row.targetUserId] : [])))];
+    if (ids.length === 0) return NO_TARGET_NAMES;
+    const users = await this.prisma.v1User.findMany({ where: { id: { in: ids } }, select: { id: true, profile: { select: { nickname: true, displayName: true } } } });
+    return new Map(users.map((user) => [user.id, user.profile?.nickname || user.profile?.displayName || null]));
   }
 
   /** 이 운영자가 승인할 수 있는 승인 대기 — 남이 만든 것, 광고성은 owner 에게만. */

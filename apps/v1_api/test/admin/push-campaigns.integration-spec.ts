@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { buildPushAudienceWhere, type PushAudienceInput } from '../../src/admin/admin-push-audience';
+import { AdminPushHistoryService } from '../../src/admin/admin-push-history.service';
 import { PUSH_CAMPAIGN_DELIVER_TYPE, PushCampaignDeliveryService } from '../../src/admin/push-campaign-delivery';
 import { PushCampaignReader } from '../../src/admin/push-campaign-reader';
 import type { GameOperationClaim } from '../../src/jobs/v1-game-operations-worker.service';
@@ -86,10 +87,12 @@ describe('push campaigns (real DB)', () => {
       await prisma.v1OutboxEvent.deleteMany({ where: { aggregateId: { in: campaignIds } } });
       await prisma.v1StatusChangeLog.deleteMany({ where: { targetId: { in: campaignIds } } });
       await prisma.v1PushCampaign.deleteMany({ where: { id: { in: campaignIds } } });
+      await prisma.v1AdminActionLog.deleteMany({ where: { adminUserId: adminId } });
       await prisma.v1AdminUser.deleteMany({ where: { id: adminId } });
       await prisma.v1NotificationPreference.deleteMany({ where: { userId: { in: mine } } });
       await prisma.v1UserRegion.deleteMany({ where: { userId: { in: mine } } });
       await prisma.v1UserSportPreference.deleteMany({ where: { userId: { in: mine } } });
+      await prisma.v1UserProfile.deleteMany({ where: { userId: { in: mine } } });
       await prisma.v1User.deleteMany({ where: { id: { in: mine } } });
       await prisma.v1Region.deleteMany({ where: { id: { in: [regions.gangnam, regions.busan, regions.bulk] } } });
       await prisma.v1Region.deleteMany({ where: { id: regions.seoul } });
@@ -126,6 +129,40 @@ describe('push campaigns (real DB)', () => {
       const among: Array<keyof typeof users> = ['adYes', 'adFlagOnly', 'adNo', 'adNoPreference'];
       expect(await recipients({ target: 'broadcast', advertisement: true }, among)).toEqual(['adYes']);
       expect(await recipients({ target: 'broadcast' }, among)).toEqual(['adFlagOnly', 'adNo', 'adNoPreference', 'adYes']);
+    });
+  });
+
+  describe('보드 읽기', () => {
+    const viewer = { id: adminId, userId: adminUserId, adminRole: 'ops' as const, status: 'active' as const };
+    const history = new AdminPushHistoryService(prisma);
+    const reader = new PushCampaignReader(prisma);
+
+    it('발송됨 최근 7일 숫자는 캠페인 발송과 옛 방식 발송을 함께 세고, 7일보다 오래된 것은 세지 않는다', async () => {
+      const before = (await reader.summary(viewer, history)).sentLast7Days;
+      const sent = await prisma.v1PushCampaign.create({ data: {
+        status: 'sent', title: `최근 캠페인 ${run}`, target: 'broadcast', createdByAdminUserId: adminId, sendStartedAt: new Date(), sentAt: new Date(),
+      } });
+      campaignIds.push(sent.id);
+      const legacy = (createdAt: Date) => prisma.v1AdminActionLog.create({ data: {
+        adminUserId: adminId, action: 'push.manual_send', targetType: 'push', targetId: 'broadcast', createdAt,
+        afterJson: { title: `옛 방식 ${run}`, target: 'broadcast', sent: 1, skipped: 0, failed: 0 },
+      } });
+      await legacy(new Date());
+      await legacy(new Date(Date.now() - 30 * 86_400_000));
+
+      expect((await reader.summary(viewer, history)).sentLast7Days - before).toBe(2);
+    });
+
+    it('1명 대상 발송은 목록과 상세에 받는 회원의 닉네임을 싣는다', async () => {
+      await prisma.v1UserProfile.create({ data: { userId: users.soccer, nickname: `민수 ${run}` } });
+      const single = await prisma.v1PushCampaign.create({ data: {
+        status: 'draft', title: `1명 초안 ${run}`, target: 'user', targetUserId: users.soccer, estimatedRecipients: 1, createdByAdminUserId: adminId,
+      } });
+      campaignIds.push(single.id);
+
+      const listed = await reader.list({ status: 'draft', limit: 50 }, viewer, history);
+      expect(listed.items).toContainEqual(expect.objectContaining({ id: single.id, targetUserName: `민수 ${run}` }));
+      expect(await reader.detail(single.id, viewer)).toMatchObject({ targetUserName: `민수 ${run}`, estimatedRecipients: 1 });
     });
   });
 

@@ -80,6 +80,11 @@ export class AdminPushHistoryService {
     };
   }
 
+  /** 지정한 시각 이후의 발송 수 — 보드 「발송됨」 칸의 최근 7일 숫자가 이 이력도 센다. */
+  countSince(since: Date): Promise<number> {
+    return this.prisma.v1AdminActionLog.count({ where: { action: ACTION, targetType: 'push', createdAt: { gte: since } } });
+  }
+
   async detail(id: string) {
     const row = await this.prisma.v1AdminActionLog.findFirst({ where: { id, action: ACTION, targetType: 'push' }, select });
     if (!row) throw new NotFoundException({ code: 'PUSH_HISTORY_NOT_FOUND', message: '발송 이력을 찾을 수 없어요.' });

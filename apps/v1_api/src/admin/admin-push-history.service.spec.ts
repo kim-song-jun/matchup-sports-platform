@@ -11,7 +11,7 @@ const old = { title: '대회 안내', target: 'broadcast', sent: 2, skipped: 1, 
 
 describe('AdminPushHistoryService', () => {
   const prisma = {
-    v1AdminActionLog: { findMany: jest.fn(), findFirst: jest.fn() },
+    v1AdminActionLog: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn() },
     v1Notification: { findMany: jest.fn() },
   };
   const service = new AdminPushHistoryService(prisma as unknown as PrismaService);
@@ -31,6 +31,13 @@ describe('AdminPushHistoryService', () => {
       ] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 2,
     }));
+  });
+
+  it('지정한 시각 이후의 수동 발송 수를 센다 — 보드의 「최근 7일」에 옛 방식 발송도 넣기 위해서다', async () => {
+    const since = new Date('2026-12-12T03:00:00Z');
+    prisma.v1AdminActionLog.count.mockResolvedValue(3);
+    expect(await service.countSince(since)).toBe(3);
+    expect(prisma.v1AdminActionLog.count).toHaveBeenCalledWith({ where: { action: 'push.manual_send', targetType: 'push', createdAt: { gte: since } } });
   });
 
   it('대회·리그 대상 발송은 이력에 대회와 성별을 싣는다', async () => {

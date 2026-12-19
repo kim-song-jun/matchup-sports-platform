@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
-import { useOverlayScopeClass } from '@/components/v1-ui/overlay-scope';
+import { useOverlayScopeClass, withOverlayScope } from '@/components/v1-ui/overlay-scope';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
 
@@ -151,7 +151,7 @@ export function ReasonModal({
     <>
       {createPortal(
         <div
-          className={`tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-4 sm:items-center${scopeClass ? ` ${scopeClass}` : ''}`}
+          className={withOverlayScope('tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-4 sm:items-center', scopeClass)}
           style={{ paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))' }}
           onClick={(event) => {
             if (event.target === event.currentTarget) void requestDismiss();

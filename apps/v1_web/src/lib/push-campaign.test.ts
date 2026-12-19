@@ -104,12 +104,18 @@ describe('write payload', () => {
     const source = form({ gender: 'male', regionIds: ['r1', 'r2'], joinedFrom: '2026-11-01', joinedTo: '2026-11-30', timing: 'scheduled', scheduledAtLocal: '2026-12-20T10:00', deepLink: '/notices/1', body: '내용' });
     const payload = buildWritePayload(source);
     const restored = formFromCampaign({
-      target: payload.target, targetUserId: null, gender: payload.gender ?? null, sportIds: [], regionIds: payload.regionIds ?? [],
+      target: payload.target, targetUserId: null, targetUserName: null, gender: payload.gender ?? null, sportIds: [], regionIds: payload.regionIds ?? [],
       lastLoginRule: null, lastLoginDays: null, joinedFrom: payload.joinedFrom ?? null, joinedTo: payload.joinedTo ?? null,
       isAdvertisement: false, title: payload.title, requestedSendAt: payload.requestedSendAt ?? null,
       body: payload.body ?? null, deepLink: payload.deepLink ?? null, urgentReason: null, competition: null,
     });
     expect(buildWritePayload(restored)).toEqual(payload);
+  });
+
+  it('restores the saved recipient by name, so a reopened single-user draft does not say "selected member"', () => {
+    const saved = { target: 'user' as const, targetUserId: 'user-9', gender: null, sportIds: [], regionIds: [], lastLoginRule: null, lastLoginDays: null, joinedFrom: null, joinedTo: null, isAdvertisement: false, title: '안내', requestedSendAt: null, body: null, deepLink: null, urgentReason: null, competition: null };
+    expect(formFromCampaign({ ...saved, targetUserName: '민수' }).user).toEqual({ id: 'user-9', label: '민수' });
+    expect(formFromCampaign({ ...saved, targetUserName: null }).user).toEqual({ id: 'user-9', label: '선택한 회원' });
   });
 });
 
@@ -162,12 +168,13 @@ describe('labels', () => {
       .toBe('전체 회원 · 광고 수신 동의 회원 · 여성 · 축구·풋살 · 서울 · 30일 넘게 미접속 · 2026-12-01~2026-12-10 가입');
     expect(describeAudience({ ...base, target: 'competition' }, names, )).toBe('대회·리그 참가팀');
     expect(describeAudience({ ...base, target: 'user' }, names)).toBe('특정 회원 1명');
+    expect(describeAudience({ ...base, target: 'user', targetUserName: '민수' }, names)).toBe('민수님 1명');
   });
 
-  it('shows opened and read as separate counts, and a dash for what the server does not have', () => {
+  it('shows opened and read as separate counts, and says so when a send has no record of either', () => {
     expect(engagementLabel(150, 1200)).toBe('열람 150명 · 읽음 1,200명');
     expect(engagementLabel(0, 0)).toBe('열람 0명 · 읽음 0명');
-    expect(engagementLabel(null, null)).toBe('열람 — · 읽음 —');
+    expect(engagementLabel(null, null)).toBe('열람 기록 없음');
   });
 
   it('says when a send goes out, and when the planned time has already passed', () => {

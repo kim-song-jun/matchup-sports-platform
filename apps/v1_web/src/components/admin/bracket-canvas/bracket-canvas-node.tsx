@@ -94,7 +94,7 @@ export const BracketCanvasNode = memo(function BracketCanvasNode({
         data-side={side}
         draggable={dragRegId !== null}
         // The divider is drawn over the row instead of being a border, so the team button fills the full 44px row.
-        className={`tm-on-tint relative before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[var(--border)]${dragRegId !== null ? ' cursor-grab' : ''}`}
+        className={`tm-on-tint relative before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[var(--border)] ${dragRegId !== null ? 'cursor-grab' : ''}`}
         style={{ height: CANVAS_ROW_HEIGHT, background: filled && slot?.kind === 'BYE' ? 'var(--blue50)' : undefined }}
         onDragStart={
           dragRegId !== null
@@ -121,10 +121,10 @@ export const BracketCanvasNode = memo(function BracketCanvasNode({
           type="button"
           aria-label={`${SIDE_NAME[side]} ${sideLabels[side]}${placing ? ', 선택한 팀을 여기에 넣어요' : ''}`}
           onClick={() => (placing ? place(pendingRegistrationId) : onSelect(fixture.id))}
-          className={`flex h-full w-full items-center justify-between gap-2 px-3 text-left transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500${placing ? ' tm-on-tint bg-[var(--blue50)]' : ''}`}
+          className={`flex h-full w-full items-center justify-between gap-2 px-3 text-left transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500 ${placing ? 'tm-on-tint bg-[var(--blue50)]' : ''}`}
         >
           <span
-            className={`tm-text-label min-w-0 flex-1 truncate${filled ? ' font-semibold' : ''}`}
+            className={`tm-text-label min-w-0 flex-1 truncate ${filled ? 'font-semibold' : ''}`}
             style={{ color: filled || placing ? 'var(--text-strong)' : 'var(--text-muted)' }}
           >
             {sideLabels[side]}
@@ -179,7 +179,7 @@ export const BracketCanvasNode = memo(function BracketCanvasNode({
         className="tm-text-caption flex items-center justify-between gap-2 whitespace-nowrap border-t border-[var(--border)] px-2"
         style={{ height: CANVAS_FOOTER_HEIGHT, color: 'var(--text-muted)' }}
       >
-        <button type="button" className={`h-full min-w-0 flex-1 truncate text-left${filterMatch === true ? ' font-semibold' : ''}`}
+        <button type="button" className={`h-full min-w-0 flex-1 truncate text-left ${filterMatch === true ? 'font-semibold' : ''}`}
           style={filterMatch === true ? { color: 'var(--text-strong)' } : undefined} onClick={() => onSelect(fixture.id)}
           title={`${when} · ${fixture.venue || '구장 미정'}`}>{when} · {fixture.venue || '구장 미정'}</button>
         {footer.length ? <span className="flex min-w-0 items-center gap-1" title={footer.join(' · ')}>{quick ? <Zap size={12} aria-label="빠른 점수 입력" className="shrink-0" /> : null}<span className="shrink-0">{voided ? '무효 처리됨' : penalty}</span></span> : null}

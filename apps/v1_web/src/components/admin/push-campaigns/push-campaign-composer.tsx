@@ -19,7 +19,8 @@ import {
   hasFormErrors,
   isAudienceReady,
   isBulkTarget,
-  sendPlanText,
+  singleSendConfirmText,
+  singleSendTitle,
   validateCampaignForm,
   type CampaignForm,
   type CampaignFormPurpose,
@@ -240,8 +241,8 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
 
       <ConfirmModal
         open={confirm === 'single'}
-        title={`${form.user?.label ?? '선택한 회원'}님에게 보낼까요?`}
-        message={`${form.urgent ? '긴급 공지라서 승인 없이 1명에게 보내요. 사유와 함께 기록이 남고, 다른 owner·ops 에게도 알려요.' : '승인 없이 1명에게 보내요.'} ${sendPlanText({ urgent: form.urgent, requestedSendAt: buildWritePayload(form).requestedSendAt ?? null }, now)} 10분 안에 같은 내용을 같은 사람에게 또 보내면 한 번만 보내요.`}
+        title={singleSendTitle(form.user?.label ?? null)}
+        message={singleSendConfirmText({ urgent: form.urgent, requestedSendAt: buildWritePayload(form).requestedSendAt ?? null }, now)}
         confirmLabel="보내기"
         busy={busy}
         onConfirm={() => void sendSingle()}

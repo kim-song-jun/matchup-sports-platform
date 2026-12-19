@@ -45,6 +45,22 @@ function activeKinds(form: CampaignForm): ConditionKind[] {
   return kinds;
 }
 
+/** What a folded chip says: the chosen values, or a prompt while nothing is chosen yet. */
+function summarizeCondition(kind: ConditionKind, form: CampaignForm, names: ReadonlyMap<string, string>): string {
+  const named = (ids: string[], empty: string) => (ids.length > 0 ? ids.map((id) => names.get(id) ?? '선택').join('·') : empty);
+  switch (kind) {
+    case 'gender': return form.gender === 'female' ? '여성' : '남성';
+    case 'sports': return named(form.sportIds, '종목 고르기');
+    case 'regions': return named(form.regionIds, '지역 고르기');
+    case 'lastLogin': return LAST_LOGIN_PRESETS.find((preset) => preset.value === form.lastLogin)?.label ?? '조건 고르기';
+    case 'joined':
+      if (form.joinedFrom && form.joinedTo) return `${form.joinedFrom}~${form.joinedTo} 가입`;
+      if (form.joinedFrom) return `${form.joinedFrom} 이후 가입`;
+      if (form.joinedTo) return `${form.joinedTo}까지 가입`;
+      return '기간 고르기';
+  }
+}
+
 function CompetitionPicker({ value, onChange, disabled }: { value: EntityPickerItem | null; onChange: (item: EntityPickerItem | null) => void; disabled: boolean }) {
   const [query, setQuery] = useState('');
   const q = query.trim() || undefined;
@@ -140,6 +156,8 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
   const sports = useV1MasterSports();
   const regions = useV1MasterRegions();
   const [shown, setShown] = useState<ConditionKind[]>(() => activeKinds(form));
+  // Chosen conditions fold into chips; at most one chip's editor is open, so the panel stays short.
+  const [editing, setEditing] = useState<ConditionKind | null>(null);
   const bulk = form.target !== 'user';
 
   const sportOptions = useMemo<EntityPickerItem[]>(() => (sports.data ?? []).map((sport) => ({ id: sport.id, label: sport.name })), [sports.data]);
@@ -150,15 +168,18 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
   }, [regions.data]);
 
   const availableKinds = (Object.keys(CONDITION_LABEL) as ConditionKind[]).filter((kind) => !shown.includes(kind));
+  const optionNames = useMemo(() => new Map([...sportOptions, ...regionOptions].map((option) => [option.id, option.label])), [sportOptions, regionOptions]);
 
   function addCondition(kind: ConditionKind) {
     setShown((current) => [...current, kind]);
+    setEditing(kind);
     const defaults = ADD_DEFAULTS[kind];
     if (defaults) onChange(defaults);
   }
 
   function dropCondition(kind: ConditionKind) {
     setShown((current) => current.filter((value) => value !== kind));
+    setEditing((current) => (current === kind ? null : current));
     const cleared: Record<ConditionKind, Partial<CampaignForm>> = {
       gender: { gender: '' },
       sports: { sportIds: [] },
@@ -242,23 +263,46 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
               광고 수신에 동의한 회원에게만 가요.
             </p>
           )}
-          {shown.map((kind) => (
-            <div key={kind} className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">{CONDITION_LABEL[kind]}</span>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => dropCondition(kind)}
-                  aria-label={`${CONDITION_LABEL[kind]} 조건 빼기`}
-                  className="inline-flex size-11 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-                >
-                  <X size={16} aria-hidden="true" />
-                </button>
-              </div>
-              {renderEditor(kind)}
+          {shown.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label="고른 조건">
+              {shown.map((kind) => {
+                const summary = summarizeCondition(kind, form, optionNames);
+                const open = editing === kind;
+                return (
+                  <li
+                    key={kind}
+                    className={`tm-on-tint inline-flex items-center rounded-xl bg-[var(--blue50)] text-[var(--blue700)] ${open ? 'ring-2 ring-[var(--blue500)]' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      aria-expanded={open}
+                      aria-label={`${CONDITION_LABEL[kind]} 조건 고치기: ${summary}`}
+                      onClick={() => setEditing(open ? null : kind)}
+                      className="min-h-[44px] max-w-[16rem] truncate rounded-l-xl pl-3 pr-1 text-[length:var(--font-size-label)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    >
+                      {summary}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => dropCondition(kind)}
+                      aria-label={`${CONDITION_LABEL[kind]} 조건 빼기`}
+                      className="inline-flex size-11 items-center justify-center rounded-r-xl focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {editing && shown.includes(editing) && (
+            <div className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] p-3">
+              <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">{CONDITION_LABEL[editing]}</span>
+              {renderEditor(editing)}
             </div>
-          ))}
+          )}
           {availableKinds.length > 0 && (
             <AdminSelect
               ariaLabel="조건 추가"

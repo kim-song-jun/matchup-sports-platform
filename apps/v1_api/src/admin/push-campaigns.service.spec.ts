@@ -358,6 +358,27 @@ describe('PushCampaignsService', () => {
     });
   });
 
+  describe('초안의 예상 인원', () => {
+    it('저장할 때 센 인원(공지 알림을 끈 사람 제외)을 초안에 남기고, 1명 대상은 1명이다', async () => {
+      const ctx = setup({ audience: 10, noticeOff: 3 });
+      const bulk = await draft(ctx, notice(), opsA);
+      const single = await draft(ctx, notice({ target: 'user', targetUserId: RECIPIENT }), opsA);
+      expect(bulk.estimatedRecipients).toBe(7);
+      expect(single.estimatedRecipients).toBe(1);
+    });
+
+    it('고치면 승인 요청 때의 숫자가 아니라 고친 조건으로 다시 센다', async () => {
+      const ctx = setup({ audience: 10, noticeOff: 3 });
+      const row = await draft(ctx, notice(), opsA);
+      await ctx.service.submit(row.id, { expectedVersion: 1 }, opsA);
+      expect(row.estimatedRecipients).toBe(7);
+
+      ctx.prisma.v1User.count.mockImplementation(async ({ where }: { where: { AND?: unknown[] } }) => (where.AND?.length === 2 && 'notificationPreference' in (where.AND[1] as object) ? 1 : 40));
+      await ctx.service.update(row.id, { ...notice({ gender: 'female' }), expectedVersion: row.version }, opsA);
+      expect(row).toMatchObject({ status: 'draft', estimatedRecipients: 39 });
+    });
+  });
+
   describe('1명 발송(P22-single=a)', () => {
     it('승인 없이 바로 발송 일감을 남긴다', async () => {
       const ctx = setup();

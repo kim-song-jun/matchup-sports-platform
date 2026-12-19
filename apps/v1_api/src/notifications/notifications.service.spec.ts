@@ -885,15 +885,26 @@ describe('NotificationsService', () => {
     expect(result.pushOpenedAt).toEqual(new Date('2026-06-14T03:00:00Z'));
   });
 
-  it('recordPushOpen: 두 번째 열람은 아무것도 바꾸지 않고 처음 기록을 돌려준다(멱등)', async () => {
+  it('recordPushOpen: 이미 열고 읽은 알림을 다시 열면 아무것도 바꾸지 않고 처음 기록을 돌려준다(멱등)', async () => {
+    const firstOpen = new Date('2026-06-14T02:00:00Z');
+    const rows = pushOpenStore({ pushOpenedAt: firstOpen, readAt: firstOpen });
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result).toMatchObject({ pushOpenedAt: firstOpen, readAt: firstOpen });
+    expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({ pushOpenedAt: firstOpen, readAt: firstOpen });
+  });
+
+  it('recordPushOpen: 재알림으로 안 읽음이 된 알림을 다시 열면 읽음만 채우고 처음 열람 시각은 그대로 둔다', async () => {
     const firstOpen = new Date('2026-06-14T02:00:00Z');
     const rows = pushOpenStore({ pushOpenedAt: firstOpen, readAt: null });
 
     const result = await service.recordPushOpen(user, 'notif-1');
 
-    expect(result).toMatchObject({ pushOpenedAt: firstOpen, readAt: null });
-    expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
-    expect(rows[0]).toMatchObject({ pushOpenedAt: firstOpen, readAt: null });
+    expect(result).toMatchObject({ pushOpenedAt: firstOpen, readAt: new Date('2026-06-14T03:00:00Z') });
+    expect(rows[0]).toMatchObject({ pushOpenedAt: firstOpen, readAt: new Date('2026-06-14T03:00:00Z') });
+    expect(rows[1]).toMatchObject({ pushOpenedAt: null, readAt: null });
   });
 
   it('recordPushOpen: 남의 알림 id 와 없는 id 는 똑같이 404 이고 그 알림은 바뀌지 않는다', async () => {

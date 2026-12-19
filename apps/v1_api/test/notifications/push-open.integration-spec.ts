@@ -50,6 +50,17 @@ describe('푸시 열람 기록(실제 DB)', () => {
     });
   });
 
+  it('재알림으로 안 읽음이 된 알림을 다시 열면 읽음만 채우고 처음 열람 시각은 지킨다', async () => {
+    const row = await inbox(owner);
+    const first = await service.recordPushOpen(actor(owner), row.id);
+    await prisma.v1Notification.update({ where: { id: row.id }, data: { readAt: null } });
+
+    const reopened = await service.recordPushOpen(actor(owner), row.id);
+
+    expect(reopened.pushOpenedAt).toEqual(first.pushOpenedAt);
+    expect(reopened.readAt).not.toBeNull();
+  });
+
   it('이미 읽은 알림은 읽은 시각을 유지한다', async () => {
     const readAt = new Date(Date.now() - 60_000);
     const row = await inbox(owner, readAt);

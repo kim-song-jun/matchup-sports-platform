@@ -2736,7 +2736,7 @@ export type V1NotificationPushOpen = {
   notificationId: string;
   type: string;
   pushOpenedAt: string;
-  readAt: string;
+  readAt: string | null;
 };
 
 export type V1NotificationPreferences = {

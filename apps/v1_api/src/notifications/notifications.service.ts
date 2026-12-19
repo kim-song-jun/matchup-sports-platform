@@ -1328,9 +1328,10 @@ export class NotificationsService {
   }
 
   /**
-   * Records the first time the user came in by tapping this notification's push. Later
-   * opens change nothing. The first open also reads the notification if it was unread.
-   * Another user's id answers 404 exactly like a missing one, so ids cannot be probed.
+   * Records the first time the user came in by tapping this notification's push; later opens
+   * keep that time. Every open reads the notification if it is unread — a re-notification puts
+   * an opened row back to unread. Another user's id answers 404 exactly like a missing one, so
+   * ids cannot be probed.
    */
   async recordPushOpen(user: V1AuthUser, notificationId: string) {
     const owned = { id: notificationId, recipientUserId: user.id };
@@ -1348,6 +1349,9 @@ export class NotificationsService {
       if (claimedUnread.count === 0) {
         await this.prisma.v1Notification.updateMany({ where: { ...owned, pushOpenedAt: null }, data: { pushOpenedAt: openedAt } });
       }
+      notification = (await this.prisma.v1Notification.findFirst({ where: owned, select })) ?? notification;
+    } else if (notification.readAt === null) {
+      await this.prisma.v1Notification.updateMany({ where: { ...owned, readAt: null }, data: { readAt: new Date() } });
       notification = (await this.prisma.v1Notification.findFirst({ where: owned, select })) ?? notification;
     }
     return {

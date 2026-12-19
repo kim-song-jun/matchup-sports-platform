@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { formatKstTime } from '@/lib/date-utils';
 import type { ScoreboardDisplayOptions, ScoreboardOptionKey } from '@/lib/scoreboard-route';
 import { SCOREBOARD_OPTION_META, SCOREBOARD_TIMING } from './scoreboard-constants';
+import { ScoreboardFullscreenGate } from './scoreboard-fullscreen-gate';
 import styles from './scoreboard.module.css';
 import { useFullscreen } from './use-board-env';
 
@@ -189,6 +190,7 @@ export function ScoreboardFrame({
           )}
         </footer>
       </div>
+      <ScoreboardFullscreenGate supported={fullscreen.supported} active={fullscreen.active} onEnter={fullscreen.toggle} />
     </main>
   );
 }

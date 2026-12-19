@@ -656,6 +656,31 @@ describe('ScoreboardPageClient', () => {
       expect(requestFullscreen).toHaveBeenCalledTimes(1);
     });
 
+    it('처음 열면 판 위에 큰 「전체 화면으로 보기」 안내가 뜨고, 누르면 전체 화면을 요청하며 걷힌다', async () => {
+      mount(tournamentBackend([live()]));
+      await advance(0);
+
+      const gate = screen.getByRole('region', { name: 'TV 에 꽉 차게 띄울까요?' });
+      const enter = within(gate).getByRole('button', { name: '전체 화면으로 보기' });
+      expect(enter).toHaveFocus();
+      expect(requestFullscreen).not.toHaveBeenCalled();
+
+      fireEvent.click(enter);
+
+      expect(requestFullscreen).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('region', { name: 'TV 에 꽉 차게 띄울까요?' })).not.toBeInTheDocument();
+    });
+
+    it('전체 화면을 지원하지 않으면 큰 버튼 대신 주소창을 없애는 법을 보이고 전체 화면을 요청하지 않는다', async () => {
+      stubFullscreen(false);
+      mount(tournamentBackend([live()]));
+      await advance(0);
+
+      expect(screen.getByRole('region', { name: '주소창 없이 크게 보려면' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '전체 화면으로 보기' })).not.toBeInTheDocument();
+      expect(requestFullscreen).not.toHaveBeenCalled();
+    });
+
     it('버튼은 머리 줄 안에서 시계 바로 앞에 있다 — 시계 위에 떠 있지 않다', async () => {
       const { container } = mount(tournamentBackend([live()]));
       await advance(0);

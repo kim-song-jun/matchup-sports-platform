@@ -23,7 +23,7 @@ import {
   type ScoreboardTheme,
 } from '@/lib/scoreboard-route';
 import type { V1TournamentDetail } from '@/types/api';
-import { SCOREBOARD_OPTION_META } from './scoreboard-constants';
+import { SCOREBOARD_OPTION_META, SCOREBOARD_TV_GUIDE } from './scoreboard-constants';
 import styles from './scoreboard-entry.module.css';
 import {
   activeEntries,
@@ -79,7 +79,7 @@ const MODES: readonly { mode: ScoreboardMode; title: string; hint: string }[] = 
 ];
 
 const THEME_ITEMS: { id: ScoreboardTheme; label: string }[] = [
-  { id: 'dark', label: '다크(기본)' },
+  { id: 'dark', label: '경기장(기본)' },
   { id: 'light', label: '라이트' },
 ];
 
@@ -269,6 +269,14 @@ function ScoreboardEntrySheet({
             <AlertBanner tone="warning" message={COPY_FAILED} />
           )
         ) : null}
+
+        <details className={styles.help} open>
+          <summary className={styles.helpSummary}>TV 에 띄우는 법</summary>
+          <ol className={styles.helpSteps}>
+            <li>{SCOREBOARD_TV_GUIDE.desktopButton}</li>
+            <li>{SCOREBOARD_TV_GUIDE.mobile}</li>
+          </ol>
+        </details>
 
         <div className={styles.actions}>
           <Button type="button" variant="neutral" block onClick={() => void copyAddress()}>

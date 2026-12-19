@@ -271,6 +271,42 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(link).toHaveAttribute('rel', 'noopener');
   });
 
+  it('화면색은 「경기장(기본)」과 「라이트」 두 가지이고, 경기장은 주소에 theme 를 싣지 않는다(옛 다크 주소와 같다)', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    renderEntry(tournament());
+    openSheet();
+    const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
+    await waitForFieldsReady();
+
+    const colors = within(within(dialog).getByRole('radiogroup', { name: '화면색' })).getAllByRole('radio');
+    expect(colors.map((radio) => radio.textContent)).toEqual(['경기장(기본)', '라이트']);
+    expect(screen.getByRole('radio', { name: '경기장(기본)' })).toBeChecked();
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+
+    fireEvent.click(screen.getByRole('radio', { name: '라이트' }));
+    fireEvent.click(screen.getByRole('radio', { name: '경기장(기본)' }));
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+  });
+
+  it('「TV 에 띄우는 법」 접이식 안내가 열려 있고, 접을 수 있다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    renderEntry(tournament());
+    openSheet();
+    const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
+    await waitForFieldsReady();
+
+    const summary = within(dialog).getByText('TV 에 띄우는 법');
+    const details = summary.closest('details')!;
+    expect(details).toHaveProperty('open', true);
+    expect(within(details).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'TV·PC 브라우저: 화면 오른쪽 위 「전체 화면」 버튼 또는 F11 키',
+      '태블릿·폰: 공유 → 「홈 화면에 추가」로 열면 주소창이 없어요',
+    ]);
+
+    fireEvent.click(summary);
+    expect(details).toHaveProperty('open', false);
+  });
+
   it('시트 하단 URL 미리보기·불필요한 설명 문구는 숨기고, 복사·새 창 주소는 부호화된 그대로다', async () => {
     serve([fieldEntry('A 구장', { scheduledAt: TODAY_10 }), fieldEntry('B구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());

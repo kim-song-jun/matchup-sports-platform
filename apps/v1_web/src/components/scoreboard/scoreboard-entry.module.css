@@ -227,3 +227,34 @@
   opacity: 0;
   cursor: pointer;
 }
+
+/* 「TV 에 띄우는 법」 접이식 안내 */
+.help {
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--grey50);
+}
+
+.helpSummary {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-touch-min);
+  color: var(--text-strong);
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.helpSummary:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.helpSteps {
+  margin: 0;
+  padding: 0 0 var(--spacing-3) var(--spacing-4);
+  color: var(--text-body);
+  font-size: var(--font-size-body-sm);
+  line-height: 1.55;
+}

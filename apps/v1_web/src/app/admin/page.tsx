@@ -157,7 +157,7 @@ function QuickActionsRow({
             href={action.href}
             className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-3 hover:border-[var(--border)] hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 min-h-[56px] sm:min-h-[62px]"
           >
-            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-soft)] text-[var(--blue600)]">
+            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-soft)] text-[var(--text-body)]">
               <Icon size={17} aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
@@ -269,14 +269,7 @@ function UnifiedTournamentQueueCard({
                 key={row.key}
                 className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-b-0 hover:bg-[var(--card-surface-muted)] transition-colors"
               >
-                <span
-                  className={[
-                    'shrink-0 rounded-md px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold',
-                    row.kind === 'registrations'
-                      ? 'bg-[var(--tint-orange)] text-[var(--orange700)]'
-                      : 'bg-[var(--tint-red)] text-[var(--red700)]',
-                  ].join(' ')}
-                >
+                <span className="shrink-0 rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
                   {row.tagLabel}
                 </span>
                 <span className="flex-1 min-w-0 truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
@@ -402,8 +395,8 @@ function InboxSection({
           </div>
 
           {totalTodo === 0 && (
-            <div className="flex items-center gap-3 p-4 bg-[var(--green50)]/75 rounded-2xl">
-              <CheckCircle2 size={18} className="text-[var(--green600)] shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-4">
+              <CheckCircle2 size={18} className="text-[var(--text-muted)] shrink-0" aria-hidden="true" />
               <p className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 지금은 처리할 일이 없어요.
               </p>
@@ -731,7 +724,7 @@ export default function AdminOverviewPage() {
                   href="/admin/matches?status=cancelled"
                   variant="secondary"
                   size="sm"
-                  className="tabular-nums bg-[var(--tint-orange)] text-[var(--orange700)] hover:bg-[var(--orange50)]"
+                  className="tabular-nums"
                 >
                   취소 매치 {overview.matches.cancelled}건
                 </AdminLinkButton>
@@ -813,7 +806,7 @@ export default function AdminOverviewPage() {
                         'rounded-full px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums',
                         activeWarnings.length > 0
                           ? 'bg-[var(--tint-orange)] text-[var(--orange700)]'
-                          : 'bg-[var(--green50)] text-[var(--green700)]',
+                          : 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
                       ].join(' ')}
                     >
                       {activeWarnings.length > 0 ? `주의 ${activeWarnings.length}건` : '정상'}
@@ -836,8 +829,8 @@ export default function AdminOverviewPage() {
                   )}
 
                   {activeWarnings.length === 0 ? (
-                    <div className="flex items-center gap-3 m-3 p-3.5 bg-[var(--green50)]/75 rounded-xl">
-                      <CheckCircle2 size={17} className="text-[var(--green600)] shrink-0" aria-hidden="true" />
+                    <div className="m-3 flex items-center gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-3.5">
+                      <CheckCircle2 size={17} className="text-[var(--text-muted)] shrink-0" aria-hidden="true" />
                       <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
                         지금은 조치가 필요한 항목이 없어요.
                       </p>

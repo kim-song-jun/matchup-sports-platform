@@ -143,7 +143,7 @@ describe('useScoreboardData', () => {
     expect(result.current.offline).toBe(false);
   });
 
-  it('5초 뒤 응답에서 골이 늘면 이벤트 하나를 내고, 같은 응답을 다시 받아도 또 내지 않는다', async () => {
+  it('2초 뒤 응답에서 골이 늘면 이벤트 하나를 내고, 같은 응답을 다시 받아도 또 내지 않는다', async () => {
     const { backend, result } = setup();
     await advance(0);
     const baseBatchId = result.current.eventBatch.id;
@@ -151,12 +151,12 @@ describe('useScoreboardData', () => {
     backend.setSchedule(
       makeSchedule([liveEntry({ score: { home: 1, away: 0, penalties: null }, scorers: [makeScorer()] })]),
     );
-    await advance(5_000);
+    await advance(2_000);
 
     expect(result.current.eventBatch.id).toBe(baseBatchId + 1);
     expect(result.current.eventBatch.events.map((event) => event.kind)).toEqual(['goal']);
 
-    await advance(5_000);
+    await advance(2_000);
 
     expect(result.current.eventBatch.id).toBe(baseBatchId + 2);
     expect(result.current.eventBatch.events).toEqual([]);
@@ -168,24 +168,24 @@ describe('useScoreboardData', () => {
     const goal = makeSchedule([liveEntry({ score: { home: 1, away: 0, penalties: null }, scorers: [makeScorer()] })]);
 
     backend.setSchedule(goal);
-    await advance(5_000);
+    await advance(2_000);
     const first = result.current.eventBatch.events[0];
     expect(first.kind).toBe('goal');
 
     backend.setSchedule(makeSchedule([liveEntry()]));
-    await advance(5_000);
+    await advance(2_000);
     expect(result.current.eventBatch.events.map((event) => event.kind)).toEqual(['goal_cancelled']);
 
     // 장부에 남아 있으면 같은 선수·같은 분의 재기록은 이벤트가 되지 않는다
     backend.setSchedule(goal);
-    await advance(5_000);
+    await advance(2_000);
     expect(result.current.eventBatch.events).toEqual([]);
 
     backend.setSchedule(makeSchedule([liveEntry()]));
-    await advance(5_000);
+    await advance(2_000);
     act(() => result.current.forgetEvents([first.key]));
     backend.setSchedule(goal);
-    await advance(5_000);
+    await advance(2_000);
 
     expect(result.current.eventBatch.events.map((event) => event.key)).toEqual([first.key]);
   });
@@ -195,7 +195,7 @@ describe('useScoreboardData', () => {
     await advance(0);
     backend.failSchedule(503);
 
-    await advance(5_000);
+    await advance(2_000);
     expect(result.current.consecutiveFailures).toBe(1);
     expect(result.current.offline).toBe(false);
     expect(result.current.frozenAtMs).toBeNull();
@@ -203,7 +203,7 @@ describe('useScoreboardData', () => {
     await advance(10_000);
     expect(result.current.consecutiveFailures).toBe(2);
     expect(result.current.offline).toBe(true);
-    expect(result.current.frozenAtMs).toBe(T0 + 15_000);
+    expect(result.current.frozenAtMs).toBe(T0 + 12_000);
     expect(result.current.lastSuccessAtMs).toBe(T0);
     expect(result.current.schedule?.entries).toHaveLength(1);
     expect(result.current.status).toBe('ready');
@@ -213,7 +213,7 @@ describe('useScoreboardData', () => {
     const { backend, result } = setup();
     await advance(0);
     backend.failSchedule(503);
-    await advance(5_000);
+    await advance(2_000);
     await advance(10_000);
     expect(result.current.offline).toBe(true);
 
@@ -235,7 +235,7 @@ describe('useScoreboardData', () => {
     const { backend, result } = setup();
     await advance(0);
     backend.failSchedule(503);
-    await advance(5_000);
+    await advance(2_000);
     backend.failSchedule(null);
     backend.setSchedule(
       makeSchedule([liveEntry({ cards: [makeCard()], score: { home: 0, away: 0, penalties: null } })]),
@@ -255,13 +255,13 @@ describe('useScoreboardData', () => {
     onlineManager.setOnline(false);
     backend.failSchedule(NETWORK_FAILURE);
     backend.failDetail(NETWORK_FAILURE);
-    await advance(5_000);
+    await advance(2_000);
     await advance(10_000);
 
     expect(backend.scheduleRequests.length).toBeGreaterThanOrEqual(3);
     expect(result.current.consecutiveFailures).toBe(2);
     expect(result.current.offline).toBe(true);
-    expect(result.current.frozenAtMs).toBe(T0 + 15_000);
+    expect(result.current.frozenAtMs).toBe(T0 + 12_000);
     expect(result.current.schedule?.entries).toHaveLength(1);
 
     onlineManager.setOnline(true);
@@ -292,7 +292,7 @@ describe('useScoreboardData', () => {
     expect(result.current.status).toBe('ready');
 
     backend.failSchedule(404);
-    await advance(5_000);
+    await advance(2_000);
     await advance(10_000);
 
     expect(result.current.status).toBe('not_found');
@@ -317,9 +317,9 @@ describe('useScoreboardData', () => {
     expect(result.current.schedule).toBeNull();
   });
 
-  it('할 일이 없고 대회도 끝났으면 30초마다, 진행 중 대회나 오늘 할 일이 있으면 10초마다, 진행 중 경기가 있으면 5초마다 받는다', async () => {
+  it('할 일이 없고 대회도 끝났으면 30초마다, 진행 중 대회나 오늘 할 일이 있으면 10초마다, 진행 중 경기가 있으면 2초마다 받는다', async () => {
     const endedOfficial = makeEntry({ fixtureId: 'fx-1', status: 'ended', resultState: 'official', scoreStatus: 'official' });
-    expect(schedulePollMs([liveEntry()], T0, 'in_progress')).toBe(5_000);
+    expect(schedulePollMs([liveEntry()], T0, 'in_progress')).toBe(2_000);
     expect(schedulePollMs([endedOfficial], T0, 'in_progress')).toBe(10_000);
     expect(schedulePollMs([endedOfficial], T0, 'completed')).toBe(30_000);
 
@@ -389,12 +389,12 @@ describe('useScoreboardData', () => {
     });
 
     backend.setSchedule(makeSchedule([liveEntry({ status: 'ended', clock: null, resultState: 'pending' })]));
-    await advance(5_000);
-    expect(result.current.endedSeenAtMs.get('fx-1')).toBe(T0 + 5_000);
+    await advance(2_000);
+    expect(result.current.endedSeenAtMs.get('fx-1')).toBe(T0 + 2_000);
     expect(result.current.clocks.has('fx-1')).toBe(false);
 
     await advance(10_000);
-    expect(result.current.endedSeenAtMs.get('fx-1')).toBe(T0 + 5_000);
+    expect(result.current.endedSeenAtMs.get('fx-1')).toBe(T0 + 2_000);
   });
 
   it('첫 응답에 이미 끝나 있던 경기는 「방금 끝남」 으로 적지 않는다 — TV 를 켠 순간 끝난 경기는 표시가 없다', async () => {
@@ -420,7 +420,7 @@ describe('useScoreboardData', () => {
         liveEntry({ fixtureId: 'fx-late', status: 'ended', clock: null, resultState: 'official' }),
       ]),
     );
-    await advance(5_000);
+    await advance(2_000);
 
     expect(result.current.endedSeenAtMs.size).toBe(0);
   });
@@ -431,7 +431,7 @@ describe('useScoreboardData', () => {
     });
     await advance(0);
     backend.failSchedule(503);
-    await advance(5_000);
+    await advance(2_000);
     await advance(10_000);
     expect(result.current.offline).toBe(true);
 
@@ -451,10 +451,10 @@ describe('useScoreboardData', () => {
         liveEntry({ fixtureId: 'fx-2', fieldId: 'field-b', fieldName: 'B구장', ...endedMeanwhile }),
       ]),
     );
-    await advance(5_000);
+    await advance(2_000);
 
     expect([...result.current.endedSeenAtMs.keys()]).toEqual(['fx-2']);
-    expect(result.current.endedSeenAtMs.get('fx-2')).toBe(T0 + 40_000);
+    expect(result.current.endedSeenAtMs.get('fx-2')).toBe(T0 + 34_000);
   });
 
   it('취소된 경기는 끝난 경기·시계·이벤트 어디에도 넣지 않는다', async () => {
@@ -462,7 +462,7 @@ describe('useScoreboardData', () => {
     await advance(0);
 
     backend.setSchedule(makeSchedule([liveEntry({ status: 'cancelled', score: { home: 3, away: 0, penalties: null } })]));
-    await advance(5_000);
+    await advance(2_000);
 
     expect(result.current.schedule?.entries[0].status).toBe('cancelled');
     expect(result.current.eventBatch.events).toEqual([]);

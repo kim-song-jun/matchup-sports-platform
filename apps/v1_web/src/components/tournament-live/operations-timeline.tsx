@@ -1,8 +1,8 @@
 'use client';
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react';
-import { Clock3, Move } from 'lucide-react';
-import { AdminButton } from '@/components/admin/admin-button';
+import { Clock3, Move, Plus } from 'lucide-react';
+import { AdminButton, AdminLinkButton } from '@/components/admin';
 import { kstTimeLabel, type BoardCard, type FieldColumn } from './ops-board-model';
 import type { CalendarSlotTarget } from './ops-calendar-slot-sheet';
 
@@ -18,6 +18,8 @@ interface OperationsTimelineProps {
   slotDurationMinutes?: number;
   /** 캘린더 위 카드 드래그 이동 및 빈 시간 칸 클릭 배정 허용 여부. */
   canQuickEdit?: boolean;
+  /** 구장 추가·담당자 설정 링크(운영 관리자용). */
+  manageFieldsHref?: string;
   onRescheduleCard?: (fixtureId: string, target: { fieldKey: string; timeLabel: string }) => void;
   onSlotClick?: (target: CalendarSlotTarget) => void;
   renderCard: (card: BoardCard) => ReactNode;
@@ -94,6 +96,7 @@ function snapPointerMinutes(
 
 interface PositionedEvent {
   card: BoardCard;
+  startMin: number;
   topPx: number;
   heightPx: number;
   lane: number;
@@ -156,6 +159,7 @@ function layoutColumnEvents(
       const clampedStart = Math.max(startMin, Math.min(endMin - slotDurationMin, ev.start));
       result.push({
         card: ev.card,
+        startMin: ev.start,
         topPx: Math.round((clampedStart - startMin) * pxPerMin) + 3,
         heightPx: Math.max(48, Math.round(slotDurationMin * pxPerMin) - 6),
         lane: ev.lane,
@@ -174,6 +178,7 @@ export function OperationsTimeline({
   dayKey,
   slotDurationMinutes,
   canQuickEdit = false,
+  manageFieldsHref,
   onRescheduleCard,
   onSlotClick,
   renderCard,
@@ -282,15 +287,27 @@ export function OperationsTimeline({
     [slotDurationMin],
   );
 
+  const resolveDragSnapMin = useCallback(
+    (e: DragEvent<HTMLDivElement>) => {
+      const eventTime = (e.target as HTMLElement).closest<HTMLElement>('[data-calendar-event="true"]')?.dataset.eventTime;
+      const eventMin = parseMinutes(eventTime);
+      if (eventMin !== null) {
+        return Math.max(startMin, Math.min(endMin - SNAP_STEP_MIN, eventMin));
+      }
+      return snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
+    },
+    [startMin, endMin, pxPerMin],
+  );
+
   const handleColumnDragOver = useCallback(
     (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
       if (!canQuickEdit || !onRescheduleCard) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
-      const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
+      const snapMin = resolveDragSnapMin(e);
       setDropPreview((prev) => (prev?.fieldKey === fieldKey && prev.snapMin === snapMin ? prev : { fieldKey, snapMin }));
     },
-    [canQuickEdit, onRescheduleCard, startMin, endMin, pxPerMin],
+    [canQuickEdit, onRescheduleCard, resolveDragSnapMin],
   );
 
   const handleColumnDragLeave = useCallback((e: DragEvent<HTMLDivElement>, fieldKey: string) => {
@@ -303,18 +320,18 @@ export function OperationsTimeline({
       if (!canQuickEdit || !onRescheduleCard) return;
       e.preventDefault();
       const fixtureId = e.dataTransfer.getData('text/plain').trim();
-      const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
+      const snapMin = resolveDragSnapMin(e);
       setDropPreview(null);
       if (!fixtureId) return;
       onRescheduleCard(fixtureId, { fieldKey, timeLabel: formatMinutes(snapMin) });
     },
-    [canQuickEdit, onRescheduleCard, startMin, endMin, pxPerMin],
+    [canQuickEdit, onRescheduleCard, resolveDragSnapMin],
   );
 
   const handleColumnClick = useCallback(
     (e: MouseEvent<HTMLDivElement>, column: FieldColumn) => {
       if (!canQuickEdit || !onSlotClick) return;
-      if ((e.target as HTMLElement).closest('[data-calendar-event="true"]')) return;
+      if ((e.target as HTMLElement).closest('[data-calendar-event="true"], [data-slot-add="true"]')) return;
       const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
       onSlotClick({ fieldKey: column.key, fieldName: column.name, timeLabel: formatMinutes(snapMin) });
     },
@@ -359,6 +376,11 @@ export function OperationsTimeline({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {manageFieldsHref ? (
+            <AdminLinkButton href={manageFieldsHref} variant="secondary" size="sm">
+              구장 관리
+            </AdminLinkButton>
+          ) : null}
           {nowMinutes !== null ? (
             <AdminButton
               variant="secondary"
@@ -450,6 +472,7 @@ export function OperationsTimeline({
                 onColumnDragLeave={handleColumnDragLeave}
                 onColumnDrop={handleColumnDrop}
                 onColumnClick={handleColumnClick}
+                onSlotClick={onSlotClick}
                 onDragEnd={handleClearDropPreview}
               />
             ))}
@@ -486,6 +509,7 @@ interface TimelineColumnProps {
   onColumnDragLeave: (e: DragEvent<HTMLDivElement>, fieldKey: string) => void;
   onColumnDrop: (e: DragEvent<HTMLDivElement>, fieldKey: string) => void;
   onColumnClick: (e: MouseEvent<HTMLDivElement>, column: FieldColumn) => void;
+  onSlotClick?: (target: CalendarSlotTarget) => void;
   onDragEnd: () => void;
 }
 
@@ -505,8 +529,24 @@ const TimelineColumn = memo(function TimelineColumn({
   onColumnDragLeave,
   onColumnDrop,
   onColumnClick,
+  onSlotClick,
   onDragEnd,
 }: TimelineColumnProps) {
+  const showSameTimeButtons = Boolean(canQuickEdit && onSlotClick);
+  const gutterPx = showSameTimeButtons ? 32 : 0;
+  const occupiedSlots = useMemo(() => {
+    if (!showSameTimeButtons) return [];
+    const seen = new Set<string>();
+    const list: Array<{ timeLabel: string; topPx: number }> = [];
+    for (const ev of positioned) {
+      if (!ev.card.timeLabel || seen.has(ev.card.timeLabel)) continue;
+      seen.add(ev.card.timeLabel);
+      list.push({ timeLabel: ev.card.timeLabel, topPx: ev.topPx });
+    }
+    return list;
+  }, [positioned, showSameTimeButtons]);
+  const hasSameTimeCollision = colPreview !== null && positioned.some((ev) => ev.startMin === colPreview);
+
   return (
     <div
       role="cell"
@@ -546,16 +586,14 @@ const TimelineColumn = memo(function TimelineColumn({
             left: '0px',
             right: '4px',
           }}
-          className="pointer-events-none absolute z-10 flex items-center justify-center rounded-xl border border-dashed border-[var(--blue500)] bg-[var(--tint-blue)] px-2 text-[length:var(--font-size-micro)] font-bold tabular-nums text-[var(--blue700)]"
+          className="pointer-events-none absolute z-30 flex items-center justify-center rounded-xl border border-dashed border-[var(--blue500)] bg-[var(--tint-blue)] px-2 text-[length:var(--font-size-micro)] font-bold tabular-nums text-[var(--blue700)]"
         >
-          {formatMinutes(colPreview)} · {column.name}(으)로 이동
+          {formatMinutes(colPreview)} · {column.name}{hasSameTimeCollision ? ' (동시 배치)' : '(으)로 이동'}
         </div>
       ) : null}
 
       {/* Event blocks */}
       {positioned.map((ev) => {
-        const widthPct = 100 / ev.laneCount;
-        const leftPct = ev.lane * widthPct;
         const canDrag = Boolean(
           canQuickEdit &&
             hasRescheduleCard &&
@@ -567,6 +605,7 @@ const TimelineColumn = memo(function TimelineColumn({
           <div
             key={ev.card.fixtureId}
             data-calendar-event="true"
+            data-event-time={ev.card.timeLabel ?? ''}
             draggable={canDrag}
             onDragStart={(e) => {
               if (!canDrag) return;
@@ -577,8 +616,11 @@ const TimelineColumn = memo(function TimelineColumn({
             style={{
               top: `${ev.topPx}px`,
               height: `${ev.heightPx}px`,
-              left: `${leftPct}%`,
-              width: `calc(${widthPct}% - ${ev.laneCount > 1 ? 2 : 4}px)`,
+              left: gutterPx > 0 ? `calc((100% - ${gutterPx}px) * ${ev.lane} / ${ev.laneCount})` : `${(ev.lane * 100) / ev.laneCount}%`,
+              width:
+                gutterPx > 0
+                  ? `calc((100% - ${gutterPx}px) / ${ev.laneCount} - ${ev.laneCount > 1 ? 2 : 4}px)`
+                  : `calc(${100 / ev.laneCount}% - ${ev.laneCount > 1 ? 2 : 4}px)`,
             }}
             className={`absolute z-10 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
           >
@@ -586,6 +628,27 @@ const TimelineColumn = memo(function TimelineColumn({
           </div>
         );
       })}
+
+      {/* Simultaneous same-time add buttons in reserved right gutter */}
+      {showSameTimeButtons && onSlotClick
+        ? occupiedSlots.map((slot) => (
+            <button
+              key={slot.timeLabel}
+              type="button"
+              data-slot-add="true"
+              aria-label={`${column.name} ${slot.timeLabel} 같은 시간에 경기 추가`}
+              title={`${slot.timeLabel} 같은 시간에 경기 추가`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSlotClick({ fieldKey: column.key, fieldName: column.name, timeLabel: slot.timeLabel });
+              }}
+              style={{ top: `${Math.max(4, slot.topPx + 4)}px`, right: '4px' }}
+              className="absolute z-20 inline-flex h-6 w-6 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--card-surface)] text-[var(--blue600)] transition-colors hover:border-[var(--blue500)] hover:bg-[var(--tint-blue)] focus-visible:outline-2 focus-visible:outline-blue-500"
+            >
+              <Plus size={13} aria-hidden="true" />
+            </button>
+          ))
+        : null}
     </div>
   );
 });

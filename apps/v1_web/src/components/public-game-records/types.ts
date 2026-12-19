@@ -238,6 +238,7 @@ export interface PublicTournamentScheduleResponse {
   readonly tournamentId: string;
   readonly tournamentTitle: string;
   readonly bracketPublished: boolean;
+  readonly serverNowMs?: number;
   readonly items: readonly PublicScheduleEntry[];
   readonly unscheduled: readonly PublicScheduleEntry[];
   readonly standings: readonly PublicStandingRow[];

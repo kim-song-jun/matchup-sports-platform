@@ -101,9 +101,14 @@ export function TournamentStatusMenu({
   // 열 항목이 없으면(조회 전용 관리자의 취소된 대회) 누를 수 없는 버튼 대신 상태만 보인다.
   if (actions.length === 0) {
     return (
-      <span className="inline-flex min-h-[44px] items-center gap-2 px-1 text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)]">
+      <span className="inline-flex h-[40px] items-center gap-2 px-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
         <AdminStatusPill status={status} label={chipLabel} hideIconOnPhone />
-        {visibilityLabel ? <span>· {visibilityLabel}</span> : null}
+        {visibilityLabel ? (
+          <>
+            <span aria-hidden="true" className="h-3 w-px bg-[var(--border-strong)]" />
+            <span className="text-[var(--text-body)]">{visibilityLabel}</span>
+          </>
+        ) : null}
       </span>
     );
   }
@@ -120,11 +125,16 @@ export function TournamentStatusMenu({
           aria-haspopup={haspopup}
           aria-label={visibilityLabel ? `${chipLabel} · ${visibilityLabel}` : chipLabel}
           onClick={onToggle}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-2 text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)] transition-colors hover:bg-[var(--border)] lg:border lg:border-[var(--list-row-border)] lg:bg-[var(--card-surface)] lg:hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="inline-flex h-[40px] shrink-0 items-center gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold whitespace-nowrap text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           <AdminStatusPill status={status} label={chipLabel} hideIconOnPhone />
-          {visibilityLabel ? <span aria-hidden="true">· {visibilityLabel}</span> : null}
-          <ChevronDown size={14} aria-hidden="true" />
+          {visibilityLabel ? (
+            <>
+              <span aria-hidden="true" className="h-3 w-px bg-[var(--border-strong)]" />
+              <span aria-hidden="true" className="text-[var(--text-body)]">{visibilityLabel}</span>
+            </>
+          ) : null}
+          <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-[var(--text-muted)]" />
         </button>
       )}
     />

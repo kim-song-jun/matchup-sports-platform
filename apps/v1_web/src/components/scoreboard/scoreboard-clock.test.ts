@@ -58,4 +58,18 @@ describe('전광판 시계', () => {
     expect(formatBoardClock(single, 0, null, null)).toBe('전반 12:34');
     expect(formatBoardClock(single, 0, null)).toBe('전반 12:34');
   });
+
+  it('304 캐시 응답(serverNowMs · 시계 동일)은 기존 닻을 유지해 되감지 않고, 새 serverNowMs 는 다시 맞춘다', () => {
+    const initial = anchorClock(null, live, 1_000, 1_000_000)!;
+    // 20초 뒤 브라우저 HTTP 캐시가 304 로 직전 본문(serverNowMs=1_000_000, elapsedMs=125_000)을 돌려줘도 기존 닻 유지
+    const cached304 = anchorClock(initial, live, 21_000, 1_000_000);
+    expect(cached304).toBe(initial);
+    expect(shownElapsedMs(cached304!, 21_000, null)).toBe(145_000);
+
+    // 실제 200 새 응답(새 serverNowMs)으로 서버 정정 시계가 오면 새 닻으로 맞춘다
+    const corrected200 = anchorClock(cached304, { ...live, elapsedMs: 120_000 }, 23_000, 1_022_000)!;
+    expect(corrected200).not.toBe(initial);
+    expect(corrected200.elapsedMs).toBe(120_000);
+    expect(corrected200.serverNowMs).toBe(1_022_000);
+  });
 });

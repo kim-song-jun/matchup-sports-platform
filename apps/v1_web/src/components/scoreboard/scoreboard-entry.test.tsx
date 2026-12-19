@@ -211,6 +211,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     return backend;
   }
   const openSheet = () => fireEvent.click(screen.getByRole('button', { name: /전체 화면 보기/ }));
+  const waitForFieldsReady = () => waitFor(() => expect(screen.getByRole('radio', { name: /한 구장/ })).toBeEnabled());
   const openLink = () => screen.getByRole('link', { name: /새 창으로 열기/ });
   const pickMode = (name: RegExp) => fireEvent.click(screen.getByRole('radio', { name }));
   const hrefOf = (link: HTMLElement) => new URL(link.getAttribute('href') ?? '', 'http://localhost');
@@ -227,7 +228,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(backend.scheduleRequests).toHaveLength(0);
 
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
     expect(backend.scheduleRequests).toEqual([{ cursor: null, limit: String(SCOREBOARD_TIMING.schedulePageLimit) }]);
   });
 
@@ -242,7 +243,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     );
     openSheet();
 
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
     expect(v1Get).toHaveBeenCalledWith('/tournaments/t1/schedule', { limit: SCOREBOARD_TIMING.schedulePageLimit });
   });
 
@@ -255,10 +256,12 @@ describe('ScoreboardEntry — 고르기 창', () => {
     renderEntry(tournament());
     openSheet();
     const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
-    await screen.findByRole('option', { name: 'B구장' });
-    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['A구장', 'B구장']);
+    await waitForFieldsReady();
+    expect(within(dialog).queryByRole('combobox', { name: '구장' })).toBeNull();
 
     pickMode(/한 구장/);
+    await screen.findByRole('option', { name: 'B구장' });
+    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['A구장', 'B구장']);
     fireEvent.change(screen.getByRole('combobox', { name: '구장' }), { target: { value: 'B구장' } });
     fireEvent.click(screen.getByRole('radio', { name: '라이트' }));
 
@@ -268,22 +271,23 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(link).toHaveAttribute('rel', 'noopener');
   });
 
-  it('주소 칸에는 구장 이름이 읽을 수 있는 글자로 보이고, 복사·새 창 주소는 부호화된 그대로다', async () => {
+  it('시트 하단 URL 미리보기·불필요한 설명 문구는 숨기고, 복사·새 창 주소는 부호화된 그대로다', async () => {
     serve([fieldEntry('A 구장', { scheduledAt: TODAY_10 }), fieldEntry('B구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());
     openSheet();
     const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
-    await screen.findByRole('option', { name: 'B구장' });
+    await waitForFieldsReady();
+    expect(within(dialog).queryByText(/TV·모니터에 띄울 화면을 골라요/)).toBeNull();
+    expect(within(dialog).queryByText(/이 대회에서 공개하는 항목만 고를 수 있어요/)).toBeNull();
+    expect(dialog.textContent).not.toContain('/tournaments/t1/scoreboard');
 
     pickMode(/한 구장/);
+    await screen.findByRole('option', { name: 'B구장' });
     fireEvent.change(screen.getByRole('combobox', { name: '구장' }), { target: { value: 'B구장' } });
     fireEvent.click(screen.getByRole('radio', { name: '라이트' }));
-    expect(dialog).toHaveTextContent(`${window.location.origin}/tournaments/t1/scoreboard?mode=a&field=B구장&theme=light`);
-    expect(dialog.textContent).not.toContain('%EA');
+    expect(dialog.textContent).not.toContain(`${window.location.origin}/tournaments/t1/scoreboard`);
 
     fireEvent.change(screen.getByRole('combobox', { name: '구장' }), { target: { value: 'A 구장' } });
-    expect(dialog).toHaveTextContent(`${window.location.origin}/tournaments/t1/scoreboard?mode=a&field=A 구장&theme=light`);
-    expect(dialog.textContent).not.toContain('A+');
 
     const href = openLink().getAttribute('href');
     expect(href).toBe('/tournaments/t1/scoreboard?mode=a&field=A+%EA%B5%AC%EC%9E%A5&theme=light');
@@ -292,20 +296,22 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${href}`);
   });
 
-  it('고르지 않으면 기본 진행판 주소이고, 한 구장은 첫 구장이 기본이며, 한 구장이 아니면 구장은 주소에 실리지 않는다', async () => {
+  it('고르지 않으면 기본 진행판 주소이고, 한 구장은 첫 구장이 기본이며, 한 구장이 아니면 구장 선택과 주소 파라미터를 모두 숨긴다', async () => {
     serve([fieldEntry('B구장', { scheduledAt: TODAY_10 }), fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
+    expect(screen.queryByRole('combobox', { name: '구장' })).toBeNull();
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
 
     pickMode(/한 구장/);
+    expect(screen.getByRole('combobox', { name: '구장' })).toBeEnabled();
     expect(hrefOf(openLink()).searchParams.get('field')).toBe('A구장');
 
     fireEvent.change(screen.getByRole('combobox', { name: '구장' }), { target: { value: 'B구장' } });
     pickMode(/구장 전체/);
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?mode=b');
-    expect(screen.getByRole('combobox', { name: '구장' })).toBeDisabled();
+    expect(screen.queryByRole('combobox', { name: '구장' })).toBeNull();
 
     pickMode(/자동/);
     fireEvent.click(screen.getByRole('radio', { name: '라이트' }));
@@ -327,10 +333,11 @@ describe('ScoreboardEntry — 고르기 창', () => {
     renderEntry(lg);
     openSheet();
     const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
-    await screen.findByRole('option', { name: '망원 풋살장' });
-    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['망원 풋살장', '성수 풋살장']);
+    await waitForFieldsReady();
 
     pickMode(/한 구장/);
+    await screen.findByRole('option', { name: '망원 풋살장' });
+    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['망원 풋살장', '성수 풋살장']);
     const url = hrefOf(openLink());
     expect(url.pathname).toBe('/tournaments/lg1/scoreboard');
     expect(url.searchParams.get('mode')).toBe('a');
@@ -345,7 +352,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(screen.getByRole('radio', { name: /한 구장/ })).toBeDisabled();
     expect(screen.getByRole('radio', { name: /구장 전체/ })).toBeEnabled();
 
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
     expect(screen.queryByText('구장을 불러오는 중이에요')).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /한 구장/ })).toBeEnabled();
   });
@@ -356,7 +363,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     openSheet();
     expect(await screen.findByText(/구장을 불러오지 못했어요/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /한 구장/ })).toBeDisabled();
-    expect(screen.getByRole('combobox', { name: '구장' })).toBeDisabled();
+    expect(screen.queryByRole('combobox', { name: '구장' })).toBeNull();
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
 
     pickMode(/구장 전체/);
@@ -377,7 +384,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
     const marked = () =>
       screen.getAllByRole('radio').filter((radio) => radio.closest('label')?.querySelector('svg[aria-hidden="true"]'));
 
@@ -399,7 +406,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
     pickMode(/구장 전체/);
 
     fireEvent.click(screen.getByRole('button', { name: '주소 복사' }));
@@ -415,7 +422,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
 
     fireEvent.click(screen.getByRole('button', { name: '주소 복사' }));
     expect(await screen.findByText(/주소를 복사하지 못했어요/)).toBeInTheDocument();
@@ -428,7 +435,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
 
     fireEvent.click(screen.getByRole('button', { name: '주소 복사' }));
     await waitFor(() => expect(screen.getByText(/주소를 복사하지 못했어요/)).toBeInTheDocument());
@@ -447,7 +454,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
     const dialog = screen.getByRole('dialog', { name: '전체 화면 보기' });
     expect(dialog).toBeInTheDocument();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
     expect(within(dialog).getByRole('link', { name: /새 창으로 열기/ })).toHaveAttribute('href', '/tournaments/t1/scoreboard');
   });
 
@@ -462,7 +469,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
-    await screen.findByRole('option', { name: 'B구장' });
+    await waitForFieldsReady();
     pickMode(/한 구장/);
     expect(screen.getByRole('combobox', { name: '구장' })).toHaveValue('B구장');
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?mode=a&field=B%EA%B5%AC%EC%9E%A5');
@@ -472,7 +479,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
 
     const foulsToggle = screen.getByRole('checkbox', { name: '팀 파울' });
     const cardsToggle = screen.getByRole('checkbox', { name: '경고 · 퇴장' });
@@ -486,7 +493,6 @@ describe('ScoreboardEntry — 고르기 창', () => {
     fireEvent.click(foulsToggle);
     fireEvent.click(cardsToggle);
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
-    expect(screen.getByText('이 대회에서 공개하는 항목만 고를 수 있어요')).toBeInTheDocument();
   });
 
   it('축구 조별리그 대회는 팀 파울을 빼고, 결선 토너먼트만 있으면 순위 · 골득실을 뺀다', async () => {
@@ -497,7 +503,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], soccerGroup);
     const view = renderEntry(soccerGroup);
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
 
     expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull();
@@ -512,7 +518,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], knockoutOnly);
     renderEntry(knockoutOnly);
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
 
     expect(screen.queryByRole('checkbox', { name: '순위 · 골득실' })).toBeNull();
     expect(screen.getByRole('checkbox', { name: '팀 파울' })).toBeInTheDocument();
@@ -533,7 +539,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull());
     expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
   });
@@ -543,7 +549,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { status: 'live', scoreStatus: 'unavailable', score: null, clock: null })], groupDetail);
     renderEntry(groupDetail);
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
 
     expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull();
@@ -560,7 +566,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], restricted);
     renderEntry(restricted);
     openSheet();
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
 
     expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull();
@@ -582,7 +588,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     renderEntry(allDisabled);
     openSheet();
     const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
 
     expect(within(dialog).queryAllByRole('checkbox')).toHaveLength(0);
     expect(dialog.querySelector('[class*="optionChips"]')).toBeNull();
@@ -605,7 +611,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
-    await screen.findByRole('option', { name: 'A구장' });
+    await waitForFieldsReady();
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull());
     expect(screen.queryByRole('checkbox', { name: '경고 · 퇴장' })).toBeNull();
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');

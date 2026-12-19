@@ -761,6 +761,7 @@ export class PublicTournamentRecordsService {
         tournamentId: tournament.id,
         tournamentTitle: tournament.title,
         bracketPublished: false,
+        serverNowMs: Date.now(),
         items: [],
         unscheduled: [],
         standings: [],
@@ -979,6 +980,7 @@ export class PublicTournamentRecordsService {
       tournamentId: tournament.id,
       tournamentTitle: tournament.title,
       bracketPublished: true,
+      serverNowMs: now.getTime(),
       items,
       unscheduled,
       standings: [
@@ -1172,6 +1174,7 @@ export class PublicTournamentRecordsService {
       tournamentId: leagueId,
       tournamentTitle: leagueTitle,
       bracketPublished: true,
+      serverNowMs: now.getTime(),
       items,
       unscheduled: [],
       // 참가팀을 감추는 리그는 이름 없는 줄도 내려주지 않는다(통합 순위와 같은 규칙).

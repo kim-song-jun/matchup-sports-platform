@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Card, EmptyState, KPIStat } from '@/components/v1-ui/primitives';
 import { RECORD_TYPE_TABS, recordEmptyCopy } from './record-category-tabs';
@@ -316,10 +316,10 @@ function TeamRecordRow({
 }
 
 /**
- * 전체·대회·리그·친선 구분과 시즌 고르기. 팀 전적 본문과 팀 상세 기록 탭의 선수 기록이 같은 필터를 쓴다
- * (2026-12-05 A안 — 두 화면을 오가도 고른 값이 그대로다). 콜백을 넘기지 않은 쪽은 그리지 않는다.
+ * 전체·대회·리그·친선 구분과 시즌 고르기 — 팀 전적 화면이 쓴다. 콜백을 넘기지 않은 쪽은 그리지 않는다.
+ * 팀 상세 기록 탭은 이 둘을 넘기지 않고 자기 필터 버튼(`TeamRecordsFilterBar`)을 위에 따로 둔다.
  */
-export function TeamRecordFilters({
+function TeamRecordFilters({
   activeType,
   onChangeType,
   activeSeason,
@@ -387,6 +387,7 @@ export function TeamRecordsContent({
   onChangeSeason,
   previewLimit,
   viewAllHref,
+  afterSummary,
 }: {
   data: PublicTeamRecordsResponse;
   hasNextPage?: boolean;
@@ -404,6 +405,8 @@ export function TeamRecordsContent({
    */
   previewLimit?: number;
   viewAllHref?: string;
+  /** 요약 카드와 경기 기록 사이에 넣을 내용 — 팀 상세 기록 탭의 명예의 전당. */
+  afterSummary?: ReactNode;
 }) {
   // 여러 행을 동시에 펼칠 수 있게 Set으로 관리한다 -- 아코디언끼리 서로 배타적이어야
   // 할 이유가 없고(다른 경기 두 개를 나란히 비교해 보고 싶을 수 있다), gameId는
@@ -454,6 +457,8 @@ export function TeamRecordsContent({
           <KPIStat label="득실차" value={activeSummary.goalsFor - activeSummary.goalsAgainst} />
         </div>
       </Card>
+
+      {afterSummary}
 
       <section>
         <h3 className="tm-hub-section-title" style={{ marginBottom: 12 }}>경기 기록</h3>

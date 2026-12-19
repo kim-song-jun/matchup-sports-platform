@@ -218,7 +218,7 @@ export function usePublicTeamRecords(
   });
 }
 
-/** `GET /teams/:id/player-records` -- 팀 기록 탭의 선수 기록(팀원 전용). 구분·시즌이 키에 들어가 필터마다 캐시가 갈린다. */
+/** `GET /teams/:id/player-records` -- 팀 기록 탭의 명예의 전당·전체 순위(기록 공개 팀이면 누구나, 끄면 팀원만). 구분·시즌이 키에 들어가 필터마다 캐시가 갈린다. */
 export function useTeamPlayerRecords(teamId: string, season?: string, type?: TeamRecordCategory) {
   const { v1Get } = useV1DataSource();
   return useQuery({

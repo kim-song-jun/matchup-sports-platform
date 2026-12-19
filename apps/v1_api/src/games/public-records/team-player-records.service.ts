@@ -1,6 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TeamPlayerRecordsQueryDto } from './dto/public-records-query.dto';
 import {
@@ -46,22 +45,23 @@ type Totals = { consent: ParticipantConsentEligibility; games: Set<string>; goal
  * 선수 숫자는 그 경기 공식 리비전의 결과 행(`V1GameResultParticipant`) 중 **이 팀 쪽**만 더한다.
  * 몰수 경기도 센다(정본 2026-11-09 — 기권 전 실제 개인 기록은 남긴다).
  *
- * 공개 동의는 대회·리그 득점 순위와 같은 규칙(`isParticipantPubliclyEligible`)이다. 팀원만 보는
- * 화면이지만 동의 규칙에 팀원 예외를 만들지 않았다(사용자 확정) — 동의하지 않은 사람은 목록에서
- * 빼고 `hiddenPlayerCount` 로만 센다.
+ * 공개 동의는 대회·리그 득점 순위와 같은 규칙(`isParticipantPubliclyEligible`)이다. 동의 규칙에
+ * 팀원 예외를 만들지 않았다(사용자 확정) — 동의하지 않은 사람은 목록에서 빼고 `hiddenPlayerCount` 로만 센다.
  *
- * 팀 상세의 기록 탭은 그 팀 활동 멤버에게만 보이므로 이 API 도 활동 멤버만 부를 수 있다.
+ * 누가 볼 수 있는지는 팀 전적(`GET /teams/:id/records`)과 같다(2026-12-19 사용자 확정 — 기록 탭의 명예의
+ * 전당·전체 순위가 이 API 를 쓴다): 팀이 기록을 공개하면(`recordsVisible`) 비회원·비로그인도 보고, 끄면
+ * 그 팀 활동 멤버만 본다(`403 TEAM_RECORDS_HIDDEN`). 따로 두는 공개 설정은 없다.
  */
 @Injectable()
 export class TeamPlayerRecordsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getPlayerRecords(
-    user: V1AuthUser,
+    viewerId: string | undefined,
     teamId: string,
     query: TeamPlayerRecordsQueryDto,
   ): Promise<TeamPlayerRecordsResponse> {
-    await this.assertActiveMember(user, teamId);
+    await this.assertCanView(viewerId, teamId);
     const empty: TeamPlayerRecordsResponse = { teamId, players: [], hiddenPlayerCount: 0 };
 
     const facts = await this.fetchOfficialGames(teamId, query);
@@ -143,16 +143,25 @@ export class TeamPlayerRecordsService {
     return { teamId, players, hiddenPlayerCount: hiddenUserIds.size + hiddenGuestNames.size };
   }
 
-  private async assertActiveMember(user: V1AuthUser, teamId: string): Promise<void> {
+  private async assertCanView(viewerId: string | undefined, teamId: string): Promise<void> {
     const team = await this.prisma.v1Team.findFirst({
       where: { id: teamId, status: 'active', deletedAt: null },
-      select: { id: true, memberships: { where: { userId: user.id, status: 'active' }, select: { id: true }, take: 1 } },
+      select: { id: true, recordsVisible: true },
     });
     if (team === null) {
       throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: 'Team was not found' });
     }
-    if (team.memberships.length === 0) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀원만 선수 기록을 볼 수 있어요.' });
+    if (team.recordsVisible) return;
+    // 비로그인이면 멤버십을 찾지 않는다 — `userId: undefined` 조건은 Prisma 가 지워 아무 멤버나 맞는다.
+    const membership =
+      viewerId === undefined
+        ? null
+        : await this.prisma.v1TeamMembership.findFirst({
+            where: { teamId, userId: viewerId, status: 'active' },
+            select: { id: true },
+          });
+    if (membership === null) {
+      throw new ForbiddenException({ code: 'TEAM_RECORDS_HIDDEN', message: '기록은 팀원에게만 공개돼요.' });
     }
   }
 

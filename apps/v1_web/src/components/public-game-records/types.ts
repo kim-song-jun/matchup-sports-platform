@@ -500,6 +500,13 @@ export interface PublicTeamRecordsSummary extends TeamRecordSummaryTotals {
   readonly byType: Readonly<Record<TeamRecordCategory, TeamRecordSummaryTotals>>;
 }
 
+/** 시즌 하나의 공개·공식 경기 수. `PublicTeamRecordsResponse.seasonCounts` 한 줄. */
+export interface TeamRecordSeasonCount {
+  readonly season: string;
+  readonly played: number;
+  readonly byType: Readonly<Record<TeamRecordCategory, number>>;
+}
+
 /** `GET /teams/:id/records` response. */
 export interface PublicTeamRecordsResponse {
   readonly teamId: string;
@@ -512,11 +519,17 @@ export interface PublicTeamRecordsResponse {
    * 않기 위한 단일 소스(`public-team-records.service.ts`의 `fetchAvailableSeasons`).
    */
   readonly availableSeasons: readonly string[];
+  /**
+   * `availableSeasons`와 같은 순서·같은 시즌에 공개·공식 경기 수를 붙인 것. 기록 탭의 시즌 목록이 줄마다
+   * "14경기"를 보여 준다. `played`는 요약의 경기 수와 같은 기준(결과 비공개 경기는 빠진다)이고,
+   * `byType`은 구분(대회·리그·친선)별 수라 시트에서 구분을 바꿔도 다시 조회하지 않는다.
+   */
+  readonly seasonCounts: readonly TeamRecordSeasonCount[];
   readonly items: readonly PublicTeamRecordItem[];
   readonly nextCursor: string | null;
 }
 
-/** `GET /teams/:id/player-records` 한 줄 — 팀 기록 탭의 선수 기록(팀원 전용). */
+/** `GET /teams/:id/player-records` 한 줄 — 팀 기록 탭의 명예의 전당·전체 순위 한 사람. */
 export interface TeamPlayerRecordRow {
   readonly userId: string;
   readonly nickname: string | null;

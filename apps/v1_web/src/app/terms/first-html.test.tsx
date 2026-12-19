@@ -36,7 +36,7 @@ const DOCUMENTS = [
 function termsItem(code: string, title: string, content: string): V1CurrentTermsItem {
   return {
     policyId: `policy-${code}`, code, documentId: `doc-${code}`, version: 'v1.7', title, subtitle: `${title} 부제`,
-    content, changeSummary: null, requirement: 'required', displayOrder: 1, requiresReconsent: false,
+    content, changeSummary: null, requirement: 'required', marketingConsent: false, displayOrder: 1, requiresReconsent: false,
     enforcementAt: null, effectiveAt: null, accepted: false, requiresAction: false,
   };
 }

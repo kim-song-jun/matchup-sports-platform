@@ -1,21 +1,36 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Activity, ChevronLeft, Ellipsis } from 'lucide-react';
 import { AdminButton, AdminLinkButton } from '@/components/admin';
 import { ActionMenu } from '@/components/v1-ui/action-menu';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import type { TournamentStatusAdvance } from './tournament-admin-context';
 
-export interface TournamentDetailHeaderProps {
+interface HeaderBaseProps {
   title: string;
   /** 대회명 아래 한 줄(장소 · 일정 · 팀 수). */
   meta: string;
   listHref: string;
   listLabel?: string;
-  moreLabel?: string;
   statusMenu: ReactNode;
+}
+
+/** 어드민 공용 행동 줄(`AdminPageActions`) 하나가 상태 칩 옆 오른쪽 끝을 차지한다. */
+interface PageActionsProps {
+  actions: ReactElement;
+  moreLabel?: undefined;
+  inlineActions?: undefined;
+  primaryAction?: undefined;
+  liveOps?: undefined;
+  moreActions?: undefined;
+}
+
+/** 리그 셸이 아직 쓰는 칸별 배치 — 리그가 행동 줄로 옮겨 가면 사라진다. */
+interface SlottedActionsProps {
+  actions?: undefined;
+  moreLabel: string;
   inlineActions?: ReactNode;
   /** 데스크톱 셸 폭에서만 넘긴다 — 폰·태블릿에서는 개요 카드가 이 버튼을 가진다. */
   primaryAction?: Omit<TournamentStatusAdvance, 'hint'>;
@@ -24,24 +39,66 @@ export interface TournamentDetailHeaderProps {
   moreActions: readonly ActionSheetAction[];
 }
 
+export type TournamentDetailHeaderProps = HeaderBaseProps & (PageActionsProps | SlottedActionsProps);
+
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
+function BackLink({ href, label, className }: { href: string; label: string; className: string }) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      className={`${className} -ml-2 tm-admin-hit relative inline-flex h-[var(--admin-control-h,40px)] w-[var(--admin-control-h,40px)] shrink-0 items-center justify-center rounded-full text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
+    >
+      <ChevronLeft size={24} aria-hidden="true" />
+    </Link>
+  );
+}
+
+function TitleBlock({ title, meta, className }: { title: string; meta: string; className: string }) {
+  return (
+    <div className={className}>
+      <h1 className="truncate lg:whitespace-normal lg:overflow-visible lg:text-clip lg:break-keep text-[length:var(--font-size-subhead)] font-bold tracking-[-0.025em] text-[var(--text-strong)] md:text-[length:var(--font-size-title-lg)]">
+        {title}
+      </h1>
+      <p className="truncate text-[length:var(--font-size-label)] text-[var(--text-muted)]">{meta}</p>
+    </div>
+  );
+}
+
 /**
- * 대회·리그 상세 머리 한 줄 — 뒤로 · 제목 · 상태 칩 · 추가 액션 · 현장 운영 · 다음 단계 주 버튼 · ⋯.
- * 칩과 현장 운영은 DOM 에 한 번만 두고, 폰·태블릿에서는 둘째 줄로 내려가는 위치만 CSS `order` 로 바꾼다.
+ * 대회·리그 상세 머리 — 뒤로 · 제목 · 상태 칩 · 행동 줄.
+ * 행동 줄(`actions`)을 주면 폰은 둘째 줄에 칩 + 주 버튼 + 「설정」, 데스크톱은 한 줄에 칩 + 펼친 버튼 + ⋯ 이다.
  */
-export function TournamentDetailHeader({
+export function TournamentDetailHeader(props: TournamentDetailHeaderProps) {
+  const { title, meta, listHref, listLabel = '대회 목록으로', statusMenu } = props;
+  if (props.actions !== undefined) {
+    return (
+      <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
+        <BackLink href={listHref} label={listLabel} className="" />
+        <TitleBlock title={title} meta={meta} className="min-w-0 flex-1 lg:flex-initial lg:max-w-full" />
+        <div className="flex w-full flex-wrap items-center gap-2 lg:contents">
+          <div className="shrink-0">{statusMenu}</div>
+          <div className="ml-auto">{props.actions}</div>
+        </div>
+      </div>
+    );
+  }
+  return <SlottedHeader {...props} listLabel={listLabel} />;
+}
+
+function SlottedHeader({
   title,
   meta,
   listHref,
-  listLabel = '대회 목록으로',
-  moreLabel = '대회 더 보기',
+  listLabel,
+  moreLabel,
   statusMenu,
   inlineActions,
   primaryAction,
   liveOps,
   moreActions,
-}: TournamentDetailHeaderProps) {
+}: HeaderBaseProps & SlottedActionsProps & { listLabel: string }) {
   // 데스크톱에서 오른쪽 묶음을 끝으로 미는 자동 여백은 그 묶음의 첫 컨트롤 하나에만 둔다(둘이면 여백이 갈라진다).
   const firstRightControl = inlineActions ? 'inline' : liveOps ? 'liveOps' : primaryAction ? 'primary' : 'more';
   const pushRight = (control: 'inline' | 'liveOps' | 'primary' | 'more') =>
@@ -49,20 +106,8 @@ export function TournamentDetailHeader({
 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
-      <Link
-        href={listHref}
-        aria-label={listLabel}
-        className={`order-1 -ml-2 tm-admin-hit relative inline-flex h-[var(--admin-control-h,40px)] w-[var(--admin-control-h,40px)] shrink-0 items-center justify-center rounded-full text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
-      >
-        <ChevronLeft size={24} aria-hidden="true" />
-      </Link>
-
-      <div className="order-2 min-w-0 flex-1 lg:flex-initial lg:max-w-full">
-        <h1 className="truncate lg:whitespace-normal lg:overflow-visible lg:text-clip lg:break-keep text-[length:var(--font-size-subhead)] font-bold tracking-[-0.025em] text-[var(--text-strong)] md:text-[length:var(--font-size-title-lg)]">
-          {title}
-        </h1>
-        <p className="truncate text-[length:var(--font-size-label)] text-[var(--text-muted)]">{meta}</p>
-      </div>
+      <BackLink href={listHref} label={listLabel} className="order-1" />
+      <TitleBlock title={title} meta={meta} className="order-2 min-w-0 flex-1 lg:flex-initial lg:max-w-full" />
 
       {moreActions.length > 0 ? (
         <div className={`order-3 shrink-0 lg:order-5 ${pushRight('more')}`}>
@@ -115,7 +160,7 @@ export function TournamentDetailHeader({
   );
 }
 
-function LiveOpsButton({ href, label = '현장 운영', reasonLabel }: { href: string; label?: string; reasonLabel?: string }) {
+export function LiveOpsButton({ href, label = '현장 운영', reasonLabel }: { href: string; label?: string; reasonLabel?: string }) {
   if (reasonLabel) {
     return (
       <button

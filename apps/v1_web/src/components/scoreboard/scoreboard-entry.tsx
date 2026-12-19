@@ -87,7 +87,8 @@ function isTheme(id: string): id is ScoreboardTheme {
   return THEME_ITEMS.some((item) => item.id === id);
 }
 
-function ScoreboardEntrySheet({
+/** 전체 화면 설정 시트 — 버튼 없이 부모가 열고 닫을 때(설정 패널 항목) 쓴다. */
+export function ScoreboardEntrySheet({
   tournamentId,
   tournament,
   defaultField = null,

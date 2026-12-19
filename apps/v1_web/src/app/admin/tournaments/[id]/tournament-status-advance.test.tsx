@@ -3,7 +3,7 @@
  *
  * 다음 단계 주 버튼의 자리는 폭이 정한다: 태블릿·데스크톱 셸(사이드바가 나오는 768+ 폭)에서는 머리에,
  * 폰(768 미만)에서는 개요 첫 카드 아래에 둔다. 두 자리는 같은 동작·같은 확인 창·같은 권한 판정을 쓰고
- * 어느 폭에서도 한 곳에만 있다. 다른 탭의 폰 폭에서는 상태 칩 메뉴가 다음 단계를 맡는다.
+ * 어느 폭에서도 한 곳에만 있다. 다른 탭의 폰 폭에서는 「설정」 패널이 다음 단계를 맡는다.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -204,18 +204,19 @@ describe('태블릿·데스크톱 셸(768+) — 다음 단계 버튼은 머리�
   });
 });
 
-describe('다른 탭 — 폰(768 미만)은 상태 칩 메뉴로 다음 단계를 바꾼다', () => {
-  it.each([390, 767])('%i 폭: 머리에 주 버튼이 없고 칩 메뉴의 항목이 같은 확인 창을 거친다', async (width) => {
+describe('다른 탭 — 폰(768 미만)은 「설정」 패널로 다음 단계를 바꾼다', () => {
+  it.each([390, 767])('%i 폭: 머리에 주 버튼이 없고 패널의 항목이 같은 확인 창을 거친다', async (width) => {
     media.setWidth(width);
     renderOtherTab();
 
     expect(screen.queryByRole('button', { name: '접수 마감하기' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^접수 중/ }));
-    const surface = screen.queryByRole('dialog', { name: '대회 상태' }) ?? screen.getByRole('menu', { name: '대회 상태' });
-    fireEvent.click(within(surface).queryByRole('menuitem', { name: /접수 마감하기/ }) ?? within(surface).getByRole('button', { name: /접수 마감하기/ }));
+    fireEvent.click(screen.getByRole('button', { name: '설정' }));
+    const surface = screen.getByRole('dialog', { name: '설정·더보기' });
+    fireEvent.click(within(surface).getByRole('button', { name: /접수 마감하기/ }));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('접수를 마감할까요?')).toBeInTheDocument();
+    expect(h.statusMutate).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: '접수 마감하기' }));
     await vi.waitFor(() => expect(h.statusMutate).toHaveBeenCalledWith({ status: 'closed' }, expect.anything()));
   });

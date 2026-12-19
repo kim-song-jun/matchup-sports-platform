@@ -1,7 +1,7 @@
 /**
  * tournament-admin-shell.test.tsx
  *
- * 대회 상세 셸의 계약: 머리 한 줄(뒤로 · 대회명 · 상태 칩 · 현장 운영 · 주 버튼 · ⋯), 가로 탭 + 더보기,
+ * 대회 상세 셸의 계약: 머리(폰은 상태 글자 + 주 버튼 0~1 + 「설정」, 펼친 폭은 펼친 버튼 + ⋯), 가로 탭 + 더보기,
  * 모든 상태 전환의 앱 확인 창, 권한·면(플랫폼/스태프/공개 샘플)별로 달라지는 항목.
  * 대회별 팝업 화면은 없고 전역 팝업 하나라서, 더보기의 「팝업」은 경로를 프리필한 전역 화면 링크여야 한다.
  */
@@ -32,6 +32,16 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1ChangeTournamentStatus: () => ({ mutate: h.statusMutate, isPending: h.statusPending }),
   useV1UpdateTournamentVisibility: () => ({ mutate: h.visibilityMutate, isPending: h.visibilityPending }),
   useV1TournamentStaffAssignments: () => h.staff,
+}));
+
+// 전광판 설정 창은 자체 시험이 있다 — 여기서는 셸이 어느 대회로 여는지만 본다.
+vi.mock('@/components/scoreboard/scoreboard-entry', () => ({
+  ScoreboardEntryButton: ({ label = '전체 화면 보기' }: { label?: string }) => <button type="button">{label}</button>,
+  ScoreboardEntrySheet: ({ tournamentId, onClose }: { tournamentId: string; onClose: () => void }) => (
+    <div role="dialog" aria-label={`전광판 설정 ${tournamentId}`}>
+      <button type="button" onClick={onClose}>전광판 닫기</button>
+    </div>
+  ),
 }));
 
 const FILLED = {
@@ -112,11 +122,17 @@ const renderSample = () =>
     </TournamentManagementContent>,
   );
 
-function openChipMenu() {
-  const status = String(h.tournament.status);
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${CHIP_NAME[status]}`) }));
-  return screen.queryByRole('dialog', { name: '대회 상태' }) ?? screen.getByRole('menu', { name: '대회 상태' });
+/** 폰은 「설정」 버튼이 시트를, 펼친 폭은 ⋯ 버튼이 팝오버를 연다. */
+function openPanel() {
+  fireEvent.click(screen.queryByRole('button', { name: '설정' }) ?? screen.getByRole('button', { name: '설정·더보기' }));
+  return screen.queryByRole('dialog', { name: '설정·더보기' }) ?? screen.getByRole('menu', { name: '설정·더보기' });
 }
+
+/** 패널 항목 줄의 글자를 화면 순서대로 — 시트(button·switch·a)와 팝오버(menuitem) 모두. */
+const panelRows = (surface: HTMLElement) =>
+  Array.from(surface.querySelectorAll('button, a[href], [role="menuitem"], [role="menuitemcheckbox"]'))
+    .filter((row) => row.getAttribute('aria-label') !== '닫기')
+    .map((row) => row.textContent ?? '');
 
 /** 폰은 시트(button·switch), 데스크톱은 팝오버(menuitem·menuitemcheckbox) 라서 둘 다 찾는다. */
 function menuAction(surface: HTMLElement, name: RegExp) {
@@ -140,11 +156,6 @@ function openMore() {
 
 const moreLink = (surface: HTMLElement, name: RegExp) =>
   within(surface).queryByRole('menuitem', { name }) ?? within(surface).queryByRole('link', { name });
-
-function openHeaderMore() {
-  fireEvent.click(screen.getByRole('button', { name: '대회 더 보기' }));
-  return screen.queryByRole('dialog', { name: '대회 더 보기' }) ?? screen.getByRole('menu', { name: '대회 더 보기' });
-}
 
 function apiError(message: string) {
   return new V1ApiError({
@@ -212,7 +223,87 @@ describe('머리', () => {
     });
   });
 
-  it('공개 설정 카드·스태프 배정 콘솔·운영 보드 칩·되돌리기 버튼 줄이 없고, 같은 기능은 칩 메뉴·⋯ 메뉴에서 닿는다', () => {
+  describe('폰 머리 (768 미만)', () => {
+    const headerControls = () =>
+      screen.getAllByRole('button').filter((control) => !tabNav().contains(control)).map((control) => control.textContent);
+
+    it('상태는 누를 수 없는 글자이고 버튼은 「설정」 하나뿐이다 — 현장 운영·다음 단계·⋯ 이 없다', () => {
+      renderPlatform();
+      expect(screen.getByText('접수 중')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /접수 중/ })).not.toBeInTheDocument();
+      expect(headerControls()).toEqual(['설정']);
+      expect(screen.queryByRole('link', { name: /현장 운영/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '설정·더보기' })).not.toBeInTheDocument();
+    });
+
+    it.each(['closed', 'in_progress'])('%s 에는 「현장 운영」이 주 버튼이고 패널에는 같은 항목이 없다', (status) => {
+      setTournament({ status });
+      renderPlatform();
+
+      expect(screen.getByRole('link', { name: /현장 운영/ })).toHaveAttribute('href', '/admin/live/tournament-1/operations');
+      expect(headerControls()).toEqual(['설정']);
+      const panel = openPanel();
+      expect(moreLink(panel, /현장 운영/)).toBeNull();
+      expect(moreLink(panel, /스태프 배정/)).toHaveAttribute('href', '/admin/live/tournament-1/staff');
+    });
+
+    it.each(['draft', 'open', 'completed', 'cancelled'])('%s 에는 주 버튼이 없고 현장 운영은 패널 안에 있다', (status) => {
+      setTournament({ status });
+      renderPlatform();
+
+      expect(screen.queryByRole('link', { name: /현장 운영/ })).not.toBeInTheDocument();
+      expect(headerControls()).toEqual(['설정']);
+      expect(moreLink(openPanel(), /현장 운영/)).toHaveAttribute('href', '/admin/live/tournament-1/operations');
+    });
+
+    it('패널은 상태·공개·운영·되돌리기 어려운 동작 순으로 묶이고 대회 취소가 맨 아래 빨간 항목이다', () => {
+      renderPlatform();
+      const panel = openPanel();
+
+      expect(within(panel).getByText('지금: 접수 중')).toBeInTheDocument();
+      expect(panelRows(panel)).toEqual([
+        expect.stringContaining('접수 마감하기'),
+        expect.stringContaining('참가자에게 공개'),
+        expect.stringContaining('전체 화면 보기'),
+        expect.stringContaining('현장 운영'),
+        expect.stringContaining('스태프 배정'),
+        expect.stringContaining('대회 취소하기'),
+      ]);
+      for (const title of ['상태 바꾸기', '공개·화면', '운영', '되돌리기 어려운 동작']) {
+        expect(within(panel).getByText(title)).toBeInTheDocument();
+      }
+      expect(within(menuAction(panel, /대회 취소하기/)).getByText('대회 취소하기').className).toContain('text-[var(--red700)]');
+    });
+
+    it('진행 중에는 패널에 「대회 완료하기」가 없다 — 완료는 개요 카드에서만 한다', () => {
+      setTournament({ status: 'in_progress' });
+      renderPlatform();
+      expect(queryMenuAction(openPanel(), /대회 완료하기/)).toBeNull();
+    });
+
+    it('「전체 화면 보기」 항목은 이 대회의 전광판 설정 창을 열고 닫는다', () => {
+      renderPlatform();
+      fireEvent.click(menuAction(openPanel(), /전체 화면 보기/));
+
+      expect(screen.queryByRole('dialog', { name: '설정·더보기' })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: '전광판 설정 tournament-1' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '전광판 닫기' }));
+      expect(screen.queryByRole('dialog', { name: '전광판 설정 tournament-1' })).not.toBeInTheDocument();
+    });
+
+    it('비공개이거나 대진이 없으면 패널에 전체 화면 보기가 없다', () => {
+      setTournament({ isPublic: false });
+      const hidden = renderPlatform();
+      expect(queryMenuAction(openPanel(), /전체 화면 보기/)).toBeNull();
+      hidden.unmount();
+
+      setTournament({ operationCounts: { registrations: 3, fixtures: 0, announcements: 1 } });
+      renderPlatform();
+      expect(queryMenuAction(openPanel(), /전체 화면 보기/)).toBeNull();
+    });
+  });
+
+  it('공개 설정 카드·스태프 배정 콘솔·운영 보드 칩·되돌리기 버튼 줄이 없고, 같은 기능은 「설정」 패널에서 닿는다', () => {
     setTournament({ status: 'completed' });
     renderPlatform();
 
@@ -221,26 +312,71 @@ describe('머리', () => {
     expect(screen.queryByRole('link', { name: '운영 보드' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '진행 중으로 되돌리기' })).not.toBeInTheDocument();
 
-    const chipMenu = openChipMenu();
-    expect(visibilitySwitch(chipMenu)).toBeInTheDocument();
-    expect(menuAction(chipMenu, /진행 중으로 되돌리기/)).toBeInTheDocument();
-    fireEvent.click(within(chipMenu).getByRole('button', { name: '닫기' }));
-
-    const headerMenu = openHeaderMore();
-    expect(within(headerMenu).getByRole('link', { name: '스태프 배정' })).toHaveAttribute(
-      'href',
-      '/admin/live/tournament-1/staff',
-    );
+    const panel = openPanel();
+    expect(visibilitySwitch(panel)).toBeInTheDocument();
+    expect(menuAction(panel, /진행 중으로 되돌리기/)).toBeInTheDocument();
+    expect(moreLink(panel, /스태프 배정/)).toHaveAttribute('href', '/admin/live/tournament-1/staff');
   });
 });
 
-describe('현장 운영 (머리 ↔ ⋯ 메뉴)', () => {
-  it('경기가 있으면 머리에 현장 운영 링크가 있고 ⋯ 안에는 스태프 배정만 있다', () => {
+describe('펼친 폭(768 이상) 머리 — 펼친 버튼 + ⋯', () => {
+  beforeEach(() => media.setWidth(1440));
+
+  it('펼친 버튼은 전체 화면 보기·현장 운영·다음 단계이고 ⋯ 하나가 따라온다 — 「설정」 글자 버튼은 없다', () => {
+    renderPlatform();
+    expect(screen.getByRole('button', { name: '전체 화면 보기' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /현장 운영/ })).toHaveAttribute('href', '/admin/live/tournament-1/operations');
+    expect(screen.getByRole('button', { name: '접수 마감하기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '설정·더보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '설정' })).not.toBeInTheDocument();
+  });
+
+  it('펼친 머리 버튼이 이미 하는 일은 ⋯ 목록에 다시 나오지 않고, 위험 항목이 맨 아래다', () => {
+    renderPlatform();
+    const panel = openPanel();
+
+    expect(panel).toHaveAttribute('role', 'menu');
+    // 진행 막대는 role=menu 밖, 같은 팝오버 안에 있다.
+    expect(within(panel.parentElement as HTMLElement).getByText('지금: 접수 중')).toBeInTheDocument();
+    expect(panelRows(panel)).toEqual([
+      expect.stringContaining('참가자에게 공개'),
+      expect.stringContaining('스태프 배정'),
+      expect.stringContaining('대회 취소하기'),
+    ]);
+  });
+
+  it('진행 중에도 ⋯ 에 「대회 완료하기」가 없다 — 머리 주 버튼 하나뿐이다', () => {
+    setTournament({ status: 'in_progress' });
+    renderPlatform();
+    expect(screen.getAllByRole('button', { name: '대회 완료하기' })).toHaveLength(1);
+    expect(queryMenuAction(openPanel(), /대회 완료하기/)).toBeNull();
+  });
+
+  it('공개 대회이고 대진이 있으면 머리에 전체 화면 보기 버튼이 보인다', () => {
+    renderPlatform();
+    expect(screen.getByRole('button', { name: '전체 화면 보기' })).toBeInTheDocument();
+  });
+
+  it('비공개이거나 대진이 없으면 전체 화면 보기 버튼을 숨긴다', () => {
+    setTournament({ isPublic: false });
+    const { unmount } = renderPlatform();
+    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+    unmount();
+
+    setTournament({ operationCounts: { registrations: 3, fixtures: 0, announcements: 1 } });
+    renderPlatform();
+    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('현장 운영 (머리 ↔ 설정 패널)', () => {
+  it('데스크톱: 경기가 있으면 머리에 현장 운영 링크가 있고 ⋯ 안에는 스태프 배정만 있다', () => {
+    media.setWidth(1440);
     const platform = renderPlatform();
     expect(screen.getByRole('link', { name: /현장 운영/ })).toHaveAttribute('href', '/admin/live/tournament-1/operations');
-    const menu = openHeaderMore();
-    expect(within(menu).getByRole('link', { name: '스태프 배정' })).toBeInTheDocument();
-    expect(within(menu).queryByRole('link', { name: '현장 운영' })).not.toBeInTheDocument();
+    const menu = openPanel();
+    expect(moreLink(menu, /스태프 배정/)).toBeInTheDocument();
+    expect(moreLink(menu, /현장 운영/)).toBeNull();
     platform.unmount();
 
     renderStaff();
@@ -250,17 +386,18 @@ describe('현장 운영 (머리 ↔ ⋯ 메뉴)', () => {
     );
   });
 
-  it('경기가 없으면 현장 운영이 머리에서 빠지고 ⋯ 메뉴 안에 있다(양방향)', () => {
+  it('데스크톱: 경기가 없으면 현장 운영이 머리에서 빠지고 ⋯ 메뉴 안에 있다(양방향)', () => {
+    media.setWidth(1440);
     setTournament({ operationCounts: { registrations: 3, fixtures: 0, announcements: 1 } });
     renderPlatform();
 
     expect(screen.queryByRole('link', { name: /현장 운영/ })).not.toBeInTheDocument();
-    const menu = openHeaderMore();
-    expect(within(menu).getByRole('link', { name: '현장 운영' })).toHaveAttribute('href', '/admin/live/tournament-1/operations');
-    expect(within(menu).getByRole('link', { name: '스태프 배정' })).toHaveAttribute('href', '/admin/live/tournament-1/staff');
+    const menu = openPanel();
+    expect(moreLink(menu, /현장 운영/)).toHaveAttribute('href', '/admin/live/tournament-1/operations');
+    expect(moreLink(menu, /스태프 배정/)).toHaveAttribute('href', '/admin/live/tournament-1/staff');
   });
 
-  it('스태프 배정 조회가 403 이면 현장 운영 항목이 비활성이고 사유 글자가 보인다', () => {
+  it('스태프 배정 조회가 403 이면 현장 운영이 어디에 있든 비활성이고 사유 글자가 보인다', () => {
     h.staff = {
       isPending: false,
       isError: true,
@@ -274,20 +411,27 @@ describe('현장 운영 (머리 ↔ ⋯ 메뉴)', () => {
       }),
     };
     const reason = tournamentOpsAccessDeniedLabel('ASSIGNMENT_REQUIRED');
+    const expectLocked = (control: HTMLElement) => {
+      expect(control).toBeDisabled();
+      expect(control).toHaveTextContent(reason);
+    };
 
-    const withFixtures = renderPlatform();
+    media.setWidth(1440);
+    const wide = renderPlatform();
     expect(screen.queryByRole('link', { name: /현장 운영/ })).not.toBeInTheDocument();
-    const header = screen.getByRole('button', { name: /현장 운영/ });
-    expect(header).toBeDisabled();
-    expect(header).toHaveTextContent(reason);
-    withFixtures.unmount();
+    expectLocked(screen.getByRole('button', { name: /현장 운영/ }));
+    wide.unmount();
 
-    setTournament({ operationCounts: { registrations: 3, fixtures: 0, announcements: 1 } });
+    media.setWidth(390);
+    setTournament({ status: 'in_progress' });
+    const primary = renderPlatform();
+    expect(screen.queryByRole('link', { name: /현장 운영/ })).not.toBeInTheDocument();
+    expectLocked(screen.getByRole('button', { name: /현장 운영/ }));
+    primary.unmount();
+
+    setTournament({ status: 'open' });
     renderPlatform();
-    const menu = openHeaderMore();
-    const item = within(menu).getByRole('button', { name: /현장 운영/ });
-    expect(item).toBeDisabled();
-    expect(item).toHaveTextContent(reason);
+    expectLocked(menuAction(openPanel(), /현장 운영/));
   });
 });
 
@@ -380,22 +524,24 @@ describe('탭', () => {
     expect(within(nav).getByRole('link', { name: '신청' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: '대진' })).toBeInTheDocument();
     expect(nav).not.toHaveTextContent(/undefined|NaN/);
-    // 경기가 없다고 보므로 현장 운영은 머리가 아니라 ⋯ 안에 있다.
+    // 경기가 없다고 보므로 현장 운영은 머리가 아니라 패널 안에 있다.
     expect(screen.queryByRole('link', { name: /현장 운영/ })).not.toBeInTheDocument();
   });
 });
 
 describe('권한', () => {
-  it('조회 전용 관리자는 주 버튼·상태 바꾸기·대회 취소가 없고 공개 스위치는 비활성이다', () => {
+  it.each([390, 1440])('조회 전용 관리자는 주 버튼·상태 바꾸기·대회 취소가 없고 공개 스위치는 비활성이다 — %i 폭', (width) => {
+    media.setWidth(width);
     h.adminRole = 'support';
     renderPlatform();
 
     expect(screen.queryByRole('button', { name: '접수 마감하기' })).not.toBeInTheDocument();
-    const menu = openChipMenu();
+    const menu = openPanel();
     expect(queryMenuAction(menu, /접수 마감하기/)).toBeNull();
     expect(queryMenuAction(menu, /대회 취소하기/)).toBeNull();
     const toggle = visibilitySwitch(menu);
-    expect(toggle).toBeDisabled();
+    // 시트는 disabled, 팝오버는 키보드가 닿도록 aria-disabled 로 잠근다.
+    expect(toggle.hasAttribute('disabled') || toggle.getAttribute('aria-disabled') === 'true').toBe(true);
     expect(toggle).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -403,15 +549,15 @@ describe('권한', () => {
     h.adminRole = 'support';
     setTournament({ status: 'completed' });
     renderPlatform();
-    expect(queryMenuAction(openChipMenu(), /되돌리기/)).toBeNull();
+    expect(queryMenuAction(openPanel(), /되돌리기/)).toBeNull();
   });
 
-  it('조회 전용 관리자는 취소된 대회에서 복구할 수 없고 칩은 상태만 보인다', () => {
+  it('조회 전용 관리자는 취소된 대회에서 복구할 수 없고 상태는 글자로만 보인다', () => {
     h.adminRole = 'support';
     setTournament({ status: 'cancelled' });
     renderPlatform();
     expect(screen.queryByRole('button', { name: /취소됨/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /초안으로 복구/ })).not.toBeInTheDocument();
+    expect(queryMenuAction(openPanel(), /초안으로 복구/)).toBeNull();
     expect(screen.getByText('취소됨')).toBeInTheDocument();
   });
 
@@ -419,7 +565,7 @@ describe('권한', () => {
     h.adminRole = 'support';
     setTournament({ status: 'in_progress', canRevertStart: true });
     renderPlatform();
-    expect(queryMenuAction(openChipMenu(), /접수 마감으로 되돌리기/)).toBeNull();
+    expect(queryMenuAction(openPanel(), /접수 마감으로 되돌리기/)).toBeNull();
   });
 });
 
@@ -447,11 +593,11 @@ describe('상태 확인 창', () => {
     expect(h.statusMutate).toHaveBeenCalledWith({ status: target }, expect.anything());
   });
 
-  it('접수 다시 열기는 칩 메뉴에서 확인 창을 거쳐 open 으로 보낸다', async () => {
+  it('접수 다시 열기는 ⋯ 패널에서 확인 창을 거쳐 open 으로 보낸다', async () => {
     setTournament({ status: 'closed' });
     renderPlatform();
 
-    fireEvent.click(menuAction(openChipMenu(), /접수 다시 열기/));
+    fireEvent.click(menuAction(openPanel(), /접수 다시 열기/));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('접수를 다시 열까요?')).toBeInTheDocument();
     expect(h.statusMutate).not.toHaveBeenCalled();
@@ -523,7 +669,8 @@ describe('상태 확인 창', () => {
     act(() => h.statusMutate.mock.calls[0][1].onError(apiError('참가비를 받는 대회는 정산 계좌가 있어야 접수를 시작할 수 있어요.')));
 
     expect(await screen.findByText('참가비를 받는 대회는 정산 계좌가 있어야 접수를 시작할 수 있어요.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '초안 · 공개' })).toBeInTheDocument();
+    expect(screen.getByText('초안')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^접수 중/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '접수 시작하기' })).toBeEnabled();
   });
 
@@ -544,11 +691,11 @@ describe('공개 스위치', () => {
   it('공개 스위치를 누르면 isPublic=false 로 저장하고 성공·실패가 토스트로 나온다', async () => {
     renderPlatform();
 
-    fireEvent.click(visibilitySwitch(openChipMenu()));
+    fireEvent.click(visibilitySwitch(openPanel()));
     expect(h.visibilityMutate).toHaveBeenCalledTimes(1);
     expect(h.visibilityMutate).toHaveBeenCalledWith({ isPublic: false }, expect.anything());
     // 메뉴는 항목을 고르면 닫힌다.
-    expect(screen.queryByRole('dialog', { name: '대회 상태' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '설정·더보기' })).not.toBeInTheDocument();
 
     const callbacks = h.visibilityMutate.mock.calls[0][1];
     act(() => callbacks.onSuccess());
@@ -558,11 +705,12 @@ describe('공개 스위치', () => {
     expect(await screen.findByText('공개 상태를 저장하지 못했어요.')).toBeInTheDocument();
   });
 
-  it('비공개 대회는 칩이 비공개를 말하고 스위치를 누르면 isPublic=true 로 저장한다', () => {
+  it('비공개 대회는 상태 글자가 비공개를 말하고 스위치를 누르면 isPublic=true 로 저장한다', () => {
     setTournament({ isPublic: false });
     renderPlatform();
 
-    const menu = openChipMenu();
+    expect(screen.getByText('비공개')).toBeInTheDocument();
+    const menu = openPanel();
     expect(visibilitySwitch(menu)).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(visibilitySwitch(menu));
     expect(h.visibilityMutate).toHaveBeenCalledWith({ isPublic: true }, expect.anything());
@@ -574,7 +722,7 @@ describe('취소·되돌리기 사유 창', () => {
     setTournament({ status });
     renderPlatform();
 
-    fireEvent.click(menuAction(openChipMenu(), /대회 취소하기/));
+    fireEvent.click(menuAction(openPanel(), /대회 취소하기/));
     const dialog = await screen.findByRole('alertdialog');
     const submit = within(dialog).getByRole('button', { name: '대회 취소하기' });
     const reason = within(dialog).getByRole('textbox', { name: /사유/ });
@@ -600,7 +748,7 @@ describe('취소·되돌리기 사유 창', () => {
     setTournament({ status });
     renderPlatform();
 
-    fireEvent.click(menuAction(openChipMenu(), new RegExp(label)));
+    fireEvent.click(menuAction(openPanel(), new RegExp(label)));
     const dialog = await screen.findByRole('alertdialog');
     const confirm = within(dialog).getByRole('button', { name: confirmName });
     expect(confirm).toBeDisabled();
@@ -615,7 +763,7 @@ describe('취소·되돌리기 사유 창', () => {
     setTournament({ status: 'in_progress', canRevertStart: true });
     renderPlatform();
 
-    fireEvent.click(menuAction(openChipMenu(), /접수 마감으로 되돌리기/));
+    fireEvent.click(menuAction(openPanel(), /접수 마감으로 되돌리기/));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(/시작한 경기가 없을 때만/)).toBeInTheDocument();
     const confirm = within(dialog).getByRole('button', { name: '되돌리기' });
@@ -628,7 +776,7 @@ describe('취소·되돌리기 사유 창', () => {
   it('진행 중 대회는 시작 전이 아니면 접수 마감 되돌리기 항목이 없다', () => {
     setTournament({ status: 'in_progress', canRevertStart: false });
     renderPlatform();
-    expect(queryMenuAction(openChipMenu(), /되돌리기/)).toBeNull();
+    expect(queryMenuAction(openPanel(), /되돌리기/)).toBeNull();
   });
 
   it.each([
@@ -638,44 +786,10 @@ describe('취소·되돌리기 사유 창', () => {
     media.setWidth(width);
     renderPlatform();
 
-    fireEvent.click(menuAction(openChipMenu(), /대회 취소하기/));
+    fireEvent.click(menuAction(openPanel(), /대회 취소하기/));
 
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: '대회 상태' })).not.toBeInTheDocument();
-  });
-});
-
-describe('데스크톱 폭', () => {
-  it('상태 칩 메뉴가 팝오버로 열리고 항목을 고르면 같은 확인 창을 띄운다', async () => {
-    media.setWidth(1440);
-    setTournament({ status: 'closed' });
-    renderPlatform();
-
-    const menu = openChipMenu();
-    expect(menu).toHaveAttribute('role', 'menu');
-    fireEvent.click(within(menu).getByRole('menuitem', { name: /대회 시작하기/ }));
-
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('대회를 시작할까요?')).toBeInTheDocument();
-  });
-
-  it('공개 대회이고 대진이 있으면 머리에 전체 화면 보기 버튼이 보인다', () => {
-    media.setWidth(1440);
-    setTournament({ isPublic: true, operationCounts: { registrations: 3, fixtures: 4, announcements: 1 } });
-    renderPlatform();
-    expect(screen.getByRole('button', { name: '전체 화면 보기' })).toBeInTheDocument();
-  });
-
-  it('비공개이거나 대진이 없으면 전체 화면 보기 버튼을 숨긴다', () => {
-    media.setWidth(1440);
-    setTournament({ isPublic: false, operationCounts: { registrations: 3, fixtures: 4, announcements: 1 } });
-    const { unmount } = renderPlatform();
-    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
-    unmount();
-
-    setTournament({ isPublic: true, operationCounts: { registrations: 3, fixtures: 0, announcements: 1 } });
-    renderPlatform();
-    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '설정·더보기' })).not.toBeInTheDocument();
   });
 });

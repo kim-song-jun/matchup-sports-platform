@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { ActionMenu } from '@/components/v1-ui/action-menu';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
-import { AdminButton } from '@/components/admin';
+import { ADMIN_DANGER_GROUP, AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { BRACKET_CANVAS_WIDE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
@@ -31,13 +31,10 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
   onViewChange: (view: BracketView) => void;
   controls: BracketViewControls;
   showToast: (message: string, variant?: 'success' | 'error') => void;
-  /** 도구 줄 아래의 본문. 폰의 공개 막대가 본문 뒤에 붙어야 화면 아래에 고정되므로 이 컴포넌트가 함께 그린다. */
+  /** 도구 줄 아래의 본문. */
   children?: ReactNode;
 }) {
   const wide = useMediaQuery(BRACKET_CANVAS_WIDE_MEDIA_QUERY);
-  // 대진이 없으면 도구 줄 대신 빈 상태가 길을 안내한다. 목록·단계 보기에서는 전환 탭을 남긴다.
-  if (tools.isEmpty && view === 'canvas') return <>{children}{tools.dialogs}</>;
-
   const { teamFill, match, timeVenue } = tools.menus;
   const menus: Array<{ label: string; actions: ActionSheetAction[] }> = [
     { label: '팀 채우기', actions: teamFill },
@@ -46,6 +43,17 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
   ];
   const isStageView = view === 'stages';
   const showMenus = !isStageView && !tools.isEmpty && menus.every((menu) => menu.actions.length > 0);
+  // 폰은 세 메뉴를 펼치지 않고 같은 항목을 「설정」 패널에 묶음별로 올린다. 대진 초기화는 위험 묶음 맨 아래로 간다.
+  useAdminPageActionItems(
+    'bracket-tools',
+    !wide && showMenus
+      ? menus.flatMap((menu) =>
+          menu.actions.map((action) => (action.destructive ? { ...action, groupLabel: ADMIN_DANGER_GROUP } : { ...action, groupLabel: menu.label })),
+        )
+      : [],
+  );
+  // 대진이 없으면 도구 줄 대신 빈 상태가 길을 안내한다. 목록·단계 보기에서는 전환 탭을 남긴다.
+  if (tools.isEmpty && view === 'canvas') return <>{children}{tools.dialogs}</>;
   const showPublish = !isStageView && !tools.loading && !tools.isEmpty;
   const publishProps = {
     tournamentId,
@@ -94,29 +102,32 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
             {controls.unscheduledOnly ? '모든 경기 보기' : `시간 미정 경기만 보기 (${tools.unscheduledCount})`}
           </AdminButton>
         ) : null}
-        {showMenus ? (
-          <div className={wide ? 'flex flex-wrap items-center gap-1' : 'grid w-full grid-cols-3 gap-2'}>
+        {wide && showMenus ? (
+          <div className="flex flex-wrap items-center gap-1">
             {menus.map((menu) => (
-              <div key={menu.label} className="flex min-w-0 [&>span]:w-full md:[&>span]:w-auto">
-                <ActionMenu
-                  label={menu.label}
-                  actions={menu.actions}
-                  trigger={(trigger) => (
-                    <AdminButton variant={wide ? 'ghost' : 'secondary'} size="md" className={wide ? undefined : 'w-full'} onClick={trigger.onToggle}
-                      aria-expanded={trigger['aria-expanded']} aria-haspopup={trigger['aria-haspopup']}>
-                      {menu.label}
-                      <ChevronDown size={16} aria-hidden="true" />
-                    </AdminButton>
-                  )}
-                />
-              </div>
+              <ActionMenu
+                key={menu.label}
+                label={menu.label}
+                actions={menu.actions}
+                trigger={(trigger) => (
+                  <AdminButton variant="ghost" size="md" onClick={trigger.onToggle}
+                    aria-expanded={trigger['aria-expanded']} aria-haspopup={trigger['aria-haspopup']}>
+                    {menu.label}
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </AdminButton>
+                )}
+              />
             ))}
           </div>
         ) : null}
-        {wide && showPublish ? (
-          <div className="ml-auto">
-            <BracketPublishControl {...publishProps} layout="inline" />
-          </div>
+        {showPublish ? (
+          wide ? (
+            <div className="ml-auto">
+              <BracketPublishControl {...publishProps} layout="inline" />
+            </div>
+          ) : (
+            <BracketPublishControl {...publishProps} layout="chip" />
+          )
         ) : null}
       </div>
 
@@ -130,7 +141,6 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
       {published && canWrite && !tools.isEmpty ? <AlertBanner tone="warning" message="이미 공개된 대진표예요. 바꾸는 즉시 참가팀에게 보여요." /> : null}
 
       {children}
-      {!wide && showPublish ? <BracketPublishControl {...publishProps} layout="bar" /> : null}
       {tools.dialogs}
     </div>
   );

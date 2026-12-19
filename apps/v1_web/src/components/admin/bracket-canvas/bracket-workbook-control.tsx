@@ -6,9 +6,9 @@ import type { CourtChoice } from '@/lib/fixture-assignment';
 import type { FixtureEdit } from '@/lib/bracket-workbook';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
-import { AdminButton } from '@/components/admin';
+import { AdminButton, useAdminPageActionItems } from '@/components/admin';
+import { SideSheet } from '@/components/v1-ui/side-sheet';
 import type { V1AdminTournamentBracket } from '@/types/api';
-import { ChevronDown } from 'lucide-react';
 
 export function BracketWorkbookControl({ tournamentId, bracket, courts, canWrite, refresh, save }: {
   tournamentId: string; bracket: V1AdminTournamentBracket; courts: CourtChoice[]; canWrite: boolean;
@@ -20,6 +20,12 @@ export function BracketWorkbookControl({ tournamentId, bracket, courts, canWrite
   const [preview, setPreview] = useState<{ book: Workbook; edits: FixtureEdit[] } | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  useAdminPageActionItems(
+    'excel-bracket',
+    [{ key: 'excel-bracket', label: '대진표 엑셀', description: '시간·구장·팀을 엑셀로 한 번에 고쳐요.', groupLabel: '엑셀', onSelect: () => setOpen(true) }],
+    10,
+  );
   async function run(action: () => Promise<void>) {
     setBusy(true); setMessage('');
     try { await action(); } catch (err) { setMessage(extractErrorMessage(err, '엑셀 작업을 완료하지 못했어요.')); }
@@ -56,20 +62,21 @@ export function BracketWorkbookControl({ tournamentId, bracket, courts, canWrite
     }
     setMessage(saved + '경기를 반영했어요.');
   }
-  return <details className="group rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-1">
-    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>대진표 엑셀</span><ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" /></summary>
-    <p className="my-2 tm-text-caption">경기 입력 시트에서 시간·구장·팀을, 진출 규칙 시트에서 선행 경기의 승자·패자 연결을 수정하세요.</p>
-    <div className="flex flex-wrap gap-2">
-      <AdminButton variant="secondary" disabled={busy} onClick={() => void run(download)}>엑셀 다운로드</AdminButton>
-      {canWrite && <AdminButton variant="secondary" disabled={busy} onClick={() => file.current?.click()}>수정한 엑셀 불러오기</AdminButton>}
-      <input ref={file} hidden type="file" accept=".xlsx" onChange={event => {
-        const selected = event.target.files?.[0]; event.target.value = '';
-        if (selected) void run(() => inspect(selected));
-      }} />
-    </div>
-    {preview && <div className="mt-3"><ul>{preview.edits.map(edit => <li key={edit.fixtureId}>{edit.description}</li>)}</ul>
-      <AdminButton disabled={busy} onClick={() => void run(apply)}>{preview.edits.length}경기 반영</AdminButton>
-      <AdminButton variant="secondary" disabled={busy} onClick={() => setPreview(null)}>취소</AdminButton></div>}
-    <p role="status" className="pb-3">{message}</p>
-  </details>;
+  return (
+    <SideSheet open={open} title="대진표 엑셀" onClose={() => setOpen(false)} dirty={preview !== null} pending={busy}>
+      <p className="mb-2 tm-text-caption">경기 입력 시트에서 시간·구장·팀을, 진출 규칙 시트에서 선행 경기의 승자·패자 연결을 수정하세요.</p>
+      <div className="flex flex-wrap gap-2">
+        <AdminButton variant="secondary" disabled={busy} onClick={() => void run(download)}>엑셀 다운로드</AdminButton>
+        {canWrite && <AdminButton variant="secondary" disabled={busy} onClick={() => file.current?.click()}>수정한 엑셀 불러오기</AdminButton>}
+        <input ref={file} hidden type="file" accept=".xlsx" onChange={event => {
+          const selected = event.target.files?.[0]; event.target.value = '';
+          if (selected) void run(() => inspect(selected));
+        }} />
+      </div>
+      {preview && <div className="mt-3"><ul>{preview.edits.map(edit => <li key={edit.fixtureId}>{edit.description}</li>)}</ul>
+        <AdminButton disabled={busy} onClick={() => void run(apply)}>{preview.edits.length}경기 반영</AdminButton>
+        <AdminButton variant="secondary" disabled={busy} onClick={() => setPreview(null)}>취소</AdminButton></div>}
+      <p role="status" className="pb-3">{message}</p>
+    </SideSheet>
+  );
 }

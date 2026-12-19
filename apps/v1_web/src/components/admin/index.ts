@@ -5,6 +5,7 @@ export { AdminShell } from './admin-shell';
 export { AdminButton, AdminLinkButton } from './admin-button';
 export type { AdminButtonProps, AdminLinkButtonProps, AdminButtonVariant, AdminButtonSize } from './admin-button';
 export { AdminPageHeader } from './admin-page-header';
+export { ADMIN_DANGER_GROUP, AdminActionsHost, AdminPageActions, useAdminPageActionItems } from './admin-page-actions';
 export { AdminUnderlineTabs } from './admin-underline-tabs';
 export type { AdminUnderlineTabItem, AdminUnderlineTabsProps } from './admin-underline-tabs';
 export { AdminKpiCard } from './admin-kpi-card';

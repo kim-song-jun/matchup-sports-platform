@@ -6,6 +6,8 @@ import { WebPushService } from './web-push.service';
 import { FcmPushService } from './fcm-push.service';
 import { ApnsPushService } from './apns-push.service';
 import { PushDeviceService } from './push-device.service';
+import { AlimtalkService } from './alimtalk/alimtalk.service';
+import type { AlimtalkRequest } from './alimtalk/alimtalk-request';
 
 function uniqueConstraintError(target: string) {
   return new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
@@ -690,5 +692,74 @@ describe('WebPushService native fan-out', () => {
 
     expect(pushDevices.activeTokens).toHaveBeenCalledTimes(1);
     expect(pushDevices.activeTokens).toHaveBeenCalledWith('user-1', 'alpha');
+  });
+});
+
+describe('WebPushService 알림톡 대체', () => {
+  const prisma = {
+    v1PushSubscription: { findMany: jest.fn().mockResolvedValue([]) },
+    v1WebPushFailureLog: { create: jest.fn() },
+  };
+  const logger = { warn: jest.fn(), error: jest.fn() };
+  const fcm = { platform: 'android', isConfigured: true, send: jest.fn() };
+  const apns = { platform: 'ios', isConfigured: true, send: jest.fn() };
+  const pushDevices = { activeTokens: jest.fn() };
+  const alimtalk = { sendIfPushMissed: jest.fn().mockResolvedValue('sent') };
+  const request: AlimtalkRequest = { template: 'day_before', prefField: 'matchEnabled', match: '금요일 풋살', when: '12/20 (일) 19:00', place: null };
+  let previousEnvironment: string | undefined;
+
+  async function build() {
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        WebPushService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: getLoggerToken(WebPushService.name), useValue: logger },
+        { provide: FcmPushService, useValue: fcm },
+        { provide: ApnsPushService, useValue: apns },
+        { provide: PushDeviceService, useValue: pushDevices },
+        { provide: AlimtalkService, useValue: alimtalk },
+      ],
+    }).compile();
+    const service = moduleRef.get(WebPushService);
+    service.onModuleInit();
+    return service;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    previousEnvironment = process.env.V1_PUSH_ENVIRONMENT;
+    process.env.V1_PUSH_ENVIRONMENT = 'alpha';
+    pushDevices.activeTokens.mockResolvedValue([{ id: 'a1', token: 'android-token-1', platform: 'android' }]);
+  });
+
+  afterEach(() => {
+    if (previousEnvironment === undefined) delete process.env.V1_PUSH_ENVIRONMENT;
+    else process.env.V1_PUSH_ENVIRONMENT = previousEnvironment;
+  });
+
+  it('웹·앱 전달 수를 합쳐 넘긴다 — 앱 기기에 닿았으면 1, 실패했으면 0', async () => {
+    fcm.send.mockResolvedValueOnce({ devices: 1, delivered: 1, failed: 0, disabled: false });
+    const service = await build();
+    await service.sendToUser('user-1', { notificationId: 'n-1', title: '내일 매치', url: '/matches/m-1', alimtalk: request });
+    expect(alimtalk.sendIfPushMissed).toHaveBeenCalledWith({ userId: 'user-1', notificationId: 'n-1', linkPath: '/matches/m-1', pushDelivered: 1, request });
+
+    fcm.send.mockResolvedValueOnce({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    await service.sendToUser('user-1', { notificationId: 'n-2', title: '내일 매치', url: '/matches/m-1', alimtalk: request });
+    expect(alimtalk.sendIfPushMissed).toHaveBeenLastCalledWith(expect.objectContaining({ notificationId: 'n-2', pushDelivered: 0 }));
+  });
+
+  it('알림톡 내용은 푸시 본문으로 새지 않는다', async () => {
+    fcm.send.mockResolvedValueOnce({ devices: 1, delivered: 1, failed: 0, disabled: false });
+    const service = await build();
+    await service.sendToUser('user-1', { notificationId: 'n-1', title: '내일 매치', url: '/matches/m-1', alimtalk: request });
+    expect(fcm.send.mock.calls[0][1]).not.toHaveProperty('alimtalk');
+  });
+
+  it('알림톡 내용이 없거나 알림함 행이 없는 푸시는 알림톡을 보지 않는다', async () => {
+    fcm.send.mockResolvedValue({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    const service = await build();
+    await service.sendToUser('user-1', { notificationId: 'n-1', title: '채팅', url: '/chat/r-1' });
+    await service.sendToUser('user-1', { title: '수동 푸시', url: '/matches/m-1', alimtalk: request });
+    expect(alimtalk.sendIfPushMissed).not.toHaveBeenCalled();
   });
 });

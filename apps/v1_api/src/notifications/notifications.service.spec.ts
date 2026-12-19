@@ -468,6 +468,21 @@ describe('NotificationsService', () => {
     );
   });
 
+  it('알림톡 내용을 받은 알림은 커밋된 알림 행의 푸시에 그대로 넘긴다 — 없는 알림은 넘기지 않는다', async () => {
+    prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+    prisma.v1Notification.create.mockResolvedValue(makeNotification({ id: 'notif-alim' }));
+    const alimtalk = { template: 'day_before' as const, prefField: 'matchEnabled' as const, match: '금요일 풋살', when: '12/20 (일) 19:00', place: null };
+
+    await service.emitNotification('user-1', 'match_application_received', 'match-1', undefined, { alimtalk });
+    await new Promise(setImmediate);
+    expect(webPushService.sendToUser).toHaveBeenCalledWith('user-1', expect.objectContaining({ notificationId: 'notif-alim', alimtalk }));
+
+    webPushService.sendToUser.mockClear();
+    await service.emitNotification('user-1', 'match_application_received', 'match-1');
+    await new Promise(setImmediate);
+    expect(webPushService.sendToUser.mock.calls[0][1].alimtalk).toBeUndefined();
+  });
+
   it('calls WebPushService.sendToUser alongside the socket emit', async () => {
     // Note: the plan's original test used the nonexistent event type 'match_join'
     // and asserted a title ('알림 제목') the service can never produce — title is

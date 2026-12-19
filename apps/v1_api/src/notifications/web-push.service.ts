@@ -8,6 +8,8 @@ import { V1PushEnvironment, V1PushPlatform } from '@prisma/client';
 import { ApnsPushService } from './apns-push.service';
 import { FcmPushService } from './fcm-push.service';
 import { NativeDeliverySummary, NativePushPayload, PushTarget } from './native-push.types';
+import { AlimtalkService } from './alimtalk/alimtalk.service';
+import type { AlimtalkRequest } from './alimtalk/alimtalk-request';
 import { normalizePushEndpoint } from './push-endpoint';
 import { withPushOpenId } from './push-open-link';
 import { PushDeviceService } from './push-device.service';
@@ -19,6 +21,8 @@ interface PushPayload {
   title: string;
   body?: string;
   url?: string;
+  /** Kakao alimtalk to send instead when this push reaches no device. Needs `notificationId`. */
+  alimtalk?: AlimtalkRequest;
 }
 
 /** 한 사용자에 대한 푸시 발송 결과 요약. */
@@ -64,6 +68,7 @@ export class WebPushService implements OnModuleInit {
     private readonly pushDevices: PushDeviceService,
     @Optional() private readonly fcmPushService?: FcmPushService,
     @Optional() private readonly apnsPushService?: ApnsPushService,
+    @Optional() private readonly alimtalk?: AlimtalkService,
   ) {}
 
   onModuleInit(): void {
@@ -146,7 +151,8 @@ export class WebPushService implements OnModuleInit {
   async sendToUser(userId: string, payload: PushPayload): Promise<PushDeliverySummary> {
     // 한쪽 채널의 실패가 다른 쪽을 취소하거나 호출부를 되돌리면 안 된다 — 그래서 예외는
     // 여기서 삼키고, 그 사실을 0이 아니라 요약으로 돌려준다.
-    const tracked: PushPayload = { ...payload, url: withPushOpenId(payload.url, payload.notificationId) };
+    const { alimtalk, ...push } = payload;
+    const tracked: PushPayload = { ...push, url: withPushOpenId(push.url, push.notificationId) };
     const nativeDelivery = this.sendNativeToUser(userId, tracked).catch(
       (err: unknown): NativeDeliverySummary => {
         this.logger.warn({ userId, err }, 'native push delivery failed');
@@ -156,6 +162,15 @@ export class WebPushService implements OnModuleInit {
 
     const webDelivery = this.sendWebPushToUser(userId, tracked);
     const [summary, native] = await Promise.all([webDelivery, nativeDelivery]);
+    if (alimtalk !== undefined && push.notificationId !== undefined && this.alimtalk !== undefined) {
+      await this.alimtalk.sendIfPushMissed({
+        userId,
+        notificationId: push.notificationId,
+        linkPath: push.url,
+        pushDelivered: summary.delivered + native.delivered,
+        request: alimtalk,
+      });
+    }
     return { ...summary, native };
   }
 

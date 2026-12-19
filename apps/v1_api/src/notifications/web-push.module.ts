@@ -3,6 +3,8 @@ import { WebPushService } from './web-push.service';
 import { PushDeviceService } from './push-device.service';
 import { FcmPushService } from './fcm-push.service';
 import { ApnsPushService } from './apns-push.service';
+import { AlimtalkService } from './alimtalk/alimtalk.service';
+import { SolapiAlimtalkSender } from './alimtalk/solapi-alimtalk-sender';
 
 /**
  * `WebPushService` 하나만 담는 최소 모듈 (2026-08-26).
@@ -16,8 +18,9 @@ import { ApnsPushService } from './apns-push.service';
  * WebPushService 의 의존은 PrismaService(@Global) + PinoLogger 뿐이라 이 모듈은 어떤
  * 도메인 모듈도 끌고 오지 않는다 — 그래서 누가 import 해도 순환이 생기지 않는다.
  */
+// AlimtalkService (push fallback) depends only on PrismaService and the Solapi sender, so it keeps that property.
 @Module({
-  providers: [WebPushService, PushDeviceService, FcmPushService, ApnsPushService],
+  providers: [WebPushService, PushDeviceService, FcmPushService, ApnsPushService, AlimtalkService, SolapiAlimtalkSender],
   exports: [WebPushService, PushDeviceService, FcmPushService, ApnsPushService],
 })
 export class WebPushModule {}

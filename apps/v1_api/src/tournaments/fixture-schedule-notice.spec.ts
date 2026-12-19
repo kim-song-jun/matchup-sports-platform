@@ -157,6 +157,7 @@ describe('buildNoticesByUser', () => {
   const entry = (fixtureId: string, startAt: string, overrides: Record<string, unknown> = {}) => ({
     fixtureId,
     teamId: 'team-a',
+    teamName: '마포 FC',
     opponentTeamId: 'team-b',
     opponentName: '합정 유나이티드',
     startAt: at(startAt),
@@ -216,6 +217,7 @@ describe('fixtureScheduleMatchup', () => {
   const headline = {
     fixtureId: 'f1',
     teamId: 'team-a',
+    teamName: '마포 FC',
     opponentTeamId: 'team-b',
     opponentName: '합정 유나이티드',
     startAt: at('2026-09-29T16:10:00Z'),
@@ -300,7 +302,7 @@ describe('sendFixtureScheduleNotices', () => {
           type: type as string,
           targetId: targetId as string,
           body: body as string | undefined,
-          options: emitOptions as { vars: Record<string, string>; businessKey: string; competitionKind: V1CompetitionKind },
+          options: emitOptions as { vars: Record<string, string>; businessKey: string; competitionKind: V1CompetitionKind; alimtalk?: unknown },
         })),
       );
     return { prisma, notifications, sent, deps: { prisma: prisma as never, notifications } };
@@ -339,6 +341,17 @@ describe('sendFixtureScheduleNotices', () => {
       options: { vars: { title: '마포 주말 리그', matchup: '12/5 (토) 19:00 · vs team-b-name · 상암구장 · 외 2경기' }, competitionKind: V1CompetitionKind.regular_league },
     });
     expect(notices.find((notice) => notice.userIds.includes('captain-b'))?.userIds).toEqual(['captain-b']);
+    // 푸시가 닿지 않은 사람에게 갈 알림톡도 같은 대표 경기를 그 사람 팀의 눈으로 싣는다.
+    expect(teamA?.options.alimtalk).toEqual({
+      template: 'fixture_schedule',
+      prefField: 'teamMatchEnabled',
+      changed: false,
+      competition: '마포 주말 리그',
+      match: 'team-a-name vs team-b-name 외 2경기',
+      when: '12/5 (토) 19:00',
+      place: '상암구장',
+    });
+    expect(notices.find((notice) => notice.userIds.includes('captain-b'))?.options.alimtalk).toMatchObject({ match: 'team-b-name vs team-a-name 외 2경기' });
   });
 
   it('바뀐 경기에 걸린 두 팀만 받고 무관한 팀은 받지 않으며, 같은 값 저장은 아무에게도 가지 않는다', async () => {
@@ -663,6 +676,35 @@ describe('대회 전체 조작과 워커 쪽 전달', () => {
     );
     secondClaim.afterCommit.forEach((effect) => effect());
     expect(webPush.sendToUser.mock.calls.map(([userId]) => userId).sort()).toEqual(['captain-b', 'player-a']);
+  });
+
+  it('커밋 뒤 푸시에 알림톡 내용을 함께 넘긴다 — 바뀐 경기면 "바뀌었어요" 갈래, 처음 정해진 경기면 "확정됐어요" 갈래다', async () => {
+    const webPush = { sendToUser: jest.fn().mockResolvedValue(undefined) };
+    const original = fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b');
+    const { db: beforeDb } = database({ fixtures: [original] });
+    const before = await captureCompetitionScheduleBefore(beforeDb as never, COMPETITION_ID);
+    const { db } = database({ fixtures: [{ ...original, startAt: at('2026-12-07T10:00:00Z'), placeName: null, updatedAt: at('2026-11-30T01:00:00Z') }] });
+    const claim = { afterCommit: [] as Array<() => void> };
+    await deliverFixtureScheduleNoticesInTx(
+      db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(db as never, COMPETITION_ID), before, now: NOW },
+      { webPush: webPush as never, claim: claim as never },
+    );
+    claim.afterCommit.forEach((effect) => effect());
+
+    const toCaptainB = webPush.sendToUser.mock.calls.find(([userId]) => userId === 'captain-b');
+    expect(toCaptainB?.[1]).toMatchObject({
+      url: `/tournaments/${COMPETITION_ID}/matches/f1`,
+      alimtalk: {
+        template: 'fixture_schedule',
+        prefField: 'teamMatchEnabled',
+        changed: true,
+        competition: '퀸즈컵',
+        match: 'team-b-name vs team-a-name',
+        when: '12/7 (월) 19:00',
+        place: null,
+      },
+    });
   });
 
   it('밤(21~09시)에는 알림함에만 남기고, 그 밤이 끝나기 전에 시작하는 경기만 푸시한다', async () => {

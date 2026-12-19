@@ -285,7 +285,7 @@ export async function deliverReminderRows(
     if (notificationId === undefined) continue;
     const send = () =>
       void options.webPush
-        ?.sendToUser(row.userId, { notificationId, title: row.title, body: row.body, url: row.deepLink ?? undefined })
+        ?.sendToUser(row.userId, { notificationId, title: row.title, body: row.body, url: row.deepLink ?? undefined, alimtalk: row.alimtalk })
         .catch((error: unknown) => {
           // 알림 행은 이미 durable 하다 — 푸시 실패가 그걸 되돌리거나 잡을 실패시키지 않는다.
           deliveryLogger.warn(`web push failed for reminder ${row.businessKey}: ${String(error)}`);

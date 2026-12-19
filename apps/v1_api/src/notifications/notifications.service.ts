@@ -24,6 +24,8 @@ export type NotificationEventType =
   | 'match_no_show'
   | 'match_updated'
   | 'match_proceed_confirmed'
+  // 개인 매치 전날 한 번(호스트·확정 참가자). 발송은 jobs/lineup-reminders 워커가 tx 로 직접 쓴다 — targetId 는 matchId.
+  | 'match_day_before_reminder'
   | 'team_join_application_received'
   | 'team_join_application_accepted'
   | 'team_join_application_rejected'
@@ -274,6 +276,7 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
     type === 'match_closed' ||
     type === 'match_updated' ||
     type === 'match_proceed_confirmed' ||
+    type === 'match_day_before_reminder' ||
     type === 'match_completed' ||
     type === 'match_no_show'
   ) {
@@ -381,6 +384,7 @@ function targetTypeForEvent(type: NotificationEventType, competitionKind?: V1Com
     type === 'match_closed' ||
     type === 'match_updated' ||
     type === 'match_proceed_confirmed' ||
+    type === 'match_day_before_reminder' ||
     type === 'match_completed' ||
     type === 'match_no_show'
   ) {
@@ -645,6 +649,8 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   match_closed: '매치 모집이 마감됐어요',
   match_updated: '매치 일정·장소가 변경됐어요',
   match_proceed_confirmed: '매치 진행이 확정됐어요',
+  // 발송 경로가 앞에 "8/28 (금) 19:00 " 을 붙인다.
+  match_day_before_reminder: '매치가 있어요',
   match_completed: '매치가 완료됐어요. 리뷰를 남겨보세요!',
   match_no_show: '매치 불참으로 기록됐어요',
   team_join_application_received: '{name}님이 가입을 신청했어요',
@@ -742,6 +748,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   match_closed: '모집이 마감되어 대기 중인 신청이 종료됐어요.',
   match_updated: '변경 내용을 확인하고 다시 신청해 주세요.',
   match_proceed_confirmed: '현재 확정 인원으로 진행해요.',
+  // matchup = "매치 제목 · 장소"(장소는 있을 때만) — 발송 경로가 채운다.
+  match_day_before_reminder: '{matchup}',
   match_completed: '함께한 매치의 리뷰를 남겨보세요.',
   match_no_show: '호스트가 이번 매치를 불참으로 기록했어요.',
   team_join_application_received: '"{team}" · 승인하거나 거절해 주세요.',

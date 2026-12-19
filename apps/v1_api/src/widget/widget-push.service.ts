@@ -135,9 +135,17 @@ export class WidgetPushService implements OnModuleInit, OnModuleDestroy {
 
   private async pushAndroid(userId: string, live: WidgetLiveGame[], devices: Array<{ id: string; token: string; platform: V1PushPlatform }>): Promise<void> {
     if (devices.length === 0) return;
-    const changed = live.filter((game) => this.changed(`a:${userId}:${game.gameId}`, liveStateHash(game)));
-    if (changed.length === 0) return;
-    await this.fcm.send(devices, { notificationId: 'widget-refresh', title: '', dataOnly: { type: 'widget_refresh' } });
+    const pending = live.flatMap((game) => {
+      const key = `a:${userId}:${game.gameId}`;
+      this.seen.add(key);
+      const hash = liveStateHash(game);
+      return this.sent.get(key) === hash ? [] : [{ key, hash }];
+    });
+    if (pending.length === 0) return;
+    const summary = await this.fcm.send(devices, { notificationId: 'widget-refresh', title: '', dataOnly: { type: 'widget_refresh' } });
+    // 한 기기라도 실패하면 지문을 남기지 않아 다음 틱이 다시 보낸다(성공한 기기에는 한 번 더 가지만 새로고침이라 무해).
+    if (summary.failed > 0) return;
+    for (const { key, hash } of pending) this.sent.set(key, hash);
   }
 
   private async pushActivity(activity: { id: string; pushToken: string }, game: WidgetLiveGame, now: Date): Promise<void> {
@@ -157,13 +165,5 @@ export class WidgetPushService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.v1WidgetLiveActivity.deleteMany({ where: { id: activity.id, pushToken: activity.pushToken } });
       this.sent.delete(key);
     }
-  }
-
-  /** 지난번 보낸 지문과 다르면 기억하고 true. */
-  private changed(key: string, hash: string): boolean {
-    this.seen.add(key);
-    if (this.sent.get(key) === hash) return false;
-    this.sent.set(key, hash);
-    return true;
   }
 }

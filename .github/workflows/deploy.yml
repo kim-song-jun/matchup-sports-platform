@@ -236,6 +236,13 @@ jobs:
       - name: Compose DB dependency guard tests
         run: node --test scripts/qa/check-compose-db-dependency.test.mjs
 
+      # alpha 는 알림톡 수신자 허용 목록을 강제하고(시드 회원 번호가 실제 남의 번호일 수 있다), 운영 compose 에는 그 변수가 없어야 한다.
+      - name: Compose alimtalk allowlist (alpha yes, prod no)
+        run: pnpm qa:compose-alimtalk-allowlist
+
+      - name: Compose alimtalk allowlist guard tests
+        run: node --test scripts/qa/check-compose-alimtalk-allowlist.test.mjs
+
       # 종료 여유가 앱의 정리 시간보다 짧으면 배포마다 임대 해제·트랜잭션이 SIGKILL 로 잘린다.
       - name: Compose stop grace period (worker · api)
         run: pnpm qa:compose-stop-grace

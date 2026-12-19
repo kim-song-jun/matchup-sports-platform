@@ -23,7 +23,7 @@ export interface ConsoleResultCardProps {
   readonly onOfficialize: () => void;
   readonly onResubmit: () => void;
   readonly onRetryGate: () => void;
-  /** 확정된 뒤 이어질 곳(순위표·다음 경기). 콘솔이 아는 라우트라서 밖에서 받는다. */
+  /** 확정된 뒤 이어질 곳(순위표·다음 경기·고치기). 콘솔이 아는 라우트라서 밖에서 받는다. */
   readonly confirmedFooter?: ReactNode;
 }
 
@@ -65,13 +65,13 @@ export function ConsoleResultCard({
 
   if (latest.state === 'OFFICIAL') {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-3">
-        <CheckCircle2 size={20} aria-hidden="true" className="shrink-0 text-[var(--green500)]" />
-        {/* 기본 폭을 0(flex-1)으로 두면 flex-wrap 이 문구를 0으로 쳐서 버튼을 같은 줄에 다 넣고, 문구가 남은
-            틈에 끼어 6줄로 접혔다(MD-QA #173). 최소 14rem 을 줄바꿈 계산에 넣어 자리가 모자라면 버튼이 내려간다. */}
-        <p className="tm-text-label min-w-0 flex-[1_1_14rem]" style={{ lineHeight: 1.5 }}>
-          {scoreText} 공식 결과로 확정했어요.
-        </p>
+      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-3">
+        <div className="flex items-center gap-3">
+          <CheckCircle2 size={20} aria-hidden="true" className="shrink-0 text-[var(--green500)]" />
+          <p className="tm-text-label min-w-0 flex-1" style={{ lineHeight: 1.5 }}>
+            {scoreText} 공식 결과로 확정했어요.
+          </p>
+        </div>
         {confirmedFooter}
       </div>
     );

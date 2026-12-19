@@ -147,7 +147,7 @@ describe('daily activity and admin metrics against PostgreSQL', () => {
     expect(await prisma.v1DailyMetric.count({ where: { date: { gte: date('2026-03-10') } } })).toBe(0);
   });
 
-  it('freezes active users of expiring days before deleting their rows and keeps an aggregate counted while complete', async () => {
+  it('freezes active users of every expiring day (0 for a day with no rows) before deleting, and keeps an aggregate counted while complete', async () => {
     // 2026-06-10 12:00 KST → 보관 경계는 2026-03-12(이날부터 남긴다).
     const later = new Date('2026-06-10T03:00:00.000Z');
     await prisma.v1DailyMetric.create({ data: { date: date('2026-03-05'), key: DAILY_METRIC_KEYS.activeUsers, value: 5 } });
@@ -165,8 +165,14 @@ describe('daily activity and admin metrics against PostgreSQL', () => {
     const kept = await prisma.v1UserDailyActivity.findMany();
     expect(kept.map((row) => row.activityDate.toISOString().slice(0, 10))).toEqual(['2026-03-12']);
     const frozen = await prisma.v1DailyMetric.findMany({ where: { key: DAILY_METRIC_KEYS.activeUsers }, orderBy: { date: 'asc' } });
+    // 기록 시작일(3/5)부터 경계 전날(3/11)까지 빠짐없이 — 기록이 없던 3/6~3/10 은 0명이다.
     expect(frozen.map((row) => [row.date.toISOString().slice(0, 10), row.value])).toEqual([
       ['2026-03-05', 5],
+      ['2026-03-06', 0],
+      ['2026-03-07', 0],
+      ['2026-03-08', 0],
+      ['2026-03-09', 0],
+      ['2026-03-10', 0],
       ['2026-03-11', 1],
     ]);
   });

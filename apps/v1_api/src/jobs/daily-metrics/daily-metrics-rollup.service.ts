@@ -135,26 +135,33 @@ export async function rollupDailyMetrics(db: MetricsDb, now: Date): Promise<numb
   push(DAILY_METRIC_KEYS.onboardingCompleted, funnel.onboardingCompleted);
   push(DAILY_METRIC_KEYS.firstApplication, funnel.firstApplication);
 
-  await upsertMetrics(db, rows, 'overwrite');
+  await upsertMetrics(db, rows);
   return rows.length;
 }
 
 /**
- * 보관 기간이 지난 활동 기록을 지운다. 지우기 전에 그 날짜의 활성 사용자 수를 집계 표에 굳힌다 —
- * 이미 있으면 기록이 온전할 때 센 값이라 그대로 둔다(밤 배치가 며칠 멈췄어도 숫자가 사라지지 않게).
+ * 보관 기간이 지난 활동 기록을 지운다. 지우기 전에 기록 시작일부터 경계 전날까지 모든 날짜의 활성 사용자 수를 집계 표에
+ * 굳힌다 — 기록이 한 줄도 없던 날은 0 이다. 이미 값이 있으면 기록이 온전할 때 센 값이라 그대로 둔다(밤 배치가 며칠
+ * 멈췄어도 그 날짜가 "값 없음"이 되지 않게).
  */
 export async function purgeExpiredDailyActivity(db: MetricsDb, now: Date): Promise<number> {
   const cutoff = isoDate(addDays(kstCalendarDate(now), -DAILY_ACTIVITY_RETENTION_DAYS));
-  const expiring = await db.$queryRaw<DayCount[]>`
-    SELECT a.activity_date AS day, sum(CASE WHEN ${countedUserSql('u')} THEN 1 ELSE 0 END)::int AS value
-    FROM v1_user_daily_activities a JOIN v1_users u ON u.id = a.user_id
-    WHERE a.activity_date < ${cutoff}::date
-    GROUP BY a.activity_date`;
-  await upsertMetrics(
-    db,
-    expiring.map((row) => ({ date: isoDate(row.day), key: DAILY_METRIC_KEYS.activeUsers, value: row.value })),
-    'keep-existing',
-  );
+  const trackingStart = await activityTrackingStart(db);
+  if (trackingStart && trackingStart < cutoff) {
+    await db.$executeRaw`
+      INSERT INTO v1_daily_metrics ("date", "key", "value", updated_at)
+      SELECT d.day, ${DAILY_METRIC_KEYS.activeUsers}::text, COALESCE(c.value, 0), CURRENT_TIMESTAMP
+      FROM (
+        SELECT generate_series(${trackingStart}::date::timestamp, (${cutoff}::date - 1)::timestamp, INTERVAL '1 day')::date AS day
+      ) d
+      LEFT JOIN (
+        SELECT a.activity_date AS day, sum(CASE WHEN ${countedUserSql('u')} THEN 1 ELSE 0 END)::int AS value
+        FROM v1_user_daily_activities a JOIN v1_users u ON u.id = a.user_id
+        WHERE a.activity_date < ${cutoff}::date
+        GROUP BY a.activity_date
+      ) c ON c.day = d.day
+      ON CONFLICT ("date", "key") DO NOTHING`;
+  }
   return db.$executeRaw`DELETE FROM v1_user_daily_activities WHERE activity_date < ${cutoff}::date`;
 }
 
@@ -196,17 +203,14 @@ async function signupFunnel(db: MetricsDb, fromAt: Date, toAt: Date) {
   };
 }
 
-async function upsertMetrics(db: MetricsDb, rows: MetricRow[], mode: 'overwrite' | 'keep-existing'): Promise<void> {
+async function upsertMetrics(db: MetricsDb, rows: MetricRow[]): Promise<void> {
   if (rows.length === 0) return;
   const values = Prisma.join(
     rows.map((row) => Prisma.sql`(${row.date}::date, ${row.key}, ${row.value}::int, CURRENT_TIMESTAMP)`),
   );
-  const onConflict = mode === 'overwrite'
-    ? Prisma.sql`DO UPDATE SET "value" = EXCLUDED."value", updated_at = EXCLUDED.updated_at`
-    : Prisma.sql`DO NOTHING`;
   await db.$executeRaw`
     INSERT INTO v1_daily_metrics ("date", "key", "value", updated_at) VALUES ${values}
-    ON CONFLICT ("date", "key") ${onConflict}`;
+    ON CONFLICT ("date", "key") DO UPDATE SET "value" = EXCLUDED."value", updated_at = EXCLUDED.updated_at`;
 }
 
 /** created_at 은 UTC 를 담은 timestamp(without time zone)라, 비교값도 세션 시간대와 무관한 UTC timestamp 로 넘긴다. */

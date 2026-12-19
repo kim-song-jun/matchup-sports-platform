@@ -102,17 +102,16 @@ export type NotificationEventType =
   // tech debt this repo's Core Engineering Principle #1 forbids leaving behind.)
   | 'schedule_rsvp_deadline_reminder'
   | 'schedule_guest_recruitment_close_reminder'
-  // 리그 감사 그룹 A / R2, R3: 리그 생애주기 알림. 팀에 리그 대진이 배정된 순간과
-  // 승격·강등·잔류가 확정된 순간을 팀장에게 알린다(league-match-admin.service.ts,
-  // league-series-admin.service.ts). 결과 확정(team_match_completed)은 리그 전용이 아니라서
-  // 이 그룹에 넣지 않았다 — 위 team_match_completed 항목이 이미 있다.
-  | 'league_fixture_scheduled'
-  // 그룹 B 감사 결함 4: 팀 제외(removeTeam)·대진 단건 취소(cancelFixture)·재생성
-  // (regenerateFixtures)로 예정 대진이 취소되면 관련 팀(들)의 owner/manager에게 알린다.
-  // 이전에는 이 세 경로 모두 알림이 전혀 없었다 — 일반 팀매치 취소(team_match_cancelled)와
-  // 달리 리그 대진은 leagueId가 있으면 team-matches.service.ts의 cancel()이 하드 거부하므로
-  // (LEAGUE_FIXTURE_HOST_CANCEL_FORBIDDEN) 그 알림 코드에 절대 도달하지 못했다.
+  // 대회·리그 경기 일정 알림: 운영자 한 번의 조작으로 경기 일정이 정해지거나 바뀌면 그 경기의 두 팀(팀장·매니저·참가 명단 선수)에게
+  // 한 사람당 한 건으로 알린다(tournaments/fixture-schedule-notice.ts). 리그는 targetType 'team_match' + 경기 id,
+  // 대회는 'tournament' + "${tournamentId}:${경기 id}" 이고 발송 쪽이 `competitionKind` 로 알려 준다.
+  | 'competition_fixture_scheduled'
+  | 'competition_fixture_changed'
+  // 팀 제외(removeTeam)·대진 단건 취소(cancelFixture)·재생성(regenerateFixtures)으로 예정 대진이 취소되면 관련 팀(들)의
+  // owner/manager에게 알린다. 리그 대진은 team-matches.service.ts의 cancel()이 거부하므로(LEAGUE_FIXTURE_HOST_CANCEL_FORBIDDEN)
+  // team_match_cancelled 로는 닿지 않는다.
   | 'league_fixture_cancelled'
+  // 승격·강등·잔류가 확정된 순간 팀장에게 알린다(league-series-admin.service.ts).
   | 'league_promotion_promoted'
   | 'league_promotion_relegated'
   | 'league_promotion_stayed'
@@ -217,6 +216,12 @@ const SCHEDULE_TARGET_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'team_schedule_cancelled',
 ]);
 
+/** 경기 일정 알림 — 설정 축은 teamMatch 이고, 대상(리그 경기 / 대회 경기)은 발송 쪽이 알려 준다. */
+const FIXTURE_SCHEDULE_EVENTS: ReadonlySet<NotificationEventType> = new Set([
+  'competition_fixture_scheduled',
+  'competition_fixture_changed',
+]);
+
 /**
  * 문구 표(EVENT_TITLES·EVENT_BODIES)의 `{name}` 같은 자리에 들어갈 값. 호출부는 값만 넘기고 문장은 표가 정한다.
  * 채우지 못한 자리가 남으면 그 알림은 만들지 않는다(`{team}` 이 사용자에게 보이면 안 된다).
@@ -298,7 +303,7 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
     type === 'team_match_cancelled' ||
     type === 'team_match_updated' ||
     type === 'team_match_completed' ||
-    type === 'league_fixture_scheduled' ||
+    FIXTURE_SCHEDULE_EVENTS.has(type) ||
     type === 'league_fixture_cancelled' ||
     type === 'league_team_match_completed' ||
     type === 'player_suspension_notice' ||
@@ -350,9 +355,12 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
   return 'activityEnabled';
 }
 
-function targetTypeForEvent(type: NotificationEventType): V1NotificationTargetType {
+function targetTypeForEvent(type: NotificationEventType, competitionKind?: V1CompetitionKind | null): V1NotificationTargetType {
   if (type === 'inquiry_answered') {
     return 'inquiry';
+  }
+  if (FIXTURE_SCHEDULE_EVENTS.has(type)) {
+    return competitionKind === V1CompetitionKind.regular_league ? 'team_match' : 'tournament';
   }
   if (
     type === 'social_identity_linked' ||
@@ -438,10 +446,9 @@ function targetTypeForEvent(type: NotificationEventType): V1NotificationTargetTy
   ) {
     return 'team';
   }
-  // league_fixture_scheduled/league_fixture_cancelled도 여기 fallthrough로 떨어진다 —
-  // 팀매치(리그 대진) 배정·취소 이벤트라 'team_match'가 맞다. targetId는 리그당 배치
-  // 발송이라 leagueId를 쓴다(특정 team_match id가 아니라 리그 전체를 가리킴 —
-  // deepLinkForEvent에서 명시적으로 처리한다).
+  // league_fixture_cancelled도 여기 fallthrough로 떨어진다 — 팀매치(리그 대진) 취소 이벤트라
+  // 'team_match'가 맞다. targetId는 리그당 배치 발송이라 leagueId를 쓴다(특정 team_match id가 아니라
+  // 리그 전체를 가리킴 — deepLinkForEvent에서 명시적으로 처리한다).
   // league_team_match_completed(리그 알림 문구 전용화)도 여기로 떨어진다 — 특정
   // 팀매치(경기)에 대한 것이라 같은 이유로 'team_match'이고, targetId 로 teamMatchId 를
   // 그대로 쓴다.
@@ -598,13 +605,12 @@ function deepLinkForEvent(
       return `/tournaments/${tournamentId}/matches/${fixtureId}`;
     }
   }
-  // league_fixture_scheduled/league_promotion_* 는 targetType이 'team_match'/'team'이라
+  // league_fixture_cancelled/league_promotion_* 는 targetType이 'team_match'/'team'이라
   // ROUTE_BASE_BY_TARGET_TYPE 기본값을 쓰면 각각 /team-matches/{leagueId}, /teams/{leagueId}
   // 로 잘못 라우팅된다(targetId가 team_match/team의 id가 아니라 leagueId이기 때문 —
   // team_contact_* 항목의 기존 선례와 동일한 이유). 리그 상세 화면으로 명시적으로 보낸다.
   if (
-    (type === 'league_fixture_scheduled' ||
-      type === 'league_fixture_cancelled' ||
+    (type === 'league_fixture_cancelled' ||
       type === 'league_promotion_promoted' ||
       type === 'league_promotion_relegated' ||
       type === 'league_promotion_stayed' ||
@@ -621,9 +627,9 @@ function deepLinkForEvent(
   if (type === 'league_team_match_completed' && targetId) {
     return `/team-matches/${targetId}/result`;
   }
-  // 경기 전 알림은 받는 사람 누구나 열 수 있는 공개 경기 상세로 보낸다. /team-matches/:id 는 리그 대진이면
+  // 경기 전·경기 일정 알림은 받는 사람 누구나 열 수 있는 공개 경기 상세로 보낸다. /team-matches/:id 는 리그 대진이면
   // 리그 경기 상세로 서버 redirect 된다. 대회 경기는 복합 targetId 를 파싱한다(위 신원 연결 알림과 같은 패턴).
-  if ((type === 'game_day_before_reminder' || type === 'game_kickoff_reminder') && targetId) {
+  if ((type === 'game_day_before_reminder' || type === 'game_kickoff_reminder' || FIXTURE_SCHEDULE_EVENTS.has(type)) && targetId) {
     if (targetType !== 'tournament') return `/team-matches/${targetId}`;
     const [tournamentId, teamMatchId] = targetId.split(':');
     if (tournamentId && teamMatchId) return `/tournaments/${tournamentId}/matches/${teamMatchId}`;
@@ -687,7 +693,8 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_dissolved: '팀이 해체됐어요',
   schedule_rsvp_deadline_reminder: '참석 여부를 알려주세요',
   schedule_guest_recruitment_close_reminder: '용병 모집이 곧 마감돼요',
-  league_fixture_scheduled: '리그 대진이 확정됐어요',
+  competition_fixture_scheduled: '{title} 경기 일정이 정해졌어요',
+  competition_fixture_changed: '{title} 경기 일정이 바뀌었어요',
   league_fixture_cancelled: '리그 대진이 취소됐어요',
   league_promotion_promoted: '축하해요! 다음 시즌 상위 리그로 승격했어요',
   league_promotion_relegated: '다음 시즌 하위 리그로 강등됐어요',
@@ -785,7 +792,9 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_dissolved: '지난 기록은 그대로 남아요.',
   schedule_rsvp_deadline_reminder: '투표 마감 전에 참석 여부를 남겨주세요.',
   schedule_guest_recruitment_close_reminder: '모집 마감 전에 신청 현황을 확인해 주세요.',
-  league_fixture_scheduled: '리그 대진 일정을 확인해 주세요.',
+  // matchup = "9/30 (수) 01:10 · vs 상대팀 · 장소 · 외 2경기"(없는 값은 빠진다) — 발송 경로가 조립한다.
+  competition_fixture_scheduled: '{matchup}',
+  competition_fixture_changed: '{matchup}',
   league_fixture_cancelled: '취소된 대진을 확인해 주세요.',
   league_promotion_promoted: '다음 시즌 상위 리그에서 시작해요.',
   league_promotion_relegated: '아쉽지만 다음 시즌은 하위 리그에서 시작해요.',
@@ -1109,7 +1118,7 @@ export class NotificationsService {
     body: string | undefined,
     options: NotificationEmitOptions | undefined,
   ): { targetType: V1NotificationTargetType; targetId: string | null; title: string; body: string; deepLink: string | null } | null {
-    const targetType = targetTypeForEvent(type);
+    const targetType = targetTypeForEvent(type, options?.competitionKind);
     try {
       return {
         targetType,
@@ -1176,7 +1185,7 @@ export class NotificationsService {
     }
   }
 
-  /** 알림이 가리키는 일정·경기의 시작 시각. 팀매치 알림은 targetId 가 팀매치 id 다(리그 대진 알림은 리그 id 라 null). */
+  /** 알림이 가리키는 일정·경기의 시작 시각. 팀매치 알림은 targetId 가 팀매치 id 다(리그 id 를 가리키는 알림은 null). */
   private async eventStartsAt(
     type: NotificationEventType,
     targetType: V1NotificationTargetType,
@@ -1188,8 +1197,11 @@ export class NotificationsService {
       const schedule = await this.prisma.v1TeamSchedule.findUnique({ where: { id: scheduleId }, select: { startAt: true } });
       return schedule?.startAt ?? null;
     }
-    if (targetType !== 'team_match') return null;
-    const teamMatch = await this.prisma.v1TeamMatch.findUnique({ where: { id: targetId }, select: { startAt: true } });
+    // 대회 경기 일정 알림의 targetId 는 "${tournamentId}:${teamMatchId}" 이다.
+    const teamMatchId =
+      targetType === 'team_match' ? targetId : targetType === 'tournament' && FIXTURE_SCHEDULE_EVENTS.has(type) ? targetId.split(':')[1] : undefined;
+    if (teamMatchId === undefined) return null;
+    const teamMatch = await this.prisma.v1TeamMatch.findUnique({ where: { id: teamMatchId }, select: { startAt: true } });
     return teamMatch?.startAt ?? null;
   }
 

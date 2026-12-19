@@ -66,7 +66,7 @@ import { resolveLeagueFixtureDates } from './league-fixture-dates';
 import { resolveLeagueWeekNumbers } from './league-week-number';
 import { assertNextSeasonSourceInTx, findNextSeasonLeague, readLeagueConversion } from './league-season-link';
 import { copyPreviousSeasonRoster } from './league-roster-autofill';
-import { loadFirstGamePlayerNotices } from './league-fixture-scheduled-notice';
+import { captureFixtureScheduleBefore, notifyFixtureSchedule, type FixtureScheduleBefore } from '../tournaments/fixture-schedule-notice';
 import {
   AddLeagueTeamDto,
   AddPreviousSeasonTeamsDto,
@@ -841,9 +841,7 @@ export class LeagueMatchAdminService {
       maxWait: 5_000,
     });
 
-    // 리그 감사 그룹 A / R2: 대진 배정 알림 — 트랜잭션 커밋 후, 대진(수십 건)이 아니라
-    // 팀 단위로 한 번씩만 보낸다. 근거는 notifyFixturesScheduled의 doc comment 참고.
-    if (createdIds.length > 0) this.notifyFixturesScheduled(leagueId, league.title, schedule, createdIds);
+    if (createdIds.length > 0) this.announceFixtureSchedule(leagueId, createdIds);
 
     // 그룹 B 감사 결함 2: 홀수 팀이면 매주 한 팀이 조용히 bye였다 — teamIds는 이 라운드로빈
     // 계산에 실제로 쓰인 팀 수라 여기서 판정한다(league.teams.length와 항상 같다).
@@ -1102,8 +1100,7 @@ export class LeagueMatchAdminService {
       let cancelled = 0;
       // 그룹 B 감사 결함 4: 취소되는 대진마다 상대 팀(들)에게 알려야 하므로, 취소 후처리
       // (cascadeCancelFixtureInTx)와 별개로 알림 발송에 필요한 최소 필드를 tx 밖으로
-      // 들고 나간다 — emitToManyDeferred는 커밋 후에 불러야 한다(notifyFixturesScheduled와
-      // 동일한 관례, 이 파일 하단 주석 참고).
+      // 들고 나간다 — emitToManyDeferred는 커밋 후에 불러야 한다.
       const cancelledFixtures: Array<{ id: string; title: string; hostTeamId: string | null; approvedApplicantTeamId: string | null }> = [];
       for (const fixture of teamFixturesToCancel) {
         await this.cancelLeagueFixtureRowInTx(tx, fixture.id, TEAM_REMOVAL_CANCEL_REASON);
@@ -1383,8 +1380,7 @@ export class LeagueMatchAdminService {
       );
 
       let cancelledCount = 0;
-      // 그룹 B 감사 결함 4: 재생성으로 취소되는 옛 대진도 알림 대상이다 — 아래 notifyFixturesScheduled는
-      // "새 대진이 배정됐다"만 알리지 "옛 대진이 취소됐다"는 알리지 않는다(별개 사실).
+      // 재생성으로 취소되는 옛 대진도 알림 대상이다 — 새 대진 일정 알림(announceFixtureSchedule)과는 별개 사실이다.
       const cancelledFixtures: Array<{ id: string; title: string; hostTeamId: string | null; approvedApplicantTeamId: string | null }> = [];
       for (const fixture of existingFixtures) {
         if (fixture.status === 'cancelled') continue;
@@ -1457,13 +1453,9 @@ export class LeagueMatchAdminService {
       maxWait: 5_000,
     });
 
-    // 리그 감사 그룹 A / R2: 재생성도 새 대진 배정이므로 동일하게 알린다.
-    if (result.ids.length > 0) this.notifyFixturesScheduled(leagueId, league.title, schedule, result.ids);
-    // 그룹 B 감사 결함 4: 옛 주석은 "cancelFixture 경로가 이미 team_match_cancelled를
-    // 담당한다"고 적혀 있었지만 사실이 아니었다 — 리그 대진은 leagueId가 있어
-    // team-matches.service.ts의 자가취소가 하드 거부하므로(599-604행) 그 알림에 절대
-    // 도달할 수 없었다. 위 notifyFixturesScheduled는 "새 대진이 생겼다"만 알리므로,
-    // 옛 대진이 취소됐다는 사실은 별도로 알린다.
+    if (result.ids.length > 0) this.announceFixtureSchedule(leagueId, result.ids);
+    // 리그 대진은 team-matches.service.ts의 자가취소가 거부하므로(LEAGUE_FIXTURE_HOST_CANCEL_FORBIDDEN)
+    // team_match_cancelled 로는 닿지 않는다 — 옛 대진이 취소됐다는 사실은 별도로 알린다.
     if (result.cancelledFixtures.length > 0) this.notifyFixturesCancelled(leagueId, result.cancelledFixtures, dto.reason);
 
     return {
@@ -1578,12 +1570,13 @@ export class LeagueMatchAdminService {
         ? leagueFixtureTitles(league.title, scheduledStartAts)
         : leagueTemplateTbdTitles(league.title, plan.fixtures);
       const preloadedConfig = plan.fixtures.length > 0 ? await loadLeagueFixtureConfig(tx, config.id) : undefined;
+      const createdFixtureIds: string[] = [];
       for (const [index, fixture] of plan.fixtures.entries()) {
         const homeRegistrationId = slotRegistrationIds[fixture.homePosition - 1];
         const awayRegistrationId = slotRegistrationIds[fixture.awayPosition - 1];
         const homeTeamId = homeRegistrationId === null ? null : (teamIdByRegistrationId.get(homeRegistrationId) ?? null);
         const awayTeamId = awayRegistrationId === null ? null : (teamIdByRegistrationId.get(awayRegistrationId) ?? null);
-        await createLeagueFixture(tx, this.games, {
+        const createdId = await createLeagueFixture(tx, this.games, {
           leagueId: league.id,
           adminUserId: admin.userId,
           sportId: league.sportId,
@@ -1599,6 +1592,7 @@ export class LeagueMatchAdminService {
           homeSlotId: slotIds[fixture.homePosition - 1],
           awaySlotId: slotIds[fixture.awayPosition - 1],
         });
+        createdFixtureIds.push(createdId);
       }
       if (assignedTeamIds.length > 0) {
         await enqueueRosterResync(tx, competitionTeamTargets(league.id, assignedTeamIds));
@@ -1626,13 +1620,14 @@ export class LeagueMatchAdminService {
         },
         tx,
       );
-      return { slots: slotIds.length, fixtures: plan.fixtures.length, replaced };
+      return { slots: slotIds.length, fixtures: plan.fixtures.length, replaced, createdFixtureIds };
     }, {
       // 일괄 생성과 같은 이유 — 앞단 오리진 응답 대기(60초)보다 낮아야 실패가 실제 실패와 일치한다.
       timeout: 45_000,
       maxWait: 5_000,
     });
     if (result.replaced.length > 0) this.notifyFixturesCancelled(leagueId, result.replaced, TEMPLATE_REPLACE_CANCEL_REASON);
+    if (result.createdFixtureIds.length > 0) this.announceFixtureSchedule(leagueId, result.createdFixtureIds);
     return { slots: result.slots, fixtures: result.fixtures };
   }
 
@@ -1758,7 +1753,7 @@ export class LeagueMatchAdminService {
       ),
     ];
 
-    return this.prisma.$transaction(async (tx) => {
+    const createdIds = await this.prisma.$transaction(async (tx) => {
       // 일괄 생성과 같은 락. 같은 리그에 동시에 손대는 두 요청이 서로의 주차 계산을
       // 어긋나게 만들지 않는다 — 아래 형제 목록 조회가 이 락 안에서 일어나야 한다.
       await tx.$queryRaw`SELECT id FROM "v1_tournaments" WHERE id = ${leagueId} FOR UPDATE`;
@@ -1838,6 +1833,8 @@ export class LeagueMatchAdminService {
       timeout: 45_000,
       maxWait: 5_000,
     });
+    this.announceFixtureSchedule(leagueId, createdIds);
+    return createdIds;
   }
 
   /**
@@ -1899,9 +1896,10 @@ export class LeagueMatchAdminService {
       ? teamMatch.endAt.getTime() - teamMatch.startAt.getTime()
       : null;
     const nextStartAt = dto.startsAt === undefined ? undefined : dto.startsAt === null ? null : new Date(dto.startsAt);
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const { updated, scheduleBefore } = await this.prisma.$transaction(async (tx) => {
       // 끝남·취소만 막고 보류 중 수정은 허용한다. 여기 읽기는 빠른 거절용이고, 최종 판정은 쓰기 뒤 공유 잠금 아래에서 한다.
       await assertLeagueNotEndedInTx(tx, leagueId);
+      const scheduleBefore = await captureFixtureScheduleBefore(tx, [teamMatchId]);
       // 팀을 먼저 바꾼다 — 사이드 배정이 Game → TeamMatch 순서로 행을 잠그므로 아래 TeamMatch 쓰기보다 앞서야 한다.
       const teamsChanged = await this.changeFixtureTeamsInTx(tx, admin, teamMatch, dto);
       const nextEndAt = nextStartAt === undefined
@@ -1984,11 +1982,12 @@ export class LeagueMatchAdminService {
         },
         tx,
       );
-      return result;
+      return { updated: result, scheduleBefore };
     }, {
       timeout: 45_000, // 템플릿·재생성이 같은 경기 행을 45초까지 쥘 수 있다 — 그 대기 한도(리그 행은 기다리지 않는다)
       maxWait: 5_000,
     });
+    this.announceFixtureSchedule(leagueId, [teamMatchId], scheduleBefore);
     return {
       teamMatchId: updated.id,
       title: updated.title,
@@ -2060,10 +2059,11 @@ export class LeagueMatchAdminService {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     if (first === second) throw new BadRequestException({ code: 'SAME_FIXTURE', message: '서로 다른 두 경기를 골라 주세요.' });
     const ids = [first, second].sort();
-    return this.prisma.$transaction(async (tx) => {
+    const { result, scheduleBefore } = await this.prisma.$transaction(async (tx) => {
       await assertLeagueNotEndedUnderShareLockInTx(tx, leagueId);
       await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+      const scheduleBefore = await captureFixtureScheduleBefore(tx, ids);
       const rows = await tx.v1TeamMatch.findMany({
         where: { leagueId, id: { in: ids }, deletedAt: null },
         orderBy: { id: 'asc' },
@@ -2092,13 +2092,16 @@ export class LeagueMatchAdminService {
         action: 'league_match.swap_fixture_pair', targetType: 'team_match', targetId: first,
         beforeJson: { pairs }, afterJson: { pairs: pairs.map(({ id }, i) => ({ ...pairs[1 - i], id })) },
       }, tx);
-      return { teamMatchIds: ids };
+      return { result: { teamMatchIds: ids }, scheduleBefore };
     }, { timeout: 20000 });
+    this.announceFixtureSchedule(leagueId, ids, scheduleBefore);
+    return result;
   }
 
   /**
    * 한 경기의 홈 ↔ 원정을 원자적으로 맞바꾼다 — 자리 연결(슬롯) 경기와 수동 경기 모두 지원한다.
    * 시작 전(SCHEDULED)·공식 결과 없음·미취소/미완료 경기에서만 허용한다.
+   * 시각·장소·상대가 그대로라 일정 알림은 보내지 않는다.
    */
   async swapFixtureSides(user: V1AuthUser, leagueId: string, teamMatchId: string) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
@@ -3398,71 +3401,20 @@ export class LeagueMatchAdminService {
   }
 
   /**
-   * 리그 감사 그룹 A / R2: 대진 생성 트랜잭션 커밋 후, 참가팀 각각의 owner/manager에게
-   * "리그 대진이 배정됐어요" 알림을 **팀당 정확히 한 번씩만** 보낸다.
-   *
-   * 라운드로빈 한 번(`generateFixtures`/`regenerateFixtures`)이 만드는 대진은 팀 수 ×
-   * 주차 수만큼(수십 건)이라, 대진 하나마다 알림을 쏘면 팀장 알림함이 같은 리그로 도배된다.
-   * 대신 `schedule`(대진 자체 목록, DB 재조회 없이 이미 계산돼 있는 값)에서 팀별 참가
-   * 횟수만 세어 요약 한 건으로 묶는다 — team-matches.service.ts의
-   * `emitNotificationToTeamManagers`가 팀매치 승인/거절/취소마다 쓰는 "팀 단위로 묶어
-   * owner/manager에게 emitToManyDeferred" 패턴을 그대로 재사용한 것이고, NotificationsService
-   * 쪽의 프로덕션 관례(선호도 필터·realtime emit·web push는 emitToManyDeferred 내부가
-   * 전담)도 새로 만들지 않고 그대로 탄다.
-   *
-   * 트랜잭션 밖(커밋 후)에서 호출해야 한다 — emitToManyDeferred 자체가 detached
-   * fire-and-forget이라 트랜잭션 콜백 안에서 불러도 커밋 전에 실행이 끝난다는 보장이
-   * 없고, 이 서비스의 다른 알림들(cancelFixture 없음, team-matches.service.ts의 기존
-   * 호출부들)도 전부 트랜잭션이 resolve된 뒤에 부른다.
+   * 대진이 만들어지거나 바뀐 뒤(트랜잭션 커밋 후) 그 경기에 걸린 팀의 임원·참가 명단 선수에게 일정을 알린다.
+   * 한 번의 운영자 조작에서 한 사람이 받는 알림은 한 건이다(fixture-schedule-notice.ts).
+   * `before` 는 바뀐 경기에서 같은 값 저장을 걸러 내는 기준이라, 새로 만든 경기에는 넘기지 않는다.
    */
-  private notifyFixturesScheduled(
+  private announceFixtureSchedule(
     leagueId: string,
-    leagueTitle: string,
-    schedule: RoundRobinFixture[],
     fixtureIds: readonly string[],
+    before?: ReadonlyMap<string, FixtureScheduleBefore>,
   ): void {
-    const fixtureCountByTeamId = new Map<string, number>();
-    for (const fixture of schedule) {
-      fixtureCountByTeamId.set(fixture.homeTeamId, (fixtureCountByTeamId.get(fixture.homeTeamId) ?? 0) + 1);
-      fixtureCountByTeamId.set(fixture.awayTeamId, (fixtureCountByTeamId.get(fixture.awayTeamId) ?? 0) + 1);
-    }
-    for (const [teamId, fixtureCount] of fixtureCountByTeamId) {
-      this.notifications.emitToManyDeferred(
-        async () =>
-          (
-            await this.prisma.v1TeamMembership.findMany({
-              where: { teamId, status: 'active', role: { in: ['owner', 'manager'] } },
-              select: { userId: true },
-            })
-          ).map((m) => m.userId),
-        'league_fixture_scheduled',
-        leagueId,
-        `"${leagueTitle}" 리그 대진이 확정됐어요. 이번 시즌 ${fixtureCount}경기가 배정됐어요.`,
-      );
-    }
-    this.notifyFirstGameToPlayers(leagueId, leagueTitle, fixtureIds);
-  }
-
-  /**
-   * 시즌 참가 명단 선수에게는 팀장·매니저용 "N경기 배정" 대신 자기 팀의 첫 경기 일정을 알린다.
-   * 팀장·매니저는 위 알림으로 이미 받으므로 대상에서 빠진다(한 사람에게 한 건).
-   * 명단·일정 조회가 실패해도 대진 생성 응답에는 영향이 없다.
-   */
-  private notifyFirstGameToPlayers(leagueId: string, leagueTitle: string, fixtureIds: readonly string[]): void {
-    void loadFirstGamePlayerNotices(this.prisma, { leagueId, leagueTitle, fixtureIds })
-      .then((notices) => {
-        for (const notice of notices) {
-          this.notifications.emitToManyDeferred(
-            async () => notice.userIds,
-            'league_fixture_scheduled',
-            leagueId,
-            notice.body,
-          );
-        }
-      })
-      .catch((error: unknown) => {
-        this.logger.warn(`리그 첫 경기 알림 준비 실패 (league=${leagueId}): ${String(error)}`);
-      });
+    notifyFixtureSchedule(
+      { prisma: this.prisma, notifications: this.notifications },
+      { competitionId: leagueId, fixtureIds, before },
+      this.logger,
+    );
   }
 
   /**
@@ -3472,12 +3424,12 @@ export class LeagueMatchAdminService {
    * 있으면 team-matches.service.ts의 cancel()이 하드 거부해(LEAGUE_FIXTURE_HOST_CANCEL_
    * FORBIDDEN, 599-604행) 그 알림 코드에 절대 도달할 수 없었다.
    *
-   * notifyFixturesScheduled와 같은 이유로 팀 단위로 묶는다 — removeTeam이 한 번에 여러
-   * 대진을 취소할 수 있는데, 대진마다 알림을 쏘면 상대 팀장 알림함이 도배된다. 대진
-   * 하나뿐인 cancelFixture 호출도 같은 함수를 그대로 쓴다(배열 원소 1개).
+   * 팀 단위로 묶는다 — removeTeam이 한 번에 여러 대진을 취소할 수 있는데, 대진마다 알림을
+   * 쏘면 상대 팀장 알림함이 도배된다. 대진 하나뿐인 cancelFixture 호출도 같은 함수를
+   * 그대로 쓴다(배열 원소 1개).
    *
-   * 트랜잭션 커밋 후(호출부가 이미 그렇게 부른다)에 불러야 한다 — notifyFixturesScheduled
-   * doc comment와 동일한 이유.
+   * 트랜잭션 커밋 후(호출부가 이미 그렇게 부른다)에 불러야 한다 — emitToManyDeferred 자체가
+   * detached fire-and-forget이라 트랜잭션 안에서 부르면 커밋 전에 실행이 끝날 수 있다.
    */
   private notifyFixturesCancelled(
     leagueId: string,

@@ -30,7 +30,7 @@ interface PageActionsProps {
 /** 리그 셸이 아직 쓰는 칸별 배치 — 리그가 행동 줄로 옮겨 가면 사라진다. */
 interface SlottedActionsProps {
   actions?: undefined;
-  moreLabel?: string;
+  moreLabel: string;
   inlineActions?: ReactNode;
   /** 데스크톱 셸 폭에서만 넘긴다 — 폰·태블릿에서는 개요 카드가 이 버튼을 가진다. */
   primaryAction?: Omit<TournamentStatusAdvance, 'hint'>;
@@ -92,7 +92,7 @@ function SlottedHeader({
   meta,
   listHref,
   listLabel,
-  moreLabel = '대회 더 보기',
+  moreLabel,
   statusMenu,
   inlineActions,
   primaryAction,

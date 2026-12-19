@@ -134,20 +134,19 @@ export interface AdminPageActionsProps {
   readonly expanded?: ReactNode;
   /** 시트·팝오버 제목 아래, 항목 위의 읽기 전용 영역. */
   readonly header?: ReactNode;
-  readonly className?: string;
 }
 
 /**
  * 어드민 화면의 행동 줄. 폰은 주 버튼 0~1개 + 「설정」 하나이고, 나머지 보조·드문·되돌리기 어려운 동작은 전부
  * 「설정」이 여는 시트에 묶음별로 든다. 768px 이상은 펼친 버튼 + ⋯ 팝오버이고 목록은 같다.
  */
-export function AdminPageActions({ items, primary, expanded, header, className }: AdminPageActionsProps) {
+export function AdminPageActions({ items, primary, expanded, header }: AdminPageActionsProps) {
   const wide = useMediaQuery(ACTION_MENU_DESKTOP_QUERY);
   const host = useContext(HostContext);
   const arranged = arrangeAdminActionItems([...(host?.contributed ?? []), ...items]);
 
   return (
-    <div className={['flex shrink-0 items-center gap-2', className ?? ''].filter(Boolean).join(' ')}>
+    <div className="flex shrink-0 items-center gap-2">
       {wide ? expanded : primary}
       {arranged.length > 0 ? (
         <ActionMenu

@@ -1,0 +1,81 @@
+/*
+ * 지표 차트 계열색. 마크(선·점·막대·범례 키)에만 쓰고 글자에는 쓰지 않는다.
+ * 다크에서는 주황만 한 단계 어둡게 낮춘다 — 주황 500 은 다크 표면 위에서 명도가 높아
+ * 파랑·보라와 같은 밝기대(OKLCH L 0.48~0.70)를 벗어난다.
+ */
+.strokeBlue { stroke: var(--blue500); }
+.strokeOrange { stroke: var(--orange500); }
+.strokePurple { stroke: var(--purple500); }
+
+.fillBlue { fill: var(--blue500); }
+.fillOrange { fill: var(--orange500); }
+.fillPurple { fill: var(--purple500); }
+
+.keyBlue { background-color: var(--blue500); }
+.keyOrange { background-color: var(--orange500); }
+.keyPurple { background-color: var(--purple500); }
+
+:global(:root.dark) .strokeOrange { stroke: color-mix(in srgb, var(--orange500) 86%, black); }
+:global(:root.dark) .fillOrange { fill: color-mix(in srgb, var(--orange500) 86%, black); }
+:global(:root.dark) .keyOrange { background-color: color-mix(in srgb, var(--orange500) 86%, black); }
+
+.line {
+  fill: none;
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.area {
+  stroke: none;
+  opacity: 0.1;
+}
+
+.dot {
+  stroke: var(--card-surface);
+  stroke-width: 2px;
+}
+
+.grid {
+  stroke: var(--border);
+  stroke-width: 1px;
+}
+
+.crosshair {
+  stroke: var(--grey400);
+  stroke-width: 1px;
+}
+
+.reference {
+  stroke: var(--text-muted);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+}
+
+.axisText {
+  fill: var(--text-muted);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.valueText {
+  fill: var(--text-strong);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 기준선 이름이 선과 겹쳐도 읽히도록 카드 지면색 테두리를 먼저 깐다. */
+.referenceText {
+  fill: var(--text-muted);
+  font-size: var(--font-size-micro);
+  paint-order: stroke;
+  stroke: var(--card-surface);
+  stroke-width: 3px;
+}
+
+/* 갱신 중에는 직전 그림을 그대로 두고 흐리게만 한다(스켈레톤으로 바꾸면 레이아웃이 튄다). */
+.refreshing {
+  opacity: 0.55;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}

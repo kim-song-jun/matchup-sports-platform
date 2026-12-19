@@ -5929,11 +5929,10 @@ export function useV1TeamRecruitment(teamId: string, options?: QueryOptions) {
 export type V1TeamRecruitmentAction =
   | { kind: 'start'; payload: V1SaveTeamRecruitmentPayload }
   | { kind: 'save'; payload: V1SaveTeamRecruitmentPayload }
-  | { kind: 'extend' }
   | { kind: 'close' };
 
 /**
- * 모집 시작(POST)·저장(PATCH)·연장(/extend)·끝내기(/close). 네 가지 모두 설정 값을 그대로 돌려주므로 그 값으로
+ * 모집 시작(POST)·저장(PATCH, 마감일 바꾸기 포함)·끝내기(/close). 세 가지 모두 설정 값을 그대로 돌려주므로 그 값으로
  * 시트를 바로 바꾸고, 팀 상세(모집 중 표시)와 팀 목록은 다시 읽게 한다.
  */
 export function useV1TeamRecruitmentAction(teamId: string) {
@@ -5946,8 +5945,6 @@ export function useV1TeamRecruitmentAction(teamId: string) {
           return v1Post<V1TeamRecruitmentManager>(path, action.payload);
         case 'save':
           return v1Patch<V1TeamRecruitmentManager>(path, action.payload);
-        case 'extend':
-          return v1Post<V1TeamRecruitmentManager>(`${path}/extend`);
         case 'close':
           return v1Post<V1TeamRecruitmentManager>(`${path}/close`);
       }

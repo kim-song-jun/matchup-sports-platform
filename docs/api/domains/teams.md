@@ -43,9 +43,8 @@
 | GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부. 취소된 신청과 취소된 대회·리그는 빼고, 끝난 것(종료, 또는 마지막 날 `scheduledEndAt ?? scheduledAt` 이 오늘(KST) 이전 — 마지막 날 당일은 남는다)은 남겨 맨 아래에 둔다. 순서는 공개 대회 목록과 같은 묶음 순서(진행 중 → 모집 중 → 준비 중 → 모집 마감 → 종료) |
 | GET | `/teams/recruiting` | Optional | 팀원 모집 중인 팀 목록(필터·정렬) |
 | GET | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 설정 시트 값(꺼져 있어도 지난 포지션·문구) |
-| POST | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 시작 — body `{ positions, message? }` |
-| PATCH | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 중인 포지션·한 줄 소개 저장(기간 그대로) |
-| POST | `/teams/:teamId/recruitment/extend` | Yes(owner/manager) | 오늘부터 30일로 연장 |
+| POST | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 시작 — body `{ positions, ageGroups?, message, startDate, endDate }` |
+| PATCH | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 중·예정인 모집의 포지션·나이대·한 줄 소개·기간 저장(시작한 모집은 마감일만) |
 | POST | `/teams/:teamId/recruitment/close` | Yes(owner/manager) | 모집 끝내기(이미 끝났으면 그대로) |
 
 `teams.controller.ts`에는 `/teams/:teamId/hub`, `DELETE /teams/:teamId`, `POST/PATCH/DELETE
@@ -225,30 +224,37 @@ CAUTION:
   이름을 바꾼 뒤 팀장이 기간 안에 다시 직접 복구할 수 있다.
 - 해체된 팀의 팀장은 회원 탈퇴 차단(`WITHDRAWAL_BLOCKED_TEAM_AUTHORITY`)에서 풀린다 — 그 판정이 `status=active` 팀만 본다.
 
-## 팀원 모집 (2026-12-07)
+## 팀원 모집 (2026-12-07, 2026-12-19 기간·나이대 개편)
 
 팀장·매니저가 켜는 모집이다(`가입 가능`과 다르다). 팀당 한 행(`v1_team_recruitments`)이고 끄거나 끝나도 지우지 않는다.
 
-- **모집 중** = 끄지 않았고(`closedAt` 없음) 기간(`endsAt`)이 남았고 팀이 가입을 받는 상태(활성·`joinPolicy≠closed`·정원 여유).
+- **모집 중** = 끄지 않았고(`closedAt` 없음) 시작일(`startedAt`)이 됐고 기간(`endsAt`)이 남았고 팀이 가입을 받는 상태(활성·`joinPolicy≠closed`·정원 여유).
   팀 상태는 읽을 때 판정한다 — 정원이 차거나 가입을 닫으면 그 즉시 목록·상세에서 빠진다.
+- **모집 예정** = 시작일이 아직 오지 않은 모집. 방문자 목록·상세에는 없고 설정 시트만 `status=scheduled` 로 본다. 그날 KST 자정에 저절로 모집 중이 된다.
 - **포지션**: 그 종목 대회 프리셋 코드(`GET /master/sports` 의 `positionOptions`). 빈 배열 = 포지션 무관이고, 모든 자리를 고르면
   빈 배열로 저장한다. 포지션이 없는 종목(러닝·수영)은 빈 배열만 받는다. 없는 코드는 `400 VALIDATION_FAILED`(`details.field=positions`).
-- **한 줄 소개**: 선택, 앞뒤 공백을 걷고 40자(이모지 한 글자)·한 줄까지. 비면 `null` — 화면이 팀 소개 첫 줄을 대신 쓴다.
-- **기간**: 켜거나 연장하면 그 시각 + 30일. 끝나기 3일 전에 팀장·매니저에게 `team_recruitment_ending` 을 한 번 보낸다(연장하면 다시).
-- **처음 켠 날**(`startedAt`, 목록 정렬 기준): 연장해도, 끈 지 24시간 안에 다시 켜도 그대로다. 24시간이 지나 켜면 새 모집이다.
+- **나이대**(`ageGroups`): `teens`·`20s`·`30s`·`40s`·`50_plus` 중 여러 개. 빈 배열 = 나이 무관이고 모두 고르면 빈 배열로 저장한다.
+  안 보내면 시작은 무관, 저장은 그대로다. 없는 코드는 `400 VALIDATION_FAILED`(`details.field=ageGroups`).
+- **한 줄 소개**: 필수(2026-12-19부터 시작·저장할 때), 앞뒤 공백을 걷고 40자(이모지 한 글자)·한 줄까지. 비면 `400 VALIDATION_FAILED`(`details.field=message`).
+  예전에 비워 둔 모집은 `null` 일 수 있다.
+- **기간**: `startDate`·`endDate` 는 KST 날짜(`YYYY-MM-DD`). 시작일은 오늘부터, 마감일은 시작일부터, 둘을 포함해 30일까지.
+  `startedAt` = 시작일 KST 자정, `endsAt` = 마감일 다음 날 KST 자정으로 저장한다. 어기면 `400 VALIDATION_FAILED`(`details.field=period`).
+  이미 시작한 모집은 시작일을 바꿀 수 없고 마감일만 바꾼다(예전 '30일 연장'을 대신한다 — `POST …/extend` 는 없앴다).
+  끝나기 3일 전에 팀장·매니저에게 `team_recruitment_ending` 을 한 번 보낸다 — 마감일을 바꾸면 다시, 기간이 3일 이하면 보내지 않는다.
+- **시작일**(`startedAt`)은 목록 '최근 시작' 정렬 기준이고, 다시 시작할 때마다 새로 고른 날이다.
 - **켤 수 없음**: 정원 마감 `409 TEAM_FULL`, 가입 닫힘 `409 JOIN_CLOSED`, 보관된 팀 `409 TEAM_NOT_ACTIVE`. 이미 켜져 있으면
-  `409 RECRUITMENT_ALREADY_OPEN`, 켜져 있지 않은데 저장·연장하면 `409 RECRUITMENT_NOT_OPEN`. 팀장·매니저가 아니면 `403 PERMISSION_DENIED`.
+  `409 RECRUITMENT_ALREADY_OPEN`(예정 포함), 모집 중·예정이 아닌데 저장하면 `409 RECRUITMENT_NOT_OPEN`. 팀장·매니저가 아니면 `403 PERMISSION_DENIED`.
 - **자동 종료**: 워커 스캔(10분)이 기간 만료·정원 마감·가입 닫힘·해체를 닫고(`closedReason` = `expired`·`team_full`·`join_closed`·`team_archived`)
   해체를 뺀 나머지는 팀장·매니저에게 `team_recruitment_closed` 로 알린다. 24시간보다 오래 지난 만료는 조용히 닫는다.
   `PATCH /teams/:teamId` 로 종목을 바꾸면 그 자리에서 `sport_changed` 로 닫는다. 직접 끄면 `manual`.
-- 켜기·연장·끄기는 `v1_status_change_logs`(`targetType=team_recruitment`)에 남는다.
+- 켜기·끄기는 `v1_status_change_logs`(`targetType=team_recruitment`)에 남는다.
 
 ### 응답 — 팀 목록·상세의 `recruitment`
 
 `GET /teams` 항목과 `GET /teams/:teamId` 에 `recruitment` 가 붙는다. 모집 중이 아니면 `null`.
 
 ```json
-{ "positions": ["ALA", "PIVO"], "message": "주말 아침 풋살", "startedAt": "ISO", "endsAt": "ISO" }
+{ "positions": ["ALA", "PIVO"], "ageGroups": ["20s", "30s"], "message": "주말 아침 풋살", "startedAt": "ISO", "endsAt": "ISO" }
 ```
 
 `GET /teams/:teamId` 의 `recruitment` 에는 `applicantCount`(이번 모집을 시작한 뒤 들어온 가입 신청 중 대기·승인된 수)가 더 붙는다. 팀 상세의 "팀원 모집 중 · 골키퍼 · N명 지원" 띠가 읽는 숫자이고, 신청자는 드러나지 않는다. 목록 항목에는 없다.
@@ -260,23 +266,28 @@ CAUTION:
 | `sportId`, `regionId` | 팀 목록과 같다(시/도면 하위 구/군 포함) |
 | `positions` | 쉼표로 여러 개. 그 포지션을 구하는 팀 + 포지션 무관 팀 |
 | `deadline=within_7_days` | 7일 안에 끝나는 모집만 |
-| `sort` | `my_position`(기본: 내 포지션 → 내 지역 → 최근 시작) · `ending_soon` · `recent` |
+| `sort` | `my_position`(기본: 추천 → 내 지역 → 최근 시작) · `ending_soon` · `recent` |
 | `preferPositions` | 내 주 포지션 코드(쉼표로 종목별 여러 개) — 서버가 사용자 설정을 읽지 않고 호출한 쪽이 넣는다 |
-| `preferRegionId` | `my_position` 에서 내 포지션 다음 순서 |
+| `preferSportIds` | 내 종목 id(쉼표로 여러 개). 같은 종목의 포지션 무관 팀을 추천하고, 콕 집은 포지션도 같은 종목일 때만 맞는다 |
+| `preferAgeGroup` | 내 나이대(`teens`·`20s`·`30s`·`40s`·`50_plus`). 팀이 나이대를 정했으면 그 안일 때만 추천 |
+| `preferRegionId` | `my_position` 에서 추천 다음 순서 |
 | `cursor`, `limit`(1~50, 기본 20) | 커서는 팀 id |
 
-항목은 `GET /teams` 항목과 같은 모양이고 `recruitment.myPositionMatch`(이 팀이 `preferPositions` 중 하나를 콕 집어 구하는가 — 무관 팀은 `false`)가 더 붙는다.
+항목은 `GET /teams` 항목과 같은 모양이고 `recruitment.myPositionMatch`(추천인가 — 이름은 예전 그대로)가 더 붙는다.
+추천 = (`preferPositions` 중 하나를 콕 집어 구하거나 `preferSportIds` 와 같은 종목의 포지션 무관 팀) 이면서 나이대가 맞는 팀.
+`preferSportIds` 를 안 보내면 예전처럼 콕 집은 포지션만 본다.
 `pageInfo` 는 `{ nextCursor, hasNext, totalCount }` — `totalCount` 는 조건에 맞는 모집 팀 수(가로 줄 머리의 N).
 
-### GET·POST·PATCH /teams/:teamId/recruitment, POST …/extend, POST …/close
+### GET·POST·PATCH /teams/:teamId/recruitment, POST …/close
 
 모두 같은 모양을 돌려준다(설정 시트가 그대로 그린다).
 
 ```json
 {
-  "teamId": "…", "status": "open | closed",
+  "teamId": "…", "status": "open | scheduled | closed",
   "lockedReason": "TEAM_FULL | JOIN_CLOSED | TEAM_NOT_ACTIVE | null",
-  "positions": ["ALA"], "message": null, "startedAt": "ISO | null", "endsAt": "ISO | null",
+  "positions": ["ALA"], "ageGroups": ["20s"], "message": "…", "startedAt": "ISO | null", "endsAt": "ISO | null",
+  "startDate": "YYYY-MM-DD | null", "endDate": "YYYY-MM-DD | null",
   "closedAt": "ISO | null", "closedReason": "manual | expired | team_full | join_closed | team_archived | sport_changed | null",
   "positionOptions": [{ "code": "ALA", "label": "아라", "goalkeeper": false }],
   "pendingJoinApplicationCount": 2
@@ -284,6 +295,7 @@ CAUTION:
 ```
 
 `pendingJoinApplicationCount` 는 지금 기다리는 가입 신청 수다(모집을 보고 들어왔는지는 따지지 않는다).
+`startDate`·`endDate` 는 모집 중·예정일 때만 채운다 — 끝난 모집을 다시 시작할 때 시트는 기간을 비워 둔다.
 
 ## PATCH /teams/:teamId
 

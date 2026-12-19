@@ -107,6 +107,7 @@ export function TeamRecruitingListPageClient() {
   });
   const prefs = recruitingPreferences({
     profileSports: signedIn ? profile.data?.sports : undefined,
+    birthDate: signedIn ? profile.data?.profile?.birthDate : undefined,
     masterSports: sports.data ?? [],
     provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
     sportId: state.sportId,
@@ -124,6 +125,8 @@ export function TeamRecruitingListPageClient() {
     deadline: state.deadline,
     sort: state.sort,
     preferPositions: prefs.preferPositions,
+    preferSportIds: prefs.preferSportIds,
+    preferAgeGroup: prefs.preferAgeGroup,
     preferRegionId: prefs.preferRegionId,
   }, { enabled: !prefsLoading });
 

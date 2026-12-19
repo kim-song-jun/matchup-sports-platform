@@ -5,8 +5,9 @@ import { useId } from 'react';
 import { UserPlus } from 'lucide-react';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
-import type { V1Profile, V1RecruitingTeam, V1Sport, V1TeamDetail } from '@/types/api';
-import { recruitmentDaysLeft, recruitmentPositionsLabel } from './team-recruitment-sheet';
+import { toKstDateString } from '@/lib/kst-calendar';
+import type { V1Profile, V1RecruitmentAgeGroup, V1RecruitingTeam, V1Sport, V1TeamDetail } from '@/types/api';
+import { ageGroupFromBirthDate, recruitmentDaysLeft, recruitmentPositionsLabel } from './team-recruitment-sheet';
 
 /** 마감이 이만큼(일) 남으면 남은 날을 주황으로 알린다. */
 export const RECRUITING_ENDING_SOON_DAYS = 3;
@@ -20,6 +21,10 @@ export const RECRUITING_LIST_HREF = '/teams/recruiting';
 export type RecruitingPreferences = {
   /** 내 주 포지션 코드(종목별, 쉼표로 잇는다). 없으면 undefined. */
   preferPositions?: string;
+  /** 내 종목 id(쉼표로 잇는다) — 같은 종목의 '포지션 무관' 팀도 추천이다. 없으면 undefined. */
+  preferSportIds?: string;
+  /** 생년월일로 센 내 나이대 — 팀이 나이대를 정했으면 그 안일 때만 추천이다. 모르면 undefined. */
+  preferAgeGroup?: V1RecruitmentAgeGroup;
   /** 내 활동 지역(시/도). 없으면 undefined. */
   preferRegionId?: string;
   /** '내 포지션(아라)을 구하는 팀부터' 의 괄호 안 — 고른 종목(없으면 주 종목)의 주 포지션 이름. */
@@ -27,11 +32,14 @@ export type RecruitingPreferences = {
 };
 
 /**
- * 모집 목록의 '내 포지션 먼저' 기준. 서버는 사용자 설정을 읽지 않으므로 화면이 프로필에서 꺼내 쿼리로 보낸다.
+ * 모집 목록의 '추천 먼저' 기준. 서버는 사용자 설정을 읽지 않으므로 화면이 프로필에서 꺼내 쿼리로 보낸다.
  * 종목마다 주 포지션이 따로 있어 전부 보내고, 안내 문구의 이름은 고른 종목(없으면 주 종목) 것을 쓴다.
+ * 2026-12-19: 내 종목(같은 종목의 포지션 무관 팀도 추천)과 나이대(팀이 정한 나이대 안일 때만 추천)도 보낸다.
  */
-export function recruitingPreferences({ profileSports, masterSports, provinceId, sportId }: {
+export function recruitingPreferences({ profileSports, birthDate, masterSports, provinceId, sportId, now = new Date() }: {
   profileSports: V1Profile['sports'] | undefined;
+  birthDate?: string | null;
+  now?: Date;
   masterSports: ReadonlyArray<V1Sport>;
   provinceId?: string;
   sportId?: string;
@@ -44,8 +52,11 @@ export function recruitingPreferences({ profileSports, masterSports, provinceId,
   const myPositionLabel = labelSource
     ? masterSports.find((sport) => sport.id === labelSource.sportId)?.positionOptions?.find((option) => option.code === labelSource.preferredPosition)?.label
     : undefined;
+  const sportIds = [...new Set((profileSports ?? []).map((sport) => sport.sportId))];
   return {
     preferPositions: codes.length ? codes.join(',') : undefined,
+    preferSportIds: sportIds.length ? sportIds.join(',') : undefined,
+    preferAgeGroup: ageGroupFromBirthDate(birthDate, toKstDateString(now)),
     preferRegionId: provinceId,
     myPositionLabel,
   };

@@ -810,7 +810,7 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_membership_removed: '"{team}" · 이 팀의 일정과 채팅은 더 볼 수 없어요.',
   team_member_left: '"{team}" · 지금 멤버는 {count}명이에요.',
   team_invitation_declined: '"{team}" 팀 초대가 거절됐어요.',
-  team_recruitment_ending: '"{team}" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.',
+  team_recruitment_ending: '"{team}" · 계속 모집하려면 운영 메뉴에서 마감일을 바꿔 주세요.',
   team_recruitment_closed: '"{team}" · {reason}',
   team_schedule_created: '"{team}" · {title} · {when}. 참석 여부를 알려 주세요.',
   // 취소 사유는 팀장·매니저가 적은 문장 그대로다.

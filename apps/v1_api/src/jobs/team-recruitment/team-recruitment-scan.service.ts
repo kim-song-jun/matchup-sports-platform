@@ -17,7 +17,8 @@ const SCAN_BATCH_SIZE = 50;
 /**
  * 팀원 모집(2026-12-07)의 끝남 처리. 방문자 화면은 읽을 때 판정해 이미 숨기고(teams/team-recruitment.ts), 이 스캔은 뒤따라
  * - 기간이 끝났거나 팀이 정원 마감·가입 닫힘·해체가 된 모집에 closedAt·closedReason 을 남기고 팀장·매니저에게 알리며,
- * - 끝나기 3일 전인 모집에 연장 안내를 한 번 보낸다(연장하면 reminderSentAt 이 비어 다음 끝에 다시 안내한다).
+ * - 끝나기 3일 전인 모집에 마감 안내를 한 번 보낸다(운영진이 마감일을 바꾸면 reminderSentAt 이 비어 새 마감에 다시 안내한다).
+ * - 시작일이 아직 오지 않은 '모집 예정'도 팀 사정(정원 마감 등)이 생기면 닫는다.
  * 끝나는 시각이 모집마다 달라 예약보다 주기 스캔이 맞다 — 다른 자기 예약 스캔과 같은 모양이다.
  */
 export class TeamRecruitmentScanService {
@@ -36,6 +37,7 @@ export class TeamRecruitmentScanService {
       select: {
         id: true,
         teamId: true,
+        startedAt: true,
         endsAt: true,
         reminderSentAt: true,
         team: {
@@ -66,7 +68,7 @@ export class TeamRecruitmentScanService {
   };
 
   private async remind(tx: Prisma.TransactionClient, row: ScanRow, now: Date, claim: GameOperationClaim) {
-    // 운영진이 같은 순간 연장·종료했으면 endsAt·closedAt 이 바뀌어 0건이다 — 그 경우 안내하지 않는다.
+    // 운영진이 같은 순간 마감일을 바꾸거나 끝냈으면 endsAt·closedAt 이 바뀌어 0건이다 — 그 경우 안내하지 않는다.
     const claimed = await tx.v1TeamRecruitment.updateMany({
       where: { id: row.id, closedAt: null, endsAt: row.endsAt, reminderSentAt: null },
       data: { reminderSentAt: now },

@@ -1,10 +1,10 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import type { RecruitingSort } from '../team-recruitment';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { RECRUITMENT_AGE_GROUPS, type RecruitingSort, type RecruitmentAgeGroup } from '../team-recruitment';
 
 /**
- * 모집 시작·저장 입력. 포지션 코드가 그 종목 프리셋에 있는지, 한 줄 소개가 한 줄·40자 안인지는 서비스가 검사한다
- * (종목을 알아야 하고, 글자 수는 이모지를 한 글자로 센다).
+ * 모집 시작·저장 입력. 포지션 코드가 그 종목 프리셋에 있는지, 한 줄 소개가 한 줄·40자 안인지, 기간이 오늘부터 30일 안인지는
+ * 서비스가 검사한다(종목·오늘 날짜를 알아야 하고, 글자 수는 이모지를 한 글자로 센다).
  */
 export class SaveTeamRecruitmentDto {
   /** 구하는 포지션 코드. 빈 배열은 '포지션 무관'이다. */
@@ -14,11 +14,32 @@ export class SaveTeamRecruitmentDto {
   @MaxLength(20, { each: true })
   positions!: string[];
 
-  /** 한 줄 소개. 비우거나 null 이면 지운다. */
+  /**
+   * 구하는 나이대 코드. 빈 배열은 '나이 무관'이다. 보내지 않으면 시작할 때는 '나이 무관', 고칠 때는 그대로 둔다
+   * (나이대가 없던 예전 화면이 고쳐도 지워지지 않게).
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(20, { each: true })
+  ageGroups?: string[];
+
+  /** 한 줄 소개. 필수다 — 비우면 서비스가 VALIDATION_FAILED 로 거절한다. */
   @IsOptional()
   @IsString()
   @MaxLength(200)
   message?: string | null;
+
+  /** 모집 시작일(KST 'YYYY-MM-DD'). 오늘 이후. 이미 시작한 모집을 고칠 때는 지금 시작일 그대로 보낸다. */
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  startDate!: string;
+
+  /** 모집 마감일(KST 'YYYY-MM-DD', 그날 끝까지). 시작일부터 30일 안. */
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  endDate!: string;
 }
 
 export class RecruitingTeamsQueryDto {
@@ -73,4 +94,15 @@ export class RecruitingTeamsQueryDto {
   @IsString()
   @MaxLength(100)
   preferRegionId?: string;
+
+  /** 내 종목 id(쉼표로 여러 개). '포지션 무관' 팀이 이 종목이면 추천이다. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  preferSportIds?: string;
+
+  /** 내 나이대. 팀이 나이대를 정했으면 이 안에 들어야 추천이다. 모르면 보내지 않는다. */
+  @IsOptional()
+  @IsIn(RECRUITMENT_AGE_GROUPS)
+  preferAgeGroup?: RecruitmentAgeGroup;
 }

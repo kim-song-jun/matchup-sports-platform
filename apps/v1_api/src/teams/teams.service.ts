@@ -101,7 +101,7 @@ type TeamWithRelations = V1Team & {
     profile: { nickname: string; displayName: string | null; profileImageUrl: string | null } | null;
   };
   /** 팀원 모집 행. teamInclude 가 싣는다 — 다른 경로에서 만든 팀 객체에는 없을 수 있다. */
-  recruitment?: { positions: string[]; message: string | null; startedAt: Date; endsAt: Date; closedAt: Date | null } | null;
+  recruitment?: { positions: string[]; ageGroups: string[]; message: string | null; startedAt: Date; endsAt: Date; closedAt: Date | null } | null;
 };
 
 /** 여러 명 초대의 항목별 결과. 'ambiguous' 는 같은 닉네임이 여럿이라 고를 수 없을 때(이메일로 다시 적게 한다). */
@@ -2463,7 +2463,7 @@ export class TeamsService {
           profile: { select: { nickname: true, displayName: true, profileImageUrl: true } },
         },
       },
-      recruitment: { select: { positions: true, message: true, startedAt: true, endsAt: true, closedAt: true } },
+      recruitment: { select: { positions: true, ageGroups: true, message: true, startedAt: true, endsAt: true, closedAt: true } },
     } satisfies Prisma.V1TeamInclude;
   }
 

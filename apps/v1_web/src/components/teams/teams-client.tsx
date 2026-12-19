@@ -138,6 +138,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   const recruitingStripApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
   const recruitingPrefs = recruitingPreferences({
     profileSports: signedIn ? profile.data?.sports : undefined,
+    birthDate: signedIn ? profile.data?.profile?.birthDate : undefined,
     masterSports: sports.data ?? [],
     provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
     sportId: selectedSportId,
@@ -146,6 +147,8 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     sportId: selectedSportId,
     sort: 'my_position',
     preferPositions: recruitingPrefs.preferPositions,
+    preferSportIds: recruitingPrefs.preferSportIds,
+    preferAgeGroup: recruitingPrefs.preferAgeGroup,
     preferRegionId: recruitingPrefs.preferRegionId,
     limit: RECRUITING_STRIP_LIMIT,
   }, {

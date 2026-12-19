@@ -653,26 +653,32 @@ describe('TeamsService', () => {
     });
     const openRecruitment = {
       positions: ['ALA', 'PIVO'],
+      ageGroups: ['20s'],
       message: '주말 아침 풋살',
-      startedAt: new Date('2099-01-01T00:00:00.000Z'),
+      startedAt: new Date('2026-01-01T00:00:00.000Z'),
       endsAt: new Date('2099-01-31T00:00:00.000Z'),
       closedAt: null,
     };
 
-    it('모집 중이면 포지션·문구·기간을 싣고, 정원이 찼거나 끈 모집은 null 이다', async () => {
+    it('모집 중이면 포지션·나이대·문구·기간을 싣고, 정원이 찼거나 끈 모집·시작 전 모집은 null 이다', async () => {
       prisma.v1Team.findMany.mockResolvedValueOnce([
         recruitingRow({ id: 'open' }, openRecruitment),
         recruitingRow({ id: 'full', memberCount: 10 }, openRecruitment),
         recruitingRow({ id: 'off' }, { ...openRecruitment, closedAt: new Date('2026-06-01T00:00:00.000Z') }),
+        recruitingRow({ id: 'later' }, { ...openRecruitment, startedAt: new Date('2099-01-01T00:00:00.000Z') }),
         recruitingRow({ id: 'none' }, null),
       ]);
 
       const result = await service.list(null, {});
 
       expect(result.items.map(({ id, recruitment }) => [id, recruitment])).toEqual([
-        ['open', { positions: ['ALA', 'PIVO'], message: '주말 아침 풋살', startedAt: '2099-01-01T00:00:00.000Z', endsAt: '2099-01-31T00:00:00.000Z' }],
+        [
+          'open',
+          { positions: ['ALA', 'PIVO'], ageGroups: ['20s'], message: '주말 아침 풋살', startedAt: '2026-01-01T00:00:00.000Z', endsAt: '2099-01-31T00:00:00.000Z' },
+        ],
         ['full', null],
         ['off', null],
+        ['later', null],
         ['none', null],
       ]);
     });
@@ -1186,7 +1192,7 @@ describe('TeamsService', () => {
       const startedAt = new Date('2026-12-01T03:00:00.000Z');
       prisma.v1Team.findFirst.mockResolvedValueOnce({
         ...contactPolicyRow('open'),
-        recruitment: { positions: ['ala'], message: null, startedAt, endsAt: new Date('2099-01-01T00:00:00.000Z'), closedAt: null },
+        recruitment: { positions: ['ala'], ageGroups: [], message: null, startedAt, endsAt: new Date('2099-01-01T00:00:00.000Z'), closedAt: null },
       });
       prisma.v1TeamJoinApplication.count.mockResolvedValueOnce(3);
 

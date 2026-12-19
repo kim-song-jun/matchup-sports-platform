@@ -17,6 +17,12 @@ describe('withPushOpenId', () => {
     expect(withPushOpenId('/\\evil.example/x', 'n-1')).toBe('/\\evil.example/x');
   });
 
+  it('leaves a path that a browser resolves to another origin alone', () => {
+    expect(withPushOpenId('/\n/attacker.example/x', 'n-1')).toBe('/\n/attacker.example/x');
+    expect(withPushOpenId('/\t/attacker.example/x', 'n-1')).toBe('/\t/attacker.example/x');
+    expect(withPushOpenId('/..//attacker.example/x', 'n-1')).toBe('/..//attacker.example/x');
+  });
+
   it('leaves the link alone when there is no notification row behind the push', () => {
     expect(withPushOpenId('/chat/r-1', undefined)).toBe('/chat/r-1');
   });

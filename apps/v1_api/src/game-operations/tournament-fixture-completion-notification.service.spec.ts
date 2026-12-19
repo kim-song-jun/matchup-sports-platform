@@ -39,7 +39,7 @@ function fakeTx(options: {
   earlierOfficialRevision?: boolean;
 }) {
   // createManyAndReturn 대역 — skipDuplicates 처럼 이미 있는 businessKey 는 건너뛰고, 만든 행만 id 와 함께 돌려준다.
-  const createMany = jest.fn(({ data }: { data: Array<{ businessKey: string }> }) =>
+  const createMany = jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
     Promise.resolve(data.filter((row) => !options.alreadyDelivered.includes(row.businessKey)).map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
   );
   const resultRows = options.resultRows ?? [];

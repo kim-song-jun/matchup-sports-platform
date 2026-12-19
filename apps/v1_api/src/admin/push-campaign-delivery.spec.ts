@@ -51,7 +51,7 @@ function world(options: { users: number; noticeOff?: Set<string>; campaign?: Rec
     v1StatusChangeLog: { create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => { statusLogs.push(data); }) },
   };
   const prisma = { v1PushCampaign: { update: tx.v1PushCampaign.updateMany } };
-  const webPush = { sendToUser: jest.fn(async () => ({ subscriptions: 1, delivered: 1, failed: 0, disabled: false, native: { devices: 1, delivered: 0, failed: 1, disabled: false } })) };
+  const webPush = { sendToUser: jest.fn(async (_userId: string, _payload: { notificationId?: string }) => ({ subscriptions: 1, delivered: 1, failed: 0, disabled: false, native: { devices: 1, delivered: 0, failed: 1, disabled: false } })) };
   return { campaign, notifications, events, statusLogs, tx, prisma, webPush, users };
 }
 
@@ -87,6 +87,14 @@ describe('PushCampaignDeliveryService', () => {
     const later = () => kst('2026-12-19T14:05:00');
     await run(w, new PushCampaignDeliveryService(w.prisma as never, w.webPush as never, {}, later), { campaignId: CAMPAIGN_ID, version: 3, chunk: 1 });
     expect(w.campaign).toMatchObject({ status: 'sent', sendStartedAt: daytime(), sentAt: later() });
+  });
+
+  it('푸시마다 그 사람의 알림 행 id 를 실어 보낸다 — 푸시를 열면 그 행의 열람으로 남는다', async () => {
+    const w = world({ users: 3 });
+    await run(w, new PushCampaignDeliveryService(w.prisma as never, w.webPush as never, {}, daytime), { campaignId: CAMPAIGN_ID, version: 3, chunk: 0 });
+    const rows = [...w.notifications.values()] as Array<{ id: string; recipientUserId: string }>;
+    expect(w.webPush.sendToUser.mock.calls.map(([userId, payload]) => [userId, payload.notificationId]).sort())
+      .toEqual(rows.map((row) => [row.recipientUserId, row.id]).sort());
   });
 
   it('같은 청크 일감이 다시 와도(재시도·중복) 아무것도 보내지 않는다', async () => {

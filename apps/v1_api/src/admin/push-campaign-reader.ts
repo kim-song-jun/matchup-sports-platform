@@ -43,7 +43,10 @@ function permissions(row: CampaignRow, viewer: V1ActiveAdmin) {
   };
 }
 
-function summary(row: CampaignRow, opened: number | null) {
+type Engagement = { opened: number; read: number };
+const NO_ENGAGEMENT: Engagement = { opened: 0, read: 0 };
+
+function summary(row: CampaignRow, engagement: Engagement | null) {
   return {
     source: 'campaign' as const,
     id: row.id,
@@ -74,8 +77,10 @@ function summary(row: CampaignRow, opened: number | null) {
     sentAt: row.sentAt,
     /** 알림함에 만든 수. 발송을 시작하기 전에는 0 이다. */
     recipients: row.recipientCount,
-    /** 열람 인원(알림을 읽은 수). 열람 기록이 없는 옛 발송은 null 이다. */
-    opened,
+    /** 푸시를 눌러 연 인원(pushOpenedAt). 발송 시작 전·옛 발송은 null 이다. */
+    opened: engagement?.opened ?? null,
+    /** 알림함에서 읽은 인원(readAt) — 푸시로 연 사람도 읽음으로 남으므로 opened 를 포함한다. */
+    read: engagement?.read ?? null,
   };
 }
 
@@ -121,12 +126,12 @@ export class PushCampaignReader {
       orderBy: [{ [orderKey]: 'desc' }, { id: 'desc' }],
       take: limit + 1,
     });
-    const opened = await this.openedCounts(rows.filter((row) => row.sendStartedAt !== null).map((row) => row.id));
+    const engagement = await this.engagementCounts(rows.filter((row) => row.sendStartedAt !== null).map((row) => row.id));
     type Item = { at: Date; id: string; value: unknown };
     let items: Item[] = rows.map((row) => ({
       at: (sent ? row.sentAt : row.createdAt) as Date,
       id: row.id,
-      value: summary(row, row.sendStartedAt ? opened.get(row.id) ?? 0 : null),
+      value: summary(row, row.sendStartedAt ? engagement.get(row.id) ?? NO_ENGAGEMENT : null),
     }));
     let legacyHasMore = false;
     if (sent && !query.scope) {
@@ -138,7 +143,7 @@ export class PushCampaignReader {
         value: {
           source: 'legacy' as const, id: item.id, status: 'sent' as const, title: item.title, isAdvertisement: false, urgent: false,
           target: item.target, targetUserId: item.recipientUserId, competitionId: item.competition?.id ?? null, gender: item.gender,
-          createdBy: item.sender, sentAt: item.createdAt, recipients: item.sent, skipped: item.skipped, failed: item.failed, opened: null,
+          createdBy: item.sender, sentAt: item.createdAt, recipients: item.sent, skipped: item.skipped, failed: item.failed, opened: null, read: null,
         },
       })));
       items.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
@@ -170,8 +175,8 @@ export class PushCampaignReader {
     const row = await this.prisma.v1PushCampaign.findUnique({ where: { id }, include: campaignInclude });
     if (!row) throw new NotFoundException({ code: 'CAMPAIGN_NOT_FOUND', message: '발송을 찾을 수 없어요.' });
     const started = row.sendStartedAt !== null;
-    const [opened, competition, logs] = await Promise.all([
-      started ? this.openedCounts([row.id]).then((map) => map.get(row.id) ?? 0) : Promise.resolve(null),
+    const [engagement, competition, logs] = await Promise.all([
+      started ? this.engagementCounts([row.id]).then((map) => map.get(row.id) ?? NO_ENGAGEMENT) : Promise.resolve(null),
       row.competitionId
         ? findTournamentOnSurface(this.prisma, [...ALL_COMPETITION_KINDS], { where: { id: row.competitionId }, select: { id: true, title: true } })
         : Promise.resolve(null),
@@ -183,7 +188,7 @@ export class PushCampaignReader {
       }),
     ]);
     return {
-      ...summary(row, opened),
+      ...summary(row, engagement),
       body: row.body,
       deepLink: row.deepLink,
       urgentReason: row.urgentReason,
@@ -200,7 +205,8 @@ export class PushCampaignReader {
       results: started ? {
         recipients: row.recipientCount,
         skipped: row.skippedCount,
-        opened,
+        opened: engagement?.opened ?? 0,
+        read: engagement?.read ?? 0,
         push: {
           web: { subscriptions: row.webSubscriptions, delivered: row.webDelivered, failed: row.webFailed },
           native: { devices: row.nativeDevices, delivered: row.nativeDelivered, failed: row.nativeFailed },
@@ -222,16 +228,16 @@ export class PushCampaignReader {
     };
   }
 
-  /**
-   * 캠페인별 열람 인원. 지금은 알림을 읽은 시각(readAt)으로 센다 — 푸시 열람 기록(P1-3, pushOpenedAt)이 들어오면 그것을 함께 센다.
-   */
-  private async openedCounts(ids: string[]): Promise<Map<string, number>> {
+  /** 캠페인별 푸시 열람(pushOpenedAt)·알림함 읽음(readAt) 인원. */
+  private async engagementCounts(ids: string[]): Promise<Map<string, Engagement>> {
     if (ids.length === 0) return new Map();
-    const rows = await this.prisma.v1Notification.groupBy({
-      by: ['pushCampaignId'],
-      where: { pushCampaignId: { in: ids }, readAt: { not: null } },
-      _count: { _all: true },
+    const count = (where: Prisma.V1NotificationWhereInput) => this.prisma.v1Notification.groupBy({
+      by: ['pushCampaignId'], where: { pushCampaignId: { in: ids }, ...where }, _count: { _all: true },
     });
-    return new Map(rows.map((row) => [row.pushCampaignId as string, row._count._all]));
+    const [opened, read] = await Promise.all([count({ pushOpenedAt: { not: null } }), count({ readAt: { not: null } })]);
+    const result = new Map<string, Engagement>();
+    for (const row of opened) result.set(row.pushCampaignId as string, { opened: row._count._all, read: 0 });
+    for (const row of read) result.set(row.pushCampaignId as string, { opened: result.get(row.pushCampaignId as string)?.opened ?? 0, read: row._count._all });
+    return result;
   }
 }

@@ -232,7 +232,7 @@ export class PushCampaignDeliveryService {
     for (let start = 0; start < rows.length; start += PUSH_CONCURRENCY) {
       const batch = rows.slice(start, start + PUSH_CONCURRENCY);
       const results = await Promise.all(batch.map((row) => this.webPush!
-        .sendToUser(row.userId, { title: content.title, body: content.body ?? undefined, url: url ?? undefined })
+        .sendToUser(row.userId, { title: content.title, body: content.body ?? undefined, url: url ?? undefined, notificationId: row.id })
         .catch((error: unknown): PushDeliverySummary | null => {
           logger.warn(`push campaign ${campaign.id} push failed for one recipient: ${String(error)}`);
           return null;

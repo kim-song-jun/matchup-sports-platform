@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { buildPushAudienceWhere, type PushAudienceInput } from '../../src/admin/admin-push-audience';
 import { PUSH_CAMPAIGN_DELIVER_TYPE, PushCampaignDeliveryService } from '../../src/admin/push-campaign-delivery';
+import { PushCampaignReader } from '../../src/admin/push-campaign-reader';
 import type { GameOperationClaim } from '../../src/jobs/v1-game-operations-worker.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
@@ -166,6 +167,23 @@ describe('push campaigns (real DB)', () => {
         status: 'sent', recipientCount: 149, skippedCount: 1, deliveryChunk: 2,
       });
       expect(await prisma.v1OutboxEvent.count({ where: { aggregateId: campaign.id, type: PUSH_CAMPAIGN_DELIVER_TYPE } })).toBe(1);
+
+      // 결과 집계: 푸시 열람(pushOpenedAt)과 알림함 읽음(readAt)을 따로 센다. 다른 캠페인·캠페인 밖 알림은 세지 않는다.
+      const [pushOpened, readOnly1, readOnly2] = rows.slice(0, 3).map((row) => row.recipientUserId);
+      const at = new Date(now.getTime() + 60_000);
+      await prisma.v1Notification.updateMany({ where: { pushCampaignId: campaign.id, recipientUserId: pushOpened }, data: { pushOpenedAt: at, readAt: at } });
+      await prisma.v1Notification.updateMany({ where: { pushCampaignId: campaign.id, recipientUserId: { in: [readOnly1, readOnly2] } }, data: { readAt: at } });
+      const other = await prisma.v1PushCampaign.create({ data: {
+        status: 'sent', title: `다른 캠페인 ${run}`, target: 'broadcast', createdByAdminUserId: adminId, sendStartedAt: now, sentAt: now,
+      } });
+      campaignIds.push(other.id);
+      await prisma.v1Notification.create({ data: {
+        recipientUserId: bulkUsers[0], targetType: 'notice', title: 'x', pushCampaignId: other.id, businessKey: `other-${run}`, pushOpenedAt: at, readAt: at,
+      } });
+      const reader = new PushCampaignReader(prisma);
+      const viewer = { id: adminId, userId: adminUserId, adminRole: 'ops' as const, status: 'active' as const };
+      expect((await reader.detail(campaign.id, viewer)).results).toMatchObject({ recipients: 149, opened: 1, read: 3 });
+      expect((await reader.detail(other.id, viewer)).results).toMatchObject({ opened: 1, read: 1 });
     });
   });
 });

@@ -179,6 +179,11 @@ describe('ScheduleReminderService', () => {
         ],
         skipDuplicates: true,
       });
+      // 각 푸시는 그 사람의 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+      const rows = (tx.v1Notification.createMany as jest.Mock).mock.calls[0][0].data as Array<{ recipientUserId: string; id: string }>;
+      const pushed = (webPush.sendToUser as jest.Mock).mock.calls.map(([userId, payload]: [string, { notificationId?: string }]) => [userId, payload.notificationId]);
+      expect(pushed).toEqual(rows.map((row) => [row.recipientUserId, row.id]));
+      expect(new Set(rows.map((row) => row.id)).size).toBe(2);
     });
 
     it('rsvpDeadlineReminderHandler 는 이미 응답한 팀원을 빼고 아직 응답하지 않은 팀원만 조회한다', async () => {

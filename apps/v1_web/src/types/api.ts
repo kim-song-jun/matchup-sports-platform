@@ -2731,6 +2731,14 @@ export type V1NotificationsPage = CursorPage<V1Notification> & {
   unreadCount: number;
 };
 
+/** `POST /notifications/:id/opened` — 푸시를 눌러 들어온 첫 기록. `type` 은 목록의 `type` 과 같다. */
+export type V1NotificationPushOpen = {
+  notificationId: string;
+  type: string;
+  pushOpenedAt: string;
+  readAt: string;
+};
+
 export type V1NotificationPreferences = {
   importantEnabled: boolean;
   activityEnabled: boolean;

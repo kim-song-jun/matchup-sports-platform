@@ -1,0 +1,24 @@
+import { withPushOpenId } from './push-open-link';
+
+describe('withPushOpenId', () => {
+  it('adds nid to a plain path', () => {
+    expect(withPushOpenId('/teams/t-1', 'n-1')).toBe('/teams/t-1?nid=n-1');
+  });
+
+  it('joins an existing query with & and keeps the hash last', () => {
+    expect(withPushOpenId('/matches/m-1?tab=info#roster', 'n-1')).toBe('/matches/m-1?tab=info&nid=n-1#roster');
+  });
+
+  it('leaves the link alone when there is no notification row behind the push', () => {
+    expect(withPushOpenId('/chat/r-1', undefined)).toBe('/chat/r-1');
+  });
+
+  it('never puts the id on a link to another origin', () => {
+    expect(withPushOpenId('https://example.com/x', 'n-1')).toBe('https://example.com/x');
+    expect(withPushOpenId('//example.com/x', 'n-1')).toBe('//example.com/x');
+  });
+
+  it('does not invent a link when the push had none', () => {
+    expect(withPushOpenId(undefined, 'n-1')).toBeUndefined();
+  });
+});

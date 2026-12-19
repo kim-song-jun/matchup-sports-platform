@@ -151,6 +151,12 @@ describe('TeamMatchCompletionNotificationService', () => {
       'user-host-owner',
       expect.objectContaining({ url: '/my/reviews/team_match/tm-1' }),
     );
+    // 푸시마다 그 사람의 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+    for (const row of data) {
+      expect(row.id).toEqual(expect.any(String));
+      expect(webPush.sendToUser).toHaveBeenCalledWith(row.recipientUserId, expect.objectContaining({ notificationId: row.id }));
+    }
+    expect(new Set(data.map((row) => row.id)).size).toBe(2);
   });
 
   // 알림은 후기 작성 화면(/my/reviews/team_match/:id)으로 간다 — 후기 작성 자격(F88)과 같은 판정으로

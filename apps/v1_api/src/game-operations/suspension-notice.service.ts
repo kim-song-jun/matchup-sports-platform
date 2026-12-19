@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { formatKstMonthDayTime } from '../common/kst-datetime';
@@ -67,10 +68,13 @@ export class SuspensionNoticeProjectionService {
       select: { businessKey: true },
     });
     const alreadyDelivered = new Set(existing.map((n) => n.businessKey));
+    // Ids are chosen here so the push link can name the row it mirrors (`nid`).
+    const notificationIds = new Map(deliverable.map((row) => [row.businessKey, randomUUID()]));
     await tx.v1Notification.createMany({
       data: deliverable.map((row) => {
         const copy = notificationCopyFor(row.type, 'team', null);
         return {
+          id: notificationIds.get(row.businessKey),
           recipientUserId: row.userId,
           targetType: 'team' as const,
           targetId: row.teamId,
@@ -86,7 +90,7 @@ export class SuspensionNoticeProjectionService {
     for (const row of deliverable.filter((candidate) => !alreadyDelivered.has(candidate.businessKey))) {
       const title = notificationCopyFor(row.type, 'team', null).title;
       const send = () =>
-        void this.webPush?.sendToUser(row.userId, { title, body: row.body, url: row.deepLink }).catch((error: unknown) => {
+        void this.webPush?.sendToUser(row.userId, { notificationId: notificationIds.get(row.businessKey), title, body: row.body, url: row.deepLink }).catch((error: unknown) => {
           this.logger.warn(`web push failed for suspension notice (revision=${revision.revisionId}): ${String(error)}`);
         });
       if (claim?.afterCommit === undefined) send();

@@ -13,6 +13,7 @@
 |---|---|---|---|
 | GET | `/notifications` | JWT | 알림 목록 |
 | PATCH | `/notifications/:notificationId/read` | JWT | 한 건 읽음 처리 |
+| POST | `/notifications/:notificationId/opened` | JWT | 푸시를 눌러 들어온 것을 기록(열람 측정) |
 | POST | `/notifications/read-all` | JWT | 전체 읽음 처리 |
 | GET | `/notification-preferences` | JWT | 알림 설정 조회 |
 | PATCH | `/notification-preferences` | JWT | 알림 설정 upsert |
@@ -34,6 +35,12 @@
 
 - 소유자 검사를 강제한다.
 - Response `data`: `{ notificationId, status: "read", readAt }`
+
+### POST `/notifications/:notificationId/opened`
+
+- 푸시 링크의 `nid` 쿼리를 웹이 읽어 한 번 부른다. 소유자만 — 남의 알림 id 와 없는 id 는 똑같이 `404 NOT_FOUND`.
+- 처음 한 번만 `pushOpenedAt` 을 남기고, 그때 `readAt` 이 비어 있으면 같은 시각으로 채운다. 다시 불러도 아무것도 바꾸지 않고 처음 기록을 돌려준다.
+- Response `data`(200): `{ notificationId, type, pushOpenedAt, readAt }` — `type` 은 목록의 `type`(targetType)과 같다.
 
 ### POST `/notifications/read-all`
 
@@ -135,6 +142,12 @@ iOS 예시:
 두 줄로 잘리는 카드 대신 시트에 전체 본문을 보여줄 자리가 생긴다. 웹 클라이언트는 `/` 하나로 시작하는
 동일 origin 상대 경로만 받아들인다 — 절대 URL, protocol-relative URL, 백슬래시 경로, path가 아닌 scheme은
 모두 라우터로 넘기지 않고 `/notifications`로 대체한다.
+
+**푸시 열람 측정**: 알림함 행에 대응하는 푸시(`sendToUser` 에 `notificationId` 를 넘긴 것)는 링크 끝에 `nid=<알림 id>` 를
+붙여 보낸다(웹 `url`·네이티브 `route` 모두, 같은 origin 상대 경로일 때만). 행이 없는 푸시(Live Activity·위젯 갱신 등)와
+링크가 없는 푸시에는 붙이지 않는다. 웹은 로그인 상태에서 `nid` 를 보면 `POST /notifications/:id/opened` 를 한 번 부르고 주소창에서
+`nid` 를 지운 뒤 GA 에 `notification_open`(`type` 만)을 보낸다. `createMany` 로 행을 만드는 경로(리마인더·결과·출전정지·채팅 등)는
+행 id 를 미리 정해 같은 id 를 푸시에 싣고, 채팅처럼 행 저장 실패를 삼키는 경로는 저장에 성공한 행의 id 만 싣는다.
 
 모든 알림은 인앱 DB row다. 같은 emit 경로가 독립적으로 브라우저 Web Push·Android FCM·iOS APNs로
 fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른 채널 발송을 취소하지 않는다.

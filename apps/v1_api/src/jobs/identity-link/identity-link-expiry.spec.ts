@@ -92,14 +92,16 @@ describe('IdentityLinkExpiryService', () => {
       data: { version: { increment: 1 } },
     });
     const [{ data }] = tx.v1Notification.createMany.mock.calls[0] as [
-      { data: Array<{ recipientUserId: string; businessKey: string; deepLink: string | null }> },
+      { data: Array<{ id: string; recipientUserId: string; businessKey: string; deepLink: string | null }> },
     ];
     expect(data[0]).toMatchObject({
       recipientUserId: 'requester',
       businessKey: 'identity-attest-expired:req-1:requester',
       deepLink: '/team-matches/tm-1',
     });
-    expect(push.sendToUser).toHaveBeenCalledWith('requester', expect.objectContaining({ title: '기록 연결 요청이 만료됐어요' }));
+    // 푸시는 방금 만든 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+    expect(data[0].id).toEqual(expect.any(String));
+    expect(push.sendToUser).toHaveBeenCalledWith('requester', expect.objectContaining({ title: '기록 연결 요청이 만료됐어요', notificationId: data[0].id }));
   });
 
   it.each([

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { CompetitionRosterCheck, LineupTodo, LineupTodoService } from '../../team-lineups/lineup-todo.service';
@@ -258,9 +259,12 @@ export async function deliverReminderRows(
     select: { businessKey: true },
   });
   const deliveredKeys = new Set(alreadyDelivered.map((notification) => notification.businessKey));
+  // Ids are chosen here so the push link can name the row it mirrors (`nid`).
+  const notificationIds = new Map(enabled.map((row) => [row.businessKey, randomUUID()]));
 
   await tx.v1Notification.createMany({
     data: enabled.map((row) => ({
+      id: notificationIds.get(row.businessKey),
       recipientUserId: row.userId,
       targetType: row.targetType,
       targetId: row.targetId,
@@ -277,7 +281,7 @@ export async function deliverReminderRows(
   for (const row of enabled.filter((candidate) => !deliveredKeys.has(candidate.businessKey))) {
     const send = () =>
       void options.webPush
-        ?.sendToUser(row.userId, { title: row.title, body: row.body, url: row.deepLink ?? undefined })
+        ?.sendToUser(row.userId, { notificationId: notificationIds.get(row.businessKey), title: row.title, body: row.body, url: row.deepLink ?? undefined })
         .catch((error: unknown) => {
           // 알림 행은 이미 durable 하다 — 푸시 실패가 그걸 되돌리거나 잡을 실패시키지 않는다.
           deliveryLogger.warn(`web push failed for reminder ${row.businessKey}: ${String(error)}`);

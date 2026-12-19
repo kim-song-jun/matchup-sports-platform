@@ -164,5 +164,11 @@ describe('SuspensionNoticeProjectionService', () => {
     expect(webPush.sendToUser).not.toHaveBeenCalled();
     afterCommit.forEach((send) => send());
     expect(webPush.sendToUser).toHaveBeenCalledTimes(3);
+    // 푸시마다 그 사람의 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+    const rows = (tx.v1Notification.createMany as jest.Mock).mock.calls[0][0].data as Array<{ id: string; businessKey: string; recipientUserId: string }>;
+    const pushedIds = (webPush.sendToUser.mock.calls as unknown as Array<[string, { notificationId?: string }]>).map(([, payload]) => payload.notificationId);
+    const deliveredIds = rows.filter((row) => row.businessKey !== 'player-suspension:rev-1:team-A:player_suspension_notice:mgr-A').map((row) => row.id);
+    expect(pushedIds).toEqual(deliveredIds);
+    expect(new Set(pushedIds).size).toBe(3);
   });
 });

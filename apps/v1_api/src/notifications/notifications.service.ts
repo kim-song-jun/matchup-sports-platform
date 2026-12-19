@@ -1307,6 +1307,34 @@ export class NotificationsService {
     return { notificationId: updated.id, status: 'read', readAt: updated.readAt ?? readAt };
   }
 
+  /**
+   * Records the first time the user came in by tapping this notification's push. Later
+   * opens change nothing. The first open also reads the notification if it was unread.
+   * Another user's id answers 404 exactly like a missing one, so ids cannot be probed.
+   */
+  async recordPushOpen(user: V1AuthUser, notificationId: string) {
+    const owned = { id: notificationId, recipientUserId: user.id };
+    const select = { id: true, targetType: true, pushOpenedAt: true, readAt: true } as const;
+    let notification = await this.prisma.v1Notification.findFirst({ where: owned, select });
+    if (!notification) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Notification was not found' });
+    if (notification.pushOpenedAt === null) {
+      const openedAt = new Date();
+      // Conditional writes: when two taps race, only one claims the open, and a read that
+      // landed in between keeps its own time.
+      const claimed = await this.prisma.v1Notification.updateMany({ where: { ...owned, pushOpenedAt: null }, data: { pushOpenedAt: openedAt } });
+      if (claimed.count === 1) {
+        await this.prisma.v1Notification.updateMany({ where: { ...owned, readAt: null }, data: { readAt: openedAt } });
+      }
+      notification = (await this.prisma.v1Notification.findFirst({ where: owned, select })) ?? notification;
+    }
+    return {
+      notificationId: notification.id,
+      type: notification.targetType,
+      pushOpenedAt: notification.pushOpenedAt,
+      readAt: notification.readAt,
+    };
+  }
+
   async readAll(user: V1AuthUser, dto: ReadAllNotificationsDto) {
     const readAt = new Date();
     const result = await this.prisma.v1Notification.updateMany({

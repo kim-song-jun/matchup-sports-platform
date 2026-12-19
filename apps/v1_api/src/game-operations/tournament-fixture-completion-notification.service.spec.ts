@@ -291,14 +291,18 @@ describe('TournamentFixtureCompletionNotificationService', () => {
 
     it('정정 알림도 웹 푸시로 보낸다 — 완료 알림을 이미 받은 사람에게도', async () => {
       const sendToUser = jest.fn().mockResolvedValue(undefined);
-      const { tx } = fakeTx({
+      const { tx, createMany } = fakeTx({
         memberships: [{ userId: 'captain-home' }],
         preferences: [],
         alreadyDelivered: ['tournament-fixture-completed:fixture-1:captain-home'],
         earlierOfficialRevision: true,
       });
       await new TournamentFixtureCompletionNotificationService({ sendToUser } as never).project(tx, corrected());
+      // 푸시는 방금 만든 정정 알림 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+      const [row] = createMany.mock.calls[0][0].data as Array<{ id: string }>;
+      expect(row.id).toEqual(expect.any(String));
       expect(sendToUser).toHaveBeenCalledWith('captain-home', {
+        notificationId: row.id,
         title: '대회 경기 결과가 정정됐어요',
         body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.',
         url: '/tournaments/tour-1/matches/fixture-1',

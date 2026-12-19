@@ -736,6 +736,66 @@ describe('NotificationsService', () => {
     expect(prisma.v1Notification.update).toHaveBeenCalledTimes(1);
   });
 
+  // ─── recordPushOpen ────────────────────────────────────────────────────────
+
+  /** 내 알림과 남의 알림을 함께 두고 findFirst·updateMany 의 where 를 실제로 평가하는 저장소. */
+  function pushOpenStore(mine: Record<string, unknown>) {
+    const rows: Array<Record<string, unknown>> = [
+      makeNotification({ pushOpenedAt: null, ...mine }),
+      makeNotification({ id: 'notif-other', recipientUserId: 'other-user', pushOpenedAt: null }),
+    ];
+    prisma.v1Notification.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
+      rows.find((row) => whereMatches(row, where)) ?? null,
+    );
+    prisma.v1Notification.updateMany.mockImplementation(
+      async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        const matched = rows.filter((row) => whereMatches(row, where));
+        for (const row of matched) Object.assign(row, data);
+        return { count: matched.length };
+      },
+    );
+    return rows;
+  }
+
+  it('recordPushOpen: 내 알림의 첫 열람은 열람 시각을 남기고, 안 읽은 알림이면 읽음도 같은 시각으로 채운다', async () => {
+    const rows = pushOpenStore({});
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result).toEqual({ notificationId: 'notif-1', type: 'match', pushOpenedAt: expect.any(Date), readAt: result.pushOpenedAt });
+    expect(rows[1]).toMatchObject({ pushOpenedAt: null, readAt: null });
+  });
+
+  it('recordPushOpen: 이미 읽은 알림은 읽은 시각을 그대로 두고 열람 시각만 남긴다', async () => {
+    const readAt = new Date('2026-06-14T01:00:00Z');
+    pushOpenStore({ readAt });
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result.readAt).toEqual(readAt);
+    expect(result.pushOpenedAt).toEqual(new Date('2026-06-14T03:00:00Z'));
+  });
+
+  it('recordPushOpen: 두 번째 열람은 아무것도 바꾸지 않고 처음 기록을 돌려준다(멱등)', async () => {
+    const firstOpen = new Date('2026-06-14T02:00:00Z');
+    const rows = pushOpenStore({ pushOpenedAt: firstOpen, readAt: null });
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result).toMatchObject({ pushOpenedAt: firstOpen, readAt: null });
+    expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({ pushOpenedAt: firstOpen, readAt: null });
+  });
+
+  it('recordPushOpen: 남의 알림 id 와 없는 id 는 똑같이 404 이고 그 알림은 바뀌지 않는다', async () => {
+    const rows = pushOpenStore({});
+
+    await expect(service.recordPushOpen(user, 'notif-other')).rejects.toThrow(NotFoundException);
+    await expect(service.recordPushOpen(user, 'ghost-id')).rejects.toThrow(NotFoundException);
+    expect(rows[1]).toMatchObject({ pushOpenedAt: null, readAt: null });
+    expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+  });
+
   // ─── list ──────────────────────────────────────────────────────────────────
 
   it('list: limit+1 cursor 패턴 — hasNext=true이면 nextCursor 반환', async () => {

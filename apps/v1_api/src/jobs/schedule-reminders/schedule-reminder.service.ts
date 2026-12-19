@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type { GameOperationClaim, GameOperationHandler } from '../v1-game-operations-worker.service';
 import { formatKstMonthDayTime } from '../../common/kst-datetime';
@@ -353,9 +354,12 @@ export class ScheduleReminderService {
       select: { businessKey: true },
     });
     const alreadyDeliveredKeys = new Set(alreadyDelivered.map((n) => n.businessKey));
+    // Ids are chosen here so the push link can name the row it mirrors (`nid`).
+    const notificationIds = new Map(enabledRecipients.map((userId) => [userId, randomUUID()]));
 
     await tx.v1Notification.createMany({
       data: enabledRecipients.map((userId) => ({
+        id: notificationIds.get(userId),
         recipientUserId: userId,
         targetType: 'team',
         targetId: event.targetId,
@@ -373,7 +377,7 @@ export class ScheduleReminderService {
     for (const userId of newlyDeliveredRecipients) {
       const send = () =>
         void this.webPush
-          ?.sendToUser(userId, { title: event.title, body: event.body, url: event.deepLink ?? undefined })
+          ?.sendToUser(userId, { notificationId: notificationIds.get(userId), title: event.title, body: event.body, url: event.deepLink ?? undefined })
           .catch(() => {
             // Best-effort only, and structurally unreachable before the createMany above has
             // resolved — a push failure must never undo or retry the already-durable notification.

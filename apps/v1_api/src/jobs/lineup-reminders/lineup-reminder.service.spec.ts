@@ -280,6 +280,10 @@ describe('LineupReminderService', () => {
       await Promise.all(afterCommit.map((effect) => effect()));
       expect(webPush.sendToUser).toHaveBeenCalledTimes(3);
       expect(webPush.sendToUser).toHaveBeenCalledWith('away-owner', expect.objectContaining({ url: '/teams/team-away/games/game-league/roster' }));
+      // 푸시마다 그 사람의 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+      const pushed = webPush.sendToUser.mock.calls.map(([userId, payload]: [string, { notificationId?: string }]) => [userId, payload.notificationId]);
+      expect(pushed).toEqual(rows.map((row: { recipientUserId: string; id: string }) => [row.recipientUserId, row.id]));
+      expect(new Set(pushed.map(([, id]: [string, string]) => id)).size).toBe(3);
     });
 
     it('같은 날 다음 스캔에서 이미 받은 사람에게는 푸시를 다시 보내지 않는다', async () => {

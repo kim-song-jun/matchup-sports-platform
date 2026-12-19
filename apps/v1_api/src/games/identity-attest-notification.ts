@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { notificationCopyFor } from '../notifications/notifications.service';
 
@@ -31,7 +32,8 @@ import { notificationCopyFor } from '../notifications/notifications.service';
  */
 /** 커밋 뒤 웹 푸시로 보낼 내용. 보낼 대상이 없으면 null. */
 export type IdentityAttestPushPlan = {
-  recipients: string[];
+  /** `notificationId` is the inbox row the push mirrors; its link carries it as `nid`. */
+  recipients: Array<{ userId: string; notificationId: string }>;
   title: string;
   body: string;
   url: string | null;
@@ -221,9 +223,11 @@ export async function writeIdentityAttestRequestNotifications(
     select: { businessKey: true },
   });
   const alreadyDeliveredKeys = new Set(alreadyDelivered.map((row) => row.businessKey));
+  const rows = enabledRecipients.map((userId) => ({ userId, notificationId: randomUUID() }));
 
   await tx.v1Notification.createMany({
-    data: enabledRecipients.map((userId) => ({
+    data: rows.map(({ userId, notificationId }) => ({
+      id: notificationId,
       recipientUserId: userId,
       targetType,
       targetId,
@@ -235,9 +239,7 @@ export async function writeIdentityAttestRequestNotifications(
     skipDuplicates: true,
   });
 
-  const newlyDelivered = enabledRecipients.filter(
-    (userId) => !alreadyDeliveredKeys.has(businessKeyFor(userId)),
-  );
+  const newlyDelivered = rows.filter(({ userId }) => !alreadyDeliveredKeys.has(businessKeyFor(userId)));
   if (newlyDelivered.length === 0) return null;
   return { recipients: newlyDelivered, title: copy.title, body, url: copy.deepLink };
 }
@@ -259,6 +261,8 @@ export async function writeIdentityAttestRequestNotifications(
  */
 export type IdentityAttestDecisionPushPlan = {
   recipientUserId: string;
+  /** The inbox row the push mirrors; its link carries it as `nid`. */
+  notificationId: string;
   title: string;
   body: string;
   url: string | null;
@@ -343,9 +347,11 @@ export async function writeIdentityAttestDecisionNotification(
 
   const businessKey = `identity-attest-decision:${input.requestId}:${input.requesterUserId}`;
   const existing = await tx.v1Notification.findUnique({ where: { businessKey }, select: { id: true } });
+  const notificationId = randomUUID();
   await tx.v1Notification.createMany({
     data: [
       {
+        id: notificationId,
         recipientUserId: input.requesterUserId,
         targetType,
         targetId,
@@ -359,5 +365,5 @@ export async function writeIdentityAttestDecisionNotification(
   });
   // 재시도로 이미 배달된 결정이면 푸시는 다시 보내지 않는다 (요청 알림 함수의 동일 원칙).
   if (existing !== null) return null;
-  return { recipientUserId: input.requesterUserId, title: copy.title, body, url: copy.deepLink };
+  return { recipientUserId: input.requesterUserId, notificationId, title: copy.title, body, url: copy.deepLink };
 }

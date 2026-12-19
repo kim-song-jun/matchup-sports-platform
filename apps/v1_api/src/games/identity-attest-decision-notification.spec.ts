@@ -65,8 +65,12 @@ describe('writeIdentityAttestDecisionNotification', () => {
       ],
       skipDuplicates: true,
     });
+    // plan 의 notificationId 는 방금 만든 알림함 행 id 다 — 푸시 열람이 그 행에 기록된다.
+    const [{ data }] = (tx.v1Notification.createMany as jest.Mock).mock.calls[0] as [{ data: Array<{ id: string }> }];
+    expect(data[0].id).toEqual(expect.any(String));
     expect(plan).toEqual({
       recipientUserId: 'requester',
+      notificationId: data[0].id,
       title: '기록 연결이 승인됐어요',
       body: expect.stringContaining('김민준'),
       url: '/team-matches/tm-1',

@@ -369,6 +369,9 @@ async function findAccountByRecoveryPhone(request: Request) {
   });
 }
 
+/** 푸시 열람은 처음 한 번만 남는다 — 서버처럼 두 번째 호출은 첫 시각을 돌려준다. */
+const notificationPushOpenedAt = new Map<string, string>();
+
 function notFound(message: string) {
   return HttpResponse.json(
     {
@@ -1196,6 +1199,18 @@ export const v1MswHandlers = [
       v1NotificationsFixture.unreadCount = v1NotificationsFixture.items.filter((item) => item.status !== 'read').length;
     }
     return ok({ notificationId: params.notificationId, status: 'read', readAt });
+  }),
+  http.post(`${api}/notifications/:notificationId/opened`, ({ params }) => {
+    const notification = v1NotificationsFixture.items.find((item) => item.notificationId === params.notificationId);
+    if (!notification) return notFound('Notification was not found');
+    const openedAt = notificationPushOpenedAt.get(notification.notificationId) ?? new Date().toISOString();
+    notificationPushOpenedAt.set(notification.notificationId, openedAt);
+    if (notification.status !== 'read') {
+      notification.status = 'read';
+      notification.readAt = openedAt;
+      v1NotificationsFixture.unreadCount = v1NotificationsFixture.items.filter((item) => item.status !== 'read').length;
+    }
+    return ok({ notificationId: notification.notificationId, type: notification.type, pushOpenedAt: openedAt, readAt: notification.readAt ?? openedAt });
   }),
   http.post(`${api}/notifications/read-all`, () => {
     const readAt = new Date().toISOString();

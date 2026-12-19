@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { Logger } from '@nestjs/common';
 import type { WebPushService } from '../notifications/web-push.service';
@@ -117,9 +118,12 @@ export class TournamentFixtureCompletionNotificationService {
       select: { businessKey: true },
     });
     const alreadyDeliveredKeys = new Set(alreadyDelivered.map((n) => n.businessKey));
+    // Ids are chosen here so the push link can name the row it mirrors (`nid`).
+    const notificationIds = new Map(rows.map((row) => [row.userId, randomUUID()]));
 
     await tx.v1Notification.createMany({
       data: rows.map((row) => ({
+        id: notificationIds.get(row.userId),
         recipientUserId: row.userId,
         targetType: 'tournament' as const,
         targetId: `${tournamentId}:${fixtureId}`,
@@ -134,7 +138,7 @@ export class TournamentFixtureCompletionNotificationService {
     for (const row of rows.filter((candidate) => !alreadyDeliveredKeys.has(businessKeyFor(candidate.userId)))) {
       const send = () =>
         void this.webPush
-          ?.sendToUser(row.userId, { title: copy.title, body: row.body, url: copy.deepLink ?? undefined })
+          ?.sendToUser(row.userId, { notificationId: notificationIds.get(row.userId), title: copy.title, body: row.body, url: copy.deepLink ?? undefined })
           .catch((error: unknown) => {
             // Best-effort — 실패해도 이미 커밋된 알림 row는 그대로 유지되지만,
             // 조용히 삼키면 sendToUser 내부 실패(조회·전송)를 추적할 수 없다

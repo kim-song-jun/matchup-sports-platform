@@ -203,8 +203,12 @@ describe('identity attest (승인함)', () => {
         requesterUserId: 'requester',
       });
 
+      // 각 수신자의 notificationId 는 그 사람의 알림함 행 id 다 — 푸시 열람이 그 행에 기록된다.
+      const [{ data }] = tx.v1Notification.createMany.mock.calls[0] as [{ data: Array<{ id: string; recipientUserId: string }> }];
+      const leader2Row = data.find((row) => row.recipientUserId === 'leader-2');
+      expect(leader2Row?.id).toEqual(expect.any(String));
       expect(plan).toEqual({
-        recipients: ['leader-2'],
+        recipients: [{ userId: 'leader-2', notificationId: leader2Row?.id }],
         title: '기록 연결 승인 요청이 도착했어요',
         body: expect.stringContaining('김민준'),
         url: '/team-matches/tm-1',

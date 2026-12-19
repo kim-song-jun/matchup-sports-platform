@@ -256,9 +256,12 @@ export class IdentityLinkExpiryService {
     const businessKey = `identity-attest-expired:${input.requestId}:${input.requesterUserId}`;
 
     const existing = await tx.v1Notification.findUnique({ where: { businessKey }, select: { id: true } });
+    // The id is chosen here so the push link can name the row it mirrors (`nid`).
+    const notificationId = randomUUID();
     await tx.v1Notification.createMany({
       data: [
         {
+          id: notificationId,
           recipientUserId: input.requesterUserId,
           targetType,
           targetId,
@@ -276,7 +279,7 @@ export class IdentityLinkExpiryService {
     // "만료되지 않은 요청"의 만료 알림이 나간다(Copilot 리뷰). 커밋 확정 뒤 실행되도록
     // 워커의 afterCommit 에 담는다. 훅이 없는 경로(핸들러를 직접 부르는 유닛 스펙)에서는
     // 즉시 실행으로 폴백한다.
-    const send = () => this.sendExpiryPush(input, copy, body);
+    const send = () => this.sendExpiryPush(input, notificationId, copy, body);
     if (claim.afterCommit === undefined) {
       send();
       return;
@@ -286,11 +289,12 @@ export class IdentityLinkExpiryService {
 
   private sendExpiryPush(
     input: { requesterUserId: string; requestId: string },
+    notificationId: string,
     copy: { title: string; deepLink: string | null },
     body: string,
   ): void {
     void this.webPush
-      ?.sendToUser(input.requesterUserId, { title: copy.title, body, url: copy.deepLink ?? undefined })
+      ?.sendToUser(input.requesterUserId, { notificationId, title: copy.title, body, url: copy.deepLink ?? undefined })
       .catch((error: unknown) => {
         // best-effort — 이미 커밋된 인앱 알림은 그대로 남는다. 다만 조용히 삼키면
         // 이 잡이 계속 푸시를 못 보내도 운영에서 알 수 없어 로그는 남긴다(Copilot 리뷰).

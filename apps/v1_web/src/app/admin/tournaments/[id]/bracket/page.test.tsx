@@ -402,9 +402,9 @@ describe('AdminTournamentBracketPage — 자동 진출 완전 동률', () => {
     mocks.searchParams = new URLSearchParams('tie=main-2&view=list');
     renderPage();
 
-    expect(mocks.openStagePool).toHaveBeenCalledTimes(1);
-    expect(mocks.openStagePool).toHaveBeenCalledWith('main-2');
-    expect(mocks.replace).toHaveBeenCalledWith('/admin/tournaments/t-1/bracket?view=list', { scroll: false });
+    // A single navigation that both opens the stages view and drops `tie` — two replaces would race back to the list.
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/tournaments/t-1/bracket?view=stages', { scroll: false });
   });
 
   it('순위표에는 사유로 정하기 전의 동률 팀을 편성별로 넘긴다(그 팀들의 조만)', () => {

@@ -119,12 +119,13 @@ function BracketPageBody() {
   useEffect(() => {
     if (!tiePoolKey || !staged || handledTie.current === tiePoolKey) return;
     handledTie.current = tiePoolKey;
-    openStagePool(tiePoolKey);
+    // One replace: a second navigation built from the pre-render params would drop `view=stages`.
+    setStageInitialPoolKey(tiePoolKey);
     const params = new URLSearchParams(searchParams.toString());
     params.delete('tie');
-    const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }, [tiePoolKey, staged, openStagePool, searchParams, router, pathname]);
+    params.set('view', 'stages');
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }, [tiePoolKey, staged, searchParams, router, pathname]);
 
   const body = view === 'stages' && tournament?.stagePlan ? (
     <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 md:p-6">

@@ -849,6 +849,7 @@ export const v1MswHandlers = [
     socialSignupPrefill: null,
     socialSignupNickname: null,
     socialSignupCanDefer: false,
+    analyticsUserId: null,
     user: { id: v1UserFixture.id, email: v1UserFixture.email, phone: null, accountStatus: 'active',
       onboardingStatus: v1UserFixture.onboardingStatus, authProvider: 'email', authProviders: ['email'],
       hasPassword: true, canLinkLoginMethods: true, canLinkAfterSignup: true },

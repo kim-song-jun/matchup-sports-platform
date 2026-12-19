@@ -2934,6 +2934,58 @@ describe('AuthService', () => {
     expect(result.onboarding.canResume).toBe(false);
   });
 
+  describe('me: analyticsUserId', () => {
+    const saved = { enabled: process.env.GA_USER_ID_ENABLED, secret: process.env.GA_USER_ID_SECRET };
+    const restore = (name: string, value: string | undefined) => {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    };
+    afterEach(() => {
+      restore('GA_USER_ID_ENABLED', saved.enabled);
+      restore('GA_USER_ID_SECRET', saved.secret);
+    });
+
+    it('gives each member a stable keyed value that carries neither the id nor the contact details', async () => {
+      process.env.GA_USER_ID_ENABLED = 'true';
+      process.env.GA_USER_ID_SECRET = 'k'.repeat(32);
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow({ id: 'user-1' }));
+      const first = await service.me('user-1');
+      const again = await service.me('user-1');
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow({ id: 'user-2' }));
+      const other = await service.me('user-2');
+
+      expect(first.analyticsUserId).toMatch(/^[0-9a-f]{64}$/);
+      expect(again.analyticsUserId).toBe(first.analyticsUserId);
+      expect(other.analyticsUserId).not.toBe(first.analyticsUserId);
+      // The user object still carries the real id for the app; the GA value is a separate field.
+      expect(first.user.id).toBe('user-1');
+      expect(first.analyticsUserId).not.toContain('user-1');
+    });
+
+    it('is null while the switch is off, even with a key', async () => {
+      delete process.env.GA_USER_ID_ENABLED;
+      process.env.GA_USER_ID_SECRET = 'k'.repeat(32);
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow());
+      expect((await service.me('user-1')).analyticsUserId).toBeNull();
+    });
+
+    it('is null for an operator viewing the member through member access', async () => {
+      process.env.GA_USER_ID_ENABLED = 'true';
+      process.env.GA_USER_ID_SECRET = 'k'.repeat(32);
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow());
+      expect((await service.me('user-1', true)).analyticsUserId).toBeNull();
+      expect((await service.me('user-1')).analyticsUserId).not.toBeNull();
+    });
+
+    it('rides along in the session response so a fresh login does not wait for a second /auth/me', async () => {
+      process.env.GA_USER_ID_ENABLED = 'true';
+      process.env.GA_USER_ID_SECRET = 'k'.repeat(32);
+      prisma.v1User.findUnique.mockResolvedValue(completedUserRow());
+      const { analyticsUserId } = await service.me('user-1');
+      expect((await service.sessionResponse('user-1', 'user@teameet.v1')).analyticsUserId).toBe(analyticsUserId);
+    });
+  });
+
   it('me: 회원 대리 조회는 이전 이메일 설정 플래그를 수정하지 않는다', async () => {
     prisma.v1User.findUnique.mockResolvedValue(completedUserRow({ signupEmailLoginRequired: true }));
     const result = await service.me('user-1', true);

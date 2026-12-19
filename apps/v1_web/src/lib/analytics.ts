@@ -15,6 +15,7 @@ const INTERNAL_PATH = /^\/(admin|tournament-ops)(\/|$)/;
 
 let initializedId: string | undefined;
 let internalMarked = false;
+let currentUserId: string | null = null;
 
 const IN_APP_BROWSERS: ReadonlyArray<[RegExp, string]> = [
   [/Instagram/i, 'instagram'],
@@ -125,4 +126,19 @@ export function trackRoute(path: string): void {
   if (typeof window === 'undefined' || !measurementId) return;
   ensureGtag(measurementId);
   markInternalIfConsole(path);
+}
+
+/**
+ * Ties hits to the signed-in member through GA4 `user_id`; `null` clears it so the next visitor in this
+ * browser is not attributed to the previous member. The value is the server's pseudonymous
+ * `analyticsUserId`, never the member id or contact details. It goes through `set`: a repeated `config`
+ * for the same id sends another page_view.
+ */
+export function setAnalyticsUserId(userId: string | null): void {
+  const measurementId = getGaMeasurementId();
+  if (typeof window === 'undefined' || !measurementId || userId === currentUserId) return;
+  ensureGtag(measurementId);
+  // An undefined value is how the data layer drops a key; null would be kept as a value.
+  window.gtag!('set', { user_id: userId ?? undefined });
+  currentUserId = userId;
 }

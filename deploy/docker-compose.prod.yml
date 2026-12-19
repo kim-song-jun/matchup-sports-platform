@@ -86,6 +86,10 @@ services:
       GABIA_SMS_ID: ${GABIA_SMS_ID:-}
       GABIA_API_KEY: ${GABIA_API_KEY:-}
       GABIA_SENDER_NUMBER: ${GABIA_SENDER_NUMBER:-}
+      # GA4 user_id 로 쓰는 회원 가명 식별값(GET /auth/me 의 analyticsUserId). 스위치가 정확히 "true" 이고
+      # 키가 32자 이상일 때만 값이 나가고, 아니면 null 이라 웹은 user_id 를 보내지 않는다.
+      GA_USER_ID_ENABLED: ${GA_USER_ID_ENABLED:-false}
+      GA_USER_ID_SECRET: ${GA_USER_ID_SECRET:-}
       # SES 이메일 발송. 자격증명은 인스턴스 IAM 역할에 맡기고 리전/발신주소만 준다.
       # 둘 중 하나라도 비면 실제 이메일 인증 요청은 설정 오류를 반환한다.
       SES_REGION: ${SES_REGION:-}

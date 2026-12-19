@@ -225,11 +225,26 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
 
   it('팀 전적(GET /teams/:id/records): 목록·요약·시즌·팀 카드 「최근 3개월」이 공개 경기만 센다', async () => {
     const res = await get(`/teams/${teamA}/records`).expect(200);
-    const data = res.body.data as { summary: { played: number }; availableSeasons: string[]; items: Array<{ gameId: string; leagueTitle: string | null; tournamentTitle: string | null }> };
+    const data = res.body.data as {
+      summary: { played: number; byType: Record<'tournament' | 'league' | 'friendly', { played: number }> };
+      availableSeasons: string[];
+      seasonCounts: Array<{ season: string; played: number; byType: Record<'tournament' | 'league' | 'friendly', number> }>;
+      items: Array<{ gameId: string; leagueTitle: string | null; tournamentTitle: string | null }>;
+    };
     expect(sorted(data.items.map((item) => item.gameId))).toEqual(idsOf(played, PUBLIC, 'gameId'));
     expect(data.summary.played).toBe(PUBLIC.length);
     // 숨길 경기는 모두 2026 년 경기다 — 시즌 목록에 2026 이 있으면 숨길 경기가 샌 것이다.
     expect(data.availableSeasons).toEqual(['2025']);
+    // 시즌 목록의 경기 수는 요약과 같은 기준(공개 경기만)이다 — 시즌이 하나뿐이라 요약의 구분별 수와 그대로 같아야 한다.
+    expect(data.seasonCounts).toEqual([{
+      season: '2025',
+      played: PUBLIC.length,
+      byType: {
+        tournament: data.summary.byType.tournament.played,
+        league: data.summary.byType.league.played,
+        friendly: data.summary.byType.friendly.played,
+      },
+    }]);
     expect(data.items.find((item) => item.gameId === played.leagueLive.gameId)?.leagueTitle).toContain('leagueLive');
     expect(data.items.find((item) => item.gameId === played.cupLive.gameId)?.tournamentTitle).toContain('cupLive');
 
@@ -237,14 +252,27 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
     expect((await countRecentPlayedByTeam(prisma, [teamA], recentThreeMonthsSince(now))).get(teamA) ?? 0).toBe(0);
   });
 
-  it('팀 선수 기록(GET /teams/:id/player-records): 팀원만 보고, 팀 전적과 같은 공개 경기만 세며 구분·시즌 필터를 따른다', async () => {
-    await get(`/teams/${teamA}/player-records`).expect(401);
-    await get(`/teams/${teamA}/player-records`, ownerB).expect(403);
-
+  it('팀 선수 기록(GET /teams/:id/player-records): 팀 전적과 같은 공개 규칙을 따르고, 공개 경기만 세며 구분·시즌 필터를 따른다', async () => {
     type PlayerRecords = { players: Array<{ userId: string; appearances: number; goals: number; yellowCards: number }>; hiddenPlayerCount: number };
     const all = (await get(`/teams/${teamA}/player-records`, ownerA).expect(200)).body.data as PlayerRecords;
     expect(all.hiddenPlayerCount).toBe(0);
     expect(all.players).toEqual([expect.objectContaining({ userId: player, appearances: PUBLIC.length, goals: PUBLIC.length, yellowCards: 0 })]);
+
+    // 기록 공개(기본값)인 팀은 비로그인·다른 팀 사람도 같은 순위를 본다(2026-12-19 — 기록 탭 명예의 전당).
+    expect((await get(`/teams/${teamA}/player-records`).expect(200)).body.data).toEqual(all);
+    expect((await get(`/teams/${teamA}/player-records`, ownerB).expect(200)).body.data).toEqual(all);
+
+    // 기록 공개를 끄면 팀 전적과 같이 활동 팀원만 본다.
+    await prisma.v1Team.update({ where: { id: teamA }, data: { recordsVisible: false } });
+    try {
+      for (const viewer of [undefined, ownerB]) {
+        const denied = await get(`/teams/${teamA}/player-records`, viewer).expect(403);
+        expect(denied.body.code).toBe('TEAM_RECORDS_HIDDEN');
+      }
+      await get(`/teams/${teamA}/player-records`, ownerA).expect(200);
+    } finally {
+      await prisma.v1Team.update({ where: { id: teamA }, data: { recordsVisible: true } });
+    }
 
     const league = (await get(`/teams/${teamA}/player-records?type=league`, player).expect(200)).body.data as PlayerRecords;
     expect(league.players[0]).toEqual(expect.objectContaining({ appearances: 1, goals: 1 }));

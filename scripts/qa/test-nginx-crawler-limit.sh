@@ -3,7 +3,7 @@
 #  - 수집기 UA(GPTBot 등)는 화면(/)과 /_next/image 에서 한도를 넘기면 429 를 받는다.
 #  - 사람 UA 와 검색 엔진 UA(Googlebot)는 같은 양을 보내도 전부 통과한다.
 #  - 수집기 종류마다 한도가 따로다(GPTBot 이 소진돼도 ClaudeBot 은 통과).
-#  - 같은 location(`/`)의 캐시 헤더: 화면은 no-store, 아이콘은 하루, 운영의 검색·AI 안내 파일은 5분 공개 캐시.
+#  - 같은 location(`/`)의 캐시 헤더: 화면은 no-store, 아이콘은 하루, 운영의 검색·AI 안내 파일은 5분 공개 캐시(오류 응답은 저장하지 않는다).
 # 가짜 웹(응답 200)을 같은 컨테이너의 3013 에 띄워 실제 설정을 그대로 올린다. docker 가 필요하다.
 # nginx 이미지는 compose 에 고정된 것을 쓴다(NGINX_TEST_IMAGE 로 바꿀 수 있다).
 set -Eeuo pipefail
@@ -37,7 +37,16 @@ events {}
 http {
   access_log off;
   error_log /dev/null;
-  server { listen 3013; listen 8121; location / { return 200 "ok"; } }
+  server {
+    listen 3013; listen 8121;
+    # 시험용 요청 헤더로 오류·재확인(304) 응답을 만든다.
+    location / {
+      if ($http_x_stub_status = 404) { return 404; }
+      if ($http_x_stub_status = 500) { return 500; }
+      if ($http_if_none_match) { return 304; }
+      return 200 "ok";
+    }
+  }
 }
 STUB
 
@@ -47,14 +56,23 @@ codes() {
   curl -sk -o /dev/null -w '%{http_code}\n' -H "Host: ${HOST_NAME}" -A "${ua}" \
     "https://127.0.0.1:${PORT}${path}?n=[1-${count}]" | sort | uniq -c | awk '{ printf "%s=%s ", $2, $1 }'
 }
-header_of() { # <경로> <헤더 이름> → 응답 헤더 값(없으면 빈 문자열)
-  { curl -sk -o /dev/null -D - -H "Host: ${HOST_NAME}" "https://127.0.0.1:${PORT}$1" || true; } \
-    | tr -d '\r' | awk -F': ' -v h="$2" 'tolower($1) == h { print $2 }'
+header_of() { # <경로> <헤더 이름> [curl 추가 인자...] → 응답 헤더 값(없으면 빈 문자열)
+  local path="$1" name="$2"
+  shift 2
+  { curl -sk -o /dev/null -D - -H "Host: ${HOST_NAME}" "$@" "https://127.0.0.1:${PORT}${path}" || true; } \
+    | tr -d '\r' | awk -F': ' -v h="${name}" 'tolower($1) == h { print $2 }'
 }
-expect_header() { # <설명> <경로> <헤더 이름(소문자)> <기대값>
-  local actual
-  actual="$(header_of "$2" "$3")"
-  if [[ "${actual}" == "$4" ]]; then pass "$1 → ${actual:-(없음)}"; else fail "$1: 기대 '$4', 실제 '${actual}'"; fi
+expect_header() { # <설명> <경로> <헤더 이름(소문자)> <기대값> [curl 추가 인자...]
+  local description="$1" path="$2" name="$3" expected="$4" actual
+  shift 4
+  actual="$(header_of "${path}" "${name}" "$@")"
+  if [[ "${actual}" == "${expected}" ]]; then pass "${description} → ${actual:-(없음)}"; else fail "${description}: 기대 '${expected}', 실제 '${actual}'"; fi
+}
+# <경로> <UA> <횟수> → 한도를 넘겨 받은 첫 429 응답의 Cache-Control(429 가 없으면 빈 문자열)
+cache_control_on_429() {
+  { curl -sk -o /dev/null -D - -H "Host: ${HOST_NAME}" -A "$2" "https://127.0.0.1:${PORT}$1?n=[1-$3]" || true; } \
+    | tr -d '\r' \
+    | awk '/^HTTP/ { code = $2 } tolower($1) == "cache-control:" && code == 429 && !seen { sub(/^[^:]*: /, ""); print; seen = 1 }'
 }
 count_of() { # <결과> <코드>
   local value
@@ -118,11 +136,20 @@ run_conf() {
     expect_header "아이콘 ${icon} 은 하루 공개 캐시" "${icon}" cache-control 'public, max-age=86400'
     expect_header "아이콘 ${icon} 에는 Pragma 가 없다" "${icon}" pragma ''
   done
+  # 공개 캐시는 성공 응답(200)과 재확인(304)만이다. 오류는 한 클라이언트의 실패가 다른 이에게 저장되지 않게 no-store 다.
+  no_store='no-cache, no-store, must-revalidate'
+  expect_header '아이콘 재확인(304)은 공개 캐시를 유지한다' /favicon.ico cache-control 'public, max-age=86400' -H 'If-None-Match: "t"'
+  expect_header '아이콘 upstream 404 는 저장하지 않는다' /favicon.ico cache-control "${no_store}" -H 'X-Stub-Status: 404'
+  expect_header '아이콘 upstream 500 은 저장하지 않는다' /apple-touch-icon.png cache-control "${no_store}" -H 'X-Stub-Status: 500'
+  result="$(cache_control_on_429 /favicon.ico Amazonbot/0.1 150)"
+  [[ "${result}" == "${no_store}" ]] && pass "아이콘 한도 초과 429 는 저장하지 않는다 → ${result}" || fail "아이콘 한도 초과 429 의 Cache-Control 이 '${result:-(429 없음)}' 이다"
   # alpha 는 robots·sitemap·llms 를 `/` 가 아닌 전용 location 이 맡는다.
   if [[ "${conf}" == nginx.conf ]]; then
     for file in /robots.txt /sitemap.xml /llms.txt /llms-full.txt; do
       expect_header "안내 파일 ${file} 은 5분 공개 캐시" "${file}" cache-control 'public, max-age=300'
+      expect_header "안내 파일 ${file} 의 upstream 500 은 저장하지 않는다" "${file}" cache-control "${no_store}" -H 'X-Stub-Status: 500'
     done
+    expect_header '안내 파일 재확인(304)은 공개 캐시를 유지한다' /sitemap.xml cache-control 'public, max-age=300' -H 'If-None-Match: "t"'
     expect_header '비슷한 이름 /sitemap.xml.bak 은 저장하지 않는다' /sitemap.xml.bak cache-control 'no-cache, no-store, must-revalidate'
   fi
 

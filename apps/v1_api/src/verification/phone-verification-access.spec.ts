@@ -62,6 +62,7 @@ describe('isPhoneVerificationRequestAllowed', () => {
     expect(isPhoneVerificationRequestAllowed('POST', '/api/v1/auth/logout')).toBe(true);
     expect(isPhoneVerificationRequestAllowed('POST', '/api/v1/me/withdrawal-request')).toBe(true);
     expect(isPhoneVerificationRequestAllowed('POST', '/api/v1/terms/consents')).toBe(true);
+    expect(isPhoneVerificationRequestAllowed('POST', '/api/v1/terms/privacy-notice/acknowledge')).toBe(true);
     expect(isPhoneVerificationRequestAllowed('PATCH', '/api/v1/admin/tournaments/t-1')).toBe(true);
   });
 

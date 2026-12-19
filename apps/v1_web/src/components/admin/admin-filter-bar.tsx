@@ -10,7 +10,7 @@ export interface StatusOption {
   count?: number;
 }
 
-interface AdminFilterBarProps {
+export interface AdminFilterBarProps {
   /** Visually-hidden label text for the search input (for a11y) */
   searchLabel?: string;
   searchPlaceholder?: string;

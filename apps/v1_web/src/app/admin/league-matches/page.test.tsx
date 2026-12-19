@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest';
+import { installMatchMedia } from '@/test/match-media';
 import AdminLeagueHubPage from './page';
 
 const leagueListMock = vi.fn();
@@ -164,7 +165,9 @@ describe('AdminLeagueHubPage', () => {
     expect(screen.getAllByText('이 조건의 리그가 없어요').length).toBeGreaterThan(0);
   });
 
-  it('passes the 공개 여부 filter to the list hook and keeps it in the URL', async () => {
+  it('passes the inline 공개 여부 filter (768px and up) to the list hook and keeps it in the URL', async () => {
+    const media = installMatchMedia(1280);
+    onTestFinished(() => media.restore());
     const user = userEvent.setup();
     render(<AdminLeagueHubPage />);
 

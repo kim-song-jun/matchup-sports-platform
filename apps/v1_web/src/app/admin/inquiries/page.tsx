@@ -7,9 +7,10 @@ import { X } from 'lucide-react';
 import {
   AdminButton,
   AdminDataTable,
+  AdminDetailFilterRow,
   AdminEmpty,
-  AdminFilterBar,
   AdminLinkButton,
+  AdminListFilterBar,
   AdminPageHeader,
   AdminSelect,
   AdminStatusPill,
@@ -145,6 +146,52 @@ function AdminInquiriesPageContent() {
     count: option.value ? reportReasonCounts?.[option.value] : reportReasonTotal,
   }));
 
+  // 넓은 화면은 칩 줄 옆에, 폰은 「상세 필터」 패널 안에 — 같은 두 셀렉트를 폭만 달리해 그린다.
+  const categorySelect = (fullWidth: boolean) => (
+    <AdminSelect
+      hideLabel
+      fullWidth={fullWidth}
+      ariaLabel="문의 분류 필터"
+      value={activeCategory}
+      onChange={setActiveCategory}
+      options={categoryOptions.map((option) => ({
+        value: option.value,
+        label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
+      }))}
+    />
+  );
+  const reasonSelect = (fullWidth: boolean) => (
+    <AdminSelect
+      hideLabel
+      fullWidth={fullWidth}
+      ariaLabel="신고 사유 필터"
+      value={activeReportReason}
+      onChange={setActiveReportReason}
+      options={reportReasonOptions.map((option) => ({
+        value: option.value,
+        label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
+      }))}
+    />
+  );
+  const showReason = activeCategory === 'report';
+
+  const detailTags = [
+    ...(activeCategory
+      ? [{
+          key: 'category',
+          label: `분류: ${CATEGORY_OPTIONS.find((option) => option.value === activeCategory)?.label ?? activeCategory}`,
+          onRemove: () => setActiveCategory(''),
+        }]
+      : []),
+    ...(showReason && activeReportReason
+      ? [{
+          key: 'reportReason',
+          label: `신고 사유: ${REPORT_REASON_OPTIONS.find((option) => option.value === activeReportReason)?.label ?? activeReportReason}`,
+          onRemove: () => setActiveReportReason(''),
+        }]
+      : []),
+  ];
+
   return (
     <>
       <AdminPageHeader
@@ -184,7 +231,7 @@ function AdminInquiriesPageContent() {
           </div>
         ) : null}
 
-        <AdminFilterBar
+        <AdminListFilterBar
           searchLabel="문의 검색"
           searchPlaceholder="제목, 내용, 사용자 검색"
           searchValue={search}
@@ -192,32 +239,23 @@ function AdminInquiriesPageContent() {
           statusOptions={statusOptions}
           activeStatus={activeStatus}
           onStatusChange={setActiveStatus}
-          rightSlot={
+          detailLabel="문의 상세 필터"
+          inline={<>{categorySelect(false)}{showReason ? reasonSelect(false) : null}</>}
+          panel={
             <>
-              <AdminSelect
-                hideLabel
-                ariaLabel="문의 분류 필터"
-                value={activeCategory}
-                onChange={setActiveCategory}
-                options={categoryOptions.map((option) => ({
-                  value: option.value,
-                  label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
-                }))}
-              />
-              {activeCategory === 'report' ? (
-                <AdminSelect
-                  hideLabel
-                  ariaLabel="신고 사유 필터"
-                  value={activeReportReason}
-                  onChange={setActiveReportReason}
-                  options={reportReasonOptions.map((option) => ({
-                    value: option.value,
-                    label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
-                  }))}
-                />
-              ) : null}
+              <AdminDetailFilterRow label="분류">{categorySelect(true)}</AdminDetailFilterRow>
+              {showReason ? <AdminDetailFilterRow label="신고 사유">{reasonSelect(true)}</AdminDetailFilterRow> : null}
             </>
           }
+          tags={detailTags}
+          hasAnyFilter={Boolean(search.trim() || activeStatus || activeCategory || activeReportedTeamId)}
+          onReset={() => {
+            setSearch('');
+            setActiveStatus('');
+            setActiveCategory('');
+            setActiveReportReason('');
+            setActiveReportedTeamId('');
+          }}
         />
 
         {/* 문의는 제목·분류·상태를 한눈에 훑고 처리 대상을 고르는 목록이다. 카드 그리드로는

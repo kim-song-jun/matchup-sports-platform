@@ -18,6 +18,22 @@ export function adminPushTargetLabel(target: 'user' | 'broadcast' | 'competition
   return '대상 미보관';
 }
 
+const PUSH_CAMPAIGN_STATUS_LABELS = {
+  draft: '초안',
+  pending_approval: '승인 대기',
+  scheduled: '예약됨',
+  sending: '발송 중',
+  sent: '발송됨',
+  expired: '만료',
+  cancelled: '취소됨',
+  rejected: '반려',
+} as const;
+
+/** 푸시 발송 캠페인 상태 — 미매핑 값은 영문 코드 대신 안전한 한글로 떨어진다. */
+export function adminPushCampaignStatusLabel(status: string): string {
+  return (PUSH_CAMPAIGN_STATUS_LABELS as Record<string, string>)[status] ?? '처리됨';
+}
+
 /** 성별 조건 표기 — 고르면 그 성별과 성별 미입력 회원이 함께 받는다는 사실을 라벨에 담는다. */
 export function adminPushGenderLabel(gender: 'male' | 'female' | null | undefined): string {
   if (gender === 'male') return '남성 (성별 미입력 포함)';

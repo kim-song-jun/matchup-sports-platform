@@ -37,7 +37,6 @@ export type { ReasonStatusOption } from './admin-reason-modal';
 export { AdminTeamRenameModal } from './admin-team-rename-modal';
 
 // ── Ops tools ─────────────────────────────────────────────────────────────
-export { PushSendForm } from './push-send-form';
 export { OperationFlagTogglePanel } from './operation-flag-toggle-panel';
 
 // ── Empty / error / loading ───────────────────────────────────────────────

@@ -120,6 +120,9 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1TournamentFields: () => ({ data: { items: [{ id: 'field-a', name: '등록 A구장', active: true }] }, isPending: false, isError: false }),
   useV1UpdateLeagueDiscipline: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useV1ActivePopup: vi.fn(),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   // 그룹 B 감사 결함 1: 참가팀 추가·제거. 대부분의 테스트는 로스터 조작을 다루지 않으므로
   // 무해한 기본값이면 충분하다.
   useV1AddLeagueTeam: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),

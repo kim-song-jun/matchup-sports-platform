@@ -21,6 +21,9 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
 
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1ActivePopup: vi.fn(),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   useV1LeagueMatch: vi.fn(),
   useV1LeagueMatchStandings: vi.fn(),
   useV1LeagueMatchPlayerRecords: vi.fn(),

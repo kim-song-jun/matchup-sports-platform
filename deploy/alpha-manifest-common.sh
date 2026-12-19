@@ -145,6 +145,7 @@ validate_alpha_final_release_manifest() {
        .database.task168.schemaSha256 == "dd27116a9286bf009467c8abfc7f56819f0c2b38c132bda07c862ad9743d7ffa" or
        .database.task168.schemaSha256 == "9ad39ea52c26ae3bd9071197f61b8b843043a6710d9c0c5e967ed9a6a5e781bf" or
        .database.task168.schemaSha256 == "d3b31009af609b5784d03abfbc4538b6d6ad45113b5439070828c57fd43c1b8e" or
+       .database.task168.schemaSha256 == "b8af30b92d1042c31afb5d88a038ce259c6213fb9ce35370c5012502d0d33c99" or
        .database.task168.schemaSha256 == "f1209caebaeb9b5b7f9c7d655b9e64659455da3f5d73daa9eaebab460efba937" or
        .database.task168.schemaSha256 == "af2188381f21e5e62809fbbcfbbb729ac8a89c5cb529ddced842dff8f7e5ed84" or
        .database.task168.schemaSha256 == "8f992c73e56e5112c6805e47e2316d7db0553ba8c14dc7d60db0949923d0f616" or

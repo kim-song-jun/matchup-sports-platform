@@ -20,6 +20,9 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
   useV1ActivePopup: vi.fn(() => ({ data: undefined, isPending: false })),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));

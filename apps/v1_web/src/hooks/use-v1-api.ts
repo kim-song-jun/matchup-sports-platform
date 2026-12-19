@@ -120,6 +120,8 @@ import type {
   V1LoginStepUpResendResult,
   V1CurrentSignupTerms,
   V1CurrentTerms,
+  V1PrivacyNoticeAcknowledgement,
+  V1PrivacyNoticeStatus,
   V1ChatMessage,
   V1ChatMessageSendResult,
   V1ChatShareKind,
@@ -3544,6 +3546,27 @@ export function useV1AcceptSignupTerms() {
         );
       }
       queryClient.invalidateQueries({ queryKey: v1Keys.authMe() });
+    },
+  });
+}
+
+/** 처리방침이 바뀐 뒤 아직 확인하지 않은 회원에게 띄울 안내. 서버가 재동의 대상·관리자 회원 조회에는 required:false 를 준다. */
+export function useV1PrivacyNotice(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: v1Keys.privacyNotice(),
+    queryFn: () => v1Get<V1PrivacyNoticeStatus>('/terms/privacy-notice'),
+    enabled: options?.enabled,
+    retry: false,
+  });
+}
+
+export function useV1AcknowledgePrivacyNotice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (documentId: string) =>
+      v1Post<V1PrivacyNoticeAcknowledgement>('/terms/privacy-notice/acknowledge', { documentId }),
+    onSuccess: () => {
+      queryClient.setQueryData<V1PrivacyNoticeStatus>(v1Keys.privacyNotice(), { required: false, notice: null });
     },
   });
 }

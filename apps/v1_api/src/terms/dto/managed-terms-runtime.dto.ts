@@ -12,3 +12,8 @@ export class AcceptManagedTermsDto {
   @IsUUID('4', { each: true })
   documentIds!: string[];
 }
+
+export class AcknowledgePrivacyNoticeDto {
+  @IsUUID('4')
+  documentId!: string;
+}

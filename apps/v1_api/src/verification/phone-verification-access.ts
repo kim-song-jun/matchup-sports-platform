@@ -67,7 +67,7 @@ const ALLOWED_WRITE_PREFIXES = [
 ];
 
 /** 접두사로 열면 이웃 경로까지 삼키는 것들 — 정확히 일치할 때만 연다. */
-const ALLOWED_WRITE_PATHS = ['/terms/consents', '/notification-preferences'];
+const ALLOWED_WRITE_PATHS = ['/terms/consents', '/terms/privacy-notice/acknowledge', '/notification-preferences'];
 
 /**
  * 플랫폼 관리자는 휴대폰 인증 게이트에서 면제된다.

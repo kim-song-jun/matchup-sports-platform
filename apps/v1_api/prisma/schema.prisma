@@ -1579,13 +1579,16 @@ model V1TeamRecruitment {
   /// 구하는 포지션 코드(종목 대회 프리셋 `lineup.positions[].code`). 비면 '포지션 무관'이다.
   /// 포지션이 없는 종목(러닝·수영)은 늘 비어 있다.
   positions      String[]  @default([])
-  /// 한 줄 소개(40자 안쪽). 없으면 화면이 팀 소개 첫 줄을 대신 쓴다.
+  /// 구하는 나이대 코드(teens·20s·30s·40s·50_plus). 비면 '나이 무관'이다.
+  ageGroups      String[]  @default([]) @map("age_groups")
+  /// 한 줄 소개(40자 안쪽). 2026-12-19부터 켜거나 고칠 때 필수다 — 그 전에 켠 모집은 비어 있을 수 있다.
   message        String?
-  /// 처음 켠 시각 — 목록 정렬의 기준. 연장하거나 끈 지 24시간 안에 다시 켜면 그대로 둔다.
+  /// 시작 시각 — 운영진이 고른 시작일의 KST 자정(2026-12-19부터, 그 전에 켠 모집은 켠 시각). 이 시각 전이면 '모집 예정'이다.
+  /// 목록 '최근 시작' 정렬의 기준이다.
   startedAt      DateTime  @map("started_at")
-  /// 끝나는 시각. 켜거나 연장한 시각 + 30일.
+  /// 끝나는 시각 — 고른 마감일 다음 날 KST 자정. 시작일·마감일을 포함해 30일까지.
   endsAt         DateTime  @map("ends_at")
-  /// 끝나기 3일 전 알림을 보낸 시각. 연장하면 비워 다음 끝에 다시 알린다.
+  /// 끝나기 3일 전 알림을 보낸 시각. 마감일을 바꾸면 비워 새 마감에 다시 알린다.
   reminderSentAt DateTime? @map("reminder_sent_at")
   closedAt       DateTime? @map("closed_at")
   /// manual · expired · team_full · join_closed · team_archived · sport_changed

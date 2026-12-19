@@ -27,6 +27,8 @@ interface BottomSheetBaseProps {
    */
   open: boolean;
   pending?: boolean;
+  /** title 머리의 닫기(✕) 버튼을 그리지 않는다 — 바깥(scrim)·드래그·ESC·뒤로가기로 닫는다(팀원 모집 시트, 2026-12-19). */
+  hideClose?: boolean;
   children: ReactNode;
 }
 
@@ -86,7 +88,7 @@ const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea, label, [role="
  * 없으므로 임계치 미만이면 무조건 원위치, 초과면 무조건 닫는다.
  */
 export function BottomSheet(props: BottomSheetProps) {
-  const { open, pending = false, closeHref, onClose, children, title, ariaLabel } = props;
+  const { open, pending = false, hideClose = false, closeHref, onClose, children, title, ariaLabel } = props;
   const router = useRouter();
 
   const navigate = useCallback(
@@ -230,11 +232,11 @@ export function BottomSheet(props: BottomSheetProps) {
         {/* title 을 넘기는 시트는 헤더를 이 컴포넌트가 그리므로 드래그 손잡이도 여기서 앞에 둔다. */}
         {title ? <div className="tm-filter-sheet-handle" aria-hidden="true" /> : null}
         {title ? (
-          <div className="tm-filter-sheet-head" style={{ marginBottom: 4 }}>
+          <div className="tm-filter-sheet-head" style={hideClose ? { marginBottom: 16, minHeight: 0 } : { marginBottom: 4 }}>
             <p id={titleId} className="tm-text-body-lg" style={{ fontWeight: 700, color: 'var(--text-strong)' }}>
               {title}
             </p>
-            <button
+            {hideClose ? null : <button
               ref={initialFocusRef}
               disabled={pending}
               type="button"
@@ -243,7 +245,7 @@ export function BottomSheet(props: BottomSheetProps) {
               className="tm-btn tm-btn-icon tm-btn-ghost"
             >
               ✕
-            </button>
+            </button>}
           </div>
         ) : null}
         {children}

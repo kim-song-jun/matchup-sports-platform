@@ -24,7 +24,7 @@ describe('TeamRecruitmentScanService.scanHandler', () => {
   function build(rows: Array<Record<string, unknown>>, updated = 1) {
     const tx = {
       v1TeamRecruitment: {
-        findMany: jest.fn(async () => rows.map((row, index) => ({ id: `rec-${index}`, teamId: `team-${index}`, reminderSentAt: null, team: team(), ...row }))),
+        findMany: jest.fn(async () => rows.map((row, index) => ({ id: `rec-${index}`, teamId: `team-${index}`, startedAt: at(-20 * DAY), reminderSentAt: null, team: team(), ...row }))),
         updateMany: jest.fn(async () => ({ count: updated })),
       },
       v1StatusChangeLog: { create: jest.fn(async () => ({})) },
@@ -69,7 +69,7 @@ describe('TeamRecruitmentScanService.scanHandler', () => {
         targetType: 'team',
         targetId: 'team-0',
         title: '팀원 모집이 끝났어요',
-        body: '"마포 FC" · 30일이 지나 모집이 끝났어요. 운영 메뉴에서 다시 시작할 수 있어요.',
+        body: '"마포 FC" · 모집 기간이 끝났어요. 운영 메뉴에서 다시 시작할 수 있어요.',
         deepLink: '/teams/team-0',
         businessKey: `team-recruitment-closed:rec-0:${endsAt.toISOString()}:team-0-owner`,
       }),
@@ -91,7 +91,7 @@ describe('TeamRecruitmentScanService.scanHandler', () => {
     expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
-  it('끝나기 3일 전이면 한 번 연장 안내를 보낸다 — 키에 끝나는 시각이 있어 연장 뒤 다시 안내할 수 있다', async () => {
+  it('끝나기 3일 전이면 한 번 마감 안내를 보낸다 — 키에 끝나는 시각이 있어 마감일을 바꾸면 다시 안내할 수 있다', async () => {
     const endsAt = at(2 * DAY);
     const { tx, run, notifications } = build([{ endsAt }]);
     await run();
@@ -101,12 +101,12 @@ describe('TeamRecruitmentScanService.scanHandler', () => {
     });
     expect(notifications()[0]).toMatchObject({
       title: '팀원 모집이 3일 뒤 끝나요',
-      body: '"마포 FC" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.',
+      body: '"마포 FC" · 계속 모집하려면 운영 메뉴에서 마감일을 바꿔 주세요.',
       businessKey: `team-recruitment-ending:rec-0:${endsAt.toISOString()}:team-0-owner`,
     });
   });
 
-  it('운영진이 같은 순간 연장·종료해 행이 바뀌었으면(0건) 알리지 않는다', async () => {
+  it('운영진이 같은 순간 마감일을 바꾸거나 끝내 행이 바뀌었으면(0건) 알리지 않는다', async () => {
     const { tx, run } = build([{ endsAt: at(-HOUR) }, { endsAt: at(DAY) }], 0);
     await run();
     expect(tx.v1TeamRecruitment.updateMany).toHaveBeenCalledTimes(2);

@@ -38,11 +38,6 @@ export class TeamRecruitmentController {
     return this.recruitment.update(user, teamId, dto);
   }
 
-  @Post('teams/:teamId/recruitment/extend')
-  @UseGuards(V1AuthGuard)
-  extend(@CurrentUser() user: V1AuthUser, @Param('teamId') teamId: string) {
-    return this.recruitment.extend(user, teamId);
-  }
 
   @Post('teams/:teamId/recruitment/close')
   @UseGuards(V1AuthGuard)

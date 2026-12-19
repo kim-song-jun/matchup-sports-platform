@@ -38,7 +38,7 @@ function render(ui: ReactElement) {
 const FUTSAL = { id: 'sport-futsal', name: '풋살', levels: [], positionOptions: [{ code: 'ala', label: '아라', goalkeeper: false }, { code: 'pivo', label: '피보', goalkeeper: false }] };
 const SEOUL = { id: 'region-seoul', name: '서울', parentId: null };
 const GANGSEO = { id: 'region-gangseo', name: '강서구', parentId: 'region-seoul' };
-const recruitment = { positions: ['ala', 'pivo'], message: '평일 저녁에 같이 뛸 아라 구해요', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' };
+const recruitment = { positions: ['ala', 'pivo'], ageGroups: [], message: '평일 저녁에 같이 뛸 아라 구해요', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' };
 const listTeam = (id: string, name: string, withRecruitment: boolean) => ({
   id, teamId: id, name, sportName: '풋살', sport: { sportId: FUTSAL.id, name: '풋살' }, regionName: '서울 강서구',
   memberCount: 8, memberGoalCount: 20, trustState: 'none', joinPolicy: 'approval_required', recruitment: withRecruitment ? recruitment : null,
@@ -67,7 +67,7 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
   it('내 포지션·내 지역을 기준으로 읽어 가로 줄을 그리고, 전체 보기로 모집 목록에 간다', () => {
     render(<TeamListPageClient />);
     expect(hookMocks.useV1RecruitingTeams).toHaveBeenLastCalledWith(
-      { sportId: undefined, sort: 'my_position', preferPositions: 'ala', preferRegionId: SEOUL.id, limit: 10 },
+      { sportId: undefined, sort: 'my_position', preferPositions: 'ala', preferSportIds: 'sport-futsal', preferAgeGroup: undefined, preferRegionId: SEOUL.id, limit: 10 },
       { enabled: true },
     );
     const strip = screen.getByRole('region', { name: '팀원 모집 중 12' });

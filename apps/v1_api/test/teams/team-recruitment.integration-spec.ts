@@ -14,6 +14,7 @@ import {
   TeamRecruitmentScanService,
 } from '../../src/jobs/team-recruitment/team-recruitment-scan.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { kstDateString } from '../../src/teams/team-recruitment';
 import { ManagedTermsRuntimeService } from '../../src/terms/managed-terms-runtime.service';
 import { createV1IntegrationApp } from '../integration/integration-app';
 
@@ -28,6 +29,16 @@ const otherTeamId = `${PREFIX}-other-team`;
 const cityId = `${PREFIX}-city`;
 const districtId = `${PREFIX}-district`;
 const otherCityId = `${PREFIX}-other-city`;
+/** 오늘부터 n일 뒤의 KST 날짜. */
+const kstInDays = (days: number) => kstDateString(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+/** 시트가 보내는 값 — 오늘부터 14일(2026-12-19: 기간은 운영진이 고르고, 한 줄 소개는 필수). */
+const body = (overrides: Record<string, unknown> = {}) => ({
+  positions: ['ALA'],
+  message: '같이 뛰어요',
+  startDate: kstInDays(0),
+  endDate: kstInDays(13),
+  ...overrides,
+});
 const DAY = 24 * 60 * 60 * 1000;
 
 // 목록 조회의 sportId 는 UUID 로 검사한다 — 이 스위트가 종목을 만들 때도 UUID 를 쓴다(빈 DB 의 CI 에서 400 이 났다).
@@ -147,10 +158,10 @@ describe('팀원 모집 계약', () => {
   });
 
   it('멤버는 켜지 못하고, 매니저가 켜면 팀 목록·상세·모집 목록에 함께 보인다', async () => {
-    await as(memberId).post(`/teams/${teamId}/recruitment`, { positions: ['PIVO'] }).expect(403);
+    await as(memberId).post(`/teams/${teamId}/recruitment`, body({ positions: ['PIVO'] })).expect(403);
     expect(await prisma.v1TeamRecruitment.count({ where: { teamId } })).toBe(0);
 
-    const started = await as(managerId).post(`/teams/${teamId}/recruitment`, { positions: ['PIVO', 'ALA'], message: ' 주말 아침 풋살 ' }).expect(201);
+    const started = await as(managerId).post(`/teams/${teamId}/recruitment`, body({ positions: ['PIVO', 'ALA'], message: ' 주말 아침 풋살 ' })).expect(201);
     expect(started.body.data).toMatchObject({ status: 'open', positions: ['ALA', 'PIVO'], message: '주말 아침 풋살', lockedReason: null });
 
     const detail = await http().get(`/api/v1/teams/${teamId}`).expect(200);
@@ -161,13 +172,13 @@ describe('팀원 모집 계약', () => {
     const recruiting = await http().get(`/api/v1/teams/recruiting?regionId=${cityId}&preferPositions=PIVO`).expect(200);
     expect(recruiting.body.data.items).toEqual([expect.objectContaining({ id: teamId, recruitment: expect.objectContaining({ myPositionMatch: true }) })]);
 
-    await as(ownerId).post(`/teams/${teamId}/recruitment`, { positions: ['ALA'] }).expect(409);
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: ['ALA'] })).expect(409);
     expect(await prisma.v1StatusChangeLog.count({ where: { targetType: 'team_recruitment', actorUserId: managerId } })).toBe(1);
   });
 
   it('모집 목록은 종목·지역·포지션·마감으로 거르고, 내 포지션 → 내 지역 순으로 줄 세운다', async () => {
-    await as(ownerId).post(`/teams/${teamId}/recruitment`, { positions: ['FIXO'] }).expect(201);
-    await as(otherOwnerId).post(`/teams/${otherTeamId}/recruitment`, { positions: ['PIVO'] }).expect(201);
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: ['FIXO'] })).expect(201);
+    await as(otherOwnerId).post(`/teams/${otherTeamId}/recruitment`, body({ positions: ['PIVO'] })).expect(201);
 
     expect(await recruitingIds(`?sportId=${sportId}&preferPositions=PIVO&preferRegionId=${cityId}`)).toEqual([otherTeamId, teamId]);
     expect(await recruitingIds(`?sportId=${sportId}&preferRegionId=${cityId}`)).toEqual([teamId, otherTeamId]);
@@ -179,15 +190,45 @@ describe('팀원 모집 계약', () => {
     expect(await recruitingIds(`?sportId=${sportId}&sort=ending_soon`)).toEqual([teamId, otherTeamId]);
   });
 
+  it('시작일이 오늘 이후면 모집 예정으로 숨겨 두고, 그날이 되면 목록에 보인다', async () => {
+    const scheduled = await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ startDate: kstInDays(2), endDate: kstInDays(10) })).expect(201);
+    expect(scheduled.body.data).toMatchObject({ status: 'scheduled', startDate: kstInDays(2), endDate: kstInDays(10) });
+    expect(await recruitingIds()).not.toContain(teamId);
+    expect((await http().get(`/api/v1/teams/${teamId}`).expect(200)).body.data.recruitment).toBeNull();
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body()).expect(409);
+
+    await prisma.v1TeamRecruitment.update({ where: { teamId }, data: { startedAt: new Date(Date.now() - 60_000) } });
+    expect(await recruitingIds()).toContain(teamId);
+  });
+
+  it('지난 시작일·30일 넘는 기간·빈 한 줄 소개는 400 이다', async () => {
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ startDate: kstInDays(-1) })).expect(400);
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ endDate: kstInDays(30) })).expect(400);
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ message: ' ' })).expect(400);
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, { positions: ['ALA'], message: '같이 뛰어요' }).expect(400);
+    expect(await prisma.v1TeamRecruitment.count({ where: { teamId } })).toBe(0);
+  });
+
+  it('같은 종목의 포지션 무관 팀은 추천이고, 팀이 정한 나이대에 내가 없으면 추천이 아니다', async () => {
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: [], ageGroups: ['20s', '30s'] })).expect(201);
+    const match = async (query: string) =>
+      (await http().get(`/api/v1/teams/recruiting?regionId=${cityId}${query}`).expect(200)).body.data.items[0]?.recruitment?.myPositionMatch;
+    expect(await match(`&preferSportIds=${sportId}`)).toBe(true);
+    expect(await match(`&preferSportIds=${sportId}&preferAgeGroup=30s`)).toBe(true);
+    expect(await match(`&preferSportIds=${sportId}&preferAgeGroup=40s`)).toBe(false);
+    expect(await match(`&preferSportIds=other-sport`)).toBe(false);
+    expect((await as(ownerId).get(`/teams/${teamId}/recruitment`).expect(200)).body.data.ageGroups).toEqual(['20s', '30s']);
+  });
+
   it('정원이 차면 그 즉시 목록에서 빠지고 다시 켤 수 없다 — 스캔이 닫고 팀장·매니저에게 알린다', async () => {
-    await as(ownerId).post(`/teams/${teamId}/recruitment`, { positions: [] }).expect(201);
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: [] })).expect(201);
     await prisma.v1TeamProfile.update({ where: { teamId }, data: { memberGoalCount: 3 } });
 
     expect(await recruitingIds()).not.toContain(teamId);
     expect((await http().get(`/api/v1/teams/${teamId}`).expect(200)).body.data.recruitment).toBeNull();
     const view = await as(ownerId).get(`/teams/${teamId}/recruitment`).expect(200);
     expect(view.body.data).toMatchObject({ status: 'closed', lockedReason: 'TEAM_FULL', closedReason: 'team_full' });
-    await as(ownerId).post(`/teams/${teamId}/recruitment/extend`).expect(409);
+    await as(ownerId).patch(`/teams/${teamId}/recruitment`, body()).expect(409);
 
     await runScan();
 
@@ -199,9 +240,9 @@ describe('팀원 모집 계약', () => {
     ]);
   });
 
-  it('끝나기 3일 전에 한 번 안내하고, 연장하면 오늘부터 30일로 늘고 다시 안내할 수 있다', async () => {
-    await as(ownerId).post(`/teams/${teamId}/recruitment`, { positions: ['GOLEIRO'] }).expect(201);
-    await prisma.v1TeamRecruitment.update({ where: { teamId }, data: { endsAt: new Date(Date.now() + 2 * DAY) } });
+  it('끝나기 3일 전에 한 번 안내하고, 마감일을 바꾸면 다시 안내할 수 있다', async () => {
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: ['GOLEIRO'] })).expect(201);
+    await prisma.v1TeamRecruitment.update({ where: { teamId }, data: { startedAt: new Date(Date.now() - 10 * DAY), endsAt: new Date(Date.now() + 2 * DAY) } });
 
     await runScan();
     await runScan();
@@ -209,13 +250,25 @@ describe('팀원 모집 계약', () => {
     expect(await prisma.v1Notification.count({ where: { recipientUserId: ownerId, title: '팀원 모집이 3일 뒤 끝나요' } })).toBe(1);
     expect((await prisma.v1TeamRecruitment.findUniqueOrThrow({ where: { teamId } })).reminderSentAt).not.toBeNull();
 
-    const extended = await as(managerId).post(`/teams/${teamId}/recruitment/extend`).expect(201);
-    expect(new Date(extended.body.data.endsAt).getTime()).toBeGreaterThan(Date.now() + 29 * DAY);
+    const current = (await as(managerId).get(`/teams/${teamId}/recruitment`).expect(200)).body.data;
+    const changed = await as(managerId)
+      .patch(`/teams/${teamId}/recruitment`, body({ positions: ['GOLEIRO'], startDate: current.startDate, endDate: kstInDays(15) }))
+      .expect(200);
+    expect(changed.body.data).toMatchObject({ status: 'open', startDate: current.startDate, endDate: kstInDays(15) });
     expect((await prisma.v1TeamRecruitment.findUniqueOrThrow({ where: { teamId } })).reminderSentAt).toBeNull();
+    // 시작한 모집의 시작일은 못 바꾼다.
+    await as(managerId).patch(`/teams/${teamId}/recruitment`, body({ startDate: kstInDays(1), endDate: kstInDays(15) })).expect(400);
+    // 30일은 오늘부터 센다 — 10일 전에 시작했어도 오늘부터 30일째(시작일부터 40일)까지 늘릴 수 있고, 그 다음 날은 400.
+    await as(managerId)
+      .patch(`/teams/${teamId}/recruitment`, body({ positions: ['GOLEIRO'], startDate: current.startDate, endDate: kstInDays(29) }))
+      .expect(200);
+    await as(managerId)
+      .patch(`/teams/${teamId}/recruitment`, body({ positions: ['GOLEIRO'], startDate: current.startDate, endDate: kstInDays(30) }))
+      .expect(400);
   });
 
-  it('기간이 끝난 모집은 스캔이 닫고, 24시간 안에 다시 켜면 처음 켠 날을 이어 쓴다', async () => {
-    await as(ownerId).post(`/teams/${teamId}/recruitment`, { positions: ['ALA'] }).expect(201);
+  it('기간이 끝난 모집은 스캔이 닫고, 다시 시작하면 새로 고른 기간이다', async () => {
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: ['ALA'] })).expect(201);
     const firstStartedAt = new Date(Date.now() - 31 * DAY);
     await prisma.v1TeamRecruitment.update({ where: { teamId }, data: { startedAt: firstStartedAt, endsAt: new Date(Date.now() - 60_000) } });
 
@@ -224,13 +277,14 @@ describe('팀원 모집 계약', () => {
     expect(await prisma.v1TeamRecruitment.findUniqueOrThrow({ where: { teamId } })).toMatchObject({ closedReason: 'expired' });
     expect(await prisma.v1Notification.count({ where: { recipientUserId: ownerId, title: '팀원 모집이 끝났어요' } })).toBe(1);
 
-    const restarted = await as(ownerId).post(`/teams/${teamId}/recruitment`, { positions: ['ALA'] }).expect(201);
-    expect(restarted.body.data.startedAt).toBe(firstStartedAt.toISOString());
+    expect((await as(ownerId).get(`/teams/${teamId}/recruitment`).expect(200)).body.data).toMatchObject({ status: 'closed', startDate: null, endDate: null });
+    const restarted = await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: ['ALA'] })).expect(201);
+    expect(restarted.body.data).toMatchObject({ status: 'open', startDate: kstInDays(0), endDate: kstInDays(13) });
   });
 
   it('팀장·매니저가 끄면 바로 목록에서 빠진다', async () => {
-    await as(ownerId).post(`/teams/${teamId}/recruitment`, { positions: ['ALA'] }).expect(201);
-    await as(managerId).patch(`/teams/${teamId}/recruitment`, { positions: ['FIXO'], message: '고정 수비 구해요' }).expect(200);
+    await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: ['ALA'] })).expect(201);
+    await as(managerId).patch(`/teams/${teamId}/recruitment`, body({ positions: ['FIXO'], message: '고정 수비 구해요' })).expect(200);
     expect((await as(ownerId).get(`/teams/${teamId}/recruitment`).expect(200)).body.data).toMatchObject({ positions: ['FIXO'], message: '고정 수비 구해요' });
 
     await as(memberId).post(`/teams/${teamId}/recruitment/close`).expect(403);

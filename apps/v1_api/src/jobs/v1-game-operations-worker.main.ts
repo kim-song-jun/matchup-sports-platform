@@ -47,6 +47,11 @@ import {
   OutboxRetentionService,
   scheduleNextOutboxRetentionScan,
 } from './outbox-retention/outbox-retention.service';
+import {
+  DAILY_METRICS_ROLLUP_SCAN_TYPE,
+  DailyMetricsRollupService,
+  scheduleNextDailyMetricsRollup,
+} from './daily-metrics/daily-metrics-rollup.service';
 import { ScheduleReminderService } from './schedule-reminders/schedule-reminder.service';
 import {
   scheduleNextScheduleAutoCompleteScan,
@@ -189,6 +194,11 @@ async function bootstrap(): Promise<void> {
   const outboxRetention = new OutboxRetentionService(prisma);
   worker.registerHandler(OUTBOX_RETENTION_SCAN_TYPE, outboxRetention.scanHandler);
   await prisma.$transaction((tx) => scheduleNextOutboxRetentionScan(tx, new Date()));
+
+  // 어드민 사용자 지표: KST 00:10 마다 지난 90일 집계를 덮어쓰고 90일 지난 활동 기록을 지운다. 같은 자기 예약 스캔이다.
+  const dailyMetricsRollup = new DailyMetricsRollupService(prisma);
+  worker.registerHandler(DAILY_METRICS_ROLLUP_SCAN_TYPE, dailyMetricsRollup.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextDailyMetricsRollup(tx, new Date()));
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({

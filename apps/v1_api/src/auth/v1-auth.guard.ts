@@ -20,6 +20,7 @@ import {
 import type { V1AuthUser } from './v1-auth-user';
 import { currentRuntimeConfiguration, resolveV1RequestIdentity, v1IdentityUserWhere } from './v1-session';
 import { ManagedTermsRuntimeService } from '../terms/managed-terms-runtime.service';
+import { DailyActivityRecorder } from '../metrics/daily-activity.recorder';
 import { isTermsReconsentRequestAllowed } from '../terms/terms-reconsent-access';
 import {
   PHONE_VERIFICATION_ROUTE,
@@ -38,6 +39,7 @@ export class V1AuthGuard implements CanActivate {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() managedTerms?: ManagedTermsRuntimeService,
+    @Optional() private readonly dailyActivity?: DailyActivityRecorder,
   ) {
     this.managedTerms = managedTerms ?? new ManagedTermsRuntimeService(prisma);
   }
@@ -160,6 +162,7 @@ export class V1AuthGuard implements CanActivate {
     }
 
     request.v1User = user;
+    void this.dailyActivity?.record(user.id);
     return true;
   }
 

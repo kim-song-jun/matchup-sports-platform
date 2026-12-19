@@ -45,6 +45,8 @@ import { PlacesModule } from './places/places.module';
 import { SiteInfoModule } from './site-info/site-info.module';
 import { LogsModule } from './logs/logs.module';
 import { ErrorLogsModule } from './error-logs/error-logs.module';
+import { DailyActivityModule } from './metrics/daily-activity.recorder';
+import { MetricsModule } from './metrics/metrics.module';
 import { GamesModule } from './games/games.module';
 import { GameOperationFlagsModule } from './config/game-operation-flags.module';
 import { TournamentFixtureLineupModule } from './tournament-operations/lineups/tournament-fixture-lineup.module';
@@ -64,6 +66,7 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
       throttlers: [{ limit: 1000, ttl: 60_000 }],
     }),
     PrismaModule,
+    DailyActivityModule,
     ErrorLogsModule,
     HealthModule,
     AuthModule,
@@ -103,6 +106,7 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
     PlacesModule,
     SiteInfoModule,
     LogsModule,
+    MetricsModule,
     TournamentFixtureLineupModule,
     TournamentOperationsStaffModule,
     TournamentOperationsFieldsModule,

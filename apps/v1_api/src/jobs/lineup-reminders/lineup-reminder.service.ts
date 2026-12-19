@@ -260,13 +260,9 @@ export async function deliverReminderRows(
   const enabled = rows.filter((row) => !optedOut.has(row.userId));
   if (enabled.length === 0) return;
 
-  const alreadyDelivered = await tx.v1Notification.findMany({
-    where: { businessKey: { in: enabled.map((row) => row.businessKey) } },
-    select: { businessKey: true },
-  });
-  const deliveredKeys = new Set(alreadyDelivered.map((notification) => notification.businessKey));
-
-  await tx.v1Notification.createMany({
+  // Only rows this insert actually created are pushed: a business key that already exists
+  // (earlier scan, or a concurrent worker) is skipped, and the push link names the stored row (`nid`).
+  const inserted = await tx.v1Notification.createManyAndReturn({
     data: enabled.map((row) => ({
       recipientUserId: row.userId,
       targetType: row.targetType,
@@ -277,14 +273,18 @@ export async function deliverReminderRows(
       businessKey: row.businessKey,
     })),
     skipDuplicates: true,
+    select: { id: true, businessKey: true },
   });
+  const insertedIds = new Map(inserted.map((notification) => [notification.businessKey, notification.id]));
 
   // push=false 는 밤에 보류한 알림 — 알림함 행은 위에서 이미 남겼다(H1-night).
   if (options.push === false) return;
-  for (const row of enabled.filter((candidate) => !deliveredKeys.has(candidate.businessKey))) {
+  for (const row of enabled) {
+    const notificationId = insertedIds.get(row.businessKey);
+    if (notificationId === undefined) continue;
     const send = () =>
       void options.webPush
-        ?.sendToUser(row.userId, { title: row.title, body: row.body, url: row.deepLink ?? undefined })
+        ?.sendToUser(row.userId, { notificationId, title: row.title, body: row.body, url: row.deepLink ?? undefined })
         .catch((error: unknown) => {
           // 알림 행은 이미 durable 하다 — 푸시 실패가 그걸 되돌리거나 잡을 실패시키지 않는다.
           deliveryLogger.warn(`web push failed for reminder ${row.businessKey}: ${String(error)}`);

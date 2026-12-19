@@ -4479,9 +4479,10 @@ export class GamesService {
     // 응답에도 영향을 주지 않는다.
     const plan = push.plan;
     if (plan !== null && this.webPush !== undefined) {
-      for (const recipientUserId of plan.recipients) {
+      for (const { userId: recipientUserId, notificationId } of plan.recipients) {
         void this.webPush
           .sendToUser(recipientUserId, {
+            notificationId,
             title: plan.title,
             body: plan.body,
             url: plan.url ?? undefined,
@@ -4691,6 +4692,7 @@ export class GamesService {
     if (decisionPlan !== null && this.webPush !== undefined) {
       void this.webPush
         .sendToUser(decisionPlan.recipientUserId, {
+          notificationId: decisionPlan.notificationId,
           title: decisionPlan.title,
           body: decisionPlan.body,
           url: decisionPlan.url ?? undefined,

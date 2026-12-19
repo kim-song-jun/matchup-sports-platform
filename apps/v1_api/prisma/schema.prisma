@@ -2393,6 +2393,7 @@ model V1Notification {
   body            String?
   deepLink        String?                  @map("deep_link")
   readAt          DateTime?                @map("read_at")
+  pushOpenedAt    DateTime?                @map("push_opened_at")
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
 

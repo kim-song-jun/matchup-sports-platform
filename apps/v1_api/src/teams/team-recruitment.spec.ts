@@ -208,7 +208,7 @@ describe('팀원 모집 규칙', () => {
     });
 
     it('추천: 내 포지션을 콕 집어 구하거나, 같은 종목의 포지션 무관 팀이다', () => {
-      const team = (positions: string[], sportId = FUTSAL, ageGroups: string[] = []) => ({ sportId, positions, ageGroups });
+      const team = (positions: string[], sportId = FUTSAL, ageGroups: string[] = []) => ({ sportId, positions, ageGroups, inPreferredRegion: false });
       expect(matchesRecruitingPreference(team(['PIVO']), pref())).toBe(true);
       expect(matchesRecruitingPreference(team([]), pref())).toBe(true);
       expect(matchesRecruitingPreference(team([], 'sport-soccer'), pref())).toBe(false);
@@ -221,11 +221,18 @@ describe('팀원 모집 규칙', () => {
     });
 
     it('추천: 팀이 나이대를 정했으면 내 나이대가 그 안이어야 한다 — 내 나이대를 모르면 거르지 않는다', () => {
-      const team = { sportId: FUTSAL, positions: [], ageGroups: ['20s', '30s'] };
+      const team = { sportId: FUTSAL, positions: [], ageGroups: ['20s', '30s'], inPreferredRegion: false };
       expect(matchesRecruitingPreference(team, pref({ ageGroup: '30s' }))).toBe(true);
       expect(matchesRecruitingPreference(team, pref({ ageGroup: '40s' }))).toBe(false);
       expect(matchesRecruitingPreference(team, pref())).toBe(true);
       expect(matchesRecruitingPreference({ ...team, ageGroups: [] }, pref({ ageGroup: '40s' }))).toBe(true);
+    });
+
+    it('추천: 내 활동 지역을 알면 그 시/도 팀만 추천이다 — 모르면 지역은 보지 않는다', () => {
+      const team = (inPreferredRegion: boolean) => ({ sportId: FUTSAL, positions: ['PIVO'], ageGroups: [], inPreferredRegion });
+      expect(matchesRecruitingPreference(team(true), pref({ regionKnown: true }))).toBe(true);
+      expect(matchesRecruitingPreference(team(false), pref({ regionKnown: true }))).toBe(false);
+      expect(matchesRecruitingPreference(team(false), pref())).toBe(true);
     });
 
     const candidate = (teamId: string, overrides: Partial<RecruitingCandidate> = {}): RecruitingCandidate => ({
@@ -250,6 +257,8 @@ describe('팀원 모집 규칙', () => {
       ];
       const ordered = list.sort(compareRecruiting('my_position', pref())).map((item) => item.teamId);
       expect(ordered).toEqual(['a', 'b', 'f', 'c', 'd', 'e']);
+      // 내 지역을 알면 지역 밖의 b·f 는 추천이 아니다 — 내 지역 c 다음, 최근 시작 순으로 선다.
+      expect(list.sort(compareRecruiting('my_position', pref({ regionKnown: true }))).map((item) => item.teamId)).toEqual(['a', 'c', 'd', 'e', 'b', 'f']);
     });
 
     it('마감 임박은 끝나는 시각이 이른 순, 최근 시작은 처음 켠 날이 늦은 순', () => {

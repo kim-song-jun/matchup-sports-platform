@@ -992,7 +992,7 @@ export type V1Team = {
   recruitment?: V1TeamRecruitmentSummary | null;
 };
 
-/** GET /teams/recruiting 항목 — 팀 목록 항목에 '내 포지션을 구하는지'가 붙는다. */
+/** GET /teams/recruiting 항목 — 팀 목록 항목에 '추천인지'(myPositionMatch: 내 포지션·같은 종목 무관, 나이대·활동 시/도 맞음)가 붙는다. */
 export type V1RecruitingTeam = V1Team & {
   recruitment: (V1TeamRecruitmentSummary & { myPositionMatch: boolean }) | null;
 };

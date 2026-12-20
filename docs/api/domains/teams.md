@@ -272,11 +272,11 @@ CAUTION:
 | `preferPositions` | 내 주 포지션 코드(쉼표로 종목별 여러 개) — 서버가 사용자 설정을 읽지 않고 호출한 쪽이 넣는다 |
 | `preferSportIds` | 내 종목 id(쉼표로 여러 개). 같은 종목의 포지션 무관 팀을 추천하고, 콕 집은 포지션도 같은 종목일 때만 맞는다 |
 | `preferAgeGroup` | 내 나이대(`teens`·`20s`·`30s`·`40s`·`50_plus`). 팀이 나이대를 정했으면 그 안일 때만 추천 |
-| `preferRegionId` | `my_position` 에서 추천 다음 순서 |
+| `preferRegionId` | 내 활동 지역(시/도). 보내면 그 시/도(하위 구/군 포함) 팀만 추천이고, `my_position` 에서 추천 다음 순서 |
 | `cursor`, `limit`(1~50, 기본 20) | 커서는 팀 id |
 
 항목은 `GET /teams` 항목과 같은 모양이고 `recruitment.myPositionMatch`(추천인가 — 이름은 예전 그대로)가 더 붙는다.
-추천 = (`preferPositions` 중 하나를 콕 집어 구하거나 `preferSportIds` 와 같은 종목의 포지션 무관 팀) 이면서 나이대가 맞는 팀.
+추천 = (`preferPositions` 중 하나를 콕 집어 구하거나 `preferSportIds` 와 같은 종목의 포지션 무관 팀) 이면서 나이대가 맞고, `preferRegionId` 를 보냈으면 그 시/도에 있는 팀.
 `preferSportIds` 를 안 보내면 예전처럼 콕 집은 포지션만 본다.
 `pageInfo` 는 `{ nextCursor, hasNext, totalCount }` — `totalCount` 는 조건에 맞는 모집 팀 수(가로 줄 머리의 N).
 

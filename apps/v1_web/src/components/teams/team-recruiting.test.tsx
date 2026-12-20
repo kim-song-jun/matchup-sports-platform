@@ -68,27 +68,24 @@ function recruitingTeam(overrides: Partial<V1RecruitingTeam> & { recruitment?: V
 }
 
 describe('모집 카드 모델', () => {
-  it('내 주 포지션·종목을 전부 보내고, 생년월일로 나이대를 세며, 안내 이름은 고른 종목(없으면 주 종목) 것을 쓴다', () => {
+  it('내 주 포지션·종목을 전부 보내고, 생년월일로 나이대를 센다', () => {
     const profileSports = [
       { sportId: SOCCER_ID, sportName: '축구', levelId: null, levelName: null, primary: false, preferredPosition: 'FW' },
       { sportId: FUTSAL_ID, sportName: '풋살', levelId: null, levelName: null, primary: true, preferredPosition: 'ala' },
     ];
-    expect(recruitingPreferences({ profileSports, birthDate: '19950101', masterSports: SPORTS, provinceId: SEOUL.id, now: NOW })).toEqual({
+    expect(recruitingPreferences({ profileSports, birthDate: '19950101', provinceId: SEOUL.id, now: NOW })).toEqual({
       preferPositions: 'FW,ala',
       preferSportIds: `${SOCCER_ID},${FUTSAL_ID}`,
       preferAgeGroup: '30s',
       preferRegionId: SEOUL.id,
-      myPositionLabel: '아라',
     });
     // 주 포지션을 안 정해도 종목은 보낸다 — 같은 종목의 포지션 무관 팀이 추천이 된다.
-    expect(recruitingPreferences({ profileSports: [{ ...profileSports[1], preferredPosition: null }], masterSports: SPORTS }).preferSportIds).toBe(FUTSAL_ID);
-    expect(recruitingPreferences({ profileSports, masterSports: SPORTS, sportId: SOCCER_ID }).myPositionLabel).toBe('공격수');
-    expect(recruitingPreferences({ profileSports: undefined, masterSports: SPORTS })).toEqual({
+    expect(recruitingPreferences({ profileSports: [{ ...profileSports[1], preferredPosition: null }] }).preferSportIds).toBe(FUTSAL_ID);
+    expect(recruitingPreferences({ profileSports: undefined })).toEqual({
       preferPositions: undefined,
       preferSportIds: undefined,
       preferAgeGroup: undefined,
       preferRegionId: undefined,
-      myPositionLabel: undefined,
     });
   });
 
@@ -99,6 +96,7 @@ describe('모집 카드 모델', () => {
       logoUrl: null,
       myPosition: true,
       positionsLabel: '아라·피보',
+      ageLabel: null,
       daysLeft: 23,
       endingSoon: false,
       note: '평일 저녁에 같이 뛸 아라 구해요',
@@ -107,39 +105,39 @@ describe('모집 카드 모델', () => {
     const soon = toRecruitingCard(recruitingTeam({
       recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z', myPositionMatch: false },
     }), SPORTS, NOW);
-    expect(soon).toMatchObject({ positionsLabel: '포지션 무관', daysLeft: 3, endingSoon: true, note: '강서구 평일 풋살 팀이에요', message: '', myPosition: false });
+    expect(toRecruitingCard(recruitingTeam({ recruitment: { ...recruitingTeam().recruitment!, ageGroups: ['20s', '30s'] } }), SPORTS, NOW)?.ageLabel).toBe('20~30대');
+    expect(soon).toMatchObject({ positionsLabel: '포지션 무관', ageLabel: null, daysLeft: 3, endingSoon: true, note: '강서구 평일 풋살 팀이에요', message: '', myPosition: false });
     expect(toRecruitingCard(recruitingTeam({ recruitment: null }), SPORTS, NOW)).toBeNull();
     expect(recruitingSeekingText('아라·피보')).toBe('아라·피보 구해요');
     expect(recruitingSeekingText('포지션 무관')).toBe('포지션 무관');
   });
 
-  it('팀 상세 띠는 구하는 포지션 이름과 지원 수만 담는다', () => {
+  it('팀 상세 띠는 구하는 포지션 이름·지원 수·나이대·한 줄 소개를 담는다', () => {
     const strip = buildTeamRecruitStrip(
-      { sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: ['ala', 'pivo'], ageGroups: [], message: ' 같이 뛰어요 ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', applicantCount: 3 } },
+      { sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: ['ala', 'pivo'], ageGroups: ['20s', '30s'], message: ' 같이 뛰어요 ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', applicantCount: 3 } },
       SPORTS,
     );
-    expect(strip).toEqual({ positionLabels: ['아라', '피보'], applicantCount: 3 });
+    expect(strip).toEqual({ positionLabels: ['아라', '피보'], applicantCount: 3, ageLabel: '20~30대', message: '같이 뛰어요' });
     // 지원 수를 모르는 옛 응답은 값 없이 둔다 — 화면은 그때 "N명 지원"을 쓰지 않는다.
     expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' } }, SPORTS))
-      .toEqual({ positionLabels: [], applicantCount: undefined });
+      .toEqual({ positionLabels: [], applicantCount: undefined, ageLabel: null, message: '' });
     expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: null }, SPORTS)).toBeUndefined();
   });
 });
 
 describe('모집 카드 화면', () => {
-  it('가로 줄은 머리 줄 수·전체 보기·내 포지션 안내와 작은 타일을 그린다', () => {
-    const card = toRecruitingCard(recruitingTeam(), SPORTS, NOW)!;
-    render(<TeamRecruitingStrip strip={{ total: 12, cards: [card], moreHref: '/teams/recruiting', myPositionLabel: '아라' }} />);
+  it('가로 줄은 머리 줄 수·전체 보기·추천 안내와 작은 타일을 그린다', () => {
+    const card = toRecruitingCard(recruitingTeam({ recruitment: { ...recruitingTeam().recruitment!, ageGroups: ['20s', '30s'] } }), SPORTS, NOW)!;
+    render(<TeamRecruitingStrip strip={{ total: 12, cards: [card], moreHref: '/teams/recruiting', recommendedFirst: true }} />);
     const section = screen.getByRole('region', { name: '팀원 모집 중 12' });
     expect(within(section).getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/teams/recruiting');
-    expect(within(section).getByText('내 포지션(아라)을 구하는 팀부터 보여 줘요')).toBeInTheDocument();
+    expect(within(section).getByText('추천 팀부터 보여 줘요')).toBeInTheDocument();
     const teamLink = within(section).getByRole('link', { name: /종점FS/ });
     expect(teamLink).toHaveAttribute('href', '/teams/team-a');
     expect(teamLink).toHaveClass('tm-recruit-tile');
-    expect(within(teamLink).getByText('추천')).toHaveAttribute('aria-hidden', 'true');
-    expect(within(teamLink).getByText('내 포지션 추천')).toHaveClass('sr-only');
-    expect(within(teamLink).getByText('추천').parentElement).toHaveClass('tm-badge-green');
-    expect(within(teamLink).getByText('아라·피보')).toBeInTheDocument();
+    expect(within(teamLink).getByText('추천')).toHaveClass('tm-badge-green');
+    // 맨 아래 줄은 아이콘 없이 '포지션 · 나이대' 한 줄이다.
+    expect(within(teamLink).getByText('아라·피보 · 20~30대')).toHaveClass('tm-recruit-tile-pos-text');
     // 타일에는 팀장이 적은 모집 설명을 싣고, 마감이 넉넉하면(23일) D-N 은 달지 않는다.
     expect(within(teamLink).getByText('평일 저녁에 같이 뛸 아라 구해요')).toHaveClass('tm-recruit-tile-message');
     expect(teamLink).not.toHaveTextContent(/D-\d/);
@@ -197,6 +195,19 @@ describe('모집 카드 화면', () => {
     expect(section).toHaveTextContent('아라·피보 · 2명 지원');
   });
 
+  it('나이대는 포지션 뒤에 잇고, 한 줄 소개 전문은 그 아래 줄에 둔다', () => {
+    render(<TeamRecruitStrip strip={{ positionLabels: ['아라'], applicantCount: 2, ageLabel: '20~30대', message: '주말 아침 강서구에서 같이 뛸 아라 한 분 구해요 초보도 환영이에요' }} />);
+    const section = screen.getByRole('region', { name: '팀원 모집' });
+    expect(section).toHaveTextContent('아라 · 20~30대 · 2명 지원');
+    expect(within(section).getByText('주말 아침 강서구에서 같이 뛸 아라 한 분 구해요 초보도 환영이에요')).toHaveClass('tm-team-recruit-strip-message');
+  });
+
+  it('팀장·매니저 띠는 한 줄 링크라 누르면 가입 신청 관리로 간다', () => {
+    render(<TeamRecruitStrip strip={{ positionLabels: ['아라'], applicantCount: 2, href: '/teams/team-a/members?tab=requests' }} />);
+    const link = within(screen.getByRole('region', { name: '팀원 모집' })).getByRole('link', { name: '팀원 모집 중 · 아라 · 2명 지원 · 가입 신청 관리로 가기' });
+    expect(link).toHaveAttribute('href', '/teams/team-a/members?tab=requests');
+  });
+
   it('포지션 무관이고 지원이 없으면 그 말만 보인다', () => {
     render(<TeamRecruitStrip strip={{ positionLabels: [], applicantCount: 0 }} />);
     expect(screen.getByRole('region', { name: '팀원 모집' })).toHaveTextContent('팀원 모집 중포지션 무관');
@@ -217,7 +228,7 @@ describe('모집 목록 주소·필터 상태', () => {
     expect(recruitingConditionSummary(readRecruitingListState(new URLSearchParams()), SPORTS, [])).toBe('모든 종목 · 전 지역 · 모든 포지션');
   });
 
-  it('알 수 없는 정렬은 내 포지션 먼저로 읽고, 빈 값은 주소에서 뺀다', () => {
+  it('알 수 없는 정렬은 추천 먼저로 읽고, 빈 값은 주소에서 뺀다', () => {
     expect(readRecruitingListState(new URLSearchParams('sort=oops')).sort).toBe('my_position');
     expect(buildRecruitingHref(new URLSearchParams('sort=recent&filter=1'), { sort: null, filter: null })).toBe('/teams/recruiting');
     expect(buildRecruitingHref(new URLSearchParams(''), { deadline: 'within_7_days' })).toBe('/teams/recruiting?deadline=within_7_days');
@@ -260,12 +271,15 @@ describe('/teams/recruiting 화면', () => {
   }
 
   it('조건 한 줄·팀 수·남은 날이 붙은 카드를 그리고, 정렬을 바꾸면 주소를 바꾼다', async () => {
-    start([recruitingTeam(), recruitingTeam({ id: 'team-b', teamId: 'team-b', name: 'FC 노을', recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-09T03:00:00.000Z', myPositionMatch: false } })]);
+    start([recruitingTeam({ recruitment: { ...recruitingTeam().recruitment!, ageGroups: ['teens', '20s', '40s'] } }), recruitingTeam({ id: 'team-b', teamId: 'team-b', name: 'FC 노을', recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-09T03:00:00.000Z', myPositionMatch: false } })]);
     render(withQuery(<TeamRecruitingListPageClient />));
 
-    expect(await screen.findByText('2팀')).toBeInTheDocument();
+    // 추천 팀이 앞에 있으면 팀 수 뒤에 '추천 팀부터'를 붙인다.
+    expect(await screen.findByText('2팀 · 추천 팀부터')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '지금 조건: 모든 종목 · 전 지역 · 모든 포지션. 눌러서 바꾸기' })).toHaveAttribute('href', '/teams/recruiting?filter=1');
     expect(screen.getByRole('link', { name: /종점FS/ })).toHaveTextContent('23일 남음');
+    // 나이대를 정한 팀은 구하는 포지션 뒤에 나이대를 잇는다 — 무관이면 적지 않는다.
+    expect(screen.getByRole('link', { name: /종점FS/ })).toHaveTextContent('아라·피보 구해요 · 10·20·40대');
     const soon = screen.getByRole('link', { name: /FC 노을/ });
     expect(within(soon).getByText(/2일 남음/)).toHaveClass('tm-recruit-card-days-soon');
     expect(within(soon).getByText('포지션 무관')).toBeInTheDocument();
@@ -297,8 +311,10 @@ describe('/teams/recruiting 화면', () => {
     expect(within(sheet).getByText('종목을 고르면 포지션으로 거를 수 있어요')).toBeInTheDocument();
   });
 
-  it('로그인했는데 프로필을 못 읽으면 내 포지션·내 지역 기준만 빼고 목록을 그대로 보여 준다', async () => {
-    start([recruitingTeam()], { profileFails: true });
+  it('로그인했는데 프로필을 못 읽으면 추천·내 지역 기준만 빼고 목록을 그대로 보여 준다', async () => {
+    // 기준을 못 보냈으니 서버도 추천을 매기지 않는다 — 팀 수만 보인다.
+    const team = recruitingTeam();
+    start([{ ...team, recruitment: team.recruitment && { ...team.recruitment, myPositionMatch: false } }], { profileFails: true });
     render(withQuery(<TeamRecruitingListPageClient />));
 
     expect(await screen.findByText('1팀')).toBeInTheDocument();

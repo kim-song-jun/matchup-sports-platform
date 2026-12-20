@@ -325,7 +325,7 @@ describe('TeamRecruitmentService', () => {
         recruitRow('full', { positions: ['PIVO'], team: teamState({ memberCount: 10, profile: { memberGoalCount: 10 } }) }),
         recruitRow('busan', { startedAt: at(-HOUR), team: teamState({ regionId: 'gu-haeundae', region: { parentId: 'busan' } }) }),
         recruitRow('mapo', { startedAt: at(-3 * DAY) }),
-        recruitRow('pivo', { positions: ['PIVO'], startedAt: at(-9 * DAY), team: teamState({ regionId: 'gu-haeundae', region: { parentId: 'busan' } }) }),
+        recruitRow('pivo', { positions: ['PIVO'], startedAt: at(-9 * DAY) }),
       ]);
       const result = await ctx.service.listRecruiting(null, { preferPositions: 'PIVO,MF', preferRegionId: 'seoul', limit: 2 });
       expect(result.items.map((item) => item.id)).toEqual(['pivo', 'mapo']);
@@ -335,6 +335,17 @@ describe('TeamRecruitmentService', () => {
       const next = await ctx.service.listRecruiting(null, { preferPositions: 'PIVO,MF', preferRegionId: 'seoul', limit: 2, cursor: 'mapo' });
       expect(next.items.map((item) => item.id)).toEqual(['busan']);
       expect(next.pageInfo).toEqual({ nextCursor: null, hasNext: false, totalCount: 3 });
+    });
+
+    it('내 활동 지역을 보내면 그 시/도 밖 팀은 내 포지션을 구해도 추천이 아니다 — 안 보내면 지역은 보지 않는다', async () => {
+      const rows = () => [
+        recruitRow('busan-pivo', { positions: ['PIVO'], startedAt: at(-HOUR), team: teamState({ regionId: 'gu-haeundae', region: { parentId: 'busan' } }) }),
+        recruitRow('seoul-pivo', { positions: ['PIVO'], startedAt: at(-3 * DAY) }),
+      ];
+      const known = await listSetup(rows()).service.listRecruiting(null, { preferPositions: 'PIVO', preferRegionId: 'seoul' });
+      expect(known.items.map((item) => [item.id, item.recruitment?.myPositionMatch])).toEqual([['seoul-pivo', true], ['busan-pivo', false]]);
+      const unknown = await listSetup(rows()).service.listRecruiting(null, { preferPositions: 'PIVO' });
+      expect(unknown.items.map((item) => [item.id, item.recruitment?.myPositionMatch])).toEqual([['busan-pivo', true], ['seoul-pivo', true]]);
     });
 
     it('같은 종목의 포지션 무관 팀은 추천이고, 팀이 정한 나이대에 내가 없으면 추천이 아니다', async () => {

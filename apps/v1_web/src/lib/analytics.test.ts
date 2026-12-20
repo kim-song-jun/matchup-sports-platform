@@ -178,6 +178,48 @@ describe('redactInviteTokens', () => {
   });
 });
 
+describe('redactOutboundLinks', () => {
+  const enc = encodeURIComponent;
+
+  it('cuts the query and hash of a third-party link_url and keeps the host and path', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    const hit = `en=click&ep.link_domain=docs.example.com&ep.link_url=${enc('https://docs.example.com/d/abc/edit?token=secret#gid=1')}&ep.outbound=true`;
+    expect(redactOutboundLinks(hit)).toBe(`en=click&ep.link_domain=docs.example.com&ep.link_url=${enc('https://docs.example.com/d/abc/edit')}&ep.outbound=true`);
+  });
+
+  it('cuts the same detail from link_text, where an address typed in a chat shows up as the text', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    const hit = `ep.link_text=${enc('https://example.com/a?token=secret')}&en=click`;
+    expect(redactOutboundLinks(hit)).toBe(`ep.link_text=${enc('https://example.com/a')}&en=click`);
+    expect(redactOutboundLinks(`ep.link_text=${enc('보세요 https://example.com/a#secret')}`)).toBe(`ep.link_text=${enc('보세요 https://example.com/a')}`);
+  });
+
+  it('treats a look-alike host as third party, even with our host in the credentials', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    const hit = `ep.link_url=${enc(`https://${window.location.host}@evil.com/p?token=secret`)}`;
+    expect(redactOutboundLinks(hit)).toBe(`ep.link_url=${enc(`https://${window.location.host}@evil.com/p`)}`);
+  });
+
+  it('does not send a link value it cannot decode', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    expect(redactOutboundLinks('en=click&ep.link_url=https%3A%2F%2Fexample.com%2F%E0%A4%A%3Ftoken%3Dsecret&ep.outbound=true')).toBe('en=click&ep.link_url=&ep.outbound=true');
+  });
+
+  it('handles every event of a batched body, one per line', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    const body = `en=scroll\nen=click&ep.link_url=${enc('https://a.example/x?s=1')}\nep.link_url=${enc('https://b.example/y#s=2')}&en=click`;
+    expect(redactOutboundLinks(body)).toBe(`en=scroll\nen=click&ep.link_url=${enc('https://a.example/x')}\nep.link_url=${enc('https://b.example/y')}&en=click`);
+  });
+
+  it('leaves our own addresses, other parameters and look-alike names byte for byte', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    const own = `ep.link_url=${enc(`${window.location.origin}/matches/1?from=chat#top`)}`;
+    for (const text of [own, `dl=${enc('https://example.com/a?b=1#c')}`, `xep.link_url=${enc('https://example.com/a?b=1')}`, 'ep.link_url=&ep.link_text=', 'en=page_view&ep.link_classes=a%20b']) {
+      expect(redactOutboundLinks(text)).toBe(text);
+    }
+  });
+});
+
 describe('outgoing GA hits', () => {
   const COLLECT = 'https://www.google-analytics.com/g/collect?v=2&tid=G-TEST123';
 
@@ -218,6 +260,19 @@ describe('outgoing GA hits', () => {
     const [url, data] = beaconSpy.mock.calls[0] as unknown as [string, string];
     expect(url).not.toContain('9f3a-secret');
     expect(data).toBe('en=user_engagement');
+  });
+
+  it('cuts the query and hash of an outbound click from the URL, the body and a sendBeacon payload', async () => {
+    const { fetchSpy, beaconSpy } = await installWithFakes();
+    const click = `en=click&ep.link_url=${encodeURIComponent('https://example.com/p?token=secret#frag-secret')}&ep.link_text=${encodeURIComponent('https://example.com/p?token=secret')}`;
+    await window.fetch(`${COLLECT}&${click}`, { method: 'POST', body: click });
+    window.navigator.sendBeacon(`${COLLECT}&${click}`, click);
+    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    const [beaconUrl, beaconData] = beaconSpy.mock.calls[0] as unknown as [string, string];
+    for (const sent of [url, String(init.body), beaconUrl + beaconData]) {
+      expect(sent).not.toMatch(/secret/);
+      expect(sent).toContain(encodeURIComponent('https://example.com/p'));
+    }
   });
 
   it('does not touch requests that are not GA collect hits', async () => {

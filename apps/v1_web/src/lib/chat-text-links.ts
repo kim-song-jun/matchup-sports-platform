@@ -19,8 +19,8 @@ export type ChatTextPart =
 const ADDRESS = /https?:\/\/(?:(?![<>"'`])[\x21-\x7e])+|(^|[^\w@.\-/:%])((?:www\.|alpha\.)?teameet\.co\.kr(?![\w@-]|\.[\w-])(?::\d{1,5})?(?:[/?#](?:(?![<>"'`])[\x21-\x7e])*)?)/gi;
 const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/;
 const LOCAL_HOST = /^(?:localhost|\[.*\]|\d+(?:\.\d+){3})$/;
-/** Paths that are served by the API or the bundler, not pages: a chat link must never trigger them with a tap. */
-const NON_PAGE_PATH = /^\/(?:api|uploads|_next)(?:[/?#]|$)/;
+/** Paths served by the API or the bundler, not pages. Next matches rewrites case-insensitively and decodes escapes. */
+const NON_PAGE_PATH = /^\/(?:api|uploads|_next)(?:[/?#]|$)/i;
 
 /** The origins that count as this app: its own plus the `www` counterpart (a local origin has no counterpart). */
 function ownOrigins(origin: string | null): string[] {
@@ -74,5 +74,14 @@ function resolveLink(candidate: string, bare: boolean, origins: readonly string[
   if (url === null || url.username || url.password) return null;
   if (!origins.includes(url.origin)) return { href: url.href, internal: false };
   const path = sanitizeRedirectPath(`${url.pathname}${url.search}${url.hash}`);
-  return path === null || NON_PAGE_PATH.test(path) ? null : { href: path, internal: true };
+  return path === null || !isPagePath(path) ? null : { href: path, internal: true };
+}
+
+/** A tap must never run an API route, so escapes are decoded before the check; text that does not decode is refused. */
+function isPagePath(path: string): boolean {
+  try {
+    return !NON_PAGE_PATH.test(decodeURIComponent(path));
+  } catch {
+    return false;
+  }
 }

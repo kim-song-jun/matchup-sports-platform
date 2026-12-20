@@ -178,6 +178,11 @@ describe('splitChatTextLinks — 눌러서는 안 되는 것', () => {
     ['API 경로 정규화 뒤', 'https://teameet.co.kr/x/../api/v1/me'],
     ['업로드 경로', 'https://teameet.co.kr/uploads/a.png'],
     ['번들러 경로', 'https://teameet.co.kr/_next/static/a.js'],
+    ['대문자 API 경로(Next 리라이트는 대소문자를 가리지 않는다)', 'https://teameet.co.kr/API/v1/me'],
+    ['대문자 업로드·번들러 경로', 'https://teameet.co.kr/Uploads/a.png https://teameet.co.kr/_NEXT/static/a.js'],
+    ['글자를 %로 쓴 API 경로', 'https://teameet.co.kr/%61pi/v1/me'],
+    ['슬래시를 %로 쓴 API 경로', 'https://teameet.co.kr/api%2Fv1/me'],
+    ['디코딩이 안 되는 %', 'https://teameet.co.kr/matches/%E0%A4%A'],
   ])('우리 주소여도 앱 안 이동으로 만들지 않는다: %s', (_label, value) => {
     expect(split(value)).toEqual([text(value)]);
   });

@@ -46,8 +46,35 @@ export function redactInviteTokens(text: string): string {
   return text.replace(INVITE_TOKEN, '$1invite$2:token');
 }
 
+// Enhanced measurement reports an outbound click with the clicked address (`link_url`) and the link's text
+// (`link_text`, which for an address typed in a chat is the address itself). A third-party address in a private chat
+// can carry a credential in its query or hash, so those are cut before the hit leaves; the host and path stay.
+const OUTBOUND_LINK_PARAM = /(^|[?&\n])(ep\.link_url|ep\.link_text)=([^&\n]*)/g;
+const HTTP_ADDRESS = /https?:\/\/\S+/gi;
+
+function stripQueryAndHash(address: string): string {
+  const authority = /^https?:\/\/([^/?#]*)/i.exec(address)?.[1].toLowerCase();
+  return authority === window.location.host ? address : address.replace(/[?#][\s\S]*$/, '');
+}
+
+export function redactOutboundLinks(text: string): string {
+  return text.replace(OUTBOUND_LINK_PARAM, (_all, lead: string, name: string, encoded: string) => {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(encoded);
+    } catch {
+      // A value that cannot be decoded cannot be inspected, so it is not sent.
+      return `${lead}${name}=`;
+    }
+    const next = name === 'ep.link_url' ? stripQueryAndHash(decoded) : decoded.replace(HTTP_ADDRESS, stripQueryAndHash);
+    return `${lead}${name}=${next === decoded ? encoded : encodeURIComponent(next)}`;
+  });
+}
+
+const redactHit = (text: string): string => redactOutboundLinks(redactInviteTokens(text));
+
 function redactCollectBody<T extends BodyInit | null | undefined>(body: T): T | string {
-  return typeof body === 'string' ? redactInviteTokens(body) : body;
+  return typeof body === 'string' ? redactHit(body) : body;
 }
 
 // gtag.js sends hits with fetch (keepalive) and falls back to sendBeacon, always with string
@@ -57,7 +84,7 @@ function redactOutgoingHits(): void {
   window.fetch = function patchedFetch(input, init) {
     const url = input instanceof URL ? input.href : input;
     if (typeof url === 'string' && GA_COLLECT_URL.test(url)) {
-      return nativeFetch.call(this, redactInviteTokens(url), init && { ...init, body: redactCollectBody(init.body) });
+      return nativeFetch.call(this, redactHit(url), init && { ...init, body: redactCollectBody(init.body) });
     }
     return nativeFetch.call(this, input, init);
   };
@@ -65,7 +92,7 @@ function redactOutgoingHits(): void {
   if (typeof nativeBeacon === 'function') {
     window.navigator.sendBeacon = function patchedBeacon(url, data) {
       return GA_COLLECT_URL.test(String(url))
-        ? nativeBeacon.call(this, redactInviteTokens(String(url)), redactCollectBody(data))
+        ? nativeBeacon.call(this, redactHit(String(url)), redactCollectBody(data))
         : nativeBeacon.call(this, url, data);
     };
   }

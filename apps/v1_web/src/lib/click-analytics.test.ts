@@ -27,6 +27,8 @@ describe('resolveClickScreen', () => {
     expect(resolveClickScreen('/tournaments/abc/apply')).toBe('tournament_apply');
     expect(resolveClickScreen('/search/new')).toBe('search');
     expect(resolveClickScreen('/teams/')).toBe('teams');
+    expect(resolveClickScreen('/my/matches/joined')).toBe('my_matches');
+    expect(resolveClickScreen('/my/matches/created')).toBe('my_matches');
     expect(resolveClickScreen('/users/9d1e/profile')).toBe('other');
   });
 

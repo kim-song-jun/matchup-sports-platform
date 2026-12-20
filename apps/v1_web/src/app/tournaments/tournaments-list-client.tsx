@@ -249,7 +249,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
 
   const handlePageChange = (next: number) => {
     if (next < 1 || (totalPages > 0 && next > totalPages)) return;
-    trackControl('page', { position: next });
+    if (next !== page) trackControl('page', { position: next });
     setPageDraft({ query: listQuery, page: next });
     router.replace(tournamentPagePath(new URLSearchParams(listQuery), next), { scroll: false });
     // 페이지를 갈아끼우면 목록 머리로 올려준다 — 안 그러면 새 페이지의 중간부터 보인다.

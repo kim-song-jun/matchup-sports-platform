@@ -121,6 +121,7 @@ const SCREENS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/chat$/, 'chat'],
   [/^\/chat\/[^/]+$/, 'chat_room'],
   [/^\/my$/, 'my'],
+  [/^\/my\/matches\/(joined|created)$/, 'my_matches'],
   [/^\/notifications$/, 'notifications'],
   [/^\/notices$/, 'notices'],
   [/^\/notices\/[^/]+$/, 'notice_detail'],

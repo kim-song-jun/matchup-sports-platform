@@ -5,7 +5,7 @@ import type { QueryClient, Query } from '@tanstack/react-query';
 import { getV1Socket, type V1Socket } from '@/lib/v1-socket';
 import { v1Keys } from '@/lib/query-keys';
 import { isTransientFailure } from '@/lib/api-client';
-import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard } from '@/types/api';
+import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
 const MAX_RECENT_CHAT_MESSAGES = 100;
@@ -103,7 +103,8 @@ function refreshChatQueriesForMessage(
   void queryClient.invalidateQueries({ queryKey: root, predicate: (query) => refresh.has(query) });
 }
 
-function isChatListKey(queryKey: readonly unknown[]): boolean {
+/** A room list query: the unfiltered list or `list` + filters (room details and message pages are excluded). */
+export function isChatListKey(queryKey: readonly unknown[]): boolean {
   const root = v1Keys.chatRooms();
   return queryKey.length === root.length
     || (queryKey.length === root.length + 2 && queryKey[root.length] === 'list' && typeof queryKey[root.length + 1] === 'object');
@@ -231,8 +232,7 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
 const RESYNC_DEBOUNCE_MS = 1000;
 
 function isChatListQuery(query: Query): boolean {
-  const root = v1Keys.chatRooms();
-  return query.queryKey.length === root.length || query.queryKey[root.length] === 'list';
+  return isChatListKey(query.queryKey);
 }
 
 function isChatMessagesQuery(query: Query): boolean {
@@ -320,13 +320,68 @@ function retainChatSync(queryClient: QueryClient, socket: V1Socket): () => void 
   };
 }
 
+// Rooms currently mounted on screen, per query client; the notification listener reads it.
+const openChatRooms = new WeakMap<QueryClient, Map<string, number>>();
+
+function registerOpenChatRoom(queryClient: QueryClient, roomId: string): () => void {
+  const rooms = openChatRooms.get(queryClient) ?? new Map<string, number>();
+  openChatRooms.set(queryClient, rooms);
+  rooms.set(roomId, (rooms.get(roomId) ?? 0) + 1);
+  return () => {
+    const left = (rooms.get(roomId) ?? 1) - 1;
+    if (left > 0) rooms.set(roomId, left);
+    else rooms.delete(roomId);
+  };
+}
+
+/** `notification:new` that the server emits for a chat message (`targetType: 'chat'`, `targetId`: the room). */
+function chatNotificationRoomId(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null
+    || !('targetType' in payload) || payload.targetType !== 'chat'
+    || !('targetId' in payload) || typeof payload.targetId !== 'string') return null;
+  return payload.targetId;
+}
+
+function isNotificationSummaryQuery(query: Query): boolean {
+  const key = v1Keys.notificationUnreadSummary();
+  return key.every((part, index) => query.queryKey[index] === part);
+}
+
+// A chat notification for the room being read adds exactly one unread row: the bell badge is bumped from cache
+// and every other notification query is only marked stale, so the next screen that shows them refetches.
+async function absorbOpenRoomChatNotification(queryClient: QueryClient): Promise<void> {
+  void queryClient.invalidateQueries({
+    queryKey: v1Keys.notificationsRoot(),
+    predicate: (query) => !isNotificationSummaryQuery(query),
+    refetchType: 'none',
+  });
+  const summaryKey = v1Keys.notificationUnreadSummary();
+  // A read already in flight predates this notification and would overwrite the increment: cancel it, and write
+  // only after the cancel has settled (TanStack's optimistic-update order).
+  await queryClient.cancelQueries({ queryKey: summaryKey, exact: true });
+  if (queryClient.getQueryData<V1NotificationsPage>(summaryKey) === undefined) {
+    // No count to increment yet (first read still pending): read it again instead of dropping the event.
+    void queryClient.invalidateQueries({ queryKey: summaryKey, exact: true });
+    return;
+  }
+  queryClient.setQueryData<V1NotificationsPage>(summaryKey, (page) => page && {
+    ...page,
+    unreadCount: page.unreadCount + 1,
+  });
+}
+
 export function useV1NotificationSocket(): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
     if (hasMemberAccessHint()) return;
     const socket = getV1Socket();
-    const handler = () => {
+    const handler = (payload: unknown) => {
+      const roomId = chatNotificationRoomId(payload);
+      if (roomId !== null && openChatRooms.get(queryClient)?.has(roomId) && document.visibilityState === 'visible') {
+        void absorbOpenRoomChatNotification(queryClient);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });
       queryClient.invalidateQueries({ queryKey: v1Keys.notificationUnreadSummary() });
     };
@@ -354,9 +409,11 @@ export function useV1ChatRoomSocket(roomId: string): void {
     socket.on('chat:message', handler);
     // The global bridge is absent when the session began after page load; the room must still react itself.
     const releaseChatSync = retainChatSync(queryClient, socket);
+    const unregisterOpenRoom = registerOpenChatRoom(queryClient, roomId);
     return () => {
       socket.off('chat:message', handler);
       releaseChatSync();
+      unregisterOpenRoom();
     };
   }, [queryClient, roomId]);
 }

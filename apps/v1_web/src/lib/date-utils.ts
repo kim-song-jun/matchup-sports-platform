@@ -71,7 +71,8 @@ function getTournamentKstParts(dateStr: string): TournamentKstParts | null {
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    // hour12:false 는 Node/ICU 버전에 따라 자정을 '24' 로 낸다 — h23 은 항상 '00'.
+    hourCycle: 'h23',
     timeZone: 'Asia/Seoul',
   }).formatToParts(d);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
@@ -184,6 +185,17 @@ export function formatTournamentDateMedium(dateStr: string | null | undefined): 
   const parts = getTournamentKstParts(dateStr);
   if (!parts) return null;
   return `${parts.month}월 ${parts.day}일 (${parts.weekday})`;
+}
+
+/**
+ * 공유 미리보기·검색 설명용 일시: 'M월 D일 (요일) HH:MM' (24시간, KST 고정).
+ * dateStr 이 없거나 invalid 이면 null 반환.
+ */
+export function formatTournamentDateTimeMedium(dateStr: string | null | undefined): string | null {
+  if (!dateStr) return null;
+  const parts = getTournamentKstParts(dateStr);
+  if (!parts) return null;
+  return `${parts.month}월 ${parts.day}일 (${parts.weekday}) ${parts.hour}:${parts.minute}`;
 }
 
 /** 여러 날에 걸친 대회를 'M월 D일 (요일)~M월 D일 (요일)'로 적는다. 하루면 시작일만 준다. */

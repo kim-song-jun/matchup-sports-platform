@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { MatchDetailPageClient } from '@/components/matches/matches-client';
 import { JsonLd } from '@/components/seo/json-ld';
 import { maskContactNumbers } from '@/lib/public-text';
-import { buildNoIndexMetadata, buildPublicMetadata, fetchPublicV1, matchDescriptionFallback, metadataDescription } from '@/lib/seo';
+import { buildMatchDescription, buildNoIndexMetadata, buildPublicMetadata, fetchPublicV1 } from '@/lib/seo';
 import { buildMatchEventLd } from '@/lib/structured-data';
 import type { V1Match } from '@/types/api';
 
@@ -14,10 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
   return buildPublicMetadata({
     title: maskContactNumbers(match.title),
-    description: metadataDescription(
-      match.description,
-      matchDescriptionFallback('개인 매치', match.sport?.name ?? match.sportName, match.place?.name ?? match.placeName),
-    ),
+    description: buildMatchDescription(match),
     path: `/matches/${id}`,
     image: match.imageUrl,
   });

@@ -1152,6 +1152,30 @@ describe('ChatService', () => {
         expect(text).toContain('내용: 안녕하세요 010-1234-5678\n추가 설명: 광고예요');
         expect(text).not.toContain('카드:');
       });
+
+      describe('붙여넣은 초대 링크의 토큰은 신고서에 남지 않는다', () => {
+        const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+
+        it.each([
+          ['카드가 없는 글', { messageType: 'text', body: `우리 팀 와요 https://teameet.co.kr/invite/${TOKEN} 오세요`, shareCard: null }, '내용: 우리 팀 와요 https://teameet.co.kr/invite/[redacted] 오세요\n추가 설명'],
+          ['다른 카드가 붙은 글(앞 주소가 카드, 뒤 초대 주소는 글에만)', { messageType: 'text', body: `/matches/match-1 그리고 /invite/${TOKEN}`, shareCard: { ...reportCard('match', 'match-1', '수요일 풋살'), source: 'link' } }, '내용: /matches/match-1 그리고 /invite/[redacted]\n카드: match match-1'],
+        ])('%s', async (_label, message, expected) => {
+          arrangeReport(makeRoom(), message as never, null);
+          prisma.v1Match.findMany.mockResolvedValue([matchRow('match-1', '수요일 풋살', '잠실 풋살장')]);
+
+          const body = await report();
+
+          expect(body).toContain(expected);
+          expect(body).not.toContain(TOKEN);
+          expect(JSON.stringify(prisma.v1OutboxEvent.create.mock.calls)).not.toContain(TOKEN);
+        });
+
+        it('신고자가 쓴 설명은 그대로 두고, 토큰이 없는 글은 바뀌지 않는다', async () => {
+          arrangeReport(makeRoom(), { messageType: 'text', body: '내일 모여요 https://teameet.co.kr/teams/team-1', shareCard: null }, null);
+
+          expect(await report()).toContain('내용: 내일 모여요 https://teameet.co.kr/teams/team-1\n추가 설명: 광고예요');
+        });
+      });
     });
   });
 

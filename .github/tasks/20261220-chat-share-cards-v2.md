@@ -89,3 +89,5 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 | 2026-12-20 | backend-data-dev | 방 목록 미리보기에도 매치·팀 카드를 읽나 | 읽는다(lite): 본문과 같은 보임 기준, 인원·칩·모집 없음 |
 | 2026-12-20 | backend-data-dev | 팀 일정 `unavailable` 의 보조 줄·경로 | 병합된 동작 유지(제목 「팀 일정」, 보조 줄·경로 유지) |
 | 2026-12-20 | backend-data-dev | 취소된 친선 팀 매치 | 공개 조건이 취소를 빼므로 `unavailable` |
+| 2026-12-21 | backend-data-dev (PR3) | 주소 허용 호스트: 스펙 §3.6 의 고정 목록(운영·alpha) vs `FRONTEND_URL` 하나 | `FRONTEND_URL` 출처와 그 `www` 짝만 인정(스펙보다 엄격). 배포마다 자기 주소만 알아보고 코드에 호스트를 박지 않는다. 설정이 비면 상대 경로만 카드가 된다. 독립 보안 리뷰 확인 |
+| 2026-12-21 | backend-data-dev (PR3) | 신고 문의 본문의 초대 토큰 | 신고 `내용:` 줄에도 `maskUrlSecrets` 적용(초대 링크를 신고해도 운영자 화면에 살아 있는 토큰이 남지 않는다). 신고자가 쓴 설명은 그대로 |

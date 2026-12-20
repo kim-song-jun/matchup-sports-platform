@@ -234,7 +234,8 @@ export class ChatService {
     // 공유 카드는 신고자가 이 방에서 본 모습으로 담는다 — 저장된 원문 본문을 그대로 옮기면 가려진 제목이 문의 조회로 새 나간다.
     const card = parseShareCard(message.shareCard);
     const [shown] = await this.shareCardOverlay.present([{ card, roomTeamId }], { viewerId: user.id, now: new Date(), lite: true });
-    const content = visibleMessageText(message.messageType, shown, message.body);
+    // A pasted invite link would otherwise hand the live token to whoever reads the inquiry.
+    const content = maskUrlSecrets(visibleMessageText(message.messageType, shown, message.body));
     const cardEvidence = card ? `\n카드: ${card.kind} ${card.targetId}` : '';
     const inquiry = await this.prisma.$transaction(async (tx) => {
       const created = await tx.v1Inquiry.create({ data: {

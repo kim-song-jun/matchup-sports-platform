@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseFirstTeameetLink, shareLinkOrigins } from './share-link.parser';
 
 const ORIGINS = shareLinkOrigins('https://teameet.co.kr');
@@ -5,6 +7,20 @@ const ID = '9a190000-0000-4000-8000-0000000000d1';
 const ID2 = '9a190000-0000-4000-8000-0000000000d2';
 const TOKEN = 'aB3_dE6-gH9jK2mN5pQ8sT1vW4yZ7cF0';
 const parse = (text: string, origins = ORIGINS) => parseFirstTeameetLink(text, origins);
+
+const SHAREABLE_PATHS = [
+  [`/matches/${ID}`, { kind: 'match', targetId: ID }],
+  [`/team-matches/${ID}`, { kind: 'team_match', targetId: ID }],
+  [`/teams/${ID}`, { kind: 'team', targetId: ID }],
+  [`/teams/${ID}/schedules/${ID2}`, { kind: 'team_schedule', teamId: ID, targetId: ID2 }],
+  [`/tournaments/${ID}`, { kind: 'tournament', targetId: ID }],
+  [`/league-matches/${ID}`, { kind: 'tournament', targetId: ID }],
+  [`/leagues/${ID}`, { kind: 'tournament', targetId: ID }],
+  [`/tournaments/${ID}/matches/${ID2}`, { kind: 'fixture', competitionId: ID, targetId: ID2 }],
+  [`/league-matches/${ID}/fixtures/${ID2}`, { kind: 'fixture', competitionId: ID, targetId: ID2 }],
+  [`/invite/${TOKEN}`, { kind: 'team_invite', token: TOKEN }],
+  [`/users/${ID}/card`, { kind: 'player_card', targetId: ID }],
+] as const;
 
 describe('shareLinkOrigins', () => {
   it('uses the configured origin and its www counterpart, taken from config rather than a fixed list', () => {
@@ -25,19 +41,7 @@ describe('shareLinkOrigins', () => {
 
 describe('parseFirstTeameetLink', () => {
   describe('pages that become a card', () => {
-    it.each([
-      [`/matches/${ID}`, { kind: 'match', targetId: ID }],
-      [`/team-matches/${ID}`, { kind: 'team_match', targetId: ID }],
-      [`/teams/${ID}`, { kind: 'team', targetId: ID }],
-      [`/teams/${ID}/schedules/${ID2}`, { kind: 'team_schedule', teamId: ID, targetId: ID2 }],
-      [`/tournaments/${ID}`, { kind: 'tournament', targetId: ID }],
-      [`/league-matches/${ID}`, { kind: 'tournament', targetId: ID }],
-      [`/leagues/${ID}`, { kind: 'tournament', targetId: ID }],
-      [`/tournaments/${ID}/matches/${ID2}`, { kind: 'fixture', competitionId: ID, targetId: ID2 }],
-      [`/league-matches/${ID}/fixtures/${ID2}`, { kind: 'fixture', competitionId: ID, targetId: ID2 }],
-      [`/invite/${TOKEN}`, { kind: 'team_invite', token: TOKEN }],
-      [`/users/${ID}/card`, { kind: 'player_card', targetId: ID }],
-    ])('%s', (path, expected) => {
+    it.each(SHAREABLE_PATHS)('%s', (path, expected) => {
       expect(parse(`https://teameet.co.kr${path}`)).toEqual(expected);
       expect(parse(path)).toEqual(expected);
     });
@@ -69,6 +73,36 @@ describe('parseFirstTeameetLink', () => {
       ['a relative path inside a sentence', `이 경기 /matches/${ID} 어때요`],
     ])('reads it through %s', (_label, text) => {
       expect(parse(text)).toEqual({ kind: 'match', targetId: ID });
+    });
+
+    it.each([
+      ['a particle', '에서 봐요'], ['a longer particle', '이 열려요'], ['a topic marker', '는 어때요'],
+      ['an ideographic full stop', '。'], ['a full-width comma', '，다음에'], ['a full-width exclamation mark', '！'],
+      ['a full-width question mark', '？'], ['a full-width closing parenthesis', '）'], ['an ideographic comma', '、'],
+      ['an ellipsis character', '…'], ['an ideographic space', '\u3000다음에'], ['a closing corner bracket', '」'],
+      ['a closing curly quote', '”'], ['an emoji', '🔥'],
+    ])('stops at the first non-ASCII character: %s right after the address', (_label, tail) => {
+      expect(parse(`https://teameet.co.kr/matches/${ID}${tail}`)).toEqual({ kind: 'match', targetId: ID });
+      expect(parse(`/matches/${ID}${tail}`)).toEqual({ kind: 'match', targetId: ID });
+      expect(parse(`https://teameet.co.kr/teams/${ID}/schedules/${ID2}${tail}`)).toEqual({ kind: 'team_schedule', teamId: ID, targetId: ID2 });
+      expect(parse(`https://teameet.co.kr/invite/${TOKEN}${tail}`)).toEqual({ kind: 'team_invite', token: TOKEN });
+    });
+
+    it('keeps the old trailing-punctuation trimming for ASCII marks, also in front of Korean text', () => {
+      expect(parse(`https://teameet.co.kr/matches/${ID}).에서`)).toEqual({ kind: 'match', targetId: ID });
+      expect(parse(`https://teameet.co.kr/matches/${ID}?!에서`)).toEqual({ kind: 'match', targetId: ID });
+    });
+
+    it.each([
+      ['Korean text in front of a relative path', `에서/matches/${ID}`],
+      ['Korean text in the middle of the path', `/matches/에서${ID}`],
+      ['Korean text that cuts the id short', `/matches/${ID.slice(0, 35)}에서 ${ID.slice(35)}`],
+      ['Korean text that cuts an invite token short', `/invite/${TOKEN.slice(0, 31)}에서${TOKEN.slice(31)}`],
+      ['Korean text that ends the host early', `https://teameet.co.kr예.com/matches/${ID}`],
+      ['another host followed by Korean text', `https://evil.com에서 /matches/x/matches/${ID}`],
+      ['another host with Korean text before the path', `https://evil.com/예/matches/${ID}`],
+    ])('does not make a card out of %s', (_label, text) => {
+      expect(parse(text)).toBeNull();
     });
 
     it('does not read a relative path glued to a word or hidden in the middle of an address', () => {
@@ -162,5 +196,57 @@ describe('parseFirstTeameetLink', () => {
       expect(JSON.stringify(result)).not.toMatch(/secret-campaign|https?:|teameet\.co\.kr|frag/);
     }
     expect(results[3]).toEqual({ kind: 'team_invite', token: TOKEN });
+  });
+});
+
+/**
+ * A card only helps if the page behind it opens. Every path shape the parser accepts must be a page of the web app
+ * (`apps/v1_web/src/app`) or a redirect in its `next.config.ts` that lands on one.
+ */
+describe('every accepted path opens a page of the web app', () => {
+  const WEB = join(__dirname, '../../../../v1_web');
+  const APP = join(WEB, 'src/app');
+  const redirects = [...readFileSync(join(WEB, 'next.config.ts'), 'utf8').matchAll(/\{\s*source:\s*'([^'(]+)',\s*destination:\s*'([^']+)'/g)]
+    .map(([, source, destination]) => ({ names: [...source.matchAll(/:(\w+)/g)].map((m) => m[1]), destination,
+      pattern: new RegExp(`^${source.replace(/:\w+\*/g, '(.*)').replace(/:\w+/g, '([^/]+)')}$`) }));
+
+  const isPage = (path: string): boolean => {
+    let dir = APP;
+    for (const segment of path.split('/').filter(Boolean)) {
+      if (existsSync(join(dir, segment))) dir = join(dir, segment);
+      else {
+        const dynamic = readdirSync(dir).find((name) => /^\[[^\].]+\]$/.test(name));
+        if (dynamic === undefined) return false;
+        dir = join(dir, dynamic);
+      }
+    }
+    return existsSync(join(dir, 'page.tsx'));
+  };
+  const redirected = (path: string): string | null => {
+    for (const { pattern, names, destination } of redirects) {
+      const found = pattern.exec(path);
+      if (found) return destination.replace(/:(\w+)\*?/g, (_all, name: string) => found[names.indexOf(name) + 1] ?? '');
+    }
+    return null;
+  };
+  /** A page, or a page reached through redirects (a browser follows each hop; `/v1/leagues/…` takes two). */
+  const opens = (path: string): boolean => {
+    for (let hops = 0, at: string | null = path; at !== null && hops < 4; hops++, at = redirected(at)) {
+      if (isPage(at)) return true;
+    }
+    return false;
+  };
+
+  it.each(SHAREABLE_PATHS.map(([path]) => [path]))('%s', (path) => {
+    expect(opens(path)).toBe(true);
+    expect(opens(`/v1${path}`)).toBe(true);
+  });
+
+  it('is not vacuous: a page that does not exist, and a redirect-only alias, are told apart', () => {
+    expect(opens(`/nope/${ID}`)).toBe(false);
+    expect(opens(`/teams/${ID}/nope`)).toBe(false);
+    expect(isPage(`/league-matches/${ID}`)).toBe(false);
+    expect(redirected(`/league-matches/${ID}`)).toBe(`/tournaments/${ID}`);
+    expect(opens(`/league-matches/${ID}`)).toBe(true);
   });
 });

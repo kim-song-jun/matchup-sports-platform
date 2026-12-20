@@ -242,12 +242,14 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
     **first** address with one of the card shapes below is read, and if that target cannot be opened the message stays text — a
     later address is not tried; one card per message. Nothing is fetched from the address — only its path is parsed, so there
     is no server-side request to a user-supplied host. An address is ours when it is a relative path (`/teams/…`) or its origin is
-    the configured `FRONTEND_URL` origin (or the `www` / non-`www` twin of a real domain); other hosts, userinfo, ports,
+    the configured `FRONTEND_URL` origin (or the `www` / non-`www` twin of a real domain) — deliberately narrower than a fixed list of
+    production and alpha hosts, so a deployment only recognises itself; other hosts, userinfo, ports,
     `http` on an `https` site, `//host`, percent-encoded paths and non-http schemes are not ours. A path is read only in these exact
-    shapes (`<uuid>` is a canonical UUID, an optional leading `/v1`, a trailing `/`, `?query` and `#hash` are ignored, and the card's `route` is rebuilt from
+    shapes (`<uuid>` is a canonical UUID, an optional leading `/v1`, a trailing `/`, `?query` and `#hash` are ignored; an address ends at the first
+    character that is not printable ASCII, so a Korean particle or full-width mark glued to it — `…/matches/<uuid>에서 봐`, `…<uuid>。` — is not part of it; and the card's `route` is rebuilt from
     the parsed id, never copied from the text): `/matches/<id>` match · `/team-matches/<id>` friendly team match, or a tournament /
     league fixture when it is not a friendly · `/teams/<id>` team · `/teams/<teamId>/schedules/<id>` team schedule (`teamId` must
-    be that schedule's team) · `/tournaments/<id>` and `/league-matches/<id>` tournament / league · `/tournaments/<competitionId>/
+    be that schedule's team) · `/tournaments/<id>`, `/league-matches/<id>` and `/leagues/<id>` tournament / league (the last two are redirects in the web's `next.config.ts`; every accepted shape is cross-checked against the web's pages and redirects in `share-link.parser.spec.ts`) · `/tournaments/<competitionId>/
     matches/<id>` and `/league-matches/<leagueId>/fixtures/<id>` fixture (the competition id must be the fixture's) ·
     `/invite/<token>` team invite · `/users/<id>/card` player card. Anything else is plain text.
     The sender must be able to open the page, with the page's own predicate: a tournament / league through
@@ -262,7 +264,7 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
     (`/invite/<token>`, which the text already carried); a dead link's card routes to `/teams`. Notification / push text for a
     card is `[초대|대회|경기|선수 카드|팀|매치|팀매치] 제목` (a team schedule keeps "일정을 공유했어요"), and for text without a card the
     notification text and the room-list `contentPreview` are masked with `maskUrlSecrets`, so a pasted invite token never reaches
-    the notification inbox, a push payload or the room list. The message bubble and a report keep the original text.
+    the notification inbox, a push payload or the room list. The message bubble keeps the original text; a report's inquiry `내용:` line is masked the same way (the reporter's own detail text is left as written).
   - **Realtime and the POST response.** `chat:message` and the `POST .../messages` response carry the **room-level snapshot**
     card (`snapshotShareCardView`): `live: null`, `viewer: null`, `rsvp: null`, phone shapes masked, no per-reader data (the
     audience was validated against the room at send time). A client that appends a message whose `shareCard !== null &&

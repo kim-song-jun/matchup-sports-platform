@@ -14,10 +14,15 @@ export type ShareLinkTarget =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** An absolute http(s) address, or a root-relative path that starts a line or follows whitespace (never `//host`). */
-const CANDIDATE = /https?:\/\/[^\s<>"'`]+|(?<=^|\s)\/[a-z][^\s<>"'`]*/giu;
-/** Sentence punctuation and closing brackets or quotes that end up glued to a pasted address. */
-const TRAILING_PUNCTUATION = /[.,;:!?)\]」』”’]+$/u;
+/**
+ * An absolute http(s) address, or a root-relative path that starts a line or follows whitespace (never `//host`).
+ * Our paths are printable ASCII, so a candidate ends at the first other character: a Korean particle or a full-width
+ * mark glued to the address (`…/matches/<id>에서`, `…<id>。`) is not part of it. No `u` flag: with `iu` the class would
+ * also match `ſ` and the Kelvin sign, which fold to ASCII letters.
+ */
+const CANDIDATE = /https?:\/\/(?:(?![<>"'`])[\x21-\x7e])+|(?<=^|\s)\/[a-z](?:(?![<>"'`])[\x21-\x7e])*/gi;
+/** ASCII sentence punctuation and closing brackets that end up glued to a pasted address. */
+const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/;
 const RELATIVE_BASE = 'https://relative.invalid';
 
 const LOCAL_HOST = /^(?:localhost|\[.*\]|\d+(?:\.\d+){3})$/;

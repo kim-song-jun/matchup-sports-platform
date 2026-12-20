@@ -2667,6 +2667,8 @@ export type V1ChatMessage = {
   status: string;
   sentAt: string;
   mine: boolean;
+  /** The `X-Client-Message-Id` the viewer sent it with; null on others' messages and on sends that named none. */
+  clientMessageId?: string | null;
   unreadCount?: number;
 };
 

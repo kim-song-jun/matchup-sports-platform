@@ -206,9 +206,12 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const joinedMatches = useV1MyMatches({ mode: 'joined', limit: 30 }, { enabled: shareOpen });
   const createdMatches = useV1MyMatches({ mode: 'created', limit: 30 }, { enabled: shareOpen });
   const items = useMemo(() => [...(messages.data?.items ?? [])].reverse(), [messages.data]);
-  const serverMessageIds = useMemo(() => new Set(items.map((item) => item.messageId)), [items]);
+  const serverIds = useMemo(() => ({
+    messageIds: new Set(items.map((item) => item.messageId)),
+    clientMessageIds: new Set(items.flatMap((item) => (item.mine && item.clientMessageId ? [item.clientMessageId] : []))),
+  }), [items]);
   // Text goes out through the outbox: the bubble shows at once and the POST settles it afterwards.
-  const outbox = useChatOutbox(roomId, serverMessageIds);
+  const outbox = useChatOutbox(roomId, serverIds);
   // Read receipts name server messages only; an unconfirmed bubble has no id the server knows.
   const lastMessageId = items.at(-1)?.messageId ?? null;
 

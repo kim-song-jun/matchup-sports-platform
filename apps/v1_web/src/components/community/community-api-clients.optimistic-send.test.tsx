@@ -55,6 +55,23 @@ function acceptPosts(hold?: ReturnType<typeof deferred>) {
   }));
 }
 
+/**
+ * Like the server since client message ids are stored: one row per id, and a resend answers with that row.
+ * The first response is lost on the way back (500) after the row was committed.
+ */
+function storeAttemptsLosingFirstResponse() {
+  server.use(http.post(POST, async ({ request }) => {
+    const content = await record(request);
+    const clientMessageId = ids.at(-1) ?? '';
+    let stored = state.messages.find((item) => item.clientMessageId === clientMessageId);
+    if (!stored) {
+      stored = { ...message(`msg-${posts.length}`, content), clientMessageId };
+      state.messages.push(stored);
+    }
+    return posts.length === 1 ? failure() : sendResult(stored.messageId, content);
+  }));
+}
+
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
@@ -340,6 +357,39 @@ describe('텍스트 낙관적 전송', () => {
     expect(bubbles('안녕')).toHaveLength(1);
     expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0);
     expect(posts).toEqual(['안녕']);
+  });
+
+  it('응답도 이벤트도 잃은 전송은 목록을 다시 받으면 같은 전송 id 의 서버 메시지 하나로 남는다', async () => {
+    storeAttemptsLosingFirstResponse();
+    const client = await openRoom();
+    type('안녕');
+    await failedGroup('안녕');
+
+    // 연결이 돌아와 목록만 다시 받는다 — 이벤트는 끊긴 동안 지나갔다.
+    await act(() => client.invalidateQueries({ queryKey: v1Keys.chatMessages('room-1') }));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    expect(failedGroups()).toHaveLength(0);
+    expect(bubbles('안녕')).toHaveLength(1);
+    expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0);
+    expect(posts).toEqual(['안녕']);
+  });
+
+  it('응답을 잃은 전송을 다시 보내면 같은 전송 id 로 가서 서버가 원래 메시지를 돌려주고, 말풍선은 하나다', async () => {
+    storeAttemptsLosingFirstResponse();
+    const client = await openRoom();
+    type('안녕');
+    const failed = await failedGroup('안녕');
+
+    fireEvent.click(within(failed).getByRole('button', { name: '다시 보내기' }));
+
+    await waitFor(() => expect(failedGroups()).toHaveLength(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(posts).toEqual(['안녕', '안녕']);
+    expect(ids[1]).toBe(ids[0]);
+    expect(state.messages.filter((item) => item.content === '안녕')).toHaveLength(1);
+    expect(bubbles('안녕')).toHaveLength(1);
+    expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0);
   });
 
   it('로그인한 사람이 바뀌면 이전 계정의 실패 말풍선이 보이지도 다시 보내지지도 않는다', async () => {

@@ -11,12 +11,12 @@ const sent = (clientId: string, messageId: string, roomId = 'room-1'): ChatOutbo
   sentAt: '2026-12-20T10:00:00.000Z', error: null,
 });
 
-function setup(entries: ChatOutboxEntry[], serverIds: string[], viewerId = 'user-a') {
+function setup(entries: ChatOutboxEntry[], serverIds: string[], viewerId = 'user-a', serverClientIds: string[] = []) {
   const client = new QueryClient();
   client.setQueryData(v1Keys.authMe(), { user: { id: viewerId } });
   for (const entry of entries) chatOutboxFor(client).add(entry);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const ids = new Set(serverIds);
+  const ids = { messageIds: new Set(serverIds), clientMessageIds: new Set(serverClientIds) };
   const rendered: string[][] = [];
   const view = renderHook(() => {
     const result = useChatOutbox('room-1', ids);
@@ -35,6 +35,19 @@ describe('useChatOutbox', () => {
     // 정리하는 효과가 돌기 전의 첫 렌더에서도 겹쳐 그려지면 한 프레임 동안 말풍선이 둘로 보인다.
     expect(rendered.every((ids) => !ids.includes('listed'))).toBe(true);
     expect(rendered.at(-1)).toEqual(['waiting']);
+  });
+
+  it('서버 id 를 받지 못한 항목(보내는 중·실패)도 목록이 같은 전송 id 를 가지면 그려지지 않고 지워진다', async () => {
+    const pending = (clientId: string, status: 'sending' | 'failed'): ChatOutboxEntry => ({ ...sent(clientId, ''), status, messageId: null, error: status === 'failed' ? new Error('lost') : null });
+    const { rendered, client } = setup(
+      [pending('lost-failed', 'failed'), pending('lost-sending', 'sending'), pending('still-failed', 'failed')],
+      ['msg-9'], 'user-a', ['lost-failed', 'lost-sending'],
+    );
+
+    await waitFor(() => expect(chatOutboxFor(client).getSnapshot().map((entry) => entry.clientId)).toEqual(['still-failed']));
+
+    expect(rendered.every((ids) => !ids.includes('lost-failed') && !ids.includes('lost-sending'))).toBe(true);
+    expect(rendered.at(-1)).toEqual(['still-failed']);
   });
 
   it('다른 방의 항목은 보여 주지도 지우지도 않는다', async () => {

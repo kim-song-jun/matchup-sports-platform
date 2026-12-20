@@ -7,12 +7,16 @@ import { randomUuid } from '@/lib/uuid';
 import { useV1SendChatMessage } from './use-v1-api';
 import { useV1AuthMe } from './use-v1-app-shell';
 
+/** What the fetched message list already contains: message ids, and the client message ids of the viewer's own messages. */
+export type ChatOutboxServerIds = { messageIds: ReadonlySet<string>; clientMessageIds: ReadonlySet<string> };
+
 /**
  * Text messages of one room that the viewer sent but the message list does not show yet: sending, failed, or
- * confirmed and waiting for the list. `serverMessageIds` is what the list already contains — an entry whose
- * server id is there is dropped, so the bubble is never drawn twice. Entries of another sender are never shown.
+ * confirmed and waiting for the list. An entry the list already contains — by server id, or by its client id when
+ * the response and the echo were both lost — is dropped, so the bubble is never drawn twice. Entries of another
+ * sender are never shown.
  */
-export function useChatOutbox(roomId: string, serverMessageIds: ReadonlySet<string>) {
+export function useChatOutbox(roomId: string, server: ChatOutboxServerIds) {
   const queryClient = useQueryClient();
   const outbox = chatOutboxFor(queryClient);
   const snapshot = useSyncExternalStore(outbox.subscribe, outbox.getSnapshot, outbox.getSnapshot);
@@ -22,17 +26,20 @@ export function useChatOutbox(roomId: string, serverMessageIds: ReadonlySet<stri
   // Bumped each time the server accepts one of this screen's messages.
   const [confirmedCount, setConfirmedCount] = useState(0);
 
+  const listed = useCallback(
+    (entry: ChatOutboxEntry) => (entry.messageId !== null && server.messageIds.has(entry.messageId))
+      || (entry.senderUserId === viewerId && server.clientMessageIds.has(entry.clientId)),
+    [server, viewerId],
+  );
+
   const entries = useMemo(
-    () => snapshot.filter((entry) => entry.roomId === roomId && entry.senderUserId === viewerId
-      && !(entry.messageId && serverMessageIds.has(entry.messageId))),
-    [snapshot, roomId, viewerId, serverMessageIds],
+    () => snapshot.filter((entry) => entry.roomId === roomId && entry.senderUserId === viewerId && !listed(entry)),
+    [snapshot, roomId, viewerId, listed],
   );
 
   useEffect(() => {
-    outbox.remove(snapshot
-      .filter((entry) => entry.roomId === roomId && entry.messageId && serverMessageIds.has(entry.messageId))
-      .map((entry) => entry.clientId));
-  }, [outbox, snapshot, roomId, serverMessageIds]);
+    outbox.remove(snapshot.filter((entry) => entry.roomId === roomId && listed(entry)).map((entry) => entry.clientId));
+  }, [outbox, snapshot, roomId, listed]);
 
   const post = useCallback((entry: ChatOutboxEntry) => {
     mutateAsync({ content: entry.content, clientMessageId: entry.clientId }).then(

@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { chatOutboxFor } from './chat-outbox-store';
 import { PERSIST_STORAGE_KEY } from './query-persist';
 
 export const v1Keys = {
@@ -282,6 +283,8 @@ export function leagueViewKeys(leagueId: string) {
 // 이전 사용자 데이터(채팅방/알림 등)가 새 사용자에게 그대로 노출되는 것을 막는다.
 export function clearV1IdentityCache(queryClient: QueryClient) {
   queryClient.removeQueries({ queryKey: v1Keys.all });
+  // 보내는 중·전송 실패 말풍선도 이전 사용자 것이다 — 다음 계정이 그 글을 보거나 다시 보내면 안 된다.
+  chatOutboxFor(queryClient).clear();
   // 방어적 이중 clear — shouldPersistQuery() 화이트리스트가 identity 스코프 데이터를
   // 애초에 persist 하지 않도록 설계돼 있지만(query-persist.ts 참고), 화이트리스트가
   // 실수로 잘못 넓어지는 미래 변경까지 대비해 저장된 스냅샷 자체를 통째로 지운다.

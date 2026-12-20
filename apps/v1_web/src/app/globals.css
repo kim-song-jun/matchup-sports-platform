@@ -6283,6 +6283,9 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   position: absolute;
   top: var(--spacing-3);
   right: var(--spacing-3);
+  /* 공유 옆에 신고 ⋯ 가 나란히 놓이는 팀이 있어 한 줄로 가운데 맞춘다. */
+  display: flex;
+  align-items: center;
   /* z-index 를 주지 않는다 — 주면 쌓임 맥락이 생겨 이 안에 그려지는 ⋯ 메뉴 바텀시트(스크림 z 38·시트 z 40)가 그 층에
    * 갇히고, 탭 막대(z 10)·팀 채팅 버튼(z 30)이 시트 위로 올라온다(2026-12-01 alpha). 문서 순서만으로 배너 위에 그려진다. */
 }
@@ -8440,6 +8443,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-chat-message-meta time,
+.tm-chat-message-meta .tm-chat-delivery-state,
 .tm-chat-message-time {
   color: var(--text-caption);
   /* [공개 화면 R-T2 정리] 고정폭 없는 인라인 타임스탬프 — 캡션 토큰으로 상향. */
@@ -8579,6 +8583,31 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 
 .tm-chat-bubble-grouped.tm-chat-bubble-me {
   border-top-right-radius: var(--radius-chip);
+}
+
+/* 서버가 아직 받지 않은 내 텍스트. opacity 는 위에 얹힌 글자 대비까지 합성하므로, 연한 바탕 + 본문색 글자로 구분한다. */
+.tm-chat-bubble-me.tm-chat-bubble-sending {
+  background: var(--blue100);
+  color: var(--text-strong);
+}
+
+.tm-chat-bubble-me.tm-chat-bubble-failed {
+  background: var(--red50);
+  color: var(--text-strong);
+}
+
+.tm-chat-failed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.tm-chat-failed-label {
+  margin-right: 8px;
+  color: var(--red700);
+  font-weight: 600;
 }
 
 .tm-chat-inputbar {

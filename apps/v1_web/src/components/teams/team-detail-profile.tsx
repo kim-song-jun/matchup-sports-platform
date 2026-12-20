@@ -75,6 +75,7 @@ export function TeamDetailHeader({
   badge,
   alertChip,
   action,
+  report,
 }: {
   team: HeaderTeam;
   chips: string[];
@@ -91,6 +92,8 @@ export function TeamDetailHeader({
   alertChip?: string;
   /** 공유 버튼 대신 둘 버튼 — 운영진의 ⋯ 팀 관리 메뉴(공유는 그 메뉴 안으로 들어간다). */
   action?: ReactNode;
+  /** 공유 버튼 옆에 둘 신고 ⋯ 메뉴 — `action` 이 있으면(운영진) 그리지 않는다. */
+  report?: ReactNode;
   /** 데스크톱은 h2, 모바일은 sr-only h1 과 겹치지 않게 aria-hidden div. */
   nameAs?: 'h2' | 'div';
   headerRef?: RefObject<HTMLElement | null>;
@@ -118,9 +121,12 @@ export function TeamDetailHeader({
           138px만 남아 7글자 이름도 두 줄로 밀렸다(2026-11-30 alpha 실측, 사용자 확정 B안). */}
       <div className="tm-team-profile-corner">
         {action ?? (
-          <button className="tm-btn tm-btn-icon tm-btn-ghost tm-team-profile-share" type="button" aria-label="가입 신청 공유하기" title="가입 신청 공유하기" onClick={onShare} {...gaClick('detail_share')}>
-            <ShareIcon size={20} />
-          </button>
+          <>
+            <button className="tm-btn tm-btn-icon tm-btn-ghost tm-team-profile-share" type="button" aria-label="가입 신청 공유하기" title="가입 신청 공유하기" onClick={onShare} {...gaClick('detail_share')}>
+              <ShareIcon size={20} />
+            </button>
+            {report}
+          </>
         )}
       </div>
       <div className="tm-team-profile-main">

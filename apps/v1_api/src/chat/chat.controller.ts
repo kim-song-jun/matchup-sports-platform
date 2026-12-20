@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, NotFoundException, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -13,6 +13,7 @@ import {
   SendChatMessageDto,
   UpdateMyChatRoomDto,
 } from './dto/chat.dto';
+import { CLIENT_MESSAGE_ID_HEADER, parseClientMessageId } from './chat-client-message-id';
 import { ChatService } from './chat.service';
 import { UploadsService } from '../uploads/uploads.service';
 
@@ -96,8 +97,9 @@ export class ChatController {
     @CurrentUser() user: V1AuthUser,
     @Param('roomId') roomId: string,
     @Body() dto: SendChatMessageDto,
+    @Headers(CLIENT_MESSAGE_ID_HEADER) clientMessageId: string | undefined,
   ) {
-    return this.chatService.sendMessage(user, roomId, dto);
+    return this.chatService.sendMessage(user, roomId, dto, parseClientMessageId(clientMessageId));
   }
 
   @Patch('rooms/:roomId/me')

@@ -24,6 +24,7 @@ import type {
   MatchListViewModel,
   MatchStateViewModel,
 } from './matches.types';
+import { ReportMenu } from '@/components/report/report-menu';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
@@ -393,6 +394,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
               </Link>
               <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
                 <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
+                {model.reportable ? <ReportMenu target={{ type: 'match', id: match.id }} triggerClassName="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" /> : null}
               </div>
             </div>
             <div>

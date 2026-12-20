@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
@@ -66,10 +67,50 @@ describe('ChatController', () => {
 
   it('sends message', async () => {
     chatService.sendMessage.mockResolvedValue({ messageId: 'message-1', status: 'sent' });
-    await expect(controller.sendMessage(user, 'room-1', { content: '안녕하세요' })).resolves.toEqual({
+    await expect(controller.sendMessage(user, 'room-1', { content: '안녕하세요' }, undefined)).resolves.toEqual({
       messageId: 'message-1',
       status: 'sent',
     });
+    expect(chatService.sendMessage).toHaveBeenCalledWith(user, 'room-1', { content: '안녕하세요' }, null);
+  });
+
+  it('passes a valid X-Client-Message-Id to the service', async () => {
+    chatService.sendMessage.mockResolvedValue({ messageId: 'message-1' });
+    const id = '3f2b8c1e-9a4d-4e7b-8c55-0d1f2a3b4c5d';
+
+    await controller.sendMessage(user, 'room-1', { content: '안녕하세요' }, id);
+
+    expect(chatService.sendMessage).toHaveBeenCalledWith(user, 'room-1', { content: '안녕하세요' }, id);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['too long', 'a'.repeat(65)],
+    ['a space', 'abc def'],
+    ['an underscore', 'abc_def'],
+    ['a joined duplicate header', 'abc, def'],
+  ])('rejects an X-Client-Message-Id with %s before sending anything', (_label, id) => {
+    // The header is parsed before the service is called, so the controller throws instead of returning a rejected promise.
+    let thrown: unknown;
+    try {
+      controller.sendMessage(user, 'room-1', { content: '안녕하세요' }, id);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(BadRequestException);
+    expect((thrown as BadRequestException).getResponse()).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { field: 'X-Client-Message-Id' },
+    });
+    expect(chatService.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('accepts an X-Client-Message-Id of exactly 64 characters', async () => {
+    chatService.sendMessage.mockResolvedValue({ messageId: 'message-1' });
+
+    await controller.sendMessage(user, 'room-1', { content: '안녕하세요' }, 'a'.repeat(64));
+
+    expect(chatService.sendMessage).toHaveBeenCalledWith(user, 'room-1', { content: '안녕하세요' }, 'a'.repeat(64));
   });
 
   it('updates my room settings', async () => {

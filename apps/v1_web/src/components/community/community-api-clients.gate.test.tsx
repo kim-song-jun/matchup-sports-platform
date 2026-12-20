@@ -10,6 +10,7 @@ import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { v1Keys } from '@/lib/query-keys';
 import { message, sendResult, server, state, timestamp } from './community-api-clients.message-sync.fixture';
 import { ChatRoomPageClient } from './community-api-clients';
 
@@ -42,7 +43,9 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
-  state.messages = [message('msg-old', '이전 메시지')];
+  // Earlier than every send in these tests, as on the server: the outbox treats a confirmed message older than the
+  // oldest loaded one as outside the list.
+  state.messages = [{ ...message('msg-old', '이전 메시지'), sentAt: '2026-10-08T09:00:00.000Z' }];
   server.use(
     http.get('*/api/v1/me/schedule', () =>
       HttpResponse.json({ status: 'success', data: { items: [{ id: 'sch-1', title: '토요일 친선', startAt: '2099-10-04T10:00:00.000Z', teamName: '번개 FC' }], nextCursor: null }, timestamp }),
@@ -97,6 +100,8 @@ const SCENARIOS = [
 // 방 정보와 대화를 다 받아 와야 입력창이 자리를 잡는다 — 그 전에 쓴 글은 입력창이 다시 그려지며 사라진다.
 async function renderReadyRoom() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // The signed-in viewer is known (the app shell fetched it); sending waits until it is.
+  queryClient.setQueryData(v1Keys.authMe(), { user: { id: 'user-1' } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ChatRoomPageClient roomId="room-1" />
@@ -145,7 +150,7 @@ describe('채팅방 보내기의 게이트 안내', () => {
     });
   });
 
-  it('보낸 글은 막혀도 지우지 않아 창을 닫은 뒤 그대로 다시 보낼 수 있다', async () => {
+  it('보낸 글은 막혀도 실패한 말풍선으로 남아 창을 닫은 뒤 그대로 다시 보낼 수 있다', async () => {
     const user = userEvent.setup();
     server.use(http.post(SEND, gated(GATES[0])));
     await renderReadyRoom();
@@ -153,10 +158,13 @@ describe('채팅방 보내기의 게이트 안내', () => {
     await SCENARIOS[0].press(user);
     await dismissGateModal(user, GATES[0]);
 
-    expect(screen.getByLabelText('메시지 입력')).toHaveValue('안녕하세요');
+    expect(screen.getByLabelText('메시지 입력')).toHaveValue('');
+    const failed = await screen.findByRole('group', { name: /^전송하지 못한 메시지/ });
+    expect(screen.getAllByText('안녕하세요').length).toBeGreaterThan(0);
     server.use(http.post(SEND, () => sendResult()));
-    await user.click(screen.getByRole('button', { name: '전송' }));
-    await waitFor(() => expect(screen.getByLabelText('메시지 입력')).toHaveValue(''));
+    await user.click(within(failed).getByRole('button', { name: '다시 보내기' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: /^전송하지 못한 메시지/ })).not.toBeInTheDocument());
+    expect(screen.getAllByText('안녕하세요').length).toBeGreaterThan(0);
   });
 
   it('게이트에 막힌 글은 「전송 완료」 표시를 띄우지 않는다', async () => {

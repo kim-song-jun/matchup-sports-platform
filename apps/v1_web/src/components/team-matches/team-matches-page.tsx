@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { ReportMenu } from '@/components/report/report-menu';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { Card, EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
@@ -585,6 +586,9 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
       <MoreIcon size={20} />
     </button>
   ) : null;
+  const reportMenu = model.reportable ? (
+    <ReportMenu target={{ type: 'team_match', id: match.id }} triggerClassName="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" />
+  ) : null;
   // 상세 맨 위 "지금 할 일" 카드 — 같은 자리가 상태마다 바뀐다(H6 A안). 취소는 모든 상태보다 우선한다.
   const nowCard = mode === 'cancelled'
     ? <StateCard tone="grey" title="취소된 팀매치예요" body="이 팀매치는 취소되어 진행되지 않아요." />
@@ -682,12 +686,14 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
                 <div style={{ display: 'flex', gap: 4 }}>
                   {manageMenuButton}
                   <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
+                  {reportMenu}
                 </div>
               </div>
               {/* Desktop-only share action inside hero */}
               <div className="tm-team-match-hero-actions tm-show-desktop">
                 {manageMenuButton}
                 <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
+                {reportMenu}
               </div>
               {awaitingPlatformTeams ? (
                 <div className="tm-team-vs-summary">

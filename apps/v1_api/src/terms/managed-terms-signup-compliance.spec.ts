@@ -241,6 +241,36 @@ describe('ManagedTermsRuntimeService.signupCompliance', () => {
     });
   });
 
+  it('starts enforcing a cached version the moment its enforcementAt passes', async () => {
+    const store = baseStore();
+    store.documents.find((d) => d.id === 'privacy-v1')!.enforcementAt = after(5);
+    store.events.push(accepted('service-v2'));
+    const prisma = fakePrisma(store);
+    const service = new ManagedTermsRuntimeService(prisma as unknown as PrismaService);
+
+    expect((await service.signupCompliance('user-1', now)).compliant).toBe(true);
+    expect(await service.signupCompliance('user-1', after(6))).toMatchObject({
+      compliant: false,
+      pendingRequiredDocumentIds: ['privacy-v1'],
+    });
+    expect(prisma.v1ManagedTermsPolicy.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches to a cached version the moment its effectiveAt passes', async () => {
+    const store = baseStore();
+    store.documents.push(documentRow('privacy-v2', 'policy-privacy', { effectiveAt: after(5), publishedAt: before(5), createdAt: before(10) }));
+    store.events.push(accepted('service-v2'), accepted('privacy-v1'));
+    const prisma = fakePrisma(store);
+    const service = new ManagedTermsRuntimeService(prisma as unknown as PrismaService);
+
+    expect((await service.signupCompliance('user-1', now)).compliant).toBe(true);
+    expect(await service.signupCompliance('user-1', after(6))).toMatchObject({
+      compliant: false,
+      pendingRequiredDocumentIds: ['privacy-v2'],
+    });
+    expect(prisma.v1ManagedTermsPolicy.findMany).toHaveBeenCalledTimes(1);
+  });
+
   it('does not keep a failed snapshot read', async () => {
     const prisma = fakePrisma(baseStore());
     const service = new ManagedTermsRuntimeService(prisma as unknown as PrismaService);

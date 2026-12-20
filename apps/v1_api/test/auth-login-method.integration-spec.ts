@@ -265,6 +265,23 @@ describe('V1 removing a login method and signing out other devices integration',
       expect(await prisma.v1AuthIdentity.findUniqueOrThrow({ where: { id: `${KAKAO_ONLY}-kakao` } })).toMatchObject({ status: 'active' });
     });
 
+    it('removes a Naver login, clears its identifiers and leaves the working login signed in', async () => {
+      await prisma.v1AuthIdentity.create({
+        data: { id: `${KAKAO_ONLY}-naver`, userId: KAKAO_ONLY, provider: 'naver', providerUserKey: `${PREFIX}-naver-key`, email: `${PREFIX}-naver@integration.test`, status: 'active' },
+      });
+
+      const response = await unlink(cookieIssuedAgo(KAKAO_ONLY, 60), 'naver').expect(200);
+
+      expect(response.body.data).toEqual({ provider: 'naver', authProviders: ['kakao'] });
+      expect(await prisma.v1AuthIdentity.findUniqueOrThrow({ where: { id: `${KAKAO_ONLY}-naver` } })).toMatchObject({
+        status: 'unlinked',
+        email: null,
+        providerUserKey: `deleted:${KAKAO_ONLY}:${KAKAO_ONLY}-naver`,
+      });
+      expect(await prisma.v1AuthIdentity.findUniqueOrThrow({ where: { id: `${KAKAO_ONLY}-kakao` } })).toMatchObject({ status: 'active' });
+      await me(sessionCookieOf(response)).expect(200);
+    });
+
     it('answers 404 for a method the account does not have', async () => {
       const refused = await unlink(cookieIssuedAgo(KAKAO_ONLY, 60), 'apple');
 

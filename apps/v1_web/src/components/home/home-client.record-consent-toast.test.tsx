@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { HomePageClient } from './home-client';
 
-const nudge = vi.hoisted(() => ({ onGranted: undefined as (() => void) | undefined }));
+const nudge = vi.hoisted(() => ({
+  onGranted: undefined as (() => void) | undefined,
+  onDeclined: undefined as (() => void) | undefined,
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/home',
@@ -13,8 +16,9 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn(), getGaMeasurementId: () => undefined }));
 // The hook owns the save; this test owns what the home screen does once the hook reports it.
 vi.mock('./use-record-consent-nudge', () => ({
-  useRecordConsentNudge: (options: { onGranted?: () => void }) => {
+  useRecordConsentNudge: (options: { onGranted?: () => void; onDeclined?: () => void }) => {
     nudge.onGranted = options.onGranted;
+    nudge.onDeclined = options.onDeclined;
     return undefined;
   },
 }));
@@ -64,5 +68,21 @@ describe('HomePageClient 경기 기록 공개 확인 안내', () => {
     act(() => nudge.onGranted?.());
 
     expect(screen.getByText('공개했어요 · 설정의 경기 기록 공개에서 언제든 끌 수 있어요')).toBeInTheDocument();
+    expect(screen.queryByText(/공개하지 않기로/)).not.toBeInTheDocument();
+  });
+
+  it('「공개 안 함」이 저장되면 같은 자리에서 설정에서 바꿀 수 있다고 알려 준다', async () => {
+    render(
+      <Providers>
+        <HomePageClient />
+      </Providers>,
+    );
+    await screen.findByText('안녕하세요, 테스터님');
+    expect(screen.queryByText(/공개하지 않기로/)).not.toBeInTheDocument();
+
+    act(() => nudge.onDeclined?.());
+
+    expect(screen.getByText('공개하지 않기로 했어요. 설정에서 바꿀 수 있어요')).toBeInTheDocument();
+    expect(screen.queryByText(/공개했어요/)).not.toBeInTheDocument();
   });
 });

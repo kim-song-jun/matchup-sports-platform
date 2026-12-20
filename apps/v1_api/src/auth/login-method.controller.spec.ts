@@ -117,6 +117,15 @@ describe('login method HTTP contract', () => {
       await app.close();
     });
 
+    it.each(['kakao', 'apple', 'email', 'naver'])('accepts %s as the login method to remove', async (provider) => {
+      const { app, loginMethods } = await buildApp();
+
+      await request(app.getHttpServer()).post('/auth/identities/unlink').set('Cookie', cookieIssuedAgo(5)).send({ provider }).expect(200);
+
+      expect(loginMethods.unlink.mock.calls[0][1]).toBe(provider);
+      await app.close();
+    });
+
     it('serves a header identity (non-production) with no cookie proof, and sets no cookie', async () => {
       const { app, loginMethods } = await buildApp();
 
@@ -128,7 +137,7 @@ describe('login method HTTP contract', () => {
     });
 
     it.each([
-      { name: 'a provider that cannot be removed', body: { provider: 'naver' } },
+      { name: 'a provider that is not a login method', body: { provider: 'google' } },
       { name: 'no provider', body: {} },
       { name: 'a provider that is not a string', body: { provider: ['kakao'] } },
       { name: 'a field outside the contract', body: { provider: 'kakao', userId: 'someone-else' } },

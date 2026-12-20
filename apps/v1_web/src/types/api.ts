@@ -2732,7 +2732,8 @@ export type V1ChatMessageSendResult = {
   /** The `X-Client-Message-Id` of the request that sent it; null when the request named none. */
   clientMessageId: string | null;
   messageType?: 'text' | 'image' | 'share' | 'file';
-  content: string;
+  /** null when a retried send replays a message that has since been hidden or deleted. */
+  content: string | null;
   imageUrl?: string | null;
   shareCard?: V1ChatShareCard | null;
   file?: V1ChatFile | null;

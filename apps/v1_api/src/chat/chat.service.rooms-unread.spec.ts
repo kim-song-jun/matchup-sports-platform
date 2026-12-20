@@ -82,21 +82,21 @@ function chatWorld(seeds: Array<RoomSeed>) {
   });
   const prisma: Row = {
     v1ChatRoom: {
-      findMany: jest.fn(async (args: Row) => {
-        if (args.select) return rooms.map(({ id, lastMessageAt, createdAt }) => ({ id, lastMessageAt, createdAt }));
-        const ids: string[] = args.where.id.in;
-        const visible = args.include.messages.where;
-        return rooms.filter((room) => ids.includes(room.id)).map((room) => ({
-          ...room,
-          messages: messages
-            .filter((message) => message.chatRoomId === room.id && matches(message, visible))
-            .sort((a, b) => b.sentAt - a.sentAt)
-            .slice(0, 1),
-        }));
-      }),
+      // One keyset page read; ordering and cursors are covered in chat.service.rooms-entitlement.spec.ts.
+      findMany: jest.fn(async (args: Row) => rooms.slice(0, args.take)),
       updateMany: jest.fn(),
     },
     v1TeamContact: { updateMany: jest.fn() },
+    // Last-message SQL (tested against PostgreSQL in test/chat): newest message since visibleFromAt from a visible sender.
+    $queryRaw: jest.fn(async (_sql: TemplateStringsArray, viewerUserId: string, roomIds: string[]) => seeds
+      .filter((seed) => roomIds.includes(seed.id) && seed.visibleFromAt)
+      .flatMap((seed) => {
+        const last = messages
+          .filter((message) => message.chatRoomId === seed.id && message.sentAt >= seed.visibleFromAt!
+            && !blocks.some((block) => [block.blockerUserId, block.blockedUserId].sort().join() === [message.senderUserId, viewerUserId].sort().join()))
+          .sort((a, b) => b.sentAt - a.sentAt)[0];
+        return last ? [{ chatRoomId: seed.id, id: last.id, body: last.body, sentAt: last.sentAt }] : [];
+      })),
     v1ChatMessage: {
       findMany: jest.fn(async ({ where }: { where: Row }) => messages.filter((row) => matches(row, where))),
       findUnique: jest.fn(async ({ where }: { where: Row }) => messages.find((row) => row.id === where.id) ?? null),
@@ -127,7 +127,8 @@ function previousPerRoomUnread(messages: Row[], seed: RoomSeed) {
 }
 
 function prismaCalls(prisma: Row) {
-  return Object.values(prisma).flatMap((model) => Object.values(model as Row)).reduce((sum, fn) => sum + (fn as jest.Mock).mock.calls.length, 0);
+  return Object.values(prisma).flatMap((model) => (typeof model === 'function' ? [model] : Object.values(model as Row)))
+    .reduce((sum, fn) => sum + (fn as jest.Mock).mock.calls.length, 0);
 }
 
 async function serviceFor(prisma: Row) {

@@ -2713,12 +2713,18 @@ export type V1ChatRoomsFilters = { roomType?: V1ChatRoom['roomType']; status?: '
  * 채팅 화면은 다른 탭의 개인 고정 변경을 받기 위해 focus 재조회를 명시한다. 홈 등 다른 소비처의 기본 정책은 유지한다.
  */
 export function useV1ChatRooms(
-  options?: QueryOptions & { refetchOnWindowFocus?: boolean | 'always'; staleTime?: number },
+  options?: QueryOptions & {
+    refetchOnWindowFocus?: boolean | 'always';
+    staleTime?: number;
+    /** 로그인 확인 전에 세션 힌트로 먼저 부를 때 — 만료된 쿠키의 401 을 오류로 보고하지 않는다. */
+    expectUnauthenticated?: boolean;
+  },
   filters?: V1ChatRoomsFilters,
 ) {
+  const expectedErrorCodes = options?.expectUnauthenticated ? ['UNAUTHENTICATED'] : undefined;
   const query = useQuery({
     queryKey: filters ? ([...v1Keys.chatRooms(), 'list', filters] as const) : v1Keys.chatRooms(),
-    queryFn: () => v1Get<CursorPage<V1ChatRoom>>('/chat/rooms', filters),
+    queryFn: () => v1Get<CursorPage<V1ChatRoom>>('/chat/rooms', filters, expectedErrorCodes ? { expectedErrorCodes } : undefined),
     refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
     ...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
     enabled: options?.enabled ?? true,
@@ -2877,10 +2883,11 @@ export type V1RecordConsent = {
   pendingRecordCount?: number;
 };
 
-export function useV1RecordConsent() {
+export function useV1RecordConsent(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: v1Keys.recordConsent(),
     queryFn: () => v1Get<V1RecordConsent>('/me/record-consent'),
+    enabled: options?.enabled ?? true,
   });
 }
 
@@ -3258,6 +3265,8 @@ type TournamentListFilters = {
   /** 목록 표면(전체/정규 대회/정규 리그). 서버 `COMPETITION_LIST_SURFACE` 의 키와 같다. */
   kind?: CompetitionKind;
   genderCategory?: 'mixed' | 'male' | 'female';
+  /** 관리자가 그 자리 홍보를 켠 것만(`home` 홈 추천, `list` 대회 목록 캐러셀). */
+  promo?: 'home' | 'list';
 };
 
 export function useV1Tournaments(params?: TournamentListFilters, options?: { seed?: V1TournamentListPage; enabled?: boolean }) {
@@ -3274,10 +3283,10 @@ export function useV1Tournaments(params?: TournamentListFilters, options?: { see
   });
 }
 
-type AllTournamentListFilters = Pick<TournamentListFilters, 'status' | 'sportId'>;
+type AllTournamentListFilters = Pick<TournamentListFilters, 'status' | 'sportId' | 'promo'>;
 
-/** 홈/목록 프로모 캐러셀은 전체 대회를 훑어 promoHome/promoListEnabled 필터링이 필요 —
- * cursor 페이지를 전부 순회해 누적한다. 무한 루프 방지로 cursor 재등장을 감지한다. */
+/** 홈/목록 홍보 캐러셀은 홍보 우선순위로 다시 정렬하므로 잘린 한 페이지로는 안 된다 — cursor 페이지를
+ * 전부 순회해 누적한다(`promo` 로 서버가 거르면 보통 한 번이다). 무한 루프 방지로 cursor 재등장을 감지한다. */
 export async function fetchAllV1Tournaments(
   params?: AllTournamentListFilters,
 ): Promise<V1TournamentListPage['items']> {

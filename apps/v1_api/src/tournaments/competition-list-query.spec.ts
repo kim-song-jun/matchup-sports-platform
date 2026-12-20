@@ -20,7 +20,11 @@ describe('목록 API 입력 검증', () => {
   it.each(['preparing', 'recruiting', 'recruit_closed', 'ongoing', 'completed'])('상태 필터 %s 를 받는다', async (stage) => {
     await expect(parse({ stage })).resolves.toMatchObject({ stage });
   });
+  it.each(['home', 'list'])('홍보 필터 %s 를 받는다', async (promo) => {
+    await expect(parse({ promo })).resolves.toMatchObject({ promo });
+  });
   it.each([
+    { promo: 'true' }, { promo: 'banner' }, { promoHome: 'true' },
     { stage: 'draft' }, { stage: 'upcoming' }, { genderCategory: 'unspecified' }, { sort: 'latest' }, { phase: 'upcoming' }, { registration: 'open' }, { format: 'unknown' },
     { feeMin: '-1' }, { feeMax: '3.5' }, { feeMax: '99999999999' },
     { dateFrom: '0000-01-01' }, { dateFrom: '2026-02-30' }, { dateTo: '2026-11-01T00:00:00Z' }, { withTotal: 'false' }, { arbitrary: 'value' },

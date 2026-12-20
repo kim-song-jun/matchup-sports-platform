@@ -69,3 +69,19 @@ export function groupIdsByListStatus<T extends { id: string }>(
   }
   return ids;
 }
+
+/** 목록 항목에 실을 위치 정보: 원래 상태 묶음과 "내 지역" 하위 묶음 여부. */
+export interface ListGroupPlacement {
+  listGroup: ListStatusGroup;
+  listPreferredRegion: boolean;
+}
+
+/** `groupIdsByListStatus` 결과를 id 별 위치로 뒤집는다 — 화면이 묶음 경계마다 머리말을 새로 열 수 있게 항목에 싣는다. */
+export function placementByListId(idsByGroup: ReadonlyMap<string, readonly string[]>): Map<string, ListGroupPlacement> {
+  const placements = new Map<string, ListGroupPlacement>();
+  for (const [group, ids] of idsByGroup) {
+    const placement = { listGroup: baseListStatusGroup(group), listPreferredRegion: group.endsWith(PREFERRED_GROUP_SUFFIX) };
+    for (const id of ids) placements.set(id, placement);
+  }
+  return placements;
+}

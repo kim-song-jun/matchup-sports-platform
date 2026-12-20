@@ -2,8 +2,9 @@
  * `matches.card-model.test.ts` 와 같은 계약 — 누르면 실제로 필터가 걸리는 링크만 만든다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildSportChips, getStatus, statusToCardStatus, summarizeTeamMatches, toTeamMatch } from './team-matches.card-model';
+import { buildSportChips, buildTeamMatchRowBadges, getStatus, statusToCardStatus, summarizeTeamMatches, toTeamMatch } from './team-matches.card-model';
 import { getTeamMatchListViewModel } from './team-matches.view-model';
+import type { TeamMatchModel } from './team-matches.types';
 import type { V1Sport, V1TeamMatch, V1TeamMatchApiStatus, V1TeamMatchViewerState } from '@/types/api';
 
 const base = getTeamMatchListViewModel();
@@ -291,5 +292,57 @@ describe('toTeamMatch — 성별 조건 표시', () => {
 
   it.each(['any', '남녀 혼성', null])('정본이 아닌 값 %s 은 원문으로 노출하지 않는다', (value) => {
     expect(modelFor(value).gender).toBe('');
+  });
+});
+
+describe('buildTeamMatchRowBadges — 일정표 행의 배지 분배', () => {
+  const row = (overrides: Partial<TeamMatchModel>): TeamMatchModel => ({ ...base.matches[0], status: 'open', closed: false, live: false, completionPending: false, league: null, platformManaged: false, apiStatus: 'recruiting', ...overrides });
+  const labels = (badges: { label: string }[]) => badges.map((badge) => badge.label);
+
+  it('모집 중인 매치는 시각 아래에 "상대 모집 중" 하나만 둔다 — 플랫폼 주관이면 "팀 모집 중"', () => {
+    expect(labels(buildTeamMatchRowBadges(row({})).state)).toEqual(['상대 모집 중']);
+    expect(labels(buildTeamMatchRowBadges(row({ platformManaged: true })).state)).toEqual(['팀 모집 중']);
+  });
+
+  it('진행 중·종료 확인 중은 마감 배지와 같이 붙지 않는다', () => {
+    expect(labels(buildTeamMatchRowBadges(row({ live: true, closed: true })).state)).toEqual(['진행 중']);
+    expect(labels(buildTeamMatchRowBadges(row({ completionPending: true, closed: true })).state)).toEqual(['종료 확인 중']);
+  });
+
+  it('끝난 매치는 경기 종료, 마감만 된 매치는 신청 마감이다', () => {
+    expect(labels(buildTeamMatchRowBadges(row({ closed: true, apiStatus: 'completed' })).state)).toEqual(['경기 종료']);
+    expect(labels(buildTeamMatchRowBadges(row({ closed: true, apiStatus: 'closed' })).state)).toEqual(['신청 마감']);
+    expect(buildTeamMatchRowBadges(row({ closed: true, apiStatus: 'closed' })).closed).toBe(true);
+  });
+
+  it('플랫폼·리그 배지는 부가 줄로 가고, 내 관계는 매치 상태와 함께 시각 아래에 모인다', () => {
+    const { state, extra } = buildTeamMatchRowBadges(row({ status: 'approved', platformManaged: true, closed: true, apiStatus: 'completed' }));
+
+    expect(labels(state)).toEqual(['경기 종료', '승인 완료']);
+    expect(labels(extra)).toEqual(['플랫폼 주관']);
+  });
+
+  it('호스트의 마감된 매치는 "신청 마감"과 "내 매치"가 함께 붙는다', () => {
+    const { state, extra } = buildTeamMatchRowBadges(row({ status: 'mine', closed: true, apiStatus: 'closed' }));
+
+    expect(labels(state)).toEqual(['신청 마감', '내 매치']);
+    expect(extra).toEqual([]);
+  });
+
+  it('관계가 있으면 모집 배지는 붙지 않는다 — 승인 대기 행에 "상대 모집 중"이 같이 뜨지 않는다', () => {
+    expect(labels(buildTeamMatchRowBadges(row({ status: 'pending' })).state)).toEqual(['승인 대기']);
+  });
+
+  it('리그 대진은 신청 마감·모집 배지가 없고 승인 관계도 말하지 않는다', () => {
+    const league = { leagueId: 'lg-1', title: '가을 리그' };
+
+    const fixture = buildTeamMatchRowBadges(row({ league, closed: true, status: 'approved', apiStatus: 'matched' }));
+    expect(fixture.state).toEqual([]);
+    expect(fixture.closed).toBe(false);
+    expect(labels(fixture.extra)).toEqual(['정규 리그']);
+
+    const host = buildTeamMatchRowBadges(row({ league, status: 'mine' }));
+    expect(labels(host.state)).toEqual(['내 매치']);
+    expect(labels(host.extra)).toEqual(['정규 리그']);
   });
 });

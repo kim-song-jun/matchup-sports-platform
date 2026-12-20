@@ -72,6 +72,36 @@ describe('teamId filter (team detail "참가 중인 경기")', () => {
   });
 });
 
+describe('promo filter (home "오늘의 추천", list carousel)', () => {
+  const build = async (query: Record<string, unknown>) => {
+    const statements: Prisma.Sql[] = [];
+    const queryRaw = jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      statements.push(Prisma.sql(strings, ...values));
+      return [];
+    });
+    await listTournamentIds({ $queryRaw: queryRaw } as never, query as never, { limit: 5 });
+    const statement = statements[0];
+    if (statement === undefined) throw new Error('The actual public list query was not built');
+    return statement.text;
+  };
+
+  it.each([
+    ['home', 't.promo_home_enabled = true', 't.promo_list_enabled'],
+    ['list', 't.promo_list_enabled = true', 't.promo_home_enabled'],
+  ])('promo=%s narrows only its own flag on top of the public gates', async (promo, own, other) => {
+    const text = await build({ promo, status: 'open' });
+    expect(text).toContain(own);
+    expect(text).not.toContain(other);
+    expect(text).toContain('t.is_public = true');
+    expect(text).toContain('t.deleted_at IS NULL');
+  });
+
+  it('adds no promo condition without promo', async () => {
+    const text = await build({ status: 'open' });
+    expect(text).not.toContain('promo_');
+  });
+});
+
 describe('MD-QA #145 public list capacity SQL binding', () => {
   it('compatible draft filter covers all pre-start league statuses without exposing tournament drafts', async () => {
     const statements: Prisma.Sql[] = [];

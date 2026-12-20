@@ -1993,6 +1993,12 @@ $privacy_v12_guard$`,
     reason:
       "Reviewed 2026-12-16. Every pre-existing booking (and any row an old app instance inserts during the rolling deploy) gets source DEFAULT 'app', keeps its non-null booker_user_id and has no guest_name, so it satisfies the 'app' branch. Only the new code can write source='phone'. Rollback leaves phone rows unread by the old app; the constraint never rejects a legacy write.",
   },
+  {
+    file: "apps/v1_api/prisma/migrations/20261220140000_v1_chat_messages_room_sent_id_index/migration.sql",
+    statement: "DROP INDEX IF EXISTS \"v1_chat_messages_chat_room_id_sent_at_idx\"",
+    reason:
+      "Reviewed 2026-12-20. The statement just before it creates (chat_room_id, sent_at, id), whose leading columns serve every query the dropped (chat_room_id, sent_at) index served, so old and new app instances keep the same plans during a rolling deploy. An index is read acceleration only; no query depends on it for correctness, and rollback needs nothing restored.",
+  },
 ];
 
 const normalizeStatementText = (statement) => statement.replace(/\s+/g, ' ').trim();

@@ -7,8 +7,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { queryImageBySrc } from '@/test/next-image';
-import { sportIllustration } from '@/components/v1-ui/sport-illustration';
 import { toTeamMatch } from './team-matches.card-model';
 import { getTeamMatchListViewModel, getTeamMatchStateViewModel } from './team-matches.view-model';
 import { TeamMatchListPageView, TeamMatchStatePageView } from './team-matches-page';
@@ -40,13 +38,6 @@ describe('사진 없는 팀매치', () => {
   it('toTeamMatch 는 imageUrl 이 없으면 목업 사진으로 메우지 않고 null 을 준다', () => {
     expect(toTeamMatch(apiTeamMatch, base.matches[0]).imageUrl).toBeNull();
     expect(base.matches[0].imageUrl).toBeTruthy();
-  });
-
-  it('목록 카드는 사진 대신 종목 그래픽을 그린다', () => {
-    const model = { ...base, matches: [{ ...toTeamMatch(apiTeamMatch, base.matches[0]) }], isLoading: false };
-    const { container } = renderPage(<TeamMatchListPageView model={model} />);
-    expect(container.querySelector('.tm-match-row-thumb.tm-match-media-sport')).not.toBeNull();
-    expect(queryImageBySrc(container, `/illustrations/${sportIllustration('풋살')}-640.webp`)).not.toBeNull();
   });
 });
 

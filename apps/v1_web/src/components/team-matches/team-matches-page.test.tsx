@@ -9,7 +9,7 @@ import { TeamMatchCreatePageView, TeamMatchDetailPageView, TeamMatchListPageView
 import { getTeamMatchCreateViewModel, getTeamMatchDetailViewModel, getTeamMatchListViewModel } from './team-matches.view-model';
 import { TEAM_MATCH_WITHDRAW_CONFIRM } from './team-match-cancel-confirm';
 import type { TeamMatchDetailViewModel, TeamMatchModel } from './team-matches.types';
-import type { V1TeamMatchPeriod } from '@/types/api';
+import type { V1TeamMatchListGroup, V1TeamMatchPeriod } from '@/types/api';
 
 // routerPush를 vi.hoisted로 모듈 스코프에 고정 — useRouter()가 매 렌더 새 vi.fn()을
 // 반환하면 클릭 핸들러가 실제로 호출한 push를 테스트에서 단언할 방법이 없다.
@@ -70,14 +70,13 @@ describe('MD-QA #141 saved rules on the actual detail view', () => {
 });
 
 describe('team match images', () => {
-  it('uses the square image on the list and the wide image on detail', () => {
+  it('shows no photo or sport graphic in list rows and uses the wide image on detail', () => {
     const images = { imageUrl: '/uploads/wide.webp', listImageUrl: '/uploads/square.webp' };
     const list = getTeamMatchListViewModel();
     list.matches = [{ ...list.matches[0], ...images }];
     const first = renderPage(<TeamMatchListPageView model={list} />);
-    // 96px 썸네일은 256, 600px 히어로는 1200 폭의 최적화 주소로 받는다(원본을 직접 넣으면 pathname 이 /uploads/… 가 된다).
-    expect(backgroundRequests(first.container.querySelector<HTMLElement>('.tm-match-row-thumb')!.style.backgroundImage)[0])
-      .toEqual({ pathname: '/_next/image', url: images.listImageUrl, w: '256' });
+    // The schedule row spends its width on time and terms, so even a host-uploaded list image is not drawn.
+    expect(first.container.querySelector('.tm-team-match-sched-row img, .tm-team-match-sched-row [style*="background-image"]')).toBeNull();
     first.unmount();
     const detail = getTeamMatchDetailViewModel();
     detail.match = { ...detail.match, ...images };
@@ -110,54 +109,6 @@ describe('team match images', () => {
     expect(hero).not.toBeNull();
     expect(within(hero!).getByRole('link', { name: '뒤로가기' })).toBeInTheDocument();
     expect(hero!.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('renders the API image with a local fallback on list cards', () => {
-    const model = getTeamMatchListViewModel();
-    model.matches = [{ ...model.matches[0], imageUrl: 'https://cdn.example.com/team-match.webp' }];
-
-    const { container } = renderPage(<TeamMatchListPageView model={model} />);
-    const media = container.querySelector<HTMLElement>('.tm-match-row-thumb');
-
-    // 외부 주소는 최적화 서버가 받아 올 수 없어 그대로 두고, 그 뒤 로컬 종목 이미지 층만 최적화 주소다.
-    expect(backgroundRequests(media!.style.backgroundImage)).toEqual([
-      { pathname: '/team-match.webp', url: 'https://cdn.example.com/team-match.webp', w: null },
-      { pathname: '/_next/image', url: '/illustrations/sport-soccer-640.webp', w: '256' },
-    ]);
-    expect(media?.style.backgroundImage).not.toContain('linear-gradient');
-    expect(media?.textContent).toBe('');
-    expect(screen.getByText(model.matches[0].title).closest('a')?.getAttribute('href')).toContain(`/team-matches/${model.matches[0].id}`);
-  });
-
-  it.each(['/uploads/team-match-cover.webp', '/illustrations/sport-soccer-640.webp'])(
-    'keeps text-free photos undimmed for %s while preserving closed-card state',
-    (imageUrl) => {
-      const model = getTeamMatchListViewModel();
-      model.matches = [{ ...model.matches[0], imageUrl, closed: true, live: false, completionPending: false, league: null }];
-      const { container } = renderPage(<TeamMatchListPageView model={model} />);
-      const media = container.querySelector<HTMLElement>('.tm-match-row-thumb');
-
-      expect(backgroundRequests(media!.style.backgroundImage)).toEqual([
-        { pathname: '/_next/image', url: imageUrl, w: '256' },
-        { pathname: '/_next/image', url: '/illustrations/sport-soccer-640.webp', w: '256' },
-      ]);
-      expect(media?.style.backgroundImage).not.toContain('linear-gradient');
-      expect(media?.closest('a')).toHaveClass('tm-card-closed');
-      expect(media?.textContent).toBe('');
-    },
-  );
-
-  it('keeps the sport graphic when the list photo is absent', () => {
-    const model = getTeamMatchListViewModel();
-    model.matches = [{ ...model.matches[0], imageUrl: null, sport: '풋살' }];
-    const { container } = renderPage(<TeamMatchListPageView model={model} />);
-    const media = container.querySelector<HTMLElement>('.tm-match-row-thumb');
-
-    expect(media).toHaveClass('tm-match-media-sport');
-    expect(media?.style.backgroundImage).toBe('');
-    expect(media?.querySelector('img')?.getAttribute('src')).toContain('sport-futsal');
-    expect(screen.getByText(model.matches[0].title)).toBeInTheDocument();
-
   });
 
   it('renders the API image with a local fallback on the detail hero', () => {
@@ -323,7 +274,7 @@ describe('platform-managed team match provenance', () => {
     }];
 
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
-    const card = container.querySelector('.tm-match-row');
+    const card = container.querySelector('.tm-team-match-sched-row');
 
     expect(within(card as HTMLElement).getByText('플랫폼 주관')).toBeInTheDocument();
     expect(card).toHaveTextContent('홈 유나이티드 vs 어웨이 FC');
@@ -460,14 +411,14 @@ describe('TeamMatchListPageView — 신청 마감 카드 구분', () => {
     const { container } = renderPage(<TeamMatchListPageView model={modelWithSingleCard('closed')} />);
 
     expect(screen.getAllByText('신청 마감').length).toBeGreaterThan(0);
-    expect(container.querySelector('.tm-match-row.tm-card-closed')).not.toBeNull();
+    expect(container.querySelector('.tm-team-match-sched-row.tm-card-closed')).not.toBeNull();
   });
 
   it.each(['completed', 'cancelled', 'expired'] as const)('끝난 리그 매치도 카드 전체 흐림 대상으로 표시한다 (%s)', (apiStatus) => {
     const model = modelWithSingleCard('closed');
     model.matches[0] = { ...model.matches[0], apiStatus, league: { leagueId: 'league-1', title: '가을 리그' } };
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
-    expect(container.querySelector('.tm-match-row')).toHaveClass('tm-card-closed');
+    expect(container.querySelector('.tm-team-match-sched-row')).toHaveClass('tm-card-closed');
   });
 
   it('지정 종료 시각이 지난 matched 카드는 "종료 확인 중"으로 표시하고 마감 카드처럼 흐리지 않는다', () => {
@@ -489,7 +440,7 @@ describe('TeamMatchListPageView — 신청 마감 카드 구분', () => {
     expect(screen.getByText('종료 확인 중')).toBeInTheDocument();
     expect(screen.queryByText('진행 중')).not.toBeInTheDocument();
     expect(screen.queryByText('신청 마감')).not.toBeInTheDocument();
-    expect(container.querySelector('.tm-match-row.tm-card-closed')).toBeNull();
+    expect(container.querySelector('.tm-team-match-sched-row.tm-card-closed')).toBeNull();
   });
 
   // 행 카드 전환(2026-09-07) 후 목록의 열린 카드는 "모집 중"이 아니라 **"상대 모집 중"**을
@@ -504,72 +455,142 @@ describe('TeamMatchListPageView — 신청 마감 카드 구분', () => {
 });
 
 /**
- * 행 카드 전환 (2026-09-07).
- *
- * 예전 카드는 위쪽 124px(카드의 44%)이 파란 VS 밴드였는데, 그 밴드의 "상대팀" 칸에 담을 값이
- * 없었다 — 목록 API 응답에 상대팀이 없다. 그래서 그 자리를 상태 배지가 차지했고, 시각 무게가
- * 가장 큰 영역이 정보를 가장 적게 담았다(alpha 실측: 390에서 카드 280px·한 화면 2.75장,
- * 같은 토글의 개인 탭은 131px·5.88장).
- *
- * 여기서 지키는 것은 세 가지다 — ① 개인 탭과 같은 행 카드를 쓴다 ② 팀 이름이 사라지지 않는다
- * ③ 없는 상대팀 이름을 만들어내지 않는다.
+ * 일정표 행. 시작 시각이 앞 열이고 상태 배지가 그 아래에 붙는다 — 시각 순으로 훑으며 고르는 화면이라
+ * 사진 대신 시각·장소·조건에 폭을 쓴다. 목록 응답에 상대팀이 없으므로 없는 상대팀 이름은 만들지 않는다.
  */
-describe('TeamMatchListPageView — 행 카드 (개인 탭과 같은 카드)', () => {
+describe('TeamMatchListPageView — 일정표 행', () => {
   function listWithOneCard() {
     const base = getTeamMatchListViewModel();
     return { ...base, matches: [base.matches[0]] };
   }
 
-  it('개인 탭과 같은 .tm-match-row 를 쓰고, VS 밴드는 더 그리지 않는다', () => {
-    const { container } = renderPage(<TeamMatchListPageView model={listWithOneCard()} />);
+  it('행마다 시작 시각이 앞 열에 있고 사진·종목 그래픽은 그리지 않는다', () => {
+    const model = listWithOneCard();
+    const { container } = renderPage(<TeamMatchListPageView model={model} />);
+    const row = container.querySelector('.tm-team-match-sched-row') as HTMLElement;
 
-    expect(container.querySelector('.tm-match-row')).not.toBeNull();
-    expect(container.querySelector('.tm-match-row-thumb')).not.toBeNull();
-    // 밴드가 남아 있으면 카드 높이가 다시 2배가 된다.
+    expect(row.querySelector('.tm-team-match-sched-when .tm-team-match-sched-time')).toHaveTextContent(model.matches[0].time);
+    expect(row.querySelector('img')).toBeNull();
+    expect(row.querySelector('[style*="background-image"]')).toBeNull();
     expect(container.querySelector('.tm-team-match-vs')).toBeNull();
   });
 
-  it('VS 밴드가 담던 팀 이름은 행 카드로 옮겨 와 그대로 남는다', () => {
+  describe('날짜 머리줄', () => {
+    const day = (id: string, startsAt: string | null): TeamMatchModel => ({ ...getTeamMatchListViewModel().matches[0], id, title: `경기 ${id}`, startsAt });
+    function listSortedBy(sort: '' | 'recommended' | 'deadline' | 'latest') {
+      const base = getTeamMatchListViewModel();
+      // Closed sheet: only `sort` matters to the list; the sheet body is never drawn.
+      const filterSheet = {
+        open: false, closeHref: '/team-matches', resetHref: '/team-matches', applyHref: '/team-matches',
+        sort, view: 'card' as const, genderRule: '' as const, levels: [], kind: '' as const,
+        sortOptions: [], genderOptions: [], levelOptions: [], kindOptions: [],
+      };
+      return {
+        ...base,
+        filterSheet,
+        matches: [day('a', '2026-12-22T01:00:00Z'), day('b', '2026-12-22T05:00:00Z'), day('c', '2026-12-23T05:00:00Z')],
+      };
+    }
+
+    it.each(['', 'recommended'] as const)('시각 순 정렬(%j)에서는 날이 바뀔 때마다 머리줄이 서고 행에는 날짜를 또 쓰지 않는다', (sort) => {
+      const { container } = renderPage(<TeamMatchListPageView model={listSortedBy(sort)} />);
+
+      const heads = [...container.querySelectorAll('.tm-team-match-schedule-head')].map((el) => el.textContent);
+      expect(heads).toEqual(['12월 22일 (화)', '12월 23일 (수)']);
+      expect(container.querySelector('.tm-team-match-sched-day')).toBeNull();
+    });
+
+    it.each(['deadline', 'latest'] as const)('%s 정렬에서는 머리줄 없이 같은 행을 두고 날짜를 시각 열에 쓴다', (sort) => {
+      const { container } = renderPage(<TeamMatchListPageView model={listSortedBy(sort)} />);
+
+      expect(container.querySelector('.tm-team-match-schedule-head')).toBeNull();
+      const rows = [...container.querySelectorAll('.tm-team-match-sched-row')];
+      expect(rows).toHaveLength(3);
+      expect(rows.map((row) => row.querySelector('.tm-team-match-sched-when .tm-team-match-sched-day')?.textContent)).toEqual(['12/22 (화)', '12/22 (화)', '12/23 (수)']);
+    });
+
+    it('일정이 정해지지 않은 행은 에포크 날짜 대신 "일정 미정" 머리줄과 "미정" 시각을 쓴다', () => {
+      const model = listSortedBy('');
+      model.matches = [{ ...model.matches[0], startsAt: null, time: '09:00' }];
+      const { container } = renderPage(<TeamMatchListPageView model={model} />);
+
+      expect(container.querySelector('.tm-team-match-schedule-head')).toHaveTextContent('일정 미정');
+      expect(container.querySelector('.tm-team-match-sched-time')).toHaveTextContent('미정');
+      expect(container.textContent).not.toContain('1월 1일');
+    });
+
+    describe('상태 묶음 이름', () => {
+      const grouped = (id: string, startsAt: string | null, listGroup: V1TeamMatchListGroup, listPreferredRegion = false): TeamMatchModel => ({ ...day(id, startsAt), listGroup, listPreferredRegion });
+      // 서버는 묶음을 먼저 나누므로 같은 날짜 순서가 묶음마다 다시 시작한다.
+      function listInGroups(sort: '' | 'deadline') {
+        return {
+          ...listSortedBy(sort),
+          matches: [
+            grouped('a', '2026-12-23T05:00:00Z', 'open', true),
+            grouped('b', '2026-12-25T05:00:00Z', 'open'),
+            grouped('c', '2026-12-22T05:00:00Z', 'closed'),
+            grouped('d', null, 'unscheduled'),
+          ],
+        };
+      }
+
+      it('묶음이 바뀔 때마다 묶음 이름이 서고 날짜 머리줄은 그 아래에서 다시 시작한다 — 묶음은 h3, 날짜는 h4', () => {
+        const { container } = renderPage(<TeamMatchListPageView model={listInGroups('')} />);
+
+        const outline = [...container.querySelectorAll('.tm-team-match-schedule > h3, .tm-team-match-schedule > h4, .tm-team-match-schedule > a')]
+          .map((el) => (el.matches('a') ? `row:${el.querySelector('.tm-match-row-title')?.textContent}` : `${el.tagName}:${el.textContent}`));
+        expect(outline).toEqual([
+          'H3:신청 가능 · 내 지역', 'H4:12월 23일 (수)', 'row:경기 a',
+          'H3:신청 가능 · 다른 지역', 'H4:12월 25일 (금)', 'row:경기 b',
+          'H3:신청 마감', 'H4:12월 22일 (화)', 'row:경기 c',
+          'H3:일정 미정', 'row:경기 d',
+        ]);
+      });
+
+      it('날짜 머리줄이 없는 정렬에서도 묶음 이름은 남는다', () => {
+        const { container } = renderPage(<TeamMatchListPageView model={listInGroups('deadline')} />);
+
+        expect([...container.querySelectorAll('.tm-team-match-schedule-group')].map((el) => el.textContent))
+          .toEqual(['신청 가능 · 내 지역', '신청 가능 · 다른 지역', '신청 마감', '일정 미정']);
+        expect(container.querySelector('.tm-team-match-schedule-head')).toBeNull();
+      });
+    });
+  });
+
+  it('호스트 팀 이름은 행에 그대로 남는다', () => {
     const model = listWithOneCard();
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
 
-    const meta = container.querySelector('.tm-match-row-meta');
-    expect(meta?.textContent).toContain(model.matches[0].hostTeam);
+    expect(container.querySelector('.tm-team-match-row-host')?.textContent).toContain(model.matches[0].hostTeam);
   });
 
-  it('상대팀 이름을 만들어내지 않는다 — 카드에 "상대팀" 자리를 남기지 않는다', () => {
-    // 목록 응답(V1TeamMatch)에는 상대팀이 없다. 예전 VS 밴드는 그 라벨만 띄워 두고
-    // 값 자리에 상태 배지를 넣었다 — 있지도 않은 값을 위해 카드의 절반을 쓴 셈이다.
+  it('상대팀 이름을 만들어내지 않는다 — "상대팀"·"홈팀" 라벨 자리를 남기지 않는다', () => {
     const { container } = renderPage(<TeamMatchListPageView model={listWithOneCard()} />);
-    const card = container.querySelector('.tm-match-row');
-    expect(card).not.toBeNull();
+    const row = container.querySelector('.tm-team-match-sched-row');
+    expect(row).not.toBeNull();
 
-    // 제목 안의 "…vs 상대팀 구합니다" 같은 문장은 호스트가 쓴 값이라 그대로 둔다.
-    // 여기서 없어야 하는 것은 **라벨 자체를 그리는 요소** — 예전 밴드의 '홈팀'/'상대팀' 칸이다.
-    const labels = [...card!.querySelectorAll('*')].map((el) => el.textContent?.trim());
+    // 제목 안의 "…vs 상대팀 구합니다" 같은 문장은 호스트가 쓴 값이라 그대로 둔다 — 없어야 하는 것은 라벨만 그리는 요소다.
+    const labels = [...row!.querySelectorAll('*')].map((el) => el.textContent?.trim());
     expect(labels).not.toContain('상대팀');
     expect(labels).not.toContain('홈팀');
   });
 
-  it('상태 배지는 제목 줄이 아니라 신원 줄에 있다', () => {
-    // 제목 줄에 인라인으로 두면 배지 폭만큼 제목이 잘린다 — 데스크톱 실측에서 본문 191px 중
-    // 제목이 111px 였다. 팀매치는 거의 모든 카드에 배지가 붙어 매 카드가 그 대가를 치른다.
+  it('상태 배지는 시각 아래 열에 있고 제목 줄에는 배지가 없다', () => {
     const base = getTeamMatchListViewModel();
     const statuses = ['open', 'pending', 'approved', 'closed', 'mine'] as const;
-    // `closed` 를 안 맞추면 status: 'closed' 인데 closed: false 인, 서버가 만들 수 없는
-    // 조합으로 검증하게 된다 — 마감 배지·openLabel 회귀를 그대로 놓친다.
+    // `closed` 를 안 맞추면 서버가 만들 수 없는 조합(status: 'closed' 인데 closed: false)으로 검증하게 된다.
     const model = { ...base, matches: statuses.map((status, index) => ({ ...base.matches[0], id: `tm-${index}`, status, closed: status === 'closed' })) };
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
 
-    const cards = [...container.querySelectorAll('.tm-match-row')];
-    expect(cards).toHaveLength(statuses.length);
-    cards.forEach((card) => {
-      expect(card.querySelectorAll('.tm-team-match-row-badges > .tm-badge').length).toBeGreaterThanOrEqual(1);
-      expect(card.querySelectorAll('.tm-match-row-headline .tm-badge')).toHaveLength(0);
+    const rows = [...container.querySelectorAll('.tm-team-match-sched-row')];
+    expect(rows).toHaveLength(statuses.length);
+    rows.forEach((row) => {
+      expect(row.querySelectorAll('.tm-team-match-sched-when .tm-badge').length).toBeGreaterThanOrEqual(1);
+      expect(row.querySelectorAll('.tm-match-row-title .tm-badge')).toHaveLength(0);
     });
   });
 
-  it('플랫폼 주관·승인 완료·경기 종료가 겹쳐도 배지 줄과 팀 신원 줄을 분리한다', () => {
+  it('플랫폼 주관은 제목 위 부가 줄에, 경기 종료와 승인 완료는 시각 아래에 나뉘어 겹치지 않는다', () => {
     const model = listWithOneCard();
     model.matches = [{
       ...model.matches[0],
@@ -581,16 +602,23 @@ describe('TeamMatchListPageView — 행 카드 (개인 탭과 같은 카드)', (
     }];
 
     const { container } = renderPage(<TeamMatchListPageView model={model} />);
-    const identity = container.querySelector('.tm-team-match-row-id');
-    const badges = identity?.querySelector('.tm-team-match-row-badges');
-    const host = identity?.querySelector('.tm-team-match-row-host');
+    const extras = container.querySelector('.tm-team-match-sched-main .tm-team-match-row-badges');
+    const state = container.querySelector('.tm-team-match-sched-when');
+    const host = container.querySelector('.tm-team-match-row-host');
 
-    expect(badges).toHaveTextContent('플랫폼 주관');
-    expect(badges).toHaveTextContent('승인 완료');
-    expect(badges).toHaveTextContent('경기 종료');
-    expect(badges?.querySelectorAll(':scope > .tm-badge')).toHaveLength(3);
+    expect(extras).toHaveTextContent('플랫폼 주관');
+    expect(extras?.querySelectorAll(':scope > .tm-badge')).toHaveLength(1);
+    expect(state).toHaveTextContent('경기 종료');
+    expect(state).toHaveTextContent('승인 완료');
+    expect(state?.querySelectorAll('.tm-badge')).toHaveLength(2);
     expect(host).toHaveTextContent(model.matches[0].hostTeam);
-    expect(badges?.contains(host as Node)).toBe(false);
+    expect(extras?.contains(host as Node)).toBe(false);
+  });
+
+  it('부가 배지가 없으면 제목 위 부가 줄을 그리지 않는다', () => {
+    const { container } = renderPage(<TeamMatchListPageView model={listWithOneCard()} />);
+
+    expect(container.querySelector('.tm-team-match-sched-main .tm-team-match-row-badges')).toBeNull();
   });
 });
 
@@ -617,7 +645,7 @@ describe('TeamMatchListPageView — 호스트도 자기 매치의 마감을 본�
     expect(screen.getByText('내 매치')).toBeInTheDocument();
     expect(screen.getByText('신청 마감')).toBeInTheDocument();
     // 지면·썸네일도 함께 눌러야 스크롤 중에 걸린다 — 배지만으로는 놓친다.
-    expect(container.querySelector('.tm-match-row.tm-card-closed')).not.toBeNull();
+    expect(container.querySelector('.tm-team-match-sched-row.tm-card-closed')).not.toBeNull();
   });
 
   it('호스트의 아직 열린 매치는 마감 표시를 하지 않는다', () => {
@@ -1013,14 +1041,14 @@ describe('리그전 배지', () => {
     const league = getTeamMatchListViewModel();
     league.matches = [{ ...league.matches[0], closed: true, league: { leagueId: 'lg-1', title: '가을 리그' } }];
     const first = renderPage(<TeamMatchListPageView model={league} />);
-    expect(first.container.querySelector('.tm-match-row')).not.toHaveClass('tm-card-closed');
+    expect(first.container.querySelector('.tm-team-match-sched-row')).not.toHaveClass('tm-card-closed');
     expect(screen.queryByText('신청 마감')).not.toBeInTheDocument();
     first.unmount();
 
     const friendly = getTeamMatchListViewModel();
     friendly.matches = [{ ...friendly.matches[0], closed: true, league: null }];
     const second = renderPage(<TeamMatchListPageView model={friendly} />);
-    expect(second.container.querySelector('.tm-match-row')).toHaveClass('tm-card-closed');
+    expect(second.container.querySelector('.tm-team-match-sched-row')).toHaveClass('tm-card-closed');
     expect(screen.getByText('신청 마감')).toBeInTheDocument();
   });
 
@@ -1190,17 +1218,19 @@ describe('상세 히어로 — 상대가 정해졌거나 끝난 매치는 "모�
 /**
  * 2026-09-26 alpha 감사 — CTA 상태줄 캡션이 항상 "신청 상태"였는데, 경기가 실제로 시작되면
  * model.statusLabel 값이 modelScheduleLabel()의 경기 상태로 바뀐다(경기 자체의 시간 상태 —
- * 신청 흐름과 무관한 축). 캡션은 값의 의미 축(statusLabelKind)을 따라야 한다.
+ * 신청 흐름과 무관한 축). 경기 상태 값은 히어로 배지가 한 번만 말하고, 하단 바는 신청 흐름 값만 캡션과 함께 둔다.
  */
-describe('상세 CTA 상태줄 캡션 — 값의 의미 축(신청/경기)에 따라 바뀐다', () => {
-  it('경기가 진행 중이면(statusLabelKind=match) 캡션이 "경기 상태"다', () => {
+describe('상세 CTA 상태줄 캡션 — 값의 의미 축(신청/경기)에 따라 갈린다', () => {
+  it('경기가 진행 중이면(statusLabelKind=match) 히어로 배지가 말하고 하단 바에는 캡션도 값도 없다', () => {
     const model = getTeamMatchDetailViewModel('default');
     model.statusLabel = '진행 중';
     model.statusLabelKind = 'match';
 
-    renderPage(<TeamMatchDetailPageView model={model} />);
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
 
-    expect(screen.getAllByText('경기 상태').length).toBeGreaterThan(0);
+    expect(within(container.querySelector<HTMLElement>('.tm-team-vs-hero')!).getByText('진행 중')).toBeInTheDocument();
+    expect(screen.getAllByText('진행 중')).toHaveLength(1);
+    expect(screen.queryByText('경기 상태')).not.toBeInTheDocument();
     expect(screen.queryByText('신청 상태')).not.toBeInTheDocument();
   });
 
@@ -1865,7 +1895,7 @@ describe('TeamMatchListPageView completed card', () => {
 
     expect(screen.getByText('경기 종료')).toBeInTheDocument();
     expect(screen.queryByText('신청 마감')).not.toBeInTheDocument();
-    expect(container.querySelector('.tm-match-row.tm-card-closed')).not.toBeNull();
+    expect(container.querySelector('.tm-team-match-sched-row.tm-card-closed')).not.toBeNull();
   });
 });
 
@@ -2436,7 +2466,7 @@ describe('TeamMatchListPageView — 상세로 가는 카드 링크는 꼬리 없
     navState.pathname = '/team-matches';
     navState.search = 'q=QA179&kind=friendly';
     const { container } = renderPage(<TeamMatchListPageView model={twoCards()} />);
-    const hrefs = Array.from(container.querySelectorAll<HTMLAnchorElement>('a.tm-match-row')).map((a) => a.getAttribute('href'));
+    const hrefs = Array.from(container.querySelectorAll<HTMLAnchorElement>('a.tm-team-match-sched-row')).map((a) => a.getAttribute('href'));
 
     expect(hrefs).toEqual(['/team-matches/tm-a', '/team-matches/tm-b']);
   });
@@ -2470,5 +2500,120 @@ describe('TeamMatchDetailPageView — 일정·장소의 장소 카드', () => {
     expect(screen.queryByRole('button', { name: '길찾기' })).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: '지도 앱에서 찾기' })[0]);
     expect(within(screen.getByRole('dialog', { name: '지도 앱에서 찾기' })).getByRole('link', { name: /^카카오맵/ })).toBeInTheDocument();
+  });
+});
+
+/**
+ * 신청이 끝난 팀매치(진행 중·종료·취소·마감)의 하단 바.
+ * 회색 비활성 「신청 불가」 버튼 대신 이유와 「신청 가능한 팀매치 보기」 링크를 둔다.
+ * 그 경기의 당사자(참가팀·호스트)에게는 그 권유를 하지 않는다.
+ */
+describe('TeamMatchDetailPageView — 신청이 끝난 팀매치의 하단 바', () => {
+  const OPEN_LIST_HREF = '/team-matches?recruitingOnly=1';
+
+  type Overrides = Partial<TeamMatchDetailViewModel['match']>;
+  function detail(
+    matchOverrides: Overrides,
+    modelOverrides: Partial<TeamMatchDetailViewModel> = {},
+    mode: TeamMatchDetailViewModel['mode'] = 'default',
+  ) {
+    const model = getTeamMatchDetailViewModel(mode === 'cancelled' ? 'default' : mode);
+    model.match = { ...model.match, ...matchOverrides };
+    return { ...model, mode, applyLabel: '신청 불가', viewerIsParticipant: false, ...modelOverrides };
+  }
+  const bars = (container: HTMLElement) => [
+    container.querySelector<HTMLElement>('.tm-team-match-mobile-cta'),
+    container.querySelector<HTMLElement>('.tm-team-match-cta-card'),
+  ];
+
+  it.each([
+    ['진행 중', { live: true, closed: true, apiStatus: 'matched' as const }, '지금 경기 중이라 신청은 끝났어요', '진행 중'],
+    ['종료', { closed: true, apiStatus: 'completed' as const }, '끝난 경기라 신청할 수 없어요', '경기 종료'],
+    ['마감', { closed: true, status: 'closed' as const, apiStatus: 'closed' as const }, '신청이 마감된 팀매치예요', '신청 마감'],
+  ])('%s 상태에서 처음 보는 사람에게는 이유와 열린 팀매치 링크를 준다', (_name, matchOverrides, reason, statusLabel) => {
+    const model = detail(matchOverrides, { statusLabel, statusLabelKind: 'match' });
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
+
+    bars(container).forEach((bar) => {
+      expect(bar).not.toBeNull();
+      expect(within(bar!).getByText(reason)).toBeInTheDocument();
+      expect(within(bar!).getByRole('link', { name: '신청 가능한 팀매치 보기' })).toHaveAttribute('href', OPEN_LIST_HREF);
+      expect(within(bar!).queryByRole('button', { name: '신청 불가' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('취소된 팀매치도 취소 이유와 같은 링크를 준다', () => {
+    const model = detail({ closed: true, apiStatus: 'cancelled' }, { statusLabel: '취소됨', statusLabelKind: 'match' }, 'cancelled');
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
+
+    const [mobile] = bars(container);
+    expect(within(mobile!).getByText('취소된 팀매치라 신청할 수 없어요')).toBeInTheDocument();
+    expect(within(mobile!).getByRole('link', { name: '신청 가능한 팀매치 보기' })).toHaveAttribute('href', OPEN_LIST_HREF);
+  });
+
+  it('상태는 맨 위 배지에서 한 번만 말하고 하단 바는 다시 말하지 않는다', () => {
+    const model = detail({ live: true, closed: true, apiStatus: 'matched' }, { statusLabel: '진행 중', statusLabelKind: 'match' });
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
+
+    expect(within(container.querySelector<HTMLElement>('.tm-team-vs-hero')!).getByText('진행 중')).toBeInTheDocument();
+    const [mobile, desktop] = bars(container);
+    expect(within(mobile!).queryByText('진행 중')).not.toBeInTheDocument();
+    expect(within(desktop!).queryByText('진행 중')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['진행 중', { live: true, closed: true, apiStatus: 'matched' as const }],
+    ['종료', { closed: true, apiStatus: 'completed' as const }],
+  ])('%s 경기의 당사자에게는 권유도 죽은 버튼도 없다 — 하단 바 자체를 그리지 않는다', (_name, matchOverrides) => {
+    const model = detail(matchOverrides, { viewerIsParticipant: true, applyLabel: '우리 팀 경기예요', statusLabel: '진행 중', statusLabelKind: 'match' });
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
+
+    expect(bars(container)).toEqual([null, null]);
+    expect(screen.queryByRole('link', { name: '신청 가능한 팀매치 보기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '우리 팀 경기예요' })).not.toBeInTheDocument();
+  });
+
+  it('당사자가 채팅 입구를 가지면 하단 바는 채팅 하나만 남기고 권유는 하지 않는다', () => {
+    const model = detail(
+      { live: true, closed: true, apiStatus: 'matched' },
+      { viewerIsParticipant: true, applyLabel: '우리 팀 경기예요', statusLabel: '진행 중', statusLabelKind: 'match', onChat: vi.fn() },
+    );
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
+
+    const [mobile] = bars(container);
+    expect(within(mobile!).getByRole('button', { name: /채팅/ })).toBeInTheDocument();
+    expect(within(mobile!).queryByRole('link', { name: '신청 가능한 팀매치 보기' })).not.toBeInTheDocument();
+    expect(within(mobile!).queryByRole('button', { name: '우리 팀 경기예요' })).not.toBeInTheDocument();
+  });
+
+  it('당사자인지 아직 모르는 동안(임시 데이터)에는 권유하지 않고 기존 바를 그대로 둔다', () => {
+    const model = detail({ live: true, closed: true, apiStatus: 'matched' }, { viewerIsParticipant: undefined, statusLabel: '진행 중', statusLabelKind: 'match' });
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
+
+    expect(screen.queryByRole('link', { name: '신청 가능한 팀매치 보기' })).not.toBeInTheDocument();
+    expect(within(container.querySelector<HTMLElement>('.tm-team-match-mobile-cta')!).getByRole('button', { name: '신청 불가' })).toBeDisabled();
+  });
+
+  it('대조군 — 모집 중이면 지금과 같다: 신청 버튼이 있고 권유는 없다', () => {
+    const onApply = vi.fn();
+    const model = detail({ closed: false, apiStatus: 'recruiting' }, { applyLabel: '신청하기', onApply, statusLabel: '신청 가능', statusLabelKind: 'application' });
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
+
+    const [mobile] = bars(container);
+    expect(within(mobile!).getByRole('button', { name: '신청하기' })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: '신청 가능한 팀매치 보기' })).not.toBeInTheDocument();
+    expect(within(mobile!).getByText('신청 가능')).toBeInTheDocument();
+  });
+
+  it('대조군 — 신청한 팀(승인 대기)은 진행 중이 되어도 자기 신청 버튼을 잃지 않는다', () => {
+    const model = detail(
+      { live: true, closed: true, apiStatus: 'matched' },
+      { applyLabel: '신청 취소', onApply: vi.fn(), statusLabel: '진행 중', statusLabelKind: 'match' },
+      'pending',
+    );
+    const { container } = renderPage(<TeamMatchDetailPageView model={model} />);
+
+    expect(within(container.querySelector<HTMLElement>('.tm-team-match-mobile-cta')!).getByRole('button', { name: '신청 취소' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '신청 가능한 팀매치 보기' })).not.toBeInTheDocument();
   });
 });

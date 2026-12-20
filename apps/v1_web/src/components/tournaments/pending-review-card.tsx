@@ -17,8 +17,8 @@ const PENDING_SCAN_LIMIT = 50;
  */
 export function usePendingReviewsSummary() {
   const hasSession = hasStoredV1Session();
-  const { data: tournamentPending } = useV1PendingTournamentReviews(hasSession);
-  const { data: eventPending } = useV1Reviews(
+  const { data: tournamentPending, isPending: tournamentLoading } = useV1PendingTournamentReviews(hasSession);
+  const { data: eventPending, isPending: eventLoading } = useV1Reviews(
     { tab: 'pending', limit: PENDING_SCAN_LIMIT },
     { enabled: hasSession },
   );
@@ -27,6 +27,8 @@ export function usePendingReviewsSummary() {
   // 상대 선수 여러 명이 걸리므로, 경기 수로 세면 실제 할 일보다 훨씬 적게 보인다.
   const eventRemaining = (eventPending?.items ?? []).reduce((sum, item) => sum + item.remainingCount, 0);
   return {
+    /** 세션이 있는데 두 조회 중 하나라도 아직 답이 없다. 실패는 "없음"으로 친다(카드도 그렇게 그린다). */
+    loading: hasSession && (tournamentLoading || eventLoading),
     total: eventRemaining + tournamentItems.length,
     eventRemaining,
     eventItems: eventPending?.items ?? [],

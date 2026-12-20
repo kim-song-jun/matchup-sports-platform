@@ -71,7 +71,8 @@ function chatWorld(kind: RoomKind) {
       findFirst: jest.fn(async ({ where }: { where: Row }) => (matches(room, where)
         ? roomShape(participants.filter((row) => row.userId === currentUserId).map(withUser))
         : null)),
-      findMany: jest.fn(async () => [roomShape(participants.map(withUser))]),
+      // The list select loads only the viewer's participant row.
+      findMany: jest.fn(async ({ select }: { select: Row }) => [roomShape(participants.filter((row) => row.userId === select.participants.where.userId).map(withUser))]),
       update: jest.fn(async ({ data }: { data: Row }) => Object.assign(room, data)),
       updateMany: jest.fn(async ({ data }: { data: Row }) => { Object.assign(room, data); return { count: 1 }; }),
     },
@@ -133,7 +134,19 @@ function chatWorld(kind: RoomKind) {
     v1TeamMatch: { findFirst: jest.fn(async () => ({ hostTeamId: 'team-h', approvedApplicantTeamId: 'team-a' })) },
     v1TeamMembership: { findFirst: jest.fn(async () => ({ id: 'membership-1' })), findMany: jest.fn(async () => []) },
     v1TeamContact: { updateMany: jest.fn() },
-    $queryRaw: jest.fn(async () => []),
+    // chat-room-reads 의 두 SQL(읽음 수용 참가자·목록 마지막 메시지)을 열람 경계·읽음 표시만 평가한다(차단은 이 스펙의 관심사가 아니다).
+    $queryRaw: jest.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => {
+      const entered = (row: Row) => row.status === 'active' && row.visibleFromAt !== null;
+      const lastReadAt = (row: Row) => messages.find((message) => message.id === row.lastReadMessageId)?.sentAt ?? null;
+      if (sql.join('?').includes('"blockedWith"')) {
+        return participants.filter(entered).map((row) => ({ userId: row.userId, visibleFromAt: row.visibleFromAt, lastReadAt: lastReadAt(row), blockedWith: [] }));
+      }
+      const [viewerUserId] = values;
+      return participants.filter((row) => row.userId === viewerUserId && row.visibleFromAt !== null).flatMap((row) => {
+        const last = messages.filter((message) => message.sentAt >= row.visibleFromAt).sort((a, b) => b.sentAt - a.sentAt)[0];
+        return last ? [{ chatRoomId: room.id, id: last.id, body: last.body, sentAt: last.sentAt }] : [];
+      });
+    }),
     $transaction: jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
   };
 

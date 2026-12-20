@@ -50,6 +50,9 @@ export type PublicTournamentStatus = (typeof PUBLIC_TOURNAMENT_STATUSES)[number]
  * 대회 draft 는 여전히 안 샌다 — 반대로, 서비스의 그 묶음을 풀면 이 배열이 그대로 구멍이
  * 된다. 둘 중 서비스 쪽이 진짜 게이트다.
  */
+export const TOURNAMENT_PROMO_SURFACES = ['home', 'list'] as const;
+export type TournamentPromoSurface = (typeof TOURNAMENT_PROMO_SURFACES)[number];
+
 export const COMPETITION_LIST_STATUSES = [...PUBLIC_TOURNAMENT_STATUSES, 'draft'] as const;
 export type CompetitionListStatus = (typeof COMPETITION_LIST_STATUSES)[number];
 
@@ -139,6 +142,14 @@ export class TournamentListQueryDto {
   // 대회·리그 모두에 걸린다(2026-11-06) — 리그도 만들 때 성별을 고른다.
   @IsIn(['mixed', 'male', 'female'])
   genderCategory?: 'mixed' | 'male' | 'female';
+
+  /**
+   * 관리자가 홍보를 켠 것만(`home` = 홈 "오늘의 추천", `list` = 대회 목록 캐러셀). 공개 범위·상태 조건 위에 더해 거른다.
+   * 순서는 목록 순서 그대로라 홍보 우선순위 정렬은 화면이 한다.
+   */
+  @IsOptional()
+  @IsIn(TOURNAMENT_PROMO_SURFACES)
+  promo?: TournamentPromoSurface;
 
   @IsOptional()
   @IsString()

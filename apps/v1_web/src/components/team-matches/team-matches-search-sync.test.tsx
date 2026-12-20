@@ -76,7 +76,7 @@ function mount() {
   return render(<QueryClientProvider client={client}><ListRoute /></QueryClientProvider>);
 }
 function cards() {
-  return document.querySelectorAll('a.tm-match-row');
+  return document.querySelectorAll('a.tm-team-match-sched-row');
 }
 async function expectCards(count: number) {
   await waitFor(() => expect(cards()).toHaveLength(count));
@@ -203,7 +203,7 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
     // When
     fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
     // Then
-    expect(document.querySelector('.tm-skeleton-page')).toBeInTheDocument();
+    expect(document.querySelector('.tm-team-match-schedule-skeleton')).toBeInTheDocument();
     expect(cards()).toHaveLength(0);
     expect(queryIn(screen.getByRole('link', { name: /^전체 / }))).toBeNull();
     expect(queryIn(screen.getByRole('link', { name: /^농구 / }))).toBeNull();

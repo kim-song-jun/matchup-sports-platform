@@ -2,7 +2,7 @@ import type { TeamMatchRuleDraft } from './team-match-rules-draft';
 import type { ConfirmOptions, ConfirmReasonConfig } from '@/components/v1-ui/confirm-modal';
 import type { ListRegionNotice } from '@/lib/list-region-preference';
 import type { PlaceValue } from '@/lib/place';
-import type { V1PlaceView, V1RecentVenue, V1TeamMatchApiStatus, V1TeamMatchPeriod, V1TeamMatchPeriodInput } from '@/types/api';
+import type { V1PlaceView, V1RecentVenue, V1TeamMatchApiStatus, V1TeamMatchListGroup, V1TeamMatchPeriod, V1TeamMatchPeriodInput } from '@/types/api';
 
 export type TeamMatchModel = {
   id: string;
@@ -22,6 +22,12 @@ export type TeamMatchModel = {
   region: string;
   date: string;
   time: string;
+  /** Raw start instant. Null when the schedule is not set yet; `date`/`time` are then meaningless. */
+  startsAt: string | null;
+  /** State group the list API placed this row in; absent outside the list (mocks, detail). */
+  listGroup?: V1TeamMatchListGroup;
+  /** True for rows in the group's "내 지역" sub-group (region preference on). */
+  listPreferredRegion?: boolean;
   endTime?: string;
   format: string;
   grade: string;
@@ -252,6 +258,11 @@ export type TeamMatchDetailViewModel = {
   myApplicationTeam?: { teamId: string; name: string; logoUrl?: string | null } | null;
   /** 보는 사람이 확정된 상대팀(신청 팀) 쪽 — 히어로 오른쪽 자리를 매칭 뒤에도 "우리 팀"으로 부른다. */
   viewerOnApplicantSide?: boolean;
+  /**
+   * The viewer belongs to one of the two teams (any member, not only managers) or is the approved applicant.
+   * Undefined while the viewer is not known yet (list-seeded data), so nothing is assumed either way.
+   */
+  viewerIsParticipant?: boolean;
   /** 신청 가능한 팀이 있는 팀장의 신청 시트(N-1) — 팀이 하나여도 부담금·한마디를 확인하고 신청한다. */
   applyTeamPicker?: {
     teams: Array<{ teamId: string; name: string; logoUrl?: string | null; roleLabel: string; eligible: boolean; reason: string | null }>;

@@ -46,6 +46,7 @@ describe('ChatService — team_contact', () => {
     v1NotificationPreference: { findMany: jest.Mock };
     v1TeamContact: { findFirst: jest.Mock; updateMany: jest.Mock };
     v1TeamMembership: { findFirst: jest.Mock };
+    $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   };
 
@@ -58,6 +59,7 @@ describe('ChatService — team_contact', () => {
       v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
       v1TeamContact: { findFirst: jest.fn().mockResolvedValue({ fromTeamId: 'A', toTeamId: 'B' }), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1TeamMembership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership-1' }) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };
     const p = prisma;
@@ -148,11 +150,7 @@ describe('ChatService — team_contact', () => {
 
   it('방 목록 항목에 teamContact 블록과 mySide 가 실린다 — 방마다 멤버십을 따로 조회하지 않는다', async () => {
     // u1 은 fromTeam(A) 의 owner 지 toTeam(B) 소속이 아니므로(include 된 toTeam.memberships 가 빈 배열) mySide 는 'from'.
-    const room = makeRoom('accepted');
-    // 첫 findMany 는 정렬 키, 둘째가 include 를 실은 본 조회.
-    prisma.v1ChatRoom.findMany
-      .mockResolvedValueOnce([{ id: room.id, lastMessageAt: null, createdAt: new Date(0) }])
-      .mockResolvedValueOnce([room]);
+    prisma.v1ChatRoom.findMany.mockResolvedValueOnce([makeRoom('accepted')]);
 
     const result = await service.rooms(userU1, {});
 
@@ -168,8 +166,8 @@ describe('ChatService — team_contact', () => {
     expect(result.items[0].teamContact?.toTeam).toEqual({ id: 'B', name: '나팀' });
     // N+1 방지: 목록 조회 include 가 호출자 기준 멤버십을 실어 오므로 별도 findFirst 가 없다.
     expect(prisma.v1TeamMembership.findFirst).not.toHaveBeenCalled();
-    const include = prisma.v1ChatRoom.findMany.mock.calls[1][0].include;
-    expect(include.teamContact.select.toTeam.select.memberships.where).toMatchObject({ userId: 'u1', status: 'active' });
+    const select = prisma.v1ChatRoom.findMany.mock.calls[0][0].select;
+    expect(select.teamContact.select.toTeam.select.memberships.where).toMatchObject({ userId: 'u1', status: 'active' });
   });
 
   it('받는 팀 운영진이면 mySide 가 to 다', async () => {

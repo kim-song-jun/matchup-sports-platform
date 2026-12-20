@@ -196,6 +196,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
   );
   const promoTournaments = useV1AllTournaments({
     status: 'open',
+    promo: 'list',
     // 목록과 **같은 값**을 쓴다 — 여기만 원본을 넘기면 이쪽 요청이 400 이 난다.
     sportId: querySportId,
   });

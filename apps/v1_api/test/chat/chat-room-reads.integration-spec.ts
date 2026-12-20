@@ -107,6 +107,32 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     expect(seen).toEqual(expected);
   });
 
+  it('catching up with direction=after returns the unread counts of the viewer\'s own messages from receiptsFrom through the cursor', async () => {
+    const room = await teamRoom('Reads catch-up receipts', [ids.c, ids.b], at(44));
+    const first = await say(room.id, ids.c, 'c first', at(40));
+    await say(room.id, ids.b, 'b reply', at(41));
+    const read = await say(room.id, ids.c, 'c read', at(42));
+    const unread = await say(room.id, ids.c, 'c unread', at(43));
+    const arrived = await say(room.id, ids.b, 'b new', at(44));
+    await service.updateMe(as(ids.b), room.id, { lastReadMessageId: read.id });
+    const other = await teamRoom('Reads catch-up other room', [ids.c, ids.b], at(45));
+    const foreign = await say(other.id, ids.c, 'elsewhere', at(45));
+
+    const page = await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: first.id, limit: 50 });
+    expect(page.items.map((item) => item.messageId)).toEqual([arrived.id]);
+    // b's message in the window is not the viewer's; the cursor itself is included.
+    expect(page.receipts).toEqual([
+      { messageId: unread.id, unreadCount: 1 },
+      { messageId: read.id, unreadCount: 0 },
+      { messageId: first.id, unreadCount: 0 },
+    ]);
+
+    // Only a catch-up that asks gets receipts; a bound outside the room yields none.
+    expect(await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, limit: 50 })).not.toHaveProperty('receipts');
+    expect(await service.messages(as(ids.c), room.id, { cursor: unread.id, receiptsFrom: first.id, limit: 50 })).not.toHaveProperty('receipts');
+    expect((await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: foreign.id, limit: 50 })).receipts).toEqual([]);
+  });
+
   it('previews a share card as its card text with contact numbers masked, not the stored body', async () => {
     const room = await teamRoom('Reads share preview', [ids.c, ids.b], at(12));
     // The preview reads the live target, so the card needs a real match.

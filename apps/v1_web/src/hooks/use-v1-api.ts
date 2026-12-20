@@ -14,7 +14,8 @@ import { invalidateV1ChatMessageQueries, isChatListKey } from './use-v1-realtime
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
-import { joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { catchUpNewestChatPage, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { recordChatFullRead, takeChatCatchUp } from '@/lib/chat-catch-up';
 import type { GameLineup } from '@/types/game-operations';
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import type {
@@ -2754,7 +2755,8 @@ export const CHAT_MESSAGES_PAGE_SIZE = 50;
  * A refetch reads the newest page from the server and serves the older pages from the cache
  * (`olderChatPageFromCache`), so sends and live events cost one request however far the viewer scrolled. When more
  * messages arrived than a page holds, the messages between are read with `direction=after` and joined into the
- * newest page, so the loaded older pages never shift (`joinNewestChatPage`).
+ * newest page, so the loaded older pages never shift (`joinNewestChatPage`). A resync the realtime bridge marked
+ * (`requestChatCatchUp`) reads only the messages after the newest loaded one instead (`catchUpNewestChatPage`).
  * Older pages keep the read counts and statuses they were loaded with; a block change resets the whole query.
  * Failures follow the app's default retry (`createV1QueryClient`): a transient failure of any page, older ones
  * included, is sent once more after TanStack's 1s delay while the row still shows loading; then the failure row
@@ -2771,6 +2773,15 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
         return olderChatPageFromCache(loaded, pageParam)
           ?? v1Get<ChatMessagePage>(path, { limit, cursor: pageParam, direction: 'before' });
       }
+      const query = client.getQueryCache().find({ queryKey, exact: true });
+      if (query && takeChatCatchUp(query) && loaded) {
+        // A failed catch-up (or an API that predates `receiptsFrom`, 400) falls through to the full read below, whose
+        // failure the query reports.
+        const caughtUp = await catchUpNewestChatPage(loaded, (params) => v1Get<ChatCatchUpPage>(path, params), limit)
+          .catch(() => null);
+        if (caughtUp) return caughtUp;
+      }
+      if (query) recordChatFullRead(query);
       const fresh = await v1Get<ChatMessagePage>(path, { limit });
       if (!loaded || newestChatPageMeetsCache(loaded, fresh)) return fresh;
       const freshOldest = fresh.items.at(-1)?.messageId;

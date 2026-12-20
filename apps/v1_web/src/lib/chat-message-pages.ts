@@ -1,5 +1,5 @@
 import type { InfiniteData } from '@tanstack/react-query';
-import type { CursorPage, V1ChatMessage } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt } from '@/types/api';
 
 /** One `GET /chat/rooms/:roomId/messages` page: newest first, `pageInfo.nextCursor` is its oldest message. */
 export type ChatMessagePage = CursorPage<V1ChatMessage>;
@@ -108,4 +108,64 @@ export function insertIntoNewestChatPage(data: ChatMessagePages, message: V1Chat
   const at = items.findIndex((item) => compareChatMessages(item, message) < 0);
   items.splice(at < 0 ? items.length : at, 0, message);
   return { data: { ...data, pages: [{ ...newest, items }, ...data.pages.slice(1)] }, inserted: true };
+}
+
+/** A `direction=after` page; `receipts` answers `receiptsFrom`. */
+export type ChatCatchUpPage = ChatMessagePage & { receipts?: V1ChatMessageReceipt[] };
+export type ChatCatchUpParams = { limit: number; cursor: string; direction: 'after'; receiptsFrom?: string };
+
+/** `direction=after` pages one catch-up reads; a longer gap goes to a full refetch. */
+export const CHAT_CATCH_UP_MAX_PAGES = 3;
+
+/** The oldest of the viewer's messages on the page that someone has not read yet. */
+function oldestUnreadOwnMessage(page: ChatMessagePage): string | undefined {
+  for (let index = page.items.length - 1; index >= 0; index -= 1) {
+    const item = page.items[index];
+    if (item.mine && (item.unreadCount ?? 0) > 0) return item.messageId;
+  }
+  return undefined;
+}
+
+/**
+ * The newest page brought up to date by reading only what follows its newest message (`direction=after`), with the
+ * read counts of the viewer's unread messages on it refreshed in the same request (`receiptsFrom`). The page keeps its
+ * cursor, so every older page is served from the cache unchanged. Null when a full refetch is needed instead: an
+ * empty room, more than {@link CHAT_CATCH_UP_MAX_PAGES} pages of new messages, or receipts missing from the answer.
+ */
+export async function catchUpNewestChatPage(
+  data: ChatMessagePages,
+  read: (params: ChatCatchUpParams) => Promise<ChatCatchUpPage>,
+  limit: number,
+): Promise<ChatMessagePage | null> {
+  const newest = data.pages[0];
+  const newestId = newest?.items[0]?.messageId;
+  if (!newestId) return null;
+  const receiptsFrom = oldestUnreadOwnMessage(newest);
+  const arrived: V1ChatMessage[] = [];
+  let receipts: V1ChatMessageReceipt[] = [];
+  let cursor = newestId;
+  for (let pageNo = 0; pageNo < CHAT_CATCH_UP_MAX_PAGES; pageNo += 1) {
+    const page = await read({ limit, cursor, direction: 'after', ...(pageNo === 0 && receiptsFrom ? { receiptsFrom } : {}) });
+    if (pageNo === 0 && receiptsFrom) {
+      if (!page.receipts) return null;
+      receipts = page.receipts;
+    }
+    arrived.push(...page.items);
+    const next = page.pageInfo?.hasNext ? page.pageInfo.nextCursor : null;
+    if (!next) return withArrivals(newest, arrived, receipts);
+    cursor = next;
+  }
+  return null;
+}
+
+function withArrivals(newest: ChatMessagePage, arrived: V1ChatMessage[], receipts: V1ChatMessageReceipt[]): ChatMessagePage {
+  const counts = new Map(receipts.map((receipt) => [receipt.messageId, receipt.unreadCount] as const));
+  const byId = new Map<string, V1ChatMessage>();
+  for (const item of arrived) byId.set(item.messageId, item);
+  for (const item of newest.items) {
+    if (byId.has(item.messageId)) continue;
+    const unreadCount = counts.get(item.messageId);
+    byId.set(item.messageId, unreadCount === undefined || unreadCount === item.unreadCount ? item : { ...item, unreadCount });
+  }
+  return { ...newest, items: [...byId.values()].sort((a, b) => compareChatMessages(b, a)) };
 }

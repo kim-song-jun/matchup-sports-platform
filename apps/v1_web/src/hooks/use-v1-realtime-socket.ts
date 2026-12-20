@@ -7,6 +7,7 @@ import { v1Keys } from '@/lib/query-keys';
 import { isTransientFailure } from '@/lib/api-client';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
 import { insertIntoNewestChatPage, isChatMessagePages, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { requestChatCatchUp } from '@/lib/chat-catch-up';
 import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
@@ -277,14 +278,16 @@ function retainChatSync(queryClient: QueryClient, socket: V1Socket): () => void 
       timer = setTimeout(() => {
         const withLists = includeLists;
         includeLists = false;
-        void queryClient.invalidateQueries({
-          queryKey: v1Keys.chatRooms(),
-          predicate: (query) => {
-            if (!(isChatMessagesQuery(query) || (withLists && (isChatListQuery(query) || isChatRoomQuery(query))))) return false;
-            // Permanent 4xx reads (e.g. a 404 room) stay as they are; transient failures are retried on recovery.
-            return !(query.state.status === 'error' && !isTransientFailure(query.state.error));
-          },
-        });
+        const resync = new Set<Query>();
+        for (const query of queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() })) {
+          if (!(isChatMessagesQuery(query) || (withLists && (isChatListQuery(query) || isChatRoomQuery(query))))) continue;
+          // Permanent 4xx reads (e.g. a 404 room) stay as they are; transient failures are retried on recovery.
+          if (query.state.status === 'error' && !isTransientFailure(query.state.error)) continue;
+          // Loaded message pages only need what came after them; the room list is one cheap request and is read again.
+          if (isChatMessagesQuery(query) && query.isActive() && isChatMessagePages(query.state.data)) requestChatCatchUp(query);
+          resync.add(query);
+        }
+        void queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => resync.has(query) });
       }, RESYNC_DEBOUNCE_MS);
     };
     // Events emitted before the socket joined are never replayed, and elapsed time cannot prove a message did

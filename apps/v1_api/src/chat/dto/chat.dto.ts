@@ -46,6 +46,14 @@ export class ChatMessagesQueryDto {
   @IsOptional()
   @IsIn(['before', 'after'])
   direction?: 'before' | 'after';
+
+  /**
+   * With `direction=after` and `cursor`: also return `receipts`, the unread counts of the viewer's own messages from this
+   * message through the cursor, so a client catching up from the cursor refreshes the counts it already shows.
+   */
+  @IsOptional()
+  @IsString()
+  receiptsFrom?: string;
 }
 
 /** 공유할 대상 — 서버가 보내는 사람의 열람 권한을 확인하고 제목·일시·장소를 스냅숏한다(Task 181 ②). */

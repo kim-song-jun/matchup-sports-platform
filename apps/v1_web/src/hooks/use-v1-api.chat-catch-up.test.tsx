@@ -1,0 +1,268 @@
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import type { ReactNode } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHAT_FULL_READ_MAX_AGE_MS } from '@/lib/chat-catch-up';
+import { flattenChatPages, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { createV1QueryClient } from '@/lib/query-client';
+import { v1Keys } from '@/lib/query-keys';
+import { chatMessagesPage } from '@/test/msw/handlers';
+import type { V1ChatMessage } from '@/types/api';
+import { CHAT_MESSAGES_PAGE_SIZE, useV1ChatMessages, useV1ChatRooms } from './use-v1-api';
+import { useV1ChatRoomSocket } from './use-v1-realtime-socket';
+
+const socket = vi.hoisted(() => ({ listeners: new Map<string, Set<(payload: unknown) => void>>() }));
+vi.mock('@/lib/v1-socket', () => ({
+  getV1Socket: () => ({
+    on: (event: string, listener: (payload: unknown) => void) => {
+      const listeners = socket.listeners.get(event) ?? new Set();
+      listeners.add(listener);
+      socket.listeners.set(event, listeners);
+    },
+    off: (event: string, listener: (payload: unknown) => void) => socket.listeners.get(event)?.delete(listener),
+  }),
+}));
+
+/** The room on the "server" (newest first), and each request it answered with its response size. */
+const room: {
+  messages: V1ChatMessage[];
+  requests: Array<{ params: Record<string, string>; bytes: number }>;
+  listRequests: number;
+  failAfter: boolean;
+} = { messages: [], requests: [], listRequests: 0, failAfter: false };
+
+const timestamp = '2026-12-21T00:00:00.000Z';
+const server = setupServer(
+  http.get('*/api/v1/chat/rooms/room-1/messages', ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    if (room.failAfter && params.get('direction') === 'after') {
+      room.requests.push({ params: Object.fromEntries(params.entries()), bytes: 0 });
+      // An API that predates `receiptsFrom` rejects it (forbidNonWhitelisted): a 4xx, which the app never retries.
+      return HttpResponse.json({ status: 'error', statusCode: 400, code: 'VALIDATION_FAILED', message: 'property receiptsFrom should not exist', timestamp }, { status: 400 });
+    }
+    const body = JSON.stringify({ status: 'success', data: chatMessagesPage(room.messages, params), timestamp });
+    room.requests.push({ params: Object.fromEntries(params.entries()), bytes: new TextEncoder().encode(body).length });
+    return new HttpResponse(body, { headers: { 'content-type': 'application/json' } });
+  }),
+  http.get('*/api/v1/chat/rooms/room-1', () => HttpResponse.json({ status: 'success', data: { roomId: 'room-1' }, timestamp })),
+  http.get('*/api/v1/chat/rooms', () => {
+    room.listRequests += 1;
+    return HttpResponse.json({ status: 'success', data: { items: [], pageInfo: { hasNext: false, nextCursor: null } }, timestamp });
+  }),
+  http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterAll(() => server.close());
+
+const id = (n: number) => `m${String(n).padStart(4, '0')}`;
+/** Messages `from`..`to` newest first, every third one the viewer's; a realistic one-line body. */
+function messages(from: number, to: number, unreadCount = 0): V1ChatMessage[] {
+  const list: V1ChatMessage[] = [];
+  for (let n = to; n >= from; n -= 1) {
+    const mine = n % 3 === 0;
+    list.push({
+      messageId: id(n),
+      sender: mine
+        ? { userId: 'user-a', displayName: '나', profileImageUrl: null }
+        : { userId: 'user-b', displayName: '김비', profileImageUrl: '/uploads/profiles/user-b.webp' },
+      messageType: 'text',
+      systemEventType: null,
+      content: `토요일 7시 구장 예약했어요. 늦지 않게 와 주세요 (${n})`,
+      imageUrl: null,
+      shareCard: null,
+      file: null,
+      status: 'sent',
+      sentAt: new Date(Date.UTC(2026, 11, 20, 0, 0, n)).toISOString(),
+      mine,
+      clientMessageId: mine ? `client-${n}` : null,
+      unreadCount: mine ? unreadCount : 0,
+    });
+  }
+  return list;
+}
+
+const clients: QueryClient[] = [];
+const setVisibility = (state: DocumentVisibilityState) => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+function emit(event: string, payload: unknown = undefined) {
+  act(() => { for (const listener of socket.listeners.get(event) ?? []) listener(payload); });
+}
+function returnToTab() {
+  setVisibility('visible');
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+}
+
+/** An open room with `pages` pages loaded, as the chat screen holds it. */
+async function openRoom(pages: number) {
+  // The app's defaults: no TanStack focus refetch, so tab return reaches the server only through the resync.
+  const client = createV1QueryClient();
+  clients.push(client);
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const hook = renderHook(() => {
+    useV1ChatRoomSocket('room-1');
+    useV1ChatRooms();
+    return useV1ChatMessages('room-1');
+  }, { wrapper });
+  await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+  for (let page = 1; page < pages; page += 1) {
+    await act(async () => { await hook.result.current.fetchNextPage(); });
+  }
+  const cached = () => client.getQueryData<ChatMessagePages>(v1Keys.chatMessagePages('room-1', CHAT_MESSAGES_PAGE_SIZE));
+  expect(cached()?.pages).toHaveLength(pages);
+  await waitFor(() => expect(room.listRequests).toBe(1));
+  room.requests = [];
+  room.listRequests = 0;
+  return { client, hook, cached };
+}
+
+const loadedIds = (data: ChatMessagePages | undefined) => flattenChatPages(data).map((item) => item.messageId);
+const idle = (client: QueryClient) => waitFor(() => expect(client.isFetching()).toBe(0), { timeout: 3000 });
+/** Waits out the resync debounce (1s) and the requests it starts. */
+async function settleResync(client: QueryClient, requests: number) {
+  await waitFor(() => expect(room.requests.length).toBeGreaterThanOrEqual(requests), { timeout: 3000 });
+  await idle(client);
+}
+
+beforeEach(() => {
+  room.messages = messages(1, 200);
+  room.requests = [];
+  room.listRequests = 0;
+  room.failAfter = false;
+});
+afterEach(() => {
+  for (const client of clients) client.clear();
+  clients.length = 0;
+  socket.listeners.clear();
+  vi.restoreAllMocks();
+});
+
+describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
+  it('세 쪽을 불러온 방에 새 메시지가 하나 오고 탭으로 돌아오면, 그 뒤만 한 번 받아 붙이고 불러온 쪽은 그대로 둔다', async () => {
+    const { client, cached } = await openRoom(3);
+    const olderPages = cached()?.pages.slice(1);
+    room.messages = messages(1, 201);
+
+    returnToTab();
+    await settleResync(client, 1);
+
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(200), direction: 'after' }]);
+    expect(loadedIds(cached())).toEqual(messages(51, 201).map((item) => item.messageId).reverse());
+    expect(cached()?.pages).toHaveLength(3);
+    expect(cached()?.pages.slice(1)).toEqual(olderPages);
+    // Tab return leaves the room list to its own focus refresh.
+    expect(room.listRequests).toBe(0);
+  });
+
+  it('같은 탭 복귀를 증분 없이 전부 다시 읽을 때보다 받는 양이 크게 준다(요청 1건 대 1건)', async () => {
+    const { client, hook } = await openRoom(3);
+    room.messages = messages(1, 201);
+    await act(async () => { await hook.result.current.refetch(); });
+    const full = room.requests.map((request) => request.bytes);
+    room.requests = [];
+
+    room.messages = messages(1, 202);
+    returnToTab();
+    await settleResync(client, 1);
+    const caughtUp = room.requests.map((request) => request.bytes);
+
+    expect(full).toHaveLength(1);
+    expect(caughtUp).toHaveLength(1);
+    expect(caughtUp[0] * 10).toBeLessThan(full[0]);
+  });
+
+  it('안 읽힌 내 메시지가 있으면 같은 요청으로 읽음 수를 받아 고친다', async () => {
+    room.messages = messages(1, 200, 2);
+    const { client, cached } = await openRoom(1);
+    const oldestUnreadMine = cached()?.pages[0].items.filter((item) => item.mine).at(-1)?.messageId;
+    // Everyone read up to m0200 except one reader, who read up to m0180.
+    room.messages = messages(1, 201).map((item) => (item.mine && item.messageId > id(180) ? { ...item, unreadCount: 1 } : item));
+
+    returnToTab();
+    await settleResync(client, 1);
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50', cursor: id(200), direction: 'after', receiptsFrom: oldestUnreadMine },
+    ]);
+    const counts = Object.fromEntries(flattenChatPages(cached()).filter((item) => item.mine).map((item) => [item.messageId, item.unreadCount]));
+    expect(counts[id(180)]).toBe(0);
+    expect(counts[id(198)]).toBe(1);
+    expect(counts[id(153)]).toBe(0);
+    expect(loadedIds(cached()).at(-1)).toBe(id(201));
+  });
+
+  it('재연결하면 메시지는 증분으로, 방 목록은 한 번 다시 받는다', async () => {
+    const { client, cached } = await openRoom(2);
+    room.messages = messages(1, 203);
+
+    emit('connect');
+    await settleResync(client, 1);
+
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(200), direction: 'after' }]);
+    expect(loadedIds(cached()).slice(-3)).toEqual([id(201), id(202), id(203)]);
+    expect(room.listRequests).toBe(1);
+  });
+
+  it('밀린 메시지가 세 쪽을 넘으면 증분을 멈추고 가장 새 쪽부터 다시 읽어 빈틈 없이 잇는다', async () => {
+    const { client, cached } = await openRoom(2);
+    const olderPage = cached()?.pages[1];
+    room.messages = messages(1, 400);
+
+    returnToTab();
+    await settleResync(client, 4);
+
+    const params = room.requests.map((request) => request.params);
+    expect(params.slice(0, 4)).toEqual([
+      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50', cursor: id(250), direction: 'after' },
+      { limit: '50', cursor: id(300), direction: 'after' },
+      { limit: '50' },
+    ]);
+    expect(loadedIds(cached())).toEqual(messages(101, 400).map((item) => item.messageId).reverse());
+    expect(cached()?.pages[1]).toEqual(olderPage);
+  });
+
+  it('증분 요청이 실패하면(receiptsFrom 을 모르는 옛 서버의 400) 가장 새 쪽을 다시 읽는다', async () => {
+    const { client, cached } = await openRoom(2);
+    room.messages = messages(1, 201);
+    room.failAfter = true;
+
+    returnToTab();
+    await settleResync(client, 2);
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50' },
+    ]);
+    expect(loadedIds(cached()).at(-1)).toBe(id(201));
+  });
+
+  it('마지막으로 전부 읽은 지 오래됐으면 증분 대신 가장 새 쪽을 다시 읽는다', async () => {
+    const { client } = await openRoom(1);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + CHAT_FULL_READ_MAX_AGE_MS);
+    room.messages = messages(1, 201);
+
+    returnToTab();
+    await settleResync(client, 1);
+
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }]);
+  });
+
+  it('차단이 바뀌면 증분이 아니라 처음부터 다시 읽고, 그 뒤 탭 복귀는 다시 증분이다', async () => {
+    const { client, cached } = await openRoom(2);
+    room.messages = messages(1, 201);
+
+    emit('chat:safety-changed', {});
+    await settleResync(client, 1);
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }]);
+    expect(cached()?.pages).toHaveLength(1);
+    room.requests = [];
+
+    room.messages = messages(1, 202);
+    returnToTab();
+    await settleResync(client, 1);
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(201), direction: 'after' }]);
+  });
+});

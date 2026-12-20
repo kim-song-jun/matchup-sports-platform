@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { V1ChatMessage } from '@/types/api';
 import {
+  catchUpNewestChatPage,
   compareChatMessages,
   flattenChatPages,
   insertIntoNewestChatPage,
@@ -145,5 +146,29 @@ describe('compareChatMessages', () => {
     expect(compareChatMessages(msg('a', 1), msg('b', 2))).toBeLessThan(0);
     expect(compareChatMessages(msg('b', 1), msg('a', 1))).toBeGreaterThan(0);
     expect(compareChatMessages(msg('a', 1), msg('a', 1))).toBe(0);
+  });
+});
+
+describe('catchUpNewestChatPage', () => {
+  const mine = (messageId: string, minute: number, unreadCount: number): V1ChatMessage => ({ ...msg(messageId, minute), mine: true, unreadCount });
+
+  it('gives way to a full read when the room is empty or an asked-for receipts answer is missing', async () => {
+    const read = async () => page([msg('m3', 3)], false);
+    expect(await catchUpNewestChatPage(pages(page([], false)), read, 3)).toBeNull();
+    expect(await catchUpNewestChatPage(pages(page([mine('m2', 2, 1), msg('m1', 1)], false)), read, 3)).toBeNull();
+  });
+
+  it('asks receipts only from the oldest unread own message and sets counts on messages it already holds', async () => {
+    const loaded = pages(page([msg('m4', 4), mine('m3', 3, 1), mine('m2', 2, 2), mine('m1', 1, 0)], false));
+    const asked: unknown[] = [];
+    const caughtUp = await catchUpNewestChatPage(loaded, async (params) => {
+      asked.push(params);
+      return { ...page([msg('m5', 5)], false), receipts: [{ messageId: 'm3', unreadCount: 0 }, { messageId: 'm2', unreadCount: 1 }] };
+    }, 3);
+    expect(asked).toEqual([{ limit: 3, cursor: 'm4', direction: 'after', receiptsFrom: 'm2' }]);
+    expect(caughtUp?.items.map((item) => [item.messageId, item.unreadCount])).toEqual([
+      ['m5', undefined], ['m4', undefined], ['m3', 0], ['m2', 1], ['m1', 0],
+    ]);
+    expect(caughtUp?.pageInfo).toEqual(loaded.pages[0].pageInfo);
   });
 });

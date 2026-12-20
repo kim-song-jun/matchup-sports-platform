@@ -10,7 +10,7 @@ import isISO8601 from 'validator/lib/isISO8601';
 import isEmail from 'validator/lib/isEmail';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { randomUuid } from '@/lib/uuid';
-import type { CursorPage, V1ChatMessage, V1TournamentField, V1PlaceView } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt, V1TournamentField, V1PlaceView } from '@/types/api';
 import type { SharedRecord } from '@/hooks/use-team-match-record';
 import type { GameLineup } from '@/types/game-operations';
 import {
@@ -128,8 +128,10 @@ function ok<T>(data: T) {
 /**
  * One page of a room's messages like ChatService.messages: newest first, `cursor` + `direction=before` continues
  * after that message, default 30 and at most 100 per page, `pageInfo.nextCursor` is the page's oldest message.
+ * `direction=after` + `cursor` + `receiptsFrom` adds `receipts`: the viewer's messages from `receiptsFrom` through the
+ * cursor with their `unreadCount`, newest first.
  */
-export function chatMessagesPage(newestFirst: V1ChatMessage[], params: URLSearchParams): CursorPage<V1ChatMessage> {
+export function chatMessagesPage(newestFirst: V1ChatMessage[], params: URLSearchParams): CursorPage<V1ChatMessage> & { receipts?: V1ChatMessageReceipt[] } {
   const limit = Math.min(Math.max(Number(params.get('limit') ?? 30), 1), 100);
   const cursor = params.get('cursor');
   if (params.get('direction') === 'after') {
@@ -139,7 +141,13 @@ export function chatMessagesPage(newestFirst: V1ChatMessage[], params: URLSearch
     const items = newestFirst.slice(from, end).reverse();
     const hasNext = from > 0;
     const nextCursor = hasNext ? items.at(-1)?.messageId ?? null : null;
-    return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+    const receiptsFrom = params.get('receiptsFrom');
+    if (!cursor || receiptsFrom === null) return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+    const oldest = newestFirst.findIndex((item) => item.messageId === receiptsFrom);
+    const receipts = oldest < 0 ? [] : newestFirst.slice(end, oldest + 1)
+      .filter((item) => item.mine && item.messageType !== 'system')
+      .map((item) => ({ messageId: item.messageId, unreadCount: item.unreadCount ?? 0 }));
+    return { items, nextCursor, pageInfo: { hasNext, nextCursor }, receipts };
   }
   const start = cursor ? newestFirst.findIndex((item) => item.messageId === cursor) + 1 : 0;
   const items = newestFirst.slice(start, start + limit);

@@ -2655,6 +2655,9 @@ export type V1ChatRoom = {
   mutedUntil?: string | null;
 };
 
+/** `GET .../messages?direction=after&receiptsFrom=` — one of the viewer's own messages and its current unread count. */
+export type V1ChatMessageReceipt = { messageId: string; unreadCount: number };
+
 export type V1ChatMessage = {
   messageId: string;
   sender: {

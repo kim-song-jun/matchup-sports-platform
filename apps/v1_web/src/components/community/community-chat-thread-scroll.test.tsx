@@ -165,7 +165,7 @@ describe('채팅 스레드 스크롤', () => {
     expect(screen.queryByRole('button', { name: /새 메시지/ })).not.toBeInTheDocument();
   });
 
-  it('이전 대화가 위에 붙어도 보고 있던 말풍선은 같은 자리에 머문다', () => {
+  it('이전 대화가 위에 붙어도 보고 있던 말풍선은 같은 자리에 머문다', async () => {
     const room = renderRoom(model(messages(31, 60)));
     // Near the top: m033 is the first message in view, 30px below the top edge.
     room.scrollTo(240);
@@ -176,7 +176,63 @@ describe('채팅 스레드 스크롤', () => {
 
     expect(room.topOf('m034')).toBe(before);
     expect(room.thread.scrollTop).toBe(240 + 30 * 100);
-    expect(screen.getByText('이전 메시지 30개를 불러왔어요')).toHaveAttribute('role', 'status');
+    expect(await screen.findByText('이전 메시지 30개를 불러왔어요')).toHaveAttribute('role', 'status');
+  });
+
+  it('같은 안내가 다시 나와도 상태 영역을 한 번 비웠다가 채워 화면 낭독기가 다시 읽는다', () => {
+    vi.useFakeTimers();
+    const loading = { status: 'loading' as const, startNotice: '대화의 처음이에요', onLoadOlder: () => {} };
+    const room = renderRoom(model(messages(61, 90)));
+    const status = () => document.querySelector('.sr-only[role="status"]');
+    room.scrollTo(240);
+    room.update(model(messages(61, 90), { olderHistory: loading }));
+    room.update(model(messages(31, 90)));
+    act(() => { vi.advanceTimersByTime(16); });
+    expect(status()).toHaveTextContent('이전 메시지 30개를 불러왔어요');
+
+    room.update(model(messages(31, 90), { olderHistory: loading }));
+    room.update(model(messages(1, 90)));
+
+    expect(status()).toHaveTextContent(/^$/);
+    act(() => { vi.advanceTimersByTime(16); });
+    expect(status()).toHaveTextContent('이전 메시지 30개를 불러왔어요');
+  });
+
+  it('서버 메시지가 없는 방에서 보내는 중인 내 말풍선 앞에 상대 메시지가 와도 「이전 메시지」로 세지 않는다', () => {
+    vi.useFakeTimers();
+    const pending: Message = { ...messages(2, 2, 'me')[0], id: 'client-1', delivery: 'sending' };
+    const room = renderRoom(model([pending]));
+
+    room.update(model([...messages(1, 1), pending]));
+    act(() => { vi.advanceTimersByTime(2000); });
+
+    expect(screen.queryByText(/이전 메시지/)).not.toBeInTheDocument();
+  });
+
+  it('맨 아래로 부드럽게 가는 중에 키보드·스크롤바로 움직이면 따라가기를 멈춘다', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false, media: query, onchange: null,
+      addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+    }));
+    for (const input of ['keydown', 'pointerdown'] as const) {
+      const room = renderRoom(model(messages(1, 20)));
+      // A smooth scroll that the test, like a browser mid-animation, has not finished.
+      const smooth = vi.fn();
+      room.thread.scrollTo = smooth;
+      room.scrollTo(300);
+      fireEvent.click(screen.getByRole('button', { name: '맨 아래로' }));
+      expect(smooth).toHaveBeenCalledWith({ top: room.thread.scrollHeight, behavior: 'smooth' });
+      expect(screen.queryByRole('button', { name: '맨 아래로' })).not.toBeInTheDocument();
+
+      if (input === 'keydown') fireEvent.keyDown(room.thread, { key: 'PageUp' });
+      else fireEvent.pointerDown(room.thread);
+      room.scrollTo(200);
+
+      expect(screen.getByRole('button', { name: '맨 아래로' })).toBeInTheDocument();
+      room.update(model(messages(1, 21)));
+      expect(room.thread.scrollTop).toBe(200);
+      cleanup();
+    }
   });
 
   it('위에서 읽는 중이면 새 메시지가 와도 끌려 내려가지 않고 「새 메시지 N개」를 띄우며, 누르면 맨 아래로 간다', () => {
@@ -194,6 +250,8 @@ describe('채팅 스레드 스크롤', () => {
     expect(screen.getByRole('button', { name: '새 메시지 2개' })).toBeInTheDocument();
     expect(screen.queryByText('새 메시지 2개', { selector: '[role="status"]' })).not.toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(2000); });
+    // The live region fills a frame after it is emptied.
+    act(() => { vi.advanceTimersByTime(16); });
     expect(screen.getByText('새 메시지 2개', { selector: '[role="status"]' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '새 메시지 2개' }));

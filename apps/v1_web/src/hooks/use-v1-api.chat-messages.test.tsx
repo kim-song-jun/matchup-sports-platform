@@ -100,23 +100,32 @@ describe('useV1ChatMessages', () => {
     client.clear();
   });
 
-  it('asks the server again when more arrived than the newest page holds, so no gap opens between pages', async () => {
+  it('reads the messages between with direction=after when more arrived than a page holds, keeping every loaded page', async () => {
     const { client, hook, cached, hasOlder } = mount();
     await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
     await act(async () => { await hook.result.current.fetchNextPage(); });
-    expect(cached()?.pages).toHaveLength(2);
+    expect(loadedIds(cached())).toEqual(['m003', 'm004', 'm005', 'm006', 'm007', 'm008']);
+    const olderPage = cached()?.pages[1];
     room.requests = [];
 
-    // Four new messages: the new newest page (m012..m010) does not reach the loaded m008.
-    room.messages = messages(1, 12);
+    // Seven new messages: the new newest page (m015..m013) does not reach the loaded m008.
+    room.messages = messages(1, 15);
     await act(async () => { await hook.result.current.refetch(); });
 
-    expect(loadedIds(cached())).toEqual(['m007', 'm008', 'm009', 'm010', 'm011', 'm012']);
+    expect(loadedIds(cached())).toEqual(messages(3, 15).map((item) => item.messageId).reverse());
     expect(room.requests.map(describeRequest)).toEqual([
       { limit: '3' },
-      { limit: '3', cursor: 'm010', direction: 'before' },
+      { limit: '3', cursor: 'm008', direction: 'after' },
+      { limit: '3', cursor: 'm011', direction: 'after' },
     ]);
+    // The older page is the same page: nothing scrolled up to is dropped or re-cut.
+    expect(cached()?.pages).toHaveLength(2);
+    expect(cached()?.pages[1]).toEqual(olderPage);
     expect(hasOlder()).toBe(true);
+
+    await act(async () => { await hook.result.current.fetchNextPage(); });
+    expect(loadedIds(cached())?.[0]).toBe('m001');
+    expect(room.requests.map(describeRequest).at(-1)).toEqual({ limit: '3', cursor: 'm003', direction: 'before' });
     client.clear();
   });
 });

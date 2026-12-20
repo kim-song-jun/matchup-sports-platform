@@ -132,6 +132,15 @@ function ok<T>(data: T) {
 export function chatMessagesPage(newestFirst: V1ChatMessage[], params: URLSearchParams): CursorPage<V1ChatMessage> {
   const limit = Math.min(Math.max(Number(params.get('limit') ?? 30), 1), 100);
   const cursor = params.get('cursor');
+  if (params.get('direction') === 'after') {
+    // Oldest first after the cursor; the cursor is then the newest message of the page.
+    const end = cursor ? newestFirst.findIndex((item) => item.messageId === cursor) : newestFirst.length;
+    const from = Math.max(end - limit, 0);
+    const items = newestFirst.slice(from, end).reverse();
+    const hasNext = from > 0;
+    const nextCursor = hasNext ? items.at(-1)?.messageId ?? null : null;
+    return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+  }
   const start = cursor ? newestFirst.findIndex((item) => item.messageId === cursor) + 1 : 0;
   const items = newestFirst.slice(start, start + limit);
   const hasNext = start + limit < newestFirst.length;

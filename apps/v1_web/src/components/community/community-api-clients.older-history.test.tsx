@@ -4,7 +4,8 @@ import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { v1Keys } from '@/lib/query-keys';
 import type { V1ChatMessage } from '@/types/api';
-import { clients, message, releaseMessageSyncRequests, restoreViewport, roomDetail, sendResult, server, state, timestamp } from './community-api-clients.message-sync.fixture';
+import { clients, deferred, message, releaseMessageSyncRequests, restoreViewport, roomDetail, sendResult, server, state, timestamp } from './community-api-clients.message-sync.fixture';
+import { chatMessagesPage } from '@/test/msw/handlers';
 import { ChatRoomPageClient } from './community-api-clients';
 
 const socket = vi.hoisted(() => ({ listeners: new Map<string, Set<(payload: unknown) => void>>() }));
@@ -26,8 +27,12 @@ vi.mock('next/navigation', () => ({
 
 vi.setConfig({ testTimeout: 15_000 });
 
-/** jsdom has no IntersectionObserver: this one only records what is watched, and the test says when it comes into view. */
+/**
+ * jsdom has no IntersectionObserver: this one records what is watched, and the test says when it comes into view.
+ * Once `view.top` is set the older-history row stays in view, and a new observer reports it at once, as browsers do.
+ */
 const watched = new Set<{ node: Element; fire: () => void }>();
+const view = { top: false };
 class TestIntersectionObserver {
   private readonly entries: { node: Element; fire: () => void }[] = [];
   constructor(private readonly callback: IntersectionObserverCallback) {}
@@ -35,6 +40,9 @@ class TestIntersectionObserver {
     const entry = { node, fire: () => this.callback([{ isIntersecting: true, target: node } as IntersectionObserverEntry], this as unknown as IntersectionObserver) };
     this.entries.push(entry);
     watched.add(entry);
+    if (view.top && node.classList.contains('tm-chat-older-sentinel')) {
+      setTimeout(() => { if (watched.has(entry)) act(() => entry.fire()); });
+    }
   }
   disconnect() {
     for (const entry of this.entries) watched.delete(entry);
@@ -83,6 +91,7 @@ beforeEach(() => {
   state.refreshGate = undefined;
   olderRequests.length = 0;
   watched.clear();
+  view.top = false;
 });
 afterEach(() => {
   restoreViewport();
@@ -127,7 +136,7 @@ describe('이전 대화 불러오기', () => {
     expect(items.at(-1)).toBe('m060');
     expect(within(thread()).getByText('들어오기 전 대화는 보이지 않아요')).toBeInTheDocument();
     expect(within(thread()).queryByText('대화의 처음이에요')).not.toBeInTheDocument();
-    expect(screen.getByText('이전 메시지 10개를 불러왔어요')).toHaveAttribute('role', 'status');
+    expect(await screen.findByText('이전 메시지 10개를 불러왔어요')).toHaveAttribute('role', 'status');
     // Nothing left to watch at the beginning.
     expect(reachTop()).toBe(0);
   });
@@ -195,5 +204,86 @@ describe('이전 대화 불러오기', () => {
     await waitFor(() => expect(shown('새로 보낸 말')).toHaveLength(1));
     expect(shown('대화 1')).toHaveLength(1);
     expect(thread().querySelectorAll('[data-chat-item]')).toHaveLength(61);
+  });
+  /**
+   * The newest page is re-read while an older page loads, as when a live message could not be placed in the cache.
+   * Each request is held until the test lets it answer.
+   */
+  function holdMessageRequests() {
+    const gates = { older: deferred(), newest: undefined as ReturnType<typeof deferred> | undefined, failNewest: false };
+    server.use(http.get('*/api/v1/chat/rooms/room-1/messages', async ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const page = chatMessagesPage([...state.messages].reverse(), params);
+      await (params.has('cursor') ? gates.older.promise : gates.newest?.promise);
+      if (gates.failNewest && !params.has('cursor')) {
+        return HttpResponse.json({ status: 'error', statusCode: 503, code: 'SERVICE_UNAVAILABLE', message: '잠시 후 다시 시도해 주세요.' }, { status: 503 });
+      }
+      return HttpResponse.json({ status: 'success', data: page, timestamp });
+    }));
+    return gates;
+  }
+  function arriveFromPeer() {
+    state.messages.push({ ...message('m061', '대화 61'), mine: false, sender: { userId: 'user-b', displayName: '상대', profileImageUrl: null }, sentAt: new Date(Date.UTC(2026, 9, 8, 1, 0)).toISOString() });
+    act(() => {
+      for (const listener of socket.listeners.get('chat:message') ?? []) listener({ roomId: 'room-1', messageId: 'm061', senderUserId: 'user-b' });
+    });
+  }
+  const loadedItems = () => [...thread().querySelectorAll('[data-chat-item]')].map((item) => item.getAttribute('data-chat-item'));
+  const allSixtyOne = Array.from({ length: 61 }, (_, index) => `m${String(index + 1).padStart(3, '0')}`);
+
+  it('이전 대화를 받는 중에 새 메시지로 다시 읽으면, 다시 읽기를 끝까지 기다린 뒤 이전 대화를 이어 받아 빈틈이 없다', async () => {
+    const gates = holdMessageRequests();
+    const client = await openRoom();
+    gates.newest = deferred();
+    view.top = true;
+    reachTop();
+    await waitFor(() => expect(olderRequests).toEqual(['m011']));
+
+    // The page is still loading, so the cache cannot take the message and the room is read again.
+    arriveFromPeer();
+    await waitFor(() => expect(client.isFetching()).toBeGreaterThan(0));
+    // The row is still in view; the re-read must not be cancelled by another automatic load.
+    await new Promise((done) => setTimeout(done, 50));
+    gates.newest.resolve();
+    gates.older.resolve();
+
+    await waitFor(() => expect(shown('대화 61')).toHaveLength(1));
+    await waitFor(() => expect(shown('대화 1')).toHaveLength(1));
+    expect(loadedItems()).toEqual(allSixtyOne);
+  });
+
+  it('다시 읽는 중에 「이전 대화 불러오기」를 눌러도 다시 읽기를 끊지 않고, 끝난 뒤 이전 대화를 받는다', async () => {
+    const gates = holdMessageRequests();
+    const client = await openRoom();
+    gates.newest = deferred();
+    gates.older.resolve();
+
+    arriveFromPeer();
+    await waitFor(() => expect(client.isFetching()).toBeGreaterThan(0));
+    fireEvent.click(within(thread()).getByRole('button', { name: '이전 대화 불러오기' }));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(olderRequests).toEqual([]);
+    gates.newest.resolve();
+
+    await waitFor(() => expect(shown('대화 61')).toHaveLength(1));
+    await waitFor(() => expect(shown('대화 1')).toHaveLength(1));
+    expect(olderRequests).toEqual(['m012']);
+    expect(loadedItems()).toEqual(allSixtyOne);
+  });
+  it('누른 뒤 기다리던 다시 읽기가 실패하면 이전 대화를 이어서 부르지 않는다', async () => {
+    const gates = holdMessageRequests();
+    const client = await openRoom();
+    gates.newest = deferred();
+    gates.failNewest = true;
+    gates.older.resolve();
+
+    arriveFromPeer();
+    await waitFor(() => expect(client.isFetching()).toBeGreaterThan(0));
+    fireEvent.click(within(thread()).getByRole('button', { name: '이전 대화 불러오기' }));
+    gates.newest.resolve();
+
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(olderRequests).toEqual([]);
   });
 });

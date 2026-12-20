@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { TournamentStaffAccessService } from '../../tournaments/staff/tournament-staff-access.service';
+import { decodeRecordCursor } from './public-cursor';
 import { PublicTournamentRecordsService } from './public-tournament-records.service';
 
 /**
@@ -148,7 +149,7 @@ const EVENTS = [
   { id: 'ev-3', gameId: 'game-a1', type: 'GOAL', sideId: 'game-a1-h', participantId: 'game-a1-p1', period: 1, clockMs: 30_000, sequence: 1, reversesEventId: null, correctsEventId: null, payload: null },
 ];
 
-function fakePrisma(status: string) {
+function fakePrisma(status: string, options: { hiddenOnHeavyRead?: string } = {}) {
   const detailCalls: Array<{ where: Row; heavy: boolean }> = [];
   const prisma = {
     v1Tournament: {
@@ -172,9 +173,13 @@ function fakePrisma(status: string) {
         const gameSelect = (teamMatchSelect.game as { select: Row } | undefined)?.select;
         detailCalls.push({ where: args.where, heavy: gameSelect !== undefined && 'participants' in gameSelect });
         const ids = args.where.teamMatchId?.in;
-        return DETAILS.filter((row) => ids === undefined || ids.includes(row.teamMatchId as string)).map((row) =>
-          project(row, args.select),
-        );
+        return DETAILS.filter((row) => ids === undefined || ids.includes(row.teamMatchId as string)).map((row) => {
+          if (ids === undefined || row.teamMatchId !== options.hiddenOnHeavyRead) return project(row, args.select);
+          // Policy flipped to HIDDEN between the paging read and the heavy read.
+          const teamMatch = row.teamMatch as Row & { game: Row };
+          const hidden = { ...row, teamMatch: { ...teamMatch, game: { ...teamMatch.game, visibilityPolicy: { mode: 'HIDDEN', lineupAt: null } } } };
+          return project(hidden, args.select);
+        });
       },
     },
     v1GameEvent: {
@@ -277,6 +282,14 @@ describe('PublicTournamentRecordsService.getSchedule paging', () => {
     const pages = await allPages(new PublicTournamentRecordsService(prisma, fieldOperatorAccess), { limit: 2 }, { id: 'operator-1' });
 
     expect(pages).toMatchSnapshot();
+  });
+
+  it('drops a fixture hidden between the paging and heavy reads, keeping the cursor on the paged rows', async () => {
+    const { prisma } = fakePrisma('closed', { hiddenOnHeavyRead: 'fx-a2' });
+    const page = await new PublicTournamentRecordsService(prisma, {} as TournamentStaffAccessService).getSchedule(TOURNAMENT_ID, { limit: 2 });
+
+    expect(page.items.map((item) => item.fixtureId)).toEqual(['fx-a1']);
+    expect(decodeRecordCursor(page.nextCursor ?? undefined)).toEqual({ key: '2026-12-20T03:00:00.000Z', id: 'fx-a2' });
   });
 
   it('loads the heavy projection only for the current page plus unscheduled fixtures', async () => {

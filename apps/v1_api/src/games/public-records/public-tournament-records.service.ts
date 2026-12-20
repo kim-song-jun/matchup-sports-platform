@@ -829,8 +829,6 @@ export class PublicTournamentRecordsService {
       tournamentId,
       teamMatch: { deletedAt: null, game: { sourceType: 'TEAM_MATCH' } },
     } satisfies Prisma.V1TournamentMatchDetailsWhereInput;
-    const isPubliclyVisible = (mode: V1VisibilityMode) =>
-      effectivePublicVisibilityMode(mode, publicLiveEnabled) !== 'hidden';
     const indexRows = await this.prisma.v1TournamentMatchDetails.findMany({
       where: scheduleWhere,
       select: SCHEDULE_INDEX_SELECT,
@@ -838,7 +836,7 @@ export class PublicTournamentRecordsService {
     const allRows = indexRows.map((row) => presentScheduleIndex(row)).filter((row) =>
       (!query.round || row.round === query.round) &&
       (!query.groupId || row.groupId === query.groupId),
-    ).filter((row) => isPubliclyVisible(row.visibilityMode));
+    ).filter((row) => effectivePublicVisibilityMode(row.visibilityMode, publicLiveEnabled) !== 'hidden');
     const cursorDate = cursor === null ? null : new Date(cursor.key);
     const scheduledRows = allRows
       .filter((row) => row.scheduledAt !== null)
@@ -874,13 +872,8 @@ export class PublicTournamentRecordsService {
       // narrower permission per canonical row so the schedule cannot disclose other fixtures.
       this.resolveTournamentFixtureBypassIds(user, tournamentId, allRows, hideIdentity),
     ]);
-    // Re-check visibility on the heavy rows: a policy flipped to HIDDEN between the two reads
-    // must not leak that fixture.
-    const canonicalById = new Map(
-      canonicalRows
-        .filter((row) => isPubliclyVisible(row.teamMatch.game?.visibilityPolicy?.mode ?? 'HIDDEN'))
-        .map((row) => [row.teamMatchId, presentCanonicalSchedule(row)] as const),
-    );
+    // A policy flipped to HIDDEN between the two reads is dropped by presentScheduleEntry.
+    const canonicalById = new Map(canonicalRows.map((row) => [row.teamMatchId, presentCanonicalSchedule(row)] as const));
     const pageFixtures = pageIndex.flatMap((row) => canonicalById.get(row.id) ?? []);
     const rawUnscheduled = unscheduledIndex.flatMap((row) => canonicalById.get(row.id) ?? []);
 

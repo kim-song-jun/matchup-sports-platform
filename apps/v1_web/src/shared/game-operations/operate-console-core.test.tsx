@@ -1882,14 +1882,16 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
         expect(Date.parse(String(resent.occurredAt)) - Date.parse(String(original.occurredAt))).toBeGreaterThanOrEqual(40_000);
       });
 
-      it('토큰이 그대로인데 거절되면 권한을 잃은 것이라 다시 보내지 않고, 거절 사유를 보여 준다', async () => {
+      it('토큰이 그대로인데 거절되면 권한을 잃은 것이라 다시 보내지 않고, 영어 서버 문장 대신 해요체 안내를 보여 준다', async () => {
         testFixtures.sendCommand.mockRejectedValueOnce(
           rejected(403, 'TAKEOVER_TOKEN_EXPIRED', 'A valid exclusive takeover token is required'),
         );
         await retryAfterTimeout({});
 
         expect(testFixtures.sendCommand).toHaveBeenCalledTimes(2);
-        expect(within(openStatusSheet()).getByText('A valid exclusive takeover token is required')).toBeInTheDocument();
+        const sheet = within(openStatusSheet());
+        expect(sheet.getByText('명령을 처리하지 못했어요. 다시 시도해 주세요.')).toBeInTheDocument();
+        expect(sheet.queryByText('A valid exclusive takeover token is required')).toBeNull();
         expect(screen.queryByRole('button', { name: '같은 요청 재시도' })).toBeNull();
       });
     });

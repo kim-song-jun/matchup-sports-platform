@@ -3,7 +3,7 @@ import { extractErrorCode, extractErrorDetails, extractErrorMessage } from '@/li
 /** 팀 만들기·수정 입력 중 확인과 저장 거절(409 TEAM_NAME_TAKEN)이 같은 말을 쓴다. */
 export const TEAM_NAME_TAKEN_MESSAGE = '같은 종목·지역에 같은 이름의 팀이 있어요. 다른 이름을 써 주세요.';
 
-/** 팀 수정·멤버 관리 쓰기가 돌려주는 에러 코드 → 사용자 문구. 서버 message 는 영어라 화면에 그대로 내지 않는다. */
+/** 팀 수정·멤버 관리 쓰기가 돌려주는 에러 코드 → 사용자 문구. 서버 문장보다 이 도메인 문구가 먼저다(공통 표는 `error-code-messages.ts`). */
 const TEAM_ERROR_MESSAGES: Record<string, string> = {
   TEAM_NAME_TAKEN: TEAM_NAME_TAKEN_MESSAGE,
   PERMISSION_DENIED: '팀장·매니저만 할 수 있어요. 필요하면 팀장에게 알려 주세요.',

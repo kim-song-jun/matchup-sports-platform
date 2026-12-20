@@ -234,9 +234,12 @@ describe('adErrorMessage', () => {
       .toContain('배너나 팝업');
   });
 
-  it('falls back to the server message, then to the given fallback', () => {
+  it('falls back to a Korean server message, then the shared code copy for an English one, then the given fallback', () => {
+    expect(adErrorMessage(apiError(400, 'VALIDATION_ERROR', undefined, '제목을 100자 이하로 적어 주세요.'), 'x'))
+      .toBe('제목을 100자 이하로 적어 주세요.');
     expect(adErrorMessage(apiError(400, 'VALIDATION_ERROR', undefined, 'title must be shorter'), 'x'))
-      .toBe('title must be shorter');
+      .toBe('입력한 내용을 다시 확인해 주세요.');
+    expect(adErrorMessage(apiError(400, 'AD_UNKNOWN_CODE', undefined, 'title must be shorter'), 'x')).toBe('x');
     expect(adErrorMessage(null, '저장하지 못했어요.')).toBe('저장하지 못했어요.');
   });
 });

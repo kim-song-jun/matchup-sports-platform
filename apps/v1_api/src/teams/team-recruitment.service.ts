@@ -212,7 +212,7 @@ export class TeamRecruitmentService {
 
   private async assertCanMutate(user: V1AuthUser, teamId: string) {
     if (user.accountStatus !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot mutate teams' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 팀을 바꿀 수 없어요.' });
     }
     return this.teams.assertManagerOrOwner(user, teamId);
   }

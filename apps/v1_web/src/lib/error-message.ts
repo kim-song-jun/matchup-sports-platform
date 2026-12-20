@@ -1,18 +1,21 @@
 import { ACTIVITY_PROFILE_REQUIRED_CODE } from '@/lib/activity-profile-required';
 import { PHONE_VERIFICATION_REQUIRED_CODE } from '@/lib/phone-verification-required';
+import { isKoreanServerMessage, messageForErrorCode } from '@/lib/error-code-messages';
 
 /**
  * 에러 객체에서 사람이 읽을 수 있는 메시지를 추출해요.
  *
  * 우선순위:
- *   1. Axios 스타일 에러: err.response.data.message 또는 err.response.data.error
- *   2. 직접 message 프로퍼티: err.message — 단 서버가 메시지를 주지 않은 V1ApiError 는 fallback
- *   3. fallback 문자열
+ *   1. 서버가 한국어로 쓴 문장 — Axios 스타일 err.response.data.message·error, 또는 V1ApiError 의 message
+ *   2. 서버 문장이 영어·로그용 자리표시일 때 오류 코드별 공통 문구(`lib/error-code-messages.ts`)
+ *   3. 직접 message 프로퍼티(API 밖에서 던진 일반 Error)
+ *   4. fallback 문자열
  */
 export function extractErrorMessage(err: unknown, fallback: string): string {
   if (!err || typeof err !== 'object') return fallback;
-  // V1ApiError.displayableMessage — 서버가 메시지를 주지 않았으면 message 는 로그용 자리표시다.
-  if ((err as { displayableMessage?: unknown }).displayableMessage === false) return fallback;
+  const byCode = () => messageForErrorCode(extractErrorCode(err)) ?? fallback;
+  // V1ApiError.displayableMessage — 서버가 메시지를 주지 않았거나 영어 문장이면 message 는 사람에게 보일 문장이 아니다.
+  if ((err as { displayableMessage?: unknown }).displayableMessage === false) return byCode();
 
   // Axios-style: err.response.data.message or err.response.data.error
   const maybeAxios = err as {
@@ -25,12 +28,10 @@ export function extractErrorMessage(err: unknown, fallback: string): string {
   };
   const responseData = maybeAxios.response?.data;
   if (responseData) {
-    if (typeof responseData.message === 'string' && responseData.message) {
-      return responseData.message;
-    }
-    if (typeof responseData.error === 'string' && responseData.error) {
-      return responseData.error;
-    }
+    const sentence = [responseData.message, responseData.error].find(
+      (value): value is string => typeof value === 'string' && value !== '',
+    );
+    if (sentence !== undefined) return isKoreanServerMessage(sentence) ? sentence : byCode();
   }
 
   // Direct .message property (V1ApiError / generic Error)

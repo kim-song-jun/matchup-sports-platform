@@ -120,8 +120,8 @@ describe('extractErrorMessage — 서버가 메시지를 주지 않은 실패만
   });
 });
 
-// 서버가 분류하지 못한 오류(코드 INTERNAL_ERROR)나 5xx 의 영어 기본 문구는 사용자에게 보일 뜻이 없다.
-describe('extractErrorMessage — 서버의 영어 기본 문구는 화면에 그대로 나오지 않는다', () => {
+// 서버가 영어로 돌려준 문장(어느 상태 번호든)은 사용자에게 보일 뜻이 없다 — 코드별 공통 문구, 없으면 화면 fallback.
+describe('extractErrorMessage — 서버의 영어 문장은 화면에 그대로 나오지 않는다', () => {
   const FALLBACK = '초대 링크를 만들지 못했어요. 잠시 후 다시 시도해 주세요.';
   const envelope = (statusCode: number, code: string, message: unknown) => async () => ({
     status: 'error', statusCode, code, message, timestamp: '2026-11-30T00:00:00.000Z',
@@ -161,9 +161,41 @@ describe('extractErrorMessage — 서버의 영어 기본 문구는 화면에 �
     expect(extractErrorMessage((await failWith(404, 'INTERNAL_ERROR', '공지를 찾을 수 없어요.')).error, FALLBACK)).toBe('공지를 찾을 수 없어요.');
   });
 
-  it('대조군 — 도메인 코드가 있는 4xx 는 서버가 준 문구를 그대로 보여 준다', async () => {
+  it('대조군 — 도메인 코드가 있는 4xx 의 한국어 문구는 서버가 준 그대로 보여 준다', async () => {
     expect(extractErrorMessage((await failWith(403, 'PERMISSION_DENIED', '팀장만 할 수 있어요.')).error, FALLBACK)).toBe('팀장만 할 수 있어요.');
-    expect(extractErrorMessage((await failWith(409, 'TEAM_NAME_TAKEN', 'Team name is already taken')).error, FALLBACK)).toBe('Team name is already taken');
+  });
+
+  it('영어 4xx 는 코드별 공통 문구로 바뀌고, 로그에는 영어 원문이 그대로 남는다', async () => {
+    const { error, report } = await failWith(409, 'ALREADY_PROCESSED', 'Only requested team match applications can be withdrawn');
+    expect(extractErrorMessage(error, FALLBACK)).toBe('이미 처리된 요청이에요. 새로고침해서 확인해 주세요.');
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ message: 'Only requested team match applications can be withdrawn' }));
+
+    expect(extractErrorMessage((await failWith(404, 'NOT_FOUND_OR_ARCHIVED', 'Team match was not found')).error, FALLBACK)).toBe('이미 삭제됐거나 볼 수 없는 항목이에요.');
+    expect(extractErrorMessage((await failWith(404, 'NOT_FOUND', 'Invitation was not found')).error, FALLBACK)).toBe('찾을 수 없는 항목이에요. 삭제됐을 수 있어요.');
+    expect(extractErrorMessage((await failWith(403, 'PERMISSION_DENIED', 'Only team owners or managers can manage team matches')).error, FALLBACK)).toBe('이 작업을 할 권한이 없어요.');
+    expect(extractErrorMessage((await failWith(409, 'VERSION_CONFLICT', 'Team match version is stale')).error, FALLBACK)).toBe('다른 곳에서 먼저 바뀐 내용이에요. 새로고침한 뒤 다시 시도해 주세요.');
+  });
+
+  it('표에 없는 코드의 영어 4xx 는 영어 대신 화면 fallback 이다', async () => {
+    expect(extractErrorMessage((await failWith(409, 'TEAM_NAME_TAKEN', 'Team name is already taken')).error, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('영어 문장에 코드 문구 표가 한국어 서버 문장을 덮어쓰지는 않는다', async () => {
+    expect(extractErrorMessage((await failWith(409, 'ALREADY_PROCESSED', '이미 처리된 가입 신청이에요. 팀장이 먼저 승인하거나 거절했을 수 있어요.')).error, FALLBACK))
+      .toBe('이미 처리된 가입 신청이에요. 팀장이 먼저 승인하거나 거절했을 수 있어요.');
+  });
+
+  it('Axios 형태 응답도 영어 문장이면 코드 문구, 한국어면 그대로 보여 준다', () => {
+    const axiosLike = (message: string) => ({ response: { data: { code: 'NOT_FOUND_OR_ARCHIVED', message } } });
+    expect(extractErrorMessage(axiosLike('Match was not found'), FALLBACK)).toBe('이미 삭제됐거나 볼 수 없는 항목이에요.');
+    expect(extractErrorMessage(axiosLike('매치를 찾을 수 없어요.'), FALLBACK)).toBe('매치를 찾을 수 없어요.');
+    expect(extractErrorMessage({ response: { data: { message: 'Not found' } } }, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('INTERNAL_ERROR 와 코드 없는 영어 오류는 표를 거치지 않고 fallback 이다', () => {
+    const apiError = (code: string) => new V1ApiError({ status: 'error', statusCode: 500, code, message: 'Internal server error', timestamp: '2026-12-21T00:00:00.000Z' });
+    expect(extractErrorMessage(apiError('INTERNAL_ERROR'), FALLBACK)).toBe(FALLBACK);
+    expect(extractErrorMessage(apiError('constructor'), FALLBACK)).toBe(FALLBACK);
   });
 });
 

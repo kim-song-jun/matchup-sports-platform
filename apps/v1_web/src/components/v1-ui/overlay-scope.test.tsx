@@ -67,6 +67,19 @@ const OVERLAYS: ReadonlyArray<{ name: string; element: () => ReactElement; root:
   },
 ];
 
+describe('BottomSheet 의 배경 막', () => {
+  // The scrim is a sibling of the layer; both need the class so the full-bleed rule covers the viewport from the top.
+  it('호스트가 범위를 내려 주면 배경 막에도 그 클래스가 붙는다', () => {
+    render(
+      <OverlayScopeContext.Provider value={SCOPE}>
+        <BottomSheet open title="전광판" onClose={noop}>본문</BottomSheet>
+      </OverlayScopeContext.Provider>,
+    );
+
+    expect(document.querySelector('.tm-filter-scrim')).toHaveClass(SCOPE);
+  });
+});
+
 describe.each(OVERLAYS)('$name 의 범위 클래스', ({ element, root }) => {
   it('호스트가 범위를 내려 주면 body 로 포털된 루트에 그 클래스가 붙는다', () => {
     render(<OverlayScopeContext.Provider value={SCOPE}>{element()}</OverlayScopeContext.Provider>);

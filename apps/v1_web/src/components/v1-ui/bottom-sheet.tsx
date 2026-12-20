@@ -212,9 +212,9 @@ export function BottomSheet(props: BottomSheetProps) {
   return (
     <>
     {closeHref !== undefined ? (
-      <Link className="tm-filter-scrim" href={closeHref} aria-label="필터 닫기" onClick={onLinkClick} />
+      <Link className={withOverlayScope('tm-filter-scrim', scopeClass)} href={closeHref} aria-label="필터 닫기" onClick={onLinkClick} />
     ) : (
-      <div className="tm-filter-scrim" aria-hidden="true" onClick={onRequestClose} />
+      <div className={withOverlayScope('tm-filter-scrim', scopeClass)} aria-hidden="true" onClick={onRequestClose} />
     )}
     <div className={withOverlayScope('tm-filter-layer', scopeClass)} onClickCapture={closeHref !== undefined ? onLinkClick : undefined}>
       <section

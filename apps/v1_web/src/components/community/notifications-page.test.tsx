@@ -106,43 +106,46 @@ describe('NotificationsPageView — 상세 시트', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
-  it('카드가 본문을 다 보여 주면 시트 없이 바로 이동하고, 읽음 처리는 그대로 한다', () => {
+  it('카드가 본문을 다 보여 주면 시트 없이 onGo 로 넘기고, 시트 쪽 onOpen·onNavigate 는 부르지 않는다', () => {
     mockCardBodyHeights(false);
     const onOpen = vi.fn();
     const onNavigate = vi.fn();
-    renderWithClient(<NotificationsPageView model={makeModel({ onOpen, onNavigate })} />);
+    const onGo = vi.fn();
+    renderWithClient(<NotificationsPageView model={makeModel({ onOpen, onNavigate, onGo })} />);
 
     fireEvent.click(screen.getByRole('button', { name: /문의에 답변이 등록됐어요/ }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(onOpen).toHaveBeenCalledWith(notification);
-    expect(onNavigate).toHaveBeenCalledTimes(1);
-    expect(onNavigate).toHaveBeenCalledWith(notification);
+    expect(onGo).toHaveBeenCalledTimes(1);
+    expect(onGo).toHaveBeenCalledWith(notification);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it.each([
     ['본문이 비어 있으면', ''],
     ['본문이 제목과 같으면', '문의에 답변이 등록됐어요'],
-  ])('%s 카드 글이 잘려 보여도 시트에 더할 글이 없으니 바로 이동한다', (_label, body) => {
-    const onNavigate = vi.fn();
+  ])('%s 카드 글이 잘려 보여도 시트에 더할 글이 없으니 시트 없이 onGo 로 넘긴다', (_label, body) => {
+    const onGo = vi.fn();
     renderWithClient(
-      <NotificationsPageView model={makeModel({ notifications: [{ ...notification, body }], onOpen: vi.fn(), onNavigate })} />,
+      <NotificationsPageView model={makeModel({ notifications: [{ ...notification, body }], onOpen: vi.fn(), onNavigate: vi.fn(), onGo })} />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: /문의에 답변이 등록됐어요/ }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onGo).toHaveBeenCalledTimes(1);
   });
 
   it('갈 곳이 없는 알림은 본문이 비어 있어도 시트를 열어 안내 문구를 보여 준다', () => {
-    const onNavigate = vi.fn();
+    const onGo = vi.fn();
     renderWithClient(
       <NotificationsPageView
         model={makeModel({
           notifications: [{ ...notification, body: '', href: '/notifications' }],
           onOpen: vi.fn(),
-          onNavigate,
+          onNavigate: vi.fn(),
+          onGo,
         })}
       />,
     );
@@ -150,26 +153,26 @@ describe('NotificationsPageView — 상세 시트', () => {
     fireEvent.click(screen.getByRole('button', { name: /문의에 답변이 등록됐어요/ }));
 
     expect(screen.getByRole('dialog')).toHaveTextContent('추가 안내 내용이 없어요.');
-    expect(onNavigate).not.toHaveBeenCalled();
+    expect(onGo).not.toHaveBeenCalled();
   });
 
   it('두 종류가 한 목록에 섞여 있으면 카드마다 따로 가른다 (잘린 것은 시트, 짧은 것은 바로 이동)', () => {
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
       return this.hasAttribute('data-notification-body') && this.textContent === LONG_BODY ? 48 : 0;
     });
-    const onNavigate = vi.fn();
+    const onGo = vi.fn();
     const short: NotificationModel = { ...notification, id: 'notif-2', title: '명단이 확정됐어요', body: '팀원 1명이 등록됐어요.', href: '/teams/t-1' };
     renderWithClient(
-      <NotificationsPageView model={makeModel({ notifications: [notification, short], onOpen: vi.fn(), onNavigate })} />,
+      <NotificationsPageView model={makeModel({ notifications: [notification, short], onOpen: vi.fn(), onNavigate: vi.fn(), onGo })} />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: /명단이 확정됐어요/ }));
-    expect(onNavigate).toHaveBeenCalledWith(short);
+    expect(onGo).toHaveBeenCalledWith(short);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /문의에 답변이 등록됐어요/ }));
     expect(screen.getByRole('dialog')).toHaveTextContent(LONG_BODY);
-    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onGo).toHaveBeenCalledTimes(1);
   });
 
   it('F44: 한 리그의 대진·명단 알림은 서버 종류가 달라도 같은 아이콘·"리그 알림"이다 (대조군: 리그 아닌 팀매치·대회 알림은 그대로)', () => {

@@ -1613,8 +1613,10 @@ export function NotificationSettingsPageClient() {
   const marketing = settings.data.marketingConsent;
   // A flag without a consent record is not consent (senders skip it), so it shows as off.
   const marketingOn = marketing.marketingEnabled && marketing.consentedAt !== null;
-  // Ad pushes only reach devices with push on; the consent record stays as the reader set it.
-  const marketingPushOff = marketingOn && pushSupported && !deviceSubscribed;
+  // Ad pushes only reach devices with push on; the consent record stays as the reader set it. The hook reports
+  // "not subscribed" until the device answers, so the note waits for the real state instead of flashing.
+  const deviceStateKnown = recoveredNativeSubscription !== null || pushRegistration.isSubscriptionKnown;
+  const marketingPushOff = marketingOn && pushSupported && deviceStateKnown && !deviceSubscribed;
   const marketingNoteId = `${idBase}-marketing-note`;
   const consentDate = formatKstKoreanDate(marketing.consentedAt);
   const consentWhere = marketing.source === 'signup' ? '가입할 때' : '알림 설정에서';
@@ -1713,7 +1715,11 @@ export function NotificationSettingsPageClient() {
                 </div>
                 <div className="tm-noti-unsupported-body">
                   <h2 className="tm-text-body" style={{ fontWeight: 700, color: 'var(--text-strong)' }}>이 브라우저는 푸시를 받을 수 없어요</h2>
-                  <p className="tm-text-caption">지금은 알림함에서만 볼 수 있어요. 팀밋 앱을 설치하면 경기 일정·결과를 바로 받아요.</p>
+                  <p className="tm-text-caption">
+                    {alimtalk.available
+                      ? '이 브라우저로는 알림이 오지 않아요. 팀밋 앱을 설치하면 이 기기에서도 경기 일정·결과를 바로 받아요.'
+                      : '지금은 알림함에서만 볼 수 있어요. 팀밋 앱을 설치하면 경기 일정·결과를 바로 받아요.'}
+                  </p>
                 </div>
               </div>
               <button

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
-import { gaClick } from '@/lib/click-analytics';
+import { gaClick, trackControl } from '@/lib/click-analytics';
 import { normalizeNotificationHref } from '@/lib/notification-route';
 import { v1Keys } from '@/lib/query-keys';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
@@ -400,6 +400,8 @@ export function NotificationsPageClient() {
   const router = useRouter();
   const [readAllToastVisible, setReadAllToastVisible] = useState(false);
   const [readErrorVisible, setReadErrorVisible] = useState(false);
+  // Raised by a direct-navigation tap until it fails or the page unmounts, so a second tap cannot start a second navigation.
+  const leavingRef = useRef(false);
   // "더 보기" 무한 목록 — useV1MyMatchesInfinite/MyMatchesPageClient 와 동일한 패턴.
   const query = useV1NotificationsInfinite();
   const read = useV1ReadNotification();
@@ -449,12 +451,25 @@ export function NotificationsPageClient() {
           onError: flashReadError,
         },
       ),
-    // 카드 탭: 읽음 처리·분석만 한다. 이동(onNavigate)은 시트 CTA 가, 시트가 더 보여 줄 글이 없으면 카드 탭이 직접 부른다.
+    // 시트를 여는 카드 탭: 읽음 처리·분석만 한다. 이동(onNavigate)은 시트 CTA 가 맡는다.
     onOpen: (notification) => {
       trackEvent('notification_click', { type: notification.type });
       if (notification.unread) read.mutate(notification.id, { onError: flashReadError });
     },
     onNavigate: (notification) => router.push(notification.href),
+    onGo: async (notification) => {
+      if (leavingRef.current) return;
+      leavingRef.current = true;
+      trackEvent('notification_click', { type: notification.type });
+      trackControl('notification_go');
+      if (notification.unread && (await readOutcome(read.mutateAsync(notification.id))) === 'failed') {
+        // Still on this page, so the failure can be shown here and the next tap retries.
+        leavingRef.current = false;
+        flashReadError();
+        return;
+      }
+      router.push(notification.href);
+    },
     hasNext: query.hasNextPage,
     loadMorePending: query.isFetchingNextPage,
     loadMoreError: query.isFetchNextPageError,
@@ -463,6 +478,27 @@ export function NotificationsPageClient() {
   };
 
   return <NotificationsPageView model={model} />;
+}
+
+/** How long a direct-navigation tap waits for the read request before leaving anyway. */
+const READ_WAIT_MS = 300;
+
+/**
+ * Callbacks passed to `mutate` are dropped once the page unmounts, and the page is gone as soon as navigation
+ * starts, so a failed read can only be reported if it fails while we are still here. Waits briefly:
+ * 'failed' keeps the reader on the page, 'ok'/'slow' lets navigation go (a slow read that fails later just
+ * leaves the notification unread).
+ */
+async function readOutcome(read: Promise<unknown>): Promise<'ok' | 'failed' | 'slow'> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<'slow'>((resolve) => {
+    timer = setTimeout(() => resolve('slow'), READ_WAIT_MS);
+  });
+  try {
+    return await Promise.race([read.then(() => 'ok' as const, () => 'failed' as const), slow]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function toChatRoomModel(room: V1ChatRoom): ChatRoomModel {

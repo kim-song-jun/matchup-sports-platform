@@ -593,9 +593,12 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
                         key={notification.id}
                         notification={notification}
                         onOpen={(opened, openSheet) => {
+                          if (!openSheet) {
+                            model.onGo?.(opened);
+                            return;
+                          }
                           model.onOpen?.(opened);
-                          if (openSheet) setDetail(opened);
-                          else model.onNavigate?.(opened);
+                          setDetail(opened);
                         }}
                       />
                     ))}

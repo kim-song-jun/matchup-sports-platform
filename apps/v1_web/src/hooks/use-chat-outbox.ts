@@ -8,13 +8,14 @@ import { useV1SendChatMessage } from './use-v1-api';
 import { useV1AuthMe } from './use-v1-app-shell';
 
 /**
- * What the fetched message list covers: its message ids, the client message ids of the viewer's own messages, and —
- * when older history exists beyond it — its oldest message. A message ordered before that one lives in history.
+ * What the fetched message list covers: its message ids, the client message ids of the viewer's own messages, and its
+ * oldest message. A message ordered before that one is outside the list — older history, or before the viewer's
+ * visibility boundary after a rejoin, where the list never shows it.
  */
 export type ChatOutboxServerIds = {
   messageIds: ReadonlySet<string>;
   clientMessageIds: ReadonlySet<string>;
-  /** The oldest loaded message when the server has older ones (`pageInfo.hasNext`); null when the list reaches the start. */
+  /** The oldest loaded message; null while the list is empty. */
   historyBoundary: { sentAt: string; messageId: string } | null;
 };
 
@@ -41,8 +42,9 @@ export function useChatOutbox(roomId: string, server: ChatOutboxServerIds) {
   // Bumped each time the server accepts one of this screen's messages.
   const [confirmedCount, setConfirmedCount] = useState(0);
 
-  // A confirmed entry older than the loaded page (a resend answered with an old message) belongs to history:
-  // the list is the authority there, and it shows the message once older pages load.
+  // A confirmed entry older than the loaded page (a resend answered with an old message) is the list's to show:
+  // in older pages it appears once they load, and before a rejoin's visibility boundary it is never shown.
+  // Fresh sends sort after the oldest loaded message, so they stay until listed.
   const listed = useCallback(
     (entry: ChatOutboxEntry) => (entry.messageId !== null && server.messageIds.has(entry.messageId))
       || (entry.senderUserId === viewerId && server.clientMessageIds.has(entry.clientId))

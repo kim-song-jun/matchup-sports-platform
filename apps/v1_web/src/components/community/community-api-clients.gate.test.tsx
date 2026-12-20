@@ -43,7 +43,9 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
-  state.messages = [message('msg-old', '이전 메시지')];
+  // Earlier than every send in these tests, as on the server: the outbox treats a confirmed message older than the
+  // oldest loaded one as outside the list.
+  state.messages = [{ ...message('msg-old', '이전 메시지'), sentAt: '2026-10-08T09:00:00.000Z' }];
   server.use(
     http.get('*/api/v1/me/schedule', () =>
       HttpResponse.json({ status: 'success', data: { items: [{ id: 'sch-1', title: '토요일 친선', startAt: '2099-10-04T10:00:00.000Z', teamName: '번개 FC' }], nextCursor: null }, timestamp }),

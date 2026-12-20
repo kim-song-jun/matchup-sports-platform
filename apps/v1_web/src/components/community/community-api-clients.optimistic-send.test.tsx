@@ -76,7 +76,9 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
-  state.messages = [message('msg-old', '이전 메시지')];
+  // Earlier than every send in these tests, as on the server: the outbox treats a confirmed message older than the
+  // oldest loaded one as outside the list.
+  state.messages = [{ ...message('msg-old', '이전 메시지'), sentAt: '2026-10-08T09:00:00.000Z' }];
   state.listRequests = 0;
   state.reads.detail = 0;
   state.reads.messages = 0;
@@ -275,10 +277,13 @@ describe('텍스트 낙관적 전송', () => {
     expect(ids[1]).toBe(ids[0]);
   });
 
-  it('다시 보냈더니 불러온 페이지보다 오래된 원래 메시지가 돌아오면, 더 오래된 기록이 있는 동안 말풍선을 맨 아래에 남기지 않는다', async () => {
-    // The loaded page is not the start of the room: older history exists past its oldest message.
+  it.each([
+    ['더 오래된 기록이 남은 방', true],
+    // A rejoin moves the viewer's visibility boundary past the old message: the list starts later and never shows it.
+    ['다시 들어와 볼 수 있는 시작 시각이 뒤로 밀린 방', false],
+  ])('%s: 다시 보냈더니 불러온 페이지보다 오래된 원래 메시지가 돌아와도 말풍선을 맨 아래에 남기지 않는다', async (_label, hasNext) => {
     server.use(http.get('*/api/v1/chat/rooms/room-1/messages', () => HttpResponse.json({ status: 'success', data: {
-      items: [...state.messages].reverse(), pageInfo: { nextCursor: 'older', hasNext: true },
+      items: [...state.messages].reverse(), pageInfo: { nextCursor: hasNext ? 'older' : null, hasNext },
     }, timestamp })));
     let attempt = 0;
     server.use(http.post(POST, async ({ request }) => {

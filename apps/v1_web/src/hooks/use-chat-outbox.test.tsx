@@ -57,7 +57,7 @@ describe('useChatOutbox', () => {
     const boundary = { sentAt: '2026-12-20T10:00:00.000Z', messageId: 'msg-m' };
     const confirmedAt = (clientId: string, messageId: string, sentAt: string): ChatOutboxEntry => ({ ...sent(clientId, messageId), sentAt });
 
-    it('더 오래된 기록이 있으면 기록에 속하므로 그려지지 않고 지워진다 — 같은 시각이면 id 순서로 가른다', async () => {
+    it('불러온 가장 오래된 메시지보다 앞서면 목록 밖이므로 그려지지 않고 지워진다 — 같은 시각이면 id 순서로 가른다', async () => {
       const { rendered, client } = setup([
         confirmedAt('older', 'msg-z', '2026-12-20T09:00:00.000Z'),
         confirmedAt('tie-before', 'msg-a', boundary.sentAt),
@@ -71,7 +71,7 @@ describe('useChatOutbox', () => {
       expect(rendered.at(-1)).toEqual(['tie-after', 'fresh']);
     });
 
-    it('목록이 대화의 처음까지 닿았으면(더 오래된 기록 없음) 목록에 나올 때까지 남는다', async () => {
+    it('목록이 비어 비교할 메시지가 없으면 목록에 나올 때까지 남는다', async () => {
       const { rendered, client } = setup([confirmedAt('older', 'msg-z', '2026-12-20T09:00:00.000Z')], [], 'user-a', [], null);
 
       await waitFor(() => expect(rendered.length).toBeGreaterThan(0));

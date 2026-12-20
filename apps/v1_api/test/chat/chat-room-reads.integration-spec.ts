@@ -115,6 +115,59 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     expect(seen).toEqual(expected);
   });
 
+  it('catching up with direction=after returns the unread counts of the viewer\'s own messages from receiptsFrom through the cursor', async () => {
+    const room = await teamRoom('Reads catch-up receipts', [ids.c, ids.b], at(44));
+    const first = await say(room.id, ids.c, 'c first', at(40));
+    await say(room.id, ids.b, 'b reply', at(41));
+    const read = await say(room.id, ids.c, 'c read', at(42));
+    const unread = await say(room.id, ids.c, 'c unread', at(43));
+    const arrived = await say(room.id, ids.b, 'b new', at(44));
+    await service.updateMe(as(ids.b), room.id, { lastReadMessageId: read.id });
+    const other = await teamRoom('Reads catch-up other room', [ids.c, ids.b], at(45));
+    const foreign = await say(other.id, ids.c, 'elsewhere', at(45));
+
+    const page = await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: first.id, limit: 50 });
+    expect(page.items.map((item) => item.messageId)).toEqual([arrived.id]);
+    // b's message in the window is not the viewer's; the cursor itself is included.
+    expect(page.receipts).toEqual([
+      { messageId: unread.id, unreadCount: 1 },
+      { messageId: read.id, unreadCount: 0 },
+      { messageId: first.id, unreadCount: 0 },
+    ]);
+
+    // Only a catch-up that asks gets receipts; a bound outside the room yields none.
+    expect(await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, limit: 50 })).not.toHaveProperty('receipts');
+    expect(await service.messages(as(ids.c), room.id, { cursor: unread.id, receiptsFrom: first.id, limit: 50 })).not.toHaveProperty('receipts');
+    expect((await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: foreign.id, limit: 50 })).receipts).toEqual([]);
+
+    // Query budget (a newest page is 10, see below): the bounds and the viewer's messages add 2, and the read-count query
+    // runs once more for the viewer when none of the page's messages is theirs.
+    expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: read.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(10 + 2);
+    expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(10 + 3);
+  });
+
+  it('a newest or catch-up page carries a block version that changes on every block or unblock involving the viewer', async () => {
+    const room = await teamRoom('Reads safety version', [ids.c, ids.b], at(46));
+    const said = await say(room.id, ids.b, 'b says', at(46));
+    const version = async () => (await service.messages(as(ids.c), room.id, { limit: 50 })).safetyVersion;
+    const before = await version();
+    expect(before).toEqual(expect.any(String));
+    expect((await service.messages(as(ids.c), room.id, { direction: 'after', cursor: said.id, limit: 50 })).safetyVersion).toBe(before);
+    // An older page carries it too.
+    expect((await service.messages(as(ids.c), room.id, { cursor: said.id, limit: 50 })).safetyVersion).toBe(before);
+
+    // Someone else's block leaves it alone; a block on the viewer changes it; removing that block changes it again.
+    await prisma.v1ChatUserBlock.create({ data: { blockerUserId: ids.outsider, blockedUserId: ids.b } });
+    expect(await version()).toBe(before);
+    await prisma.v1ChatUserBlock.create({ data: { blockerUserId: ids.b, blockedUserId: ids.c } });
+    const blocked = await version();
+    expect(blocked).not.toBe(before);
+    await prisma.v1ChatUserBlock.delete({ where: { blockerUserId_blockedUserId: { blockerUserId: ids.b, blockedUserId: ids.c } } });
+    const unblocked = await version();
+    expect(unblocked).not.toBe(blocked);
+    await prisma.v1ChatUserBlock.delete({ where: { blockerUserId_blockedUserId: { blockerUserId: ids.outsider, blockedUserId: ids.b } } });
+  });
+
   it('previews a share card as its card text with contact numbers masked, not the stored body', async () => {
     const room = await teamRoom('Reads share preview', [ids.c, ids.b], at(12));
     // The preview reads the live target, so the card needs a real match.
@@ -183,14 +236,14 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     const stateOf: Record<string, string> = { team_schedule: 'scheduled', tournament: 'live', fixture: 'scheduled' };
     expect(largePage.items.map((item) => [item.shareCard?.kind, item.shareCard?.live?.state]).every(([kind, state]) => state === (stateOf[kind as string] ?? 'open'))).toBe(true);
 
-    // Prisma runs each selected relation as its own statement, so the page's own reads (8, as in the budget test below) plus the
+    // Prisma runs each selected relation as its own statement, so the page's own reads (10, as in the budget test below) plus the
     // most the overlay can add when every optional batch runs: matches 5 (rows, sport, the viewer's participation and
     // application, participant tally), team matches 3 (rows, sport, game), teams 5 (rows, sport, region, profile, recruitment),
     // team roles 1, schedules 5 (rows, guest recruitment, live teams, hidden team matches, operator teams), tournaments 3 (rows, sport,
     // confirmed team count), fixtures 8 (rows, host team, opponent, tournament details, tournament, game, visibility policy, official
     // result), invites 4 (rows, team, team profile, team region), players 2 (rows, profile).
     const smallStatements = await statementsFor(() => service.messages(as(ids.c), small.id, { limit: 50 }));
-    expect(smallStatements).toBeLessThanOrEqual(8 + 5 + 3 + 5 + 1 + 5 + 3 + 8 + 4 + 2);
+    expect(smallStatements).toBeLessThanOrEqual(10 + 5 + 3 + 5 + 1 + 5 + 3 + 8 + 4 + 2);
     expect(await statementsFor(() => service.messages(as(ids.c), large.id, { limit: 50 }))).toBe(smallStatements);
 
     // The room list previews each room's last card with the lightweight overlay: one more batch per kind, never per room.
@@ -262,7 +315,8 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     // c is not in any block pair, so the page has messages and the read-count query runs.
     const page = await service.messages(as(ids.c), ids.room, { limit: 50 });
     expect(page.items.length).toBeGreaterThan(0);
-    expect(await statementsFor(() => service.messages(as(ids.c), ids.room, { limit: 50 }))).toBeLessThanOrEqual(8);
+    // The newest page also reads the viewer's blocks before and after its messages (two statements).
+    expect(await statementsFor(() => service.messages(as(ids.c), ids.room, { limit: 50 }))).toBeLessThanOrEqual(10);
     // Entry room (Prisma may load its participant relation separately), membership, the read message, then one
     // statement that moves the marker and reads the room's chat notifications — no transaction round trips.
     expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message }))).toBeLessThanOrEqual(5);

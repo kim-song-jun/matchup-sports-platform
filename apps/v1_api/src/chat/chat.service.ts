@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma, V1ChatMessage, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -19,6 +20,7 @@ import {
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
 import { moveReadMarker, recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
+import { chatSafetyVersion } from './chat-safety-version';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
 import { ShareCardResolver, ShareTargetRejected } from './share-cards/share-card.resolve';
@@ -55,6 +57,9 @@ export type ChatSystemLineInput = { chatRoomId: string; userId: string; at: Date
 );
 
 type ChatRecipientRoom = Parameters<typeof currentChatRecipientEntitlementWhere>[0] & { id: string };
+
+/** Most own-message unread counts one `receiptsFrom` request returns (the largest message page). */
+const CHAT_RECEIPTS_LIMIT = 100;
 
 const RECIPIENT_ROOM_SELECT = {
   id: true,
@@ -356,7 +361,7 @@ export class ChatService {
     const limit = Math.min(Math.max(query.limit ?? 30, 1), 100);
     const direction = query.direction ?? 'before';
     const order = direction === 'after' ? 'asc' : 'desc';
-    const messages = await this.prisma.v1ChatMessage.findMany({
+    const readPage = () => this.prisma.v1ChatMessage.findMany({
       where: { chatRoomId: roomId, sentAt: { gte: visibleFromAt }, senderUser: chatVisibleUserWhere(user.id) },
       include: {
         attachmentAsset: { select: { url: true, originalName: true, byteSize: true, mimeType: true } },
@@ -372,10 +377,27 @@ export class ChatService {
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
+    // Every page tells the client whether blocks changed since its cached pages (an event it missed).
+    // The version is read before and after the messages; a block landing in between makes them differ, and the page is
+    // read once more. Still unsettled, no page is returned: its items might belong to neither version.
+    let safetyVersion = await this.readChatSafetyVersion(user.id);
+    let messages = await readPage();
+    for (let attempt = 1; ; attempt += 1) {
+      const after = await this.readChatSafetyVersion(user.id);
+      if (after === safetyVersion) break;
+      if (attempt === 2) {
+        throw new ServiceUnavailableException({ code: 'CHAT_SAFETY_CHANGING', message: '차단 설정이 바뀌는 중이에요. 잠시 뒤 다시 불러와 주세요.' });
+      }
+      safetyVersion = after;
+      messages = await readPage();
+    }
     const pageItems = messages.slice(0, limit);
     const hasNext = messages.length > limit;
     const senderUserIds = [...new Set(pageItems.filter((message) => message.messageType !== 'system').map((message) => message.senderUserId))];
     const readers = senderUserIds.length > 0 ? await chatMessageReaders(this.prisma, roomId, senderUserIds) : [];
+    const receipts = direction === 'after' && query.cursor && query.receiptsFrom
+      ? await this.ownMessageReceipts(user.id, roomId, visibleFromAt, query.receiptsFrom, query.cursor, senderUserIds.includes(user.id) ? readers : null)
+      : null;
     const shareCards = await this.shareCardOverlay.present(
       pageItems.map((message) => ({ card: message.status === 'sent' ? parseShareCard(message.shareCard) : null, roomTeamId: room.teamId })),
       { viewerId: user.id, now: new Date() },
@@ -413,7 +435,58 @@ export class ChatService {
         unreadCount: this.unreadCountForMessage(message, readers),
       })),
       pageInfo: { nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null, hasNext },
+      ...(receipts ? { receipts } : {}),
+      safetyVersion,
     };
+  }
+
+  private async readChatSafetyVersion(userId: string): Promise<string> {
+    // A viewer's blocks plus blocks against them: small, and one indexed lookup per side.
+    const blocks = await this.prisma.v1ChatUserBlock.findMany({
+      where: { OR: [{ blockerUserId: userId }, { blockedUserId: userId }] },
+      select: { blockerUserId: true, blockedUserId: true, createdAt: true },
+    });
+    return chatSafetyVersion(userId, blocks);
+  }
+
+  /**
+   * Unread counts of the viewer's own messages from `fromId` through `throughId` in (sentAt, id) order, newest first
+   * and at most {@link CHAT_RECEIPTS_LIMIT}. Empty when either bound is not a message of this room.
+   */
+  private async ownMessageReceipts(
+    userId: string,
+    roomId: string,
+    visibleFromAt: Date,
+    fromId: string,
+    throughId: string,
+    pageReaders: ChatMessageReader[] | null,
+  ): Promise<Array<{ messageId: string; unreadCount: number }>> {
+    const bounds = await this.prisma.v1ChatMessage.findMany({
+      where: { id: { in: [fromId, throughId] }, chatRoomId: roomId },
+      select: { id: true, sentAt: true },
+    });
+    const from = bounds.find((message) => message.id === fromId);
+    const through = bounds.find((message) => message.id === throughId);
+    if (!from || !through) return [];
+    const mine = await this.prisma.v1ChatMessage.findMany({
+      where: {
+        chatRoomId: roomId,
+        senderUserId: userId,
+        messageType: { not: 'system' },
+        sentAt: { gte: visibleFromAt },
+        AND: [
+          { OR: [{ sentAt: { gt: from.sentAt } }, { sentAt: from.sentAt, id: { gte: from.id } }] },
+          { OR: [{ sentAt: { lt: through.sentAt } }, { sentAt: through.sentAt, id: { lte: through.id } }] },
+        ],
+      },
+      select: { id: true, senderUserId: true, sentAt: true, messageType: true },
+      orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+      take: CHAT_RECEIPTS_LIMIT,
+    });
+    if (mine.length === 0) return [];
+    // The page's readers already carry blocks against the viewer when the viewer sent a message on the page.
+    const readers = pageReaders ?? await chatMessageReaders(this.prisma, roomId, [userId]);
+    return mine.map((message) => ({ messageId: message.id, unreadCount: this.unreadCountForMessage(message, readers) }));
   }
 
   /**

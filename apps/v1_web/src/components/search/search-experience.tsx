@@ -2,7 +2,7 @@
 
 import { Search, X, ChevronLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useV1LeagueMatches, useV1Matches, useV1RecentSearches, useV1RecordSearch, useV1TeamMatches, useV1Teams } from '@/hooks/use-v1-api';
 import type { V1Match, V1Team, V1TeamMatch } from '@/types/api';
@@ -18,6 +18,16 @@ type SearchState = 'results' | 'new' | 'empty' | 'error' | 'stale';
 
 type SearchSection = 'match' | 'team_match' | 'team' | 'league';
 type SearchSource = 'typed' | 'recent' | 'url';
+
+type SearchResultItem = { section: SearchSection; title: string; meta: string; href: string };
+type SearchGroup = { section: SearchSection; items: SearchResultItem[]; hasMore: boolean };
+
+// 소제목 순서 = 지금 바로 참여할 수 있는 정도: 시간이 정해진 경기(개인 매치 → 팀매치)를 먼저,
+// 그다음 가입할 팀, 시즌 단위로 오래 가는 정규 리그를 마지막에 둔다.
+const GROUP_LABEL: Record<SearchSection, string> = { match: '매치', team_match: '팀매치', team: '팀', league: '정규 리그' };
+const VISIBLE_PER_GROUP = 3;
+// 종류마다 이만큼만 받는다 — 더 있으면 소제목 개수에 「이상」을 붙인다.
+const FETCH_LIMIT_PER_GROUP = 5;
 
 // How the user started the search that is about to be reported. Submitting from /search/new replaces the
 // route with /search?q=…, which remounts this component, so the value cannot live in a ref. Only user
@@ -36,39 +46,40 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   const [query, setQuery] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
   const shouldSearch = state === 'results' && submittedQuery.trim().length > 0;
-  const filters = useMemo(() => ({ query: submittedQuery.trim(), limit: 5, sort: 'recommended' }), [submittedQuery]);
-  // 팀 목록 API 는 recommended 정렬을 모른다(기본 최근 등록순).
-  const teamFilters = useMemo(() => ({ query: submittedQuery.trim(), limit: 5 }), [submittedQuery]);
+  const filters = useMemo(() => ({ query: submittedQuery.trim(), limit: FETCH_LIMIT_PER_GROUP, sort: 'recommended' }), [submittedQuery]);
+  // 팀·리그 목록 API 는 recommended 정렬을 모른다(팀은 최근 등록순, 리그는 진행 중 → 시작 전 → 종료 순).
+  const unsortedFilters = useMemo(() => ({ query: submittedQuery.trim(), limit: FETCH_LIMIT_PER_GROUP }), [submittedQuery]);
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
   const matchesQuery = useV1Matches(filters, { enabled: shouldSearch });
   const teamMatchesQuery = useV1TeamMatches(filters, { enabled: shouldSearch });
-  const teamsQuery = useV1Teams(teamFilters, { enabled: shouldSearch });
-  // 리그: GET /league-matches 는 매치/팀매치/팀과 달리 서버 쪽 텍스트 query 필터가 없다
-  // (ListLeagueMatchesQueryDto — sportId/teamId/regionId/state/cursor/limit 뿐, query 없음).
-  // 이 감사 수정은 프론트엔드 표면(홈·검색·sitemap)만 배정돼 있어 백엔드 DTO 확장은
-  // 범위 밖이다 — 대신 최근 순으로 상위 limit개를 받아 클라이언트에서 제목/시리즈명을
-  // substring 매칭한다. 리그 수가 늘어나면 서버 쪽 query 필터가 필요해지므로, 그때는
-  // 이 client-side 필터를 걷어내고 서버 필터로 옮겨야 한다(임시 조치임을 명시).
-  const leagueMatchesQuery = useV1LeagueMatches({ limit: 30 }, { enabled: shouldSearch });
-  const normalizedQuery = submittedQuery.trim().toLowerCase();
-  const leagueResults = useMemo(() => {
-    if (!shouldSearch || !normalizedQuery) return [];
-    return (leagueMatchesQuery.data?.items ?? []).filter(
-      (item) =>
-        item.title.toLowerCase().includes(normalizedQuery) ||
-        (item.seriesTitle?.toLowerCase().includes(normalizedQuery) ?? false),
-    );
-  }, [leagueMatchesQuery.data?.items, normalizedQuery, shouldSearch]);
-  const apiResults = useMemo(() => {
+  const teamsQuery = useV1Teams(unsortedFilters, { enabled: shouldSearch });
+  const leagueMatchesQuery = useV1LeagueMatches(unsortedFilters, { enabled: shouldSearch });
+  const groups = useMemo<SearchGroup[]>(() => {
     if (!shouldSearch) return [];
-    return [
-      ...(matchesQuery.data?.items ?? []).map((item) => toMatchResult(item)),
-      ...(teamMatchesQuery.data?.items ?? []).map((item) => toTeamMatchResult(item)),
-      ...(teamsQuery.data?.items ?? []).map((item) => toTeamResult(item)),
-      ...leagueResults.map((item) => toLeagueResult(item)),
+    const ordered: SearchGroup[] = [
+      { section: 'match', items: (matchesQuery.data?.items ?? []).map(toMatchResult), hasMore: matchesQuery.data?.pageInfo?.hasNext === true },
+      { section: 'team_match', items: (teamMatchesQuery.data?.items ?? []).map(toTeamMatchResult), hasMore: teamMatchesQuery.data?.pageInfo?.hasNext === true },
+      { section: 'team', items: (teamsQuery.data?.items ?? []).map(toTeamResult), hasMore: teamsQuery.data?.pageInfo?.hasNext === true },
+      { section: 'league', items: (leagueMatchesQuery.data?.items ?? []).map(toLeagueResult), hasMore: leagueMatchesQuery.data?.pageInfo?.hasNext === true },
     ];
-  }, [leagueResults, matchesQuery.data?.items, shouldSearch, teamMatchesQuery.data?.items, teamsQuery.data?.items]);
+    return ordered.filter((group) => group.items.length > 0);
+  }, [leagueMatchesQuery.data, matchesQuery.data, shouldSearch, teamMatchesQuery.data, teamsQuery.data]);
+  const totalResultCount = groups.reduce((sum, group) => sum + group.items.length, 0);
+  // 펼침은 검색어에 묶는다 — 다른 검색어로 바꾸면 다시 3개씩 접힌 채로 시작해야 한다.
+  // 「더 보기」 버튼은 눌리면 사라지므로 포커스는 새로 나타난 첫 결과로 옮긴다.
+  const [expanded, setExpanded] = useState<{ query: string; sections: SearchSection[]; focusHref: string | null }>({ query: '', sections: [], focusHref: null });
+  const isCurrentExpansion = expanded.query === submittedQuery.trim();
+  const expandedSections = isCurrentExpansion ? expanded.sections : [];
+  const focusHref = isCurrentExpansion ? expanded.focusHref : null;
+  const headingIdPrefix = useId();
+  let nextPosition = 1;
+  const groupViews = groups.map((group) => {
+    const visibleItems = expandedSections.includes(group.section) ? group.items : group.items.slice(0, VISIBLE_PER_GROUP);
+    const view = { group, visibleItems, hiddenCount: group.items.length - visibleItems.length, firstPosition: nextPosition };
+    nextPosition += visibleItems.length;
+    return view;
+  });
   const loading = shouldSearch && (matchesQuery.isLoading || teamMatchesQuery.isLoading || teamsQuery.isLoading || leagueMatchesQuery.isLoading);
   const errored = shouldSearch && (matchesQuery.isError || teamMatchesQuery.isError || teamsQuery.isError || leagueMatchesQuery.isError);
 
@@ -95,7 +106,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   const matchResultCount = matchesQuery.data?.items?.length ?? 0;
   const teamMatchResultCount = teamMatchesQuery.data?.items?.length ?? 0;
   const teamResultCount = teamsQuery.data?.items?.length ?? 0;
-  const leagueResultCount = leagueResults.length;
+  const leagueResultCount = leagueMatchesQuery.data?.items?.length ?? 0;
   useEffect(() => {
     if (!shouldSearch || loading || errored) return;
     const trimmedQuery = submittedQuery.trim();
@@ -124,11 +135,11 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     ].filter((domain): domain is string => domain !== null);
     trackEvent('search', {
       queryLength: trimmedQuery.length,
-      resultCount: apiResults.length,
+      resultCount: totalResultCount,
       domain: respondingDomains.join(','),
       search_source: source,
     });
-  }, [apiResults.length, errored, leagueResultCount, loading, matchResultCount, shouldSearch, submittedQuery, teamMatchResultCount, teamResultCount]);
+  }, [errored, leagueResultCount, loading, matchResultCount, shouldSearch, submittedQuery, teamMatchResultCount, teamResultCount, totalResultCount]);
 
   function goBack() {
     if (window.history.length > 1) {
@@ -170,14 +181,17 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     recordSearch.mutate({ query: value, filters: { source: 'recent' } });
   }
 
+  function expand(group: SearchGroup) {
+    setExpanded({ query: submittedQuery.trim(), sections: [...expandedSections, group.section], focusHref: group.items[VISIBLE_PER_GROUP]?.href ?? null });
+  }
+
   function retry() {
     void Promise.all([matchesQuery.refetch(), teamMatchesQuery.refetch(), teamsQuery.refetch(), leagueMatchesQuery.refetch()]);
   }
 
   // 결과는 API 에서 온 것만 그린다. 예전엔 /search/new 가 코드에 박힌 카드 3장(죽은 /…/sample
   // 링크)을 그렸다(2026-09-04 감사 결함) — 가짜 데이터는 어떤 상태에서도 렌더하지 않는다.
-  const results = apiResults;
-  const hasEmptyApiResults = shouldSearch && !loading && !errored && apiResults.length === 0;
+  const hasEmptyApiResults = shouldSearch && !loading && !errored && totalResultCount === 0;
   const effectiveViewState = viewState === 'results' && hasEmptyApiResults ? 'empty' : viewState;
 
   return (
@@ -249,16 +263,44 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
             </div>
 
             {effectiveViewState === 'results' ? (
-              <div className="tm-search-results-list" style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
-                {results.map((item, index) => (
-                  <button key={item.title} type="button" onClick={() => router.push(item.href)} className="tm-card tm-card-interactive tm-search-result-card" style={{ width: '100%', textAlign: 'left', border: 0, background: 'var(--bg)', padding: 16 }} {...gaClick('search_result', { position: index + 1, section: item.section })}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="tm-badge tm-badge-blue tm-badge-sm">{item.type}</span>
-                      <div className="tm-text-body-lg">{item.title}</div>
-                    </div>
-                    <div className="tm-text-caption" style={{ marginTop: 8 }}>{item.meta}</div>
-                  </button>
-                ))}
+              <div className="tm-search-groups" style={{ display: 'flex', flexDirection: 'column', gap: 20, marginTop: 12 }}>
+                {groupViews.map(({ group, visibleItems, hiddenCount, firstPosition }) => {
+                  const headingId = `${headingIdPrefix}-${group.section}`;
+                  return (
+                    <section key={group.section} aria-labelledby={headingId}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                        <h2 id={headingId} className="tm-text-label" style={{ margin: 0, color: 'var(--text-strong)' }}>{GROUP_LABEL[group.section]}</h2>
+                        <span className="tm-text-caption">{group.items.length}개{group.hasMore ? ' 이상' : ''}</span>
+                      </div>
+                      <div className="tm-search-results-list" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                        {visibleItems.map((item, index) => (
+                          <button
+                            key={item.href}
+                            ref={item.href === focusHref ? focusOnMount : undefined}
+                            type="button"
+                            onClick={() => router.push(item.href)}
+                            className="tm-card tm-card-interactive tm-search-result-card"
+                            style={{ width: '100%', minHeight: 56, textAlign: 'left', border: 0, background: 'var(--bg)', padding: '12px 16px' }}
+                            {...gaClick('search_result', { position: firstPosition + index, section: item.section })}
+                          >
+                            <div className="tm-text-card-title">{item.title}</div>
+                            <div className="tm-text-caption" style={{ marginTop: 4 }}>{item.meta}</div>
+                          </button>
+                        ))}
+                      </div>
+                      {hiddenCount > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => expand(group)}
+                          className="tm-btn tm-btn-sm tm-btn-ghost tm-btn-block"
+                          style={{ justifyContent: 'flex-start', padding: '0 4px', color: 'var(--blue700)' }}
+                        >
+                          {GROUP_LABEL[group.section]} {hiddenCount}개 더 보기
+                        </button>
+                      ) : null}
+                    </section>
+                  );
+                })}
               </div>
             ) : null}
 
@@ -305,37 +347,38 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   );
 }
 
+function focusOnMount(element: HTMLButtonElement | null) {
+  element?.focus();
+}
+
 function getInitialQuery(state: SearchState) {
   if (state === 'new') return '';
   if (typeof window === 'undefined') return '';
   return new URLSearchParams(window.location.search).get('q') ?? '';
 }
 
-function toMatchResult(item: V1Match) {
+function toMatchResult(item: V1Match): SearchResultItem {
   return {
-    section: 'match' as const satisfies SearchSection,
-    type: '매치',
+    section: 'match',
     title: item.title,
     meta: [item.sport?.name ?? item.sportName, item.place?.name ?? item.placeName, formatDateTime(item.startsAt), item.capacityText].filter(Boolean).join(' · '),
     href: `/matches/${item.matchId ?? item.id}`,
   };
 }
 
-function toTeamMatchResult(item: V1TeamMatch) {
+function toTeamMatchResult(item: V1TeamMatch): SearchResultItem {
   return {
-    section: 'team_match' as const satisfies SearchSection,
-    type: '팀매치',
+    section: 'team_match',
     title: item.title,
     meta: [item.sport?.name ?? item.sportName, item.hostTeam?.name ?? item.hostTeamName, item.place?.name ?? item.placeName, formatDateTime(item.startsAt)].filter(Boolean).join(' · '),
     href: `/team-matches/${item.teamMatchId ?? item.id}`,
   };
 }
 
-function toLeagueResult(item: V1PublicLeagueListItem) {
+function toLeagueResult(item: V1PublicLeagueListItem): SearchResultItem {
   const dateLabel = formatTournamentDateRangeShort(item.startsOn, item.endsOn);
   return {
-    section: 'league' as const satisfies SearchSection,
-    type: '정규 리그',
+    section: 'league',
     title: item.title,
     meta: [item.sport.name, item.region.name, item.tierLabel, dateLabel ?? '일정 미정', `${item.teamCount}팀 참가`]
       .filter(Boolean)
@@ -344,10 +387,9 @@ function toLeagueResult(item: V1PublicLeagueListItem) {
   };
 }
 
-function toTeamResult(item: V1Team) {
+function toTeamResult(item: V1Team): SearchResultItem {
   return {
-    section: 'team' as const satisfies SearchSection,
-    type: '팀',
+    section: 'team',
     title: item.name,
     meta: [item.sport?.name ?? item.sportName, item.region?.name ?? item.regionName, `${item.memberCount}명`, teamRecruitmentLabel(item)].filter(Boolean).join(' · '),
     href: `/teams/${item.teamId ?? item.id}`,

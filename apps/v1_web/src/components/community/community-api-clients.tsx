@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
 import { gaClick } from '@/lib/click-analytics';
 import { normalizeNotificationHref } from '@/lib/notification-route';
+import { v1Keys } from '@/lib/query-keys';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { isUnauthenticatedError } from '@/lib/api-client';
@@ -233,6 +235,17 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
     replaceDocument(getLoginPathForRedirect(getCurrentRedirectPath()));
   }, [sessionExpired]);
   const isLoading = room.isPending || messages.isPending;
+  const queryClient = useQueryClient();
+  // Only the list cache can tell a team-contact room apart before the detail arrives (e.g. opened from the list).
+  const loadingContact = useMemo(() => {
+    if (!room.isPending) return null;
+    for (const [, data] of queryClient.getQueriesData<{ items?: unknown }>({ queryKey: v1Keys.chatRooms() })) {
+      if (!Array.isArray(data?.items)) continue;
+      const cached = (data.items as Partial<V1ChatRoom>[]).find((item) => item.roomId === roomId && 'lastMessage' in item);
+      if (cached) return cached.teamContact ? { withActions: cached.teamContact.status === 'requested' } : null;
+    }
+    return null;
+  }, [queryClient, roomId, room.isPending]);
   // 말풍선은 실제 메시지를 받아온 뒤에만 그린다 — 불러오는 동안은 스켈레톤만 보인다(예시 대화를 깔면
   // 다른 채팅방의 대화처럼 잠깐 보였다).
   const messageItems = messages.data ? items.map((message) => toChatMessageModel(message, roomId)) : [];
@@ -256,6 +269,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
         }
       : { title: '', sub: '', href: '/chat', typeLabel: '', linkLabel: null },
     teamContact: contact,
+    loadingContact,
     // 더 오래된 메시지가 남아 있으면 여기가 대화의 맨 위가 아니다.
     historyNotice: room.data?.roomType === 'team' && messages.data?.pageInfo?.hasNext !== true ? '들어오기 전 대화는 보이지 않아요' : undefined,
     inputLockedMessage,

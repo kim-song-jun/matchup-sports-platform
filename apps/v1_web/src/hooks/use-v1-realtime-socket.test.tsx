@@ -384,16 +384,19 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     };
   }
   const messagesKey = [...v1Keys.chatMessages('room-1'), { limit: 3 }];
-  type Server = { messages: V1ChatMessage[]; rooms: V1ChatRoom[]; reads: Record<string, number> };
+  type Server = { messages: V1ChatMessage[]; rooms: V1ChatRoom[]; reads: Record<string, number>; gate?: Promise<void> };
 
   // Real observers backed by a mutable "server": a request is visible as a read count.
-  async function mountRoom(server: Server, options: { list?: boolean; viewer?: boolean } = {}) {
+  async function mountRoom(server: Server, options: { list?: boolean; viewer?: boolean; olderPageKey?: readonly unknown[] } = {}) {
     const { useV1ChatRoomSocket, useV1ChatListSocket } = await import('./use-v1-realtime-socket');
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     if (options.viewer !== false) queryClient.setQueryData(v1Keys.authMe(), { user: { id: me.userId } });
+    // The snapshot is taken when the request starts, like a server response that is still on its way.
     const read = <T,>(name: string, value: () => T) => async () => {
       server.reads[name] = (server.reads[name] ?? 0) + 1;
-      return value();
+      const snapshot = value();
+      await server.gate;
+      return snapshot;
     };
     const observers = [
       new QueryObserver(queryClient, { queryKey: v1Keys.chatRoom('room-1'), queryFn: read('detail', () => ({ roomId: 'room-1' })) }),
@@ -403,6 +406,10 @@ describe('chat:message 를 캐시에 바로 반영', () => {
           items: [...server.messages], nextCursor: null, pageInfo: { nextCursor: null, hasNext: false },
         })),
       }),
+      ...(options.olderPageKey ? [new QueryObserver(queryClient, {
+        queryKey: options.olderPageKey,
+        queryFn: read('older', (): CursorPage<V1ChatMessage> => ({ items: [], nextCursor: null })),
+      })] : []),
       ...(options.list ? [new QueryObserver(queryClient, {
         queryKey: [...v1Keys.chatRooms(), 'list', { limit: 50 }],
         queryFn: read('list', (): CursorPage<V1ChatRoom> => ({ items: [...server.rooms], nextCursor: null })),
@@ -490,6 +497,38 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     cleanup();
   });
 
+  it('메시지를 다시 받는 중에 온 메시지는 캐시에 넣지 않고 다시 받아, 늦게 온 옛 응답에 덮이지 않는다', async () => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const { queryClient, page, settle, cleanup } = await mountRoom(server);
+    let release = () => {};
+    server.gate = new Promise((resolve) => { release = resolve; });
+    void queryClient.refetchQueries({ queryKey: messagesKey });
+    await waitFor(() => expect(server.reads.messages).toBe(2));
+
+    server.messages = [chatMessage('b-1', '2026-12-20T10:01:00.000Z'), ...server.messages];
+    listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z'));
+    release();
+    await settle();
+
+    expect(page()?.items.map((item) => item.messageId)).toEqual(['b-1', 'b-0']);
+    expect(server.reads.messages).toBe(3);
+    cleanup();
+  });
+
+  it('이전 대화 쪽(커서) 캐시가 있으면 그 쪽에 넣지 않고 방을 다시 받는다', async () => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const olderPageKey = [...v1Keys.chatMessages('room-1'), { limit: 3, cursor: 'b-0' }];
+    const { queryClient, settle, cleanup } = await mountRoom(server, { olderPageKey });
+    server.messages = [chatMessage('b-1', '2026-12-20T10:01:00.000Z'), ...server.messages];
+
+    listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z'));
+    await settle();
+
+    expect(queryClient.getQueryData<CursorPage<V1ChatMessage>>(olderPageKey)?.items).toEqual([]);
+    expect(server.reads).toMatchObject({ messages: 2, detail: 2 });
+    cleanup();
+  });
+
   function roomItem(roomId: string, unreadCount: number, lastId: string, sentAt: string): V1ChatRoom {
     return {
       roomId, roomType: 'team', title: roomId, status: 'active', teamContact: null,
@@ -517,6 +556,11 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     });
     expect(server.reads).toEqual({ detail: 1, messages: 1, list: 1 });
 
+    // The same event again (room and list hooks, or a redelivery) does not count twice.
+    listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z', { content: '가'.repeat(90) }));
+    await settle();
+    expect(list()?.items[0].unreadCount).toBe(3);
+
     // My own message from another tab moves the room but adds no unread count.
     listeners['chat:message'](event('mine-2', '2026-12-20T10:02:00.000Z', { senderUserId: me.userId }));
     await settle();
@@ -528,6 +572,7 @@ describe('chat:message 를 캐시에 바로 반영', () => {
   it.each([
     ['목록 첫 쪽에 없는 방', { rooms: [roomItem('room-2', 0, 'z', '2026-12-20T10:00:30.000Z')], viewer: true }],
     ['내 계정을 모르는 캐시', { rooms: [roomItem('room-1', 0, 'b-0', '2026-12-20T10:00:00.000Z')], viewer: false }],
+    ['더 늦은 마지막 메시지가 이미 있는 방(순서가 뒤바뀐 이벤트)', { rooms: [roomItem('room-1', 0, 'b-9', '2026-12-20T10:09:00.000Z')], viewer: true }],
   ])('%s 은 목록을 다시 받는다', async (_name, { rooms, viewer }) => {
     const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms, reads: {} };
     const { settle, cleanup } = await mountRoom(server, { list: true, viewer });

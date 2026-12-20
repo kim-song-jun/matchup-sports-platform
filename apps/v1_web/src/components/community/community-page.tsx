@@ -254,8 +254,8 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
           ) : null}
         </div>
         ) : model.status === 'loading' ? (
-          // Holds the phone context card's place so the thread does not jump when the room arrives.
-          <ChatContextCardSkeleton />
+          // Holds the context card's place so the thread does not jump when the room arrives.
+          model.loadingContact ? <ChatContactCardSkeleton withActions={model.loadingContact.withActions} /> : <ChatContextCardSkeleton />
         ) : null}
         <div
           ref={threadRef}
@@ -628,6 +628,20 @@ function ChatContextCardSkeleton() {
             <span className="tm-skeleton" style={{ display: 'inline-block', width: '30%', height: '1em', verticalAlign: 'middle' }} />
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// Mirrors TeamContactStatusCard: badge row, sentence, accept/decline or withdraw row while requested, report/block row.
+function ChatContactCardSkeleton({ withActions }: { withActions: boolean }) {
+  return (
+    <div className="tm-chat-context" aria-hidden="true">
+      <div className="tm-card tm-chat-contact-card" style={{ display: 'grid', gap: 12 }}>
+        <div className="tm-skeleton" style={{ width: 72, height: 24, borderRadius: 'var(--radius-pill)' }} />
+        <div className="tm-text-body"><span className="tm-skeleton" style={{ display: 'inline-block', width: '70%', height: '1em', verticalAlign: 'middle' }} /></div>
+        {withActions ? <div className="tm-skeleton" style={{ height: 44, borderRadius: 'var(--radius-field)' }} /> : null}
+        <div className="tm-skeleton" style={{ width: 88, height: 44, borderRadius: 'var(--radius-field)' }} />
       </div>
     </div>
   );

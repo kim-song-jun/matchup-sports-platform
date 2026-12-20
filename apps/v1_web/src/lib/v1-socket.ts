@@ -83,6 +83,9 @@ function createSocket(io: typeof import('socket.io-client').io): Socket {
   return created;
 }
 
+// After a failed load (network blip, a chunk gone after a deploy) the same handle retries, keeping its listeners.
+const LOAD_RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
+
 /**
  * socket.io-client is fetched only when a socket is first requested, so signed-out pages never download it.
  * Listeners added while it loads are attached right after `io()` and before any connect event can fire.
@@ -90,26 +93,54 @@ function createSocket(io: typeof import('socket.io-client').io): Socket {
 class LazyV1Socket implements V1Socket {
   private socket: Socket | null = null;
   private closed = false;
+  private loading = false;
+  private failures = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly pending: Array<[string, V1SocketListener]> = [];
+  private readonly retryNow = () => {
+    if (document.visibilityState === 'visible') this.load();
+  };
 
   constructor() {
-    import('socket.io-client').then(
-      ({ io }) => {
+    this.load();
+  }
+
+  private load(): void {
+    if (this.closed || this.socket || this.loading) return;
+    this.loading = true;
+    clearTimeout(this.retryTimer);
+    import('socket.io-client')
+      .then(({ io }) => {
         if (this.closed) return;
         this.socket = createSocket(io);
         for (const [event, listener] of this.pending) this.socket.on(event, listener);
         this.pending.length = 0;
-      },
-      (err: unknown) => {
-        // A failed chunk load must not pin a dead handle: the next mount asks for a fresh one.
-        if (handle === this) handle = null;
-        reportClientError({
-          message: err instanceof Error && err.message ? err.message : '실시간 연결을 불러오지 못했어요.',
-          level: 'warn',
-          context: { flow: 'v1-socket', event: 'load_error' },
-        });
-      },
-    );
+        this.stopRetrying();
+      })
+      .catch((err: unknown) => {
+        if (this.closed) return;
+        if (this.failures === 0) {
+          reportClientError({
+            message: err instanceof Error && err.message ? err.message : '실시간 연결을 불러오지 못했어요.',
+            level: 'warn',
+            context: { flow: 'v1-socket', event: 'load_error' },
+          });
+          window.addEventListener('online', this.retryNow);
+          document.addEventListener('visibilitychange', this.retryNow);
+        }
+        const delay = LOAD_RETRY_DELAYS_MS[this.failures];
+        this.failures += 1;
+        if (delay !== undefined) this.retryTimer = setTimeout(() => this.load(), delay);
+      })
+      .finally(() => {
+        this.loading = false;
+      });
+  }
+
+  private stopRetrying(): void {
+    clearTimeout(this.retryTimer);
+    window.removeEventListener('online', this.retryNow);
+    document.removeEventListener('visibilitychange', this.retryNow);
   }
 
   on(event: string, listener: V1SocketListener): void {
@@ -128,6 +159,7 @@ class LazyV1Socket implements V1Socket {
 
   close(): void {
     this.closed = true;
+    this.stopRetrying();
     this.pending.length = 0;
     this.socket?.disconnect();
     this.socket = null;

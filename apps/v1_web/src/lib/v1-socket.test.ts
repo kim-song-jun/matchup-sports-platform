@@ -88,6 +88,52 @@ describe('socket.io-client 지연 로드', () => {
   });
 });
 
+describe('socket.io-client 불러오기 실패', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('실패하면 같은 핸들이 다시 시도하고, 기다리던 리스너를 그대로 붙이며 오류는 한 번만 알린다', async () => {
+    const listener = vi.fn();
+    ioMock
+      .mockImplementationOnce(() => { throw new Error('chunk failed'); })
+      .mockImplementationOnce(() => { throw new Error('chunk failed again'); });
+    const { getV1Socket, disconnectV1Socket } = await import('./v1-socket');
+    const socket = getV1Socket();
+    socket.on('notification:new', listener);
+    await socketCreated(1);
+    expect(listeners.has('notification:new')).toBe(false);
+
+    // The first retry is timed; after the second failure, returning to the tab retries at once.
+    await vi.waitFor(() => expect(ioMock).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await socketCreated(3);
+
+    expect(listeners.get('notification:new')).toBe(listener);
+    expect(getV1Socket()).toBe(socket);
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+    expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({
+      context: expect.objectContaining({ flow: 'v1-socket', event: 'load_error' }),
+    }));
+    disconnectV1Socket();
+  });
+
+  it('끊은 뒤에는 다시 시도하지 않는다', async () => {
+    ioMock.mockImplementationOnce(() => { throw new Error('chunk failed'); });
+    const { getV1Socket, disconnectV1Socket } = await import('./v1-socket');
+    getV1Socket();
+    await socketCreated(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    disconnectV1Socket();
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('online'));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(ioMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('getV1Socket', () => {
   it('creates exactly one socket across repeated calls', async () => {
     const { getV1Socket } = await import('./v1-socket');

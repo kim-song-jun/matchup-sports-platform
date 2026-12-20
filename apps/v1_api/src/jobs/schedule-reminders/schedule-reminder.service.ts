@@ -149,6 +149,7 @@ export class ScheduleReminderService {
 
   readonly guestRecruitmentCloseReminderHandler: GameOperationHandler = async (claim, tx) => {
     const scheduleId = this.scheduleId(claim.payload);
+    await this.lockScheduleRow(tx, scheduleId);
     const recruitment = await this.lockRecruitment(tx, scheduleId);
     if (recruitment === null || recruitment.state !== 'OPEN') return;
 
@@ -242,6 +243,7 @@ export class ScheduleReminderService {
    */
   readonly scheduleChangedNotificationHandler: GameOperationHandler = async (claim, tx) => {
     const change = this.scheduleChangePayload(claim.payload);
+    await this.lockScheduleRow(tx, change.scheduleId);
     const schedule = await this.loadScheduleForNotice(tx, change.scheduleId);
     if (schedule === null || schedule.state !== 'SCHEDULED') return;
     if (schedule.startAt.getTime() !== change.startAt.getTime() || schedule.endAt.getTime() !== change.endAt.getTime()) return;
@@ -511,6 +513,14 @@ export class ScheduleReminderService {
       FOR UPDATE
     `;
     return rows[0] ?? null;
+  }
+
+  /**
+   * 일정 → 용병 모집 순서로 잠근다(일정을 고치거나 취소하는 쪽과 같은 순서). 잠근 뒤에 읽으므로 그 사이에 커밋된
+   * 수정·취소를 보고, 이 알림과 겹친 수정은 이 트랜잭션이 끝난 뒤에 이어진다.
+   */
+  private async lockScheduleRow(tx: Prisma.TransactionClient, scheduleId: string): Promise<void> {
+    await tx.$executeRaw`SELECT id FROM v1_team_schedules WHERE id = ${scheduleId} FOR UPDATE`;
   }
 
   private async lockRecruitment(

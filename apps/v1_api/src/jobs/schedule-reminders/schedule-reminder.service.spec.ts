@@ -92,6 +92,7 @@ describe('ScheduleReminderService', () => {
       .mockResolvedValueOnce(overrides.memberRows ?? []);
     return {
       $queryRaw: queryRaw,
+      $executeRaw: jest.fn().mockResolvedValue(1),
       v1TeamSchedule: { findUnique: jest.fn().mockResolvedValue({ teamMatchId: overrides.teamMatchId ?? null }) },
       v1TeamMatch: { count: jest.fn().mockResolvedValue(overrides.heldLeague ? 1 : 0) },
       v1NotificationPreference: {
@@ -237,6 +238,18 @@ describe('ScheduleReminderService', () => {
 
       const fragments = (tx.$queryRaw as jest.Mock).mock.calls[1].slice(1) as Array<{ sql?: string }>;
       expect(fragments.some((value) => typeof value?.sql === 'string' && value.sql.includes('NOT EXISTS'))).toBe(false);
+    });
+
+    it('guestRecruitmentCloseReminderHandler 는 일정 행을 모집보다 먼저 잠근다(일정을 고치는 쪽과 같은 순서)', async () => {
+      const service = new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never);
+      const tx = txWith({ lockRows: [recruitmentRow()], memberRows: [{ userId: 'u1' }] });
+
+      await service.guestRecruitmentCloseReminderHandler(guestClaim('s1') as never, tx as never);
+
+      const [scheduleLock] = (tx.$executeRaw as jest.Mock).mock.calls as Array<[TemplateStringsArray, string]>;
+      expect(scheduleLock[0].join('?')).toContain('FROM v1_team_schedules WHERE id = ? FOR UPDATE');
+      expect(scheduleLock[1]).toBe('s1');
+      expect((tx.$executeRaw as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((tx.$queryRaw as jest.Mock).mock.invocationCallOrder[0]);
     });
 
     it('guestRecruitmentCloseReminderHandler 는 비공개 일정이면 팀장·매니저에게만 보낸다', async () => {
@@ -694,6 +707,7 @@ describe('ScheduleReminderService', () => {
       const activeAccounts = options.activeAccounts ?? options.approvedGuests ?? [];
       return {
         $queryRaw: jest.fn().mockResolvedValue((options.members ?? []).map((userId) => ({ userId }))),
+        $executeRaw: jest.fn().mockResolvedValue(1),
         v1TeamSchedule: { findUnique: jest.fn().mockResolvedValue({ ...baseSchedule, ...options.schedule }) },
         v1Team: { findUnique: jest.fn().mockResolvedValue({ name: '마포 FC' }) },
         v1OutboxEvent: { findMany: jest.fn().mockResolvedValue(options.unsentChanges ?? []) },
@@ -921,6 +935,14 @@ describe('ScheduleReminderService', () => {
           sent,
         );
         expect(sent.sendToUser).toHaveBeenCalledWith('m1', expect.objectContaining({ title: '일정 시간이 바뀌었어요' }));
+      });
+
+      it('일정 행을 잠근 뒤에 읽는다 — 겹친 수정이 커밋된 뒤의 시각·알림 행으로 판단한다', async () => {
+        const tx = changedTx({ members: ['m1'] });
+        await handle(tx);
+
+        expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+        expect((tx.$executeRaw as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(tx.v1TeamSchedule.findUnique.mock.invocationCallOrder[0]);
       });
 
       it('받기 전에 일정 시각이 다시 바뀌었으면(되돌림·추가 수정) 이 알림은 건너뛴다', async () => {

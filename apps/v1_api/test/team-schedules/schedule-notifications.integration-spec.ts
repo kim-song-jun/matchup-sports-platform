@@ -193,7 +193,8 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
     await deliver(first);
     expect(await noticesFor(chain.id, '일정 시간이 바뀌었어요')).toHaveLength(0);
     await deliver(last);
-    expect(await noticesFor(chain.id, '일정 시간이 바뀌었어요')).toHaveLength(2);
+    // 고친 본인(owner)만 빠지고 팀원 셋이 한 건씩 받는다.
+    expect((await noticesFor(chain.id, '일정 시간이 바뀌었어요')).map((notice) => notice.recipientUserId).sort()).toEqual([ids.manager, ids.going, ids.notGoing].sort());
 
     // A→B→A: 되돌린 수정은 행을 만들지 않고, 앞선 행은 일정이 이미 처음 시각이라 건너뛴다.
     const reverted = await make('되돌린 수정');

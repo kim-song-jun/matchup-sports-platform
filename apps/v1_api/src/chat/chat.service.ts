@@ -379,6 +379,8 @@ export class ChatService {
     const receipts = direction === 'after' && query.cursor && query.receiptsFrom
       ? await this.ownMessageReceipts(user.id, roomId, visibleFromAt, query.receiptsFrom, query.cursor, senderUserIds.includes(user.id) ? readers : null)
       : null;
+    // A newest or catch-up read tells the client whether blocks changed since its cached pages (an event it missed).
+    const safetyVersion = !query.cursor || direction === 'after' ? await this.chatSafetyVersion(user.id) : null;
     const shareCards = await this.shareCardOverlay.present(
       pageItems.map((message) => ({ card: message.status === 'sent' ? parseShareCard(message.shareCard) : null, roomTeamId: room.teamId })),
       { viewerId: user.id, now: new Date() },
@@ -417,7 +419,21 @@ export class ChatService {
       })),
       pageInfo: { nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null, hasNext },
       ...(receipts ? { receipts } : {}),
+      ...(safetyVersion !== null ? { safetyVersion } : {}),
     };
+  }
+
+  /**
+   * Changes whenever a block involving the viewer is made or removed (either direction hides messages): the number of
+   * such blocks and the newest one's time. A removal lowers the count; any new block is the newest.
+   */
+  private async chatSafetyVersion(userId: string): Promise<string> {
+    const blocks = await this.prisma.v1ChatUserBlock.aggregate({
+      where: { OR: [{ blockerUserId: userId }, { blockedUserId: userId }] },
+      _count: { _all: true },
+      _max: { createdAt: true },
+    });
+    return `${blocks._count._all}.${blocks._max.createdAt?.getTime() ?? 0}`;
   }
 
   /**

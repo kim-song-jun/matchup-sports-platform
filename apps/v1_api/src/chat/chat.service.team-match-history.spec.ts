@@ -135,6 +135,7 @@ function chatWorld(kind: RoomKind) {
     v1TeamMatch: { findFirst: jest.fn(async () => ({ hostTeamId: 'team-h', approvedApplicantTeamId: 'team-a' })) },
     v1TeamMembership: { findFirst: jest.fn(async () => ({ id: 'membership-1' })), findMany: jest.fn(async () => []) },
     v1TeamContact: { updateMany: jest.fn() },
+    v1ChatUserBlock: { aggregate: jest.fn().mockResolvedValue({ _count: { _all: 0 }, _max: { createdAt: null } }) },
     // chat-room-reads 의 두 SQL(읽음 수용 참가자·목록 마지막 메시지)을 열람 경계·읽음 표시만 평가한다(차단은 이 스펙의 관심사가 아니다).
     $queryRaw: jest.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => {
       const entered = (row: Row) => row.status === 'active' && row.visibleFromAt !== null;

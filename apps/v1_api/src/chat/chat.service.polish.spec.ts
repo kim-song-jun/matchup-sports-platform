@@ -53,6 +53,7 @@ describe('ChatService room polish', () => {
     v1ChatRoomParticipant: { findMany: jest.Mock; findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     v1Notification: { createMany: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock };
+    v1ChatUserBlock: { aggregate: jest.Mock };
     $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   };
@@ -77,6 +78,7 @@ describe('ChatService room polish', () => {
       v1ChatRoomParticipant: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
       v1Notification: { createMany: jest.fn() },
       v1StatusChangeLog: { create: jest.fn() },
+      v1ChatUserBlock: { aggregate: jest.fn().mockResolvedValue({ _count: { _all: 0 }, _max: { createdAt: null } }) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };

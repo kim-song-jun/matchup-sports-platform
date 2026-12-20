@@ -1,8 +1,16 @@
 import type { InfiniteData } from '@tanstack/react-query';
 import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt } from '@/types/api';
 
-/** One `GET /chat/rooms/:roomId/messages` page: newest first, `pageInfo.nextCursor` is its oldest message. */
-export type ChatMessagePage = CursorPage<V1ChatMessage>;
+/**
+ * One `GET /chat/rooms/:roomId/messages` page: newest first, `pageInfo.nextCursor` is its oldest message. The newest
+ * page keeps the viewer's `safetyVersion` it was read with (newest and `direction=after` reads carry one).
+ */
+export type ChatMessagePage = CursorPage<V1ChatMessage> & { safetyVersion?: string };
+
+/** Whether a block or unblock touching the viewer happened between two reads; unknown on either side is no change. */
+export function chatSafetyChanged(loaded: ChatMessagePage | undefined, fresh: ChatMessagePage): boolean {
+  return loaded?.safetyVersion !== undefined && fresh.safetyVersion !== undefined && loaded.safetyVersion !== fresh.safetyVersion;
+}
 /** Loaded pages of one room, newest page first. The page param is the cursor (null for the newest page). */
 export type ChatMessagePages = InfiniteData<ChatMessagePage, string | null>;
 
@@ -89,7 +97,7 @@ export function joinNewestChatPage(data: ChatMessagePages, fresh: ChatMessagePag
     if (!byId.has(item.messageId)) byId.set(item.messageId, item);
   }
   const items = [...byId.values()].sort((a, b) => compareChatMessages(b, a));
-  return { ...previous, items };
+  return { ...previous, items, safetyVersion: fresh.safetyVersion ?? previous.safetyVersion };
 }
 
 /**
@@ -131,29 +139,35 @@ function oldestUnreadOwnMessage(page: ChatMessagePage): string | undefined {
  * read counts of the viewer's unread messages on it refreshed in the same request (`receiptsFrom`). The page keeps its
  * cursor, so every older page is served from the cache unchanged. Null when a full refetch is needed instead: an
  * empty room, more than {@link CHAT_CATCH_UP_MAX_PAGES} pages of new messages, or receipts missing from the answer or
- * not naming every loaded own message in the window.
+ * not naming every loaded own message in the window. `'safety-changed'` when the viewer's blocks changed since the
+ * newest page was read: appending cannot take back messages that are hidden now, so the caller resets the room.
  */
 export async function catchUpNewestChatPage(
   data: ChatMessagePages,
   read: (params: ChatCatchUpParams) => Promise<ChatCatchUpPage>,
   limit: number,
-): Promise<ChatMessagePage | null> {
+): Promise<ChatMessagePage | 'safety-changed' | null> {
   const newest = data.pages[0];
   const newestId = newest?.items[0]?.messageId;
   if (!newestId) return null;
   const receiptsFrom = oldestUnreadOwnMessage(newest);
   const arrived: V1ChatMessage[] = [];
   let receipts: V1ChatMessageReceipt[] = [];
+  let safetyVersion = newest.safetyVersion;
   let cursor = newestId;
   for (let pageNo = 0; pageNo < CHAT_CATCH_UP_MAX_PAGES; pageNo += 1) {
     const page = await read({ limit, cursor, direction: 'after', ...(pageNo === 0 && receiptsFrom ? { receiptsFrom } : {}) });
+    if (pageNo === 0) {
+      if (chatSafetyChanged(newest, page)) return 'safety-changed';
+      safetyVersion = page.safetyVersion ?? safetyVersion;
+    }
     if (pageNo === 0 && receiptsFrom) {
       if (!page.receipts || !coversOwnMessages(newest, receiptsFrom, page.receipts)) return null;
       receipts = page.receipts;
     }
     arrived.push(...page.items);
     const next = page.pageInfo?.hasNext ? page.pageInfo.nextCursor : null;
-    if (!next) return withArrivals(newest, arrived, receipts);
+    if (!next) return { ...withArrivals(newest, arrived, receipts), safetyVersion };
     cursor = next;
   }
   return null;

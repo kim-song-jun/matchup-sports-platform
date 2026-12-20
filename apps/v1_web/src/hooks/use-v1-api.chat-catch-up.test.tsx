@@ -31,14 +31,16 @@ const room: {
   requests: Array<{ params: Record<string, string>; bytes: number }>;
   listRequests: number;
   failAfter: boolean;
-  failFull: boolean;
-} = { messages: [], requests: [], listRequests: 0, failAfter: false, failFull: false };
+  failOlder: boolean;
+  /** The viewer's block version, sent on newest and `direction=after` pages like ChatService.messages. */
+  safetyVersion: string;
+} = { messages: [], requests: [], listRequests: 0, failAfter: false, failOlder: false, safetyVersion: '0.0' };
 
 const timestamp = '2026-12-21T00:00:00.000Z';
 const server = setupServer(
   http.get('*/api/v1/chat/rooms/room-1/messages', ({ request }) => {
     const params = new URL(request.url).searchParams;
-    if (room.failFull && !params.has('direction')) {
+    if (room.failOlder && params.get('direction') === 'before') {
       room.requests.push({ params: Object.fromEntries(params.entries()), bytes: 0 });
       return HttpResponse.json({ status: 'error', statusCode: 503, code: 'UNAVAILABLE', message: 'down', timestamp }, { status: 503 });
     }
@@ -47,7 +49,9 @@ const server = setupServer(
       // An API that predates `receiptsFrom` rejects it (forbidNonWhitelisted): a 4xx, which the app never retries.
       return HttpResponse.json({ status: 'error', statusCode: 400, code: 'VALIDATION_FAILED', message: 'property receiptsFrom should not exist', timestamp }, { status: 400 });
     }
-    const body = JSON.stringify({ status: 'success', data: chatMessagesPage(room.messages, params), timestamp });
+    const page = chatMessagesPage(room.messages, params);
+    const versioned = !params.has('cursor') || params.get('direction') === 'after' ? { ...page, safetyVersion: room.safetyVersion } : page;
+    const body = JSON.stringify({ status: 'success', data: versioned, timestamp });
     room.requests.push({ params: Object.fromEntries(params.entries()), bytes: new TextEncoder().encode(body).length });
     return new HttpResponse(body, { headers: { 'content-type': 'application/json' } });
   }),
@@ -135,7 +139,8 @@ beforeEach(() => {
   room.requests = [];
   room.listRequests = 0;
   room.failAfter = false;
-  room.failFull = false;
+  room.failOlder = false;
+  room.safetyVersion = '0.0';
 });
 afterEach(() => {
   for (const client of clients) client.clear();
@@ -256,24 +261,89 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }]);
   });
 
-  it('실패한 전체 읽기는 5분 창을 새로 열지 않는다 — 마지막으로 성공한 전체 읽기에서 5분이 지나면 전체 읽기다', async () => {
-    const { client, hook } = await openRoom(1);
+  it('5분이 지나면 불러온 모든 쪽을 같은 경계로 서버에서 다시 읽어, 이전 쪽의 숨김 처리도 반영하고 그 뒤로는 다시 증분이다', async () => {
+    const { client, cached } = await openRoom(3);
     const openedAt = Date.now();
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS - 60_000);
-    room.failFull = true;
-    await act(async () => { await hook.result.current.refetch(); });
-    // A transient failure: the app retries once, and the resync reads it again.
-    await waitFor(() => expect(hook.result.current.isError).toBe(true), { timeout: 3000 });
-    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }, { limit: '50' }]);
-    room.failFull = false;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS);
+    // Moderation hid a message in the oldest loaded page.
+    room.messages = messages(1, 201).map((item) => (item.messageId === id(60) ? { ...item, status: 'hidden', content: null } : item));
+
+    returnToTab();
+    await settleResync(client, 3);
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50' },
+      { limit: '51', cursor: id(152), direction: 'before' },
+      { limit: '50', cursor: id(101), direction: 'before' },
+    ]);
+    expect(cached()?.pages).toHaveLength(3);
+    expect(loadedIds(cached())).toEqual(messages(51, 201).map((item) => item.messageId).reverse());
+    expect(flattenChatPages(cached()).find((item) => item.messageId === id(60))).toMatchObject({ status: 'hidden', content: null });
     room.requests = [];
 
-    clock.mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS);
-    room.messages = messages(1, 201);
+    clock.mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS + 60_000);
+    room.messages = messages(1, 202);
     returnToTab();
     await settleResync(client, 1);
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(201), direction: 'after' }]);
+  });
 
-    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }]);
+  it('이전 쪽 다시 읽기가 실패하면 5분 창을 새로 열지 않아, 다음 탭 복귀도 모든 쪽을 다시 읽는다', async () => {
+    const { client, hook } = await openRoom(2);
+    const openedAt = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS);
+    room.messages = messages(1, 201);
+    room.failOlder = true;
+
+    returnToTab();
+    await settleResync(client, 2);
+    expect(room.requests.map((request) => request.params).slice(0, 2)).toEqual([
+      { limit: '50' },
+      { limit: '51', cursor: id(152), direction: 'before' },
+    ]);
+    await waitFor(() => expect(hook.result.current.isFetching).toBe(false));
+    room.failOlder = false;
+    room.requests = [];
+
+    clock.mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS + 1000);
+    returnToTab();
+    await settleResync(client, 2);
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50' },
+      { limit: '51', cursor: id(152), direction: 'before' },
+    ]);
+  });
+
+  it('끊긴 사이 차단이 바뀌었으면(놓친 안전 이벤트) 증분 응답의 차단 버전이 달라 방을 처음부터 다시 읽는다', async () => {
+    const { client, cached } = await openRoom(2);
+    expect(cached()?.pages[0].safetyVersion).toBe('0.0');
+    // The viewer blocked user-b while offline: the server no longer returns user-b's messages.
+    room.safetyVersion = '1.1766275200000';
+    room.messages = messages(1, 201).filter((item) => item.mine);
+
+    emit('connect');
+    await settleResync(client, 2);
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50' },
+    ]);
+    expect(cached()?.pages).toHaveLength(1);
+    expect(flattenChatPages(cached()).every((item) => item.mine)).toBe(true);
+    expect(cached()?.pages[0].safetyVersion).toBe('1.1766275200000');
+  });
+
+  it('증분이 아닌 다시 읽기(보내기 뒤 등)도 차단 버전이 달라졌으면 이전 쪽까지 버리고 처음부터 다시 읽는다', async () => {
+    const { client, hook, cached } = await openRoom(2);
+    room.safetyVersion = '1.1766275200000';
+    room.messages = messages(1, 200).filter((item) => item.mine);
+
+    await act(async () => { await hook.result.current.refetch(); });
+    await settleResync(client, 2);
+
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }, { limit: '50' }]);
+    expect(cached()?.pages).toHaveLength(1);
+    expect(flattenChatPages(cached()).every((item) => item.mine)).toBe(true);
   });
 
   it('차단이 바뀌면 증분이 아니라 처음부터 다시 읽고, 그 뒤 탭 복귀는 다시 증분이다', async () => {

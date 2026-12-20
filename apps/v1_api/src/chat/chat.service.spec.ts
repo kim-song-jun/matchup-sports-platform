@@ -162,6 +162,7 @@ describe('ChatService', () => {
     v1Team: { findFirst: jest.Mock; findMany: jest.Mock };
     v1Inquiry: { create: jest.Mock };
     v1OutboxEvent: { create: jest.Mock; createMany: jest.Mock; findMany: jest.Mock };
+    v1ChatUserBlock: { aggregate: jest.Mock };
     $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   };
@@ -214,6 +215,7 @@ describe('ChatService', () => {
       v1Team: { findFirst: jest.fn(), findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id }))) },
       v1Inquiry: { create: jest.fn() },
       v1OutboxEvent: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
+      v1ChatUserBlock: { aggregate: jest.fn().mockResolvedValue({ _count: { _all: 0 }, _max: { createdAt: null } }) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };

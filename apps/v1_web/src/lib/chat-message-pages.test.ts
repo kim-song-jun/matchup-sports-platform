@@ -139,6 +139,13 @@ describe('newestChatPageMeetsCache / joinNewestChatPage', () => {
     expect(joined.pageInfo).toEqual(loaded.pages[0].pageInfo);
     expect(olderChatPageCursor(joined)).toBe('m4');
   });
+
+  it('takes the fresh page\'s block version, keeping the previous one only when the fresh read had none', () => {
+    const versioned = pages({ ...loaded.pages[0], safetyVersion: '0.0' }, ...loaded.pages.slice(1));
+    expect(joinNewestChatPage(versioned, { ...page([msg('m9', 9)], true), safetyVersion: '0.0' }, []).safetyVersion).toBe('0.0');
+    expect(joinNewestChatPage(versioned, page([msg('m9', 9)], true), []).safetyVersion).toBe('0.0');
+    expect(joinNewestChatPage(loaded, { ...page([msg('m9', 9)], true), safetyVersion: '2.5' }, []).safetyVersion).toBe('2.5');
+  });
 });
 
 describe('compareChatMessages', () => {
@@ -150,6 +157,11 @@ describe('compareChatMessages', () => {
 });
 
 describe('catchUpNewestChatPage', () => {
+  /** The caught-up page; fails the test on null or a safety reset. */
+  const caughtUpPage = (result: ChatMessagePage | 'safety-changed' | null): ChatMessagePage => {
+    if (result === null || result === 'safety-changed') throw new Error(`expected a page, got ${result}`);
+    return result;
+  };
   const mine = (messageId: string, minute: number, unreadCount: number): V1ChatMessage => ({ ...msg(messageId, minute), mine: true, unreadCount });
 
   it('gives way to a full read when the room is empty or an asked-for receipts answer is missing', async () => {
@@ -162,21 +174,30 @@ describe('catchUpNewestChatPage', () => {
     const loaded = pages(page([msg('m4', 4), mine('m3', 3, 1), { ...mine('m2', 2, 0), messageType: 'system' }, mine('m1', 1, 1)], false));
     const answer = (receipts: Array<{ messageId: string; unreadCount: number }>) => async () => ({ ...page([], false), receipts });
     expect(await catchUpNewestChatPage(loaded, answer([{ messageId: 'm3', unreadCount: 0 }]), 3)).toBeNull();
-    const caughtUp = await catchUpNewestChatPage(loaded, answer([{ messageId: 'm3', unreadCount: 0 }, { messageId: 'm1', unreadCount: 0 }]), 3);
-    expect(caughtUp?.items.map((item) => [item.messageId, item.unreadCount])).toEqual([['m4', undefined], ['m3', 0], ['m2', 0], ['m1', 0]]);
+    const caughtUp = caughtUpPage(await catchUpNewestChatPage(loaded, answer([{ messageId: 'm3', unreadCount: 0 }, { messageId: 'm1', unreadCount: 0 }]), 3));
+    expect(caughtUp.items.map((item) => [item.messageId, item.unreadCount])).toEqual([['m4', undefined], ['m3', 0], ['m2', 0], ['m1', 0]]);
   });
 
   it('asks receipts only from the oldest unread own message and sets counts on messages it already holds', async () => {
     const loaded = pages(page([msg('m4', 4), mine('m3', 3, 1), mine('m2', 2, 2), mine('m1', 1, 0)], false));
     const asked: unknown[] = [];
-    const caughtUp = await catchUpNewestChatPage(loaded, async (params) => {
+    const caughtUp = caughtUpPage(await catchUpNewestChatPage(loaded, async (params) => {
       asked.push(params);
       return { ...page([msg('m5', 5)], false), receipts: [{ messageId: 'm3', unreadCount: 0 }, { messageId: 'm2', unreadCount: 1 }] };
-    }, 3);
+    }, 3));
     expect(asked).toEqual([{ limit: 3, cursor: 'm4', direction: 'after', receiptsFrom: 'm2' }]);
-    expect(caughtUp?.items.map((item) => [item.messageId, item.unreadCount])).toEqual([
+    expect(caughtUp.items.map((item) => [item.messageId, item.unreadCount])).toEqual([
       ['m5', undefined], ['m4', undefined], ['m3', 0], ['m2', 1], ['m1', 0],
     ]);
-    expect(caughtUp?.pageInfo).toEqual(loaded.pages[0].pageInfo);
+    expect(caughtUp.pageInfo).toEqual(loaded.pages[0].pageInfo);
+  });
+
+  it('reports a changed safety version instead of appending, and carries an unchanged one', async () => {
+    const loaded = pages({ ...page([msg('m2', 2), msg('m1', 1)], false), safetyVersion: '0.0' });
+    const answer = (safetyVersion: string | undefined) => async () => ({ ...page([msg('m3', 3)], false), safetyVersion });
+    expect(await catchUpNewestChatPage(loaded, answer('1.1700000000000'), 3)).toBe('safety-changed');
+    expect(caughtUpPage(await catchUpNewestChatPage(loaded, answer('0.0'), 3)).safetyVersion).toBe('0.0');
+    // An answer without one (an older API) is no evidence of a change.
+    expect(caughtUpPage(await catchUpNewestChatPage(loaded, answer(undefined), 3)).safetyVersion).toBe('0.0');
   });
 });

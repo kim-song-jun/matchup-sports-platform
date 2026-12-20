@@ -247,7 +247,7 @@ function isChatRoomQuery(query: Query): boolean {
 // Block changes must not leave the other side's messages readable, even while the refetch is slow or fails:
 // message caches are reset (an open room falls back to its skeleton), the rest is dropped when unmounted
 // and refetched in place otherwise.
-function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
+export function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
   const root = v1Keys.chatRooms();
   void queryClient.cancelQueries({ queryKey: root }).then(() => {
     queryClient.removeQueries({ queryKey: root, type: 'inactive' });

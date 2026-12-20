@@ -10,12 +10,12 @@ import { compressImagesForUpload, type CompressOptions } from '@/lib/image-compr
 import { earliestPublicLivePollDelay, leagueFixturesPollDelay } from '@/lib/public-live-polling';
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { v1Keys } from '@/lib/query-keys';
-import { invalidateV1ChatMessageQueries, isChatListKey } from './use-v1-realtime-socket';
+import { invalidateV1ChatMessageQueries, isChatListKey, refreshChatAfterSafetyChange } from './use-v1-realtime-socket';
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
-import { catchUpNewestChatPage, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
-import { recordChatFullRead, takeChatCatchUp } from '@/lib/chat-catch-up';
+import { catchUpNewestChatPage, chatSafetyChanged, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { beginChatReread, finishChatRereadPage, isChatRereading, planChatNewestRead } from '@/lib/chat-catch-up';
 import type { GameLineup } from '@/types/game-operations';
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import type {
@@ -2756,8 +2756,11 @@ export const CHAT_MESSAGES_PAGE_SIZE = 50;
  * (`olderChatPageFromCache`), so sends and live events cost one request however far the viewer scrolled. When more
  * messages arrived than a page holds, the messages between are read with `direction=after` and joined into the
  * newest page, so the loaded older pages never shift (`joinNewestChatPage`). A resync the realtime bridge marked
- * (`requestChatCatchUp`) reads only the messages after the newest loaded one instead (`catchUpNewestChatPage`).
- * Older pages keep the read counts and statuses they were loaded with; a block change resets the whole query.
+ * (`requestChatCatchUp`) reads only the messages after the newest loaded one instead (`catchUpNewestChatPage`), or,
+ * when every loaded page was last read more than `CHAT_FULL_READ_MAX_AGE_MS` ago, reads every loaded page from the
+ * server again with the same boundaries, so moderation, names and photos in older pages catch up too.
+ * Between those, older pages keep the read counts and statuses they were loaded with. A block change resets the whole
+ * query, also one a newest or catch-up read reveals through `safetyVersion` (the event was missed while disconnected).
  * Failures follow the app's default retry (`createV1QueryClient`): a transient failure of any page, older ones
  * included, is sent once more after TanStack's 1s delay while the row still shows loading; then the failure row
  * shows and nothing is sent again until the viewer retries or a later refetch succeeds and clears the error.
@@ -2769,33 +2772,59 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
     initialPageParam: null,
     queryFn: async ({ pageParam, queryKey, client }) => {
       const loaded = client.getQueryData<ChatMessagePages>(queryKey);
-      if (pageParam !== null) {
-        return olderChatPageFromCache(loaded, pageParam)
-          ?? v1Get<ChatMessagePage>(path, { limit, cursor: pageParam, direction: 'before' });
-      }
       const query = client.getQueryCache().find({ queryKey, exact: true });
-      if (query && takeChatCatchUp(query) && loaded) {
+      if (pageParam !== null) {
+        const cut = olderChatPageFromCache(loaded, pageParam);
+        const rereading = query ? isChatRereading(query) : false;
+        if (cut && !rereading) return cut;
+        // A re-read asks for as many messages as the cached page holds, so the page ends where it ended and nothing
+        // scrolled up to drops off.
+        const page = await v1Get<ChatMessagePage>(path, { limit: cut ? Math.min(cut.items.length, 100) : limit, cursor: pageParam, direction: 'before' });
+        if (query && rereading) finishChatRereadPage(query, olderChatPageCursor(page) === undefined);
+        return page;
+      }
+      const plan = query ? planChatNewestRead(query) : 'newest';
+      if (plan === 'catch-up' && loaded) {
         // A failed catch-up (or an API that predates `receiptsFrom`, 400) falls through to the full read below, whose
         // failure the query reports.
         const caughtUp = await catchUpNewestChatPage(loaded, (params) => v1Get<ChatCatchUpPage>(path, params), limit)
           .catch(() => null);
+        if (caughtUp === 'safety-changed') return resetAfterMissedSafetyChange(client, loaded);
         if (caughtUp) return caughtUp;
       }
       const readAt = Date.now();
       const read = await readNewestChatPage(path, limit, loaded);
-      // Only a read that succeeded refreshes the catch-up window; a failed one leaves the cached page as old as it was.
-      if (query) recordChatFullRead(query, readAt);
-      return read;
+      if (read.safetyChanged) return resetAfterMissedSafetyChange(client, loaded);
+      if (query && (!loaded || plan === 'reread')) {
+        // Pages after a joined newest page are re-read too, but its old part is not, so that read does not count.
+        beginChatReread(query, readAt, loaded ? loaded.pages.length - 1 : 0, !read.joined);
+      }
+      return read.page;
     },
     getNextPageParam: olderChatPageCursor,
     enabled: Boolean(roomId),
   });
 }
 
+/**
+ * A read that shows the viewer's blocks changed since the cached pages were read (a `chat:safety-changed` missed while
+ * disconnected): cached messages of a now-blocked sender must not stay, so the room is reset like that event does. The
+ * reset cancels this read, so what it returns is never stored.
+ */
+function resetAfterMissedSafetyChange(client: QueryClient, loaded: ChatMessagePages | undefined): ChatMessagePage {
+  refreshChatAfterSafetyChange(client);
+  return loaded?.pages[0] ?? { items: [], nextCursor: null };
+}
+
 /** The newest page read in full; when more arrived than a page holds, joined to the loaded pages (`joinNewestChatPage`). */
-async function readNewestChatPage(path: string, limit: number, loaded: ChatMessagePages | undefined): Promise<ChatMessagePage> {
+async function readNewestChatPage(
+  path: string,
+  limit: number,
+  loaded: ChatMessagePages | undefined,
+): Promise<{ page: ChatMessagePage; joined: boolean; safetyChanged: boolean }> {
   const fresh = await v1Get<ChatMessagePage>(path, { limit });
-  if (!loaded || newestChatPageMeetsCache(loaded, fresh)) return fresh;
+  if (chatSafetyChanged(loaded?.pages[0], fresh)) return { page: fresh, joined: false, safetyChanged: true };
+  if (!loaded || newestChatPageMeetsCache(loaded, fresh)) return { page: fresh, joined: false, safetyChanged: false };
   const freshOldest = fresh.items.at(-1)?.messageId;
   const gap: V1ChatMessage[] = [];
   let cursor: string | null = loaded.pages[0].items[0].messageId;
@@ -2805,7 +2834,7 @@ async function readNewestChatPage(path: string, limit: number, loaded: ChatMessa
     if (page.items.length === 0 || page.items.some((item) => item.messageId === freshOldest)) break;
     cursor = page.pageInfo?.hasNext ? page.pageInfo.nextCursor ?? null : null;
   }
-  return joinNewestChatPage(loaded, fresh, gap);
+  return { page: joinNewestChatPage(loaded, fresh, gap), joined: true, safetyChanged: false };
 }
 
 /**

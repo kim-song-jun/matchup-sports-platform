@@ -383,4 +383,133 @@ describe('NotificationSettingsPageClient push toggle', () => {
     // 알림 종류 카드는 하나뿐이다(위 푸시 토글 카드, 아래 광고성 정보 카드와 합쳐 전체 tm-card 는 셋).
     expect(container.querySelectorAll('.tm-card').length).toBe(3);
   });
+
+  /**
+   * 권한이 막힌 웹에서 푸시 줄은 비활성이다. 해제 방법을 줄 안에 넣으면 줄 전체에 걸린 흐림을 같이 받고,
+   * 스위치의 이름 덮어쓰기 때문에 보조기술에도 읽히지 않는다 — 줄 밖 본문에 두고 스위치가 설명으로 가리킨다.
+   */
+  it('브라우저 권한이 막혀 있으면 해제 방법을 줄 밖 본문으로 보여 주고 스위치가 설명으로 가리킨다', () => {
+    vi.mocked(useV1PushRegistration).mockReturnValue({
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      permission: 'denied',
+      isSubscribed: false,
+      isPending: false,
+    });
+    renderWithClient(<NotificationSettingsPageClient />);
+
+    const toggle = screen.getByRole('switch', { name: '푸시 알림 받기' });
+    const howTo = screen.getByText(/사이트 설정\(주소창 왼쪽 자물쇠\)에서 알림을 허용으로 바꾼 뒤/);
+    expect(toggle.contains(howTo)).toBe(false);
+    expect(toggle).toHaveAccessibleDescription(/브라우저에서 알림이 차단돼 있어요.*사이트 설정/);
+    // 줄 전체를 흐리면 글자도 같이 흐려진다 — 흐림은 스위치 그림에만 건다.
+    expect(toggle).not.toHaveStyle({ opacity: '0.5' });
+    expect(toggle.querySelector('.tm-toggle')).toHaveStyle({ opacity: '0.5' });
+  });
+
+  it('권한이 막히지 않았으면 해제 방법 안내를 보여 주지 않는다', () => {
+    vi.mocked(useV1PushRegistration).mockReturnValue({
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      permission: 'default',
+      isSubscribed: false,
+      isPending: false,
+    });
+    renderWithClient(<NotificationSettingsPageClient />);
+
+    expect(screen.queryByText(/사이트 설정/)).not.toBeInTheDocument();
+  });
+
+  it('Android 앱에서 권한이 막혔으면 줄 밖 브라우저 안내 대신 휴대폰 설정 열기만 둔다', () => {
+    window.TeameetNative = { postMessage: vi.fn() };
+    vi.mocked(useV1PushRegistration).mockReturnValue({
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      permission: 'denied',
+      isSubscribed: false,
+      isPending: false,
+    });
+    renderWithClient(<NotificationSettingsPageClient />);
+
+    expect(screen.getByRole('button', { name: '휴대폰 알림 켜기' })).toBeEnabled();
+    expect(screen.queryByText(/사이트 설정/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * NotificationsService 를 거치는 팀 활동·팀매치 푸시는 서버가 밤 9시~아침 9시에 보내지 않는다(NIGHT_HELD_PREF_FIELDS). 경기 결과·출전정지·기록 연결은 예외다.
+   * 푸시를 켜지 않은 사람도 알림 종류를 고르므로 푸시 구독 여부와 무관하게 늘 보여야 한다.
+   */
+  it('푸시를 켜지 않았어도 밤에는 팀 푸시가 가지 않는다는 안내를 알림 종류 아래에 보여 준다', () => {
+    vi.mocked(useV1PushRegistration).mockReturnValue({
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      permission: 'default',
+      isSubscribed: false,
+      isPending: false,
+    });
+    renderWithClient(<NotificationSettingsPageClient />);
+
+    expect(
+      screen.getByText(/밤 9시~아침 9시에는 팀 활동·팀매치 신청·변경 푸시를 보내지 않고 알림함에만 쌓여요\. 경기 결과·출전정지·기록 연결 알림과, 그 밤이 끝나기 전에 시작하는 일정·경기 알림은 밤에도 푸시로 보내요/),
+    ).toBeInTheDocument();
+  });
+
+  it('알림 종류 스위치는 보이는 설명을 접근 가능한 설명으로 가리킨다', () => {
+    vi.mocked(useV1PushRegistration).mockReturnValue({
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      permission: 'default',
+      isSubscribed: false,
+      isPending: false,
+    });
+    renderWithClient(<NotificationSettingsPageClient />);
+
+    expect(screen.getByRole('switch', { name: '팀 활동' })).toHaveAccessibleDescription('가입 신청과 팀 운영 소식');
+    expect(screen.getByRole('switch', { name: '경기·대회' })).toHaveAccessibleDescription('개인 경기, 팀매치, 대회 일정과 결과');
+  });
+
+  /** 저장 응답이 올 때까지 스위치가 가만히 있으면 눌렀는지 알 수 없다 — 광고·푸시 스위치처럼 저장 중임을 보인다. */
+  it('알림 종류를 저장하는 동안 그 줄만 저장 중으로 보이고 다른 줄은 그대로다', () => {
+    hooks.updateSettings.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: true,
+      variables: { notifications: { teamEnabled: false } },
+    });
+    vi.mocked(useV1PushRegistration).mockReturnValue({
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      permission: 'default',
+      isSubscribed: false,
+      isPending: false,
+    });
+    renderWithClient(<NotificationSettingsPageClient />);
+
+    const teams = screen.getByRole('switch', { name: '팀 활동' });
+    expect(teams).toHaveAttribute('aria-busy', 'true');
+    expect(teams).toHaveTextContent('···');
+    expect(teams).toBeDisabled();
+    const chat = screen.getByRole('switch', { name: '채팅' });
+    expect(chat).toHaveAttribute('aria-busy', 'false');
+    expect(chat).toHaveTextContent('ON');
+    expect(chat).not.toHaveTextContent('···');
+  });
+
+  it('저장 중인 필드가 여러 개인 줄(경기·대회)은 그중 하나만 걸려도 저장 중으로 보인다', () => {
+    hooks.updateSettings.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: true,
+      variables: { notifications: { matchEnabled: false, teamMatchEnabled: false, activityEnabled: false } },
+    });
+    vi.mocked(useV1PushRegistration).mockReturnValue({
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      permission: 'default',
+      isSubscribed: false,
+      isPending: false,
+    });
+    renderWithClient(<NotificationSettingsPageClient />);
+
+    expect(screen.getByRole('switch', { name: '경기·대회' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('switch', { name: '팀 활동' })).toHaveAttribute('aria-busy', 'false');
+  });
 });

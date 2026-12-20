@@ -1,4 +1,4 @@
-import type { V1ChatShareCard, V1ChatShareCardLive, V1ChatShareKind, V1ChatShareLiveState } from '@/types/api';
+import type { V1ChatShareCard, V1ChatShareCardLive, V1ChatShareKind, V1ChatShareLiveState, V1ChatShareRsvp } from '@/types/api';
 
 /** States the server draws as one line (`COLLAPSED_SHARE_STATES`). */
 const COLLAPSED: ReadonlySet<V1ChatShareLiveState> = new Set(['closed', 'expired', 'cancelled', 'revoked', 'unavailable']);
@@ -174,9 +174,14 @@ export function unavailableChatShareCardFixture(kind: V1ChatShareKind): V1ChatSh
   return chatShareCardFixture(kind, 'unavailable', { ...shown, startAt: null, place: null, sub: sub ?? null, sport: null, image: null });
 }
 
-/** What POST and the `chat:message` socket event carry: the same card without the per-viewer parts (`live`, `viewer`). */
+/** What POST and the `chat:message` socket event carry: the same card without the per-viewer parts (`live`, `viewer`, `rsvp`). */
 export function chatShareRoomSnapshot(card: V1ChatShareCard): V1ChatShareCard {
-  return { ...card, live: null, viewer: null };
+  return { ...card, live: null, viewer: null, rsvp: null };
+}
+
+/** The answer part a team member gets on a team schedule card read in that team's room: open, not answered yet. */
+export function chatShareRsvpFixture(overrides: Partial<V1ChatShareRsvp> = {}): V1ChatShareRsvp {
+  return { teamId: 'team-1', open: true, response: null, ...overrides };
 }
 
 /** What the old server stored before the overlay: only the seven fields a v1 web bundle reads. */

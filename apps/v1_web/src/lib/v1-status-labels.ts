@@ -7,7 +7,7 @@
  * 값도 안전한 한글 fallback으로 떨어지게 한다. 새 상태값 추가 시 여기만 갱신한다.
  */
 
-import type { V1ChatShareKind, V1ChatShareLiveState, V1ChatShareViewerCode, V1InquiryReportReason, V1PlayerEligibilityMethod, V1PlayerEligibilityStatus, V1RegistrationCancelOutcome, V1TournamentRegistrationStatus, V1TournamentStatus } from '@/types/api';
+import type { V1AttendanceStatus, V1ChatShareKind, V1ChatShareLiveState, V1ChatShareViewerCode, V1ClientSettableAttendanceStatus, V1InquiryReportReason, V1PlayerEligibilityMethod, V1PlayerEligibilityStatus, V1RegistrationCancelOutcome, V1TournamentRegistrationStatus, V1TournamentStatus } from '@/types/api';
 
 /**
  * 팀 가입 신청 상태 — **관리자(검토자) 관점** 라벨.
@@ -694,6 +694,31 @@ const CHAT_SHARE_VIEWER_LABEL: Record<V1ChatShareViewerCode, string> = {
 
 export function chatShareViewerLabel(code: V1ChatShareViewerCode): string {
   return CHAT_SHARE_VIEWER_LABEL[code];
+}
+
+const CHAT_SHARE_RSVP_LABEL: Record<V1ClientSettableAttendanceStatus, string> = { GOING: '참석', MAYBE: '미정', NOT_GOING: '불참' };
+
+/** The three answer buttons of a team schedule card, in the order they are drawn. */
+export const CHAT_SHARE_RSVP_CHOICES: readonly V1ClientSettableAttendanceStatus[] = ['GOING', 'MAYBE', 'NOT_GOING'];
+
+export function chatShareRsvpChoiceLabel(status: V1ClientSettableAttendanceStatus): string {
+  return CHAT_SHARE_RSVP_LABEL[status];
+}
+
+/** `open`: answering is possible. `deadline_passed`: still upcoming but the RSVP deadline passed. `over`: the schedule ended. */
+export type ChatShareRsvpPhase = 'open' | 'deadline_passed' | 'over';
+
+/** The line under the answer buttons. */
+export function chatShareRsvpNote(
+  response: { status: V1AttendanceStatus; waitlistPosition: number | null } | null,
+  phase: ChatShareRsvpPhase,
+): string {
+  const closedNote = phase === 'deadline_passed' ? ' · 응답이 마감됐어요' : '';
+  if (response === null) return phase === 'open' ? '내 응답: 아직 안 했어요' : `응답하지 않았어요${closedNote}`;
+  if (response.status === 'WAITLISTED') {
+    return `내 응답: 참석 대기${response.waitlistPosition === null ? '' : ` ${response.waitlistPosition}번째`}${closedNote}`;
+  }
+  return `내 응답: ${CHAT_SHARE_RSVP_LABEL[response.status]}${closedNote}`;
 }
 
 const CHAT_SHARE_GUEST_LABEL: Record<'OPEN' | 'CLOSED' | 'FILLED', (slots: number, closes: string | null) => string> = {

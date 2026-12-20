@@ -1,10 +1,10 @@
-import type { V1ChatShareCard, V1ChatShareKind, V1ChatShareLiveState } from '@/types/api';
+import type { V1ChatShareCard, V1ChatShareKind, V1ChatShareLiveState, V1ClientSettableAttendanceStatus } from '@/types/api';
 import type { StatusChipModel } from '@/lib/competition-status';
 import { formatKstMonthDaySlash, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
 import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { getSportAccent } from '@/lib/v1-sport-accent';
-import { chatShareCollapsedLabel, chatShareGuestLabel, chatShareKindLabel, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, playerCardTierLabel, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
+import { chatShareCollapsedLabel, chatShareGuestLabel, chatShareKindLabel, chatShareRsvpNote, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, playerCardTierLabel, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
 
 /** Mirrors the server's `CHAT_SHARE_KINDS`. */
 const CHAT_SHARE_KINDS = ['team_schedule', 'match', 'team_match', 'team', 'team_invite', 'tournament', 'fixture', 'player_card'] as const satisfies readonly V1ChatShareKind[];
@@ -19,6 +19,19 @@ export function isChatShareKind(kind: unknown): kind is V1ChatShareKind {
 export type ChatShareFactIcon = 'when' | 'place' | 'sub' | 'people' | 'guest' | 'score' | 'competition' | 'stat';
 
 export type ChatShareFact = { icon: ChatShareFactIcon; text: string };
+
+/** The answer buttons of a team schedule card read in its team's room. */
+export type ChatShareRsvpModel = {
+  teamId: string;
+  scheduleId: string;
+  /** The `expectedVersion` of the write: the answer row's version, 0 before the first answer. */
+  version: number;
+  /** False once the schedule is no longer upcoming or its RSVP deadline has passed: the card then shows the answer only. */
+  open: boolean;
+  /** The pressed button. A waitlisted answer counts as 참석 (the note says it is waiting). */
+  selected: V1ClientSettableAttendanceStatus | null;
+  note: string;
+};
 
 /** What a chat share card draws. Built from the server's `ChatShareCardView`; the components add no wording of their own. */
 export type ChatShareCardModel = {
@@ -44,6 +57,7 @@ export type ChatShareCardModel = {
   viewer: string | null;
   cta: string;
   linkLabel: string;
+  rsvp: ChatShareRsvpModel | null;
 };
 
 const CHIP_BY_STATE: Partial<Record<V1ChatShareLiveState, Pick<StatusChipModel, 'tone' | 'icon'>>> = {
@@ -115,6 +129,22 @@ function ctaOf(view: V1ChatShareCard, state: V1ChatShareLiveState | null): strin
     case 'player_card':
       return '카드 보기';
   }
+}
+
+function rsvpOf(view: V1ChatShareCard, state: V1ChatShareLiveState | null): ChatShareRsvpModel | null {
+  const rsvp = view.rsvp;
+  // `scheduled` is an upcoming schedule; an ended one has `ended` and a cancelled one is a one-line card without buttons.
+  if (view.kind !== 'team_schedule' || rsvp === null || (state !== 'scheduled' && state !== 'ended')) return null;
+  const response = rsvp.response;
+  const open = rsvp.open && state === 'scheduled';
+  return {
+    teamId: rsvp.teamId,
+    scheduleId: view.targetId,
+    version: response?.version ?? 0,
+    open,
+    selected: response === null ? null : response.status === 'WAITLISTED' ? 'GOING' : response.status,
+    note: chatShareRsvpNote(response, open ? 'open' : state === 'scheduled' ? 'deadline_passed' : 'over'),
+  };
 }
 
 /** The icon of the `sub` line: a place for teams, the competition for a fixture, the owning team otherwise. */
@@ -217,6 +247,7 @@ export function toChatShareCardModel(view: V1ChatShareCard, now: Date = new Date
     viewer: view.viewer ? chatShareViewerLabel(view.viewer.code) : null,
     cta,
     linkLabel: `${cta}, ${view.title}`,
+    rsvp: rsvpOf(view, state),
   };
 }
 

@@ -19,6 +19,20 @@ describe('채팅 공유 카드 CSS 계약', () => {
     expect(rule('.tm-chat-share-card-link::after')?.body).toMatch(/position:\s*absolute/);
   });
 
+  // jsdom does not apply stylesheets, so the stacking that keeps the answer buttons tappable is pinned in the source.
+  it('응답 버튼 묶음은 카드를 덮는 링크 ::after 위에 쌓이고, 버튼은 44px 이며 포커스 링은 말풍선 안쪽에 그린다', () => {
+    const stack = rule('.tm-chat-share-card-rsvp');
+    expect(stack?.body).toMatch(/position:\s*relative/);
+    expect(stack?.body).toMatch(/z-index:\s*1\b/);
+
+    const choice = rule('.tm-chat-share-card-rsvp-choice');
+    expect(choice?.body).toMatch(/min-height:\s*44px/);
+    expect(choice?.body).not.toMatch(/transition:\s*all/);
+    expect(rule(".tm-chat-share-card-rsvp-choice[aria-pressed='true']")?.body).toMatch(/border-color:\s*var\(--blue500\)/);
+    expect(rule('.tm-chat-share-card-rsvp-choice:focus-visible')?.body).toMatch(/outline-offset:\s*-2px/);
+    expect(CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.tm-chat-share-card-rsvp-choice\s*\{\s*transition:\s*none/);
+  });
+
   it('말풍선이 넘치는 부분을 자르므로, 말풍선을 채우는 행·한 줄의 포커스 링은 안쪽에 그린다', () => {
     expect(rule('.tm-chat-bubble.tm-chat-bubble-card')?.body).toMatch(/overflow:\s*hidden/);
 

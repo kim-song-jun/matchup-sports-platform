@@ -1,5 +1,6 @@
 import type { ChatShareCardModel } from '@/lib/chat-share-card';
 import type { V1ChatRoomTeamContact, V1ChatSharePickableKind } from '@/types/api';
+import type { ChatShareRsvpAnswer } from './use-chat-share-rsvp';
 
 export type ChatRoomModel = {
   id: string;
@@ -153,6 +154,8 @@ export type ChatRoomViewModel = {
   imageNotice?: string;
   /** The + panel's "공유" tile; without it the tile is hidden. */
   share?: ChatShareSheetModel;
+  /** Sends the answer of a team schedule card's 참석·미정·불참 buttons; without it those cards only show the answer. */
+  onShareRsvp?: ChatShareRsvpAnswer;
   onRetry?: () => void;
   /** 다시 불러와도 소용없는 막힘(권한 없음)일 때 재시도 대신 돌아갈 곳. */
   errorBack?: { href: string; label: string };

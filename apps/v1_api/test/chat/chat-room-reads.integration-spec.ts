@@ -239,11 +239,11 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     // Prisma runs each selected relation as its own statement, so the page's own reads (10, as in the budget test below) plus the
     // most the overlay can add when every optional batch runs: matches 5 (rows, sport, the viewer's participation and
     // application, participant tally), team matches 3 (rows, sport, game), teams 5 (rows, sport, region, profile, recruitment),
-    // team roles 1, schedules 5 (rows, guest recruitment, live teams, hidden team matches, operator teams), tournaments 3 (rows, sport,
+    // team roles 1, schedules 6 (rows, guest recruitment, the viewer's attendance, live teams, hidden team matches, the viewer's roles in the schedule teams), tournaments 3 (rows, sport,
     // confirmed team count), fixtures 8 (rows, host team, opponent, tournament details, tournament, game, visibility policy, official
     // result), invites 4 (rows, team, team profile, team region), players 2 (rows, profile).
     const smallStatements = await statementsFor(() => service.messages(as(ids.c), small.id, { limit: 50 }));
-    expect(smallStatements).toBeLessThanOrEqual(10 + 5 + 3 + 5 + 1 + 5 + 3 + 8 + 4 + 2);
+    expect(smallStatements).toBeLessThanOrEqual(10 + 5 + 3 + 5 + 1 + 6 + 3 + 8 + 4 + 2);
     expect(await statementsFor(() => service.messages(as(ids.c), large.id, { limit: 50 }))).toBe(smallStatements);
 
     // The room list previews each room's last card with the lightweight overlay: one more batch per kind, never per room.

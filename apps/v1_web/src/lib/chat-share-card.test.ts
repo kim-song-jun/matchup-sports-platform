@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatShareCardFixture, chatShareRoomSnapshot, legacyChatShareCardFixture, unavailableChatShareCardFixture } from '@/test/msw/chat-share-cards';
+import { chatShareCardFixture, chatShareRoomSnapshot, chatShareRsvpFixture, legacyChatShareCardFixture, unavailableChatShareCardFixture } from '@/test/msw/chat-share-cards';
 import type { V1ChatShareCard, V1ChatShareKind, V1ChatShareLiveState, V1ChatShareViewerCode } from '@/types/api';
 import { isAddressOnlyText, isChatShareKind, toChatShareCardModel } from './chat-share-card';
 
@@ -443,5 +443,70 @@ describe('isChatShareKind — 이 번들이 그릴 줄 아는 종류', () => {
 
   it.each(['season_pass', 'Match', '', 'constructor', null, undefined, 3, {}])('%j 는 모르는 종류다', (kind) => {
     expect(isChatShareKind(kind)).toBe(false);
+  });
+});
+
+describe('toChatShareCardModel — 팀 방의 참석 응답', () => {
+  const schedule = (state: V1ChatShareLiveState, rsvp: ReturnType<typeof chatShareRsvpFixture> | null) => model(chatShareCardFixture('team_schedule', state, { rsvp })).rsvp;
+
+  it('응답 전: 버튼이 열려 있고 고른 것이 없으며, 첫 응답은 버전 0 으로 보낸다', () => {
+    expect(schedule('scheduled', chatShareRsvpFixture())).toEqual({
+      teamId: 'team-1',
+      scheduleId: 'schedule-1',
+      version: 0,
+      open: true,
+      selected: null,
+      note: '내 응답: 아직 안 했어요',
+    });
+  });
+
+  it.each([
+    ['GOING', '참석'],
+    ['MAYBE', '미정'],
+    ['NOT_GOING', '불참'],
+  ] as const)('%s 로 답한 사람: 그 버튼이 눌려 있고 다음 응답은 카드의 버전으로 보낸다', (status, label) => {
+    const rsvp = schedule('scheduled', chatShareRsvpFixture({ response: { status, version: 3, waitlistPosition: null } }));
+
+    expect(rsvp).toMatchObject({ open: true, selected: status, version: 3, note: `내 응답: ${label}` });
+  });
+
+  it('정원이 차서 대기가 된 응답은 참석 버튼이 눌린 채 대기 순번을 말한다', () => {
+    const rsvp = schedule('scheduled', chatShareRsvpFixture({ response: { status: 'WAITLISTED', version: 1, waitlistPosition: 2 } }));
+
+    expect(rsvp).toMatchObject({ open: true, selected: 'GOING', note: '내 응답: 참석 대기 2번째' });
+  });
+
+  it('마감이 지난 일정: 버튼 없이 내 응답과 마감을 말한다', () => {
+    const answered = schedule('scheduled', chatShareRsvpFixture({ open: false, response: { status: 'MAYBE', version: 2, waitlistPosition: null } }));
+    const unanswered = schedule('scheduled', chatShareRsvpFixture({ open: false }));
+
+    expect(answered).toMatchObject({ open: false, selected: 'MAYBE', note: '내 응답: 미정 · 응답이 마감됐어요' });
+    expect(unanswered).toMatchObject({ open: false, selected: null, note: '응답하지 않았어요 · 응답이 마감됐어요' });
+  });
+
+  it('끝난 일정은 마감 안내 없이 내 응답만 말한다', () => {
+    const rsvp = schedule('ended', chatShareRsvpFixture({ open: false, response: { status: 'GOING', version: 1, waitlistPosition: null } }));
+
+    expect(rsvp).toMatchObject({ open: false, selected: 'GOING', note: '내 응답: 참석' });
+  });
+
+  it('서버가 열려 있다고 해도 끝난 일정에는 버튼을 열지 않는다', () => {
+    expect(schedule('ended', chatShareRsvpFixture({ open: true }))?.open).toBe(false);
+  });
+
+  it.each([
+    ['서버가 응답 칸을 주지 않은 카드(팀 방이 아니거나 팀원이 아닌 사람)', 'scheduled', null],
+    ['취소된 일정은 한 줄 카드라 응답 칸이 없다', 'cancelled', chatShareRsvpFixture({ open: false })],
+    ['볼 수 없는 카드', 'unavailable', chatShareRsvpFixture()],
+  ] as const)('%s', (_name, state, rsvp) => {
+    expect(schedule(state, rsvp)).toBeNull();
+  });
+
+  it('일정이 아닌 카드는 응답 칸을 가져도 그리지 않는다', () => {
+    expect(model(chatShareCardFixture('match', 'open', { rsvp: chatShareRsvpFixture() })).rsvp).toBeNull();
+  });
+
+  it('상태가 덧입혀지기 전의 방 기준 카드(live 없음)에는 응답 칸이 없다', () => {
+    expect(model(chatShareCardFixture('team_schedule', 'scheduled', { rsvp: chatShareRsvpFixture(), live: null })).rsvp).toBeNull();
   });
 });

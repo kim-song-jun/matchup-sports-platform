@@ -1,6 +1,6 @@
 # Task 20261220: 채팅 공유 카드 v2 (서버 계약부터)
 
-Status: In Progress (PR1 서버 계약 머지 · PR2 웹 카드 리뷰 중)
+Status: In Progress (PR1~PR3 머지 · PR4 팀 방 참석 응답 리뷰 중)
 **Owner**: Planning team → backend-data-dev (PR1) → frontend-ui-dev (PR2)
 **Created**: 2026-12-20
 
@@ -18,7 +18,8 @@ Status: In Progress (PR1 서버 계약 머지 · PR2 웹 카드 리뷰 중)
 - [x] 읽기 질의 상한: 카드가 있는 페이지에 종류별 한 묶음, 메시지 수와 무관(Prisma 호출 ≤ 9). 카드가 없는 페이지에는 0.
 - [x] `chat:message` 소켓·POST 응답은 방 기준 스냅숏(per-reader 값 없음)이고, 웹이 목록을 다시 받아야 하는 신호는 `shareCard.live === null`.
 - [x] (PR2) 웹 카드 컴포넌트·접힌 줄·피커 4탭.
-- [ ] (PR3) 주소 해석·4종 추가, (PR4) 팀 방 참석 응답.
+- [x] (PR3) 주소 해석·4종 추가.
+- [x] (PR4) 팀 방 참석 응답 — 결정 D1=C(팀 방의 팀 일정 카드에만, 내부 기능 공유 카드는 카톡·인스타 벤치마크).
 
 ## User Scenarios
 ### Scenario 1: 팀 매치·팀 카드 보내기
@@ -52,9 +53,10 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 ### Backend
 - [x] PR1: `share-cards/{types,snapshot,state,resolve,overlay}`, `chat.service` 위임, DTO pickable 4종, 공개 판정 추출(`teamMatchPublicWhere`·`publicTeamWhere`), 문서·통합 스펙.
 - [x] PR3: 주소 해석 + 주소 전용 4종(대회·경기·팀 초대·선수 카드).
-- [ ] PR4: 팀 방 참석 응답(`rsvp`).
+- [x] PR4: 팀 방 참석 응답(`rsvp`) — 읽을 때 내 응답·응답 가능 여부(`open`)를 일정 행에 같이 읽고(관계 1문장), 일정 팀 내 역할 1회로 비공개 일정 가림과 응답 칸 판정을 함께 한다(Prisma 호출 13 유지). 쓰기는 기존 `PUT .../attendance/me` 그대로.
 ### Frontend
 - [x] PR2: 카드 컴포넌트·접힌 줄·피커 4탭 — UI 는 「3안 → 선택」이 끝난 결정 페이지(2026-12-20)를 따른다. 머지는 PR1 뒤. 연달아 보낸 둘째 카드는 결정 페이지(M)의 작은 행으로 그린다(명세 4.3 의 「와이드 사진 → 아이콘 머리」 대신).
+- [x] PR4w: 팀 일정 카드 안 세 버튼(참석·미정·불참, `aria-pressed`+체크 아이콘, 44px). 누르면 같은 일정 카드를 캐시에서 모두 바로 바꾸고(오래된 쪽 포함), 서버 결과(대기 순번·새 버전)로 맞추며, 실패하면 되돌린다. 낡은 버전·마감·진행 불가 거절은 일정을 다시 읽어 카드를 맞춘다.
 - [x] PR3w: 주소로만 만들어지는 4종(팀 초대·대회·리그·경기·선수 카드)을 같은 카드 체계로 그린다. 카드가 붙은 글은 글 말풍선 아래에 카드를 붙이고(글이 주소뿐이면 카드만), 소켓·POST 의 방 기준 스냅숏은 글 메시지여도 다시 읽는다.
 ### Sequential
 - [ ] 머지 후 alpha 실측(상태 전이·청중), 갤러리는 PR2 에서.
@@ -62,10 +64,19 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 ## Acceptance Criteria
 - [x] Original conditions(PR1 범위) 충족
 - [x] 단위 테스트 green(`src/chat`·`src/inquiries`·`src/team*`), `tsc` spec 설정 0, `v1-surface-check` 통과
-- [ ] 통합 스펙(CI 전용) green
+- [ ] 통합 스펙(CI 전용) green — PR4: `chat-share-rsvp.integration-spec.ts`·`chat-room-reads`(SQL 문장 수 +1)
 - [x] 범위 내 tech debt 해결(옛 `presentShareCards`·`scheduleAudiences` 와 서비스 안의 해석 본문 삭제 — 해석은 `ShareCardResolver` 로 옮기고 `ChatService.resolveShareCard` 는 거절을 400 으로 바꾸는 얇은 변환만 남음)
 - [x] 보안: 아래 노트
 - [x] 스키마 변경 없음 → 마이그레이션·스냅숏 재고정 없음
+
+## PR4 — 팀 방 참석 응답 (결정 D1=C)
+- 대상: **팀 방**에서 **그 팀 활성 팀원**이 읽는 `team_schedule` 카드만. 다른 방·비회원·`lite`·방 기준 스냅숏은 `rsvp: null` 이고 「일정 보기」만 남는다. 접힌 상태(취소·볼 수 없음)·이어 보낸 둘째 카드(작은 행)에도 버튼이 없다.
+- 서버 `rsvp = { teamId, open, response }`: `open` = 일정 `SCHEDULED` 이고 응답 마감이 지나지 않음(마감과 같은 시각은 아직 열림 — `attendance.service` 의 `<` 비교와 같다). 닫혀도 `response` 는 그대로 줘 내 응답은 계속 보인다.
+- 웹: 카드의 `response.version`(첫 응답 0)을 `expectedVersion` 으로 보내는 기존 PUT. 정원이 차면 서버가 `WAITLISTED` 로 돌려주고 카드는 참석 버튼을 누른 채 「참석 대기 N번째」를 말한다. 같은 일정의 답이 나가는 중이면 두 번째는 보내지 않는다(낡은 버전으로 거절당하므로).
+- 실시간: 응답 API 는 소켓 이벤트를 쏘지 않고 카드에 인원 수도 없다 → 다른 사람의 카드는 그 사람의 다음 메시지 읽기에 맞춰진다(이 PR 에서 새 이벤트를 만들지 않는다). 내 화면은 PUT 결과로 카드를 직접 고치고 방 메시지·일정 질의를 무효화한다.
+- 오래된 쪽의 카드: 메시지 다시 읽기는 최신 쪽만 서버에서 읽으므로(`olderChatPageFromCache`), 낡은 버전·마감·진행 불가 거절 뒤에는 일정 상세를 직접 읽어 같은 일정 카드를 모두 맞춘다(읽기에 실패하면 되돌린 상태 + 방 다시 읽기).
+- 실패 문구는 카드 안 `role="alert"` 한 줄(기존 일정 응답 버튼과 같은 자리·문구 `mapScheduleErrorMessageUnlessGated`). 하단 토스트는 입력창 위를 덮어 쓰지 않았다.
+- alpha 의 응답 쓰기는 사전 승인되지 않았다 → 갤러리는 머지 후 alpha 에서 PUT 을 가로채 찍는다.
 
 ## Tech Debt Resolved
 - `ChatService` 안에 흩어진 공유 카드 규칙(해석·청중·미리보기)을 한 모듈로 모으고 옛 함수 삭제.
@@ -95,4 +106,10 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 | 2026-12-21 | backend-data-dev (PR3) | 신고 문의 본문의 초대 토큰 | 신고 `내용:` 줄에도 `maskUrlSecrets` 적용(초대 링크를 신고해도 운영자 화면에 살아 있는 토큰이 남지 않는다). 신고자가 쓴 설명은 그대로 |
 | 2026-12-21 | frontend-ui-dev (PR3w) | 주소가 카드가 된 글의 그림: 글 말풍선만 / 카드만 / 둘 다 | 명세 4.3 대로 글 말풍선 아래에 카드를 붙이고, 글이 주소 하나뿐(공백 없는 인쇄 가능 ASCII)이면 카드만. 주소에 한글 조사가 붙어 있으면 서버가 주소를 거기서 끊으므로 글도 남긴다 |
 | 2026-12-21 | frontend-ui-dev (PR3w) | 이미 팀원인 사람의 초대 카드 버튼 | 경로가 팀 화면이 아니라 초대 화면이라 「팀 보기」 대신 「자세히 보기」. 만료·회수된 초대와 숨긴 선수 카드는 서버의 `/teams`·`/home` 이 자리표시라 링크 없는 한 줄 |
+| 2026-12-21 | backend-data-dev (PR4) | 응답 마감 시각과 같은 순간 | 열림(`attendance.service` 가 `<` 로 거절하므로 같은 값). 단위 테스트가 경계를 고정 |
+| 2026-12-21 | backend-data-dev (PR4) | 닫힌 일정에서 내 응답을 계속 줄까 | 준다(`open:false` + `response`) — 카드가 「내 응답: 참석 · 응답이 마감됐어요」를 말할 수 있다 |
+| 2026-12-21 | backend-data-dev (PR4) | 일정 팀 역할 질의: 비공개 일정 가림용 운영진 질의를 응답 판정과 따로 둘까 | 한 질의(`teamId`+`role`)로 합쳐 Prisma 호출 13 유지. `lite` 는 비공개 일정 팀만 묻는다 |
+| 2026-12-21 | frontend-ui-dev (PR4w) | 실패 알림: 하단 토스트 vs 카드 안 한 줄 | 카드 안 `role="alert"` — 토스트는 채팅 입력창 위에 뜨고, 어느 카드의 실패인지 알 수 없다. 기존 일정 응답 버튼도 같은 방식 |
+| 2026-12-21 | frontend-ui-dev (PR4w) | 이미 고른 버튼을 다시 누르면 | 아무것도 보내지 않는다(같은 값의 PUT 은 버전만 올린다) |
+| 2026-12-21 | frontend-ui-dev (PR4w) | 다른 사람의 카드를 실시간으로 | 하지 않는다 — 카드에 인원 수가 없고 응답 API 가 소켓을 쏘지 않는다 |
 | 2026-12-21 | frontend-ui-dev (PR3w) | 이 번들이 모르는 종류의 카드(새 서버) | 그리지 않는다: 글 메시지는 글 말풍선만, 공유 메시지는 본문 문구. 문구·머리가 없는 종류를 그리다 방이 죽는 것을 막는다 |

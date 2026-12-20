@@ -9287,6 +9287,77 @@ textarea.tm-chat-input-placeholder::placeholder {
   line-height: 16px;
 }
 
+/* The link's ::after covers the whole card; the answer buttons stack above it so a tap on them is not a tap on the link. */
+.tm-chat-share-card-rsvp {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: var(--spacing-2);
+  padding: 0 var(--spacing-3) var(--spacing-3);
+}
+
+.tm-chat-share-card-rsvp-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-2);
+}
+
+.tm-chat-share-card-rsvp-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+  min-height: 44px;
+  padding: 0 var(--spacing-2);
+  border: 1px solid var(--grey200);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text-strong);
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  word-break: keep-all;
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+/* The check mark and the border carry the choice together; colour alone never does. */
+.tm-chat-share-card-rsvp-choice[aria-pressed='true'] {
+  border-color: var(--blue500);
+  background: var(--blue50);
+  color: var(--blue700);
+}
+
+.tm-chat-share-card-rsvp-choice[aria-disabled='true'] {
+  cursor: progress;
+}
+
+/* The bubble clips what sticks out of it, so the ring is drawn inside the button. */
+.tm-chat-share-card-rsvp-choice:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-chat-share-card-rsvp-choice {
+    transition: none;
+  }
+}
+
+.tm-chat-share-card-rsvp-note,
+.tm-chat-share-card-rsvp-error {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.tm-chat-share-card-rsvp-note {
+  color: var(--text-muted);
+}
+
+.tm-chat-share-card-rsvp-error {
+  color: var(--red700);
+}
+
 .tm-chat-share-card-action {
   padding: 0 var(--spacing-3) var(--spacing-3);
 }

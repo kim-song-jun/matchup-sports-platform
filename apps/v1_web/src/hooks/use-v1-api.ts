@@ -1659,20 +1659,32 @@ export function useV1CompleteTeamSchedule(teamId: string, scheduleId: string) {
   });
 }
 
+/** `PUT .../attendance/me` — the one write behind every answer button (schedule pages, calendars, chat cards). */
+export function putMyScheduleAttendance(teamId: string, scheduleId: string, body: V1SetScheduleAttendanceDto) {
+  return v1Put<V1SetScheduleAttendanceResult>(`/teams/${teamId}/schedules/${scheduleId}/attendance/me`, body, idempotencyInit());
+}
+
+/** Reads one schedule from the server right now, bypassing a fresh cache entry — what a rejected answer is compared against. */
+export function fetchTeamScheduleDetail(queryClient: QueryClient, teamId: string, scheduleId: string) {
+  return queryClient.fetchQuery({
+    queryKey: v1Keys.teamSchedule(teamId, scheduleId),
+    queryFn: () => v1Get<V1TeamScheduleDetail>(`/teams/${teamId}/schedules/${scheduleId}`),
+    staleTime: 0,
+  });
+}
+
+/** The reads an attendance write changes: the schedule, its team's schedule lists and the viewer's own calendar. */
+export function invalidateScheduleAttendanceQueries(queryClient: QueryClient, teamId: string, scheduleId: string) {
+  queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) });
+  queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
+  queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
+}
+
 export function useV1SetMyScheduleAttendance(teamId: string, scheduleId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: V1SetScheduleAttendanceDto) =>
-      v1Put<V1SetScheduleAttendanceResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/attendance/me`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
-    },
+    mutationFn: (body: V1SetScheduleAttendanceDto) => putMyScheduleAttendance(teamId, scheduleId, body),
+    onSuccess: () => invalidateScheduleAttendanceQueries(queryClient, teamId, scheduleId),
   });
 }
 
@@ -1698,11 +1710,7 @@ export function useV1SetScheduleAttendanceOnBehalf(teamId: string, scheduleId: s
         body,
         idempotencyInit(),
       ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
-      queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
-    },
+    onSuccess: () => invalidateScheduleAttendanceQueries(queryClient, teamId, scheduleId),
   });
 }
 

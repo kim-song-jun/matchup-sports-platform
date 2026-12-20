@@ -16,8 +16,10 @@ const matchRow = (id: string, extra: Record<string, unknown> = {}) => ({
   id, hostUserId: 'host', status: 'recruiting', title: '수요일 풋살', startAt: hours(48), endAt: null, deadlineAt: null, proceedConfirmedAt: null,
   maxParticipants: 10, placeName: '성수 풋살파크', imageUrl: null, sport: { code: 'futsal' }, participants: [], applications: [], ...extra,
 });
+type AttendanceRow = { userId: string; status: string; version: number; waitlistPosition: number | null };
 const scheduleRow = (id: string, extra: Record<string, unknown> = {}) => ({
-  id, teamId: 'team-1', teamMatchId: null, visibility: 'PUBLIC', state: 'SCHEDULED', startAt: hours(24), rsvpDeadlineAt: null, guestRecruitment: null, ...extra,
+  id, teamId: 'team-1', teamMatchId: null, visibility: 'PUBLIC', state: 'SCHEDULED', startAt: hours(24), rsvpDeadlineAt: null, guestRecruitment: null,
+  attendance: [] as AttendanceRow[], ...extra,
 });
 const teamMatchRow = (id: string, extra: Record<string, unknown> = {}) => ({
   id, leagueId: null, tournamentId: null, status: 'recruiting', title: '일요일 친선', startAt: hours(72), endAt: null, deadlineAt: null,
@@ -51,7 +53,6 @@ type Fixture = {
   schedules?: ReturnType<typeof scheduleRow>[];
   liveTeamIds?: string[];
   hiddenTeamMatchIds?: string[];
-  operatorOf?: string[];
   teamMatches?: ReturnType<typeof teamMatchRow>[];
   teams?: ReturnType<typeof teamRow>[];
   teamRoles?: { teamId: string; role: string }[];
@@ -70,7 +71,13 @@ function build(fixture: Fixture = {}) {
   const prisma = {
     v1Match: { findMany: jest.fn(byId(fixture.matches)) },
     v1MatchParticipant: { groupBy: jest.fn(async () => fixture.tallies ?? []) },
-    v1TeamSchedule: { findMany: jest.fn(byId(fixture.schedules)) },
+    // Prisma 는 `select` 한 만큼만 돌려준다: 출석 줄은 `select.attendance` 가 있을 때만, 그 `where.userId` 의 것만 싣는다.
+    v1TeamSchedule: {
+      findMany: jest.fn(async ({ where, select }: { where: { id: { in: string[] } }; select: { attendance?: { where: { userId: string }; take: number } } }) =>
+        (fixture.schedules ?? []).filter((row) => where.id.in.includes(row.id)).map(({ attendance, ...row }) => (
+          select.attendance ? { ...row, attendance: attendance.filter((mine) => mine.userId === select.attendance!.where.userId).slice(0, select.attendance.take) } : row
+        ))),
+    },
     v1Team: {
       findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => {
         // 일정 팀 살아 있음 조회(select id 만)와 팀 카드 조회를 가른다.
@@ -100,11 +107,10 @@ function build(fixture: Fixture = {}) {
     },
     v1TeamInviteLink: { findMany: jest.fn(byId(fixture.invites)) },
     v1User: { findMany: jest.fn(byId(fixture.players)) },
+    // 팀 카드·초대 카드의 칩은 `OR` 조건으로 한꺼번에, 일정 카드는 일정 팀 id 로 묻는다.
     v1TeamMembership: {
-      findMany: jest.fn(async (args: { where: { role?: unknown } }) =>
-        args.where.role
-          ? (fixture.operatorOf ?? []).map((teamId) => ({ teamId }))
-          : (fixture.teamRoles ?? [])),
+      findMany: jest.fn(async ({ where }: { where: { teamId?: { in: string[] } } }) =>
+        (fixture.teamRoles ?? []).filter((row) => where.teamId === undefined || where.teamId.in.includes(row.teamId))),
     },
   };
   const overlay = new ShareCardOverlay(prisma as unknown as PrismaService);
@@ -392,7 +398,7 @@ describe('ShareCardOverlay', () => {
 
   describe('팀 일정 — 읽는 방과 보는 사람에 따라 내용을 가린다', () => {
     const visibleIn = async (visibility: string, roomTeamId: string | null, operator = false, extra: Fixture = {}) =>
-      (await present({ schedules: [scheduleRow('s1', { visibility })], operatorOf: operator ? ['team-1'] : [], ...extra }, stored('team_schedule', 's1'), roomTeamId)).title === '저장된 제목';
+      (await present({ schedules: [scheduleRow('s1', { visibility })], teamRoles: operator ? [{ teamId: 'team-1', role: 'manager' }] : [], ...extra }, stored('team_schedule', 's1'), roomTeamId)).title === '저장된 제목';
 
     it.each([
       ['공개 일정 · 방 없음(매치·컨택 방)', 'PUBLIC', null, false],
@@ -428,7 +434,7 @@ describe('ShareCardOverlay', () => {
       ['팀 매치가 숨겨짐', { schedules: [scheduleRow('s1', { teamMatchId: 'tm-1' })], hiddenTeamMatchIds: ['tm-1'] }],
     ] as [string, Fixture][])('모두에게 사라진 일정은 공개·팀 방·팀장이어도 보조 줄·경로까지 내린다: %s', async (_label, fixture) => {
       for (const roomTeamId of [null, 'team-1']) {
-        const view = await present({ ...fixture, operatorOf: ['team-1'] }, stored('team_schedule', 's1', { sub: '번개 FC 010-1234-5678' }), roomTeamId);
+        const view = await present({ ...fixture, teamRoles: [{ teamId: 'team-1', role: 'owner' }] }, stored('team_schedule', 's1', { sub: '번개 FC 010-1234-5678' }), roomTeamId);
 
         expectUnavailable(view, '팀 일정');
         expect(view).toMatchObject({ sub: null, route: '/teams' });
@@ -472,6 +478,99 @@ describe('ShareCardOverlay', () => {
       expect(views.map((view) => view?.route)).toEqual([
         '/league-matches/league-1/fixtures/tm-league', '/tournaments/cup-1/matches/tm-cup', '/team-matches/tm-friendly', '/teams/team-1/schedules/d',
       ]);
+    });
+
+    describe('참석 응답(rsvp) — 팀 방에서 읽는 활성 팀원만, 읽는 사람 본인의 답만', () => {
+      const MEMBER = [{ teamId: 'team-1', role: 'member' }];
+      const answer = (userId: string, status: string, version = 3, waitlistPosition: number | null = null): AttendanceRow => ({ userId, status, version, waitlistPosition });
+      const rsvpOf = async (fixture: Fixture, roomTeamId: string | null = 'team-1', viewerId = VIEWER, lite = false) => {
+        const { overlay } = build(fixture);
+        const [view] = await overlay.present([{ card: stored('team_schedule', 's1'), roomTeamId }], { viewerId, now: NOW, lite });
+        return view?.rsvp ?? null;
+      };
+
+      it('팀 방의 활성 팀원은 내 답과 그 출석 행의 버전을 받고, 응답은 열려 있다', async () => {
+        const schedules = [scheduleRow('s1', { attendance: [answer(VIEWER, 'MAYBE', 4)] })];
+
+        expect(await rsvpOf({ schedules, teamRoles: MEMBER })).toEqual({ teamId: 'team-1', open: true, response: { status: 'MAYBE', version: 4, waitlistPosition: null } });
+      });
+
+      it('아직 답하지 않았으면 response 는 null 이다(첫 응답은 버전 0)', async () => {
+        expect(await rsvpOf({ schedules: [scheduleRow('s1')], teamRoles: MEMBER })).toEqual({ teamId: 'team-1', open: true, response: null });
+      });
+
+      it('정원이 차서 대기 중이면 대기 순번을 그대로 싣는다', async () => {
+        const schedules = [scheduleRow('s1', { attendance: [answer(VIEWER, 'WAITLISTED', 1, 2)] })];
+
+        expect((await rsvpOf({ schedules, teamRoles: MEMBER }))?.response).toEqual({ status: 'WAITLISTED', version: 1, waitlistPosition: 2 });
+      });
+
+      it('같은 일정을 읽어도 두 팀원은 각자 자기 답만 받는다', async () => {
+        const schedules = [scheduleRow('s1', { attendance: [answer(VIEWER, 'GOING', 2), answer('other', 'NOT_GOING', 7)] })];
+        const teamRoles = [...MEMBER];
+
+        expect((await rsvpOf({ schedules, teamRoles }, 'team-1', VIEWER))?.response).toEqual({ status: 'GOING', version: 2, waitlistPosition: null });
+        expect((await rsvpOf({ schedules, teamRoles }, 'team-1', 'other'))?.response).toEqual({ status: 'NOT_GOING', version: 7, waitlistPosition: null });
+        expect((await rsvpOf({ schedules, teamRoles }, 'team-1', 'no-answer'))?.response).toBeNull();
+      });
+
+      it.each([
+        ['응답 마감이 지났다', { rsvpDeadlineAt: hours(-1) }, false],
+        ['응답 마감이 남았다', { rsvpDeadlineAt: hours(1) }, true],
+        ['응답 마감이 없다', { rsvpDeadlineAt: null }, true],
+        ['마감 시각이 바로 지금이다', { rsvpDeadlineAt: NOW }, true],
+        ['취소된 일정이다', { state: 'CANCELLED' }, false],
+        ['종료된 일정이다', { state: 'COMPLETED' }, false],
+      ])('열림 여부는 출석 쓰기 규칙과 같다: %s → open=%s', async (_label, extra, open) => {
+        const rsvp = await rsvpOf({ schedules: [scheduleRow('s1', { ...extra, attendance: [answer(VIEWER, 'GOING')] })], teamRoles: MEMBER });
+
+        // 닫혀도 내 답은 그대로 보여 준다.
+        expect(rsvp).toMatchObject({ open, response: { status: 'GOING' } });
+      });
+
+      it.each([
+        ['팀원이 아니다', [], 'team-1'],
+        ['팀원이지만 다른 팀의 방이다', MEMBER, 'team-9'],
+        ['팀원이지만 방이 없다(매치·컨택 방)', MEMBER, null],
+      ] as [string, { teamId: string; role: string }[], string | null][])('응답 칸이 없다: %s', async (_label, teamRoles, roomTeamId) => {
+        expect(await rsvpOf({ schedules: [scheduleRow('s1')], teamRoles }, roomTeamId)).toBeNull();
+      });
+
+      it('다른 팀의 방에 놓인 공개 일정은 그 팀의 팀원이어도 카드만 보인다', async () => {
+        const { overlay } = build({ schedules: [scheduleRow('s1')], teamRoles: MEMBER });
+        const [view] = await overlay.present([{ card: stored('team_schedule', 's1'), roomTeamId: 'team-9' }], { viewerId: VIEWER, now: NOW });
+
+        expect(view).toMatchObject({ title: '저장된 제목', rsvp: null });
+      });
+
+      it('비공개 일정은 팀장·매니저의 팀 방에서만 응답 칸이 있고, 일반 팀원에게는 카드째 가려진다', async () => {
+        const schedules = [scheduleRow('s1', { visibility: 'PRIVATE' })];
+
+        expect(await rsvpOf({ schedules, teamRoles: [{ teamId: 'team-1', role: 'manager' }] })).toMatchObject({ open: true });
+        const hidden = await present({ schedules, teamRoles: MEMBER }, stored('team_schedule', 's1'), 'team-1');
+        expect(hidden).toMatchObject({ live: { state: 'unavailable' }, rsvp: null });
+      });
+
+      it('미리보기(lite)는 출석 줄도 팀 역할도 묻지 않는다', async () => {
+        const { overlay, prisma } = build({ schedules: [scheduleRow('s1', { attendance: [answer(VIEWER, 'GOING')] })], teamRoles: MEMBER });
+
+        const [view] = await overlay.present([{ card: stored('team_schedule', 's1'), roomTeamId: 'team-1' }], { viewerId: VIEWER, now: NOW, lite: true });
+
+        expect(view?.rsvp).toBeNull();
+        expect(prisma.v1TeamMembership.findMany).not.toHaveBeenCalled();
+        expect((prisma.v1TeamSchedule.findMany.mock.calls as unknown as [{ select: Record<string, unknown> }][])[0][0].select).not.toHaveProperty('attendance');
+      });
+
+      it('일정이 몇 개든 출석·역할은 한 번씩만 묻는다(출석은 일정 행의 한 관계다)', async () => {
+        const schedules = Array.from({ length: 20 }, (_, i) => scheduleRow(`s${i}`, { attendance: [answer(VIEWER, 'GOING')] }));
+        const { overlay, prisma } = build({ schedules, teamRoles: MEMBER });
+
+        const views = await overlay.present(schedules.map((row) => ({ card: stored('team_schedule', row.id), roomTeamId: 'team-1' })), { viewerId: VIEWER, now: NOW });
+
+        expect(views.every((view) => view?.rsvp?.response?.status === 'GOING')).toBe(true);
+        expect(prisma.v1TeamSchedule.findMany).toHaveBeenCalledTimes(1);
+        expect(prisma.v1TeamMembership.findMany).toHaveBeenCalledTimes(1);
+      });
     });
 
     describe('용병 모집', () => {

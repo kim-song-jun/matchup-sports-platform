@@ -877,7 +877,7 @@ describe('ChatService', () => {
       const arrangeRead = (room: ReturnType<typeof makeRoom>, messages: ReturnType<typeof stored>[], schedules: ReturnType<typeof scheduleRow>[], operatorOf: string[] = []) => {
         prisma.v1ChatRoom.findFirst.mockResolvedValue(room);
         prisma.v1TeamMembership.findFirst.mockResolvedValue(owner);
-        prisma.v1TeamMembership.findMany.mockResolvedValue(operatorOf.map((teamId) => ({ teamId })));
+        prisma.v1TeamMembership.findMany.mockResolvedValue(operatorOf.map((teamId) => ({ teamId, role: 'manager' })));
         prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([]);
         prisma.v1ChatMessage.findMany.mockResolvedValue(messages);
         prisma.v1TeamSchedule.findMany.mockResolvedValue(schedules);
@@ -961,8 +961,8 @@ describe('ChatService', () => {
           expect(items[0].shareCard).toMatchObject(redacted('sch-private'));
           expect(items[0].content).toBe('[일정] 팀 일정');
           expect(prisma.v1TeamMembership.findMany).toHaveBeenCalledWith({
-            where: { userId: userA.id, status: 'active', role: { in: ['owner', 'manager'] }, teamId: { in: ['team-1'] } },
-            select: { teamId: true },
+            where: { userId: userA.id, status: 'active', teamId: { in: ['team-1', 'team-2'] } },
+            select: { teamId: true, role: true },
           });
         });
 
@@ -983,12 +983,16 @@ describe('ChatService', () => {
           expect((await service.messages(userA, 'room-1', { limit: 30 })).items[0].shareCard).toMatchObject(redacted('sch-private'));
         });
 
-        it('비공개 일정이 없는 페이지는 팀 역할을 묻지 않는다', async () => {
-          arrangeRead(makeTeamRoom('team-1'), [stored('m1', 'sch-team')], schedules.filter((schedule) => schedule.id === 'sch-team'));
+        it('본문 페이지는 일정 팀마다 내 역할을 한 번에 묻고, 그 팀의 방이면 응답 칸을 싣는다', async () => {
+          arrangeRead(makeTeamRoom('team-1'), [stored('m1', 'sch-team'), stored('m2', 'sch-other')], schedules);
+          prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-1', role: 'member' }, { teamId: 'team-2', role: 'member' }]);
 
-          await service.messages(userA, 'room-1', { limit: 30 });
+          const { items } = await service.messages(userA, 'room-1', { limit: 30 });
 
-          expect(prisma.v1TeamMembership.findMany).not.toHaveBeenCalled();
+          expect(prisma.v1TeamMembership.findMany).toHaveBeenCalledTimes(1);
+          expect(items[0].shareCard?.rsvp).toEqual({ teamId: 'team-1', open: true, response: null });
+          // 다른 팀(team-2)의 일정은 이 방(team-1)에서 가려진다 — 그 팀의 팀원이어도 응답 칸은 없다.
+          expect(items[1].shareCard?.rsvp).toBeNull();
         });
       });
 
@@ -1084,7 +1088,7 @@ describe('ChatService', () => {
       ) => {
         prisma.v1ChatRoom.findFirst.mockResolvedValue(room);
         prisma.v1TeamMembership.findFirst.mockResolvedValue(owner);
-        prisma.v1TeamMembership.findMany.mockResolvedValue(operatorOf.map((teamId) => ({ teamId })));
+        prisma.v1TeamMembership.findMany.mockResolvedValue(operatorOf.map((teamId) => ({ teamId, role: 'manager' })));
         prisma.v1ChatMessage.findFirst.mockResolvedValue({
           id: 'msg-1', chatRoomId: 'room-1', senderUserId: userB.id, status: 'sent', messageType: 'share', attachmentAsset: null, ...message,
         });

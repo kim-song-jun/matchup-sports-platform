@@ -125,7 +125,7 @@ export function AssistPickerSheet({
       onClose();
     } catch (err) {
       // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 시트 안에 같은 뜻의 오류를 겹쳐 그리지 않는다.
-      setError(extractErrorMessageUnlessGated(err, '어시스트를 추가하지 못했어요. 다시 시도해주세요.'));
+      setError(extractErrorMessageUnlessGated(err, '어시스트를 추가하지 못했어요. 다시 시도해 주세요.'));
     } finally {
       setPending(null);
     }

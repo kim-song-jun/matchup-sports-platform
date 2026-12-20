@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useV1RecordConsent, useV1UpdateRecordConsent } from '@/hooks/use-v1-api';
 import { usePublicUserRecords } from '@/components/public-game-records/use-public-game-records';
 import { appearsInRanking, describePendingRecord } from '@/components/public-game-records/record-consent-preview';
+import { extractErrorMessage } from '@/lib/error-message';
 import { RECORD_CONSENT_POLICY_HASH } from '@/lib/record-consent';
 import {
   dismissRecordConsentNudge,
@@ -29,9 +30,12 @@ import type { HomeViewModel } from './home.types';
 export function useRecordConsentNudge({
   enabled,
   userId,
+  onGranted,
 }: {
   enabled: boolean;
   userId: string | null;
+  /** 공개가 저장된 직후. 배너는 저장 응답으로 곧바로 사라지므로 확인 안내는 배너 밖에서 띄운다. */
+  onGranted?: () => void;
 }): HomeViewModel['recordConsentNudge'] {
   // /me/* 라 손님은 부르지 않는다(401).
   const consent = useV1RecordConsent({ enabled });
@@ -67,8 +71,14 @@ export function useRecordConsentNudge({
     latestRecord: latest === undefined ? undefined : describePendingRecord(latest),
     mentionsRanking: firstPage !== undefined && appearsInRanking(firstPage.summary),
     saving: updateConsent.isPending,
+    errorMessage: updateConsent.isError
+      ? extractErrorMessage(updateConsent.error, '공개하지 못했어요. 잠시 후 다시 시도해 주세요.')
+      : undefined,
     onGrant: () => {
-      updateConsent.mutate({ granted: true, policyHash: RECORD_CONSENT_POLICY_HASH });
+      updateConsent.mutate(
+        { granted: true, policyHash: RECORD_CONSENT_POLICY_HASH },
+        { onSuccess: () => onGranted?.() },
+      );
     },
     onDismiss: () => {
       dismissRecordConsentNudge(userId, pendingCount);

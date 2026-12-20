@@ -1,4 +1,7 @@
+import type { Metadata } from 'next';
 import { TeamContactRedirectClient } from '@/components/community/team-contact-redirect-client';
+
+export const metadata: Metadata = { title: '팀 컨택' };
 
 type PageProps = {
   params: Promise<{ contactId: string }>;

@@ -4,6 +4,7 @@ import type { ReactNode, Ref } from 'react';
 import { Card } from '@/components/v1-ui/primitives';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { AuthBackButton } from './auth-back-button';
+import { AuthContinuationLink } from './auth-continuation-link';
 import { LoginExitBackButton, LoginGuestLink } from './login-exit';
 import { AuthFixedCta } from './auth-fixed-cta';
 import { ChevronLeftIcon } from '@/components/v1-ui/icons';
@@ -40,13 +41,13 @@ export function LoginPageView({ model }: { model: LoginViewModel }) {
           <Link className="tm-btn tm-btn-lg tm-btn-outline tm-btn-block tm-auth-email-link" href={model.emailHref}>이메일로 로그인</Link>
           <LoginGuestLink className="tm-btn tm-btn-lg tm-btn-outline tm-btn-block tm-auth-guest-link" href={model.guestHref}>로그인 없이 시작하기</LoginGuestLink>
           <p className="tm-text-body tm-auth-center">
-            아직 계정이 없나요? <Link href={model.signupHref}>회원가입</Link>
+            아직 계정이 없나요? <Link className="tm-tap-44" href={model.signupHref}>회원가입</Link>
           </p>
           <p className="tm-text-caption tm-auth-policy">
             {/* P0 R-X2: 링크 텍스트 blue500(3.71:1 불통과) → blue700(#1b64da, 5.41:1 AA 통과). blue600은 4.49:1로 0.01 미달. */}
-            <Link href="/terms?document=terms" style={{ color: 'var(--blue700)' }}>이용약관</Link>
+            <Link className="tm-tap-44" href="/terms?document=terms" style={{ color: 'var(--blue700)' }}>이용약관</Link>
             {' · '}
-            <Link href="/terms?document=privacy" style={{ color: 'var(--blue700)' }}>개인정보 처리방침</Link>
+            <Link className="tm-tap-44" href="/terms?document=privacy" style={{ color: 'var(--blue700)' }}>개인정보 처리방침</Link>
           </p>
           {/* 새로고침·뒤로가기 뒤에도 fragment를 정확히 유지하도록 문서 이동을 사용한다. */}
           <a className="tm-auth-business-link" href="/landing#business-info">사업자 정보</a>
@@ -254,7 +255,9 @@ export function AuthFrame({ children, topTitle, backHref, appBack = false, onBac
 
 function AuthActionButton({ action }: { action: AuthAction }) {
   const className = `tm-btn tm-btn-lg ${action.disabled ? 'tm-btn-neutral' : action.tone === 'danger' ? 'tm-btn-danger' : action.tone === 'neutral' ? 'tm-btn-neutral' : 'tm-btn-primary'} tm-btn-block`;
-  return action.href && !action.disabled ? <Link className={className} href={action.href}>{action.label}</Link> : <button className={className} type="button" disabled={action.disabled}>{action.label}</button>;
+  if (!action.href || action.disabled) return <button className={className} type="button" disabled={action.disabled}>{action.label}</button>;
+  if (action.resumeDestination) return <AuthContinuationLink className={className} href={action.href}>{action.label}</AuthContinuationLink>;
+  return <Link className={className} href={action.href}>{action.label}</Link>;
 }
 
 function KakaoProviderButton({ provider }: { provider: LoginProvider }) {

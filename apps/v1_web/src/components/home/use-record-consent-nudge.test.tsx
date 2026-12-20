@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { v1Get, v1Put } from '@/lib/api-client';
+import { v1Get, v1Put, V1ApiError } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import { ownerRecordsResponse } from '@/components/public-game-records/user-records.fixtures';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
@@ -44,10 +44,15 @@ async function untilConsentApplied(queryClient: QueryClient) {
   });
 }
 
-function mount(props: { enabled?: boolean; userId?: string | null } = {}, queryClient = newClient()) {
+function mount(props: { enabled?: boolean; userId?: string | null; onGranted?: () => void } = {}, queryClient = newClient()) {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   return renderHook(
-    () => useRecordConsentNudge({ enabled: props.enabled ?? true, userId: props.userId === undefined ? USER : props.userId }),
+    () =>
+      useRecordConsentNudge({
+        enabled: props.enabled ?? true,
+        userId: props.userId === undefined ? USER : props.userId,
+        onGranted: props.onGranted,
+      }),
     { wrapper },
   );
 }
@@ -178,6 +183,45 @@ describe('useRecordConsentNudge', () => {
       expect(v1PutMock).toHaveBeenCalledWith('/me/record-consent', { granted: true, policyHash: 'v1-public-record-consent-1' }),
     );
     // 저장 응답이 캐시에 반영되면 배너는 스스로 사라진다.
+    await waitFor(() => expect(result.current).toBeUndefined());
+  });
+
+  it('공개 저장이 실패하면 배너는 남고 오류 문장이 실리며, 성공 안내는 나가지 않는다', async () => {
+    const serverFailure = new V1ApiError({
+      status: 'error',
+      statusCode: 500,
+      code: 'INTERNAL_ERROR',
+      message: 'Internal server error',
+      details: null,
+      timestamp: '2026-12-20T00:00:00.000Z',
+    });
+    v1PutMock.mockRejectedValue(serverFailure);
+    const onGranted = vi.fn();
+    const { result } = mount({ onGranted });
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(result.current?.errorMessage).toBeUndefined();
+
+    act(() => result.current?.onGrant());
+
+    await waitFor(() => expect(result.current?.errorMessage).toBe('공개하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+    expect(result.current?.saving).toBe(false);
+    expect(onGranted).not.toHaveBeenCalled();
+  });
+
+  it('실패한 뒤 다시 눌러 저장되면 오류가 걷히고 성공 안내가 한 번 나간다', async () => {
+    v1PutMock.mockRejectedValueOnce(new V1ApiError({
+      status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: 'Internal server error', details: null, timestamp: '2026-12-20T00:00:00.000Z',
+    }));
+    v1PutMock.mockResolvedValueOnce(consentResponse({ granted: true, hasResponded: true, pendingRecordCount: 0 }) as never);
+    const onGranted = vi.fn();
+    const { result } = mount({ onGranted });
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    act(() => result.current?.onGrant());
+    await waitFor(() => expect(result.current?.errorMessage).toBeDefined());
+    act(() => result.current?.onGrant());
+
+    await waitFor(() => expect(onGranted).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current).toBeUndefined());
   });
 });

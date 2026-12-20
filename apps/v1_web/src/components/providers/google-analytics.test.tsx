@@ -13,9 +13,14 @@ vi.mock('next/script', () => ({
 const vitals = vi.hoisted(() => ({ callbacks: [] as unknown[] }));
 vi.mock('next/web-vitals', () => ({ useReportWebVitals: (fn: unknown) => vitals.callbacks.push(fn) }));
 
+const GA_DISABLE_FLAG = 'ga-disable-G-TEST123';
+const gaDisabled = () => (window as unknown as Record<string, unknown>)[GA_DISABLE_FLAG];
+
 beforeEach(() => {
   delete window.gtag;
   delete window.dataLayer;
+  delete (window as unknown as Record<string, unknown>)[GA_DISABLE_FLAG];
+  window.localStorage.clear();
   vitals.callbacks.length = 0;
   nav.pathname = '/tournaments/t1';
 });
@@ -103,5 +108,38 @@ describe('GoogleAnalytics', () => {
       { metric_name: 'CLS', metric_value: 84, metric_rating: 'needs-improvement', metric_id: 'v1-cls', navigation_type: 'navigate' },
       { metric_name: 'LCP', metric_value: 2512, metric_rating: 'needs-improvement', metric_id: 'v1-lcp', navigation_type: 'navigate' },
     ]);
+  });
+
+  describe('admin browsing as a member (회원 화면 보기)', () => {
+    it('silences every hit when the stored member-access hint is present', async () => {
+      vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID', 'G-TEST123');
+      window.localStorage.setItem('teameet.member-access', 'active');
+      const { GoogleAnalytics } = await import('./google-analytics');
+
+      render(<GoogleAnalytics />);
+
+      expect(gaDisabled()).toBe(true);
+    });
+
+    it('leaves an ordinary visitor counted', async () => {
+      vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID', 'G-TEST123');
+      const { GoogleAnalytics } = await import('./google-analytics');
+
+      render(<GoogleAnalytics />);
+
+      expect(gaDisabled()).toBeUndefined();
+    });
+
+    it('silences the session as soon as the server reveals member access without a stored hint', async () => {
+      vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID', 'G-TEST123');
+      const { GoogleAnalytics } = await import('./google-analytics');
+      const { markMemberAccessDetected } = await import('@/hooks/use-member-access');
+      render(<GoogleAnalytics />);
+      expect(gaDisabled()).toBeUndefined();
+
+      markMemberAccessDetected();
+
+      expect(gaDisabled()).toBe(true);
+    });
   });
 });

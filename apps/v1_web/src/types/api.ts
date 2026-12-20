@@ -2768,6 +2768,8 @@ export type V1Notification = {
   };
   status: 'created' | 'read';
   readAt: string | null;
+  /** 이 행에 합쳐진 건수. 채팅 알림은 방마다 안 읽은 행 하나에 새 메시지를 합치고, 다른 알림은 1 이다. */
+  mergedCount: number;
   createdAt: string;
 };
 

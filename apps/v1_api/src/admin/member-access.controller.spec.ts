@@ -100,7 +100,7 @@ describe('member access actual HTTP authentication boundary', () => {
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
     const client = { ...prisma, $transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(prisma) };
-    const chat = new ChatService(client as unknown as PrismaService, {} as never, {} as never, {} as never, new ShareCardResolver(client as unknown as PrismaService), new ShareCardOverlay(client as unknown as PrismaService));
+    const chat = new ChatService(client as unknown as PrismaService, {} as never, {} as never, new ShareCardResolver(client as unknown as PrismaService), new ShareCardOverlay(client as unknown as PrismaService));
     const contacts = new TeamContactsService(client as unknown as PrismaService, {} as never, chat);
     const module = await Test.createTestingModule({ controllers: [MemberAccessController, ProtectedMemberProbe, ChatController, TeamContactsController], providers: [
       { provide: ChatService, useValue: chat },

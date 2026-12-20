@@ -4,7 +4,6 @@ import { getLoggerToken } from 'nestjs-pino';
 import { ChatService } from '../../src/chat/chat.service';
 import { ShareCardOverlay } from '../../src/chat/share-cards/share-card.overlay';
 import { ShareCardResolver } from '../../src/chat/share-cards/share-card.resolve';
-import { WebPushService } from '../../src/notifications/web-push.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
 import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
@@ -29,7 +28,6 @@ describe('chat list summaries, read counts and per-request query budget with Pos
       ShareCardOverlay,
       { provide: PrismaService, useValue: prisma },
       { provide: RealtimeGateway, useValue: { emitToUser: jest.fn() } },
-      { provide: WebPushService, useValue: { sendToUser: jest.fn().mockResolvedValue(undefined) } },
       { provide: getLoggerToken(ChatService.name), useValue: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } },
     ] }).compile();
     service = moduleRef.get(ChatService);
@@ -238,6 +236,38 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     const page = await service.messages(as(ids.c), ids.room, { limit: 50 });
     expect(page.items.length).toBeGreaterThan(0);
     expect(await statementsFor(() => service.messages(as(ids.c), ids.room, { limit: 50 }))).toBeLessThanOrEqual(8);
+    // Entry room (Prisma may load its participant relation separately), membership, the read message, then one
+    // statement that moves the marker and reads the room's chat notifications — no transaction round trips.
     expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message }))).toBeLessThanOrEqual(5);
+    expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { pinned: false }))).toBeLessThanOrEqual(5);
+  });
+
+  it('a read marker sent with pin or mute changes stores exactly those, and keeps the ones not sent', async () => {
+    const row = () => prisma.v1ChatRoomParticipant.findUniqueOrThrow({ where: { chatRoomId_userId: { chatRoomId: ids.room, userId: ids.c } } });
+    await service.updateMe(as(ids.c), ids.room, { pinned: false, mutedUntil: null });
+    const mutedUntil = '2030-01-01T00:00:00.000Z';
+
+    const muted = await service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message, mutedUntil });
+    expect(muted).toEqual({ roomId: ids.room, pinned: false, mutedUntil: new Date(mutedUntil), lastReadMessageId: ids.message, status: 'active' });
+    expect(await row()).toMatchObject({ pinnedAt: null, mutedUntil: new Date(mutedUntil), lastReadMessageId: ids.message });
+
+    const before = Date.now();
+    const pinned = await service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message, pinned: true });
+    const after = Date.now();
+    expect(pinned).toEqual({ roomId: ids.room, pinned: true, mutedUntil: new Date(mutedUntil), lastReadMessageId: ids.message, status: 'active' });
+    const pinnedRow = await row();
+    expect(pinnedRow.mutedUntil).toEqual(new Date(mutedUntil));
+    expect(pinnedRow.pinnedAt!.getTime()).toBeGreaterThanOrEqual(before);
+    expect(pinnedRow.pinnedAt!.getTime()).toBeLessThanOrEqual(after);
+
+    const cleared = await service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message, pinned: false, mutedUntil: null });
+    expect(cleared).toEqual({ roomId: ids.room, pinned: false, mutedUntil: null, lastReadMessageId: ids.message, status: 'active' });
+    expect(await row()).toMatchObject({ pinnedAt: null, mutedUntil: null, lastReadMessageId: ids.message });
+
+    // Without a read marker the same fields go through the ordinary update and agree.
+    await service.updateMe(as(ids.c), ids.room, { pinned: true, mutedUntil });
+    const plain = await service.updateMe(as(ids.c), ids.room, { pinned: false, mutedUntil: null });
+    expect(plain).toEqual({ roomId: ids.room, pinned: false, mutedUntil: null, lastReadMessageId: ids.message, status: 'active' });
+    expect(await row()).toMatchObject({ pinnedAt: null, mutedUntil: null });
   });
 });

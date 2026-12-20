@@ -8,8 +8,8 @@ import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt } from '@/types/ap
 export type ChatMessagePage = CursorPage<V1ChatMessage> & { safetyVersion?: string };
 
 /** Whether a block or unblock touching the viewer happened between two reads; unknown on either side is no change. */
-export function chatSafetyChanged(loaded: ChatMessagePage | undefined, fresh: ChatMessagePage): boolean {
-  return loaded?.safetyVersion !== undefined && fresh.safetyVersion !== undefined && loaded.safetyVersion !== fresh.safetyVersion;
+export function chatSafetyChanged(before: string | undefined, after: string | undefined): boolean {
+  return before !== undefined && after !== undefined && before !== after;
 }
 /** Loaded pages of one room, newest page first. The page param is the cursor (null for the newest page). */
 export type ChatMessagePages = InfiniteData<ChatMessagePage, string | null>;
@@ -157,10 +157,8 @@ export async function catchUpNewestChatPage(
   let cursor = newestId;
   for (let pageNo = 0; pageNo < CHAT_CATCH_UP_MAX_PAGES; pageNo += 1) {
     const page = await read({ limit, cursor, direction: 'after', ...(pageNo === 0 && receiptsFrom ? { receiptsFrom } : {}) });
-    if (pageNo === 0) {
-      if (chatSafetyChanged(newest, page)) return 'safety-changed';
-      safetyVersion = page.safetyVersion ?? safetyVersion;
-    }
+    if (chatSafetyChanged(safetyVersion, page.safetyVersion)) return 'safety-changed';
+    safetyVersion = page.safetyVersion ?? safetyVersion;
     if (pageNo === 0 && receiptsFrom) {
       if (!page.receipts || !coversOwnMessages(newest, receiptsFrom, page.receipts)) return null;
       receipts = page.receipts;
@@ -190,4 +188,34 @@ function withArrivals(newest: ChatMessagePage, arrived: V1ChatMessage[], receipt
     byId.set(item.messageId, unreadCount === undefined || unreadCount === item.unreadCount ? item : { ...item, unreadCount });
   }
   return { ...newest, items: [...byId.values()].sort((a, b) => compareChatMessages(b, a)) };
+}
+
+/**
+ * Every loaded message read again from the server, as fresh pages (`limit` each, newest first): from the newest page
+ * down until the oldest loaded message is reached, the room begins, or as many messages as were loaded plus
+ * {@link CHAT_CATCH_UP_MAX_PAGES} pages of new ones are held. Nothing comes from the cache, so moderation, names and
+ * photos are current in every page. `'safety-changed'` when the viewer's blocks changed since the cache was read.
+ */
+export async function rereadChatPages(
+  data: ChatMessagePages,
+  read: (params: { limit: number; cursor?: string; direction?: 'before' }) => Promise<ChatMessagePage>,
+  limit: number,
+): Promise<ChatMessagePages | 'safety-changed'> {
+  const loaded = data.pages.reduce((count, page) => count + page.items.length, 0);
+  const oldestId = data.pages.at(-1)?.items.at(-1)?.messageId;
+  const newest = await read({ limit });
+  if (chatSafetyChanged(data.pages[0]?.safetyVersion, newest.safetyVersion)) return 'safety-changed';
+  const pages = [newest];
+  const pageParams: Array<string | null> = [null];
+  let held = newest.items.length;
+  for (;;) {
+    const last = pages[pages.length - 1];
+    const cursor = olderChatPageCursor(last);
+    if (!cursor || last.items.some((item) => item.messageId === oldestId) || held >= loaded + limit * CHAT_CATCH_UP_MAX_PAGES) break;
+    const page = await read({ limit, cursor, direction: 'before' });
+    pages.push(page);
+    pageParams.push(cursor);
+    held += page.items.length;
+  }
+  return { pages, pageParams };
 }

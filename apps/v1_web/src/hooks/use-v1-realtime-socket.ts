@@ -4,10 +4,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { QueryClient, Query } from '@tanstack/react-query';
 import { getV1Socket, type V1Socket } from '@/lib/v1-socket';
 import { v1Keys } from '@/lib/query-keys';
-import { isTransientFailure } from '@/lib/api-client';
+import { isTransientFailure, v1Get } from '@/lib/api-client';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
-import { insertIntoNewestChatPage, isChatMessagePages, type ChatMessagePages } from '@/lib/chat-message-pages';
-import { requestChatCatchUp } from '@/lib/chat-catch-up';
+import { insertIntoNewestChatPage, isChatMessagePages, rereadChatPages, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { canChatCatchUp, recordChatFullRead, requestChatCatchUp } from '@/lib/chat-catch-up';
 import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
@@ -257,6 +257,42 @@ export function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'chat', 'blocked-users'] });
 }
 
+/**
+ * Starts replacing an open room's pages with a server-only re-read (`rereadChatPages`); false when the key does not name
+ * a room and page size. The pages are replaced at once, and only when the re-read succeeded and nothing changed them
+ * meanwhile (a live message, older history); otherwise the room is refetched as usual and the window stays closed.
+ */
+const rereading = new WeakSet<Query>();
+
+function rereadChatRoom(queryClient: QueryClient, query: Query): boolean {
+  if (rereading.has(query)) return true;
+  const roomId = query.queryKey[v1Keys.chatRooms().length];
+  const settings = query.queryKey.at(-1);
+  const before = query.state.data;
+  if (typeof roomId !== 'string' || typeof settings !== 'object' || settings === null || !('limit' in settings)
+    || typeof settings.limit !== 'number' || !isChatMessagePages(before)) return false;
+  const limit = settings.limit;
+  const startedAt = Date.now();
+  const path = `/chat/rooms/${roomId}/messages`;
+  rereading.add(query);
+  void rereadChatPages(before, (params) => v1Get<ChatMessagePage>(path, params), limit).then(
+    (pages) => {
+      if (queryClient.getQueryCache().get(query.queryHash) !== query) return;
+      if (pages === 'safety-changed') {
+        refreshChatAfterSafetyChange(queryClient);
+      } else if (query.state.data === before && query.state.fetchStatus === 'idle') {
+        queryClient.setQueryData<ChatMessagePages>(query.queryKey, pages);
+        recordChatFullRead(query, startedAt);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+      }
+    },
+    // The usual refetch reports a failure that persists.
+    () => { void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true }); },
+  ).finally(() => rereading.delete(query));
+  return true;
+}
+
 type RetainedChatSync = { count: number; release: () => void };
 const retainedChatSync = new WeakMap<QueryClient, WeakMap<V1Socket, RetainedChatSync>>();
 
@@ -283,8 +319,12 @@ function retainChatSync(queryClient: QueryClient, socket: V1Socket): () => void 
           if (!(isChatMessagesQuery(query) || (withLists && (isChatListQuery(query) || isChatRoomQuery(query))))) continue;
           // Permanent 4xx reads (e.g. a 404 room) stay as they are; transient failures are retried on recovery.
           if (query.state.status === 'error' && !isTransientFailure(query.state.error)) continue;
-          // Loaded message pages only need what came after them; the room list is one cheap request and is read again.
-          if (isChatMessagesQuery(query) && query.isActive() && isChatMessagePages(query.state.data)) requestChatCatchUp(query);
+          // Loaded message pages only need what came after them, or, once too old, a full re-read; the room list is one
+          // cheap request and is read again.
+          if (isChatMessagesQuery(query) && query.isActive() && isChatMessagePages(query.state.data)) {
+            if (!canChatCatchUp(query) && rereadChatRoom(queryClient, query)) continue;
+            requestChatCatchUp(query);
+          }
           resync.add(query);
         }
         void queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => resync.has(query) });

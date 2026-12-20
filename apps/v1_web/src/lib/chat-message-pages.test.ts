@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { V1ChatMessage } from '@/types/api';
 import {
   catchUpNewestChatPage,
+  rereadChatPages,
   compareChatMessages,
   flattenChatPages,
   insertIntoNewestChatPage,
@@ -199,5 +200,13 @@ describe('catchUpNewestChatPage', () => {
     expect(caughtUpPage(await catchUpNewestChatPage(loaded, answer('0.0'), 3)).safetyVersion).toBe('0.0');
     // An answer without one (an older API) is no evidence of a change.
     expect(caughtUpPage(await catchUpNewestChatPage(loaded, answer(undefined), 3)).safetyVersion).toBe('0.0');
+  });
+});
+
+describe('rereadChatPages', () => {
+  it('reports a changed safety version from the newest page instead of rebuilding the pages', async () => {
+    const loaded = pages({ ...page([msg('m2', 2), msg('m1', 1)], false), safetyVersion: '0.0' });
+    const read = async () => ({ ...page([msg('m2', 2), msg('m1', 1)], false), safetyVersion: '1.5' });
+    expect(await rereadChatPages(loaded, read, 2)).toBe('safety-changed');
   });
 });

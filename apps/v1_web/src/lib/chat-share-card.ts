@@ -122,10 +122,10 @@ const SUB_ICON: Record<V1ChatShareKind, ChatShareFactIcon> = {
   team_schedule: 'sub', match: 'sub', team_match: 'sub', team: 'place', team_invite: 'place', tournament: 'sub', fixture: 'competition', player_card: 'sub',
 };
 
+/** `score` is the official result only: the server sends null while a fixture is live. */
 function scoreFact(view: V1ChatShareCard): ChatShareFact | null {
   const score = view.live?.score ?? null;
-  if (!score) return null;
-  return { icon: 'score', text: `${view.live?.state === 'live' ? '현재' : '결과'} ${score.home} : ${score.away}` };
+  return score ? { icon: 'score', text: `결과 ${score.home} : ${score.away}` } : null;
 }
 
 /** The numbers a player card had when it was shared, in one line; only a card that was read with its overlay has them. */

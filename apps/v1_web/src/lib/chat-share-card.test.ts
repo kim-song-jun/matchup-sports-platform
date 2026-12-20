@@ -305,10 +305,6 @@ describe('toChatShareCardModel — 주소로만 만들어지는 네 종류', () 
       expect(model(chatShareCardFixture('fixture', 'ended')).facts.some((fact) => fact.icon === 'score')).toBe(false);
     });
 
-    it('진행 중인 경기에 점수가 오면 결과가 아니라 현재라고 말한다', () => {
-      expect(facts(chatShareCardFixture('fixture', 'live', { live: { score: { home: 1, away: 0 } } }))[0].text).toBe('현재 1 : 0');
-    });
-
     it('팀 초대는 팀 이름 아래 지역을 싣는다', () => {
       expect(facts(chatShareCardFixture('team_invite', 'open')).map((fact) => [fact.icon, fact.text])).toEqual([['place', '서울 강남구']]);
     });

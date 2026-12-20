@@ -183,7 +183,7 @@ describe('ChatShareCard — 주소로 만들어진 네 종류', () => {
     expect(screen.getByRole('article', { name: '제3회 팀밋컵 풋살 대회' }).querySelector('img.tm-chat-share-card-media')).not.toBeNull();
   });
 
-  it('경기: 공식 결과는 맨 위 글자 줄이고, 진행 중이면 파란 진행 중 칩과 현재 점수다', () => {
+  it('경기: 공식 결과는 맨 위 글자 줄이고, 진행 중이면 진행 중 칩만 있고 점수 줄은 없다', () => {
     const ended = renderCard(chatShareCardFixture('fixture', 'ended', { live: { score: { home: 2, away: 1 } } }));
     expect(screen.getByText('결과 2 : 1')).toBeInTheDocument();
     expect(screen.getByText('종료')).toBeInTheDocument();
@@ -193,15 +193,16 @@ describe('ChatShareCard — 주소로 만들어진 네 종류', () => {
     expect(ended.container.querySelector('.tm-chat-share-tile-head')).toHaveAttribute('aria-hidden', 'true');
     ended.unmount();
 
-    renderCard(chatShareCardFixture('fixture', 'live', { live: { score: { home: 1, away: 0 } } }));
+    // The server sends no score while a fixture is live.
+    renderCard(chatShareCardFixture('fixture', 'live'));
     expect(screen.getByText('진행 중')).toBeInTheDocument();
-    expect(screen.getByText('현재 1 : 0')).toBeInTheDocument();
+    expect(screen.queryByText(/^결과 /)).not.toBeInTheDocument();
   });
 
   it('경기: 결과를 감춘 경기는 결과 줄 없이 그려진다', () => {
     renderCard(chatShareCardFixture('fixture', 'ended'));
 
-    expect(screen.queryByText(/^(결과|현재) /)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^결과 /)).not.toBeInTheDocument();
   });
 
   it('선수 카드: 공유한 날의 기록과 그 사실을 말하고, 사진이 없어도 종목 아이콘이 아니라 사람 아바타다', () => {

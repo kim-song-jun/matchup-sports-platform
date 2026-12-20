@@ -2,7 +2,7 @@
 
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { getV1ApiBaseUrl, v1Api, v1Delete, v1Get, v1MultipartPost, v1Patch, v1Post, v1Put, V1ApiError } from '@/lib/api-client';
 import { trackEvent } from '@/lib/analytics';
@@ -2959,25 +2959,51 @@ export function useV1SendChatMessage(roomId: string) {
   });
 }
 
+/**
+ * 읽음 처리 응답으로 캐시된 방 목록의 그 방 안읽음 수만 0 으로 맞춘다 — 목록을 다시 받지 않는다.
+ * setQueryData 는 "오래됨" 표시를 지우므로 메시지 이벤트가 표시해 둔 목록(폰에서는 꺼져 있어 받지 않음)을 다시 표시하고,
+ * 이 응답보다 먼저 시작한 조회는 옛 안읽음 수로 덮어쓰지 않게 취소한 뒤 다시 받는다.
+ */
+async function markChatRoomReadInLists(queryClient: QueryClient, roomId: string): Promise<void> {
+  const lists = queryClient.getQueryCache().findAll({
+    queryKey: v1Keys.chatRooms(),
+    predicate: (query) => isChatRoomListKey(query.queryKey),
+  });
+  const fetching = new Set<Query>(lists.filter((query) => query.state.fetchStatus === 'fetching'));
+  const stale = new Set<Query>(lists.filter((query) => query.state.isInvalidated && !fetching.has(query)));
+  await Promise.all([...fetching].map((query) => queryClient.cancelQueries({ queryKey: query.queryKey, exact: true })));
+  for (const query of lists) {
+    queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+      query.queryKey,
+      (page) => page && {
+        ...page,
+        items: page.items.map((room) => (room.roomId === roomId && room.unreadCount !== 0 ? { ...room, unreadCount: 0 } : room)),
+      },
+      { updatedAt: query.state.dataUpdatedAt },
+    );
+  }
+  // predicate 는 무효화와 재조회에서 두 번 평가되므로 순수하게 둔다.
+  void queryClient.invalidateQueries({
+    queryKey: v1Keys.chatRooms(),
+    predicate: (query) => stale.has(query),
+    refetchType: 'none',
+  });
+  void queryClient.refetchQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => fetching.has(query) });
+}
+
 export function useV1UpdateMyChatRoom(roomId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ automatic, ...body }: { lastReadMessageId: string; automatic?: boolean }) =>
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body, { automatic }),
-    onSuccess: (updated) => {
+    onSuccess: async (updated) => {
       // 열린 방의 상세·메시지는 이 변경과 무관해 다시 받지 않는다. 상세의 me 는 응답으로 맞춘다.
       queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
         ...detail,
         me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
       });
       // 읽음 처리는 이 방의 안읽음 수만 바꾸므로 캐시된 목록의 그 항목만 0 으로 맞춘다 — 목록을 다시 받지 않는다.
-      queryClient.setQueriesData<CursorPage<V1ChatRoom>>(
-        { queryKey: v1Keys.chatRooms(), predicate: (query) => isChatRoomListKey(query.queryKey) },
-        (page) => page && {
-          ...page,
-          items: page.items.map((room) => (room.roomId === updated.roomId && room.unreadCount !== 0 ? { ...room, unreadCount: 0 } : room)),
-        },
-      );
+      await markChatRoomReadInLists(queryClient, updated.roomId);
     },
   });
 }

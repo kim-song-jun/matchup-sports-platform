@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { reportClientError } from '@/lib/client-error-reporter';
+import { extractErrorMessage } from '@/lib/error-message';
 import { useV1UpdateMyChatRoom } from './use-v1-api';
 
 export const READ_RECEIPT_DEBOUNCE_MS = 600;
@@ -12,9 +14,9 @@ export const READ_RECEIPT_MAX_WAIT_MS = 3000;
  * 탭이 가려지거나 방이 닫히면 가장 새 id 를 바로 보낸다.
  */
 export function useChatReadReceipt(roomId: string, lastMessageId: string | null): void {
-  const { mutate } = useV1UpdateMyChatRoom(roomId);
-  const mutateRef = useRef(mutate);
-  mutateRef.current = mutate;
+  const { mutateAsync } = useV1UpdateMyChatRoom(roomId);
+  const mutateRef = useRef(mutateAsync);
+  mutateRef.current = mutateAsync;
   const pending = useRef<{ messageId: string; since: number } | null>(null);
   const sent = useRef<string | null>(null);
   const inFlight = useRef(false);
@@ -29,15 +31,17 @@ export function useChatReadReceipt(roomId: string, lastMessageId: string | null)
     pending.current = null;
     sent.current = next.messageId;
     inFlight.current = true;
-    mutateRef.current(
-      { lastReadMessageId: next.messageId, automatic: true },
-      {
-        onSettled: () => {
-          inFlight.current = false;
-          flushRef.current();
-        },
-      },
-    );
+    // 방을 나간 뒤에는 mutate 의 호출별 콜백이 불리지 않는다 — Promise 로 이어 대기 중인 id 를 마저 보낸다.
+    mutateRef.current({ lastReadMessageId: next.messageId, automatic: true })
+      .catch((error: unknown) => reportClientError({
+        message: extractErrorMessage(error, '읽음 처리를 보내지 못했어요.'),
+        level: 'warn',
+        context: { flow: 'chat-read-receipt' },
+      }))
+      .finally(() => {
+        inFlight.current = false;
+        flushRef.current();
+      });
   };
 
   useEffect(() => {

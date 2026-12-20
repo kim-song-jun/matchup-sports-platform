@@ -6,8 +6,8 @@ import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-api';
 import { useV1NotificationSocket } from '@/hooks/use-v1-realtime-socket';
 import { v1Keys } from '@/lib/query-keys';
 import type { CursorPage, V1ChatRoom } from '@/types/api';
-import { clients, message, pageInfo, restoreViewport, server, setDesktopViewport, state, timestamp } from './community-api-clients.message-sync.fixture';
-import { ChatRoomPageClient } from './community-api-clients';
+import { clients, deferred, message, pageInfo, restoreViewport, server, setDesktopViewport, state, timestamp } from './community-api-clients.message-sync.fixture';
+import { ChatListPageClient, ChatRoomPageClient } from './community-api-clients';
 
 const socket = vi.hoisted(() => ({ listeners: new Map<string, Set<(payload: unknown) => void>>() }));
 vi.mock('@/lib/v1-socket', () => ({
@@ -68,6 +68,36 @@ async function settle(client: QueryClient) {
   await waitFor(() => expect(client.isFetching()).toBe(0));
   await new Promise((resolve) => setTimeout(resolve, 50));
 }
+// 시계를 세운 채 기다린다: setTimeout 은 가짜로 두고 0ms 만 흘려 보내 React Query 의 알림 큐만 비운다.
+// 디바운스(600ms)는 시계가 움직이지 않으니 끝내 불리지 않는다 — 그 사이에 나간 PATCH 는 즉시 전송 경로가 보낸 것이다.
+const realSetTimeout = globalThis.setTimeout;
+function freezeClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+}
+async function untilWithClockFrozen(done: () => boolean, what: string) {
+  for (let waited = 0; waited < 5000; waited += 10) {
+    await act(async () => {
+      vi.advanceTimersByTime(0);
+      await new Promise((resolve) => realSetTimeout(resolve, 10));
+    });
+    if (done()) return;
+  }
+  throw new Error(`시계를 세운 채 기다렸지만 끝나지 않았어요: ${what}`);
+}
+const room = (roomId: string, unreadCount: number, preview = '이전 메시지'): V1ChatRoom => ({
+  roomId, roomType: 'team', title: roomId, status: 'active', teamContact: null,
+  linkedTarget: { type: 'team', id: 'team-1', title: roomId, route: '/teams/team-1' },
+  linkedTargetCancelled: false, unreadCount, pinned: false, muted: false,
+  lastMessage: { messageId: 'msg-old', contentPreview: preview, sentAt: timestamp },
+});
+const roomsResponse = (items: V1ChatRoom[]) => HttpResponse.json({ status: 'success', timestamp, data: { items, pageInfo } });
+// 운영과 같은 신선 시간(60초). 시험용 기본값(0)이면 마운트마다 다시 받아 "오래됨" 표시가 지켜지는지 가려지지 않는다.
+const LIST_KEY = [...v1Keys.chatRooms(), 'list', { limit: 50 }] as const;
+function newClient() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 }, mutations: { retry: false } } });
+  clients.push(client);
+  return client;
+}
 async function openRoomAndReadReceipt() {
   const view = renderRoom();
   await waitFor(() => expect(screen.getAllByText('이전 메시지').length).toBeGreaterThan(0));
@@ -97,6 +127,7 @@ beforeEach(() => {
   requests.length = 0;
 });
 afterEach(() => {
+  vi.useRealTimers();
   restoreViewport();
   vi.restoreAllMocks();
   cleanup();
@@ -149,12 +180,6 @@ describe('열어 둔 채팅방에 메시지가 들어올 때의 요청 수', () 
   it('폰: 목록 화면에서 받아 둔 캐시는 읽음 처리 응답으로 그 방만 0 으로 맞추고 목록을 다시 받지 않는다', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     clients.push(client);
-    const room = (roomId: string, unreadCount: number): V1ChatRoom => ({
-      roomId, roomType: 'team', title: roomId, status: 'active', teamContact: null,
-      linkedTarget: { type: 'team', id: 'team-1', title: roomId, route: '/teams/team-1' },
-      linkedTargetCancelled: false, unreadCount, pinned: false, muted: false,
-      lastMessage: { messageId: 'msg-old', contentPreview: '이전 메시지', sentAt: timestamp },
-    });
     const cached: CursorPage<V1ChatRoom> = { items: [room('room-1', 3), room('room-2', 5)], nextCursor: null, pageInfo };
     // 홈의 목록(필터 없는 키), 채팅 목록 화면의 기본 목록, 팀 필터 목록.
     const listKeys = [v1Keys.chatRooms(), [...v1Keys.chatRooms(), 'list', { limit: 50 }], [...v1Keys.chatRooms(), 'list', { roomType: 'team', limit: 50 }]];
@@ -186,28 +211,96 @@ describe('열어 둔 채팅방에 메시지가 들어올 때의 요청 수', () 
   });
 
   it('탭이 가려지면 기다리던 읽음 처리를 바로 보낸다', async () => {
-    const { client } = await openRoomAndReadReceipt();
+    await openRoomAndReadReceipt();
+    freezeClock();
 
     arrive('msg-1');
-    await waitFor(() => expect(count(GET_MESSAGES)).toBe(1));
-    await settle(client);
+    await untilWithClockFrozen(() => count(GET_MESSAGES) === 1 && screen.queryAllByText('새 메시지 msg-1').length > 0, '새 메시지가 화면에 나타나기');
     expect(count(PATCH_ME)).toBe(0);
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     act(() => { document.dispatchEvent(new Event('visibilitychange')); });
 
-    await waitFor(() => expect(count(PATCH_ME)).toBe(1), { timeout: 400 });
+    await untilWithClockFrozen(() => count(PATCH_ME) === 1, '읽음 처리 PATCH');
   });
 
   it('방을 닫으면 기다리던 읽음 처리를 바로 보낸다', async () => {
-    const { client, unmount } = await openRoomAndReadReceipt();
+    const { unmount } = await openRoomAndReadReceipt();
+    freezeClock();
 
     arrive('msg-1');
-    await waitFor(() => expect(count(GET_MESSAGES)).toBe(1));
-    await settle(client);
+    await untilWithClockFrozen(() => count(GET_MESSAGES) === 1 && screen.queryAllByText('새 메시지 msg-1').length > 0, '새 메시지가 화면에 나타나기');
     expect(count(PATCH_ME)).toBe(0);
     unmount();
 
-    await waitFor(() => expect(count(PATCH_ME)).toBe(1), { timeout: 400 });
+    await untilWithClockFrozen(() => count(PATCH_ME) === 1, '읽음 처리 PATCH');
+  });
+});
+
+describe('폰: 방을 보는 동안 오래됨으로 표시된 방 목록', () => {
+  it('읽음 처리가 끝나도 표시가 남아 목록 화면이 다시 열리면 새 마지막 메시지를 받아 온다', async () => {
+    const client = newClient();
+    // 목록 화면을 거쳐 방으로 들어온 상황: 목록이 캐시에 있고 폰의 방 화면에서는 꺼져 있다.
+    const listView = render(<QueryClientProvider client={client}><ChatListPageClient /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getAllByText('이전 메시지').length).toBeGreaterThan(0));
+    listView.unmount();
+
+    const roomView = render(<QueryClientProvider client={client}><ChatRoomPageClient roomId="room-1" /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getAllByText('이전 메시지').length).toBeGreaterThan(0));
+    await waitFor(() => expect(count(PATCH_ME)).toBe(1), { timeout: 3000 });
+    await settle(client);
+    requests.length = 0;
+
+    arrive('msg-1');
+    await waitFor(() => expect(count(GET_MESSAGES)).toBe(1));
+    await waitFor(() => expect(count(PATCH_ME)).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    await settle(client);
+    expect(count(GET_ROOMS)).toBe(0);
+    roomView.unmount();
+
+    render(<QueryClientProvider client={client}><ChatListPageClient /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getAllByText('새 메시지 msg-1').length).toBeGreaterThan(0));
+    await settle(client);
+
+    expect(count(GET_ROOMS)).toBe(1);
+  });
+
+  it('방을 나가며 보낸 읽음 처리 응답이 목록 조회보다 늦어도 옛 안읽음 수가 되살아나지 않는다', async () => {
+    const client = newClient();
+    // 서버는 읽음 처리를 받기 전 상태(안읽음 3)를 먼저 읽은 조회에 그대로 돌려준다.
+    client.setQueryData(LIST_KEY, { items: [room('room-1', 3)], nextCursor: null, pageInfo }, { updatedAt: Date.now() - 120_000 });
+    const listGate = deferred();
+    const patchGate = deferred();
+    let listCalls = 0;
+    server.use(
+      http.get('*/api/v1/chat/rooms', async () => {
+        listCalls += 1;
+        if (listCalls > 1) return roomsResponse([room('room-1', 0)]);
+        await listGate.promise;
+        return roomsResponse([room('room-1', 3)]);
+      }),
+      http.patch('*/api/v1/chat/rooms/room-1/me', async () => {
+        await patchGate.promise;
+        return HttpResponse.json({ status: 'success', timestamp, data: {
+          roomId: 'room-1', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: 'msg-old',
+        } });
+      }),
+    );
+    const roomView = render(<QueryClientProvider client={client}><ChatRoomPageClient roomId="room-1" /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getAllByText('이전 메시지').length).toBeGreaterThan(0));
+    roomView.unmount();
+    await waitFor(() => expect(count(PATCH_ME)).toBe(1));
+
+    render(<QueryClientProvider client={client}><ChatListPageClient /></QueryClientProvider>);
+    await waitFor(() => expect(listCalls).toBe(1));
+    patchGate.resolve();
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    await waitFor(() => expect(screen.queryAllByLabelText('읽지 않은 메시지 3개')).toHaveLength(0));
+    listGate.resolve();
+    await settle(client);
+
+    expect(client.getQueryData<CursorPage<V1ChatRoom>>(LIST_KEY)?.items.map((item) => item.unreadCount)).toEqual([0]);
+    expect(screen.queryAllByLabelText('읽지 않은 메시지 3개')).toHaveLength(0);
   });
 });
 

@@ -1031,6 +1031,75 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       expect(screen.getByText('볼 수 없는 팀이에요')).toBeInTheDocument();
     });
 
+    describe('주소가 카드가 된 글', () => {
+      const textWithCard = (messageId: string, content: string, shareCard: ReturnType<typeof chatShareCardFixture>, sentAt = '2026-10-01T01:00:00.000Z') => ({
+        messageId, messageType: 'text', content, status: 'sent', sentAt, mine: false,
+        sender: { userId: 'u-2', displayName: '서연', profileImageUrl: null }, shareCard,
+      });
+      const showMessages = (items: unknown[]) => {
+        hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
+        hooks.chatMessages.mockReturnValue({ data: { items }, isPending: false, isError: false, refetch: vi.fn() });
+        renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
+      };
+
+      it('글과 주소가 함께 있으면 글 말풍선 아래에 카드가 붙는다', () => {
+        showMessages([textWithCard('link-1', '이번 대회 같이 나가요 https://teameet.co.kr/tournaments/tournament-1', chatShareCardFixture('tournament', 'open'))]);
+
+        expect(screen.getByText('이번 대회 같이 나가요 https://teameet.co.kr/tournaments/tournament-1')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: '참가 신청하러 가기, 제3회 팀밋컵 풋살 대회' })).toHaveAttribute('href', '/tournaments/tournament-1');
+      });
+
+      it('글이 주소뿐이면 주소 글자는 숨기고 카드만 보인다', () => {
+        showMessages([textWithCard('link-2', 'https://teameet.co.kr/tournaments/tournament-1', chatShareCardFixture('tournament', 'open'))]);
+
+        expect(screen.queryByText('https://teameet.co.kr/tournaments/tournament-1')).not.toBeInTheDocument();
+        expect(screen.getByRole('article', { name: '제3회 팀밋컵 풋살 대회' })).toBeInTheDocument();
+      });
+
+      it('만료된 초대 주소는 글 말풍선 없이 링크 없는 한 줄만 보인다', () => {
+        showMessages([textWithCard('link-3', '/invite/test-token-not-a-real-invite', chatShareCardFixture('team_invite', 'expired', { route: '/teams' }))]);
+
+        expect(screen.getByText('만료된 팀 초대예요')).toBeInTheDocument();
+        expect(screen.queryByText('/invite/test-token-not-a-real-invite')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /강남 FC/ })).not.toBeInTheDocument();
+      });
+
+      it('카드가 없는 글은 그대로 글 말풍선이다 — 주소처럼 생겼어도 서버가 카드로 만들지 않았으면', () => {
+        showMessages([{ messageId: 'plain-1', messageType: 'text', content: 'https://example.com/a', status: 'sent', sentAt: '2026-10-01T01:00:00.000Z', mine: false, sender: { userId: 'u-2', displayName: '서연', profileImageUrl: null }, shareCard: null }]);
+
+        expect(screen.getByText('https://example.com/a')).toBeInTheDocument();
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+      });
+
+      // A newer server may add a kind this bundle has no wording or head for; the room must still open.
+      const futureCard = () => ({ ...chatShareCardFixture('match', 'open'), kind: 'season_pass' }) as unknown as ReturnType<typeof chatShareCardFixture>;
+
+      it('이 번들이 모르는 종류의 카드가 붙은 글은 카드 없이 글 말풍선만 그린다', () => {
+        showMessages([textWithCard('future-1', '새 종류 주소 /season-pass/1', futureCard())]);
+
+        expect(screen.getByText('새 종류 주소 /season-pass/1')).toBeInTheDocument();
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /자세히 보기|신청하러 가기/ })).not.toBeInTheDocument();
+      });
+
+      it('이 번들이 모르는 종류의 공유 메시지는 카드 대신 본문 문구를 보여 준다', () => {
+        showMessages([{ ...textWithCard('future-2', '[공유] 새 종류', futureCard()), messageType: 'share' }]);
+
+        expect(screen.getByText('[공유] 새 종류')).toBeInTheDocument();
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+      });
+
+      it('같은 사람이 5분 안에 이어 보낸 둘째 주소 카드는 작은 행이 된다', () => {
+        showMessages([
+          textWithCard('link-a', '/tournaments/tournament-1', chatShareCardFixture('tournament', 'open', { title: '첫째 대회' })),
+          textWithCard('link-b', '/users/user-1/card', chatShareCardFixture('player_card', 'open', { title: '둘째 선수' }), '2026-10-01T01:02:00.000Z'),
+        ]);
+
+        expect(screen.getAllByRole('article')).toHaveLength(1);
+        expect(screen.getByRole('link', { name: /둘째 선수/ })).toHaveAttribute('href', '/users/user-1/card');
+      });
+    });
+
     const readySheet = (rows: { schedules?: unknown[]; matches?: unknown[]; joined?: unknown[]; teamMatches?: unknown[]; teams?: unknown[] }) => {
       hooks.mySchedule.mockImplementation(((_filters: unknown, options?: { enabled?: boolean }) => ({
         data: options?.enabled ? { items: rows.schedules ?? [], nextCursor: null } : undefined,

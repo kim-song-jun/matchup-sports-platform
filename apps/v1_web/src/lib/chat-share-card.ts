@@ -4,9 +4,19 @@ import { formatKstMonthDaySlash, formatTournamentDateTimeShort } from '@/lib/dat
 import { DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
 import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { getSportAccent } from '@/lib/v1-sport-accent';
-import { chatShareCollapsedLabel, chatShareGuestLabel, chatShareKindLabel, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
+import { chatShareCollapsedLabel, chatShareGuestLabel, chatShareKindLabel, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, playerCardTierLabel, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
 
-export type ChatShareFactIcon = 'when' | 'place' | 'sub' | 'people' | 'guest';
+/** Mirrors the server's `CHAT_SHARE_KINDS`. */
+const CHAT_SHARE_KINDS = ['team_schedule', 'match', 'team_match', 'team', 'team_invite', 'tournament', 'fixture', 'player_card'] as const satisfies readonly V1ChatShareKind[];
+// Fails to compile when `V1ChatShareKind` gains a kind the list lacks.
+export const CHAT_SHARE_KINDS_LISTED: [Exclude<V1ChatShareKind, (typeof CHAT_SHARE_KINDS)[number]>] extends [never] ? true : never = true;
+
+/** False for a kind a newer server sends: this bundle has no wording or head for it, so the card is not drawn. */
+export function isChatShareKind(kind: unknown): kind is V1ChatShareKind {
+  return typeof kind === 'string' && (CHAT_SHARE_KINDS as readonly string[]).includes(kind);
+}
+
+export type ChatShareFactIcon = 'when' | 'place' | 'sub' | 'people' | 'guest' | 'score' | 'competition' | 'stat';
 
 export type ChatShareFact = { icon: ChatShareFactIcon; text: string };
 
@@ -27,6 +37,8 @@ export type ChatShareCardModel = {
   summary: string | null;
   deadline: string | null;
   facts: ChatShareFact[];
+  /** Fine print under the facts: a player card's numbers are the ones from the day it was shared. */
+  caption: string | null;
   tags: string[];
   quote: string | null;
   viewer: string | null;
@@ -44,26 +56,33 @@ const CHIP_BY_STATE: Partial<Record<V1ChatShareLiveState, Pick<StatusChipModel, 
   dissolved: { tone: 'grey', icon: 'cancel' },
 };
 
-const DEADLINE_LEAD: Record<V1ChatShareKind, string> = {
-  team_schedule: '응답 마감',
-  match: '신청 마감',
-  team_match: '신청 마감',
-  team: '모집 마감',
+/** What a deadline is called per kind; a kind without one (a fixture, a player card) never shows a deadline. */
+const DEADLINE_WORDING: Partial<Record<V1ChatShareKind, { lead: string; today: string }>> = {
+  team_schedule: { lead: '응답 마감', today: '오늘 마감' },
+  match: { lead: '신청 마감', today: '오늘 마감' },
+  team_match: { lead: '신청 마감', today: '오늘 마감' },
+  team: { lead: '모집 마감', today: '오늘 마감' },
+  team_invite: { lead: '초대 만료', today: '오늘 만료' },
+  tournament: { lead: '접수 마감', today: '오늘 마감' },
 };
+
+/** Kinds whose collapsed card has no list page of its own: the server's `/teams` and `/home` only keep an old bundle's link valid. */
+const NO_LIST_PAGE: ReadonlySet<V1ChatShareKind> = new Set(['team_invite', 'player_card']);
 
 /** Past this many days the deadline reads as a date instead of D-n. */
 const DEADLINE_DAYS_AS_COUNTDOWN = 14;
 const MAX_TAGS = 6;
 
 function deadlineText(kind: V1ChatShareKind, deadlineAt: string | null, now: Date): string | null {
-  if (!deadlineAt) return null;
+  const wording = DEADLINE_WORDING[kind];
+  if (!deadlineAt || !wording) return null;
   const at = Date.parse(deadlineAt);
   if (Number.isNaN(at) || at <= now.getTime()) return null;
   const days = Math.round((kstMidnightMs(toKstDateString(new Date(at))) - kstMidnightMs(toKstDateString(now))) / DAY_MS);
-  if (days <= 0) return '오늘 마감';
-  if (days <= DEADLINE_DAYS_AS_COUNTDOWN) return `${DEADLINE_LEAD[kind]} D-${days}`;
+  if (days <= 0) return wording.today;
+  if (days <= DEADLINE_DAYS_AS_COUNTDOWN) return `${wording.lead} D-${days}`;
   const date = formatKstMonthDaySlash(deadlineAt);
-  return date ? `${DEADLINE_LEAD[kind]} ${date}` : null;
+  return date ? `${wording.lead} ${date}` : null;
 }
 
 function chipOf(kind: V1ChatShareKind, state: V1ChatShareLiveState, hasRecruitment: boolean): StatusChipModel | null {
@@ -86,32 +105,69 @@ function ctaOf(view: V1ChatShareCard, state: V1ChatShareLiveState | null): strin
       return canApply && (view.live?.recruitment ?? null) !== null ? '가입 신청하러 가기' : '팀 보기';
     case 'team_schedule':
       return '일정 보기';
+    case 'team_invite':
+      // The route is the invite page, not the team's: a member has nothing to join there, so the button stays neutral.
+      return canApply ? '가입 신청하러 가기' : '자세히 보기';
+    case 'tournament':
+      return canApply ? '참가 신청하러 가기' : '자세히 보기';
+    case 'fixture':
+      return '경기 보기';
+    case 'player_card':
+      return '카드 보기';
   }
+}
+
+/** The icon of the `sub` line: a place for teams, the competition for a fixture, the owning team otherwise. */
+const SUB_ICON: Record<V1ChatShareKind, ChatShareFactIcon> = {
+  team_schedule: 'sub', match: 'sub', team_match: 'sub', team: 'place', team_invite: 'place', tournament: 'sub', fixture: 'competition', player_card: 'sub',
+};
+
+/** `score` is the official result only: the server sends null while a fixture is live. */
+function scoreFact(view: V1ChatShareCard): ChatShareFact | null {
+  const score = view.live?.score ?? null;
+  return score ? { icon: 'score', text: `결과 ${score.home} : ${score.away}` } : null;
+}
+
+/** The numbers a player card had when it was shared, in one line; only a card that was read with its overlay has them. */
+function playerCardFact(view: V1ChatShareCard): ChatShareFact | null {
+  const extra = view.kind === 'player_card' ? view.live?.extra ?? null : null;
+  if (!extra) return null;
+  const parts = [
+    extra.overall === null ? null : `종합 ${extra.overall}`,
+    playerCardTierLabel(extra.tier),
+    `출전 ${extra.appearances}경기`,
+  ].filter((part): part is string => part !== null);
+  return { icon: 'stat', text: parts.join(' · ') };
 }
 
 function factsOf(view: V1ChatShareCard): ChatShareFact[] {
   const facts: ChatShareFact[] = [];
+  const score = scoreFact(view);
+  if (score) facts.push(score);
   const when = formatTournamentDateTimeShort(view.startAt);
   if (when) facts.push({ icon: 'when', text: when });
   if (view.place) facts.push({ icon: 'place', text: view.place });
-  if (view.sub) facts.push({ icon: view.kind === 'team' ? 'place' : 'sub', text: view.sub });
+  if (view.sub) facts.push({ icon: SUB_ICON[view.kind], text: view.sub });
   const capacity = view.live?.capacity ?? null;
   if (capacity) {
     const { filled, total } = capacity;
     if (view.kind === 'match') facts.push({ icon: 'people', text: total === null ? `${filled}명 참가` : `${filled}/${total}명 참가` });
     else if (view.kind === 'team') facts.push({ icon: 'people', text: total === null ? `팀원 ${filled}명` : `팀원 ${filled}/${total}명` });
+    else if (view.kind === 'tournament') facts.push({ icon: 'people', text: total === null ? `${filled}팀 참가` : `${filled}/${total}팀 참가` });
   }
   const guest = view.live?.guest ?? null;
   if (guest) {
     const closes = guest.state === 'OPEN' ? formatKstMonthDaySlash(guest.closesAt) : null;
     facts.push({ icon: 'guest', text: chatShareGuestLabel(guest.state, guest.slots, closes) });
   }
+  const player = playerCardFact(view);
+  if (player) facts.push(player);
   return facts;
 }
 
 function summaryOf(facts: ChatShareFact[]): string | null {
-  const when = facts.filter((fact) => fact.icon === 'when' || fact.icon === 'place').map((fact) => fact.text);
-  return when.length > 0 ? when.join(' · ') : facts[0]?.text ?? null;
+  const lead = facts.filter((fact) => fact.icon === 'score' || fact.icon === 'when' || fact.icon === 'place').map((fact) => fact.text);
+  return lead.length > 0 ? lead.join(' · ') : facts[0]?.text ?? null;
 }
 
 function tagsOf(view: V1ChatShareCard): string[] {
@@ -129,8 +185,8 @@ function tagsOf(view: V1ChatShareCard): string[] {
 export function toChatShareCardModel(view: V1ChatShareCard, now: Date = new Date()): ChatShareCardModel {
   const live = view.live ?? null;
   const state = live?.state ?? null;
-  const href = sanitizeRedirectPath(view.route);
   const collapsedState = live?.collapsed && isChatShareCollapsedState(live.state) ? live.state : null;
+  const href = collapsedState !== null && NO_LIST_PAGE.has(view.kind) ? null : sanitizeRedirectPath(view.route);
   const imagePath = view.image ? sanitizeRedirectPath(view.image.url) : null;
   const sportCode = view.sport?.code ?? null;
   const cta = ctaOf(view, state);
@@ -155,10 +211,20 @@ export function toChatShareCardModel(view: V1ChatShareCard, now: Date = new Date
     deadline: showsDeadline ? deadlineText(view.kind, live?.deadlineAt ?? null, now) : null,
     summary: summaryOf(facts),
     facts,
+    caption: view.kind === 'player_card' && view.live?.extra ? '공유할 때의 기록이에요' : null,
     tags: tagsOf(view),
     quote: live?.recruitment?.message ?? null,
     viewer: view.viewer ? chatShareViewerLabel(view.viewer.code) : null,
     cta,
     linkLabel: `${cta}, ${view.title}`,
   };
+}
+
+/**
+ * True when the text is nothing but one address (no spaces, printable ASCII only): the card then stands for the whole
+ * message. Words around the address, or a Korean particle glued to it, keep the text bubble above the card.
+ */
+const ADDRESS_ONLY = /^(?:https?:\/\/|\/)[\x21-\x7e]+$/;
+export function isAddressOnlyText(text: string): boolean {
+  return ADDRESS_ONLY.test(text.trim());
 }

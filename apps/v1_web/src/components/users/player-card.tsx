@@ -8,6 +8,7 @@ import { CalendarCheck, Camera, Clock, HeartHandshake, Lock, Settings, Share2, S
 import { isOptimizableImagePath, publicAssetPath } from '@/lib/assets';
 import { AvatarFallback } from '@/components/v1-ui/avatar-fallback';
 import { josa } from '@/lib/korean';
+import { PLAYER_CARD_TIER_LABEL } from '@/lib/v1-status-labels';
 import type { V1PlayerCard, V1PlayerCardStat } from '@/types/api';
 import { useLoopPause } from './use-loop-pause';
 
@@ -30,14 +31,6 @@ import { useLoopPause } from './use-loop-pause';
  * - **카드 면의 글자는 영어로 통일한다**(gitfut/FUT 실물 문법 -- 값 + 3글자 코드).
  *   한글 뜻과 산식은 뒷면이 푼다.
  */
-
-const TIER_LABEL: Record<V1PlayerCard['tier'], string> = {
-  bronze: '브론즈',
-  silver: '실버',
-  gold: '골드',
-  legend: '레전드',
-  special: '스페셜',
-};
 
 const POSITION_LABEL: Record<string, string> = {
   FW: '공격수',
@@ -207,7 +200,7 @@ function summaryTags(card: V1PlayerCard): { text: string; accent: boolean }[] {
     .slice(0, 2)
     .map((s) => ({ text: `${s.label} ${s.value}점`, accent: false }));
   const base = [
-    { text: `${TIER_LABEL[card.tier]} 카드`, accent: true },
+    { text: `${PLAYER_CARD_TIER_LABEL[card.tier]} 카드`, accent: true },
     { text: `${card.appearances}경기`, accent: false },
   ];
   if (top.length === 0) return [...base, { text: '기록 쌓는 중', accent: false }];
@@ -644,7 +637,7 @@ export function PlayerCard({
         <div className="tm-player-card-sub">
           {card.position ? POSITION_LABEL[card.position] : '포지션 미정'}
           {' · '}
-          {TIER_LABEL[card.tier]} 등급
+          {PLAYER_CARD_TIER_LABEL[card.tier]} 등급
         </div>
 
         {/* 진행도·해금 안내는 카드 주인에게 하는 말이다 -- 남의 프로필에서 보이면

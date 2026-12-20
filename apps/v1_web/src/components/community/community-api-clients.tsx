@@ -39,7 +39,7 @@ import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './com
 import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
 import { useChatShareCandidates } from './use-chat-share-sheet';
-import { toChatShareCardModel } from '@/lib/chat-share-card';
+import { isAddressOnlyText, isChatShareKind, toChatShareCardModel } from '@/lib/chat-share-card';
 import { chatRoomContextSub, chatRoomDestinationLabel, chatRoomTypeLabel } from '@/lib/chat-route';
 import { displayInitials } from '@/lib/display-initials';
 import { MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
@@ -621,6 +621,9 @@ function toChatMessageModel(message: V1ChatMessage, roomId: string): ChatRoomVie
     };
   }
 
+  // A kind this bundle does not know (a newer server) is left out: the text, or the placeholder body, shows instead.
+  const shareCard = message.shareCard && isChatShareKind(message.shareCard.kind) ? message.shareCard : null;
+
   return {
     id: message.messageId,
     who: message.mine ? 'me' : 'other',
@@ -646,9 +649,14 @@ function toChatMessageModel(message: V1ChatMessage, roomId: string): ChatRoomVie
       : message.messageType === 'share'
         ? {
             kind: 'share' as const,
-            share: message.shareCard ? toChatShareCardModel(message.shareCard) : null,
+            share: shareCard ? toChatShareCardModel(shareCard) : null,
           }
-        : {}),
+        : shareCard
+          ? {
+              share: toChatShareCardModel(shareCard),
+              ...(message.content !== null && isAddressOnlyText(message.content) ? { textIsAddress: true } : {}),
+            }
+          : {}),
   };
 }
 

@@ -325,13 +325,16 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
     const showDate = shouldShowChatDate(message.sentAt, model.messages[index - 1]?.sentAt);
     // A card sent right after the same sender's card is drawn as a small row, so a few cards in a row do not fill the
     // screen. A date line or a pause longer than STACKED_CARD_WINDOW_MS starts a fresh full card.
-    const stackedAfterCard = !isFirstInGroup && !showDate && prev?.kind === 'share' && Boolean(prev.share)
+    const stackedAfterCard = !isFirstInGroup && !showDate && Boolean(prev?.share)
       && Date.parse(message.sentAt) - Date.parse(prev.sentAt) <= STACKED_CARD_WINDOW_MS;
     const dateLabel = showDate ? formatChatDate(message.sentAt) : '';
     const day = messageDays[index];
     const timeLabel = formatChatTime(message.sentAt);
     const nextTimeLabel = next ? formatChatTime(next.sentAt) : '';
     const showTime = Boolean(timeLabel) && (isLastInGroup || nextTimeLabel !== timeLabel);
+    const bubbleClass = (head: boolean, extra = '') => `tm-chat-bubble tm-chat-bubble-${message.who} ${head ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${extra}`;
+    // A text message whose address became a card: the text bubble (unless the text is only the address) with the card under it.
+    const linkCard = !message.kind && message.share ? message.share : null;
 
     return {
       divider: dateLabel ? (
@@ -357,7 +360,19 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                 {showTime ? <time dateTime={message.sentAt}>{timeLabel}</time> : null}
               </div>
             ) : null}
-            <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share tm-chat-bubble-card' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
+            {linkCard ? (
+              <div className={`tm-chat-bubble-stack tm-chat-bubble-stack-${message.who}`}>
+                {message.textIsAddress ? null : (
+                  <div className={bubbleClass(isFirstInGroup)}>
+                    <div className="tm-text-body">{message.body}</div>
+                  </div>
+                )}
+                <div className={bubbleClass(isFirstInGroup && Boolean(message.textIsAddress), ' tm-chat-bubble-share tm-chat-bubble-card')}>
+                  <ChatShareCard model={linkCard} compact={stackedAfterCard} />
+                </div>
+              </div>
+            ) : (
+            <div className={bubbleClass(isFirstInGroup, `${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share tm-chat-bubble-card' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`)}>
               {message.kind === 'file' && message.file ? (
                 // 참여자 인증 경로로 내려받는다(서버가 attachment 로 보낸다). 공개 URL 은 없다.
                 <a className="tm-chat-file-card" href={message.file.href} download={message.file.name} aria-label={`${message.file.name} 파일 받기, ${message.file.sizeLabel}`}>
@@ -379,6 +394,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                 <div className="tm-text-body">{message.body}</div>
               )}
             </div>
+            )}
             {message.who === 'other' && showTime ? <time className="tm-chat-message-time" dateTime={message.sentAt}>{timeLabel}</time> : null}
             {message.who === 'other' && model.onMessageSafety ? <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost shrink-0" style={{ minWidth: 44, minHeight: 44 }} aria-label={`${message.label} 메시지 신고·차단`} onClick={() => model.onMessageSafety?.({ id: message.id, label: message.label })}>⋯</button> : null}
           </div>

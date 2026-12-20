@@ -1,5 +1,5 @@
 import type { ChatShareCardModel } from '@/lib/chat-share-card';
-import type { V1ChatRoomTeamContact, V1ChatShareKind } from '@/types/api';
+import type { V1ChatRoomTeamContact, V1ChatSharePickableKind } from '@/types/api';
 
 export type ChatRoomModel = {
   id: string;
@@ -58,7 +58,7 @@ export type ChatListViewModel = {
 
 /** One row of the share sheet. With `blockedReason` the row cannot be sent to this room and shows the reason instead. */
 export type ChatShareCandidate = {
-  kind: V1ChatShareKind;
+  kind: V1ChatSharePickableKind;
   targetId: string;
   title: string;
   when: string | null;
@@ -117,8 +117,10 @@ export type ChatRoomViewModel = {
     /** 사진 메시지. `imageUrl` 이 null 이면 볼 수 없는 사진(숨김·삭제·업로드 삭제). */
     kind?: 'image' | 'share' | 'file';
     imageUrl?: string | null;
-    /** Share card; without it (hidden or deleted) only the body's placeholder text shows. */
+    /** Share card; without it (hidden or deleted) only the body's placeholder text shows. A text message has one when its address became a card. */
     share?: ChatShareCardModel | null;
+    /** A text message whose body is only the address its card was made from: the card stands alone, without a text bubble. */
+    textIsAddress?: boolean;
     /** 파일 메시지 — 이름·크기·받기 경로(참여자 인증). 없으면(숨김·삭제) body 대체 문구만 보인다. */
     file?: { name: string; sizeLabel: string; href: string } | null;
   }>;

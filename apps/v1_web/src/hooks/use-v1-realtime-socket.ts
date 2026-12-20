@@ -50,10 +50,13 @@ function isChatSender(value: unknown): value is V1ChatMessage['sender'] {
     && 'profileImageUrl' in value && (value.profileImageUrl === null || typeof value.profileImageUrl === 'string');
 }
 
-/** The room-level snapshot of a share card has `live`/`viewer` null — the overlaid card is per viewer, so it must be read. */
+/**
+ * The room-level snapshot of a share card has `live`/`viewer` null — the overlaid card is per viewer, so it must be read.
+ * A `text` message carries one too when its pasted address became a card.
+ */
 function lacksLiveOverlay(event: ChatMessageEvent): boolean {
   const card = event.shareCard;
-  return event.messageType === 'share' && !(card !== null && 'live' in card && typeof card.live === 'object' && card.live !== null);
+  return card !== null && !('live' in card && typeof card.live === 'object' && card.live !== null);
 }
 
 // System lines and partial payloads return null: they change participants/contact state or lack rendered fields.
@@ -204,6 +207,13 @@ function applyChatMessageToRoomCache(queryClient: QueryClient, event: ChatMessag
   return true;
 }
 
+// The paths whose token the server masks in a room-list preview (`maskUrlSecrets`: invite page and link API, calendar feed).
+// The socket body carries them in full, so such a message takes the server's preview from a list read instead.
+const URL_SECRET_PATH = /(?:\/|%2F|%252F)invite(?:\/|%2F|%252F)|\/team-invite-links\/|\/calendar\/feed\//i;
+function hasUrlSecret(content: string): boolean {
+  return URL_SECRET_PATH.test(content);
+}
+
 /**
  * Updates each cached room list's preview, unread count and order for a new message. Lists that cannot be
  * updated exactly (room not on the page, unsettled read, unknown viewer, partial payload) are refetched.
@@ -216,7 +226,7 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
     const data = query.state.data;
     const room = isCursorPage<V1ChatRoom>(data) ? data.items.find((item) => item.roomId === identity.roomId) : undefined;
     const previous = room?.lastMessage;
-    if (!event || !viewerId || !hasSettledData(query) || !room
+    if (!event || !viewerId || !hasSettledData(query) || !room || (event.messageType === 'text' && hasUrlSecret(event.content))
       || (previous && previous.messageId !== event.messageId && Date.parse(previous.sentAt) > Date.parse(event.sentAt))) {
       fallback.add(query);
       continue;

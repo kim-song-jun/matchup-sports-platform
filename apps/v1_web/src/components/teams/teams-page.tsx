@@ -165,7 +165,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
             눈에 보이는 제목은 /matches·/team-matches 와 달리 팀 목록만 뺐다. 화면의 유일한 헤딩이라 화면 읽기용으로만 남긴다.
             태블릿(768~1023)에서도 모바일과 같은 하단 "+ 팀 만들기" 버튼을 쓴다(요약 바 안 인라인 버튼은 바와 함께 없앴다). */}
         <h2 className="sr-only">{model.summary.scope}</h2>
-        {model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : model.recruitingStripLoading ? <TeamRecruitingStripSkeleton /> : null}
+        {model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : model.recruitingStripPlaceholder ? <TeamRecruitingStripSkeleton recommended={model.recruitingStripPlaceholder.recommended} /> : null}
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {model.listLoading ? (
           <TeamListSkeleton />

@@ -5584,10 +5584,24 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   border-radius: var(--radius-tight);
 }
 
-/* 실제 타일과 같은 폭, 높이는 설명이 한 줄인 타일(148px)이다. */
+.tm-recruit-strip-sub-skeleton {
+  display: inline-block;
+  vertical-align: middle;
+  width: 140px;
+  max-width: 100%;
+  height: 0.8em;
+  border-radius: var(--radius-tight);
+}
+
+/* 지난 방문에 줄이 비어 있었다면 자리를 잡지 않는다 — 속성은 첫 페인트 전 인라인 스크립트가 붙인다(lib/teams-recruit-strip-hint.ts). */
+html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
+  display: none;
+}
+
+/* 실제 타일과 같은 폭·높이 — 타일 높이는 168px 로 고정이라(.tm-recruit-tile 의 min-height) 줄 높이가 설명 글 길이에 따라 달라지지 않는다. */
 .tm-recruit-tile-skeleton {
   flex: 0 0 160px;
-  height: 148px;
+  height: 168px;
   border-radius: var(--radius-container);
 }
 
@@ -5623,6 +5637,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 
 .tm-recruit-tile {
   flex: 0 0 160px;
+  /* 안쪽이 가장 길 때(배지 둘 + 설명 두 줄)의 높이다 — 이보다 짧은 타일도 같은 높이라 스켈레톤과 줄 높이가 늘 맞는다. */
+  min-height: 168px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

@@ -145,12 +145,76 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
       expect(stripSlot(container)).toBeNull();
     });
 
+    it('내 정보로 추천이 붙을 수 있는 로그인한 사람에게만 추천 안내 줄 자리까지 잡는다', () => {
+      hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true });
+      const signedIn = render(<TeamListPageClient />);
+      expect(stripSlot(signedIn.container)!.querySelector('.tm-recruit-strip-sub')).not.toBeNull();
+      signedIn.unmount();
+
+      hookMocks.useV1AuthMe.mockReturnValue({ data: { user: null }, isPending: false });
+      const guest = render(<TeamListPageClient />);
+      expect(stripSlot(guest.container)!.querySelector('.tm-recruit-strip-sub')).toBeNull();
+    });
+
     it('줄을 싣지 않는 목록(필터 중)에는 자리도 잡지 않는다', () => {
       searchParamsMock.value = new URLSearchParams(`regionId=${SEOUL.id}`);
       hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true });
       const { container } = render(<TeamListPageClient />);
 
       expect(stripSlot(container)).toBeNull();
+    });
+  });
+
+  // 비어 있던 종목은 다음 방문에 자리를 잡지 않는다 — 줄이 없는데 자리를 잡으면 답이 올 때마다 목록이 한 번 올라온다.
+  describe('줄이 비어 있었는지 기억', () => {
+    const attribute = () => document.documentElement.getAttribute('data-teams-recruit-strip');
+    const memory = () => JSON.parse(window.localStorage.getItem('teameet.teams.recruit-strip') ?? 'null');
+    const answered = (items: unknown[]) => ({
+      data: { pages: [{ items, pageInfo: { nextCursor: null, hasNext: false, totalCount: items.length } }] },
+      isPending: false, isSuccess: true, isPlaceholderData: false,
+    });
+
+    beforeEach(() => {
+      window.localStorage.clear();
+      document.documentElement.removeAttribute('data-teams-recruit-strip');
+    });
+
+    it('줄이 있다는 답이 오면 그 종목을 있음으로, 없다는 답이 오면 없음으로 남긴다', () => {
+      hookMocks.useV1RecruitingTeams.mockReturnValue(answered([{ ...listTeam('t1', '종점FS', true), recruitment }]));
+      const first = render(<TeamListPageClient />);
+      expect(memory()).toEqual({ all: true });
+      expect(attribute()).toBe('1');
+      first.unmount();
+
+      hookMocks.useV1RecruitingTeams.mockReturnValue(answered([]));
+      render(<TeamListPageClient />);
+      expect(memory()).toEqual({ all: false });
+      expect(attribute()).toBe('0');
+    });
+
+    it('이전 종목의 답을 들고 있는 동안(placeholder)과 답이 없는 동안에는 남기지 않는다', () => {
+      hookMocks.useV1RecruitingTeams.mockReturnValue({ ...answered([]), isPlaceholderData: true });
+      const placeholder = render(<TeamListPageClient />);
+      expect(memory()).toBeNull();
+      placeholder.unmount();
+
+      hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true, isSuccess: false });
+      render(<TeamListPageClient />);
+      expect(memory()).toBeNull();
+    });
+
+    it('종목 칩을 고르면 그 종목의 기억에 맞춰 속성을 다시 정한다', () => {
+      window.localStorage.setItem('teameet.teams.recruit-strip', JSON.stringify({ [FUTSAL.id]: false, all: true }));
+      hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true });
+
+      searchParamsMock.value = new URLSearchParams(`sportId=${FUTSAL.id}`);
+      const { unmount } = render(<TeamListPageClient />);
+      expect(attribute()).toBe('0');
+      unmount();
+
+      searchParamsMock.value = new URLSearchParams('');
+      render(<TeamListPageClient />);
+      expect(attribute()).toBe('1');
     });
   });
 

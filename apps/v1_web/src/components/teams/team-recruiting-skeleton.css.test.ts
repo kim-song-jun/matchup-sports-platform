@@ -13,9 +13,15 @@ const declaration = (selector: string, property: string) => {
 
 /** /teams 모집 줄 스켈레톤은 실제 줄과 같은 칸이어야 도착할 때 아래 목록을 밀지 않는다. */
 describe('팀원 모집 줄 스켈레톤 칸', () => {
-  it('타일 폭이 실제 타일과 같다', () => {
+  it('타일 폭과 높이가 실제 타일과 같다 — 타일 높이는 최소 높이로 고정돼 설명 글 길이에 따라 달라지지 않는다', () => {
     expect(declaration('.tm-recruit-tile', 'flex')).toBe('0 0 160px');
     expect(declaration('.tm-recruit-tile-skeleton', 'flex')).toBe(declaration('.tm-recruit-tile', 'flex'));
+    expect(declaration('.tm-recruit-tile', 'min-height')).toBe('168px');
+    expect(declaration('.tm-recruit-tile-skeleton', 'height')).toBe(declaration('.tm-recruit-tile', 'min-height'));
+  });
+
+  it('지난 방문에 줄이 비어 있었다고 기억하면 스켈레톤 자리를 숨긴다', () => {
+    expect(declaration('html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve', 'display')).toBe('none');
   });
 
   it('머리 높이는 「전체 보기」 링크가 정하는 44px 를 그대로 잡는다', () => {

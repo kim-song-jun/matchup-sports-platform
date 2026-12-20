@@ -79,8 +79,8 @@ export type TeamListViewModel = {
   myTeams?: Array<{ id: string; name: string; logoUrl: string | null; sport: string; roleLabel: string }>;
   /** '팀원 모집 중' 가로 줄. 검색·필터·이어 보기 중이거나 모집 중인 팀이 없으면 비워 둔다. */
   recruitingStrip?: RecruitingStripModel;
-  /** 모집 줄을 싣는 목록인데 답이 아직 없다 — 줄 자리를 비워 두지 않고 스켈레톤으로 잡는다. */
-  recruitingStripLoading?: boolean;
+  /** 모집 줄을 싣는 목록인데 답이 아직 없다 — 줄 자리를 비워 두지 않고 스켈레톤으로 잡는다. `recommended`: 추천 안내 줄 자리도 잡는다. */
+  recruitingStripPlaceholder?: { recommended: boolean };
   /** `sportKey` is the sport code (`all` for the total chip) used to label the click. */
   chips: Array<{ label: string; count?: number; active?: boolean; href?: string; sportKey?: string }>;
   summary: { scope: string; total?: number; totalState?: 'loading' | 'error'; totalRefreshError?: boolean; loaded?: number; recruiting: number; nearby?: number };

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   useV1ApproveTeamJoinApplication,
   useV1CancelTeamInvitation,
@@ -64,6 +64,7 @@ import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unava
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
 import { buildTeamRecruitStrip, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
+import { applyRecruitStripAttribute, recruitStripSportKey, writeRecruitStripMemory } from '@/lib/teams-recruit-strip-hint';
 import { buildCoverOnlyUpdatePayload } from './teams-form-client';
 import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel, TeamShareResult } from './teams.types';
@@ -160,6 +161,23 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
       regionsPending: regions.isPending,
     }),
   });
+  const recruitingStrip = recruitingStripApplicable
+    ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], selectedSportId)
+    : undefined;
+  // 추천 안내 줄(「추천 팀부터 보여 줘요」)은 내 정보로 추천이 붙을 수 있는 로그인한 사람에게만 붙는다.
+  const recommendable = signedIn && Boolean(
+    recruitingPrefs.preferPositions || recruitingPrefs.preferSportIds || recruitingPrefs.preferAgeGroup || recruitingPrefs.preferRegionId,
+  );
+  // 비어 있었는지 종목별로 기억해 다음 방문이 빈 자리를 잡지 않게 한다. keepPreviousData 가 이전 종목의 답을 들고 있는 동안은 쓰지 않는다.
+  const recruitSportKey = recruitStripSportKey(selectedSportId);
+  const recruitingAnswered = recruitingStripApplicable && recruitingQuery.isSuccess && !recruitingQuery.isPlaceholderData;
+  const recruitingPresent = Boolean(recruitingStrip);
+  useLayoutEffect(() => {
+    applyRecruitStripAttribute(recruitSportKey);
+  }, [recruitSportKey]);
+  useEffect(() => {
+    if (recruitingAnswered) writeRecruitStripMemory(recruitSportKey, recruitingPresent);
+  }, [recruitingAnswered, recruitingPresent, recruitSportKey]);
   const teamFilters = useMemo(() => {
     const filters = teamListQueryFilters({
       sportId: selectedSportId,
@@ -290,8 +308,8 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
         roleLabel: teamRoleLabel(team.role) ?? '멤버',
       }))
       : undefined,
-    recruitingStrip: recruitingStripApplicable ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], selectedSportId) : undefined,
-    recruitingStripLoading: recruitingStripApplicable && recruitingQuery.isPending,
+    recruitingStrip,
+    recruitingStripPlaceholder: recruitingStripApplicable && recruitingQuery.isPending ? { recommended: recommendable } : undefined,
     search: searchModel,
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
     filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),

@@ -1,0 +1,171 @@
+import { Test } from '@nestjs/testing';
+import { PrismaClient } from '@prisma/client';
+import { getLoggerToken } from 'nestjs-pino';
+import { ChatService } from '../../src/chat/chat.service';
+import { WebPushService } from '../../src/notifications/web-push.service';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
+import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
+
+const as = (id: string) => ({ id, email: null, accountStatus: 'active' as const, onboardingStatus: 'completed' as const });
+const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 9, minute));
+
+describe('chat list summaries, read counts and per-request query budget with PostgreSQL', () => {
+  let prisma: PrismaClient<{ log: [{ emit: 'event'; level: 'query' }] }>;
+  let service: ChatService;
+  let statements: string[] = [];
+  let sportId: string;
+  let regionId: string | null;
+
+  beforeAll(async () => {
+    prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
+    prisma.$on('query', (event) => { statements.push(event.query); });
+    await createChatSafetyFixture(prisma);
+    const moduleRef = await Test.createTestingModule({ providers: [
+      ChatService,
+      { provide: PrismaService, useValue: prisma },
+      { provide: RealtimeGateway, useValue: { emitToUser: jest.fn() } },
+      { provide: WebPushService, useValue: { sendToUser: jest.fn().mockResolvedValue(undefined) } },
+      { provide: getLoggerToken(ChatService.name), useValue: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } },
+    ] }).compile();
+    service = moduleRef.get(ChatService);
+    ({ sportId, regionId } = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } }));
+  });
+  afterAll(async () => { await prisma.$disconnect(); });
+
+  const statementsOf = async (run: () => Promise<unknown>) => { statements = []; await run(); return statements; };
+  const statementsFor = async (run: () => Promise<unknown>) => (await statementsOf(run)).length;
+
+  async function teamRoom(name: string, memberIds: string[], lastMessageAt: Date | null = null) {
+    const team = await prisma.v1Team.create({ data: {
+      ownerUserId: memberIds[0], sportId, regionId, name,
+      memberships: { create: memberIds.map((userId, index) => ({ userId, role: index === 0 ? 'owner' : 'member' })) },
+    } });
+    return prisma.v1ChatRoom.create({ data: {
+      teamId: team.id, lastMessageAt,
+      participants: { create: memberIds.map((userId) => ({ userId, visibleFromAt: new Date('2020-01-01') })) },
+    } });
+  }
+  const say = (chatRoomId: string, senderUserId: string, body: string, sentAt: Date) =>
+    prisma.v1ChatMessage.create({ data: { chatRoomId, senderUserId, body, sentAt } });
+  const rowFor = async (viewer: string, roomId: string) =>
+    (await service.rooms(as(viewer), { roomType: 'team', limit: 50 })).items.find((item) => item.roomId === roomId);
+
+  it('previews the newest message the viewer may see and counts unread past blocks in both directions', async () => {
+    // Viewer blocked the newest sender.
+    const viewerBlocked = await teamRoom('Reads viewer blocks', [ids.a, ids.b, ids.c], at(2));
+    await say(viewerBlocked.id, ids.c, 'c early', at(1));
+    await say(viewerBlocked.id, ids.b, 'b late', at(2));
+    // The newest sender blocked the viewer.
+    const senderBlocked = await teamRoom('Reads sender blocks', [ids.a, ids.outsider, ids.c], at(4));
+    await say(senderBlocked.id, ids.c, 'c2 early', at(3));
+    await say(senderBlocked.id, ids.outsider, 'outsider late', at(4));
+    await prisma.v1ChatUserBlock.createMany({ data: [
+      { blockerUserId: ids.a, blockedUserId: ids.b },
+      { blockerUserId: ids.outsider, blockedUserId: ids.a },
+    ] });
+
+    expect(await rowFor(ids.a, viewerBlocked.id)).toMatchObject({ lastMessage: { contentPreview: 'c early' }, unreadCount: 1 });
+    expect(await rowFor(ids.a, senderBlocked.id)).toMatchObject({ lastMessage: { contentPreview: 'c2 early' }, unreadCount: 1 });
+    // Members outside the block pairs still see the blocked sender's newer message.
+    expect(await rowFor(ids.c, viewerBlocked.id)).toMatchObject({ lastMessage: { contentPreview: 'b late' }, unreadCount: 1 });
+    expect(await rowFor(ids.c, senderBlocked.id)).toMatchObject({ lastMessage: { contentPreview: 'outsider late' }, unreadCount: 1 });
+
+    // Per-message unread: b's message waits only on c (a and b are blocked); c's waits on a and b.
+    const history = await service.messages(as(ids.c), viewerBlocked.id, { limit: 50 });
+    expect(history.items.map((item) => [item.content, item.unreadCount])).toEqual([['b late', 1], ['c early', 2]]);
+
+    // Reading clears exactly the read part and stays bounded by the visibility start.
+    const early = history.items.find((item) => item.content === 'c early')!;
+    await service.updateMe(as(ids.a), viewerBlocked.id, { lastReadMessageId: early.messageId });
+    expect(await rowFor(ids.a, viewerBlocked.id)).toMatchObject({ unreadCount: 0 });
+    await prisma.v1ChatRoomParticipant.update({
+      where: { chatRoomId_userId: { chatRoomId: senderBlocked.id, userId: ids.a } }, data: { visibleFromAt: at(5) },
+    });
+    expect(await rowFor(ids.a, senderBlocked.id)).toMatchObject({ lastMessage: null, unreadCount: 0 });
+  });
+
+  it('orders messages by (sent_at, id) so a cursor inside one millisecond neither skips nor repeats', async () => {
+    // c and b are outside every block pair the previous test created.
+    const room = await teamRoom('Reads same instant', [ids.c, ids.b], at(10));
+    for (const body of ['one', 'two', 'three', 'four']) await say(room.id, ids.b, body, at(10));
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 6; guard++) {
+      const page = await service.messages(as(ids.c), room.id, { limit: 1, cursor });
+      seen.push(...page.items.map((item) => item.messageId));
+      if (!page.pageInfo.hasNext) break;
+      cursor = page.pageInfo.nextCursor ?? undefined;
+    }
+    const expected = (await prisma.v1ChatMessage.findMany({ where: { chatRoomId: room.id }, select: { id: true } }))
+      .map((message) => message.id).sort().reverse();
+    expect(seen).toEqual(expected);
+  });
+
+  it('settles ended contact rooms before listing them, and writes nothing when none are pending', async () => {
+    const away = await prisma.v1Team.create({ data: {
+      ownerUserId: ids.outsider, sportId, regionId, name: 'Reads contact away', memberships: { create: [{ userId: ids.outsider, role: 'owner' }] },
+    } });
+    const contactRoom = async (expiresAt: Date) => {
+      const contact = await prisma.v1TeamContact.create({ data: {
+        fromTeamId: ids.team, toTeamId: away.id, requestedByUserId: ids.a, message: 'hello', status: 'requested', expiresAt,
+      } });
+      const room = await prisma.v1ChatRoom.create({ data: {
+        teamContactId: contact.id, participants: { create: [{ userId: ids.a, visibleFromAt: new Date('2020-01-01') }] },
+      } });
+      return { contactId: contact.id, roomId: room.id };
+    };
+    const expired = await contactRoom(new Date('2026-01-01T00:00:00Z'));
+    const live = await contactRoom(new Date('2099-01-01T00:00:00Z'));
+
+    const listed = (await service.rooms(as(ids.a), { roomType: 'team_contact', limit: 50 })).items.map((item) => item.roomId);
+    expect(listed).toContain(live.roomId);
+    expect(listed).not.toContain(expired.roomId);
+    expect(await prisma.v1TeamContact.findUniqueOrThrow({ where: { id: expired.contactId } })).toMatchObject({ status: 'expired' });
+    expect(await prisma.v1ChatRoom.findUniqueOrThrow({ where: { id: expired.roomId } })).toMatchObject({ status: 'archived' });
+    expect(await prisma.v1ChatRoom.findUniqueOrThrow({ where: { id: live.roomId } })).toMatchObject({ status: 'active' });
+
+    const again = await statementsOf(() => service.rooms(as(ids.a), {}));
+    expect(again.filter((statement) => /^\s*UPDATE\b/i.test(statement))).toEqual([]);
+  });
+
+  it('stays within the per-request statement budget for a full list page, a message page and a read marker', async () => {
+    for (let index = 0; index < 55; index++) {
+      const room = await teamRoom(`Reads budget ${index}`, [ids.a, ids.b], at(20 + (index % 30)));
+      await say(room.id, ids.b, `budget ${index}`, at(20 + (index % 30)));
+    }
+    // One room of every other kind on the first page, so each relation of the list select is loaded.
+    const startAt = new Date('2030-01-01T12:00:00Z');
+    const awayTeam = await prisma.v1Team.create({ data: {
+      ownerUserId: ids.outsider, sportId, regionId, name: 'Reads away', memberships: { create: [{ userId: ids.outsider, role: 'owner' }] },
+    } });
+    const match = await prisma.v1Match.create({ data: {
+      hostUserId: ids.b, sportId, regionId, title: 'Reads match', placeName: 'Court', startAt, maxParticipants: 10,
+      participants: { create: [{ userId: ids.a, role: 'participant' }] },
+    } });
+    const teamMatch = await prisma.v1TeamMatch.create({ data: {
+      title: 'Reads team match', sportId, regionId, placeName: 'Court', startAt, hostTeamId: ids.team,
+      approvedApplicantTeamId: awayTeam.id, status: 'matched', platformManaged: false, createdByUserId: ids.a,
+    } });
+    const contact = await prisma.v1TeamContact.create({ data: {
+      fromTeamId: ids.team, toTeamId: awayTeam.id, requestedByUserId: ids.a, message: 'hello', status: 'accepted', expiresAt: startAt,
+    } });
+    for (const link of [{ matchId: match.id }, { teamMatchId: teamMatch.id }, { teamContactId: contact.id }]) {
+      const room = await prisma.v1ChatRoom.create({ data: {
+        ...link, lastMessageAt: at(59), participants: { create: [{ userId: ids.a, visibleFromAt: new Date('2020-01-01') }] },
+      } });
+      await say(room.id, ids.a, 'other kind', at(59));
+    }
+    const first = await service.rooms(as(ids.a), { limit: 50 });
+    expect(first.items).toHaveLength(50);
+    expect(new Set(first.items.map((item) => item.roomType))).toEqual(new Set(['match', 'team', 'team_match', 'team_contact']));
+
+    expect(await statementsFor(() => service.rooms(as(ids.a), { limit: 50 }))).toBeLessThanOrEqual(15);
+    expect(await statementsFor(() => service.rooms(as(ids.a), { limit: 50, cursor: first.pageInfo.nextCursor ?? undefined }))).toBeLessThanOrEqual(15);
+    // c is not in any block pair, so the page has messages and the read-count query runs.
+    const page = await service.messages(as(ids.c), ids.room, { limit: 50 });
+    expect(page.items.length).toBeGreaterThan(0);
+    expect(await statementsFor(() => service.messages(as(ids.c), ids.room, { limit: 50 }))).toBeLessThanOrEqual(8);
+    expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message }))).toBeLessThanOrEqual(5);
+  });
+});

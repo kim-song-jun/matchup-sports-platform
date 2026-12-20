@@ -7,10 +7,10 @@ V1 session authentication and current room entitlement are required. Development
 
 | Method | Path | Contract |
 | --- | --- | --- |
-| GET | `/chat/rooms` | `roomType`, `status`, `cursor`, `limit` (1–50); `{ items, pageInfo: { nextCursor, hasNext } }`. Order is `lastMessageAt` desc with rooms that have no message last, then `createdAt` desc. Each item carries `linkedTargetCancelled` (`true` only when the linked personal match is `cancelled`; the room stays listed). Platform team-match rooms with no real message (system lines excluded) are omitted — see below |
+| GET | `/chat/rooms` | `roomType`, `status`, `cursor`, `limit` (1–50); `{ items, pageInfo: { nextCursor, hasNext } }`. Order is `lastMessageAt` desc with rooms that have no message last, then `createdAt` desc, then room id desc; the cursor continues strictly after the cursor room in that order. Each item carries `linkedTargetCancelled` (`true` only when the linked personal match is `cancelled`; the room stays listed). Platform team-match rooms with no real message (system lines excluded) are omitted — see below |
 | POST | `/chat/rooms/resolve` | `{ targetType: match \| team \| team_match \| team_contact, targetId }`; checks domain membership |
 | GET | `/chat/rooms/:roomId` | room, linked target, current participant and context |
-| GET | `/chat/rooms/:roomId/messages` | `cursor`, `limit` (1–100), `direction: before \| after`; cursor page, only messages since the participant's visibility boundary |
+| GET | `/chat/rooms/:roomId/messages` | `cursor`, `limit` (1–100), `direction: before \| after`; cursor page ordered by `(sentAt, messageId)` (desc for `before`, asc for `after`), so messages sharing a millisecond keep a stable cursor boundary; only messages since the participant's visibility boundary |
 | POST | `/chat/rooms/:roomId/messages` | exactly one of `{ content }` (nonblank, max 2,000), `{ imageUrl }` (sender's own image upload from `POST /uploads`, else 400 `VALIDATION_FAILED` field `imageUrl`), `{ share: { kind: team_schedule \| match, targetId } }` (object; sender must be able to view the target, else 400 field `share`) or `{ fileId }` (sender's own chat file from `POST /uploads/files`, else 400 field `fileId`); several/none → 400; active room, accepted team contact if applicable. Returns `{ messageId, roomId, messageType, content, imageUrl, shareCard, file, status, sentAt, senderUserId }` |
 | GET | `/chat/rooms/:roomId/messages/:messageId/file` | download a file message — same visibility rules as the message list (entered active participant, message at/after the visibility boundary, not blocked, `status = sent`); 403 non-participant, 404 otherwise. Raw file body (not the JSON envelope), `Content-Disposition: attachment; filename*=UTF-8''…`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store` |
 | PATCH | `/chat/rooms/:roomId/me` | optional `pinned`, `lastReadMessageId`, `mutedUntil` |
@@ -59,13 +59,18 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
 
 ## Room entry and read state
 
-- `GET /chat/rooms` checks the same current entitlement, active chat participant, requested room
-  status and platform-room eligibility when fetching both ordering keys and room contents. A room
-  revoked, left or archived between those reads contributes no title or message preview. If candidates
-  disappear, the list refills from the remaining ordered keys in bounded batches. `hasNext` requires
-  an entitled lookahead row, and `nextCursor` names the last returned room. If no eligible candidate
-  remains, the page ends with `hasNext=false`, `nextCursor=null`. A cursor already absent at the next request remains
-  an end cursor rather than restarting the list. Ordering and participant history boundaries are unchanged.
+- `GET /chat/rooms` reads one page with a single query that applies the current entitlement, active
+  chat participant, requested room status and platform-room eligibility together with the order and
+  the cursor (`limit + 1` rows). `hasNext` requires an entitled lookahead row, and `nextCursor` names
+  the last returned room. A cursor that is no longer in the viewer's list (left, revoked, archived or
+  unknown) ends the list (`items: []`, `hasNext=false`, `nextCursor=null`) rather than restarting it.
+- The preview and `unreadCount` of every listed room come from one batched query. The preview is the
+  newest message since the viewer's visibility boundary whose sender is not in a block pair with the
+  viewer (either direction). `unreadCount` counts sent, non-system messages from others in that
+  window after the viewer's read marker, with the same block rule. A room the viewer has not entered
+  yet has no preview and `unreadCount: 0`.
+- Unfiltered and `team_contact` lists first expire overdue requested contacts and archive rooms of
+  ended contacts the viewer takes part in; the writes run only when such a contact exists.
 
 ### Platform team-match rooms
 
@@ -193,10 +198,13 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
 ## Verification
 
 `src/chat/chat.service.rooms-entitlement.spec.ts` invokes the real service and serializer while an
-in-memory Prisma dependency evaluates current predicates before and after access changes. It covers
-all linked room types, revoked operator access, chat exit/archive/platform eligibility, refill/cursor
-and null-message boundaries, and database error propagation. It is query-contract regression coverage;
-actual PostgreSQL concurrency and authenticated alpha behavior require separate integration/QA evidence.
+in-memory Prisma dependency evaluates the list predicates and order. It covers all linked room types,
+revoked operator access, chat exit/archive/platform eligibility, keyset paging, null-message and
+vanished-cursor boundaries, and database error propagation.
+`test/chat/chat-room-reads.integration-spec.ts` (PostgreSQL, CI) covers the batched preview and
+unread SQL under blocks in both directions and the visibility boundary, per-message read counts,
+`(sentAt, id)` paging inside one millisecond, the contact settle step, and the statement budget per
+request (list page ≤ 15, message page ≤ 8, read marker ≤ 5).
 
 `test/chat/chat-safety.integration-spec.ts` uses actual HTTP, DTO guards and PostgreSQL, with isolated
 fictional users. It verifies reporting, membership/self guards, bilateral history/preview/unread filtering,

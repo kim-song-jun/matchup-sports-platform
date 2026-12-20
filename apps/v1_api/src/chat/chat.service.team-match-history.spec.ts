@@ -125,7 +125,22 @@ function chatWorld(kind: RoomKind) {
     v1TeamMatch: { findFirst: jest.fn(async () => ({ hostTeamId: 'team-h', approvedApplicantTeamId: 'team-a' })) },
     v1TeamMembership: { findFirst: jest.fn(async () => ({ id: 'membership-1' })), findMany: jest.fn(async () => []) },
     v1TeamContact: { updateMany: jest.fn() },
-    $queryRaw: jest.fn(async () => []),
+    // chat-room-reads 의 두 SQL 을 열람 경계·읽음 표시만 평가한다(차단은 이 스펙의 관심사가 아니다).
+    $queryRaw: jest.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => {
+      const entered = (row: Row) => row.status === 'active' && row.visibleFromAt !== null;
+      const lastReadAt = (row: Row) => messages.find((message) => message.id === row.lastReadMessageId)?.sentAt ?? null;
+      if (sql.join('?').includes('"blockedWith"')) {
+        return participants.filter(entered).map((row) => ({ userId: row.userId, visibleFromAt: row.visibleFromAt, lastReadAt: lastReadAt(row), blockedWith: [] }));
+      }
+      const [viewerUserId] = values;
+      return participants.filter((row) => row.userId === viewerUserId && row.visibleFromAt !== null).map((row) => {
+        const visible = messages.filter((message) => message.sentAt >= row.visibleFromAt).sort((a, b) => b.sentAt - a.sentAt);
+        const readAt = lastReadAt(row);
+        const unread = visible.filter((message) => message.status === 'sent' && message.messageType !== 'system'
+          && message.senderUserId !== viewerUserId && (!readAt || message.sentAt > readAt));
+        return { chatRoomId: room.id, lastMessageId: visible[0]?.id ?? null, lastMessageBody: visible[0]?.body ?? null, lastMessageSentAt: visible[0]?.sentAt ?? null, unreadCount: unread.length };
+      });
+    }),
     $transaction: jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
   };
 

@@ -643,7 +643,8 @@ export const gameSchemaSourceManifest = {
   // 2026-12-20: additive V1Notification.alimtalkAttemptedAt + alimtalkResultCode (20261220090000_v1_notification_alimtalk); historical game migration unchanged.
   // 2026-12-20: additive V1TeamRecruitment.ageGroups (20261220100000_v1_team_recruitment_age_groups); historical game migration unchanged.
   // 2026-12-20: additive V1PolicyNoticeAcknowledgement (20261220120000_v1_policy_notice_acknowledgements); historical game migration unchanged.
-  schema: 'b8af30b92d1042c31afb5d88a038ce259c6213fb9ce35370c5012502d0d33c99',
+  // 2026-12-20: V1ChatMessage index (chat_room_id, sent_at) widened to (chat_room_id, sent_at, id) (20261220140000_v1_chat_messages_room_sent_id_index); index only, historical game migration unchanged.
+  schema: '0b7624a924535e321a78d63d278bb935f4d07e1bd58cc6607f0a30384e568eec',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

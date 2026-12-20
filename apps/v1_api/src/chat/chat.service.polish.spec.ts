@@ -52,6 +52,7 @@ describe('ChatService room polish', () => {
     v1ChatRoomParticipant: { findMany: jest.Mock; findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     v1Notification: { createMany: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock };
+    $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   };
 
@@ -74,6 +75,7 @@ describe('ChatService room polish', () => {
       v1ChatRoomParticipant: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
       v1Notification: { createMany: jest.fn() },
       v1StatusChangeLog: { create: jest.fn() },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };
     const p = prisma;
@@ -177,9 +179,11 @@ describe('ChatService room polish', () => {
         senderUser: { id: userB.id, profile: { nickname: 'Bob', displayName: null, profileImageUrl: null } },
       },
     ]);
-    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([
-      { userId: userA.id, visibleFromAt, lastReadMessage: { sentAt: messageSentAt } },
-      { userId: userB.id, visibleFromAt, lastReadMessage: null },
+    // 읽은 사람 조회(chatMessageReaders): A 는 이 메시지까지 읽었고 B 는 아직이다. C 도 안 읽었지만 A 와 차단 관계다.
+    prisma.$queryRaw.mockResolvedValue([
+      { userId: userA.id, visibleFromAt, lastReadAt: messageSentAt, blockedWith: [] },
+      { userId: userB.id, visibleFromAt, lastReadAt: null, blockedWith: [] },
+      { userId: 'user-c', visibleFromAt, lastReadAt: null, blockedWith: [userA.id] },
     ]);
 
     const result = await service.messages(userA, 'room-1', { limit: 30 });
@@ -189,6 +193,8 @@ describe('ChatService room polish', () => {
         where: expect.objectContaining({ chatRoomId: 'room-1', sentAt: { gte: visibleFromAt } }),
       }),
     );
+    // 차단 쌍은 화면에 나온 사람 메시지의 보낸 사람만 묻는다 — 시스템 줄(B)은 읽음 수가 없어 빠진다.
+    expect(prisma.$queryRaw.mock.calls[0].slice(1)).toEqual([[userA.id], [userA.id], 'room-1']);
     expect(result.items).toEqual([
       expect.objectContaining({ messageId: 'message-1', messageType: 'text', unreadCount: 1 }),
       expect.objectContaining({ messageId: 'join-1', messageType: 'system', systemEventType: 'joined', unreadCount: 0 }),
@@ -212,9 +218,9 @@ describe('ChatService room polish', () => {
       senderUser: { id: userA.id, profile: { nickname: 'Alice', displayName: null, profileImageUrl: null } },
     });
     prisma.v1ChatMessage.findMany.mockResolvedValue([imageMessage('photo-1', 'sent'), imageMessage('photo-2', 'hidden')]);
-    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([
-      { userId: userA.id, visibleFromAt, lastReadMessage: { sentAt } },
-      { userId: userB.id, visibleFromAt, lastReadMessage: null },
+    prisma.$queryRaw.mockResolvedValue([
+      { userId: userA.id, visibleFromAt, lastReadAt: sentAt, blockedWith: [] },
+      { userId: userB.id, visibleFromAt, lastReadAt: null, blockedWith: [] },
     ]);
 
     const result = await service.messages(userA, 'room-1', { limit: 30 });
@@ -239,9 +245,9 @@ describe('ChatService room polish', () => {
       senderUser: { id: userA.id, profile: { nickname: 'Alice', displayName: null, profileImageUrl: null } },
     });
     prisma.v1ChatMessage.findMany.mockResolvedValue([shareMessage('share-1', 'sent'), shareMessage('share-2', 'hidden')]);
-    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([
-      { userId: userA.id, visibleFromAt, lastReadMessage: { sentAt } },
-      { userId: userB.id, visibleFromAt, lastReadMessage: null },
+    prisma.$queryRaw.mockResolvedValue([
+      { userId: userA.id, visibleFromAt, lastReadAt: sentAt, blockedWith: [] },
+      { userId: userB.id, visibleFromAt, lastReadAt: null, blockedWith: [] },
     ]);
 
     const result = await service.messages(userA, 'room-1', { limit: 30 });

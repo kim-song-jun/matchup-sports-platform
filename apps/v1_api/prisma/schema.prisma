@@ -2422,7 +2422,7 @@ model V1ChatMessage {
   attachmentAsset    V1UploadAsset?          @relation("V1ChatMessageAttachment", fields: [attachmentAssetId], references: [id], onDelete: SetNull)
   readByParticipants V1ChatRoomParticipant[] @relation("V1LastReadMessage")
 
-  @@index([chatRoomId, sentAt])
+  @@index([chatRoomId, sentAt, id])
   @@index([attachmentAssetId])
   @@index([senderUserId])
   @@index([status])

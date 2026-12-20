@@ -36,6 +36,8 @@ function matches(value: unknown, condition: unknown): boolean {
       case 'not': return !matches(value, expected);
       case 'gte': return value instanceof Date && expected instanceof Date && value >= expected;
       case 'gt': return value instanceof Date && expected instanceof Date && value > expected;
+      case 'lt': return (value instanceof Date && expected instanceof Date && value < expected)
+        || (typeof value === 'string' && typeof expected === 'string' && value < expected);
       default:
         if (!isRow(value)) return false;
         if (!(key in value)) throw new Error(`Unsupported fake predicate field: ${key}`);
@@ -89,91 +91,107 @@ function firstRelation(row: Row, key: string): Row {
   return value[0];
 }
 
-async function world(rooms: Room[], afterKeys: () => void = () => {}) {
-  let keyRead = false;
-  const findMany = jest.fn(async (args: Prisma.V1ChatRoomFindManyArgs) => {
-    const selected = rooms.filter((room) => matches(room, args.where ?? {}));
-    if (args.select) {
-      const keys = selected.map(({ id, lastMessageAt, createdAt }) => ({ id, lastMessageAt, createdAt }));
-      if (!keyRead) { keyRead = true; afterKeys(); }
-      return keys;
+type OrderSpec = 'asc' | 'desc' | { sort: 'asc' | 'desc'; nulls?: 'first' | 'last' };
+
+/** Generic ORDER BY over fixture rows — the order itself is what the pagination tests check. */
+function compareBy(orderBy: Array<Record<string, OrderSpec>>) {
+  return (a: Row, b: Row) => {
+    for (const entry of orderBy) {
+      const [field, spec] = Object.entries(entry)[0];
+      const sort = typeof spec === 'string' ? spec : spec.sort;
+      const nullsLast = typeof spec === 'string' ? sort === 'asc' : spec.nulls === 'last';
+      const [left, right] = [a[field], b[field]];
+      if (left === right || (left instanceof Date && right instanceof Date && left.getTime() === right.getTime())) continue;
+      if (left === null || right === null) return (left === null) === nullsLast ? 1 : -1;
+      const ascending = (left as Date | string) < (right as Date | string) ? -1 : 1;
+      return sort === 'asc' ? ascending : -ascending;
     }
-    const messageWhere = isRow(args.include?.messages) ? args.include.messages.where : {};
-    return selected.map((room) => ({ ...room, messages: room.messages.filter((message) => matches(message, messageWhere ?? {})).slice(0, 1) }));
-  });
+    return 0;
+  };
+}
+
+async function world(rooms: Room[]) {
+  const findMany = jest.fn(async (args: Prisma.V1ChatRoomFindManyArgs) => rooms
+    .filter((room) => matches(room, args.where ?? {}))
+    .sort(compareBy(args.orderBy as Array<Record<string, OrderSpec>>))
+    .slice(0, args.take));
+  const findFirst = jest.fn(async (args: Prisma.V1ChatRoomFindFirstArgs) => rooms.find((room) => matches(room, args.where ?? {})) ?? null);
+  // The summary SQL (preview + unread) is covered against PostgreSQL in test/chat; here it echoes the
+  // fixture's newest message so the row mapping is observable.
+  const $queryRaw = jest.fn(async (_sql: TemplateStringsArray, _viewer: string, roomIds: string[]) => rooms
+    .filter((room) => roomIds.includes(room.id))
+    .map((room) => ({
+      chatRoomId: room.id, unreadCount: 1,
+      lastMessageId: room.messages[0]?.id ?? null, lastMessageBody: room.messages[0]?.body ?? null, lastMessageSentAt: room.messages[0]?.sentAt ?? null,
+    })));
   const prisma = {
-    v1ChatRoom: { findMany, updateMany: jest.fn(async () => ({ count: 0 })) },
-    v1TeamContact: { updateMany: jest.fn(async () => ({ count: 0 })) },
-    v1ChatMessage: { count: jest.fn(async () => 1), findUnique: jest.fn(async () => null) },
+    v1ChatRoom: { findMany, findFirst, updateMany: jest.fn(async () => ({ count: 0 })) },
+    v1TeamContact: { findFirst: jest.fn(async () => null), updateMany: jest.fn(async () => ({ count: 0 })) },
+    $queryRaw,
   };
   const module = await Test.createTestingModule({ providers: [ChatService,
     { provide: PrismaService, useValue: prisma }, { provide: RealtimeGateway, useValue: {} },
     { provide: WebPushService, useValue: {} }, { provide: getLoggerToken(ChatService.name), useValue: {} },
   ] }).compile();
-  return { service: module.get(ChatService), findMany };
+  return { service: module.get(ChatService), findMany, $queryRaw };
 }
 
 describe('ChatService.rooms current content access', () => {
   it.each<RoomType>(['match', 'team', 'team_match', 'team_contact'])('returns the real title and preview for an entitled %s user', async (kind) => {
     const { service } = await world([fixture(kind)]);
     const result = await service.rooms(viewer, { roomType: kind });
-    expect(result.items).toMatchObject([{ roomId: 'room-1', title: kind === 'team_contact' ? 'Title room-1 ↔ Away' : 'Title room-1', lastMessage: { contentPreview: 'Preview room-1' } }]);
+    expect(result.items).toMatchObject([{ roomId: 'room-1', title: kind === 'team_contact' ? 'Title room-1 ↔ Away' : 'Title room-1', lastMessage: { contentPreview: 'Preview room-1' }, unreadCount: 1 }]);
     expect(result.pageInfo).toEqual({ hasNext: false, nextCursor: null });
   });
 
-  it.each<RoomType>(['match', 'team', 'team_match', 'team_contact'])('omits title and new preview when %s entitlement is revoked after keys', async (kind) => {
+  it.each<RoomType>(['match', 'team', 'team_match', 'team_contact'])('omits the room once %s entitlement is revoked', async (kind) => {
     const room = fixture(kind);
-    const { service } = await world([room], () => {
-      switch (kind) {
-        case 'match': firstRelation(relation(room, 'match'), 'participants').status = 'cancelled'; break;
-        case 'team': firstRelation(relation(room, 'team'), 'memberships').status = 'left'; break;
-        case 'team_match': firstRelation(relation(relation(room, 'teamMatch'), 'hostTeam'), 'memberships').role = 'member'; break;
-        case 'team_contact': firstRelation(relation(relation(room, 'teamContact'), 'fromTeam'), 'memberships').role = 'member'; break;
-      }
-      room.messages[0].body = 'New secret after revocation';
-    });
+    switch (kind) {
+      case 'match': firstRelation(relation(room, 'match'), 'participants').status = 'cancelled'; break;
+      case 'team': firstRelation(relation(room, 'team'), 'memberships').status = 'left'; break;
+      case 'team_match': firstRelation(relation(relation(room, 'teamMatch'), 'hostTeam'), 'memberships').role = 'member'; break;
+      case 'team_contact': firstRelation(relation(relation(room, 'teamContact'), 'fromTeam'), 'memberships').role = 'member'; break;
+    }
+    const { service, $queryRaw } = await world([room]);
     expect(await service.rooms(viewer, { roomType: kind })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
+    // No preview is read for a room the viewer may not list.
+    expect($queryRaw).not.toHaveBeenCalled();
   });
 
   it.each(['revocation', 'support role'])('omits the platform operator room after admin %s', async (change) => {
     const room = fixture('team_match', 'platform', true);
-    const { service } = await world([room], () => {
-      const admin = relation(relation(relation(room, 'teamMatch'), 'createdByUser'), 'adminUser');
-      if (change === 'revocation') admin.revokedAt = sentAt; else admin.adminRole = 'support';
-    });
+    const admin = relation(relation(relation(room, 'teamMatch'), 'createdByUser'), 'adminUser');
+    if (change === 'revocation') admin.revokedAt = sentAt; else admin.adminRole = 'support';
+    const { service } = await world([room]);
     expect((await service.rooms(viewer, { roomType: 'team_match' })).items).toEqual([]);
   });
 
-  it.each(['participant exit', 'archive', 'platform messages hidden'])('omits content after %s between reads', async (change) => {
+  it.each(['participant exit', 'archive', 'platform messages hidden'])('omits the room after %s', async (change) => {
     const room = fixture('team_match', 'platform', true);
-    const { service } = await world([room], () => {
-      if (change === 'participant exit') room.participants[0].status = 'left';
-      else if (change === 'archive') room.status = 'archived';
-      else room.messages[0].status = 'hidden';
-    });
+    if (change === 'participant exit') room.participants[0].status = 'left';
+    else if (change === 'archive') room.status = 'archived';
+    else room.messages[0].status = 'hidden';
+    const { service } = await world([room]);
     expect((await service.rooms(viewer, { roomType: 'team_match' })).items).toEqual([]);
   });
 
-  it.each(['first', 'whole batch'])('refills the page after the %s loses access and advances past retained rooms', async (change) => {
-    const rooms = [fixture('team', 'c'), fixture('team', 'b'), fixture('team', 'a')];
-    const { service } = await world(rooms, () => {
-      firstRelation(relation(rooms[0], 'team'), 'memberships').status = 'left';
-      if (change === 'whole batch') firstRelation(relation(rooms[1], 'team'), 'memberships').status = 'left';
-    });
-    const first = await service.rooms(viewer, { roomType: 'team', limit: 1 });
-    expect(first.items.map((item) => item.roomId)).toEqual([change === 'first' ? 'b' : 'a']);
-    expect(first.pageInfo).toEqual(change === 'first' ? { hasNext: true, nextCursor: 'b' } : { hasNext: false, nextCursor: null });
-    if (first.pageInfo.nextCursor) {
-      const second = await service.rooms(viewer, { roomType: 'team', limit: 1, cursor: first.pageInfo.nextCursor });
-      expect(second.items.map((item) => item.roomId)).toEqual(['a']);
-      expect(second.pageInfo).toEqual({ hasNext: false, nextCursor: null });
+  it('pages in last-message order without gaps, skipping rooms the viewer lost', async () => {
+    const at = (day: number) => new Date(`2026-10-0${day}T00:00:00Z`);
+    const rooms = [fixture('team', 'a'), fixture('team', 'b'), fixture('team', 'c'), fixture('team', 'd')];
+    rooms.forEach((room, index) => { room.lastMessageAt = at(index + 1); });
+    // Same last-message time and creation time as c: id breaks the tie (d before c).
+    rooms[3].lastMessageAt = at(3);
+    firstRelation(relation(rooms[1], 'team'), 'memberships').status = 'left';
+    const { service } = await world(rooms);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 5; guard++) {
+      const page = await service.rooms(viewer, { roomType: 'team', limit: 1, cursor });
+      seen.push(...page.items.map((item) => item.roomId));
+      if (!page.pageInfo.hasNext) break;
+      cursor = page.pageInfo.nextCursor ?? undefined;
     }
-  });
-
-  it('terminates when every candidate loses access', async () => {
-    const rooms = [fixture('team', 'b'), fixture('team', 'a')];
-    const { service } = await world(rooms, () => rooms.forEach((room) => { room.status = 'archived'; }));
-    expect(await service.rooms(viewer, { roomType: 'team', limit: 1 })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
+    expect(seen).toEqual(['d', 'c', 'a']);
   });
 
   it('keeps real-message rooms before null-message rooms across the cursor', async () => {
@@ -189,20 +207,16 @@ describe('ChatService.rooms current content access', () => {
   });
 
   it('keeps disappeared cursors at the end instead of restarting the list', async () => {
-    const { service } = await world([fixture('team')]);
+    const lost = fixture('team', 'lost');
+    firstRelation(relation(lost, 'team'), 'memberships').status = 'left';
+    const { service } = await world([fixture('team'), lost]);
     expect(await service.rooms(viewer, { roomType: 'team', cursor: 'missing' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
+    expect(await service.rooms(viewer, { roomType: 'team', cursor: 'lost' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
   });
 
-  it('does not expose a preview older than the participant visibility boundary', async () => {
-    const room = fixture('team'); room.participants[0].visibleFromAt = new Date('2026-10-03T00:00:00Z');
-    const { service } = await world([room]);
-    expect((await service.rooms(viewer, { roomType: 'team' })).items).toMatchObject([{ roomId: room.id, lastMessage: null }]);
-  });
-
-  it.each([1, 2])('propagates a failure from room query %i', async (queryNumber) => {
-    const { service, findMany } = await world([fixture('team')]);
-    if (queryNumber === 1) findMany.mockRejectedValueOnce(new Error('Database unavailable'));
-    else findMany.mockImplementationOnce(async () => [{ id: 'room-1', createdAt, lastMessageAt: sentAt }]).mockRejectedValueOnce(new Error('Database unavailable'));
+  it.each(['room list', 'summary'])('propagates a failure from the %s query', async (query) => {
+    const { service, findMany, $queryRaw } = await world([fixture('team')]);
+    (query === 'room list' ? findMany : $queryRaw).mockRejectedValueOnce(new Error('Database unavailable'));
     await expect(service.rooms(viewer, { roomType: 'team' })).rejects.toThrow('Database unavailable');
   });
 });

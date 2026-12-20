@@ -129,6 +129,17 @@ export function trackRoute(path: string): void {
 }
 
 /**
+ * Silences every hit of this page session, including the page_views gtag.js sends by itself.
+ * gtag.js reads `window['ga-disable-<id>']` when a hit goes out, so it can be set after config.
+ * One-way: a session that browsed as a member never counts, and leaving member access reloads the page.
+ */
+export function suppressAnalytics(): void {
+  const measurementId = getGaMeasurementId();
+  if (typeof window === 'undefined' || !measurementId) return;
+  (window as unknown as Record<string, unknown>)[`ga-disable-${measurementId}`] = true;
+}
+
+/**
  * Ties hits to the signed-in member through GA4 `user_id`; `null` clears it so the next visitor in this
  * browser is not attributed to the previous member. The value is the server's pseudonymous
  * `analyticsUserId`, never the member id or contact details. It goes through `set`: a repeated `config`

@@ -12,9 +12,15 @@ async function legalDocumentForRequest(searchParams: SearchParams) {
   return legalDocumentForQuery(firstSearchParam(params.document), firstSearchParam(params.mode));
 }
 
+const CONSENT_STEP_MODES = ['signup', 'social', 'renewal'];
+
 export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
   const document = await legalDocumentForRequest(searchParams);
-  return document ? { title: LEGAL_DOCUMENT_TITLES[document] } : {};
+  if (document) return { title: LEGAL_DOCUMENT_TITLES[document] };
+  // 가입·재동의 단계는 문서 제목이 아니라 단계 제목을 쓴다.
+  const { document: requestedDocument, mode } = await searchParams;
+  const isConsentStep = !requestedDocument && CONSENT_STEP_MODES.includes(firstSearchParam(mode) ?? '');
+  return isConsentStep ? { title: '약관 동의' } : {};
 }
 
 // 법적 문서라 새 판을 게시한 직후 옛 판이 나가지 않게 캐시 없이 받는다. 실패하면 첫 값 없이 두고

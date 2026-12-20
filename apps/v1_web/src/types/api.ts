@@ -294,13 +294,16 @@ export type V1LinkEmailCompleteResult = {
   email: string;
 };
 
-/** 직접 뗄 수 있는 로그인 수단. 서버는 이 셋만 받는다. */
-export type V1UnlinkableProvider = 'kakao' | 'apple' | 'email';
+/** 이 계정으로 지금 로그인할 수 있는 수단. */
+export type V1SignInProvider = 'kakao' | 'apple' | 'email';
+
+/** 직접 뗄 수 있는 연결. 서버는 이 넷만 받는다. 네이버는 로그인 경로가 끝난 옛 연결이다. */
+export type V1UnlinkableProvider = V1SignInProvider | 'naver';
 
 /**
  * `POST /auth/identities/unlink` — 로그인한 지 30분이 넘으면 403 `RECENT_LOGIN_REQUIRED`, 운영자 계정은 403
- * `SOCIAL_LINK_ADMIN_FORBIDDEN`, 계정에 없는(이미 뗀) 수단은 404 `LOGIN_METHOD_NOT_FOUND`, 마지막 남은 수단은
- * 409 `LAST_LOGIN_METHOD`. 성공하면 다른 기기는 모두 로그아웃되고 이 기기의 쿠키만 새로 발급된다.
+ * `SOCIAL_LINK_ADMIN_FORBIDDEN`, 계정에 없는(이미 뗀) 수단은 404 `LOGIN_METHOD_NOT_FOUND`, 마지막 남은 로그인
+ * 수단은 409 `LAST_LOGIN_METHOD`(네이버는 로그인 수단이 아니라 이 거절을 받지 않는다). 성공하면 다른 기기는 모두 로그아웃되고 이 기기의 쿠키만 새로 발급된다.
  */
 export type V1UnlinkLoginMethodPayload = {
   provider: V1UnlinkableProvider;
@@ -771,6 +774,10 @@ export type V1Match = {
     applicationId: string | null;
     participantId: string | null;
     participantStatus?: 'active' | 'completed' | 'no_show' | 'cancelled' | 'removed' | null;
+    /** 호스트가 승인을 취소했을 때(`state: 'cancelled_by_host'`) 호스트가 남긴 사유. 상세 응답에만 있다. */
+    endedReason?: string | null;
+    /** 호스트가 신청을 거절했을 때(`state: 'rejected'`) 거절한 시각(ISO). 상세 응답에만 있다. */
+    rejectedAt?: string | null;
     canApply: boolean;
     ctaLabel?: string;
     disabledReason?: string | null;

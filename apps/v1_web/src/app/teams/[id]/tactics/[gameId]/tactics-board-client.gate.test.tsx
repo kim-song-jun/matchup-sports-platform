@@ -62,6 +62,7 @@ function start(save: Parameters<typeof http.put>[1]) {
   server = setupServer(
     http.get(BOARD_PATH, () => ok(BOARD)),
     http.get('*/api/v1/teams/team-1/members', () => ok(MEMBERS)),
+    http.get('*/api/v1/teams/team-1/games/game-1/roster', () => ok({ participants: [{ userId: 'u1', displayName: '선수01' }] })),
     http.put(BOARD_PATH, save),
     http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
   );

@@ -41,7 +41,7 @@ import { requestNativeAppleLinkPayload, requestNativeKakaoLinkPayload } from '@/
 import type { NativeCredentialResult } from '@/lib/native-social-credentials';
 import { unlinkResultFromError } from '@/lib/unlink-result';
 import type { UnlinkOutcome } from '@/lib/unlink-result';
-import type { V1LinkableProvider, V1LinkSocialResult, V1UnlinkableProvider } from '@/types/api';
+import type { V1LinkableProvider, V1LinkSocialResult, V1SignInProvider, V1UnlinkableProvider } from '@/types/api';
 import { LinkResultNotice, linkSuccessToast, UnlinkResultNotice, unlinkSuccessToast } from './link-result-notice';
 
 const LIST_CHANGING_UNLINK_RESULTS: ReadonlySet<UnlinkOutcome['unlinkResult']> = new Set(['unlinked', 'not_found', 'last']);
@@ -135,17 +135,19 @@ function LastMethodNote() {
 }
 
 /** 해제 확인 창의 설명. `staying` 은 해제하고도 로그인에 쓸 수 있는 나머지 수단이다. */
-function unlinkConfirmMessage(method: V1UnlinkableProvider, staying: readonly V1UnlinkableProvider[]): string {
+function unlinkConfirmMessage(method: V1UnlinkableProvider, staying: readonly V1SignInProvider[]): string {
   const stayingNames = staying.map((provider) => LOGIN_METHOD_NAME[provider]);
   const lead = {
     email: '이 이메일과 비밀번호로는 더 이상 로그인할 수 없어요.',
     kakao: '카카오 버튼으로는 더 이상 이 계정에 로그인할 수 없어요.',
     apple: 'Apple 버튼으로는 더 이상 이 계정에 로그인할 수 없어요.',
+    naver: '네이버 연결 정보를 지워요. 네이버로는 이미 로그인할 수 없어요.',
   }[method];
   const tail = {
     email: '',
     kakao: ' 같은 카카오 계정은 다시 연결할 수 있어요.',
     apple: ' 다시 연결하려면 iOS 앱에서 해야 해요.',
+    naver: ' 네이버는 다시 연결할 수 없어요.',
   }[method];
   return `${lead}${stayingNames.length > 0 ? ` ${stayingNames.join('·')} 로그인은 그대로 쓸 수 있어요.` : ''}${tail}`;
 }
@@ -358,7 +360,7 @@ export function LoginMethodsPageClient() {
   // 다른 수단으로 로그인할 수 있어야 뗄 수 있다(서버의 마지막 수단 판정과 같은 기준). 운영 권한·가입 미완료 계정은 서버가 어차피 거절하므로 버튼도 두지 않는다.
   const usableMethods = signInMethods(providers, authMe.data.user.hasPassword === true);
   const staying = (method: V1UnlinkableProvider) => usableMethods.filter((provider) => provider !== method);
-  const unlinkDetail = (method: V1UnlinkableProvider) => {
+  const unlinkDetail = (method: V1SignInProvider) => {
     if (!canLink) return undefined;
     return staying(method).length > 0
       ? <UnlinkButton method={method} disabled={busy} onClick={() => openUnlink(method)} />
@@ -508,7 +510,14 @@ export function LoginMethodsPageClient() {
                 />
               )}
               {has('naver') ? (
-                <ProviderRow mark="other" label="네이버 로그인" caption="지금은 네이버로 로그인할 수 없어요" badge={<ConnectedBadge />} />
+                <ProviderRow
+                  mark="other"
+                  label="네이버 로그인"
+                  caption={canLink ? '종료된 로그인 방법이에요. 연결 정보를 지울 수 있어요' : '종료된 로그인 방법이에요'}
+                  // 네이버는 로그인 수단이 아니라 남은 수단 수와 상관없이 언제나 뗄 수 있다.
+                  detail={canLink ? <UnlinkButton method="naver" disabled={busy} onClick={() => openUnlink('naver')} /> : undefined}
+                  badge={<span className="tm-badge tm-badge-grey">사용 중단</span>}
+                />
               ) : null}
             </ul>
           </Card>

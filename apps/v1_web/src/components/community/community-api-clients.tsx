@@ -40,6 +40,7 @@ import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCand
 import { chatRoomContextSub, chatRoomDestinationLabel, chatRoomTypeLabel } from '@/lib/chat-route';
 import { displayInitials } from '@/lib/display-initials';
 import { MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
+import { CHAT_MESSAGE_MAX_LENGTH, chatMessageLength } from './chat-message-limit';
 import { composerBlockFromSendError, describeChatComposerBlock, describeChatRoomLoadError, pickChatRoomLoadError } from './chat-room-load-error';
 
 type ChatCategory = ChatRoomModel['type'] | '전체';
@@ -299,7 +300,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
       // 로딩 중 재클릭/재입력 시 중복 제출 방지 — isPending 은 disabled 속성과 동일하게 리렌더
       // 이후에나 반영되는 값이라 동시 클릭까지 막지는 못하지만, 스피너가 보이는 동안의
       // 재클릭/재입력은 막는다(동시 클릭 방지가 필요하면 ref 락을 따로 둔다).
-      if (!content || send.isPending) return;
+      if (!content || chatMessageLength(content) > CHAT_MESSAGE_MAX_LENGTH || send.isPending) return;
       send.mutate(
         { content },
         {
@@ -398,10 +399,16 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
 export function NotificationsPageClient() {
   const router = useRouter();
   const [readAllToastVisible, setReadAllToastVisible] = useState(false);
+  const [readErrorVisible, setReadErrorVisible] = useState(false);
   // "더 보기" 무한 목록 — useV1MyMatchesInfinite/MyMatchesPageClient 와 동일한 패턴.
   const query = useV1NotificationsInfinite();
   const read = useV1ReadNotification();
   const readAll = useV1ReadAllNotifications();
+
+  const flashReadError = () => {
+    setReadErrorVisible(true);
+    window.setTimeout(() => setReadErrorVisible(false), 3000);
+  };
 
   // 더 보기 실패는 이미 받은 목록을 지우지 않는다 — 전체 에러는 첫 페이지 실패일 때만.
   const status: NotificationsViewModel['status'] = query.isPending
@@ -430,6 +437,7 @@ export function NotificationsPageClient() {
     notifications,
     readAllPending: readAll.isPending,
     readAllToastVisible,
+    readErrorVisible,
     onReadAll: () =>
       readAll.mutate(
         {},
@@ -438,12 +446,13 @@ export function NotificationsPageClient() {
             setReadAllToastVisible(true);
             window.setTimeout(() => setReadAllToastVisible(false), 2200);
           },
+          onError: flashReadError,
         },
       ),
     // 카드 탭은 상세 시트를 여는 동작 — 읽음 처리만 하고 이동은 시트 CTA(onNavigate)가 맡는다.
     onOpen: (notification) => {
       trackEvent('notification_click', { type: notification.type });
-      if (notification.unread) read.mutate(notification.id);
+      if (notification.unread) read.mutate(notification.id, { onError: flashReadError });
     },
     onNavigate: (notification) => router.push(notification.href),
     hasNext: query.hasNextPage,

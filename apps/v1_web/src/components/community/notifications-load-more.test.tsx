@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NotificationsPageClient } from './community-api-clients';
 
 // useV1MyMatchesInfinite/my-matches-client.test.tsx와 동일한 "더 보기" 무한 목록 테스트 패턴.
@@ -7,6 +7,7 @@ const mock = vi.hoisted(() => ({
   query: vi.fn(),
   fetchNextPage: vi.fn(),
   readMutate: vi.fn(),
+  readAllMutate: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
@@ -15,7 +16,7 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     ...actual,
     useV1NotificationsInfinite: mock.query,
     useV1ReadNotification: () => ({ mutate: mock.readMutate }),
-    useV1ReadAllNotifications: () => ({ mutate: vi.fn(), isPending: false }),
+    useV1ReadAllNotifications: () => ({ mutate: mock.readAllMutate, isPending: false }),
   };
 });
 
@@ -142,7 +143,7 @@ describe('알림 목록 "더 보기"', () => {
     }));
     render(<NotificationsPageClient />);
     fireEvent.click(screen.getByRole('button', { name: /새 소식 도착/ }));
-    expect(mock.readMutate).toHaveBeenCalledWith('unread-1');
+    expect(mock.readMutate).toHaveBeenCalledWith('unread-1', expect.objectContaining({ onError: expect.any(Function) }));
     mock.readMutate.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /지난 알림 확인함/ }));
     expect(mock.readMutate).not.toHaveBeenCalled();
@@ -180,5 +181,52 @@ describe('알림 목록 "더 보기"', () => {
     expect(screen.getByText('오늘')).toBeInTheDocument();
     expect(screen.getByText('오늘 알림')).toBeInTheDocument();
     expect(screen.getByText('예전 알림')).toBeInTheDocument();
+  });
+
+  describe('읽음 처리 실패 안내', () => {
+    const FAILED = '읽음 처리하지 못했어요. 다시 눌러 주세요';
+
+    afterEach(() => {
+      mock.readMutate.mockReset();
+      mock.readAllMutate.mockReset();
+    });
+
+    function showUnread() {
+      mock.query.mockReturnValue(baseQuery({
+        data: { pages: [{ unreadCount: 1, items: [notif({ notificationId: 'unread-1', title: '새 소식 도착' })] }] },
+      }));
+    }
+
+    it('모두 읽기가 실패하면 조용히 넘어가지 않고 오류를 알리며, 성공 안내는 띄우지 않는다', () => {
+      showUnread();
+      mock.readAllMutate.mockImplementation((_vars, options) => options.onError(new Error('server down')));
+      render(<NotificationsPageClient />);
+
+      fireEvent.click(screen.getAllByRole('button', { name: '모두 읽기' })[0]);
+
+      expect(screen.getByRole('alert')).toHaveTextContent(FAILED);
+      expect(screen.queryByText('모든 알림을 읽었어요')).not.toBeInTheDocument();
+    });
+
+    it('모두 읽기가 성공하면 성공 안내만 뜨고 오류는 뜨지 않는다', () => {
+      showUnread();
+      mock.readAllMutate.mockImplementation((_vars, options) => options.onSuccess());
+      render(<NotificationsPageClient />);
+
+      fireEvent.click(screen.getAllByRole('button', { name: '모두 읽기' })[0]);
+
+      expect(screen.getByText('모든 알림을 읽었어요')).toBeInTheDocument();
+      expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+    });
+
+    it('카드를 열 때 읽음 처리가 실패해도 같은 오류를 알린다', () => {
+      showUnread();
+      mock.readMutate.mockImplementation((_id, options) => options.onError(new Error('server down')));
+      render(<NotificationsPageClient />);
+
+      fireEvent.click(screen.getByRole('button', { name: /새 소식 도착/ }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent(FAILED);
+    });
   });
 });

@@ -24,6 +24,7 @@ export type NotificationEventType =
   | 'match_closed'
   | 'match_completed'
   | 'match_no_show'
+  | 'match_participant_removed'
   | 'match_updated'
   | 'match_proceed_confirmed'
   // 개인 매치 전날 한 번(호스트·확정 참가자). 발송은 jobs/lineup-reminders 워커가 tx 로 직접 쓴다 — targetId 는 matchId.
@@ -287,7 +288,8 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
     type === 'match_proceed_confirmed' ||
     type === 'match_day_before_reminder' ||
     type === 'match_completed' ||
-    type === 'match_no_show'
+    type === 'match_no_show' ||
+    type === 'match_participant_removed'
   ) {
     return 'matchEnabled';
   }
@@ -398,7 +400,8 @@ function targetTypeForEvent(type: NotificationEventType, competitionKind?: V1Com
     type === 'match_proceed_confirmed' ||
     type === 'match_day_before_reminder' ||
     type === 'match_completed' ||
-    type === 'match_no_show'
+    type === 'match_no_show' ||
+    type === 'match_participant_removed'
   ) {
     return 'match';
   }
@@ -673,6 +676,7 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   match_day_before_reminder: '매치가 있어요',
   match_completed: '매치가 완료됐어요. 리뷰를 남겨보세요!',
   match_no_show: '매치 불참으로 기록됐어요',
+  match_participant_removed: '매치 참가 승인이 취소됐어요',
   team_join_application_received: '{name}님이 가입을 신청했어요',
   team_join_application_accepted: '팀 가입 신청이 수락됐어요',
   team_join_application_rejected: '팀 가입 신청이 거절됐어요',
@@ -775,6 +779,7 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   match_day_before_reminder: '{matchup}',
   match_completed: '함께한 매치의 리뷰를 남겨보세요.',
   match_no_show: '호스트가 이번 매치를 불참으로 기록했어요.',
+  match_participant_removed: '호스트가 참가 승인을 취소했어요.',
   team_join_application_received: '"{team}" · 승인하거나 거절해 주세요.',
   team_join_application_accepted: '팀 가입이 승인됐어요.',
   team_join_application_rejected: '팀 가입 신청이 거절됐어요.',

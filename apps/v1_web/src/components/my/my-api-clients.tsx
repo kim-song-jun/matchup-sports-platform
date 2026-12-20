@@ -3,7 +3,7 @@
 import { PreferredPositionPicker } from './preferred-position-picker';
 import { ProfilePhotoCropper } from './profile-photo-cropper';
 import { MyDissolvedTeamsSection } from './my-dissolved-teams-section';
-import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -21,6 +21,7 @@ import { formatMissingProfileFields, getMissingRequiredProfileFields, hasBlockin
 import { formatBirthDate, isValidBirthDateDigits, normalizeSeparatedDigits, normalizeSignupDisplayName } from '@/components/auth/signup-profile-validation';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
 import { emailVerifyNudgeTarget } from './email-verify-nudge';
+import { describeInvitationActionError } from './invitation-action-error';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
@@ -100,6 +101,7 @@ import { RECORD_CONSENT_POLICY_HASH } from '@/lib/record-consent';
 import { isNativePushAvailable, requestNativePush } from '@/lib/native-push';
 import { displayInitials } from '@/lib/display-initials';
 import { RecordConsentFirstAnswer } from './record-consent-first-answer';
+import { ToggleStateLabel } from './toggle-state-label';
 import { WithdrawalErrorCard } from './withdrawal-error-card';
 import { WITHDRAWAL_GRACE_NOTICE } from './withdrawal-guidance';
 
@@ -283,9 +285,29 @@ export function MyInvitationsPageClient() {
   // 아이템별 pending — 전역 boolean이면 무관한 카드까지 잠기고, 단일 id면 두 건을
   // 연달아 처리할 때 뒤엣것이 앞엣것의 pending을 덮어쓴다(usePendingIds 주석 참조).
   const pendingInvitations = usePendingIds();
+  // 실패 안내: 카드가 남는 오류는 그 카드 아래에, 이미 처리돼 카드가 사라질 오류는 목록 위 한 줄에 둔다.
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const startAction = (invitationId: string) => {
+    setCardErrors(({ [invitationId]: _cleared, ...rest }) => rest);
+    setNotice(null);
+    pendingInvitations.start(invitationId);
+  };
+
+  const onActionError = (invitationId: string, action: 'accept' | 'decline', error: unknown) => {
+    const described = describeInvitationActionError(error, action);
+    if (!described) return;
+    if (described.settled) {
+      setNotice(described.message);
+      void query.refetch();
+    } else {
+      setCardErrors((current) => ({ ...current, [invitationId]: described.message }));
+    }
+  };
 
   const onAccept = (invitationId: string) => {
-    pendingInvitations.start(invitationId);
+    startAction(invitationId);
     accept.mutate({ invitationId }, {
       onSuccess: (result) => {
         if (result.teamId) {
@@ -294,6 +316,7 @@ export function MyInvitationsPageClient() {
           void query.refetch();
         }
       },
+      onError: (error) => onActionError(invitationId, 'accept', error),
       onSettled: () => pendingInvitations.finish(invitationId),
     });
   };
@@ -308,15 +331,19 @@ export function MyInvitationsPageClient() {
       tone: 'danger',
     }).then((ok) => {
       if (ok) {
-        pendingInvitations.start(invitationId);
-        decline.mutate({ invitationId }, { onSettled: () => pendingInvitations.finish(invitationId) });
+        startAction(invitationId);
+        decline.mutate({ invitationId }, {
+          onError: (error) => onActionError(invitationId, 'decline', error),
+          onSettled: () => pendingInvitations.finish(invitationId),
+        });
       }
     });
   };
 
   const model = {
-    invitations: (query.data?.items ?? []).map((item) => toMyInvitationItem(item, pendingInvitations.has(item.invitationId))),
+    invitations: (query.data?.items ?? []).map((item) => toMyInvitationItem(item, pendingInvitations.has(item.invitationId), cardErrors[item.invitationId] ?? null)),
     error: query.isError,
+    notice,
     onAccept,
     onDecline,
     onRetry: () => void query.refetch(),
@@ -679,6 +706,7 @@ export function ProfileEditPageClient() {
         <label className="tm-create-field">
           <span className="tm-text-label">이름</span>
           <input
+            autoComplete="name"
             className={`tm-input ${fieldErrors.realName ? 'tm-auth-input-error' : ''}`}
             value={realName}
             onChange={(event) => {
@@ -725,6 +753,7 @@ export function ProfileEditPageClient() {
                 setNicknameCheck({ status: 'idle', value: '' });
                 setFieldErrors((current) => ({ ...current, nickname: undefined }));
               }}
+              autoComplete="nickname"
               maxLength={40}
               required
               aria-invalid={fieldErrors.nickname ? true : undefined}
@@ -768,10 +797,12 @@ export function ProfileEditPageClient() {
         <label className="tm-create-field">
           <span className="tm-text-label">휴대폰 번호</span>
           <input
+            autoComplete="tel-national"
             className={`tm-input ${fieldErrors.phone ? 'tm-auth-input-error' : ''}`}
             inputMode="numeric"
             maxLength={13}
             placeholder="010-0000-0000"
+            type="tel"
             value={formatPhone(phoneDigits)}
             onChange={(event) => {
               setPhoneDigits(toDigits(event.target.value, 11));
@@ -1446,6 +1477,7 @@ export function LocationSettingsPageClient() {
 }
 
 export function NotificationSettingsPageClient() {
+  const idBase = useId();
   const settings = useV1Settings();
   const update = useV1UpdateSettings();
   const updateMarketing = useV1UpdateMarketingConsent();
@@ -1491,6 +1523,17 @@ export function NotificationSettingsPageClient() {
   // The server says no push channel exists for the account; a device switched on in this session counts too.
   const alimtalk = settings.data.alimtalk;
   const alimtalkPhone = alimtalk.available && !alimtalk.hasPushDevice && !deviceSubscribed ? alimtalk.maskedPhone : null;
+
+  // 켜는 중에는 토글을 미리 ON 위치로 옮긴다 — 권한 팝업·서비스워커 활성화·서버 저장까지 수 초가 걸려서,
+  // 그동안 토글이 그대로면 눌리지 않은 줄 알고 다시 누르게 된다. 다만 '켜짐'이라고 단정하지는 않고
+  // 라벨로 진행 중임을 밝힌다 — 실패하면 되돌아간다.
+  const recovering = pushBlocked && nativePushAvailable;
+  // 휴대폰 설정 화면을 열 수 없는 웹에서는 브라우저 사이트 설정이 유일한 해제 경로다.
+  const pushUnblockable = pushBlocked && !nativePushAvailable;
+  const showAsOn = deviceSubscribed || pushRegistration.isPending;
+  const pushCaptionId = `${idBase}-push-caption`;
+  const pushBlockedHintId = `${idBase}-push-blocked`;
+  const pendingKeys = new Set<string>(update.isPending ? Object.keys(update.variables?.notifications ?? {}) : []);
 
   const togglePush = async () => {
     setPushError(null);
@@ -1592,64 +1635,62 @@ export function NotificationSettingsPageClient() {
             </div>
           ) : null}
           {pushRegistration.permission !== 'unsupported' ? (
-            <div className="tm-card" style={{ padding: 0, marginBottom: 8 }}>
-              {(() => {
-                const blocked = pushBlocked;
-                // 켜는 중에는 토글을 미리 ON 위치로 옮긴다 — 권한 팝업·서비스워커
-                // 활성화·서버 저장까지 수 초가 걸려서, 그동안 토글이 그대로면 눌리지
-                // 않은 줄 알고 다시 누르게 된다. 다만 '켜짐'이라고 단정하지는 않고
-                // 라벨로 진행 중임을 밝힌다 — 실패하면 되돌아간다.
-                const recovering = blocked && nativePushAvailable;
-                const showAsOn = deviceSubscribed || pushRegistration.isPending;
-                return (
-                  <button
-                    className="tm-my-menu-row tm-pressable tm-noti-toggle-row"
-                    onClick={() => void (recovering ? openNativeNotificationSettings() : togglePush())}
-                    type="button"
-                    role={recovering ? undefined : 'switch'}
-                    aria-checked={recovering ? undefined : deviceSubscribed}
-                    aria-busy={pushRegistration.isPending}
-                    aria-label={recovering ? '휴대폰 알림 켜기' : '푸시 알림 받기'}
-                    disabled={(blocked && !nativePushAvailable) || pushRegistration.isPending}
-                    style={{
-                      width: '100%',
-                      background: 'none',
-                      border: 'none',
-                      textAlign: 'left',
-                      cursor: blocked && !nativePushAvailable ? 'not-allowed' : pushRegistration.isPending ? 'progress' : 'pointer',
-                      opacity: blocked && !nativePushAvailable ? 0.5 : 1,
-                    }}
-                  >
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="tm-text-body">푸시 알림 받기</div>
-                      <div className="tm-text-caption" style={{ marginTop: 3 }} role="status">
-                        {/* 상태별로 다른 문장을 쓴다 — 꺼져 있는데 "받아요"라고 하면 켜진 것으로 읽힌다.
-                            푸시 등록은 기기 단위라 그 사실도 켜졌을 때 알려준다. */}
-                        {pushRegistration.isPending
-                          ? pushRegistration.isSubscribed
-                            ? '끄는 중이에요…'
-                            : '켜는 중이에요… 알림 권한을 물어보면 허용해 주세요'
-                          : recovering
-                            ? '눌러서 휴대폰 설정을 열고 Teameet 알림을 허용해 주세요'
-                            : blocked
-                              ? '브라우저 설정에서 알림을 허용해 주세요'
+            <>
+              <div className="tm-card" style={{ padding: 0, marginBottom: 8 }}>
+                <button
+                  className="tm-my-menu-row tm-pressable tm-noti-toggle-row"
+                  onClick={() => void (recovering ? openNativeNotificationSettings() : togglePush())}
+                  type="button"
+                  role={recovering ? undefined : 'switch'}
+                  aria-checked={recovering ? undefined : deviceSubscribed}
+                  aria-busy={pushRegistration.isPending}
+                  aria-label={recovering ? '휴대폰 알림 켜기' : '푸시 알림 받기'}
+                  aria-describedby={pushUnblockable ? `${pushCaptionId} ${pushBlockedHintId}` : pushCaptionId}
+                  disabled={pushUnblockable || pushRegistration.isPending}
+                  style={{
+                    width: '100%',
+                    background: 'none',
+                    border: 'none',
+                    textAlign: 'left',
+                    cursor: pushUnblockable ? 'not-allowed' : pushRegistration.isPending ? 'progress' : 'pointer',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="tm-text-body">푸시 알림 받기</div>
+                    <div id={pushCaptionId} className="tm-text-caption" style={{ marginTop: 3 }} role="status">
+                      {/* 상태별로 다른 문장을 쓴다 — 꺼져 있는데 "받아요"라고 하면 켜진 것으로 읽힌다.
+                          푸시 등록은 기기 단위라 그 사실도 켜졌을 때 알려준다. */}
+                      {pushRegistration.isPending
+                        ? pushRegistration.isSubscribed
+                          ? '끄는 중이에요…'
+                          : '켜는 중이에요… 알림 권한을 물어보면 허용해 주세요'
+                        : recovering
+                          ? '눌러서 휴대폰 설정을 열고 Teameet 알림을 허용해 주세요'
+                          : pushBlocked
+                            ? '브라우저에서 알림이 차단돼 있어요'
                             : deviceSubscribed
                               ? '지금 이 기기에서 받고 있어요. 다른 기기에서는 따로 켜야 해요'
                               : '앱을 닫아도 알려 줘요'}
-                      </div>
                     </div>
-                    <span
-                      className="tm-text-caption"
-                      style={{ minWidth: 24, textAlign: 'right', color: showAsOn ? 'var(--blue700)' : 'var(--text-caption)' }}
-                      aria-hidden="true"
-                    >
-                      {pushRegistration.isPending ? '···' : deviceSubscribed ? 'ON' : 'OFF'}
-                    </span>
-                    <span className={`tm-toggle ${showAsOn ? 'tm-toggle-on' : ''}`} aria-hidden="true" />
-                  </button>
-                );
-              })()}
-            </div>
+                  </div>
+                  <ToggleStateLabel on={showAsOn} pending={pushRegistration.isPending} />
+                  <span
+                    className={`tm-toggle ${showAsOn ? 'tm-toggle-on' : ''}`}
+                    style={pushUnblockable ? { opacity: 0.5 } : undefined}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+              {/* 잠긴 줄 안에 넣으면 줄 전체에 걸린 흐림과 비활성 button 의 이름 덮어쓰기 때문에 읽히지도 들리지도 않는다. */}
+              {pushUnblockable ? (
+                <div id={pushBlockedHintId} style={{ marginBottom: 8 }}>
+                  <AlertBanner
+                    tone="info"
+                    message="브라우저의 사이트 설정(주소창 왼쪽 자물쇠)에서 알림을 허용으로 바꾼 뒤, 이 화면을 새로고침해 주세요."
+                  />
+                </div>
+              ) : null}
+            </>
           ) : null}
           {pushError ? (
             <Card pad={16} className="tm-auth-soft-card-warning" style={{ marginBottom: 8 }}>
@@ -1677,6 +1718,9 @@ export function NotificationSettingsPageClient() {
             <div className="tm-card" style={{ padding: 0 }}>
               {items.map((setting) => {
                 const enabled = Boolean(notifications && setting.keys.every((key) => notifications[key]));
+                const pending = setting.keys.some((key) => pendingKeys.has(key));
+                const labelId = `${idBase}-${setting.key}-label`;
+                const subId = `${idBase}-${setting.key}-sub`;
                 return (
                   <button
                     key={setting.key}
@@ -1686,20 +1730,16 @@ export function NotificationSettingsPageClient() {
                     disabled={!notifications || update.isPending}
                     role="switch"
                     aria-checked={enabled}
-                    aria-label={setting.label}
-                    style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                    aria-busy={pending}
+                    aria-labelledby={labelId}
+                    aria-describedby={subId}
+                    style={{ width: '100%', background: 'none', border: 'none', cursor: pending ? 'progress' : 'pointer', textAlign: 'left' }}
                   >
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="tm-text-body">{setting.label}</div>
-                      <div className="tm-text-caption" style={{ marginTop: 3 }}>{setting.sub}</div>
+                      <div id={labelId} className="tm-text-body">{setting.label}</div>
+                      <div id={subId} className="tm-text-caption" style={{ marginTop: 3 }}>{setting.sub}</div>
                     </div>
-                    <span
-                      className="tm-text-caption"
-                      style={{ minWidth: 24, textAlign: 'right', color: enabled ? 'var(--blue500)' : 'var(--text-caption)' }}
-                      aria-hidden="true"
-                    >
-                      {enabled ? 'ON' : 'OFF'}
-                    </span>
+                    <ToggleStateLabel on={enabled} pending={pending} />
                     <span className={`tm-toggle ${enabled ? 'tm-toggle-on' : ''}`} aria-hidden="true" />
                   </button>
                 );
@@ -1711,6 +1751,10 @@ export function NotificationSettingsPageClient() {
                 여기서 끈 종류는 알림함과 푸시 알림 모두에서 빠져요.
               </div>
             ) : null}
+            {/* 보류는 NotificationsService 를 거치는 팀 활동·팀매치 알림뿐이다. 경기 결과·출전정지·기록 연결은 webPush 를 직접 불러 밤에도 간다. */}
+            <div className="tm-text-caption tm-my-settings-footnote">
+              밤 9시~아침 9시에는 팀 활동·팀매치 신청·변경 푸시를 보내지 않고 알림함에만 쌓여요. 경기 결과·출전정지·기록 연결 알림과, 그 밤이 끝나기 전에 시작하는 일정·경기 알림은 밤에도 푸시로 보내요.
+            </div>
             {alimtalkPhone !== null ? (
               <div className="tm-text-caption tm-my-settings-footnote">
                 「경기·대회」를 끄면 카카오톡 알림톡도 오지 않아요.
@@ -1747,13 +1791,7 @@ export function NotificationSettingsPageClient() {
                         : `대회 접수·이벤트·제휴 혜택 광고 · ${consentDate} ${consentWhere} 동의했어요`}
                   </div>
                 </div>
-                <span
-                  className="tm-text-caption"
-                  style={{ minWidth: 24, textAlign: 'right', color: marketingOn ? 'var(--blue500)' : 'var(--text-caption)' }}
-                  aria-hidden="true"
-                >
-                  {updateMarketing.isPending ? '···' : marketingOn ? 'ON' : 'OFF'}
-                </span>
+                <ToggleStateLabel on={marketingOn} pending={updateMarketing.isPending} />
                 <span className={`tm-toggle ${marketingOn ? 'tm-toggle-on' : ''}`} aria-hidden="true" />
               </button>
             </div>
@@ -1989,13 +2027,7 @@ export function TournamentRealNameVisibilitySettingsPageClient() {
                         : '지금은 닉네임으로 표시돼요. 켜면 실명으로 바뀌어요.'}
                   </div>
                 </div>
-                <span
-                  className="tm-text-caption"
-                  style={{ minWidth: 24, textAlign: 'right', color: visible ? 'var(--blue500)' : 'var(--text-caption)' }}
-                  aria-hidden="true"
-                >
-                  {visible ? 'ON' : 'OFF'}
-                </span>
+                <ToggleStateLabel on={visible} />
                 <span className={`tm-toggle ${visible ? 'tm-toggle-on' : ''}`} aria-hidden="true" />
               </button>
             </div>
@@ -2078,13 +2110,7 @@ export function PlayerCardHiddenSettingsPageClient() {
                         : '켜면 어디에도 안 보여요.'}
                   </div>
                 </div>
-                <span
-                  className="tm-text-caption"
-                  style={{ minWidth: 24, textAlign: 'right', color: hidden ? 'var(--blue500)' : 'var(--text-caption)' }}
-                  aria-hidden="true"
-                >
-                  {hidden ? 'ON' : 'OFF'}
-                </span>
+                <ToggleStateLabel on={hidden} />
                 <span className={`tm-toggle ${hidden ? 'tm-toggle-on' : ''}`} aria-hidden="true" />
               </button>
             </div>
@@ -2292,7 +2318,7 @@ function PlayerCardShapePicker() {
               </div>
               <span
                 className="tm-text-caption"
-                style={{ minWidth: 24, textAlign: 'right', color: selected ? 'var(--blue500)' : 'var(--text-caption)' }}
+                style={{ minWidth: 24, textAlign: 'right', color: selected ? 'var(--blue700)' : 'var(--text-caption)' }}
                 aria-hidden="true"
               >
                 {selected ? '선택됨' : ''}
@@ -2652,7 +2678,7 @@ function confirmAction(
   });
 }
 
-function toMyInvitationItem(invitation: V1ReceivedInvitation, actionPending: boolean): MyInvitationItem {
+function toMyInvitationItem(invitation: V1ReceivedInvitation, actionPending: boolean, actionError: string | null): MyInvitationItem {
   return {
     invitationId: invitation.invitationId,
     teamId: invitation.team.teamId,
@@ -2662,6 +2688,7 @@ function toMyInvitationItem(invitation: V1ReceivedInvitation, actionPending: boo
     message: invitation.message,
     dateLabel: formatMonthDay(invitation.createdAt) ?? '',
     actionPending,
+    actionError,
   };
 }
 

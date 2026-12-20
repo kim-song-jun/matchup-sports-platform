@@ -63,6 +63,7 @@ import type { TeamMatchDetailViewModel, TeamMatchListViewModel, TeamMatchModel }
 import {
   getTeamMatchDetailViewModel,
   getTeamMatchListViewModel,
+  getTeamMatchDetailErrorViewModel,
   getTeamMatchStateViewModel,
 } from './team-matches.view-model';
 import {
@@ -528,7 +529,7 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
     );
   }, [query.data, resolveChatRoom, teamMatchId, chatAvailable]);
 
-  if (query.isError) return <TeamMatchStatePageView model={{ ...getTeamMatchStateViewModel('error'), retry: () => void query.refetch(), backHref: fromPath ?? undefined }} />;
+  if (query.isError) return <TeamMatchStatePageView model={{ ...getTeamMatchDetailErrorViewModel(query.error, () => void query.refetch()), backHref: fromPath ?? undefined }} />;
 
   // 데이터가 오기 전에는 하드코딩 목업(`fallback`)을 화면 전체로 렌더하지 않는다 —
   // 목업 제목·주소·참가자가 실제 값처럼 보여 사용자가 잘못 읽던 결함이었다.

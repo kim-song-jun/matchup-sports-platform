@@ -187,6 +187,7 @@ PROFILE_COMPLETION_REQUIRED`와 `details.missingFields`, `details.next.route = "
 - 현재 `accountStatus=active`인 사용자만 `withdrawal_pending`으로 전이할 수 있다.
 - 서비스는 사용자 행을 `FOR UPDATE`로 잠근 뒤 최신 계정 상태와 운영자 상태를 다시 확인하고, 상태 변경·활성 멤버십/로스터 정리·웹 Push 구독 삭제·네이티브 Push 기기 revoke·`V1StatusChangeLog` 기록을 같은 트랜잭션에서 처리한다.
 - active 운영자는 이 self-service 경로로 사용자 계정을 비활성화할 수 없다. owner가 먼저 운영자 접근을 revoke해야 하며, 위반하면 `403 ADMIN_WITHDRAWAL_FORBIDDEN`이다.
+- 진행 중(`recruiting`·`closed`, 삭제되지 않은) 매치에 `active` 참여 행이 있으면 `409 WITHDRAWAL_BLOCKED_ACTIVE_MATCH`이고, 팀 관리 권한(owner·manager)이 있으면 `409 WITHDRAWAL_BLOCKED_TEAM_AUTHORITY`다. 매치 쪽이 먼저 판정된다. 호스트의 매치와 참가한 매치는 다른 목록에 나와서 매치 거절은 `details: { roles: ("host" | "participant")[] }` 를 싣는다 — 막고 있는 참여 행의 역할(중복 없이, `host` → `participant` 순). 클라이언트는 `host` 이면 만든 매치(`/my/matches/created`), `participant` 이면 신청·참여 매치(`/my/matches/joined`)로 보낸다.
 - 성공 응답은 `{ userId, accountStatus: "withdrawal_pending", requestedAt }`이다.
 - 탈퇴 요청이 성공하면 응답과 함께 `teameet_v1_session` 쿠키를 만료한다. 요청이 거부되거나 실패하면 세션 쿠키는 유지된다.
 - 서버 트랜잭션이 성공한 뒤 해당 사용자의 모든 실시간 user-room 연결을 끊는다. 탈퇴 대기 계정의 새 연결은 handshake에서 거부한다. 트랜잭션이 실패하면 기존 연결을 유지한다.

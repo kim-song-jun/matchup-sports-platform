@@ -300,6 +300,20 @@ describe('HomeAdPopup once it is open', () => {
     await expectNothingShown();
   });
 
+  it('keeps the promise printed under the close button: a fresh mount after closing, as a reload does, shows nothing today', async () => {
+    const user = userEvent.setup();
+    const view = renderPopup();
+    await openPopup();
+
+    await user.click(screen.getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    view.unmount();
+
+    renderPopup();
+    await expectNothingShown();
+    expect(isPopupSuppressed(campaign.campaignId)).toBe(true);
+  });
+
   it('is not closed by the campaign window ending while the user is looking at it', async () => {
     const view = renderPopup();
     await openPopup();

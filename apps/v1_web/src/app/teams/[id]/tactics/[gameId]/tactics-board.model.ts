@@ -2,17 +2,20 @@ import type { LineupEntryDraft } from '@/app/team-matches/[id]/lineup/lineup.vie
 import { applyAssignmentToEntries, planFormationAssignment } from '@/components/lineup/formation-assignment';
 import {
   GOALKEEPER_SLOT_CODE,
+  goalkeeperPositionCode,
   presetsFromLineupConfig,
   slotsWithGoalkeeper,
   type FormationPreset,
   type FormationSlot,
 } from '@/components/lineup/formation-slots';
 import type { V1SaveTacticsBoardInput, V1TacticsBoard } from '@/hooks/use-v1-api';
+import type { V1LineupConfig } from '@/types/api';
 import { courtKindForSport } from '@/components/lineup/pitch-lines';
 
 /**
- * 전술보드 화면 상태(Task 180 H7 A안) — 팀 내부 도구다(정본 §3). 참석명단·경기 명단을 읽지 않고,
- * 명단·kickoff·결과도 이 보드를 읽지 않는다. 선수 풀은 **팀원 전체**, 번호는 **팀 등번호**다.
+ * 전술보드 화면 상태(Task 180 H7 A안) — 팀 내부 도구다(정본 §3). 명단·kickoff·결과는 이 보드를 읽지
+ * 않는다. 선수 풀은 **팀원 전체**, 번호는 **팀 등번호**다. 경기 출전 명단은 보드에 저장되지 않고,
+ * 화면이 풀을 「출전 / 출전 안 함」으로 가르는 데만 읽는다(`offRosterKeys`).
  *
  * - 코트 = 선발(`started`)이면서 좌표가 있는 사람. 그 밖은 전부 "대기".
  * - 저장은 코트 위 사람 + 코트 밖 게스트(userId 없음)만 싣는다. 코트 밖 팀원은 팀원 목록에서
@@ -116,6 +119,27 @@ export function buildBoardPeople(entries: BoardEntryDraft[], members: BoardMembe
     onCourt: current.filter(isOnCourt),
     waiting: [...offCourt, ...newcomers].sort(byNumberThenName),
   };
+}
+
+/**
+ * 이번 경기 출전 명단에 없는 팀원의 칩 키. 게스트(userId 없음)는 명단에 오를 수 없는 사람이라 가르지 않는다.
+ * 명단이 없는 경기(친선)는 호출하지 않는다 — 그때는 모두가 그대로 대기다.
+ */
+export function offRosterKeys(people: BoardEntryDraft[], rosterUserIds: ReadonlySet<string>): Set<string> {
+  return new Set(
+    people.flatMap((entry) => (entry.userId !== null && !rosterUserIds.has(entry.userId) ? [entry.key] : [])),
+  );
+}
+
+/**
+ * 코트 위 자리 약어(FX·AL…)의 뜻 한 줄 — 고른 대형에 실제로 나오는 자리만, 이름은 서버 자리 사전의 label.
+ * 프론트가 자리 설명을 따로 들고 있지 않는다(D-17).
+ */
+export function slotLegendFor(config: V1LineupConfig | undefined, preset: FormationPreset | null): string | null {
+  if (config === undefined || preset === null) return null;
+  const used = new Set([goalkeeperPositionCode(config.positions), ...preset.slots.map((slot) => slot.positionCode)]);
+  const parts = config.positions.filter((position) => used.has(position.code)).map((position) => `${position.short} ${position.label}`);
+  return parts.length === 0 ? null : parts.join(' · ');
 }
 
 /** 사람 하나를 바꾼다 — 아직 엔트리가 없는 팀원(대기 칩)이면 새로 넣는다. */

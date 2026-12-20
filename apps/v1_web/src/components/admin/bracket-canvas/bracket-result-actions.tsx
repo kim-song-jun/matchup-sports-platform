@@ -63,7 +63,7 @@ export function BracketResultActions({
   const runCorrection = async (score: V1QuickResultScore, reason: string) => {
     const base = revisionsQuery.data?.find((candidate) => candidate.id === latest.id);
     if (base === undefined) {
-      setModalError('결과 정보를 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.');
+      setModalError('결과 정보를 불러오는 중이에요. 잠시 후 다시 눌러 주세요.');
       return;
     }
     setBusy(true);

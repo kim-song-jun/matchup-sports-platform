@@ -252,6 +252,14 @@ describe('AccountRecoveryClient', () => {
     expect(screen.queryByText('old***@example.com')).not.toBeInTheDocument();
   });
 
+  it('번호 찾기 입력칸은 브라우저 자동 채우기와 전화 입력 형식을 받는다', () => {
+    render(<AccountRecoveryClient />);
+    findMethod('phone');
+    const phone = screen.getByLabelText('휴대폰 번호');
+    expect(phone).toHaveAttribute('type', 'tel');
+    expect(phone).toHaveAttribute('autocomplete', 'tel-national');
+  });
+
   it('전화번호 조회 후 재설정으로 바꿔도 새 이메일 증명 없이 비밀번호를 저장하지 않는다', async () => {
     render(<AccountRecoveryClient />);
     enterPhone();

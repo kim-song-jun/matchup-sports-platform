@@ -66,7 +66,7 @@ export function TournamentFormatSwitchDialog({
       onSwitched?.(updated);
       onClose();
     } catch (cause) {
-      setError(extractErrorMessage(cause, '대회 방식을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      setError(extractErrorMessage(cause, '대회 방식을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 

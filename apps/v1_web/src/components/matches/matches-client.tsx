@@ -24,10 +24,10 @@ import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/l
 import type { V1Match, V1MatchApiStatus, V1Sport, V1ViewerState } from '@/types/api';
 import { MatchLifecyclePanel } from './match-lifecycle-panel';
 import type { CursorListSeed } from '@/lib/public-list-seed';
-import { toDetailMode } from './matches.mode';
+import { toDetailMode, toEndedNotice, toRejectedNotice } from './matches.mode';
 import { MatchDetailPageSkeleton, MatchDetailPageView, MatchListPageView, MatchStatePageView } from './matches-page';
 import type { MatchCardModel, MatchDetailViewModel, MatchListViewModel } from './matches.types';
-import { applyLabel, getMatchDetailViewModel, getMatchListViewModel, getMatchStateViewModel } from './matches.view-model';
+import { applyLabel, getMatchDetailErrorViewModel, getMatchDetailViewModel, getMatchListViewModel, getMatchStateViewModel } from './matches.view-model';
 import {
   actionLabel,
   buildMatchHref,
@@ -315,7 +315,7 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
   }, [hasUpcomingDeadline, deadlineMs]);
 
   if (query.isError) {
-    return <MatchStatePageView model={{ ...getMatchStateViewModel('error'), retry: () => void query.refetch(), backHref: fromPath ?? undefined }} />;
+    return <MatchStatePageView model={{ ...getMatchDetailErrorViewModel(query.error, () => void query.refetch()), backHref: fromPath ?? undefined }} />;
   }
 
   // 데이터가 오기 전에는 하드코딩 목업(`fallback`)을 화면 전체로 렌더하지 않는다 —
@@ -368,6 +368,14 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
       ),
     },
     mode: toDetailMode(viewerState, getStatus(query.data)),
+    endedNotice: seeding ? null : toEndedNotice(viewerState, getStatus(query.data), {
+      reason: query.data.viewer?.endedReason,
+      canReapply: eligibility.data?.eligible === true,
+    }),
+    rejectedNotice: seeding ? null : toRejectedNotice(viewerState, getStatus(query.data), {
+      rejectedAt: query.data.viewer?.rejectedAt,
+      canReapply: eligibility.data?.eligible,
+    }),
     backHref: fromPath ?? '/matches',
     completed: getStatus(query.data) === 'completed',
     noShow: getStatus(query.data) === 'completed' && query.data.viewer?.participantStatus === 'no_show',
@@ -636,6 +644,7 @@ function statusLabel(
   if (viewerState === 'host') return '내가 만든 매치';
   if (viewerState === 'requested') return '승인 대기';
   if (viewerState === 'approved' || viewerState === 'participant') return '승인 완료';
+  if (viewerState === 'cancelled_by_host' && status !== 'cancelled') return '승인 취소';
   if (status === 'closed' || status === 'cancelled' || status === 'completed' || status === 'expired' || status === 'full') return '신청 마감';
   return '신청 가능';
 }
@@ -675,7 +684,7 @@ async function shareMatch(match: V1Match): Promise<string | null> {
   }
 
   // 최후 폴백: prompt로 URL 보여주기
-  window.prompt('링크를 복사해주세요', url);
+  window.prompt('링크를 복사해 주세요', url);
   return null;
 }
 

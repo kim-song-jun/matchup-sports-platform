@@ -27,6 +27,7 @@ import type {
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
+import { MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1MatchApiStatus, V1PlaceView } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -289,6 +290,8 @@ export function MatchDetailPageSkeleton() {
 export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDetailViewModel; lifecyclePanel?: React.ReactNode }) {
   const { match, mode } = model;
   const [heroMessage, setHeroMessage] = useState('');
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef);
   const locked = mode === 'pending' || mode === 'approved' || mode === 'closed' || match.status === 'full';
   const canRunAction = Boolean(model.onApply);
   const applyTracking = model.startsApply ? gaClick('match_apply_start') : undefined;
@@ -328,6 +331,11 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
     : match.lifecycleStatus === 'completion_pending'
       ? <StateCard tone="orange" title={mode === 'mine' ? '종료 확인이 필요해요' : '경기 종료를 확인하고 있어요'} body={mode === 'mine' ? '참여 여부를 확인한 뒤 매치를 완료해 주세요.' : '호스트가 참여 여부를 확인하면 완료 상태로 바뀌어요.'} />
       : null;
+  const endedNoticeCard = model.endedNotice ? <StateCard tone="orange" title={model.endedNotice.title} body={model.endedNotice.body} /> : null;
+  // 신청 버튼 바로 위 — 본문이 아니라 버튼 옆에 둬야 거절 알림으로 들어온 사람이 스크롤 없이 이유를 보고 누른다.
+  const rejectedNoticeCard = model.rejectedNotice
+    ? <StateCard tone="orange" title={model.rejectedNotice.title} body={model.rejectedNotice.body} style={{ marginTop: 0, marginBottom: 12 }} />
+    : null;
   const isPostStartLifecycle = match.lifecycleStatus === 'in_progress' || match.lifecycleStatus === 'completion_pending';
   const approvedStateCard = model.noShow
     ? <StateCard tone="grey" title="불참으로 기록됐어요" body="호스트가 불참으로 확인한 경기예요. 개인 경기 기록과 후기 대상에서 빠져요." />
@@ -437,6 +445,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 0원으로 단정하지 않는다, team-matches의 '비용 미정' 관례와 같은 이유). */}
             {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
             {lifecycleCard}
+            {endedNoticeCard}
             {mode === 'pending' && !isPostStartLifecycle ? (
               <>
                 <StateCard tone="orange" title="승인 대기" body="호스트가 신청을 확인하고 있어요." />
@@ -486,6 +495,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 <span className="tm-text-label">{model.statusLabel ?? (model.completed ? '참여 완료' : match.actionLabel)}</span>
               </div>
             )}
+            {rejectedNoticeCard}
             <div className="tm-match-detail-desktop-cta-actions">
               {showChat ? (
                 <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral" {...gaClick('detail_chat')}>
@@ -528,6 +538,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
           <InfoRow label="성별 조건" value={match.gender} />
           {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
           {lifecycleCard}
+          {endedNoticeCard}
           {mode === 'pending' && !isPostStartLifecycle ? (
             <>
               <StateCard tone="orange" title="승인 대기" body="호스트가 신청을 확인하고 있어요." />
@@ -566,7 +577,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
       </article>
 
       {/* Mobile-only fixed CTA — hidden on desktop (CSS: .tm-match-detail + .tm-fixed-cta) */}
-      <div className="tm-fixed-cta tm-match-detail-fixed-cta tm-hide-desktop">
+      <div ref={fixedCtaRef} className="tm-fixed-cta tm-match-detail-fixed-cta tm-hide-desktop">
         {isDeadlinePassedClosed ? null : (
           <div className="tm-match-detail-fixed-cta-state">
             <span className="tm-text-caption">{mode === 'mine' ? '내가 만든 매치' : '신청 상태'}</span>
@@ -577,6 +588,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
             )}
           </div>
         )}
+        {rejectedNoticeCard}
         <div className={showChat || mode === 'mine' ? 'tm-match-detail-fixed-cta-actions tm-match-detail-fixed-cta-actions-split' : 'tm-match-detail-fixed-cta-actions'}>
           {showChat ? (
             <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral" {...gaClick('detail_chat')}>
@@ -1058,20 +1070,20 @@ function CapacityRow({ current, capacity, settled = false }: { current: number; 
   );
 }
 
-function StateCard({ tone, title, body }: { tone: 'orange' | 'green' | 'grey'; title: string; body: string }) {
+function StateCard({ tone, title, body, style }: { tone: 'orange' | 'green' | 'grey'; title: string; body?: string; style?: React.CSSProperties }) {
   const tint = tone === 'green' ? 'var(--tint-green)' : tone === 'grey' ? 'var(--tint-grey)' : 'var(--tint-orange)';
   const accent = tone === 'green' ? 'var(--green700)' : tone === 'grey' ? 'var(--text-muted)' : 'var(--orange700)';
   return (
     // 세 톤 다 지면에 색을 깐다(--tint-grey/green/orange). 그 위 본문이
     // --text-caption(grey600)이라 tint-grey 에서 4.09:1 로 AA 미달이었다(alpha 실측).
     // 톤이 하나가 아니라 셋이므로 컴포넌트 한 곳에 붙여 함께 닫는다.
-    <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: tint }}>
+    <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: tint, ...style }}>
       {/* [P0/P1 아이콘+컬러] 아이콘을 타이틀과 함께 표시해 색상만으로 상태를 구분하지 않음 (WCAG 1.4.1) */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <StatusIcon tone={tone} />
         <div className="tm-text-label" style={{ color: accent }}>{title}</div>
       </div>
-      <div className="tm-text-caption" style={{ marginTop: 4 }}>{body}</div>
+      {body ? <div className="tm-text-caption" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>{body}</div> : null}
     </Card>
   );
 }
@@ -1130,8 +1142,8 @@ function InfoStep({ model }: { model: MatchCreateViewModel }) {
       {/* [P3] 캡션(우상단 "매치 정보")과 h1 이 같은 문구였다 — 1·4단계처럼 h1 은 질문형,
           캡션은 단계 이름으로 역할을 가른다. */}
       <h1 className="tm-text-heading">어떤 매치인가요?</h1>
-      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="제목" value={draft.title} placeholder="예: 주말 저녁 풋살 멤버 모집" onChange={(value) => model.form?.onFieldChange('title', value)} />
-      <CreateField label="설명" value={draft.description} placeholder="예: 초보도 편하게 참여할 수 있는 친선 매치예요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
+      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="제목" value={draft.title} lengthLimit={MATCH_TEXT_LIMITS.title} placeholder="예: 주말 저녁 풋살 멤버 모집" onChange={(value) => model.form?.onFieldChange('title', value)} />
+      <CreateField id="field-description" error={model.form?.fieldErrors?.description} label="설명" value={draft.description} lengthLimit={MATCH_TEXT_LIMITS.description} placeholder="예: 초보도 편하게 참여할 수 있는 친선 매치예요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
       <ImageUploadField image={draft.image} onChange={(value) => model.form?.onFieldChange('image', value)} onUpload={model.form?.uploadImage} />
       <CapacityField value={draft.capacity} min={draft.hostParticipates ? 2 : 1} onChange={(value) => model.form?.onFieldChange('capacity', value)} />
       <Card pad={16} style={{ marginTop: 12 }}>
@@ -1162,8 +1174,8 @@ function InfoStep({ model }: { model: MatchCreateViewModel }) {
       </Card>
       <LevelRangeField levels={model.levels} minLevel={draft.minLevel} maxLevel={draft.maxLevel} onChange={(field, value) => model.form?.onFieldChange(field, value)} />
       <GenderRuleSelector value={draft.gender} onChange={(value) => model.form?.onFieldChange('gender', value)} />
-      <CreateField label="참가비" value={draft.costNote} placeholder="예: 10,000원/1인, 무료" onChange={(value) => model.form?.onFieldChange('costNote', value)} />
-      <CreateField label="규칙" value={draft.rules} placeholder="예: 풋살화 착용, 지각 시 미리 연락" multiline onChange={(value) => model.form?.onFieldChange('rules', value)} />
+      <CreateField id="field-costNote" error={model.form?.fieldErrors?.costNote} label="참가비" value={draft.costNote} lengthLimit={MATCH_TEXT_LIMITS.costNote} placeholder="예: 10,000원/1인, 무료" onChange={(value) => model.form?.onFieldChange('costNote', value)} />
+      <CreateField id="field-rules" error={model.form?.fieldErrors?.rules} label="규칙" value={draft.rules} lengthLimit={MATCH_TEXT_LIMITS.rulesText} placeholder="예: 풋살화 착용, 지각 시 미리 연락" multiline onChange={(value) => model.form?.onFieldChange('rules', value)} />
     </div>
   );
 }

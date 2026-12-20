@@ -91,7 +91,7 @@ beforeEach(() => {
   server = setupServer(
     http.get('*/api/v1/teams/:teamId', ({ params }) => ok({
       teamId: params.teamId, name: params.teamId === teamId ? '합성 공개 팀' : '다른 합성 팀',
-      canViewMembers: !restricted, membersVisibilityEnabled: true, memberCount: 15, managerCount: 0,
+      canViewMembers: !restricted, membersVisibilityEnabled: true, memberCount: 15, managerCount: 0, profile: { memberGoalCount: null },
       viewer: { role, membershipId: role === 'owner' ? members[1].membershipId : null },
     })),
     http.get('*/api/v1/teams/:teamId/members', async ({ params, request }) => {

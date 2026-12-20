@@ -135,6 +135,10 @@ export type MatchDetailViewModel = {
     }>;
   };
   mode: 'default' | 'pending' | 'approved' | 'closed' | 'mine';
+  /** 호스트가 내 신청·참가를 끝냈을 때 본문에 보이는 안내. 없으면 카드를 그리지 않는다. */
+  endedNotice?: { title: string; body: string } | null;
+  /** 호스트가 내 신청을 거절했을 때 신청 버튼 바로 위에 보이는 안내. `body` 가 없으면 제목만 그린다. */
+  rejectedNotice?: { title: string; body?: string } | null;
   /** True when the apply button opens the apply dialog (not cancel/manage/closed). */
   startsApply?: boolean;
   applyLabel?: string;

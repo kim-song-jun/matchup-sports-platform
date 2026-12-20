@@ -10,6 +10,8 @@ import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver } from './share-cards/share-card.resolve';
 
 type Row = Record<string, any>;
 
@@ -121,6 +123,8 @@ describe('ChatService — 팀매치 방 참여자 등록 (MD-QA #111)', () => {
     const module = await Test.createTestingModule({
       providers: [
         ChatService,
+        ShareCardResolver,
+        ShareCardOverlay,
         { provide: PrismaService, useValue: world.prisma },
         { provide: RealtimeGateway, useValue: realtimeGateway },
         { provide: getLoggerToken(ChatService.name), useValue: logger },

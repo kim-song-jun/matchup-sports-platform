@@ -9,9 +9,7 @@ import {
 import { Prisma, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { V1AuthUser } from '../auth/v1-auth-user';
-import { maskContactNumbers } from '../common/public-text';
 import { PrismaService } from '../prisma/prisma.service';
-import { hiddenTeamMatchIds, operatorTeamIds } from '../team-schedules/schedule-visibility';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import {
   currentChatEntitlementWhere, currentChatRecipientEntitlementWhere, MatchChatSendBlock, matchChatReadableWhere,
@@ -21,9 +19,11 @@ import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team
 import { moveReadMarker, recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver, ShareTargetRejected } from './share-cards/share-card.resolve';
+import { parseShareCard, shareMessageBody, shareNotificationText, snapshotShareCardView, visibleMessageText } from './share-cards/share-card.snapshot';
+import type { ChatShareCardView } from './share-cards/share-card.types';
 import {
-  CHAT_SHARE_KINDS,
-  ChatShareKind,
   ChatShareTargetDto,
   ReportChatMessageDto,
   ChatMessagesQueryDto,
@@ -177,6 +177,8 @@ export class ChatService {
     private readonly prisma: PrismaService,
     private readonly realtimeGateway: RealtimeGateway,
     @InjectPinoLogger(ChatService.name) private readonly logger: PinoLogger,
+    private readonly shareCardResolver: ShareCardResolver,
+    private readonly shareCardOverlay: ShareCardOverlay,
   ) {}
 
   private emitSafetyChanged(userId: string) {
@@ -229,7 +231,7 @@ export class ChatService {
     const { message, roomTeamId } = await this.safetyMessage(user, roomId, messageId);
     // 공유 카드는 신고자가 이 방에서 본 모습으로 담는다 — 저장된 원문 본문을 그대로 옮기면 가려진 제목이 문의 조회로 새 나간다.
     const card = parseShareCard(message.shareCard);
-    const [shown] = await this.presentShareCards([card], roomTeamId, user.id);
+    const [shown] = await this.shareCardOverlay.present([{ card, roomTeamId }], { viewerId: user.id, now: new Date(), lite: true });
     const content = visibleMessageText(message.messageType, shown, message.body);
     const cardEvidence = card ? `\n카드: ${card.kind} ${card.targetId}` : '';
     const inquiry = await this.prisma.$transaction(async (tx) => {
@@ -371,10 +373,10 @@ export class ChatService {
     const hasNext = messages.length > limit;
     const senderUserIds = [...new Set(pageItems.filter((message) => message.messageType !== 'system').map((message) => message.senderUserId))];
     const readers = senderUserIds.length > 0 ? await chatMessageReaders(this.prisma, roomId, senderUserIds) : [];
-    const routedCards = await this.withCompetitionMatchRoutes(
-      pageItems.map((message) => (message.status === 'sent' ? parseShareCard(message.shareCard) : null)),
+    const shareCards = await this.shareCardOverlay.present(
+      pageItems.map((message) => ({ card: message.status === 'sent' ? parseShareCard(message.shareCard) : null, roomTeamId: room.teamId })),
+      { viewerId: user.id, now: new Date() },
     );
-    const shareCards = await this.presentShareCards(routedCards, room.teamId, user.id);
 
     return {
       items: pageItems.map((message, index) => ({
@@ -409,128 +411,14 @@ export class ChatService {
     };
   }
 
-  /**
-   * 대회·리그 경기 일정을 `/team-matches/:id` 로 담아 보낸 카드(대회 경기면 그 화면이 404)를 읽을 때 경기 상세 경로로
-   * 바꿔 내보낸다. 저장된 스냅숏은 건드리지 않는다.
-   */
-  private async withCompetitionMatchRoutes(cards: (ChatShareCard | null)[]): Promise<(ChatShareCard | null)[]> {
-    const teamMatchIds = new Set(cards.map(legacyTeamMatchId).filter((id): id is string => id !== null));
-    if (teamMatchIds.size === 0) return cards;
-    const competitionMatches = await this.prisma.v1TeamMatch.findMany({
-      where: { id: { in: [...teamMatchIds] }, OR: [{ leagueId: { not: null } }, { tournamentId: { not: null } }] },
-      select: { id: true, leagueId: true, tournamentId: true },
-    });
-    const routeById = new Map(competitionMatches.map((match) => [match.id, teamMatchShareRoute(match)]));
-    return cards.map((card) => {
-      const id = legacyTeamMatchId(card);
-      const route = id === null ? undefined : routeById.get(id);
-      return card && route ? { ...card, route } : card;
-    });
-  }
-
-  /** 카드를 `roomTeamId` 방의 `viewerUserId` 가 볼 수 있는 모습으로 내린다(메시지 목록·신고 스냅숏 공용). */
-  private async presentShareCards(cards: (ChatShareCard | null)[], roomTeamId: string | null, viewerUserId: string) {
-    const audiences = await this.scheduleAudiences(cards, viewerUserId);
-    return cards.map((card) => presentShareCard(card, roomTeamId, audiences));
-  }
-
-  /**
-   * 읽는 쪽 페이지의 팀 일정 카드가 가리키는 일정의 팀·공개 범위를 한 번에 읽는다(메시지마다 묻지 않는다).
-   * 일정 상세가 못 찾는 일정(팀이 보관·정지·삭제됨, 취소·삭제된 팀 매치나 삭제·보류된 대회·리그 경기의 일정)은 삭제된 일정처럼
-   * 빼서 카드를 가린다. 팀·팀 매치 조회는 일정과 relation 이 없어 따로 하되 페이지당 한 번씩 묶어 하고, 비공개 일정이 섞여
-   * 있을 때만 읽는 사람이 팀장·매니저인 팀을 한 번 더 묻는다.
-   */
-  private async scheduleAudiences(cards: (ChatShareCard | null)[], viewerUserId: string): Promise<ScheduleAudiences> {
-    const scheduleIds = new Set(cards.flatMap((card) => (card?.kind === 'team_schedule' ? [card.targetId] : [])));
-    if (scheduleIds.size === 0) return { schedules: new Map(), operatorTeamIds: new Set() };
-    const rows = await this.prisma.v1TeamSchedule.findMany({
-      where: { id: { in: [...scheduleIds] } },
-      select: { id: true, teamId: true, teamMatchId: true, visibility: true },
-    });
-    const teamIds = [...new Set(rows.map((row) => row.teamId))];
-    const teamMatchIds = [...new Set(rows.flatMap((row) => (row.teamMatchId ? [row.teamMatchId] : [])))];
-    const privateTeamIds = [...new Set(rows.filter((row) => row.visibility === 'PRIVATE').map((row) => row.teamId))];
-    const [liveTeams, hiddenTeamMatches, operators] = await Promise.all([
-      teamIds.length > 0 ? this.prisma.v1Team.findMany({ where: { id: { in: teamIds }, status: 'active', deletedAt: null }, select: { id: true } }) : [],
-      teamMatchIds.length > 0 ? hiddenTeamMatchIds(this.prisma, teamIds, teamMatchIds) : [],
-      privateTeamIds.length > 0 ? operatorTeamIds(this.prisma, viewerUserId, privateTeamIds) : [],
-    ]);
-    const liveTeamIds = new Set(liveTeams.map((team) => team.id));
-    const hiddenMatchIds = new Set(hiddenTeamMatches);
-    const viewable = rows.filter((row) => liveTeamIds.has(row.teamId) && !(row.teamMatchId && hiddenMatchIds.has(row.teamMatchId)));
-    return { schedules: new Map(viewable.map((row) => [row.id, row])), operatorTeamIds: new Set(operators) };
-  }
-
-  /**
-   * 공유 대상을 보내는 사람 기준으로 열람 확인하고 카드 스냅숏을 만든다. 못 보면 400(존재를 드러내지 않는다).
-   * - 팀 일정: 팀이 살아 있고, 공개 일정이거나 보내는 사람이 활성 팀원(팀 일정 상세의 규칙과 같다).
-   *   카드를 읽는 사람은 일정을 볼 수 있는 사람의 부분집합이어야 한다 — 팀 내 공개(TEAM·MEMBERS)는 그 팀의 채팅방에만
-   *   보낼 수 있고(매치·팀 매치·컨택·다른 팀 방에는 팀원이 아닌 사람도 있다), 비공개(PRIVATE, 팀장·매니저만)는 팀 방에도 일반
-   *   팀원이 있어 어느 방에도 보낼 수 없다.
-   *   팀 매치 일정이면 카드는 상대 팀도 열 수 있는 경기 화면(친선은 팀 매치, 대회·리그는 공개 경기 상세)으로 연다.
-   * - 매치: 지워지지 않은 매치(매치 상세의 규칙과 같다).
-   */
-  private async resolveShareCard(userId: string, target: ChatShareTargetDto, room: { teamId: string | null }): Promise<ChatShareCard> {
-    if (target.kind === 'team_schedule') {
-      const schedule = await this.prisma.v1TeamSchedule.findFirst({
-        where: { id: target.targetId },
-        select: { id: true, teamId: true, teamMatchId: true, title: true, startAt: true, visibility: true, state: true },
-      });
-      const team = schedule
-        ? await this.prisma.v1Team.findFirst({ where: { id: schedule.teamId, status: 'active', deletedAt: null }, select: { name: true } })
-        : null;
-      const member = schedule && team
-        ? await this.prisma.v1TeamMembership.findFirst({ where: { teamId: schedule.teamId, userId, status: 'active' }, select: { id: true } })
-        : null;
-      // 비공개(PRIVATE) 일정은 팀장·매니저만 보는데 어느 방이든 일반 팀원·상대 팀이 함께 읽으므로 보낼 수 없다.
-      if (!schedule || !team || schedule.visibility === 'PRIVATE' || (schedule.visibility !== 'PUBLIC' && !member)) {
-        throw validationError('공유할 일정을 찾을 수 없어요.', 'share');
-      }
-      if (schedule.visibility !== 'PUBLIC' && room.teamId !== schedule.teamId) {
-        throw validationError('이 일정은 팀 채팅방에서만 공유할 수 있어요.', 'share');
-      }
-      // 취소·삭제된 팀 매치나 삭제·보류된 대회·리그 경기의 일정은 일정 상세도 못 찾는다(읽을 때 카드를 가리는 규칙과 같다).
-      if (schedule.teamMatchId && (await hiddenTeamMatchIds(this.prisma, [schedule.teamId], [schedule.teamMatchId])).length > 0) {
-        throw validationError('공유할 일정을 찾을 수 없어요.', 'share');
-      }
-      // 카드는 보낼 때의 스냅숏이라 취소·끝난 일정을 보내면 받는 사람이 진행되는 줄 안다.
-      if (schedule.state !== 'SCHEDULED') throw validationError('취소됐거나 끝난 일정은 공유할 수 없어요.', 'share');
-      const teamMatch = schedule.teamMatchId
-        ? await this.prisma.v1TeamMatch.findFirst({
-            where: { id: schedule.teamMatchId, deletedAt: null },
-            select: { id: true, placeName: true, leagueId: true, tournamentId: true },
-          })
-        : null;
-      return {
-        kind: 'team_schedule',
-        targetId: schedule.id,
-        title: maskContactNumbers(schedule.title),
-        startAt: schedule.startAt.toISOString(),
-        place: teamMatch?.placeName ? maskContactNumbers(teamMatch.placeName) : null,
-        sub: team.name,
-        route: teamMatch ? teamMatchShareRoute(teamMatch) : `/teams/${schedule.teamId}/schedules/${schedule.id}`,
-      };
+  /** 보내는 사람·방 기준으로 공유 대상을 스냅숏한다. 못 보면 존재를 드러내지 않는 400(field `share`). */
+  private async resolveShareCard(userId: string, target: ChatShareTargetDto, room: { teamId: string | null }) {
+    try {
+      return await this.shareCardResolver.resolve(userId, target, room);
+    } catch (err) {
+      if (err instanceof ShareTargetRejected) throw validationError(err.userMessage, 'share');
+      throw err;
     }
-    // 종류를 명시적으로 가른다 — 검증을 빠져나온 이상한 값이 매치 분기로 떨어져 `id: undefined` 조회(= 아무 매치)가
-    // 되지 않게(#1398 리뷰).
-    if (target.kind !== 'match' || !target.targetId) throw validationError('공유할 대상을 알 수 없어요.', 'share');
-    const match = await this.prisma.v1Match.findFirst({
-      where: { id: target.targetId, deletedAt: null },
-      select: { id: true, title: true, startAt: true, placeName: true, status: true },
-    });
-    if (!match) throw validationError('공유할 매치를 찾을 수 없어요.', 'share');
-    if (match.status === 'cancelled' || match.status === 'archived') {
-      throw validationError('취소된 매치는 공유할 수 없어요.', 'share');
-    }
-    return {
-      kind: 'match',
-      targetId: match.id,
-      title: maskContactNumbers(match.title),
-      startAt: match.startAt.toISOString(),
-      place: match.placeName ? maskContactNumbers(match.placeName) : null,
-      sub: null,
-      route: `/matches/${match.id}`,
-    };
   }
 
   /**
@@ -582,7 +470,7 @@ export class ChatService {
       : null;
     if (dto.fileId && !file) throw validationError('파일을 찾을 수 없어요. 다시 올려 주세요.', 'fileId');
     const fileName = file?.originalName ?? '파일';
-    // 공유 카드는 보내는 사람이 볼 수 있는 일정·매치만 — 못 보는 걸 카드로 퍼 나르지 못하게. 보낼 때 스냅숏한다.
+    // 공유 카드는 보내는 사람이 볼 수 있는 대상만 — 못 보는 걸 카드로 퍼 나르지 못하게. 보낼 때 스냅숏한다.
     const shareCard = dto.share ? await this.resolveShareCard(user.id, dto.share, room) : null;
     // 사진·공유 메시지의 body 는 읽을 수 있는 대체 문구 — 목록 미리보기·신고 스냅샷·body 만 읽는 옛 경로가 그대로 읽힌다.
     const body = image ? '사진' : file ? `[파일] ${fileName}` : shareCard ? shareMessageBody(shareCard) : content;
@@ -633,7 +521,7 @@ export class ChatService {
       messageType: message.messageType,
       content: message.body,
       imageUrl: image?.url ?? null,
-      shareCard,
+      shareCard: shareCard ? snapshotShareCardView(shareCard) : null,
       file: file ? { name: fileName, size: Number(file.byteSize), mimeType: file.mimeType } : null,
       status: message.status,
       sentAt: message.sentAt,
@@ -1212,12 +1100,12 @@ export class ChatService {
           })).map((group) => [group.chatRoomId, group._count._all] as const)
         : [],
     );
-    // A last message that is a share card previews the card as this room's reader may see it,
-    // so the page's schedule audiences are resolved in one lookup instead of one per room.
-    const lastCards = rooms.map((room) => lastShareCardOf(lastMessages.get(room.id) ?? null));
-    const audiences = await this.scheduleAudiences(lastCards, userId);
+    // A last message that is a share card previews the card as this room's reader may see it. The overlay is asked
+    // once per page, not once per room: it groups the cards by kind and the cards' room audiences differ per row.
+    const lastCards = rooms.map((room) => ({ card: parseShareCard(lastMessages.get(room.id)?.shareCard ?? null), roomTeamId: room.teamId }));
+    const shownCards = await this.shareCardOverlay.present(lastCards, { viewerId: userId, now, lite: true });
     return mine.map(({ room, me }, index) =>
-      this.toRoomListItem(room, me, lastMessages.get(room.id) ?? null, unread.get(room.id) ?? 0, now, presentShareCard(lastCards[index], room.teamId, audiences)),
+      this.toRoomListItem(room, me, lastMessages.get(room.id) ?? null, unread.get(room.id) ?? 0, now, shownCards[index]),
     );
   }
 
@@ -1227,7 +1115,7 @@ export class ChatService {
     lastMessage: ChatRoomLastMessage | null,
     unreadCount: number,
     now: Date,
-    lastShareCard: ChatShareCard | null,
+    lastShareCard: ChatShareCardView | null,
   ) {
     const teamContact = this.toTeamContactBlock(room);
     return {
@@ -1373,105 +1261,6 @@ export function contactDisplayStatus(status: string, expiresAt: Date) {
 function counterpartTeamId(block: { mySide: 'from' | 'to'; fromTeam: { id: string }; toTeam: { id: string } } | null) {
   if (!block) return null;
   return block.mySide === 'to' ? block.fromTeam.id : block.toTeam.id;
-}
-
-/** 공유 카드 스냅숏(`V1ChatMessage.shareCard`). */
-export type ChatShareCard = {
-  kind: ChatShareKind;
-  targetId: string;
-  title: string;
-  startAt: string | null;
-  place: string | null;
-  sub: string | null;
-  route: string;
-};
-
-const CHAT_SHARE_LABEL: Record<ChatShareKind, string> = { team_schedule: '일정', match: '매치' };
-
-/** 공유 메시지의 `body`(목록 미리보기·신고·옛 경로가 읽는 대체 문구). */
-function shareMessageBody(card: ChatShareCard): string {
-  return `[${CHAT_SHARE_LABEL[card.kind]}] ${card.title}`;
-}
-
-const UNREADABLE_SHARE_BODY = '[공유] 볼 수 없는 항목이에요';
-
-/**
- * 내보내는 메시지 문구. 공유 메시지는 저장된 `body` 가 보낼 때의 원문 제목이라 카드를 읽지 못하면(손상된 스냅숏) 그 본문을
- * 쓰지 않고 일반 문구로 닫는다.
- */
-function visibleMessageText(messageType: string, shown: ChatShareCard | null, body: string): string {
-  if (shown) return shareMessageBody(shown);
-  return messageType === 'share' ? UNREADABLE_SHARE_BODY : body;
-}
-
-/**
- * 알림·푸시 문구는 보낼 때 알림함에 그대로 저장된다. 팀 일정은 나중에 공개 범위가 좁아지거나 받은 사람이 팀을 나갈 수 있어
- * 제목을 싣지 않는다. 매치는 공개 대상이라 제목을 싣는다.
- */
-function shareNotificationText(card: ChatShareCard): string {
-  return card.kind === 'team_schedule' ? '일정을 공유했어요' : `매치를 공유했어요 · ${card.title}`.slice(0, 120);
-}
-
-/** 방 목록 미리보기가 읽는 마지막 메시지의 카드. 미리보기는 상태와 무관하게 `body` 를 내보내므로 숨김 메시지도 대상이다. */
-function lastShareCardOf(message: Pick<ChatRoomLastMessage, 'messageType' | 'shareCard'> | null): ChatShareCard | null {
-  return message?.messageType === 'share' ? parseShareCard(message.shareCard) : null;
-}
-
-/** 읽는 방이 카드가 가리키는 일정의 팀 방이 아닐 때 카드에 남기는 제목. */
-const REDACTED_SCHEDULE_TITLE = '팀 일정';
-
-type ScheduleAudience = { teamId: string; visibility: string };
-type ScheduleAudiences = { schedules: ReadonlyMap<string, ScheduleAudience>; operatorTeamIds: ReadonlySet<string> };
-
-/**
- * 저장된 카드를 읽는 방·읽는 사람 기준으로 내보낸다. 제목·장소의 전화번호는 가린다. 공개가 아닌 팀 일정은 그 팀의 방에서만
- * 제목·일시·장소를 보이고(비공개 PRIVATE 는 그 방에서도 팀장·매니저에게만), 그 밖에는 이름 없는 카드로 내린다 — 경로는 그대로라
- * 팀원은 카드로 일정 화면을 열 수 있고, 열람 권한은 그 화면이 따로 본다. 지금 일정을 못 찾거나 일정 상세가 못 여는 일정이면
- * (삭제·팀 보관·숨겨진 경기) 범위를 알 수 없어 내린다.
- */
-function presentShareCard(
-  card: ChatShareCard | null,
-  roomTeamId: string | null,
-  audiences: ScheduleAudiences,
-): ChatShareCard | null {
-  if (!card) return null;
-  const masked = { ...card, title: maskContactNumbers(card.title), place: card.place === null ? null : maskContactNumbers(card.place) };
-  if (card.kind !== 'team_schedule') return masked;
-  const schedule = audiences.schedules.get(card.targetId);
-  const visible = schedule !== undefined && (
-    schedule.visibility === 'PUBLIC'
-    || (schedule.teamId === roomTeamId && (schedule.visibility !== 'PRIVATE' || audiences.operatorTeamIds.has(schedule.teamId)))
-  );
-  return visible ? masked : { ...masked, title: REDACTED_SCHEDULE_TITLE, startAt: null, place: null };
-}
-
-/** DB JSON 을 카드 모양으로 — 모양이 어긋난 행은 카드 없이(null) 내보낸다(본문 대체 문구는 그대로 보인다). */
-export function parseShareCard(value: Prisma.JsonValue | null): ChatShareCard | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const card = value as Record<string, unknown>;
-  const text = (key: string) => (typeof card[key] === 'string' ? (card[key] as string) : null);
-  const kind = text('kind');
-  const targetId = text('targetId');
-  const title = text('title');
-  const route = text('route');
-  if (!kind || !(CHAT_SHARE_KINDS as readonly string[]).includes(kind) || !targetId || !title || !route?.startsWith('/')) return null;
-  return { kind: kind as ChatShareKind, targetId, title, startAt: text('startAt'), place: text('place'), sub: text('sub'), route };
-}
-
-/**
- * 팀 매치 일정 카드가 여는 경기 화면. `/team-matches/:id` 는 대회 경기를 404 로 낸다.
- * 리그 대진은 `tournamentId` 도 리그 id 로 채워져 있어 `leagueId` 를 먼저 본다.
- */
-function teamMatchShareRoute(match: { id: string; leagueId: string | null; tournamentId: string | null }): string {
-  if (match.leagueId !== null) return `/league-matches/${match.leagueId}/fixtures/${match.id}`;
-  if (match.tournamentId !== null) return `/tournaments/${match.tournamentId}/matches/${match.id}`;
-  return `/team-matches/${match.id}`;
-}
-
-const TEAM_MATCH_ROUTE = /^\/team-matches\/([^/?#]+)$/;
-
-function legacyTeamMatchId(card: ChatShareCard | null): string | null {
-  return card ? (TEAM_MATCH_ROUTE.exec(card.route)?.[1] ?? null) : null;
 }
 
 function validationError(message: string, field: string) {

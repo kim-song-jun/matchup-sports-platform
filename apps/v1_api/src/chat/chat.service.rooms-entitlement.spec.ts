@@ -4,6 +4,8 @@ import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver } from './share-cards/share-card.resolve';
 import { ChatRoomsQueryDto } from './dto/chat.dto';
 
 type Row = Record<string, unknown>;
@@ -141,7 +143,7 @@ async function world(rooms: Room[], schedules: Row[] = []) {
     v1ChatMessage: { groupBy, findMany: jest.fn(async () => []) },
     $queryRaw,
   };
-  const module = await Test.createTestingModule({ providers: [ChatService,
+  const module = await Test.createTestingModule({ providers: [ChatService, ShareCardResolver, ShareCardOverlay,
     { provide: PrismaService, useValue: prisma }, { provide: RealtimeGateway, useValue: {} },
     { provide: getLoggerToken(ChatService.name), useValue: {} },
   ] }).compile();

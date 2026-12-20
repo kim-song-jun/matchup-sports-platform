@@ -4438,7 +4438,8 @@ label.tm-btn:focus-within {
 
 .tm-match-detail {
   min-height: 100%;
-  padding-bottom: calc(176px + var(--v1-shell-safe-bottom));
+  /* 거절 안내가 붙으면 하단 고정 줄이 176px 보다 커진다 — 잰 높이만큼 비워 마지막 카드가 가려지지 않게 한다. */
+  padding-bottom: max(calc(176px + var(--v1-shell-safe-bottom)), calc(var(--tm-create-cta-height, 0px) + 16px));
 }
 
 /* Tournament detail owns a mobile/tablet fixed CTA. Its terminal content must clear the

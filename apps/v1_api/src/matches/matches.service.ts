@@ -9,6 +9,7 @@ import { Prisma, V1Match, V1MatchApplication, V1MatchParticipant } from '@prisma
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { ChatService } from '../chat/chat.service';
 import { decodeReferenceTimeCursor, encodeReferenceTimeCursor } from '../common/pagination/reference-time-cursor';
+import { kstParts } from '../common/quiet-hours';
 import { recruitingNowWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
 import { dropCursorRow, resumeAfterCursorArgs } from '../common/pagination/resume-after-cursor';
 import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../league-matches/league-lifecycle-rules';
@@ -389,7 +390,9 @@ export class MatchesService {
       participantsPreview,
       viewer: viewer.state === 'cancelled_by_host' && viewer.applicationId
         ? { ...viewer, endedReason: await this.findHostCancelReason(viewer.applicationId) }
-        : viewer,
+        : viewer.state === 'rejected'
+          ? { ...viewer, rejectedAt: match.applications[0]?.reviewedAt ?? null }
+          : viewer,
       canComplete: viewer.state === 'host' && ['recruiting', 'closed'].includes(match.status)
         && this.getDisplayState(match) === 'completion_pending',
       canWithdraw: viewer.state === 'participant' && ['recruiting', 'closed'].includes(match.status)
@@ -1191,7 +1194,7 @@ export class MatchesService {
       throw stateConflict(getReasonMessage(reasonCode), reasonCode);
     }
 
-    const application = await this.prisma.$transaction(async (tx) => {
+    const { application, resubmitted } = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "v1_matches" WHERE id = ${match.id} FOR UPDATE`;
       const current = await tx.v1Match.findFirst({
         where: { id: match.id, deletedAt: null },
@@ -1243,15 +1246,19 @@ export class MatchesService {
         },
       });
 
-      return nextApplication;
+      return { application: nextApplication, resubmitted: existing !== null };
     });
 
-    // 알림: 호스트에게 신청 접수 안내 (fire-and-forget)
+    // 알림: 호스트에게 신청 접수 안내 (fire-and-forget). 거절·취소 뒤 재신청은 같은 신청자·같은 매치당 하루(KST)
+    // 한 번만 알린다 — 거절→재신청을 되풀이해도 호스트 알림이 쌓이지 않는다.
     void this.notifications.emitNotification(
       match.hostUserId,
       'match_application_received',
       match.id,
       `"${match.title}" 매치 신청을 확인해 주세요.`,
+      resubmitted
+        ? { businessKey: `match-application-resubmitted:${match.id}:${user.id}:${kstParts(new Date()).dateKey}` }
+        : undefined,
     );
 
     return {

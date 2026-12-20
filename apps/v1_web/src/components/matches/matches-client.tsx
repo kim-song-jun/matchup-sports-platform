@@ -24,7 +24,7 @@ import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/l
 import type { V1Match, V1MatchApiStatus, V1Sport, V1ViewerState } from '@/types/api';
 import { MatchLifecyclePanel } from './match-lifecycle-panel';
 import type { CursorListSeed } from '@/lib/public-list-seed';
-import { toDetailMode, toEndedNotice } from './matches.mode';
+import { toDetailMode, toEndedNotice, toRejectedNotice } from './matches.mode';
 import { MatchDetailPageSkeleton, MatchDetailPageView, MatchListPageView, MatchStatePageView } from './matches-page';
 import type { MatchCardModel, MatchDetailViewModel, MatchListViewModel } from './matches.types';
 import { applyLabel, getMatchDetailErrorViewModel, getMatchDetailViewModel, getMatchListViewModel, getMatchStateViewModel } from './matches.view-model';
@@ -371,6 +371,10 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
     endedNotice: seeding ? null : toEndedNotice(viewerState, getStatus(query.data), {
       reason: query.data.viewer?.endedReason,
       canReapply: eligibility.data?.eligible === true,
+    }),
+    rejectedNotice: seeding ? null : toRejectedNotice(viewerState, getStatus(query.data), {
+      rejectedAt: query.data.viewer?.rejectedAt,
+      canReapply: eligibility.data?.eligible,
     }),
     backHref: fromPath ?? '/matches',
     completed: getStatus(query.data) === 'completed',

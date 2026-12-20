@@ -2,6 +2,8 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import { getLoggerToken } from 'nestjs-pino';
 import { ChatService } from '../../src/chat/chat.service';
+import { ShareCardOverlay } from '../../src/chat/share-cards/share-card.overlay';
+import { ShareCardResolver } from '../../src/chat/share-cards/share-card.resolve';
 import { WebPushService } from '../../src/notifications/web-push.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
@@ -23,6 +25,8 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     await createChatSafetyFixture(prisma);
     const moduleRef = await Test.createTestingModule({ providers: [
       ChatService,
+      ShareCardResolver,
+      ShareCardOverlay,
       { provide: PrismaService, useValue: prisma },
       { provide: RealtimeGateway, useValue: { emitToUser: jest.fn() } },
       { provide: WebPushService, useValue: { sendToUser: jest.fn().mockResolvedValue(undefined) } },

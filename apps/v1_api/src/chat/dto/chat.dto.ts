@@ -47,13 +47,18 @@ export class ChatMessagesQueryDto {
   direction?: 'before' | 'after';
 }
 
-export const CHAT_SHARE_KINDS = ['team_schedule', 'match'] as const;
+/** Kinds the + panel can send as an explicit share. */
+export const CHAT_SHARE_PICKABLE_KINDS = ['team_schedule', 'match', 'team_match', 'team'] as const;
+export type ChatSharePickableKind = (typeof CHAT_SHARE_PICKABLE_KINDS)[number];
+
+/** Every kind a stored share card can have. */
+export const CHAT_SHARE_KINDS = CHAT_SHARE_PICKABLE_KINDS;
 export type ChatShareKind = (typeof CHAT_SHARE_KINDS)[number];
 
 /** 공유할 대상 — 서버가 보내는 사람의 열람 권한을 확인하고 제목·일시·장소를 스냅숏한다(Task 181 ②). */
 export class ChatShareTargetDto {
-  @IsIn(CHAT_SHARE_KINDS)
-  kind!: ChatShareKind;
+  @IsIn(CHAT_SHARE_PICKABLE_KINDS)
+  kind!: ChatSharePickableKind;
 
   @IsUUID()
   targetId!: string;

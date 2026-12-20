@@ -11,6 +11,8 @@ import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService, chatVisibleUserWhere } from './chat.service';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver } from './share-cards/share-card.resolve';
 
 type Row = Record<string, any>;
 
@@ -135,6 +137,8 @@ async function serviceFor(prisma: Row) {
   const module = await Test.createTestingModule({
     providers: [
       ChatService,
+      ShareCardResolver,
+      ShareCardOverlay,
       { provide: PrismaService, useValue: prisma },
       { provide: RealtimeGateway, useValue: {} },
       { provide: WebPushService, useValue: {} },

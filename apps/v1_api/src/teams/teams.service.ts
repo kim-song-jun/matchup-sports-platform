@@ -48,6 +48,7 @@ import {
 import { MyTeamsQueryDto, TeamsQueryDto } from './dto/teams-query.dto';
 import { buildDissolutionInfo, loadTeamArchivedBy } from './team-dissolution';
 import { recruitmentSummary } from './team-recruitment';
+import { publicTeamWhere } from './team-public-where';
 import { countRecentPlayedByTeam, recentThreeMonthsSince } from '../games/public-records/team-record-public-sql';
 
 /**
@@ -2154,9 +2155,7 @@ export class TeamsService {
 
   private async getPublicTeam(teamId: string, user: V1AuthUser | null, options?: { includeDissolved?: boolean }) {
     const team = await this.prisma.v1Team.findFirst({
-      where: options?.includeDissolved
-        ? { id: teamId, OR: [{ status: 'active', deletedAt: null }, { status: 'archived' }] }
-        : { id: teamId, status: 'active', deletedAt: null },
+      where: { id: teamId, ...publicTeamWhere(options) },
       include: this.teamInclude(user),
     });
 

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
@@ -143,6 +144,36 @@ describe('폰의 「팀 조합 교환」 (「설정」 패널 → 옆 시트)', 
     expect(await sheet.findByRole('alert')).toHaveTextContent('보류 중인 리그라 대진을 바꿀 수 없어요.');
     expect(screen.getByRole('dialog', { name: '팀 조합 교환' })).toBeVisible();
     expect(screen.queryByText('팀 조합을 교환했어요.')).not.toBeInTheDocument();
+  });
+
+  it('요청 중에 화면이 넓어져 시트가 닫히면 거절 이유를 토스트로 알려요', async () => {
+    mobileEditorFixture.league = mobileLeague(twoSwappableFixtures());
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    mobileEditorServer.use(
+      http.post(`*/api/v1/admin/league-matches/${MOBILE_LEAGUE_ID}/fixtures/:first/swap-pair/:second`, async () => {
+        await gate;
+        return HttpResponse.json(
+          { status: 'error', statusCode: 409, code: 'LEAGUE_ON_HOLD', message: '보류 중인 리그예요.', timestamp: new Date(0).toISOString() },
+          { status: 409 },
+        );
+      }),
+    );
+    await renderMobileConsumer();
+    fireEvent.click((await openSettingsPanel()).getByRole('button', { name: /^팀 조합 교환/ }));
+    const sheet = within(await screen.findByRole('dialog', { name: '팀 조합 교환' }));
+    fireEvent.change(sheet.getByLabelText('교환할 경기'), { target: { value: MOBILE_FIXTURE_ID } });
+    fireEvent.change(sheet.getByLabelText('팀 조합을 맞바꿀 경기'), { target: { value: SECOND_FIXTURE_ID } });
+    const confirm = within(await screen.findByRole('dialog', { name: '두 경기의 팀 조합을 교환할까요?' }));
+    fireEvent.change(confirm.getByLabelText(/팀 조합 교환/), { target: { value: '팀 조합 교환' } });
+    fireEvent.click(confirm.getByRole('button', { name: '교환' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '두 경기의 팀 조합을 교환할까요?' })).not.toBeInTheDocument());
+
+    resizeViewport(1024);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '팀 조합 교환' })).not.toBeInTheDocument());
+    release();
+
+    expect(await screen.findByText('보류 중인 리그라 대진을 바꿀 수 없어요.')).toBeVisible();
   });
 
   it('끝난 리그에서는 교환할 수 있는 경기가 있어도 항목이 없어요', async () => {

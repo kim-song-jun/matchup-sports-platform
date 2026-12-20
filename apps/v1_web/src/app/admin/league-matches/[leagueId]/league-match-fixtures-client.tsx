@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { useLeagueResultToast } from '@/components/admin/bracket-canvas/use-league-result-toast';
 import { ReasonModal } from '@/components/tournament-result-review/reason-modal';
 import { useVoidResultRevision } from '@/hooks/use-tournament-result-review';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import {
   ADMIN_DANGER_GROUP,
@@ -230,6 +230,11 @@ export default function LeagueMatchFixturesClient({
   const [firstId, setFirstId] = useState('');
   // 폰 「팀 조합 교환」 시트. 768 이상은 `<details>` 가 같은 일을 하므로 이 상태를 쓰지 않는다.
   const [swapOpen, setSwapOpen] = useState(false);
+  // Read after an await: the sheet can close mid-request (widening, no eligible fixtures left), and the error must then go to a toast.
+  const swapOpenRef = useRef(false);
+  useEffect(() => {
+    swapOpenRef.current = swapOpen;
+  }, [swapOpen]);
   // 시트가 스크림으로 토스트를 덮으므로 시트가 열려 있는 동안의 실패는 시트 안에 보인다.
   const [swapError, setSwapError] = useState<string | null>(null);
   const swap = useSwapLeaguePair(leagueId);
@@ -1015,7 +1020,7 @@ export default function LeagueMatchFixturesClient({
       showToast(second ? '팀 조합을 교환했어요.' : '홈과 원정을 바꿨어요.', 'success');
     } catch (error) {
       const message = describeBracketCanvasError(error, '교환하지 못했어요.');
-      if (swapOpen) setSwapError(message);
+      if (swapOpenRef.current) setSwapError(message);
       else showToast(message, 'error');
     }
   };

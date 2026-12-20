@@ -11,7 +11,7 @@ V1 session authentication and current room entitlement are required. Development
 | POST | `/chat/rooms/resolve` | `{ targetType: match \| team \| team_match \| team_contact, targetId }`; checks domain membership |
 | GET | `/chat/rooms/:roomId` | room, linked target, current participant and context |
 | GET | `/chat/rooms/:roomId/messages` | `cursor`, `limit` (1–100), `direction: before \| after`; cursor page ordered by `(sentAt, messageId)` (desc for `before`, asc for `after`), so messages sharing a millisecond keep a stable cursor boundary; only messages since the participant's visibility boundary. Each item carries `clientMessageId`: the `X-Client-Message-Id` it was sent with on the viewer's own messages (`mine: true`), `null` on everyone else's and on sends that named none |
-| POST | `/chat/rooms/:roomId/messages` | exactly one of `{ content }` (nonblank, max 2,000), `{ imageUrl }` (sender's own image upload from `POST /uploads`, else 400 `VALIDATION_FAILED` field `imageUrl`), `{ share: { kind: team_schedule \| match \| team_match \| team, targetId } }` (object; sender must be able to view the target, else 400 field `share`) or `{ fileId }` (sender's own chat file from `POST /uploads/files`, else 400 field `fileId`); several/none → 400; active room, accepted team contact if applicable. Optional request header `X-Client-Message-Id` (1–64 of `A-Za-z0-9-`, else 400 `VALIDATION_FAILED` field `X-Client-Message-Id`) — a header, not a body field, because the global `ValidationPipe` rejects unknown body fields. Returns `{ messageId, roomId, messageType, content, imageUrl, shareCard, file, status, sentAt, senderUserId, sender: { userId, displayName, profileImageUrl }, clientMessageId }` — `sender` has the same shape as `sender` in the message list; `clientMessageId` is the header value, or `null` when the request sent none. The id is stored, unique per sender: a request whose id the sender already used in this room stores nothing and returns that stored message (201, same shape — `content`, `imageUrl`, `file` and `shareCard` are `null` when it has since been hidden or deleted; no notification or push again; `chat:message` is re-emitted to the sender only), also when the room no longer accepts messages; concurrent requests with one id store one row and both get it. An id the sender already used in another room → 409 `CHAT_CLIENT_MESSAGE_ID_CONFLICT` |
+| POST | `/chat/rooms/:roomId/messages` | exactly one of `{ content }` (nonblank, max 2,000; the first card-shaped address of this service in it may become a card — see "Pasted addresses" below), `{ imageUrl }` (sender's own image upload from `POST /uploads`, else 400 `VALIDATION_FAILED` field `imageUrl`), `{ share: { kind: team_schedule \| match \| team_match \| team, targetId } }` (object; sender must be able to view the target, else 400 field `share`) or `{ fileId }` (sender's own chat file from `POST /uploads/files`, else 400 field `fileId`); several/none → 400; active room, accepted team contact if applicable. Optional request header `X-Client-Message-Id` (1–64 of `A-Za-z0-9-`, else 400 `VALIDATION_FAILED` field `X-Client-Message-Id`) — a header, not a body field, because the global `ValidationPipe` rejects unknown body fields. Returns `{ messageId, roomId, messageType, content, imageUrl, shareCard, file, status, sentAt, senderUserId, sender: { userId, displayName, profileImageUrl }, clientMessageId }` — `sender` has the same shape as `sender` in the message list; `clientMessageId` is the header value, or `null` when the request sent none. The id is stored, unique per sender: a request whose id the sender already used in this room stores nothing and returns that stored message (201, same shape — `content`, `imageUrl`, `file` and `shareCard` are `null` when it has since been hidden or deleted; no notification or push again; `chat:message` is re-emitted to the sender only), also when the room no longer accepts messages; concurrent requests with one id store one row and both get it. An id the sender already used in another room → 409 `CHAT_CLIENT_MESSAGE_ID_CONFLICT` |
 | GET | `/chat/rooms/:roomId/messages/:messageId/file` | download a file message — same visibility rules as the message list (entered active participant, message at/after the visibility boundary, not blocked, `status = sent`); 403 non-participant, 404 otherwise. Raw file body (not the JSON envelope), `Content-Disposition: attachment; filename*=UTF-8''…`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store` |
 | PATCH | `/chat/rooms/:roomId/me` | optional `pinned`, `lastReadMessageId`, `mutedUntil` |
 | POST | `/chat/rooms/:roomId/leave` | optional `reason`, max 500 |
@@ -179,18 +179,20 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   lookup only when the page holds a `PRIVATE` card). Phone-number shapes in a card's `title`/`place` are masked (`***-****-****`, same pattern as the web's
   `maskContactNumbers`) both in the stored snapshot and on read.
 - Share cards v2 (Task 20261220, `src/chat/share-cards/`). **Stored** `V1ChatMessage.shareCard` (JSONB, no migration) is a
-  snapshot `{ v: 2, kind, targetId, route, title, startAt, place, sub, sportCode, imageUrl, avatar, source: 'pick' }`;
+  snapshot `{ v: 2, kind, targetId, route, title, startAt, place, sub, sportCode, imageUrl, avatar, source: 'pick' | 'link', extra? }` (`extra` = `{ overall, appearances, tier }` for a `player_card` only);
   rows without `v` (written before v2) are read as v2 with defaults, an unknown `v` or a malformed row is `shareCard: null`.
   **Response** `ChatShareCardView` = `{ kind, targetId, title, startAt, place, sub, route, source, sport: { code } | null,
   image: { url, shape: 'wide' | 'avatar' } | null, live, viewer, rsvp }` — the first seven keys keep the old names and meanings.
   - Kinds: `team_schedule`, `match`, `team_match` (a friendly only — a league/tournament fixture is not a `team_match` card),
-    `team`. The send check uses the target page's own predicate: `teamMatchPublicWhere` (the public team-match detail
+    `team` — these four can be picked with `share` — and `tournament`, `fixture`, `team_invite`, `player_card`, which exist only
+    from a pasted address (`share.kind` with one of them is 400). The send check uses the target page's own predicate: `teamMatchPublicWhere` (the public team-match detail
     filter) plus `leagueId`/`tournamentId` null, `publicTeamWhere({ includeDissolved: true })` for a team (active or dissolved
     can be shared, suspended/deleted cannot), a match that is not deleted/cancelled/archived. Failures are the same 400 field
     `share` that does not reveal the target ("공유할 팀 매치를 찾을 수 없어요." / "공유할 팀을 찾을 수 없어요." / "공유할 매치를 찾을 수 없어요.").
     Notification/push body: "일정을 공유했어요" (no title) | "매치를|팀매치를|팀을 공유했어요 · 제목".
   - `live` (read-time overlay, one batched query set per kind per page — never per message): `{ state, collapsed, capacity:
-    { filled, total: number | null } | null, deadlineAt, score: null, recruitment, guest, extra: null }`. `state` ∈ `open |
+    { filled, total: number | null } | null, deadlineAt, score: { home, away } | null, recruitment, guest, extra: { overall, appearances,
+    tier, expiresAt } | null }`. `state` ∈ `open |
     closing_soon | closed | matched | live | ended | scheduled | cancelled | expired | revoked | dissolved | unavailable`;
     `collapsed` is true for `closed · expired · cancelled · revoked · unavailable` (the web draws those as one line).
     `closing_soon` = at most 2 slots left or the deadline within 24 h. Match: from the list-group rule (`matchApiStatus`),
@@ -200,14 +202,24 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
     recruitment is open and `capacity` = member count / goal, `total: null` when the team has no goal), `dissolved` (archived,
     not collapsed). Team schedule: `scheduled | ended | cancelled`, `deadlineAt` = RSVP deadline, `startAt` is the live
     schedule time, `guest` = the schedule's guest recruitment shown only in that team's own room or when it is `PUBLIC`.
+    Tournament / league: from the status (`scheduled` draft league · `open` / `closing_soon` / `closed` when the deadline passed or
+    the team limit is full · `live` in progress · `ended`), `capacity` = confirmed teams / team count (a league: `maxTeams`).
+    Fixture (a tournament or league game): `scheduled | live | ended | cancelled` from the game state (an operator-cancelled fixture is
+    `cancelled` whatever its game says); `score` is the **official** result only, shown the way the match page shows it (never under
+    a status-only policy, never a pending or live score). Team invite: `open | closing_soon` (expires within 24 h) with
+    `deadlineAt` and `extra.expiresAt` = the link expiry, `expired | revoked` once dead. Player card: `open` always, with `extra` =
+    the numbers stored when the card was sent (a later read does not recompute them).
   - `unavailable` (target deleted, cancelled/archived team match, suspended/deleted team, or hidden from this room/viewer):
-    one collapsed line with a generic title (`볼 수 없는 매치 | 볼 수 없는 팀 매치 | 볼 수 없는 팀 | 팀 일정`), `startAt`/`place`/
+    one collapsed line with a generic title (`볼 수 없는 매치 | 볼 수 없는 팀 매치 | 볼 수 없는 팀 | 팀 일정 | 볼 수 없는 대회 |
+    볼 수 없는 경기 | 볼 수 없는 초대 | 볼 수 없는 선수 카드`), `startAt`/`place`/
     `image`/`sport`/`viewer` null and `sub: null` — except a team-schedule card hidden only by the room/viewer audience, which keeps
     its stored `sub` (the team name, phone shapes masked) and route so team members can still open it. A schedule that is gone for
     everyone (deleted, its team archived/suspended/deleted, or its team match hidden) also drops `sub` and points at `/teams`.
     **`route` is always a non-null same-origin path string** (the web renders it straight into a link, and a bundle already open
     in a tab must not break): an unavailable match / team match / team card points at the kind's list page (`/matches`,
-    `/team-matches`, `/teams`), never at the hidden target.
+    `/team-matches`, `/teams`), never at the hidden target; the new kinds point at `/tournaments` (tournament, fixture), `/teams`
+    (invite) and `/home` (player card). The task spec drew a dead invite as `route: null`; the shipped contract keeps the string so
+    a web bundle that already renders `route` as a link does not break.
   - Safety of what a card carries: `route` must be a same-origin path (no `//`, backslash, whitespace or control character —
     browsers read `/\host` and `/<TAB>/host` as another host) and an image must be a local `/uploads/` path
     (`isSafeImageUrl(..., { localUploadsOnly: true })`); a stored row that breaks either is read as `shareCard: null`, a live
@@ -220,10 +232,39 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
     (owner/manager) only to an owner/manager of that team in that team's room (never shareable at send time). A card that
     fails this on read is `unavailable` (schedule: title `팀 일정`). The room-list preview and reports use the same overlay in
     `lite` mode (existence/audience and live title only — no counts, viewer chips, recruitment or guest).
-  - **Query ceiling.** The overlay adds at most 9 Prisma calls to a `GET .../messages` page that holds every kind
+  - **Query ceiling.** The overlay adds at most 13 Prisma calls to a `GET .../messages` page that holds every kind
     (matches 2 · schedules 1 · schedule teams 1 · hidden team matches 1 · team matches 1 · teams 1 · team roles 1 · private-schedule
-    operators 1), independent of the number of messages; a page with no share cards adds none. Text-only pages keep the
+    operators 1 · tournaments 1 · fixtures 1 · invites 1 · players 1), independent of the number of messages; a page with no share cards adds none. Text-only pages keep the
     existing `messages ≤ 8` / `rooms ≤ 15` budgets.
+  - **Pasted addresses (Task 20261220 PR3).** A `{ content }` message whose text holds an address of this service stores a card
+    next to the text: `messageType` stays `text`, `body`/`content` stay the original text (an older web bundle just draws the text
+    and ignores the card), and `shareCard.source` is `'link'` (a picked card is `messageType = "share"`, `source: 'pick'`). Only the
+    **first** address with one of the card shapes below is read, and if that target cannot be opened the message stays text — a
+    later address is not tried; one card per message. Nothing is fetched from the address — only its path is parsed, so there
+    is no server-side request to a user-supplied host. An address is ours when it is a relative path (`/teams/…`) or its origin is
+    the configured `FRONTEND_URL` origin (or the `www` / non-`www` twin of a real domain) — deliberately narrower than a fixed list of
+    production and alpha hosts, so a deployment only recognises itself; other hosts, userinfo, ports,
+    `http` on an `https` site, `//host`, percent-encoded paths and non-http schemes are not ours. A path is read only in these exact
+    shapes (`<uuid>` is a canonical UUID, an optional leading `/v1`, a trailing `/`, `?query` and `#hash` are ignored; an address ends at the first
+    character that is not printable ASCII, so a Korean particle or full-width mark glued to it — `…/matches/<uuid>에서 봐`, `…<uuid>。` — is not part of it; and the card's `route` is rebuilt from
+    the parsed id, never copied from the text): `/matches/<id>` match · `/team-matches/<id>` friendly team match, or a tournament /
+    league fixture when it is not a friendly · `/teams/<id>` team · `/teams/<teamId>/schedules/<id>` team schedule (`teamId` must
+    be that schedule's team) · `/tournaments/<id>`, `/league-matches/<id>` and `/leagues/<id>` tournament / league (the last two are redirects in the web's `next.config.ts`; every accepted shape is cross-checked against the web's pages and redirects in `share-link.parser.spec.ts`) · `/tournaments/<competitionId>/
+    matches/<id>` and `/league-matches/<leagueId>/fixtures/<id>` fixture (the competition id must be the fixture's) ·
+    `/invite/<token>` team invite · `/users/<id>/card` player card. Anything else is plain text.
+    The sender must be able to open the page, with the page's own predicate: a tournament / league through
+    `findPublicCompetitionDetail` (public, public status); a fixture only when its tournament or league page lists it (public
+    competition, bracket published for a tournament, a league that is not draft / open, a game with a non-hidden visibility policy,
+    not deleted, not an unfilled slot) — a tournament that still hides its participants gets the fixture's own title, not team
+    names; an invite only while the link is `active` (not expired, revoked, or of a dissolved / deleted team); a player card only
+    for an active, non-deleted user who has not hidden the card. An address that is not a card (unknown path, someone else's
+    host, a target the sender cannot open) is **not an error**: the message is stored and sent as plain text and the reason is only
+    a debug log with the kind (no address, token or id). A database failure is not swallowed; the send fails.
+    Invite tokens: the card's `targetId` is the link row id and the token appears only in the stored/active `route`
+    (`/invite/<token>`, which the text already carried); a dead link's card routes to `/teams`. Notification / push text for a
+    card is `[초대|대회|경기|선수 카드|팀|매치|팀매치] 제목` (a team schedule keeps "일정을 공유했어요"), and for text without a card the
+    notification text and the room-list `contentPreview` are masked with `maskUrlSecrets`, so a pasted invite token never reaches
+    the notification inbox, a push payload or the room list. The message bubble keeps the original text; a report's inquiry `내용:` line is masked the same way (the reporter's own detail text is left as written).
   - **Realtime and the POST response.** `chat:message` and the `POST .../messages` response carry the **room-level snapshot**
     card (`snapshotShareCardView`): `live: null`, `viewer: null`, `rsvp: null`, phone shapes masked, no per-reader data (the
     audience was validated against the room at send time). A client that appends a message whose `shareCard !== null &&

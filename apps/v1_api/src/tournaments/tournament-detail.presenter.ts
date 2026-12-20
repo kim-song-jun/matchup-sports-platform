@@ -1,7 +1,7 @@
 import { stagePlanDefinition, type StoredStagePlan } from './stages/stage-view';
 import { PARTICIPANT_HIDDEN_LEAGUE_STATUSES } from '../common/competition/competition-visibility';
 import { parseSixTeamState } from './six-team/six-team-state';
-import { V1CompetitionKind, V1TeamMatchStatus } from '@prisma/client';
+import { Prisma, V1CompetitionKind, V1TeamMatchStatus } from '@prisma/client';
 import { effectivePublicVisibilityMode, publicFixtureStatus } from '../games/public-records/public-visibility';
 import {
   resolveParticipantDisplayName,
@@ -77,6 +77,11 @@ export function isBracketPublished(
   // 컬럼이 빠진 부분 select 나 구식 fixture 가 들어와도 "비공개"로 안전하게 떨어져야 한다.
   if (publishedAt) return true;
   return Boolean(scheduledAt) && (scheduledAt as Date).getTime() <= now.getTime();
+}
+
+/** `isBracketPublished` as a `where`: a bracket is published once it was published, or its scheduled time has passed. */
+export function publishedBracketWhere(now: Date): Prisma.V1TournamentWhereInput {
+  return { OR: [{ bracketPublishedAt: { not: null } }, { bracketPublishScheduledAt: { lte: now } }] };
 }
 
 /**

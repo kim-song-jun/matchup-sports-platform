@@ -3,10 +3,18 @@ import { Prisma } from '@prisma/client';
 import { maskContactNumbers } from '../../common/public-text';
 import { MatchParticipantTally, tallyParticipantsByMatch } from '../../matches/match-list-group';
 import { PrismaService } from '../../prisma/prisma.service';
+import { PUBLIC_PLAYER_CARD_USER_WHERE } from '../../profile/player-card-for-user';
 import { teamMatchPublicWhere } from '../../team-matches/team-match-public-where';
 import { hiddenTeamMatchIds, operatorTeamIds, SCHEDULE_OPERATOR_ROLES } from '../../team-schedules/schedule-visibility';
+import { inviteLinkState } from '../../teams/team-invite-link-state';
 import { recruitmentSummary } from '../../teams/team-recruitment';
 import { publicTeamWhere } from '../../teams/team-public-where';
+import { findPublicCompetitionDetails } from '../../tournaments/tournament-surface-lookup';
+import {
+  CONFIRMED_REGISTRATION_COUNT, FIXTURE_SELECT, fixtureOfficialScore, fixtureShareState, fixtureTitle, publicFixtureWhere,
+  TOURNAMENT_SELECT, tournamentCapacity, tournamentRoute, tournamentShareState,
+} from './share-card.competition';
+import type { FixtureRow, TournamentRow } from './share-card.competition';
 import { internalImageUrl, snapshotShareCardView, teamMatchShareRoute } from './share-card.snapshot';
 import { matchShareState, openShareState, teamMatchShareState } from './share-card.state';
 import { COLLAPSED_SHARE_STATES } from './share-card.types';
@@ -28,6 +36,10 @@ const UNAVAILABLE_TITLE: Record<Exclude<ChatShareKind, 'team_schedule'>, string>
   match: '볼 수 없는 매치',
   team_match: '볼 수 없는 팀 매치',
   team: '볼 수 없는 팀',
+  team_invite: '볼 수 없는 초대',
+  tournament: '볼 수 없는 대회',
+  fixture: '볼 수 없는 경기',
+  player_card: '볼 수 없는 선수 카드',
 };
 /** 볼 수 없는 카드가 가리키는 곳 — 대상을 드러내지 않는 종류별 목록 화면. `route` 는 응답에서 늘 문자열이라 열리는 링크를 받는 쪽이 null 을 따로 다루지 않는다. */
 const UNAVAILABLE_ROUTE: Record<ChatShareKind, string> = {
@@ -35,6 +47,10 @@ const UNAVAILABLE_ROUTE: Record<ChatShareKind, string> = {
   match: '/matches',
   team_match: '/team-matches',
   team: '/teams',
+  team_invite: '/teams',
+  tournament: '/tournaments',
+  fixture: '/tournaments',
+  player_card: '/home',
 };
 
 /** 대회·리그 경기 일정을 `/team-matches/:id` 로 담아 보낸 옛 카드의 경로. */
@@ -75,6 +91,16 @@ type ScheduleRow = Prisma.V1TeamScheduleGetPayload<{ select: typeof SCHEDULE_SEL
 type TeamMatchRow = Prisma.V1TeamMatchGetPayload<{ select: typeof TEAM_MATCH_SELECT }>;
 type TeamRow = Prisma.V1TeamGetPayload<{ select: typeof TEAM_SELECT }>;
 
+const INVITE_SELECT = {
+  id: true, teamId: true, expiresAt: true, revokedAt: true,
+  team: { select: { name: true, status: true, deletedAt: true, profile: { select: { logoUrl: true } }, region: { select: { name: true } } } },
+} satisfies Prisma.V1TeamInviteLinkSelect;
+
+const PLAYER_SELECT = { id: true, profile: { select: { nickname: true, profileImageUrl: true } } } satisfies Prisma.V1UserSelect;
+
+type InviteRow = Prisma.V1TeamInviteLinkGetPayload<{ select: typeof INVITE_SELECT }>;
+type PlayerRow = Prisma.V1UserGetPayload<{ select: typeof PLAYER_SELECT }>;
+
 type ScheduleLookup = { schedules: ReadonlyMap<string, ScheduleRow>; hiddenFromEveryone: ReadonlySet<string>; operatorTeamIds: ReadonlySet<string> };
 type Lookups = {
   matches: ReadonlyMap<string, { row: MatchRow; tally: MatchParticipantTally | null }>;
@@ -82,11 +108,15 @@ type Lookups = {
   teams: ReadonlyMap<string, TeamRow>;
   teamRoles: ReadonlyMap<string, string>;
   schedules: ScheduleLookup;
+  tournaments: ReadonlyMap<string, TournamentRow>;
+  fixtures: ReadonlyMap<string, FixtureRow>;
+  invites: ReadonlyMap<string, InviteRow>;
+  players: ReadonlyMap<string, PlayerRow>;
 };
 
 const toIso = (date: Date | null) => (date ? date.toISOString() : null);
 
-function liveOf(state: ChatShareLiveState, parts: Partial<Omit<ChatShareCardLive, 'state' | 'collapsed' | 'extra'>> = {}): ChatShareCardLive {
+function liveOf(state: ChatShareLiveState, parts: Partial<Omit<ChatShareCardLive, 'state' | 'collapsed'>> = {}): ChatShareCardLive {
   return {
     state,
     collapsed: COLLAPSED_SHARE_STATES.has(state),
@@ -95,18 +125,19 @@ function liveOf(state: ChatShareLiveState, parts: Partial<Omit<ChatShareCardLive
     score: null,
     recruitment: null,
     guest: null,
-    ...parts,
     extra: null,
+    ...parts,
   };
 }
 
 /**
  * 저장된 카드 스냅숏에 읽을 때의 최신 상태를 덧입히고, 읽는 방·읽는 사람이 볼 수 있는 모습으로 내린다(메시지 목록·방 목록 미리보기·
- * 신고 스냅숏 공용). 페이지에 있는 종류마다 쿼리를 한 번씩 묶어 돌리므로 메시지 수와 무관하다 — 종류가 다 있어도 Prisma 호출은 9번이
- * 상한이다(개인 매치 2·일정 1·일정이 걸린 팀 살아 있음 1·숨겨진 팀 매치 1·팀 매치 1·팀 1·팀 칩 1·비공개 일정 운영진 1).
+ * 신고 스냅숏 공용). 페이지에 있는 종류마다 쿼리를 한 번씩 묶어 돌리므로 메시지 수와 무관하다 — 종류가 다 있어도 Prisma 호출은 13번이
+ * 상한이다(개인 매치 2·일정 1·일정이 걸린 팀 살아 있음 1·숨겨진 팀 매치 1·팀 매치 1·팀 1·팀 칩 1·비공개 일정 운영진 1·대회 1·경기 1·초대 1·선수 1).
  *
  * 규칙은 상세 화면과 같은 함수를 쓴다: 팀 매치는 `teamMatchPublicWhere`, 팀은 `publicTeamWhere`, 일정은 `hiddenTeamMatchIds`·
- * `operatorTeamIds`. 못 보는 카드는 존재를 드러내지 않는 `unavailable` 한 줄로 내린다.
+ * `operatorTeamIds`, 대회는 `findPublicCompetitionDetails`, 경기는 `publicFixtureWhere`, 초대는 `inviteLinkState`, 선수 카드는
+ * `PUBLIC_PLAYER_CARD_USER_WHERE`. 못 보는 카드는 존재를 드러내지 않는 `unavailable` 한 줄로 내린다.
  */
 @Injectable()
 export class ShareCardOverlay {
@@ -126,14 +157,19 @@ export class ShareCardOverlay {
       return id === undefined ? [] : [id];
     }))];
     const teamCardIds = ids('team');
-    const [matches, teamMatches, teams, teamRoles, schedules] = await Promise.all([
+    const inviteIds = ids('team_invite');
+    const [matches, teamMatches, teams, teamRoles, schedules, tournaments, fixtures, invites, players] = await Promise.all([
       this.matches(ids('match'), ctx),
       this.teamMatches([...new Set([...ids('team_match'), ...legacyRouteIds])]),
       this.teams(teamCardIds),
-      this.teamRoles(teamCardIds, ctx),
+      this.teamRoles(teamCardIds, inviteIds, ctx),
       this.schedules(ids('team_schedule'), ctx),
+      this.tournaments(ids('tournament'), ctx),
+      this.fixtures(ids('fixture'), ctx),
+      this.invites(inviteIds),
+      this.players(ids('player_card')),
     ]);
-    return { matches, teamMatches, teams, teamRoles, schedules };
+    return { matches, teamMatches, teams, teamRoles, schedules, tournaments, fixtures, invites, players };
   }
 
   private async matches(ids: string[], ctx: ShareCardOverlayContext): Promise<Lookups['matches']> {
@@ -173,14 +209,54 @@ export class ShareCardOverlay {
     return new Map(rows.map((row) => [row.id, row]));
   }
 
-  /** 읽는 사람의 팀 역할(「내 팀」 칩). 팀 카드가 있는 페이지에서만, 미리보기에서는 묻지 않는다. */
-  private async teamRoles(teamIds: string[], ctx: ShareCardOverlayContext): Promise<Lookups['teamRoles']> {
-    if (ctx.lite || teamIds.length === 0) return new Map();
+  /**
+   * 읽는 사람의 팀 역할(「내 팀」·「이미 팀원」 칩). 팀·초대 카드가 있는 페이지에서만, 미리보기에서는 묻지 않는다.
+   * 초대 카드의 팀은 링크 조회와 같이 도는 이 쿼리에서 알 수 없어 링크 행의 관계로 건다.
+   */
+  private async teamRoles(teamIds: string[], inviteIds: string[], ctx: ShareCardOverlayContext): Promise<Lookups['teamRoles']> {
+    if (ctx.lite || (teamIds.length === 0 && inviteIds.length === 0)) return new Map();
     const rows = await this.prisma.v1TeamMembership.findMany({
-      where: { userId: ctx.viewerId, status: 'active', teamId: { in: teamIds } },
+      where: {
+        userId: ctx.viewerId,
+        status: 'active',
+        OR: [
+          ...(teamIds.length > 0 ? [{ teamId: { in: teamIds } }] : []),
+          ...(inviteIds.length > 0 ? [{ team: { inviteLinks: { some: { id: { in: inviteIds } } } } }] : []),
+        ],
+      },
       select: { teamId: true, role: true },
     });
     return new Map(rows.map((row) => [row.teamId, row.role]));
+  }
+
+  /** 상세가 열리는 대회·리그만(`findPublicCompetitionDetails`). 팀 수는 본문 카드에서만 센다. */
+  private async tournaments(ids: string[], ctx: ShareCardOverlayContext): Promise<Lookups['tournaments']> {
+    if (ids.length === 0) return new Map();
+    const rows = await findPublicCompetitionDetails(this.prisma, {
+      where: { id: { in: ids } },
+      select: ctx.lite ? TOURNAMENT_SELECT : { ...TOURNAMENT_SELECT, ...CONFIRMED_REGISTRATION_COUNT },
+    });
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  /** 공개 경기 화면이 열리는 경기만(`publicFixtureWhere`). */
+  private async fixtures(ids: string[], ctx: ShareCardOverlayContext): Promise<Lookups['fixtures']> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.v1TeamMatch.findMany({ where: { AND: [publicFixtureWhere(ctx.now), { id: { in: ids } }] }, select: FIXTURE_SELECT });
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  private async invites(ids: string[]): Promise<Lookups['invites']> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.v1TeamInviteLink.findMany({ where: { id: { in: ids } }, select: INVITE_SELECT });
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  /** 활성·미삭제 사용자 가운데 카드를 숨기지 않은 사람만. */
+  private async players(ids: string[]): Promise<Lookups['players']> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.v1User.findMany({ where: { id: { in: ids }, ...PUBLIC_PLAYER_CARD_USER_WHERE }, select: PLAYER_SELECT });
+    return new Map(rows.map((row) => [row.id, row]));
   }
 
   /**
@@ -216,6 +292,14 @@ export class ShareCardOverlay {
         return this.teamMatchView(card, ctx, lookups);
       case 'team':
         return this.teamView(card, ctx, lookups);
+      case 'tournament':
+        return this.tournamentView(card, ctx, lookups);
+      case 'fixture':
+        return this.fixtureView(card, ctx, lookups);
+      case 'team_invite':
+        return this.inviteView(card, ctx, lookups);
+      case 'player_card':
+        return this.playerCardView(card, ctx, lookups);
     }
   }
 
@@ -299,12 +383,76 @@ export class ShareCardOverlay {
       viewer: teamViewer(lookups.teamRoles.get(row.id)),
     };
   }
+
+  private tournamentView(card: StoredShareCard, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
+    const row = lookups.tournaments.get(card.targetId);
+    if (!row) return unavailableView(card, UNAVAILABLE_TITLE.tournament, UNAVAILABLE_ROUTE.tournament);
+    const base = {
+      ...liveFields(card, {
+        title: row.title, startAt: row.scheduledAt, place: row.venue, sportCode: row.sport.code, imageUrl: row.listImageUrl ?? row.coverImageUrl, avatar: false,
+      }),
+      route: tournamentRoute(row),
+    };
+    if (ctx.lite) return base;
+    return { ...base, live: liveOf(tournamentShareState(row, ctx.now), { capacity: tournamentCapacity(row), deadlineAt: toIso(row.registrationDeadlineAt) }) };
+  }
+
+  /** 경기 카드는 공식 결과만 싣는다 — 진행 중 점수와 확정 전 점수, 명단·선수 이름은 내리지 않는다. */
+  private fixtureView(card: StoredShareCard, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
+    const row = lookups.fixtures.get(card.targetId);
+    if (!row) return unavailableView(card, UNAVAILABLE_TITLE.fixture, UNAVAILABLE_ROUTE.fixture);
+    const base = {
+      ...liveFields(card, {
+        title: fixtureTitle(row), startAt: row.startAt, place: row.placeName, sportCode: card.sportCode,
+        imageUrl: row.tournament?.listImageUrl ?? row.tournament?.coverImageUrl ?? null, avatar: false,
+      }),
+      sub: row.tournament ? maskContactNumbers(row.tournament.title) : null,
+    };
+    if (ctx.lite) return base;
+    return { ...base, live: liveOf(fixtureShareState(row), { score: fixtureOfficialScore(row) }) };
+  }
+
+  /**
+   * 죽은 링크(만료·폐기)는 팀 이름이 든 접힌 한 줄로 남기되 토큰이 든 경로를 다시 내리지 않는다. 팀이 더는 열려 있지 않으면
+   * 팀 이름도 내리지 않는다.
+   */
+  private inviteView(card: StoredShareCard, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
+    const link = lookups.invites.get(card.targetId);
+    const state = link ? inviteLinkState(link, ctx.now) : 'team_inactive';
+    if (!link || state === 'team_inactive') return unavailableView(card, UNAVAILABLE_TITLE.team_invite, UNAVAILABLE_ROUTE.team_invite);
+    const logo = internalImageUrl(link.team.profile?.logoUrl);
+    const base = {
+      ...liveFields(card, { title: link.team.name, startAt: null, place: null, sportCode: card.sportCode, imageUrl: logo, avatar: logo !== null }),
+      sub: maskContactNumbers(link.team.region.name),
+      route: state === 'active' ? card.route : UNAVAILABLE_ROUTE.team_invite,
+    };
+    if (ctx.lite) return base;
+    const expiresAt = link.expiresAt.toISOString();
+    return {
+      ...base,
+      live: liveOf(state === 'active' ? openShareState(null, link.expiresAt, ctx.now) : state, {
+        deadlineAt: expiresAt,
+        extra: { overall: null, appearances: 0, tier: null, expiresAt },
+      }),
+      viewer: teamViewer(lookups.teamRoles.get(link.teamId)),
+    };
+  }
+
+  /** 선수 카드의 기록 수치는 보낼 때의 값이다 — 읽을 때 다시 계산하지 않고, 사용자가 카드를 숨겼는지만 본다. */
+  private playerCardView(card: StoredShareCard, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
+    const user = lookups.players.get(card.targetId);
+    if (!user) return unavailableView(card, UNAVAILABLE_TITLE.player_card, UNAVAILABLE_ROUTE.player_card);
+    const avatar = internalImageUrl(user.profile?.profileImageUrl);
+    const base = liveFields(card, { title: user.profile?.nickname ?? '사용자', startAt: null, place: null, sportCode: null, imageUrl: avatar, avatar: avatar !== null });
+    if (ctx.lite) return base;
+    return { ...base, live: liveOf('open', { extra: card.extra ? { ...card.extra, expiresAt: null } : null }) };
+  }
 }
 
 /** 스냅숏 위에 읽을 때의 제목·일시·장소·이미지를 얹는다(상태·칩은 호출자가 채운다). */
 function liveFields(
   card: StoredShareCard,
-  live: { title: string; startAt: Date | null; place: string | null; sportCode: string; imageUrl: string | null; avatar: boolean },
+  live: { title: string; startAt: Date | null; place: string | null; sportCode: string | null; imageUrl: string | null; avatar: boolean },
 ): ChatShareCardView {
   const imageUrl = internalImageUrl(live.imageUrl);
   return {
@@ -312,7 +460,7 @@ function liveFields(
     title: maskContactNumbers(live.title),
     startAt: toIso(live.startAt),
     place: live.place === null ? null : maskContactNumbers(live.place),
-    sport: { code: live.sportCode },
+    sport: live.sportCode === null ? null : { code: live.sportCode },
     image: imageUrl === null ? null : { url: imageUrl, shape: live.avatar ? 'avatar' : 'wide' },
   };
 }

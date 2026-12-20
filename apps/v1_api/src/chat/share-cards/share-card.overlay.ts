@@ -29,6 +29,12 @@ const UNAVAILABLE_TITLE: Record<Exclude<ChatShareKind, 'team_schedule'>, string>
   team_match: '볼 수 없는 팀 매치',
   team: '볼 수 없는 팀',
 };
+/** 볼 수 없는 카드가 가리키는 곳 — 대상을 드러내지 않는 종류별 목록 화면. `route` 는 응답에서 늘 문자열이라 열리는 링크를 받는 쪽이 null 을 따로 다루지 않는다. */
+const UNAVAILABLE_ROUTE: Record<Exclude<ChatShareKind, 'team_schedule'>, string> = {
+  match: '/matches',
+  team_match: '/team-matches',
+  team: '/teams',
+};
 
 /** 대회·리그 경기 일정을 `/team-matches/:id` 로 담아 보낸 옛 카드의 경로. */
 const LEGACY_TEAM_MATCH_ROUTE = /^\/team-matches\/([^/?#]+)$/;
@@ -224,11 +230,7 @@ export class ShareCardOverlay {
       || (schedule.teamId === roomTeamId && (schedule.visibility !== 'PRIVATE' || operators.has(schedule.teamId)))
     );
     if (!visible) {
-      return {
-        ...unavailableView(card, REDACTED_SCHEDULE_TITLE),
-        sub: card.sub === null ? null : maskContactNumbers(card.sub),
-        route: card.route,
-      };
+      return { ...unavailableView(card, REDACTED_SCHEDULE_TITLE, card.route), sub: card.sub === null ? null : maskContactNumbers(card.sub) };
     }
     const legacyMatchId = LEGACY_TEAM_MATCH_ROUTE.exec(card.route)?.[1];
     const teamMatch = legacyMatchId === undefined ? undefined : lookups.teamMatches.get(legacyMatchId);
@@ -248,7 +250,7 @@ export class ShareCardOverlay {
 
   private matchView(card: StoredShareCard, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
     const found = lookups.matches.get(card.targetId);
-    if (!found) return unavailableView(card, UNAVAILABLE_TITLE.match);
+    if (!found) return unavailableView(card, UNAVAILABLE_TITLE.match, UNAVAILABLE_ROUTE.match);
     const { row, tally } = found;
     const base = liveFields(card, {
       title: row.title, startAt: row.startAt, place: row.placeName, sportCode: row.sport.code, imageUrl: row.imageUrl, avatar: false,
@@ -264,7 +266,7 @@ export class ShareCardOverlay {
 
   private teamMatchView(card: StoredShareCard, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
     const row = lookups.teamMatches.get(card.targetId);
-    if (!row || row.leagueId !== null || row.tournamentId !== null) return unavailableView(card, UNAVAILABLE_TITLE.team_match);
+    if (!row || row.leagueId !== null || row.tournamentId !== null) return unavailableView(card, UNAVAILABLE_TITLE.team_match, UNAVAILABLE_ROUTE.team_match);
     const base = liveFields(card, {
       title: row.title, startAt: row.startAt, place: row.placeName, sportCode: row.sport.code, imageUrl: row.listImageUrl ?? row.imageUrl, avatar: false,
     });
@@ -274,7 +276,7 @@ export class ShareCardOverlay {
 
   private teamView(card: StoredShareCard, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
     const row = lookups.teams.get(card.targetId);
-    if (!row) return unavailableView(card, UNAVAILABLE_TITLE.team);
+    if (!row) return unavailableView(card, UNAVAILABLE_TITLE.team, UNAVAILABLE_ROUTE.team);
     const cover = internalImageUrl(row.profile?.coverImageUrl);
     const logo = internalImageUrl(row.profile?.logoUrl);
     const base = liveFields(card, {
@@ -312,8 +314,8 @@ function liveFields(
   };
 }
 
-/** 이름 없는 한 줄 카드 — 제목·일시·장소·이미지·상태를 내리지 않고, 경로도 내리지 않는다(청중 때문에 가린 일정만 호출자가 경로를 되살린다). */
-function unavailableView(card: StoredShareCard, title: string): ChatShareCardView {
+/** 이름 없는 한 줄 카드 — 제목·일시·장소·이미지·상태를 내리지 않는다. `route` 는 대상 화면이 아니라 호출자가 주는 열어도 되는 곳이다. */
+function unavailableView(card: StoredShareCard, title: string, route: string): ChatShareCardView {
   return {
     kind: card.kind,
     targetId: card.targetId,
@@ -321,7 +323,7 @@ function unavailableView(card: StoredShareCard, title: string): ChatShareCardVie
     startAt: null,
     place: null,
     sub: null,
-    route: null,
+    route,
     source: card.source,
     sport: null,
     image: null,

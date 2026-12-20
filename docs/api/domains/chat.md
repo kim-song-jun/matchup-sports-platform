@@ -202,8 +202,10 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
     schedule time, `guest` = the schedule's guest recruitment shown only in that team's own room or when it is `PUBLIC`.
   - `unavailable` (target deleted, cancelled/archived team match, suspended/deleted team, or hidden from this room/viewer):
     one collapsed line with a generic title (`볼 수 없는 매치 | 볼 수 없는 팀 매치 | 볼 수 없는 팀 | 팀 일정`), `startAt`/`place`/
-    `image`/`sport`/`viewer` null and — except a team-schedule card, which keeps its route so team members can still open it —
-    `route: null` and `sub: null`. Clients must handle a null `route`.
+    `image`/`sport`/`viewer` null and `sub: null` — except a team-schedule card, which keeps its stored `sub` (phone shapes
+    masked) and route so team members can still open it. **`route` is always a non-null same-origin path string** (the web
+    renders it straight into a link, and a bundle already open in a tab must not break): an unavailable match / team match / team card
+    points at the kind's list page (`/matches`, `/team-matches`, `/teams`), never at the hidden target.
   - `viewer` (match: `host | participant | requested | approved | rejected`; team: `team_member | team_operator`; else null) is
     per-reader, so it exists only on the overlaid card. `rsvp` is always `null` until the team-room RSVP stage.
   - **Audience.** A card is only shown in full to someone who could open the target: public targets (a public schedule, a

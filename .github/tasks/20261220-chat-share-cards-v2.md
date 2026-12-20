@@ -75,7 +75,7 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 - 이미지는 같은 출처 `/` 경로만 싣는다.
 
 ## Risks & Dependencies
-- `capacity.total` 이 `null` 일 수 있다(목표 인원 없는 팀) — PR2 가 처리한다. `unavailable` 카드의 `route` 는 일정 카드를 빼고 `null`.
+- `capacity.total` 이 `null` 일 수 있다(목표 인원 없는 팀) — PR2 가 처리한다. `route` 는 늘 문자열이다(지금 웹 번들이 `<Link href>` 로 바로 쓰고, 배포 뒤에도 열려 있는 탭의 옛 번들이 깨지면 안 된다) — 볼 수 없는 카드는 종류별 목록(`/matches`·`/team-matches`·`/teams`)을 가리킨다.
 - 다른 팀원 화면의 집계는 실시간으로 바뀌지 않는다(응답 API 는 소켓을 쏘지 않는다) — 다음 조회 때 맞춰진다.
 - 통합 스펙·SQL 문장 수 상한은 CI 에서만 돈다(로컬 DB 없음). 로컬에서는 Prisma 호출 수를 단위 테스트로 잰다.
 - P5(알림 병합·푸시 outbox)가 `sendMessage` 를 같이 건드린다 — 충돌 시 공유 카드 부분만 취한다.

@@ -121,6 +121,31 @@ describe('ShareCardOverlay', () => {
       expect(large.prisma.v1TeamMatch.findMany).toHaveBeenCalledTimes(2);
     });
 
+    it('route 는 어떤 카드에서도 같은 출처 경로 문자열이다 — 현재 웹 번들이 링크로 바로 쓰고 null 이면 렌더가 깨진다', async () => {
+      const cards = [
+        stored('match', 'm-live'), stored('match', 'm-gone'), stored('team_match', 'tm-live'), stored('team_match', 'tm-gone'),
+        stored('team', 't-live'), stored('team', 't-gone'), stored('team_schedule', 's-public'), stored('team_schedule', 's-team'), stored('team_schedule', 's-gone'),
+      ];
+      const fixture: Fixture = {
+        matches: [matchRow('m-live')], teamMatches: [teamMatchRow('tm-live')], teams: [teamRow('t-live')],
+        schedules: [scheduleRow('s-public'), scheduleRow('s-team', { visibility: 'TEAM' })],
+      };
+      for (const lite of [false, true]) {
+        const { overlay } = build(fixture);
+        const views = await overlay.present(cards.map((card) => ({ card, roomTeamId: null })), { viewerId: VIEWER, now: NOW, lite });
+
+        for (const view of views) {
+          expect(typeof view?.route).toBe('string');
+          expect(view?.route).toMatch(/^\/(?!\/)/);
+          expect(typeof view?.title).toBe('string');
+        }
+        // 대조: 일부는 열려 있고(미리보기는 상태 칸 없이) 나머지는 접힌 한 줄이다 — 위 경로 검사가 두 쪽 모두를 지난다.
+        expect(views.map((view) => view?.live?.state ?? 'open-no-live')).toEqual(lite
+          ? ['open-no-live', 'unavailable', 'open-no-live', 'unavailable', 'open-no-live', 'unavailable', 'open-no-live', 'unavailable', 'unavailable']
+          : ['open', 'unavailable', 'open', 'unavailable', 'open', 'unavailable', 'scheduled', 'unavailable', 'unavailable']);
+      }
+    });
+
     it('미리보기(lite)는 인원 집계·보는 사람 칩·모집을 묻지 않는다', async () => {
       const { overlay, prisma } = build({ matches: [matchRow('m1')], teams: [teamRow('t1')], teamMatches: [teamMatchRow('tm1')], schedules: [scheduleRow('s1')] });
 
@@ -166,7 +191,7 @@ describe('ShareCardOverlay', () => {
       const view = await present({}, stored('match', 'gone'));
 
       expectUnavailable(view, '볼 수 없는 매치');
-      expect(view.route).toBeNull();
+      expect(view.route).toBe('/matches');
       expect(view.sub).toBeNull();
     });
 
@@ -213,7 +238,7 @@ describe('ShareCardOverlay', () => {
       const view = await present({ teamMatches: [] }, stored('team_match', 'tm-cancelled'));
 
       expectUnavailable(view, '볼 수 없는 팀 매치');
-      expect(view.route).toBeNull();
+      expect(view.route).toBe('/team-matches');
     });
 
     it.each([
@@ -268,7 +293,7 @@ describe('ShareCardOverlay', () => {
       expect(dissolved.live).toMatchObject({ state: 'dissolved', collapsed: false, recruitment: null });
       expect(dissolved.title).toBe('번개 FC');
       expectUnavailable(gone, '볼 수 없는 팀');
-      expect(gone.route).toBeNull();
+      expect(gone.route).toBe('/teams');
     });
 
     it('커버가 있으면 2:1 커버, 로고만 있으면 아바타형, 둘 다 같은 출처가 아니면 이미지 없음', async () => {

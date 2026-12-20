@@ -63,7 +63,8 @@ export type ChatShareCardView = {
   startAt: string | null;
   place: string | null;
   sub: string | null;
-  route: string | null;
+  /** 늘 같은 출처 경로 문자열이다 — 웹이 링크로 바로 쓴다. 볼 수 없는 카드는 대상이 아니라 종류별 목록(`/matches`·`/team-matches`·`/teams`). */
+  route: string;
   source: 'pick' | 'link';
   sport: { code: string } | null;
   image: { url: string; shape: 'wide' | 'avatar' } | null;

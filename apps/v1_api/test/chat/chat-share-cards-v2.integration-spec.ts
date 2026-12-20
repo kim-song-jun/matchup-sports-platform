@@ -26,7 +26,7 @@ describe('chat share cards v2 with PostgreSQL', () => {
 
   const http = () => request(app.getHttpServer());
   const send = (userId: string, kind: string, targetId: string) => http().post(teamRoomPath).set('x-v1-user-id', userId).send({ share: { kind, targetId } });
-  type Card = { targetId: string; title: string; route: string | null; live: { state: string; collapsed: boolean; capacity: { filled: number; total: number | null } | null } | null; viewer: { code: string } | null };
+  type Card = { targetId: string; title: string; route: string; live: { state: string; collapsed: boolean; capacity: { filled: number; total: number | null } | null } | null; viewer: { code: string } | null };
   const read = async (userId: string) =>
     (await http().get(teamRoomPath).set('x-v1-user-id', userId).expect(200)).body.data.items as Array<{ content: string; shareCard: Card | null }>;
   const cardOf = async (userId: string, targetId: string) => (await read(userId)).find((item) => item.shareCard?.targetId === targetId)?.shareCard;
@@ -104,7 +104,7 @@ describe('chat share cards v2 with PostgreSQL', () => {
       expect((await cardOf(ids.c, matchId))?.live).toMatchObject({ state: 'cancelled', collapsed: true });
 
       await prisma.v1Match.update({ where: { id: matchId }, data: { deletedAt: new Date() } });
-      expect(await cardOf(ids.c, matchId)).toMatchObject({ title: '볼 수 없는 매치', route: null, live: { state: 'unavailable', collapsed: true } });
+      expect(await cardOf(ids.c, matchId)).toMatchObject({ title: '볼 수 없는 매치', route: '/matches', live: { state: 'unavailable', collapsed: true } });
     });
 
     it('팀 매치: 모집 중 → 상대 확정 → 취소(가려짐)', async () => {
@@ -114,7 +114,7 @@ describe('chat share cards v2 with PostgreSQL', () => {
       expect((await cardOf(ids.c, friendlyOpen))?.live).toMatchObject({ state: 'matched' });
 
       await prisma.v1TeamMatch.update({ where: { id: friendlyOpen }, data: { status: 'cancelled' } });
-      expect(await cardOf(ids.c, friendlyOpen)).toMatchObject({ title: '볼 수 없는 팀 매치', route: null, live: { state: 'unavailable' } });
+      expect(await cardOf(ids.c, friendlyOpen)).toMatchObject({ title: '볼 수 없는 팀 매치', route: '/team-matches', live: { state: 'unavailable' } });
     });
 
     it('팀: 모집 칸 없이 열림 → 해체됨 → 정지되면 가려짐, 팀원 칩은 읽는 사람 기준', async () => {
@@ -127,7 +127,7 @@ describe('chat share cards v2 with PostgreSQL', () => {
       expect((await cardOf(ids.c, liveTeam))?.live).toMatchObject({ state: 'dissolved', collapsed: false });
 
       await prisma.v1Team.update({ where: { id: liveTeam }, data: { status: 'suspended' } });
-      expect(await cardOf(ids.c, liveTeam)).toMatchObject({ title: '볼 수 없는 팀', route: null, live: { state: 'unavailable', collapsed: true } });
+      expect(await cardOf(ids.c, liveTeam)).toMatchObject({ title: '볼 수 없는 팀', route: '/teams', live: { state: 'unavailable', collapsed: true } });
     });
   });
 

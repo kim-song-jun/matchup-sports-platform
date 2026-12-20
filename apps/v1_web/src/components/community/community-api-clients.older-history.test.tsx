@@ -139,6 +139,8 @@ describe('이전 대화 불러오기', () => {
     expect(await screen.findByText('이전 메시지 10개를 불러왔어요')).toHaveAttribute('role', 'status');
     // Nothing left to watch at the beginning.
     expect(reachTop()).toBe(0);
+    // Nobody was on the load button, so focus is left where it was.
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('팀 방이 아니면 처음 안내는 「대화의 처음이에요」이고, 키보드용 버튼으로도 불러온다', async () => {
@@ -153,6 +155,41 @@ describe('이전 대화 불러오기', () => {
     expect(olderRequests).toEqual(['m011']);
     expect(within(thread()).queryByText('들어오기 전 대화는 보이지 않아요')).not.toBeInTheDocument();
     expect(within(thread()).queryByRole('button', { name: '이전 대화 불러오기' })).not.toBeInTheDocument();
+  });
+
+  it('키보드 초점이 「이전 대화 불러오기」에 있는 채로 자동으로 처음까지 받으면, 초점은 대화 내용으로 옮긴다', async () => {
+    await openRoom();
+    const button = within(thread()).getByRole('button', { name: '이전 대화 불러오기' });
+    act(() => { button.focus(); });
+
+    reachTop();
+
+    await waitFor(() => expect(within(thread()).getByText('들어오기 전 대화는 보이지 않아요')).toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: '대화 내용' })));
+  });
+
+  it('초점이 이미 버튼을 떠났으면, 처음까지 받아도 초점을 가져오지 않는다', async () => {
+    await openRoom();
+    act(() => { within(thread()).getByRole('button', { name: '이전 대화 불러오기' }).focus(); });
+    const input = screen.getByRole('textbox', { name: '메시지 입력' });
+    act(() => { input.focus(); });
+
+    reachTop();
+
+    await waitFor(() => expect(within(thread()).getByText('들어오기 전 대화는 보이지 않아요')).toBeInTheDocument());
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('버튼을 누르고 받는 사이 다른 곳으로 초점을 옮겼으면, 처음까지 받아도 그대로 둔다', async () => {
+    await openRoom();
+    fireEvent.click(within(thread()).getByRole('button', { name: '이전 대화 불러오기' }));
+    const input = screen.getByRole('textbox', { name: '메시지 입력' });
+    act(() => { input.focus(); });
+
+    await waitFor(() => expect(within(thread()).getByText('들어오기 전 대화는 보이지 않아요')).toBeInTheDocument());
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.activeElement).toBe(input);
   });
 
   it('실패하면 실패 줄과 「다시 불러오기」를 보이고 저절로 다시 부르지 않으며, 누르면 이어 받는다', async () => {

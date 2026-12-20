@@ -43,6 +43,19 @@ class UnparsableSqlError extends Error {}
 // the gate exists to catch does not apply. Keep this list SHORT: every entry
 // weakens the gate for exactly one (file, statement) pair and nothing else.
 const REVIEWED_NON_ADDITIVE = [
+  // --- chat client message ids (2026-12-20) -----------------------------------
+  {
+    file: "apps/v1_api/prisma/migrations/20261220180000_v1_chat_message_client_message_id/migration.sql",
+    statement: "CREATE UNIQUE INDEX IF NOT EXISTS \"v1_chat_messages_sender_user_id_client_message_id_key\" ON \"v1_chat_messages\"(\"sender_user_id\", \"client_message_id\")",
+    reason:
+      "Reviewed 2026-12-20. The index covers client_message_id, added nullable by the statement just above, so every existing row is NULL when it is built and PostgreSQL treats NULLs as distinct: the build cannot find a duplicate. Rolling-deploy and rollback safe: the previous release never writes the column, so its inserts stay NULL and never collide; only the new release writes it, one row per (sender, id) by design. Dropping the index on rollback only removes the resend guard; no row is changed or deleted.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261220180000_v1_chat_message_client_message_id/migration.sql",
+    statement: "DROP INDEX IF EXISTS \"v1_chat_messages_sender_user_id_idx\"",
+    reason:
+      "Reviewed 2026-12-20. The unique (sender_user_id, client_message_id) index created just before it leads with sender_user_id, so it serves every lookup the dropped single-column index served (sender filters and the senderUser FK check on user delete), and old and new app instances keep the same plans during a rolling deploy. An index is read acceleration only; no query depends on it for correctness, and rollback needs nothing restored.",
+  },
   // --- team dues removal (2026-12-16) ------------------------------------------
   {
     file: "apps/v1_api/prisma/migrations/20261216090000_v1_drop_team_dues/migration.sql",

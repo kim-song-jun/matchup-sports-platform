@@ -116,6 +116,12 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
   );
 }
 
+/** 실패한 말풍선이 여럿일 때 어느 글인지 읽히도록 글머리를 이름에 싣는다. */
+function failedMessageLabel(body: string): string {
+  const letters = Array.from(body.replace(/\s+/g, ' ').trim());
+  return `전송하지 못한 메시지: ${letters.slice(0, 20).join('')}${letters.length > 20 ? '…' : ''}`;
+}
+
 /** `listModel` 이 null 이면 방 목록이 화면에 없는 폭(폰)이다 — 서버 렌더·하이드레이션 전에 데스크톱 칸이 비어 보이지 않게 스켈레톤만 둔다. */
 export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoomViewModel; listModel: ChatListViewModel | null; roomId: string }) {
   /* [P2 마이크로인터랙션] 전송 완료 순간 체크 애니메이션 — sending true→false 전환 감지 */
@@ -124,6 +130,25 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const plusButtonRef = useRef<HTMLButtonElement>(null);
   const plusPanelId = useId();
+  // The pressed button goes away (retry → sending, delete → no bubble), so focus must move, never to body.
+  // Only restore lands in the composer: it hands the text there, and on phones focusing it raises the keyboard.
+  // Retry and delete go to the next failed bubble's action, else the thread; a disabled composer is never a target.
+  const failedAction = (kind: 'restore' | 'retry' | 'discard', action: ((id: string) => void) | undefined, id: string, button: HTMLElement) => {
+    const thread = threadRef.current;
+    const groups = thread ? [...thread.querySelectorAll('.tm-chat-failed-actions')] : [];
+    const from = groups.findIndex((group) => group.contains(button));
+    action?.(id);
+    requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (kind === 'restore' && input && !input.disabled) {
+        input.focus();
+        return;
+      }
+      const remaining = threadRef.current ? [...threadRef.current.querySelectorAll('.tm-chat-failed-actions')] : [];
+      const next = remaining.slice(Math.max(from, 0)).map((group) => group.querySelector<HTMLButtonElement>('button:not(:disabled)')).find(Boolean);
+      (next ?? threadRef.current)?.focus();
+    });
+  };
   const [justSent, setJustSent] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // 카카오톡식 + 패널(Task 181 A안)과 사진 전체 화면 보기.
@@ -186,6 +211,14 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
     prevSendingRef.current = model.sending;
     return undefined;
   }, [model.sending, model.sendError, model.sendGated]);
+
+  // 텍스트는 서버가 받는 순간(말풍선이 확정될 때) 한 번씩 「전송 완료」를 띄운다.
+  useEffect(() => {
+    if (!model.sentSignal) return undefined;
+    setJustSent(true);
+    const t = window.setTimeout(() => setJustSent(false), 400);
+    return () => window.clearTimeout(t);
+  }, [model.sentSignal]);
 
   // 셸 승격(U34): 채팅방 제목은 fetch 의존(§1.9 "fetch된 제목" 유형) — 테이블(community.ts)엔
   // 로딩 중 기본값만 있고, 실제 값(model.title — room.data.title 또는 로딩 placeholder)은
@@ -264,6 +297,9 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
         ) : null}
         <div
           ref={threadRef}
+          role="region"
+          aria-label="대화 내용"
+          tabIndex={-1}
           className={`tm-chat-thread${model.status !== 'loading' && model.messages.length === 0 ? ' tm-list-empty' : ''}`}
         >
           {model.historyNotice && model.status === 'ready' ? (
@@ -315,13 +351,17 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                   <div className={`tm-chat-message-group ${isLastInGroup ? 'tm-chat-message-group-end' : 'tm-chat-message-group-mid'}`}>
                     {message.who === 'other' && isFirstInGroup ? <div className="tm-text-micro tm-chat-sender-label">{message.label}</div> : null}
                     <div className={`tm-chat-message-row tm-chat-message-row-${message.who} tm-chat-message-line tm-chat-message-line-${message.who}`}>
-                      {message.who === 'me' && (message.unreadCount || showTime) ? (
+                      {message.delivery === 'sending' ? (
+                        <div className="tm-chat-message-meta">
+                          <span className="tm-chat-delivery-state">보내는 중</span>
+                        </div>
+                      ) : message.who === 'me' && !message.delivery && (message.unreadCount || showTime) ? (
                         <div className="tm-chat-message-meta">
                           {message.unreadCount ? <span className="tm-chat-read-count">{message.unreadCount}</span> : null}
                           {showTime ? <time dateTime={message.sentAt}>{timeLabel}</time> : null}
                         </div>
                       ) : null}
-                      <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
+                      <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
                         {message.kind === 'file' && message.file ? (
                           // 참여자 인증 경로로 내려받는다(서버가 attachment 로 보낸다). 공개 URL 은 없다.
                           <a className="tm-chat-file-card" href={message.file.href} download={message.file.name} aria-label={`${message.file.name} 파일 받기, ${message.file.sizeLabel}`}>
@@ -355,6 +395,17 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                       {message.who === 'other' && showTime ? <time className="tm-chat-message-time" dateTime={message.sentAt}>{timeLabel}</time> : null}
                       {message.who === 'other' && model.onMessageSafety ? <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost shrink-0" style={{ minWidth: 44, minHeight: 44 }} aria-label={`${message.label} 메시지 신고·차단`} onClick={() => model.onMessageSafety?.({ id: message.id, label: message.label })}>⋯</button> : null}
                     </div>
+                    {message.delivery === 'failed' ? (
+                      <div className="tm-chat-failed-actions" role="group" aria-label={failedMessageLabel(message.body)}>
+                        <span className="tm-text-caption tm-chat-failed-label">전송 실패</span>
+                        {message.retryable === false ? (
+                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('restore', model.onRestoreMessage, message.id, event.currentTarget)}>고쳐서 다시 보내기</button>
+                        ) : (
+                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('retry', model.onRetryMessage, message.id, event.currentTarget)}>다시 보내기</button>
+                        )}
+                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('discard', model.onDiscardMessage, message.id, event.currentTarget)}>삭제</button>
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </Fragment>

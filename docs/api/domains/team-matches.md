@@ -128,7 +128,7 @@ Public team-match list/detail include the assigned field's name. For league/tour
 | POST | `/team-match-applications/:applicationId/withdraw` | Yes(신청 팀 owner/manager) | 신청 철회 |
 | POST | `/team-match-applications/:applicationId/approve` | Yes(host team owner/manager) | 신청 승인(경기 확정) |
 | POST | `/team-match-applications/:applicationId/reject` | Yes(host team owner/manager) | 신청 거절 |
-| GET | `/me/team-matches` | Yes | 내 팀매치 워크리스트(`scope=hosted|applied|created|all`, `teamId?`, `status?`) |
+| GET | `/me/team-matches` | Yes | 내 팀매치 워크리스트(`scope=hosted|applied|created|all`, `teamId?`, `status?`, `from?`, `kind?`) |
 | GET | `/team-matches/:teamMatchId/lineup` | Yes | 참석명단 조회 |
 | PUT | `/team-matches/:teamMatchId/lineup` | Yes | 참석명단 저장 — 제출 전이면 초안, 이미 낸 명단이면 곧바로 새 제출본(Task 180 R-2) |
 | POST | `/team-matches/:teamMatchId/lineup/submit` | Yes | 참석명단 제출 — 이미 낸 같은 revision 이면 그대로 성공(멱등, Task 180 R-2) |
@@ -159,6 +159,8 @@ Public team-match list/detail include the assigned field's name. For league/tour
 - `scope=created`: 현재 팀 소속 여부와 관계없이 `V1TeamMatch.createdByUserId`가 로그인 사용자와 같은 팀매치. 마이페이지 `생성한 매치`의 팀매치 소스다.
 - 플랫폼 모집(`platformManaged=true`)도 생성 이력에 포함한다. 첫 팀 승인 전 독립 플랫폼 모집의 호스트 팀이 없어도 시작 시간이 있으면 정상 조회하며, 생성자 항목의 `teamId`·`teamName`은 `null`이다. `scope=applied`는 같은 상태에서도 신청 팀의 정보를 유지한다. 시작 시간 누락, 비플랫폼 모집의 호스트 누락, 호스트 관계 불일치는 `409 TEAM_MATCH_OPERATIONAL_DATA_INVALID`로 유지하며, 플랫폼 생성 이력만으로 관리 권한을 부여하지 않는다.
 - `scope=all` 또는 생략: 현재 소속 팀 기준 hosted + applied 워크리스트. `created` 이력까지 합치는 의미는 아니다.
+
+`from`(ISO 8601 날짜·시각, 선택)을 주면 `startAt >= from` 인 팀매치만 돌려준다. 목록이 시작 시각 오름차순이라 지난 경기가 많으면 다가오는 경기가 첫 쪽 밖으로 밀리는데, 채팅 공유 시트가 `from=지금` 으로 첫 쪽만 받는다. 다른 필터(`status` 포함)와 함께 쓰면 모두 적용되고 커서·정렬은 그대로다. 잘못된 값은 `400 VALIDATION_ERROR` 다. `kind=friendly`(그 밖의 값은 400)는 리그·대회 경기를 빼고 상세가 열리는 친선 팀매치만 돌려준다. 채팅 공유 카드를 만드는 해석기(`share-card.resolve.ts`)·카드 상태 덧입히기(`share-card.overlay.ts`)가 쓰는 `friendlyTeamMatchWhere()`(`team-match-public-where.ts`) 와 같은 조건이라, 이 목록에서 고른 팀매치는 공유가 거절되지 않는다. 공유 해석기는 내 팀과의 관계를 따지지 않으므로 "내 팀 경기"는 목록 쪽 규칙이다: 채팅 공유 시트는 `scope=hosted` 와 `scope=applied&status=approved` 두 요청(둘 다 `from`·`kind=friendly`)으로 첫 쪽에 부적격 경기가 끼지 않게 받는다. 이 필드들을 모르는 옛 API 가 받으면 `forbidNonWhitelisted` 로 400 이 되므로, `from`·`kind` 를 보내는 웹은 이 API 와 같은 배포로 나간다. alpha·prod 모두 한 번의 배포에서 `v1_api`·`v1_web` 을 함께 교체하고(웹 복제본이 둘 이상이면 API 를 먼저 교체 — `deploy/web-replicas-common.sh`), 새 웹 번들이 옛 API 를 만나는 구간은 없다.
 
 응답의 `relation`은 `host_team`, `created_by_me`, `requested`, `approved`, `rejected`, `withdrawn` 중 하나다. `manageRoute`는 현재 호스트팀의 active owner/manager에게만 내려가며 실제 v1 팀매치 상세(`/team-matches/:id`)로 연결된다. 과거 생성자이지만 현재 관리 권한이 없으면 생성 이력은 보이되 `manageRoute=null`이다.
 

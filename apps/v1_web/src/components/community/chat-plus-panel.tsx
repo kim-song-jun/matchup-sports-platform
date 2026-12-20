@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { CalendarDays, Camera, FileText, Image as ImageIcon, X } from 'lucide-react';
+import { Camera, FileText, Image as ImageIcon, Share2, X } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
@@ -51,7 +51,7 @@ export function ChatPlusPanel({
   id: string;
   disabled: boolean;
   onPickImages: (files: File[]) => void;
-  /** 일정·매치 공유 시트를 연다(Task 181 ②). 없으면 칸이 안 보인다. */
+  /** Opens the share sheet; without it the tile is hidden. */
   onOpenShare?: () => void;
   /** 문서 하나를 보낸다(Task 181 ③). 없으면 칸이 안 보인다. */
   onPickFile?: (file: File) => void;
@@ -79,8 +79,8 @@ export function ChatPlusPanel({
         </PlusTile>
       ) : null}
       {onOpenShare ? (
-        <PlusTile label="일정·매치" disabled={disabled} onClick={onOpenShare}>
-          <CalendarDays size={22} strokeWidth={2} />
+        <PlusTile label="공유" disabled={disabled} onClick={onOpenShare}>
+          <Share2 size={22} strokeWidth={2} />
         </PlusTile>
       ) : null}
       {onPickFile ? (
@@ -139,25 +139,31 @@ export function ChatImageViewer({ url, onClose }: { url: string | null; onClose:
   );
 }
 
+type ShareTab = 'schedules' | 'matches' | 'teamMatches' | 'teams';
+
+const SHARE_TABS: Array<{ id: ShareTab; label: string; listLabel: string; empty: string }> = [
+  { id: 'schedules', label: '팀 일정', listLabel: '다가오는 팀 일정', empty: '다가오는 팀 일정이 없어요.' },
+  { id: 'matches', label: '매치', listLabel: '다가오는 매치', empty: '다가오는 매치가 없어요.' },
+  { id: 'teamMatches', label: '팀 매치', listLabel: '다가오는 팀 매치', empty: '다가오는 팀 매치가 없어요.' },
+  { id: 'teams', label: '팀', listLabel: '내 팀', empty: '공유할 수 있는 팀이 없어요.' },
+];
+
 /**
- * 일정·매치 공유 시트 — 내 팀의 다가오는 일정, 내가 참여·개설한 다가오는 매치 중 하나를 골라 카드로 보낸다.
- * 기존 BottomSheet(상태로 여닫는 형태: ESC·뒤로가기·드래그 닫기)를 그대로 쓴다.
+ * Share sheet: pick a team schedule, match, team match or one of my teams to send as a card.
+ * Uses the existing state-driven BottomSheet (ESC, back and drag to close).
  */
 export function ChatSharePicker({ share }: { share: ChatShareSheetModel }) {
-  const [tab, setTab] = useState<'schedules' | 'matches'>('schedules');
+  const [tabId, setTabId] = useState<ShareTab>('schedules');
   if (!share.open) return null;
-  const rows = tab === 'schedules' ? share.schedules : share.matches;
-  const emptyText = tab === 'schedules' ? '다가오는 팀 일정이 없어요.' : '다가오는 매치가 없어요.';
+  const tab = SHARE_TABS.find((item) => item.id === tabId) ?? SHARE_TABS[0];
+  const rows = share[tab.id];
   return (
-    <BottomSheet open onClose={share.onClose} title="일정·매치 공유">
+    <BottomSheet open onClose={share.onClose} title="공유하기">
       <div className="tm-chat-share-sheet">
         <SegmentedTabs
-          items={[
-            { id: 'schedules', label: '팀 일정' },
-            { id: 'matches', label: '매치' },
-          ]}
-          activeId={tab}
-          onSelect={(id) => setTab(id === 'matches' ? 'matches' : 'schedules')}
+          items={SHARE_TABS.map(({ id, label }) => ({ id, label }))}
+          activeId={tab.id}
+          onSelect={(id) => setTabId(SHARE_TABS.find((item) => item.id === id)?.id ?? 'schedules')}
           ariaLabel="공유할 종류"
           role="tablist"
         />
@@ -171,9 +177,9 @@ export function ChatSharePicker({ share }: { share: ChatShareSheetModel }) {
             ) : null}
           </div>
         ) : rows.length === 0 ? (
-          <p className="tm-text-caption tm-chat-share-sheet-note">{emptyText}</p>
+          <p className="tm-text-caption tm-chat-share-sheet-note">{tab.empty}</p>
         ) : (
-          <ul className="tm-chat-share-list" aria-label={tab === 'schedules' ? '다가오는 팀 일정' : '다가오는 매치'}>
+          <ul className="tm-chat-share-list" aria-label={tab.listLabel}>
             {rows.map((row) => (
               <li key={`${row.kind}:${row.targetId}`}>
                 <ShareRow row={row} onPick={share.onPick} />
@@ -189,9 +195,10 @@ export function ChatSharePicker({ share }: { share: ChatShareSheetModel }) {
 function ShareRow({ row, onPick }: { row: ChatShareCandidate; onPick: (row: ChatShareCandidate) => void }) {
   const meta = [row.when, row.sub].filter(Boolean).join(' · ');
   return (
-    <button type="button" className="tm-chat-share-row" onClick={() => onPick(row)}>
+    <button type="button" className="tm-chat-share-row" disabled={Boolean(row.blockedReason)} onClick={() => onPick(row)}>
       <span className="tm-text-body tm-chat-share-row-title">{row.title}</span>
       {meta ? <span className="tm-text-caption">{meta}</span> : null}
+      {row.blockedReason ? <span className="tm-text-caption tm-chat-share-row-blocked">{row.blockedReason}</span> : null}
     </button>
   );
 }

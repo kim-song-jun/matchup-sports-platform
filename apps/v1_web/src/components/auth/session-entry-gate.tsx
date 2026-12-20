@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { isUnauthenticatedError, retryTransientFailure, V1ApiError } from '@/lib/api-client';
 import {
   sanitizeRedirectPath,

@@ -2,7 +2,8 @@
 
 import { useMemo } from 'react';
 import { useV1Game, useV1GameOperationsLineup, postV1GameCommand } from '@/hooks/use-v1-game-operations';
-import { useV1AuthMe, useV1GameResultRevisions } from '@/hooks/use-v1-api';
+import { useV1GameResultRevisions } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { useV1GameOperationsConsole, gameOperationsErrorMessage, isRetryableGameOperationsErrorCode } from '@/hooks/use-v1-game-operations-console';
 import { useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';

@@ -4,7 +4,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { v1Post } from '@/lib/api-client';
 import { leagueViewKeys, v1Keys } from '@/lib/query-keys';
 import { useV1ApplyLeagueTemplate, useV1LeagueTemplatePreview } from '@/hooks/use-v1-bracket-canvas';
-import { useV1CreateManualLeagueFixtures, useV1UpdateLeagueFixture } from '@/hooks/use-v1-api';
+import { useV1CreateManualLeagueFixtures, useV1UpdateLeagueFixture } from '@/hooks/admin/use-v1-admin-leagues';
 import type {
   V1ApplyLeagueTemplatePayload,
   V1ApplyLeagueTemplateResult,

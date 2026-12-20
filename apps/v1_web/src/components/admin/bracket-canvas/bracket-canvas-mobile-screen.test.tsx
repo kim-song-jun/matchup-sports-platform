@@ -10,7 +10,8 @@ const { bracketState, refetch } = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminBracket: () => bracketState.value }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({ useV1AdminBracket: () => bracketState.value }));
 vi.mock('./bracket-canvas-mobile', () => ({
   BracketCanvasMobile: (props: { competitionId: string; scope: string; canWrite: boolean; rounds: Array<{ label: string; sections: Array<{ nodes: Array<{ fixtureId: string }> }> }>; candidates: unknown[]; slots: unknown[]; groups?: unknown[]; registrationsState: RegistrationsLoadState; hint?: string | null; focusFixtureId?: string | null }) => (
     <div

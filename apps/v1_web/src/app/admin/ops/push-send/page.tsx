@@ -2,7 +2,7 @@
 
 import { AdminPageHeader } from '@/components/admin';
 import { PushCampaignBoard } from '@/components/admin/push-campaigns/push-campaign-board';
-import { useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 
 export default function AdminPushSendPage() {
   const { data: admin } = useV1AdminMe();

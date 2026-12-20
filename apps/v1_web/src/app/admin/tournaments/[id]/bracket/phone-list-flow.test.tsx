@@ -65,6 +65,16 @@ vi.mock('@/hooks/use-v1-api', async () => {
   const useWorld = () => useSyncExternalStore(world.subscribe, () => world.version, () => world.version);
   const noop = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   return {
+    useV1TournamentFields: () => ({ data: { items: [] }, isPending: false, isError: false }),
+    useV1PlaceSearch: () => ({ data: undefined, isFetching: false, isError: false, error: null }),
+    useV1PublicKakaoMapsKey: () => ({ data: { kakaoMapsJsKey: null }, isLoading: false }),
+  };
+});
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', async () => {
+  const { useSyncExternalStore } = await import('react');
+  const useWorld = () => useSyncExternalStore(world.subscribe, () => world.version, () => world.version);
+  const noop = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
+  return {
     useV1AdminTournament: () => ({ data: { format: 'knockout', teamCount: 2, bracketPublishedAt: null, bracketPublishScheduledAt: null } }),
     useSwitchV1AdminTournamentFormat: () => noop(),
     useV1AdminTournamentRegistrations: () => ({ data: { items: world.registrations, truncated: false }, isError: false, error: null, refetch: vi.fn() }),
@@ -103,9 +113,6 @@ vi.mock('@/hooks/use-v1-api', async () => {
         options.onSuccess();
       },
     }),
-    useV1TournamentFields: () => ({ data: { items: [] }, isPending: false, isError: false }),
-    useV1PlaceSearch: () => ({ data: undefined, isFetching: false, isError: false, error: null }),
-    useV1PublicKakaoMapsKey: () => ({ data: { kakaoMapsJsKey: null }, isLoading: false }),
     useV1PublishTournamentBracket: noop,
     useV1UnpublishTournamentBracket: noop,
     useV1CreateBracketBye: noop,

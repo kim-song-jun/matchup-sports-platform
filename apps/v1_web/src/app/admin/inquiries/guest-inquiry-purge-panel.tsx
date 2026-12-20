@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { AdminButton, AdminInlineError, type AdminToastVariant } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminGuestInquiryPurgeCandidates, useV1PurgeGuestInquiries } from '@/hooks/use-v1-api';
+import { useV1AdminGuestInquiryPurgeCandidates, useV1PurgeGuestInquiries } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDate } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatGuestInquiryRetention } from '@/lib/public-site/site-info';

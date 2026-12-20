@@ -7,7 +7,7 @@ import { V1ApiError } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import { ADMIN_PHONE_RELEASE_MSW, adminPhoneReleaseResult } from '@/test/msw/admin-user-phone-release-handlers';
 import { server } from '@/test/msw/server';
-import { useV1ReleaseAdminUserPhone } from './use-v1-api';
+import { useV1ReleaseAdminUserPhone } from './admin/use-v1-admin-moderation';
 
 let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;

@@ -21,7 +21,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/hooks/use-stage-plan', () => ({
   useStagePlanView: () => mocks.stageView,
 }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: () => mocks.bracket,
   useV1CreateBracketBye: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
   useV1UpdateFixture: () => ({ mutate: mocks.updateFixture, isPending: false }),

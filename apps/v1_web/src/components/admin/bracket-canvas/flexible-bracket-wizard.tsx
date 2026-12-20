@@ -9,7 +9,7 @@ import { AdminButton, AdminDialog } from '@/components/admin';
 import { ScopedLink } from '@/components/providers/navigation-scope';
 import { WizardStepper, type WizardStep } from '@/components/admin/wizard-stepper';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1ApplyBracketTemplate } from '@/hooks/use-v1-bracket-canvas';
 import { V1ApiError } from '@/lib/api-client';
 import { FLEXIBLE_KNOCKOUT_MAX_TEAMS, flexibleKnockoutCounts } from '@/lib/bracket-template-counts';

@@ -465,6 +465,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1SubmitTeamMatchLineup: () => ({ mutate: hoisted.submitMutate, isPending: false }),
   useV1ChangeMembershipJersey: () => ({ mutate: hoisted.changeJerseyMutate, isPending: false }),
   useV1AddLateTeamMatchLineupParticipant: () => ({ mutate: hoisted.lateAddMutate, isPending: false, isError: false, error: null }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   // AppChrome 헤더/데스크톱 nav의 알림 벨이 호출한다 — 라인업 화면과 무관하지만 모듈 전체를
   // 모킹하는 이상 실제로 렌더되는 하위 트리가 쓰는 훅도 채워줘야 한다.
   useV1NotificationUnreadSummary: () => ({ data: undefined }),

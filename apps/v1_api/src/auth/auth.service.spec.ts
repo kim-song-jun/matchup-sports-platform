@@ -2993,6 +2993,13 @@ describe('AuthService', () => {
     expect(prisma.v1User.updateMany).not.toHaveBeenCalled();
   });
 
+  it('me: says whether the session is an operator viewing the member through member access', async () => {
+    prisma.v1User.findUnique.mockResolvedValue(completedUserRow());
+    expect((await service.me('user-1', true)).memberAccess).toBe(true);
+    expect((await service.me('user-1')).memberAccess).toBe(false);
+    expect((await service.sessionResponse('user-1', 'user@teameet.v1')).memberAccess).toBe(false);
+  });
+
   it('sessionResponse: 이전 필수 이메일 설정을 해제하고 온보딩으로 이어진다', async () => {
     prisma.v1User.findUnique.mockResolvedValue(completedUserRow({
       onboardingStatus: 'signup_done', signupEmailLoginRequired: true, onboardingProgress: { currentStep: 'sport' },

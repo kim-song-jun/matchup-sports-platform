@@ -7,7 +7,6 @@ import { SportGlyph } from '@/components/v1-ui/sport-glyph';
 import { trackEvent } from '@/lib/analytics';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
 import {
-  useV1AuthMe,
   useV1CompleteOnboarding,
   useV1DeferOnboarding,
   useV1MasterRegions,
@@ -16,6 +15,7 @@ import {
   useV1ResolveLocation,
   useV1SaveOnboardingPreferences,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import type { V1OnboardingPreferencePayload, V1OnboardingStep, V1Region } from '@/types/api';
 import { AUTH_WELCOME_STAGE, AuthFrame, AuthIllustration, JOURNEY_DONE_STAGE } from './auth-page';
 import { extractErrorMessage } from '@/lib/error-message';

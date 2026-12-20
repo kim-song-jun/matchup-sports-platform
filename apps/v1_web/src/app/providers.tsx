@@ -1,6 +1,6 @@
 'use client';
 
-import { MemberAccessBanner } from '@/components/admin/member-access';
+import { MemberAccessBannerSlot } from '@/components/admin/member-access-banner-slot';
 
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { type ReactNode, useState } from 'react';
@@ -61,7 +61,7 @@ export function Providers({ children }: { children: ReactNode }) {
             <AnalyticsUserIdBridge />
           </>
         )}
-        <MemberAccessBanner />
+        <MemberAccessBannerSlot />
         <PendingSocialSignupGate>
           <AppShellFrame>{children}</AppShellFrame>
           <GlobalPopup />

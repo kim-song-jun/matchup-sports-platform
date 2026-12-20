@@ -4,7 +4,8 @@ import { LeagueFeeCard, type LeagueFeeSource } from './league-fee-card';
 
 const { feeMutate, canWrite } = vi.hoisted(() => ({ feeMutate: vi.fn(), canWrite: { value: true } }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => canWrite.value }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1UpdateLeagueEntryFee: () => ({ mutate: feeMutate, isPending: false }),
 }));
 

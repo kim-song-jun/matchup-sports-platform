@@ -2,7 +2,7 @@
 
 import { Download } from 'lucide-react';
 import { Button } from '@/components/v1-ui/button';
-import { useV1ExportRosterCsv, useV1ExportTournamentRosterCsv } from '@/hooks/use-v1-api';
+import { useV1ExportRosterCsv, useV1ExportTournamentRosterCsv } from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { ShowToast } from './registrations-model';
 

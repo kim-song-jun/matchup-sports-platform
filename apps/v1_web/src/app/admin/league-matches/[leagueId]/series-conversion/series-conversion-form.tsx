@@ -2,7 +2,7 @@
 import { useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminButton, AdminLinkButton, AdminPageSkeleton, AdminSelect } from '@/components/admin';
-import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useLeagueConversionCommit,

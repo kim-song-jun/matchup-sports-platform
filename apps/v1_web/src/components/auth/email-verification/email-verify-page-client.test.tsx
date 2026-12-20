@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as hooks from '@/hooks/use-v1-api';
+import * as hooks from '@/hooks/use-v1-app-shell';
 import { EMAIL_VERIFY_MSW } from '@/test/msw/verification-email-handlers';
 import { server } from '@/test/msw/server';
 import { EmailVerifyPageClient } from './email-verify-page-client';

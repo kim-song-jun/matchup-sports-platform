@@ -27,7 +27,8 @@ const review: V1AdminTournamentReview = {
   hiddenReason: null,
 };
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentReviews: (_id: string, params?: { page?: number; pageSize?: number; search?: string }) => {
     listHolder.lastParams = params;
     const items = listHolder.items ?? [review];

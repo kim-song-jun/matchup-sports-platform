@@ -1,11 +1,12 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: vi.fn(),
 }));
 
-import { useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import { useAdminCanWrite } from './use-admin-can-write';
 
 const useV1AdminMeMock = vi.mocked(useV1AdminMe);

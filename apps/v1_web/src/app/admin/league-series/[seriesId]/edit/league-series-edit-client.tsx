@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { AdminButton, AdminEmpty, AdminPageHeader, AdminPageSkeleton, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
 import { PromotionRuleForm } from '@/components/admin/promotion-rule-form';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminLeagueSeries, useV1MasterRegions, useV1MasterSports, useV1UpdateLeagueSeries } from '@/hooks/use-v1-api';
+import { useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueSeries, useV1UpdateLeagueSeries } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1PromotionRule } from '@/types/league-series';
 

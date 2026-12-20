@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useStagePlan } from '@/hooks/use-stage-plan';
-import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { AdminButton, AdminStatusPill, useAdminPageActionItems } from '@/components/admin';
 import { ScopedLink } from '@/components/providers/navigation-scope';
 import { AlertBanner, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';

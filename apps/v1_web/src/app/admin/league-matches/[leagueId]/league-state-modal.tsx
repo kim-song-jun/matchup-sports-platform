@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { AdminButton } from '@/components/admin';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
-import { useV1ChangeLeagueState } from '@/hooks/use-v1-api';
+import { useV1ChangeLeagueState } from '@/hooks/admin/use-v1-admin-leagues';
 import { leagueStateLabel } from '@/lib/v1-status-labels';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail, V1LeagueStateValue } from '@/types/league-match';

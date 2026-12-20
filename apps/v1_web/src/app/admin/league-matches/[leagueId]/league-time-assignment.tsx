@@ -10,7 +10,7 @@ import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useCreateFixtureScheduleTime, useFixtureScheduleTimes } from '@/hooks/use-fixture-schedule-times';
-import { useV1UpdateLeagueFixture } from '@/hooks/use-v1-api';
+import { useV1UpdateLeagueFixture } from '@/hooks/admin/use-v1-admin-leagues';
 import { assignmentTimes, instant } from '@/lib/fixture-assignment';
 import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { formatKstDateShort, formatKstTime } from '@/lib/date-utils';

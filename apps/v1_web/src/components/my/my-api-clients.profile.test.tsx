@@ -45,10 +45,16 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
   return {
     ...actual,
     useV1Profile: hooks.profile,
-    useV1AuthMe: hooks.authMe,
     useV1UpdateProfile: hooks.updateProfile,
     useV1UploadImages: hooks.uploadImages,
     useV1CheckNickname: hooks.checkNickname,
+  };
+});
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-v1-app-shell')>();
+  return {
+    ...actual,
+    useV1AuthMe: hooks.authMe,
   };
 });
 

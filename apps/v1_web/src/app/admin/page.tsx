@@ -17,11 +17,11 @@ import {
 } from 'lucide-react';
 import {
   useV1AdminHubInbox,
-  useV1AdminLeagueMatchList,
   useV1AdminOpsSummary,
   useV1AdminOverview,
-  useV1AdminTournaments,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-console';
+import { useV1AdminLeagueMatchList } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1AdminTournaments } from '@/hooks/admin/use-v1-admin-tournaments';
 import {
   AdminButton,
   AdminKpiGridSkeleton,

@@ -12,7 +12,7 @@ import { BracketGroupCard } from './bracket-group-card';
 
 function noopMutation() {
   return { mutate: vi.fn(), isPending: false } as unknown as ReturnType<
-    typeof import('@/hooks/use-v1-api').useV1CreateFixture
+    typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1CreateFixture
   >;
 }
 
@@ -29,7 +29,7 @@ describe('BracketGroupCard — 결선 진출 슬롯', () => {
         makeSlot({ id: 'home', kind: 'GROUP_RANK', groupId: semi.id, registrationId: assigned ? 'r1' : null, teamName: assigned ? '강남FC' : null }),
         makeSlot({ id: 'away', kind: 'GROUP_RANK', groupId: semi.id, registrationId: null }),
       ]}
-      confirmedTeamItems={[]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+      confirmedTeamItems={[]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
       createFixture={noopMutation()} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={vi.fn()}
       onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()} />,
   );
@@ -37,7 +37,7 @@ describe('BracketGroupCard — 결선 진출 슬롯', () => {
   it('N개 토너먼트 구조를 잠근 채 조 이름 수정만 허용한다', () => {
     const edit = vi.fn();
     render(<BracketGroupCard group={semi} allGroups={[semi]} allStandings={[]} fixtures={[]} confirmedTeamItems={[]}
-      assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+      assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
       createFixture={noopMutation()} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={edit}
       onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()} structureEditable={false} nameEditable />);
     fireEvent.click(screen.getByRole('button', { name: '4강 수정' }));
@@ -68,7 +68,7 @@ describe('BracketGroupCard — 결선 진출 슬롯', () => {
     render(<BracketGroupCard group={group} allGroups={[group]} allStandings={[]}
       fixtures={[makeFixture({ id: 'fx', groupId: group.id, fixtureNumber: 1, homeRegistrationId: 'r1', awayRegistrationId: 'r2' })]}
       slots={[makeSlot({ id: 'bye', kind: 'BYE', groupId: group.id, registrationId: 'r1', teamName: '강남FC' })]}
-      confirmedTeamItems={[]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+      confirmedTeamItems={[]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
       createFixture={noopMutation()} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={vi.fn()}
       onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()} />);
     expect(screen.getByRole('button', { name: /4강.*2팀 배정됨/ })).toHaveTextContent('준비완료');
@@ -111,10 +111,10 @@ describe('BracketGroupCard — 팀 일괄 배정', () => {
   it('팀 미정 부전승을 저장하고 기존 자리 수정도 동일 byeId로 보낸다', () => {
     const group = { ...semiGroup, id: 'r12', name: '12강', phase: 'round12' as const,
       groupTeams: [{ id: 'slot-1', groupId: 'r12', registrationId: null, teamName: null, isBye: true, sortOrder: 3, createdAt: '2026-10-05T00:00:00Z' }] };
-    const createBye = { mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1CreateBracketBye>;
+    const createBye = { mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1CreateBracketBye>;
     const createFixture = noopMutation();
     render(<BracketGroupCard group={group} allGroups={[group]} allStandings={[]} fixtures={[]}
-      confirmedTeamItems={[{ id: 'reg-1', label: '강남FC' }]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+      confirmedTeamItems={[{ id: 'reg-1', label: '강남FC' }]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
       createFixture={createFixture} createBye={createBye} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={vi.fn()}
       onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()} />);
     expect(screen.getByText('팀 미정')).toBeInTheDocument();
@@ -134,10 +134,10 @@ describe('BracketGroupCard — 팀 일괄 배정', () => {
 
   it('12강 부전승은 상대팀 없이 한 팀과 대진 위치만 저장한다', () => {
     const group = { ...semiGroup, id: 'r12', name: '12강', phase: 'round12' as const };
-    const createBye = { mutate: vi.fn((_payload: unknown, options: { onSuccess: () => void }) => options.onSuccess()), isPending: false } as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1CreateBracketBye>;
+    const createBye = { mutate: vi.fn((_payload: unknown, options: { onSuccess: () => void }) => options.onSuccess()), isPending: false } as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1CreateBracketBye>;
     const createFixture = noopMutation();
     render(<BracketGroupCard group={group} allGroups={[group]} allStandings={[]} fixtures={[]}
-      confirmedTeamItems={[{ id: 'reg-1', label: '강남FC' }]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+      confirmedTeamItems={[{ id: 'reg-1', label: '강남FC' }]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
       createFixture={createFixture} createBye={createBye} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={vi.fn()}
       onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /직접 입력/ }));
@@ -156,9 +156,9 @@ describe('BracketGroupCard — 팀 일괄 배정', () => {
 
   it('16강 조의 수동 경기 라운드 추천 목록·직접 입력과 부전승 유형을 선택할 수 있다', () => {
     const group = { ...semiGroup, id: 'r16', name: '16강', phase: 'round16' as const };
-    const createBye = { mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1CreateBracketBye>;
+    const createBye = { mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1CreateBracketBye>;
     render(<BracketGroupCard group={group} allGroups={[group]} allStandings={[]} fixtures={[]}
-      confirmedTeamItems={[{ id: 'reg-1', label: '강남FC' }]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+      confirmedTeamItems={[{ id: 'reg-1', label: '강남FC' }]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
       createFixture={noopMutation()} createBye={createBye} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={vi.fn()}
       onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /직접 입력/ }));
@@ -181,7 +181,7 @@ describe('BracketGroupCard — 팀 일괄 배정', () => {
         opts.onSuccess();
       }),
       isPending: false,
-    } as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>;
+    } as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>;
 
     const showToast = vi.fn();
 
@@ -225,7 +225,7 @@ describe('BracketGroupCard — 팀 일괄 배정', () => {
     const assignGroupTeam = {
       mutate: vi.fn((_payload: unknown, opts: { onSuccess: () => void }) => opts.onSuccess()),
       isPending: false,
-    } as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>;
+    } as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>;
     const showToast = vi.fn();
 
     render(
@@ -262,7 +262,7 @@ describe('BracketGroupCard — 팀 일괄 배정', () => {
         allStandings={standings}
         fixtures={fixtures}
         confirmedTeamItems={[{ id: 'r9', label: '잠실United' }]}
-        assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+        assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
         createFixture={noopMutation()}
         isAutoGenerating={false}
         onAutoGenerate={vi.fn()}
@@ -288,7 +288,7 @@ describe('BracketGroupCard — 팀 일괄 배정', () => {
         <BracketGroupCard
           group={group} allGroups={allGroups} allStandings={[]} fixtures={[]}
           confirmedTeamItems={[{ id: 'r2', label: '마포FC' }, { id: 'r3', label: '송파FC' }]}
-          assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+          assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
           createFixture={noopMutation()} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={vi.fn()}
           onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()}
         />,
@@ -356,7 +356,7 @@ describe('BracketGroupCard — 결승 · 3·4위전 같은 팀 제외', () => {
     render(
       <BracketGroupCard
         group={target} allGroups={allGroups} allStandings={standings} fixtures={fixtures} confirmedTeamItems={teamItems}
-        assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+        assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
         createFixture={noopMutation()} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={vi.fn()}
         onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()}
       />,
@@ -465,7 +465,7 @@ describe('BracketGroupCard — 결선 조 배정 안내', () => {
 it('N개 토너먼트의 목록 보기는 구조 변경 버튼 대신 전용 설정 안내를 표시한다', () => {
   const group = { id: 'named', tournamentId: 't-1', name: '챔피언 · 결승', phase: 'final', bracketTrack: '챔피언', sortOrder: 0, advanceCount: null, groupTeams: [], createdAt: '', updatedAt: '' } as V1AdminBracketGroup;
   render(<BracketGroupCard group={group} allGroups={[group]} allStandings={[]} fixtures={[]} structureEditable={false}
-    confirmedTeamItems={[]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/use-v1-api').useV1AssignGroupTeam>}
+    confirmedTeamItems={[]} assignGroupTeam={noopMutation() as unknown as ReturnType<typeof import('@/hooks/admin/use-v1-admin-tournaments').useV1AssignGroupTeam>}
     createFixture={noopMutation()} isAutoGenerating={false} onAutoGenerate={vi.fn()} onEditGroup={vi.fn()}
     onDeleteGroup={vi.fn()} onRemoveGroupTeam={vi.fn()} autoFocus={false} showToast={vi.fn()} />);
   expect(screen.queryByRole('button', { name: /수정|삭제|대진 자동 생성|직접 입력/ })).not.toBeInTheDocument();

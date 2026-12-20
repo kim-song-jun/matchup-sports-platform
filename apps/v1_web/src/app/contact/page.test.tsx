@@ -16,6 +16,7 @@ vi.mock('next/link', () => ({
 
 const hooks = vi.hoisted(() => ({ useV1Settings: vi.fn(), useV1UpdateSettings: vi.fn() }));
 vi.mock('@/hooks/use-v1-api', () => hooks);
+vi.mock('@/hooks/use-v1-app-shell', () => hooks);
 const session = vi.hoisted(() => ({ signedIn: false }));
 vi.mock('@/lib/session-storage', () => ({ hasStoredV1Session: () => session.signedIn }));
 

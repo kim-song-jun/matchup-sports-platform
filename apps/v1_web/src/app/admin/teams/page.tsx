@@ -4,11 +4,13 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  useV1AdminTeams,
   useV1MasterSports,
   useV1MasterRegions,
-  useV1ChangeTeamStatus,
 } from '@/hooks/use-v1-api';
+import {
+  useV1AdminTeams,
+  useV1ChangeTeamStatus,
+} from '@/hooks/admin/use-v1-admin-moderation';
 import type { V1AdminTeamRow, V1TeamDissolutionBlocker } from '@/types/api';
 import { formatAdminDate } from '@/lib/date-utils';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';

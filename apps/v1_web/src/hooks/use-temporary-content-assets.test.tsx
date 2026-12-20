@@ -6,7 +6,8 @@ const { upload, remove } = vi.hoisted(() => ({
   remove: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1UploadAdminContentAsset: () => ({ mutateAsync: upload, isPending: false }),
   useV1DeleteAdminContentAsset: () => ({ mutateAsync: remove, isPending: false }),
 }));

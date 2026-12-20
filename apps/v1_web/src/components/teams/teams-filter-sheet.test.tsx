@@ -23,6 +23,10 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
   ...hookMocks,
 }));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
+  ...hookMocks,
+}));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/teams',
   useSearchParams: () => searchParamsMock.value,

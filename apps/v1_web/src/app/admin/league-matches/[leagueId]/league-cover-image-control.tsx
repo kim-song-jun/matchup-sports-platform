@@ -5,7 +5,8 @@ import { TeamMatchImagesField } from '@/components/team-matches/team-match-image
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1UpdateLeagueCoverImage, useV1UploadImages } from '@/hooks/use-v1-api';
+import { useV1UploadImages } from '@/hooks/use-v1-api';
+import { useV1UpdateLeagueCoverImage } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractErrorMessage } from '@/lib/error-message';
 
 type ImageField = 'listImageUrl' | 'coverImageUrl';

@@ -4,10 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatchList } from '@/hooks/admin/use-v1-admin-leagues';
 import { TournamentOpsPickerClient, coversToday } from './tournament-ops-picker-client';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatchList: vi.fn(),
 }));
 

@@ -7,7 +7,8 @@ import { BracketCanvasMobile } from './bracket-canvas-mobile';
 import { ByeSlotEditor } from './bye-slot-editor';
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), assign: vi.fn(), move: vi.fn() }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1UpdateFixture: () => ({ mutateAsync: mocks.update, isPending: false }) }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({ useV1UpdateFixture: () => ({ mutateAsync: mocks.update, isPending: false }) }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({ useV1SetByeSide: () => ({ mutate: mocks.move, isPending: false }), useV1AssignTournamentSlot: () => ({ mutateAsync: mocks.assign, isPending: false }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
 afterEach(cleanup);

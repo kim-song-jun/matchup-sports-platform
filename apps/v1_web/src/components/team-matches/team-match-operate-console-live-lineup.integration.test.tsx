@@ -12,6 +12,9 @@ const state = vi.hoisted(() => ({ gameState: 'SCHEDULED' as 'SCHEDULED' | 'LIVE'
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   useV1AuthMe: () => ({ data: { user: { id: 'host-user' } } }),
 }));
 

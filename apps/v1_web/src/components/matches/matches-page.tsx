@@ -329,6 +329,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
     : match.lifecycleStatus === 'completion_pending'
       ? <StateCard tone="orange" title={mode === 'mine' ? '종료 확인이 필요해요' : '경기 종료를 확인하고 있어요'} body={mode === 'mine' ? '참여 여부를 확인한 뒤 매치를 완료해 주세요.' : '호스트가 참여 여부를 확인하면 완료 상태로 바뀌어요.'} />
       : null;
+  const endedNoticeCard = model.endedNotice ? <StateCard tone="orange" title={model.endedNotice.title} body={model.endedNotice.body} /> : null;
   const isPostStartLifecycle = match.lifecycleStatus === 'in_progress' || match.lifecycleStatus === 'completion_pending';
   const approvedStateCard = model.noShow
     ? <StateCard tone="grey" title="불참으로 기록됐어요" body="호스트가 불참으로 확인한 경기예요. 개인 경기 기록과 후기 대상에서 빠져요." />
@@ -438,6 +439,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 0원으로 단정하지 않는다, team-matches의 '비용 미정' 관례와 같은 이유). */}
             {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
             {lifecycleCard}
+            {endedNoticeCard}
             {mode === 'pending' && !isPostStartLifecycle ? (
               <>
                 <StateCard tone="orange" title="승인 대기" body="호스트가 신청을 확인하고 있어요." />
@@ -529,6 +531,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
           <InfoRow label="성별 조건" value={match.gender} />
           {match.costNote ? <InfoRow label="참가비" value={match.costNote} /> : null}
           {lifecycleCard}
+          {endedNoticeCard}
           {mode === 'pending' && !isPostStartLifecycle ? (
             <>
               <StateCard tone="orange" title="승인 대기" body="호스트가 신청을 확인하고 있어요." />
@@ -1072,7 +1075,7 @@ function StateCard({ tone, title, body }: { tone: 'orange' | 'green' | 'grey'; t
         <StatusIcon tone={tone} />
         <div className="tm-text-label" style={{ color: accent }}>{title}</div>
       </div>
-      <div className="tm-text-caption" style={{ marginTop: 4 }}>{body}</div>
+      <div className="tm-text-caption" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>{body}</div>
     </Card>
   );
 }

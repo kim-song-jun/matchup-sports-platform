@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatchCreatePageView, MatchDetailPageView, MatchListPageView } from './matches-page';
 import { applyLabel, getMatchCreateViewModel, getMatchDetailViewModel, getMatchListViewModel } from './matches.view-model';
 import { getStatus, getViewerState, toMatchCard } from './matches.card-model';
-import { toDetailMode } from './matches.mode';
+import { toDetailMode, toEndedNotice } from './matches.mode';
 import type { V1Match } from '@/types/api';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { enterFrom } from '@/test/back-origin';
@@ -155,6 +155,50 @@ describe('MatchDetailPageView — 종료와 모집 마감 안내 분리 (#1587)'
     expect(model.mode).toBe('pending');
     expect(screen.queryByText('종료된 매치예요')).not.toBeInTheDocument();
     for (const button of screen.getAllByRole('button', { name: '신청 취소' })) expect(button).toBeEnabled();
+  });
+});
+
+describe('MatchDetailPageView — 호스트가 승인을 취소한 신청자', () => {
+  function removedModel(overrides: Partial<V1Match> = {}, endedReason: string | null = '인원 조정') {
+    const data: V1Match = {
+      id: 'removed-1', title: '승인이 취소된 매치', sportName: '풋살', placeName: '합성 구장',
+      startsAt: '2099-10-02T09:00:00.000Z', endsAt: '2099-10-02T11:00:00.000Z',
+      capacityText: '1/6명', capacity: 6, participantCount: 1,
+      status: 'recruiting', displayState: 'recruiting', viewerState: 'cancelled_by_host',
+      viewer: { state: 'cancelled_by_host', applicationId: 'app-1', participantId: null, canApply: false, endedReason },
+      hostParticipates: true, imageUrl: null, rulesText: null, ...overrides,
+    };
+    const status = getStatus(data);
+    const viewer = getViewerState(data);
+    const fallback = getMatchDetailViewModel(toDetailMode(viewer, status));
+    return {
+      ...fallback,
+      mode: toDetailMode(viewer, status),
+      endedNotice: toEndedNotice(viewer, status, { reason: data.viewer?.endedReason, canReapply: true }),
+      applyLabel: applyLabel(viewer, status, true),
+      statusLabel: '승인 취소',
+      onApply: vi.fn(),
+      match: { ...toMatchCard(data, fallback.match), description: '', isOnline: false, place: null, rules: [], participants: [] },
+    };
+  }
+
+  it('양쪽 본문에 취소 사실·사유를 말하고, 재신청 버튼은 그대로 둔다', () => {
+    const { container } = render(<MatchDetailPageView model={removedModel()} />);
+    for (const selector of ['.tm-match-detail-desktop-layout .tm-match-detail-body', '.tm-match-detail-body.tm-hide-desktop']) {
+      const body = within(container.querySelector<HTMLElement>(selector)!);
+      expect(body.getByText('호스트가 참가 승인을 취소했어요')).toBeInTheDocument();
+      expect(body.getByText(/사유: 인원 조정/)).toBeInTheDocument();
+      // 확정을 뜻하는 초록 안내는 남지 않는다.
+      expect(body.queryByText('승인 완료')).not.toBeInTheDocument();
+    }
+    expect(screen.getAllByText('승인 취소').length).toBeGreaterThan(0);
+    for (const button of screen.getAllByRole('button', { name: '참가 신청' })) expect(button).toBeEnabled();
+  });
+
+  it('사유가 없으면 사유 문장을 만들지 않는다', () => {
+    render(<MatchDetailPageView model={removedModel({}, null)} />);
+    expect(screen.queryByText(/사유:/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/이제 이 경기의 참가자가 아니에요/).length).toBeGreaterThan(0);
   });
 });
 

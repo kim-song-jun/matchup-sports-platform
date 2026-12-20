@@ -49,8 +49,8 @@ describe('받은 초대', () => {
     const model = {
       ...base,
       invitations: [
-        { invitationId: 'i1', teamId: 't1', teamName: 'A팀', invitedByName: '팀장', dateLabel: '어제', message: null, logoUrl: null, actionPending: false },
-        { invitationId: 'i2', teamId: 't2', teamName: 'B팀', invitedByName: '팀장', dateLabel: '오늘', message: null, logoUrl: null, actionPending: false },
+        { invitationId: 'i1', teamId: 't1', teamName: 'A팀', invitedByName: '팀장', dateLabel: '어제', message: null, logoUrl: null, actionPending: false, actionError: null },
+        { invitationId: 'i2', teamId: 't2', teamName: 'B팀', invitedByName: '팀장', dateLabel: '오늘', message: null, logoUrl: null, actionPending: false, actionError: null },
       ],
     };
     const { container } = render(<MyInvitationsPageView model={model} />);

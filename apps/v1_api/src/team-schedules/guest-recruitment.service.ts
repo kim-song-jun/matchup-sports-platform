@@ -63,11 +63,10 @@ export interface ReviewApplicationResponse {
 
 /**
  * Owns exactly the "guest-recruitment" lane of Task 12 (team schedules): open/close guest
- * recruitment on a schedule (versioned CAS) plus applicant-facing applications. Mirrors the
- * optimistic-version CAS + idempotency pattern established by
- * apps/v1_api/src/game-operations/result-escalation-mutation.service.ts (Task 9) and mirrored
- * by the sibling attendance lane (apps/v1_api/src/team-schedules/attendance.service.ts):
- * advisory-lock the idempotency scope, replay-check, then mutate under a row lock.
+ * recruitment on a schedule (versioned CAS) plus applicant-facing applications. Uses the same
+ * optimistic-version CAS + idempotency pattern as the sibling attendance lane
+ * (apps/v1_api/src/team-schedules/attendance.service.ts): advisory-lock the idempotency scope,
+ * replay-check, then mutate under a row lock.
  *
  * No schedule path in this lane ever creates a V1Game or touches GamesService — guest
  * recruitment is purely a V1TeamSchedule child resource.

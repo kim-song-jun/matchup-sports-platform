@@ -169,6 +169,29 @@ describe('competition moderation boundary', () => {
   });
 });
 
+it('주소에 kind 가 없으면 친선 경기로 시작하고, 선택 칸에도 친선 경기가 보인다', () => {
+  hooks.rows = [];
+  window.history.replaceState(null, '', '/admin/team-matches');
+  render(<AdminTeamMatchesPage />);
+  expect(hooks.filters).toMatchObject({ kind: 'friendly' });
+  expect(screen.getByRole('combobox', { name: '경기 유형' })).toHaveValue('friendly');
+});
+
+it('kind=all 주소는 전체 경기로 열려 API 에 kind 를 보내지 않는다', () => {
+  hooks.rows = [];
+  window.history.replaceState(null, '', '/admin/team-matches?status=recruiting&kind=all');
+  render(<AdminTeamMatchesPage />);
+  expect(hooks.filters).not.toHaveProperty('kind');
+  expect(screen.getByRole('combobox', { name: '경기 유형' })).toHaveValue('all');
+});
+
+it('알 수 없는 kind 값은 기본인 친선 경기로 떨어진다', () => {
+  hooks.rows = [];
+  window.history.replaceState(null, '', '/admin/team-matches?kind=bogus');
+  render(<AdminTeamMatchesPage />);
+  expect(hooks.filters).toMatchObject({ kind: 'friendly' });
+});
+
 it('경기 유형을 바꾸면 API 필터와 첫 페이지에 반영하고, 상세 왕복 뒤 복원되도록 URL에도 남긴다', async () => {
   hooks.rows = [];
   window.history.replaceState(null, '', '/admin/team-matches?q=QA0930');
@@ -179,8 +202,13 @@ it('경기 유형을 바꾸면 API 필터와 첫 페이지에 반영하고, 상�
   expect(window.location.search).toBe('?q=QA0930&kind=tournament');
   await user.selectOptions(screen.getByRole('combobox', { name: '경기 유형' }), 'league');
   expect(hooks.filters).toMatchObject({ kind: 'league', page: 1 });
-  await user.selectOptions(screen.getByRole('combobox', { name: '경기 유형' }), '');
+  // 전체는 기본값(친선)과 구분되어야 하므로 주소에 kind=all 로 남는다.
+  await user.selectOptions(screen.getByRole('combobox', { name: '경기 유형' }), 'all');
   expect(hooks.filters).not.toHaveProperty('kind');
+  expect(window.location.search).toBe('?q=QA0930&kind=all');
+  // 기본값(친선)으로 돌아오면 주소에서 kind 를 지운다.
+  await user.selectOptions(screen.getByRole('combobox', { name: '경기 유형' }), 'friendly');
+  expect(hooks.filters).toMatchObject({ kind: 'friendly', page: 1 });
   expect(window.location.search).toBe('?q=QA0930');
   window.history.replaceState(null, '', '/');
 });

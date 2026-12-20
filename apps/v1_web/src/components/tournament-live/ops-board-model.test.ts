@@ -9,7 +9,9 @@ import {
   NO_FIELD_KEY,
   buildBoardCards,
   buildFieldColumns,
+  checkLabelOf,
   formatDayLabel,
+  formatElapsed,
   groupByTime,
   kstDayKey,
   kstTimeLabel,
@@ -475,5 +477,52 @@ describe('buildFieldColumns', () => {
       { key: 'f2', name: '구장 2', count: 0 },
       { key: 'f3', name: '구장 3', count: 0 },
     ]);
+  });
+});
+
+describe('시작 지연', () => {
+  const late = (live: readonly V1TournamentOperationsWarningCode[]) =>
+    buildBoardCards({
+      ...base,
+      items: [fx('a', 'f1', '2026-12-19T07:00:00Z'), fx('b', 'f1', '2026-12-20T05:00:00Z')],
+      liveWarnings: new Map<string, readonly V1TournamentOperationsWarningCode[]>([['a', live]]),
+    });
+
+  it('서버가 시작 지연으로 알린 경기만 확인할 것이고 지난 분을 싣는다', () => {
+    const cards = late(['START_DELAYED']);
+
+    expect(byId(cards, 'a').checks).toEqual(['START_DELAYED']);
+    // now 01:15Z - 전날 07:00Z = 18시간 15분
+    expect(byId(cards, 'a').startDelayMinutes).toBe(18 * 60 + 15);
+    expect(byId(cards, 'b')).toMatchObject({ checks: [], startDelayMinutes: null });
+  });
+
+  it('예정 시각이 지났어도 서버 경고가 없으면 확인할 것에 세지 않는다', () => {
+    expect(byId(late([]), 'a')).toMatchObject({ checks: [], startDelayMinutes: null });
+  });
+
+  it('시작 지연은 상태를 바꾸지 않는다 — 예정인 채로 남는다', () => {
+    expect(byId(late(['START_DELAYED']), 'a').state).toBe('scheduled');
+  });
+
+  it('경과 시간 글자는 큰 단위와 바로 아래 단위까지만 적는다', () => {
+    expect(formatElapsed(0)).toBe('0분');
+    expect(formatElapsed(35)).toBe('35분');
+    expect(formatElapsed(60)).toBe('1시간');
+    expect(formatElapsed(18 * 60 + 15)).toBe('18시간 15분');
+    expect(formatElapsed(24 * 60)).toBe('1일');
+    expect(formatElapsed(2 * 24 * 60 + 3 * 60 + 40)).toBe('2일 3시간');
+  });
+
+  it('배지 글은 시작 지연일 때만 지난 시간을 넣는다', () => {
+    const cards = buildBoardCards({
+      ...base,
+      items: [fx('a', 'f1', '2026-12-19T07:00:00Z', { warnings: ['MISSING_SCORER'] })],
+      liveWarnings: new Map<string, readonly V1TournamentOperationsWarningCode[]>([['a', ['START_DELAYED']]]),
+    });
+    const [card] = cards;
+
+    expect(checkLabelOf(card, 'START_DELAYED')).toBe('시작 18시간 15분 지남');
+    expect(checkLabelOf(card, 'MISSING_SCORER')).toBeUndefined();
   });
 });

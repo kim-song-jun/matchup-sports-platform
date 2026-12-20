@@ -621,7 +621,7 @@ export function GameResultCorrectionPanel({
         open={voidRequested}
         key={voidRequested ? 'void-open' : 'void-closed'}
         title="결과를 무효화할까요?"
-        message="공식 결과를 취소하고 대회 경기는 시작 전으로 돌려요. 정규 리그는 결과만 취소해요. 기록은 이력으로 남아요."
+        message="공식 결과를 취소하고 경기를 시작 전으로 돌려요. 기록은 이력으로 남아요."
         confirmationText="결과 무효"
         reasonLabel="무효화 사유"
         confirmLabel="무효화"

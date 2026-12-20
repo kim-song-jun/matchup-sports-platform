@@ -4465,11 +4465,14 @@ label.tm-btn:focus-within {
 }
 
 /* 어드민 셸과 대회 운영 셸(어드민 현장 콘솔 /admin/live 포함)은 앱 틀(가운데 고정 폭)도 하단 탭바도 없다 —
-   시트·배경이 화면 전체를 덮어야 한다. 운영 셸은 .tm-admin-shell 밖에서 앱 틀 안에 마운트되므로 별도 표식을 쓴다. */
+   시트·배경이 화면 전체를 덮어야 한다. 운영 셸은 .tm-admin-shell 밖에서 앱 틀 안에 마운트되므로 별도 표식을 쓴다.
+   어드민에서 body 로 포털된 시트는 셸 밖이라 자기 요소에 붙은 범위 클래스(.tm-admin-scope)로 맞춘다. */
 .tm-admin-shell .tm-filter-scrim,
 .tm-admin-shell .tm-filter-layer,
 .tm-fullbleed-sheet-host .tm-filter-scrim,
-.tm-fullbleed-sheet-host .tm-filter-layer {
+.tm-fullbleed-sheet-host .tm-filter-layer,
+.tm-filter-scrim.tm-admin-scope,
+.tm-filter-layer.tm-admin-scope {
   top: 0; /* 데스크톱 규칙(_shell.css)이 걸어 둔 64px 상단 여백도 함께 걷어 낸다 */
   bottom: 0;
   left: 0;

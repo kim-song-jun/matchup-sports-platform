@@ -282,15 +282,15 @@ export function ScoreboardEntrySheet({
             <li>{guide.mobile}</li>
           </ol>
         </details>
-
-        <div className={styles.actions}>
-          <Button type="button" variant="neutral" block onClick={() => void copyAddress()}>
-            <Copy size={16} aria-hidden="true" /> 주소 복사
-          </Button>
-          <a className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" href={href} target="_blank" rel="noopener">
-            새 창으로 열기 <ExternalLink size={16} aria-hidden="true" />
-          </a>
-        </div>
+      </div>
+      {/* A direct child of the sheet so the shared sticky footer rule keeps both buttons on screen while the options scroll. */}
+      <div className={`tm-filter-actions ${styles.actions}`}>
+        <Button type="button" variant="neutral" block onClick={() => void copyAddress()}>
+          <Copy size={16} aria-hidden="true" /> 주소 복사
+        </Button>
+        <a className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" href={href} target="_blank" rel="noopener">
+          새 창으로 열기 <ExternalLink size={16} aria-hidden="true" />
+        </a>
       </div>
     </BottomSheet>,
     document.body,

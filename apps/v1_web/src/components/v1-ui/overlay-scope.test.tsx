@@ -5,11 +5,15 @@ import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { ReasonModal } from '@/components/tournament-result-review/reason-modal';
 import { ActionMenuPopover } from './action-menu-popover';
 import { ActionSheet } from './action-sheet';
+import { BottomSheet } from './bottom-sheet';
 import { ConfirmModal } from './confirm-modal';
 import { OverlayScopeContext } from './overlay-scope';
 import { SideSheet } from './side-sheet';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/admin/tournaments/t-1' }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/tournaments/t-1',
+  useRouter: () => ({ back: noop, replace: noop, push: noop }),
+}));
 
 afterEach(() => {
   __resetOverlayHistoryForTests();
@@ -42,6 +46,12 @@ const OVERLAYS: ReadonlyArray<{ name: string; element: () => ReactElement; root:
     root: () => screen.getByRole('dialog').parentElement as HTMLElement,
   },
   {
+    // The scoreboard setup sheet opened from an admin header portals this sheet to body.
+    name: 'BottomSheet',
+    element: () => <BottomSheet open title="전광판" onClose={noop}>본문</BottomSheet>,
+    root: () => screen.getByRole('dialog').parentElement as HTMLElement,
+  },
+  {
     name: 'ActionMenuPopover',
     element: () => (
       <ActionMenuPopover
@@ -56,6 +66,19 @@ const OVERLAYS: ReadonlyArray<{ name: string; element: () => ReactElement; root:
     root: () => screen.getByRole('menu').parentElement as HTMLElement,
   },
 ];
+
+describe('BottomSheet 의 배경 막', () => {
+  // The scrim is a sibling of the layer; both need the class so the full-bleed rule covers the viewport from the top.
+  it('호스트가 범위를 내려 주면 배경 막에도 그 클래스가 붙는다', () => {
+    render(
+      <OverlayScopeContext.Provider value={SCOPE}>
+        <BottomSheet open title="전광판" onClose={noop}>본문</BottomSheet>
+      </OverlayScopeContext.Provider>,
+    );
+
+    expect(document.querySelector('.tm-filter-scrim')).toHaveClass(SCOPE);
+  });
+});
 
 describe.each(OVERLAYS)('$name 의 범위 클래스', ({ element, root }) => {
   it('호스트가 범위를 내려 주면 body 로 포털된 루트에 그 클래스가 붙는다', () => {

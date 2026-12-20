@@ -1239,9 +1239,9 @@ describe('필터 시트의 손잡이·제목·닫기는 스크롤해도 맨 위�
 });
 
 describe('bottom sheet scrim in operations shells', () => {
-  it('covers the whole viewport (top included) inside the admin shell and the tournament-ops shell', () => {
+  it('covers the whole viewport (top included) inside the admin shell, the tournament-ops shell and admin-scoped portals', () => {
     const rule = globalsCss.match(
-      /\.tm-admin-shell \.tm-filter-scrim,\s*\.tm-admin-shell \.tm-filter-layer,\s*\.tm-fullbleed-sheet-host \.tm-filter-scrim,\s*\.tm-fullbleed-sheet-host \.tm-filter-layer\s*\{([^}]*)\}/,
+      /\.tm-admin-shell \.tm-filter-scrim,\s*\.tm-admin-shell \.tm-filter-layer,\s*\.tm-fullbleed-sheet-host \.tm-filter-scrim,\s*\.tm-fullbleed-sheet-host \.tm-filter-layer,\s*\.tm-filter-scrim\.tm-admin-scope,\s*\.tm-filter-layer\.tm-admin-scope\s*\{([^}]*)\}/,
     )?.[1];
 
     expect(rule).toBeDefined();

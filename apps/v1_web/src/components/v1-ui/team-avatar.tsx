@@ -24,9 +24,6 @@ export interface TeamAvatarProps {
   className?: string;
 }
 
-/** Logo URLs that already failed, so a remounted avatar never requests them again. Cleared on page reload. */
-const failedLogoUrls = new Set<string>();
-
 /**
  * Neutral icon until an image arrives. A failed upload falls back to the default logo a logo-less team gets;
  * if that fails too (or there is no teamId) the neutral icon stays.
@@ -39,8 +36,8 @@ function TeamAvatarContent({ teamId, logoUrl, size = 'md', className }: TeamAvat
   const candidates = [requested, defaultLogo].filter((candidate, index, all): candidate is string => candidate !== null && all.indexOf(candidate) === index);
   // Tracked per URL so a replaced or removed logo does not inherit the previous image's state.
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
-  const [, setFailureCount] = useState(0);
-  const url = candidates.find((candidate) => !failedLogoUrls.has(candidate)) ?? null;
+  const [failedUrls, setFailedUrls] = useState<readonly string[]>([]);
+  const url = candidates.find((candidate) => !failedUrls.includes(candidate)) ?? null;
   const loaded = url !== null && loadedUrl === url;
   return (
     <div
@@ -61,10 +58,7 @@ function TeamAvatarContent({ teamId, logoUrl, size = 'md', className }: TeamAvat
           height={px}
           loading="lazy"
           onLoad={() => setLoadedUrl(url)}
-          onError={() => {
-            failedLogoUrls.add(url);
-            setFailureCount((count) => count + 1);
-          }}
+          onError={() => setFailedUrls((failed) => (failed.includes(url) ? failed : [...failed, url]))}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: loaded ? 1 : 0 }}
         />
       ) : null}

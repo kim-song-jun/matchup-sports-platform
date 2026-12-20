@@ -89,16 +89,18 @@ describe('TeamAvatar', () => {
     expect(anonymous.querySelector('svg')).toHaveClass('lucide-users-round');
   });
 
-  it('does not request an already failed logo URL again when the avatar is remounted', () => {
-    const url = '/uploads/2026/07/missing-d.jpg';
-    const first = render(<TeamAvatar teamId="team-fallback-3" name="팀" logoUrl={url} />);
-    fireEvent.error(first.container.querySelector('img') as HTMLImageElement);
-    first.unmount();
+  it('keeps one avatar\'s failure from affecting another avatar that shows the same default logo', () => {
+    const { container: logoLess, rerender } = render(<TeamAvatar teamId="team-fallback-3" name="팀" logoUrl={null} />);
+    const defaultLogo = resolveNextImageSrc(logoLess.querySelector('img'));
 
-    const { container } = render(<TeamAvatar teamId="team-fallback-3" name="팀" logoUrl={url} />);
-    const sources = Array.from(container.querySelectorAll('img')).map((img) => resolveNextImageSrc(img));
-    expect(sources).not.toContain(url);
-    expect(sources).toHaveLength(1);
+    const { container: broken } = render(<TeamAvatar teamId="team-fallback-3" name="팀" logoUrl="/uploads/2026/07/missing-d.jpg" />);
+    fireEvent.error(broken.querySelector('img') as HTMLImageElement);
+    expect(resolveNextImageSrc(broken.querySelector('img'))).toBe(defaultLogo);
+    fireEvent.error(broken.querySelector('img') as HTMLImageElement);
+    expect(broken.querySelector('img')).toBeNull();
+
+    rerender(<TeamAvatar teamId="team-fallback-3" name="팀" logoUrl={null} />);
+    expect(resolveNextImageSrc(logoLess.querySelector('img'))).toBe(defaultLogo);
   });
 
   it('keeps an external logo URL as-is because the optimizer cannot fetch it', () => {

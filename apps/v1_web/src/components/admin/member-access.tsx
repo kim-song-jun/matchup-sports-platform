@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AdminReasonConfirmDialog } from './admin-reason-confirm-dialog';
 import { useMemberAccessStatus, useMemberAccessTransition, MEMBER_ACCESS_HINT, hasMemberAccessHint } from '@/hooks/use-member-access';
-import { extractOperatorErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { clearV1IdentityCache } from '@/lib/query-keys';
 import { disconnectV1Socket } from '@/lib/v1-socket';
@@ -26,7 +26,7 @@ export function MemberAccessStartButton({ userId, enabled }: { userId: string; e
       >
         회원 화면 조회
       </AdminButton>
-      <AdminReasonConfirmDialog open={open} title="회원 화면 조회" description={<><p>관리자 로그인은 유지돼요. 활성 일반 회원만 조회할 수 있으며 시작하려면 최근 30분 안에 로그인한 관리자 세션이 필요해요.</p>{transition.isError ? <p role="alert" className="mt-3 text-[var(--red700)]">{extractOperatorErrorMessage(transition.error, '회원 조회를 시작하지 못했어요.')}</p> : null}</>}
+      <AdminReasonConfirmDialog open={open} title="회원 화면 조회" description={<><p>관리자 로그인은 유지돼요. 활성 일반 회원만 조회할 수 있으며 시작하려면 최근 30분 안에 로그인한 관리자 세션이 필요해요.</p>{transition.isError ? <p role="alert" className="mt-3 text-[var(--red700)]">{extractErrorMessage(transition.error, '회원 조회를 시작하지 못했어요.')}</p> : null}</>}
         reasonLabel="접속 사유" reasonPlaceholder="확인하려는 문제를 5자 이상 입력해 주세요." submitLabel="조회 시작" pendingLabel="조회 시작 중" tone="primary"
         pending={transition.isPending} onSubmit={(reason) => transition.mutate({ reason })} onClose={() => setOpen(false)} />
     </section>
@@ -97,7 +97,7 @@ export function MemberAccessBanner() {
           <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             {access?.active && access.unavailable ? access.message : access?.active && access.expiresAt ? `${formatAdminDateTime(access.expiresAt)}까지 · 채팅 열람·신청·수정·전송할 수 없어요.` : '세션 상태를 확인하지 못했어요. 관리자 복귀 후 다시 시작해 주세요.'}
           </p>
-          {transition.isError ? <p role="alert" className="mt-1 text-[var(--red700)]">{extractOperatorErrorMessage(transition.error, '관리자 복귀에 실패했어요. 다시 시도해 주세요.')}</p> : null}
+          {transition.isError ? <p role="alert" className="mt-1 text-[var(--red700)]">{extractErrorMessage(transition.error, '관리자 복귀에 실패했어요. 다시 시도해 주세요.')}</p> : null}
         </div>
         <AdminButton
           type="button"

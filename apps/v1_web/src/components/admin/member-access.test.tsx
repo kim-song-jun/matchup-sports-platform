@@ -45,6 +45,20 @@ describe('member access entry and return', () => {
     cleanup();
   });
 
+  // The banner renders on every user screen (providers.tsx), so an English server sentence must not reach it.
+  it('replaces an English server rejection on the banner with the Korean fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/stop')
+      ? new Response(JSON.stringify({ status: 'error', statusCode: 409, code: 'SESSION_STATE_CONFLICT', message: 'Member access session already ended', timestamp: new Date().toISOString() }), { status: 409 })
+      : ok({ active: true, unavailable: true, message: '회원 조회 시간이 만료됐어요.' })));
+    const cleanup = mount(<MemberAccessBanner />);
+    expect(await screen.findByText('회원 조회 시간이 만료됐어요.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '관리자 복귀' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('관리자 복귀에 실패했어요. 다시 시도해 주세요.');
+    expect(alert).not.toHaveTextContent('Member access session already ended');
+    cleanup();
+  });
+
   it('states the three facts an operator must know: 10 minutes, chat and writes blocked, access recorded', () => {
     const cleanup = mount(<MemberAccessStartButton userId="selected-member" enabled />);
     expect(screen.getByText('10분 동안 이 회원 화면을 봐요. 채팅·쓰기는 막히고 접속 기록이 남아요.')).toBeInTheDocument();

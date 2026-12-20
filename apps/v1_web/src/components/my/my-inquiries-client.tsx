@@ -209,6 +209,9 @@ export function MyInquiryCreateClient({ reportTarget = null }: { reportTarget?: 
             <TextField label={t.title} value={title} maxLength={80} error={errors.title} onChange={(event) => setTitleDraft(event.target.value)} />
             <TextField label={t.body} value={body} maxLength={2000} error={errors.body} multiline rows={8} onChange={(event) => setBody(event.target.value)} />
             {errors.form ? <AlertBanner message={errors.form} tone="error" /> : null}
+            {reportTarget && targetSummary.status === 'error' ? (
+              <AlertBanner tone="warning" message="신고 대상을 확인하지 못해 지금은 접수할 수 없어요. 다시 불러오기를 눌러 보세요. 계속 안 되면 대상이 탈퇴했거나 사라졌을 수 있어요." />
+            ) : null}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <Link className="tm-btn tm-btn-lg tm-btn-neutral" href="/my/inquiries">{t.cancel}</Link>
               <button className="tm-btn tm-btn-lg tm-btn-primary" type="submit" disabled={createInquiry.isPending || !targetReady}>

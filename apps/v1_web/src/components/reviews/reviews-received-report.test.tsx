@@ -81,40 +81,40 @@ beforeEach(() => {
 });
 afterEach(() => media.restore());
 
-const reportHref = () => {
-  fireEvent.click(screen.getByRole('button', { name: '더보기' }));
-  return within(screen.getByRole('menu', { name: '더보기' })).getByRole('menuitem', { name: '이 후기 신고하기' }).getAttribute('href');
+const reportHref = (menuName: string) => {
+  fireEvent.click(screen.getByRole('button', { name: menuName }));
+  return within(screen.getByRole('menu', { name: menuName })).getByRole('menuitem', { name: '이 후기 신고하기' }).getAttribute('href');
 };
 
 describe('받은 후기 신고', () => {
   it('작성자가 사용자면 그 사용자를 후기에서 신고하는 양식으로 간다', () => {
     renderReceived([review({})]);
 
-    expect(reportHref()).toBe('/my/inquiries/new?category=report&relatedType=user&relatedId=u-9&from=review');
+    expect(reportHref('민수 후기 더보기')).toBe('/my/inquiries/new?category=report&relatedType=user&relatedId=u-9&from=review');
   });
 
   it('팀 이름으로 보이는 후기는 보낸 팀을 신고한다', () => {
     renderReceived([review({ reviewerTeam: { teamId: 't-4', name: '성수 FC' } })]);
 
     expect(screen.getByText('성수 FC')).toBeInTheDocument();
-    expect(reportHref()).toBe('/my/inquiries/new?category=report&relatedType=team&relatedId=t-4&from=review');
+    expect(reportHref('성수 FC 후기 더보기')).toBe('/my/inquiries/new?category=report&relatedType=team&relatedId=t-4&from=review');
   });
 
   it('작성자를 알 수 없으면 신고할 대상이 없어 메뉴를 그리지 않는다', () => {
     renderReceived([review({ reviewerUser: { userId: null, name: '탈퇴한 사용자', imageUrl: null } })]);
 
-    expect(screen.queryByRole('button', { name: '더보기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /후기 더보기$/ })).not.toBeInTheDocument();
   });
 
-  it('후기마다 자기 작성자를 가리킨다', () => {
+  it('후기마다 자기 작성자를 가리키고, 메뉴 이름도 작성자별로 달라 스크린리더가 구분한다', () => {
     renderReceived([
-      review({ reviewId: 'r-1', reviewerUser: { userId: 'u-1', name: '가', imageUrl: null } }),
-      review({ reviewId: 'r-2', reviewerUser: { userId: 'u-2', name: '나나', imageUrl: null } }),
+      review({ reviewId: 'r-1', reviewerUser: { userId: 'u-1', name: '가영', imageUrl: null } }),
+      review({ reviewId: 'r-2', reviewerUser: { userId: 'u-2', name: '나래', imageUrl: null } }),
     ]);
 
-    const menus = screen.getAllByRole('button', { name: '더보기' });
-    expect(menus).toHaveLength(2);
-    fireEvent.click(menus[1]);
+    expect(screen.getAllByRole('button', { name: /후기 더보기$/ }).map((button) => button.getAttribute('aria-label'))).toEqual(['가영 후기 더보기', '나래 후기 더보기']);
+    fireEvent.click(screen.getByRole('button', { name: '나래 후기 더보기' }));
+    expect(screen.getByRole('menu', { name: '나래 후기 더보기' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: '이 후기 신고하기' })).toHaveAttribute('href', expect.stringContaining('relatedId=u-2'));
   });
 });

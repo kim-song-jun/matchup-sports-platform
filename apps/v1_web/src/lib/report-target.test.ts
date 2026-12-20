@@ -44,6 +44,16 @@ describe('report target address contract', () => {
     expect(parseReportTarget(query)).toBeNull();
   });
 
+  it.each(['match', 'team_match'] as const)('ignores from=review on a %s — reviews only point at users and teams', (type) => {
+    const query = { category: 'report', relatedType: type, relatedId: 'x-1', from: 'review' };
+    expect(parseReportTarget(query)).toEqual({ type, id: 'x-1' });
+    expect(reportActionLabel(parseReportTarget(query) as ReportTarget)).not.toBe('이 후기 신고하기');
+  });
+
+  it.each(['user', 'team'] as const)('keeps from=review on a %s', (type) => {
+    expect(parseReportTarget({ category: 'report', relatedType: type, relatedId: 'x-1', from: 'review' })).toEqual({ type, id: 'x-1', from: 'review' });
+  });
+
   it('accepts an id at the server limit and ignores an unknown "from"', () => {
     const id = 'a'.repeat(80);
     expect(parseReportTarget({ category: 'report', relatedType: 'team', relatedId: id, from: 'profile' })).toEqual({ type: 'team', id });

@@ -3,17 +3,19 @@ import type { V1InquiryRelatedType } from '@/types/api';
 /** 신고 양식이 이름을 불러와 보여 줄 수 있는 대상 종류. */
 type ReportTargetType = Extract<V1InquiryRelatedType, 'user' | 'team' | 'match' | 'team_match'>;
 
-export type ReportTarget = {
-  type: ReportTargetType;
-  id: string;
-  /** 후기 카드에서 열었으면 `'review'` — 대상은 후기를 남긴 사용자·팀이다. */
-  from?: 'review';
-};
+export type ReportTarget =
+  | {
+      type: 'user' | 'team';
+      id: string;
+      /** 후기 카드에서 열었으면 `'review'` — 대상은 후기를 남긴 사용자·팀이다. */
+      from?: 'review';
+    }
+  | { type: 'match' | 'team_match'; id: string; from?: undefined };
 
 const TARGET_TYPES: readonly ReportTargetType[] = ['user', 'team', 'match', 'team_match'];
 
-// 서버 DTO 의 `relatedId` 상한(80자)과 같다. 식별자에 쓰이지 않는 글자는 받지 않는다.
-const TARGET_ID = /^[A-Za-z0-9_-]{1,80}$/;
+// 서버 DTO 의 `relatedId` 상한(80자)과 같다. 식별자에 쓰이지 않는 글자는 받지 않는다 — 어드민 링크도 같은 패턴으로 거른다.
+export const REPORT_TARGET_ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;
 
 type QueryRecord = Readonly<Record<string, string | string[] | undefined>>;
 
@@ -29,8 +31,10 @@ export function parseReportTarget(query: QueryRecord): ReportTarget | null {
   if (query.category !== 'report') return null;
   const type = TARGET_TYPES.find((candidate) => candidate === query.relatedType);
   const id = query.relatedId;
-  if (!type || typeof id !== 'string' || !TARGET_ID.test(id)) return null;
-  return query.from === 'review' ? { type, id, from: 'review' } : { type, id };
+  if (!type || typeof id !== 'string' || !REPORT_TARGET_ID_PATTERN.test(id)) return null;
+  // 후기는 사용자·팀 대상이라 매치 주소에 `from=review` 가 붙어 와도 후기 문구를 쓰지 않는다.
+  if (query.from === 'review' && (type === 'user' || type === 'team')) return { type, id, from: 'review' };
+  return { type, id };
 }
 
 const TYPE_LABEL: Record<ReportTargetType, string> = {

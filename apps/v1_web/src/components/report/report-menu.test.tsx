@@ -6,7 +6,7 @@ import { ReportMenu } from './report-menu';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/users/u-2' }));
 
-const authMe = vi.hoisted(() => ({ value: {} as { data?: { user: { id: string } }; error?: unknown } }));
+const authMe = vi.hoisted(() => ({ value: {} as { data?: { user: { id: string } }; error?: unknown; isPending?: boolean; isError?: boolean } }));
 vi.mock('@/hooks/use-v1-app-shell', () => ({ useV1AuthMe: () => authMe.value }));
 
 let media: ReturnType<typeof installMatchMedia>;
@@ -55,6 +55,42 @@ describe('ReportMenu', () => {
     const { container } = render(<ReportMenu target={{ type: 'user', id: 'me' }} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  // 내가 누구인지 모르는 동안 사용자 대상을 그리면 내 프로필에서 ⋯ 가 잠깐 비쳤다 사라진다.
+  it('사용자 대상은 로그인 확인이 끝나기 전에는 그리지 않는다', () => {
+    authMe.value = { isPending: true };
+    const { container } = render(<ReportMenu target={{ type: 'user', id: 'u-2' }} />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('사용자 대상은 로그인 확인이 서버 오류로 끝나도 그리지 않는다', () => {
+    authMe.value = { isError: true, error: new V1ApiError({ status: 'error', timestamp: '2030-01-01T00:00:00.000Z', statusCode: 503, code: 'SERVICE_UNAVAILABLE', message: 'x' }) };
+    const { container } = render(<ReportMenu target={{ type: 'user', id: 'me' }} />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('비회원(401)에게는 사용자 대상도 로그인 화면을 거쳐 그린다', () => {
+    authMe.value = { isError: true, error: new V1ApiError({ status: 'error', timestamp: '2030-01-01T00:00:00.000Z', statusCode: 401, code: 'UNAUTHENTICATED', message: 'x' }) };
+    render(<ReportMenu target={{ type: 'user', id: 'u-2' }} />);
+
+    expect(within(openMenu()).getByRole('menuitem', { name: '이 사용자 신고하기' }).getAttribute('href')).toMatch(/^\/login\?redirect=/);
+  });
+
+  it('사용자가 아닌 대상은 로그인 확인 중이어도 그린다 — 소유 여부를 로그인으로 가르지 않는다', () => {
+    authMe.value = { isPending: true };
+    render(<ReportMenu target={{ type: 'match', id: 'm-1' }} />);
+
+    expect(screen.getByRole('button', { name: '더보기' })).toBeInTheDocument();
+  });
+
+  it('여럿이 한 화면에 놓일 때 쓰라고 준 이름이 버튼과 메뉴 이름이 된다', () => {
+    render(<ReportMenu target={{ type: 'user', id: 'u-9', from: 'review' }} label="민수 후기 더보기" />);
+
+    fireEvent.click(screen.getByRole('button', { name: '민수 후기 더보기' }));
+    expect(screen.getByRole('menu', { name: '민수 후기 더보기' })).toBeInTheDocument();
   });
 
   it('식별자가 내 사용자 id 와 같아도 사용자 대상이 아니면 그린다', () => {

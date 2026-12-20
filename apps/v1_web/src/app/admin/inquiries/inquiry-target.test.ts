@@ -11,8 +11,13 @@ describe('inquiryTargetLink', () => {
     expect(inquiryTargetLink(type, 'id-1')).toEqual({ href, label });
   });
 
-  it('식별자는 주소에 안전하게 넣는다', () => {
-    expect(inquiryTargetLink('user', 'a/b?c')?.href).toBe('/admin/users/a%2Fb%3Fc');
+  it.each(['.', '..', 'a/b', 'a?b', '../admin', 'a b', 'a'.repeat(81)])('경로로 쓸 수 없는 식별자 %j 는 링크를 만들지 않는다', (id) => {
+    expect(inquiryTargetLink('user', id)).toBeNull();
+  });
+
+  it('식별자의 하이픈·밑줄·길이 상한(80)은 그대로 받는다', () => {
+    expect(inquiryTargetLink('team', 'a_b-1')?.href).toBe('/admin/teams/a_b-1');
+    expect(inquiryTargetLink('team', 'a'.repeat(80))).not.toBeNull();
   });
 
   it.each(['payment', 'registration', 'team_contact', 'tournament'] as const)('어드민 상세로 이을 수 없는 %s 는 링크가 없다', (type) => {

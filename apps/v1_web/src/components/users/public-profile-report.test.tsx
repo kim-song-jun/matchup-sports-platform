@@ -92,6 +92,14 @@ describe('사용자 프로필 신고 진입', () => {
     expect(within(screen.getByTestId('topbar')).getByRole('link', { name: /알림/ })).toBeInTheDocument();
   });
 
+  it('내가 누구인지 확인하는 동안에는 ⋯ 가 없다 — 내 프로필에서 깜빡이지 않게', () => {
+    useV1AuthMeMock.mockReturnValue({ data: undefined, isPending: true } as never);
+    renderProfile();
+
+    expect(screen.queryByRole('button', { name: '더보기' })).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('topbar')).getByRole('link', { name: /알림/ })).toBeInTheDocument();
+  });
+
   it('프로필을 아직 못 불러왔으면 셸에 아무것도 게시하지 않는다', () => {
     useV1PublicProfileMock.mockReturnValue({ isLoading: true, isError: false, data: undefined } as never);
     renderProfile();

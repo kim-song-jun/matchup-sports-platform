@@ -816,15 +816,16 @@ function ReceivedReviewRow({ review }: { review: V1ReceivedReviewDetail }) {
   const reportTarget: ReportTarget | null = review.reviewerTeam
     ? { type: 'team', id: review.reviewerTeam.teamId, from: 'review' }
     : review.reviewerUser?.userId ? { type: 'user', id: review.reviewerUser.userId, from: 'review' } : null;
+  const reviewerName = review.reviewerTeam?.name ?? review.reviewerUser?.name ?? '작성자 미상';
   return (
     <div className="tm-review-received-row">
       {/* 작성자를 공개한다(2026-08-18). 팀 대상 후기는 보낸 팀 이름이 더 유용해서 팀명을 우선한다. */}
       <Avatar imageUrl={review.reviewerTeam ? review.reviewerTeam.imageUrl : review.reviewerUser?.imageUrl} kind={review.reviewerTeam ? 'team' : 'user'} size={34} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="tm-text-label">{review.reviewerTeam?.name ?? review.reviewerUser?.name ?? '작성자 미상'}</div>
+        <div className="tm-text-label">{reviewerName}</div>
         <div className="tm-text-caption" style={{ marginTop: 2 }}>{review.rating}점 · {firstTag}</div>
       </div>
-      {reportTarget ? <ReportMenu target={reportTarget} /> : null}
+      {reportTarget ? <ReportMenu target={reportTarget} label={`${reviewerName} 후기 더보기`} /> : null}
     </div>
   );
 }

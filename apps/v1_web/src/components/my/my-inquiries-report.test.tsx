@@ -87,6 +87,8 @@ describe('신고 진입점에서 연 문의 양식', () => {
     render(<MyInquiryCreateClient reportTarget={target} />);
 
     expect(screen.getByRole('alert')).toHaveTextContent('신고 대상을 불러오지 못했어요.');
+    // 접수 버튼이 말없이 잠기지 않게 이유를 버튼 위에서도 알려 준다.
+    expect(screen.getByRole('status')).toHaveTextContent('신고 대상을 확인하지 못해 지금은 접수할 수 없어요.');
     expect(screen.getByRole('button', { name: '접수하기' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
@@ -98,6 +100,7 @@ describe('신고 진입점에서 연 문의 양식', () => {
     render(<MyInquiryCreateClient reportTarget={target} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('신고 대상을 불러오고 있어요.');
+    expect(screen.queryByText(/지금은 접수할 수 없어요/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '접수하기' })).toBeDisabled();
   });
 });

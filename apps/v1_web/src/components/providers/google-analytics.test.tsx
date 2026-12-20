@@ -25,7 +25,30 @@ afterEach(() => {
   vi.resetModules();
 });
 
+const queuedEvents = (name: string) => (window.dataLayer ?? [])
+  .map((entry) => Array.from(entry as ArrayLike<unknown>))
+  .filter((c) => c[0] === 'event' && c[1] === name);
+
 describe('GoogleAnalytics', () => {
+  it('reports labelled button clicks while mounted and stops after unmount', async () => {
+    vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID', 'G-TEST123');
+    nav.pathname = '/matches';
+    window.history.replaceState(null, '', '/matches');
+    const { GoogleAnalytics } = await import('./google-analytics');
+    const button = document.createElement('button');
+    button.dataset.ga = 'filter_open';
+    document.body.append(button);
+
+    const { unmount } = render(<GoogleAnalytics />);
+    button.click();
+    expect(queuedEvents('ui_click').map((c) => c[2])).toEqual([expect.objectContaining({ screen: 'matches', control: 'filter_open' })]);
+
+    unmount();
+    button.click();
+    expect(queuedEvents('ui_click')).toHaveLength(1);
+    button.remove();
+  });
+
   it('renders nothing and queues nothing when NEXT_PUBLIC_GA_MEASUREMENT_ID is unset', async () => {
     vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID', '');
     const { GoogleAnalytics } = await import('./google-analytics');

@@ -203,6 +203,21 @@ describe('TeamListPageView', () => {
     expect(screen.queryByText('오늘 21:00 정기전')).not.toBeInTheDocument();
   });
 
+  it('목록 카드는 목록 섹션과 1부터 센 순번, 만들기 버튼은 팀 만들기 시작을 클릭 라벨로 싣는다', () => {
+    const model = listOf({});
+    const { container } = render(<TeamListPageView model={{ ...model, teams: [model.teams[0], { ...model.teams[0], id: 'team-live-2', name: '둘째 팀' }] }} />);
+
+    const cards = [...container.querySelectorAll('.tm-team-card')];
+    expect(cards.map((card) => card.getAttribute('data-ga-position'))).toEqual(['1', '2']);
+    cards.forEach((card) => {
+      expect(card).toHaveAttribute('data-ga', 'list_card');
+      expect(card).toHaveAttribute('data-ga-section', 'list');
+    });
+    const create = [...container.querySelectorAll('a[href="/teams/new"]')];
+    expect(create.length).toBeGreaterThan(0);
+    create.forEach((link) => expect(link).toHaveAttribute('data-ga', 'team_create_start'));
+  });
+
   it('활동 일정이 없으면 소개를 한 줄로 쓰고, 둘 다 없으면 그 줄을 두지 않는다', () => {
     const { container, rerender } = render(<TeamListPageView model={listOf({ next: '' })} />);
     expect(screen.getByText('짧은 소개')).toBeInTheDocument();
@@ -243,6 +258,25 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
     render(<TeamDetailPageView model={{ ...base, team: { ...base.team, membershipFee } }} />);
 
     expect(infoRowValue('회비')).toBe(label);
+  });
+
+  it('가입 CTA 는 가입 입구일 때만 시작 라벨을 싣고, 팀 회원의 CTA 는 채팅 라벨을 싣는다', () => {
+    const base = getTeamDetailViewModel('default');
+    const onCta = vi.fn();
+    const { unmount } = render(<TeamDetailPageView model={{ ...base, onCta, joinStart: 'signed_out' }} />);
+    screen.getAllByRole('button', { name: '가입 신청' }).forEach((button) => {
+      expect(button).toHaveAttribute('data-ga', 'team_join_start');
+      expect(button).toHaveAttribute('data-ga-option', 'signed_out');
+    });
+    unmount();
+
+    const pending = render(<TeamDetailPageView model={{ ...getTeamDetailViewModel('pending'), onCta }} />);
+    pending.container.querySelectorAll('.tm-btn-block').forEach((button) => expect(button).not.toHaveAttribute('data-ga'));
+    pending.unmount();
+
+    const { container } = render(<TeamDetailPageView model={{ ...getTeamDetailViewModel('mine'), onCta }} />);
+    expect(container.querySelector('.tm-team-chat-fab')).toHaveAttribute('data-ga', 'detail_chat');
+    expect(container.querySelector('.tm-btn-block[data-ga="detail_chat"]')).not.toBeNull();
   });
 
   it('만든 지 3개월 미만 팀은 조건 칩 맨 앞에 신생팀을 단다 — 아니면 달지 않는다', () => {

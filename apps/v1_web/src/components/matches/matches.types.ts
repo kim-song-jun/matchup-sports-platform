@@ -63,7 +63,8 @@ export type MatchListViewModel = {
   };
   /** 활동 지역 우선(각 상태 묶음 안에서 내 지역 매치가 먼저)이라는 한 줄 안내. 링크는 활동 지역이 없는 사용자에게만 있다. */
   regionPriorityNotice?: ListRegionNotice;
-  sports: Array<{ label: string; count: number; active?: boolean; href?: string }>;
+  /** `key` is the sport master code sent as the `sport_chip` option; it never comes from the label. */
+  sports: Array<{ key?: string; label: string; count: number; active?: boolean; href?: string }>;
   summary: {
     label: string;
     count: number;
@@ -134,6 +135,8 @@ export type MatchDetailViewModel = {
     }>;
   };
   mode: 'default' | 'pending' | 'approved' | 'closed' | 'mine';
+  /** True when the apply button opens the apply dialog (not cancel/manage/closed). */
+  startsApply?: boolean;
   applyLabel?: string;
   applyPending?: boolean;
   onApply?: () => void;

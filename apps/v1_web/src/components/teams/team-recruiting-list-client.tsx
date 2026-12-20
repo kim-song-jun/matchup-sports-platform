@@ -8,6 +8,7 @@ import { FilterIcon } from '@/components/v1-ui/icons';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AuthMe, useV1MasterRegions, useV1MasterSports, useV1Profile, useV1RecruitingTeams } from '@/hooks/use-v1-api';
 import { retryTransientFailure } from '@/lib/api-client';
+import { gaClick, trackControl } from '@/lib/click-analytics';
 import { resolveMyTeamRegion, type MyTeamRegion } from '@/lib/list-region-preference';
 import type { V1RecruitingSort, V1Sport } from '@/types/api';
 import { RECRUITING_LIST_HREF, RecruitingTeamCard, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
@@ -21,6 +22,9 @@ const SORT_OPTIONS: ReadonlyArray<{ value: V1RecruitingSort; label: string }> = 
   { value: 'ending_soon', label: '마감 임박' },
   { value: 'recent', label: '최근 시작' },
 ];
+
+/** Click-label option names for the sort select (the registry calls the deadline sort `deadline`). */
+const SORT_CLICK_OPTION: Record<V1RecruitingSort, string> = { my_position: 'my_position', ending_soon: 'deadline', recent: 'recent' };
 
 type MasterRegion = { id: string; name: string; parentId: string | null };
 
@@ -146,12 +150,12 @@ export function TeamRecruitingListPageClient() {
   return (
     <>
       <div className="tm-recruit-toolbar">
-        <Link className="tm-recruit-filter-btn" href={filterHref}>
+        <Link className="tm-recruit-filter-btn" href={filterHref} {...gaClick('filter_open')}>
           <FilterIcon size={18} strokeWidth={2} aria-hidden="true" />
           필터
           {filterCount > 0 ? <span className="tm-list-filter-count tm-recruit-filter-count tab-num">{filterCount}</span> : null}
         </Link>
-        <Link className="tm-recruit-condition tm-text-caption" href={filterHref} aria-label={`지금 조건: ${summary}. 눌러서 바꾸기`}>
+        <Link className="tm-recruit-condition tm-text-caption" href={filterHref} aria-label={`지금 조건: ${summary}. 눌러서 바꾸기`} {...gaClick('filter_open')}>
           {summary}
         </Link>
         <label className="sr-only" htmlFor={sortId}>정렬</label>
@@ -161,6 +165,7 @@ export function TeamRecruitingListPageClient() {
           value={state.sort}
           onChange={(event) => {
             const value = event.target.value as V1RecruitingSort;
+            trackControl('recruit_sort', { option: SORT_CLICK_OPTION[value] });
             router.replace(buildRecruitingHref(params, { sort: value === 'my_position' ? null : value }), { scroll: false });
           }}
         >
@@ -183,7 +188,7 @@ export function TeamRecruitingListPageClient() {
           <ErrorState message="모집 중인 팀을 불러오지 못했어요." onRetry={() => void query.refetch()} retryPending={query.isFetching} />
         ) : cards.length ? (
           <>
-            <div className="tm-team-card-stack">{cards.map((card) => <RecruitingTeamCard key={card.id} card={card} />)}</div>
+            <div className="tm-team-card-stack">{cards.map((card, index) => <RecruitingTeamCard key={card.id} card={card} position={index + 1} />)}</div>
             {query.hasNextPage ? (
               <>
                 {query.isFetchNextPageError ? (

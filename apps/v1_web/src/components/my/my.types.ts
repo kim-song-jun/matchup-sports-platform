@@ -108,6 +108,7 @@ export type MyMatchesViewModel = {
     sub: string;
     cta: string;
     ctaHref: string;
+    ctaTracking: Record<string, string>;
   };
   partialError?: {
     message: string;

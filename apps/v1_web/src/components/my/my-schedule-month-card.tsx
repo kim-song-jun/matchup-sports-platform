@@ -20,6 +20,7 @@ import { attendanceStatusLabel } from '@/components/team-schedules/team-schedule
 import { TeamParticipationSkeleton } from '@/components/teams/team-detail-profile';
 import { useV1MySchedule } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
+import { gaClick } from '@/lib/click-analytics';
 
 // ponytail: 보이는 달력 한 장에서 100건(서버 상한)까지. 넘는 사용자가 생기면 커서로 이어 읽는다.
 const LIMIT = 100;
@@ -89,7 +90,7 @@ export function MyScheduleMonthCard({ now: nowProp }: { /** 시험용 — 오늘
             >
               ?
             </button>
-            <Link className="tm-team-detail-more-link" href="/my/schedule" aria-label="내 일정 전체 보기">
+            <Link className="tm-team-detail-more-link" href="/my/schedule" aria-label="내 일정 전체 보기" {...gaClick('my_schedule', { option: 'all' })}>
               전체
               <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
             </Link>

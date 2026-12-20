@@ -26,7 +26,14 @@ export type ChatRoomModel = {
 
 export type ChatListViewModel = {
   /** count 는 '전체'와 선택된 카테고리에만 있다 — 나머지는 첫 페이지만 세는 값이라 목록과 어긋나 보여 주지 않는다. */
-  categories: Array<{ label: ChatRoomModel['type'] | '전체'; count?: number; active?: boolean; onSelect?: () => void }>;
+  categories: Array<{
+    label: ChatRoomModel['type'] | '전체';
+    count?: number;
+    active?: boolean;
+    onSelect?: () => void;
+    /** Analytics attributes for the chip; absent for chips the click registry has no option for. */
+    tracking?: Record<string, string>;
+  }>;
   pinnedRooms: ChatRoomModel[];
   rooms: ChatRoomModel[];
   status?: 'loading' | 'error' | 'ready';

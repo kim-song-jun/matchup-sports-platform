@@ -15,6 +15,7 @@ import { usePendingReviewsSummary } from '@/components/tournaments/pending-revie
 import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1MySchedule, useV1ReceivedInvitations } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
+import { gaClick } from '@/lib/click-analytics';
 
 /** 처음엔 이만큼만 보이고 나머지는 [N개 더보기]로 제자리에서 펼친다. */
 const VISIBLE_ROWS = 3;
@@ -55,6 +56,7 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
       row: (
         <TodoRow
           key="phone"
+          option="phone"
           title="휴대폰 본인인증이 필요해요"
           sub="인증해야 대회 신청·팀 활동을 할 수 있어요."
           href={buildPhoneVerifyHref('/my')}
@@ -87,7 +89,7 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
   if (eventRemaining > 0) {
     todos.push({
       due: Math.min(NO_DEADLINE, ...eventItems.map((item) => reviewDue(item.completedAt))),
-      row: <TodoRow key="review" title="경기 후기가 남아 있어요" sub={`${eventRemaining}건`} href="/my/reviews" action="작성" />,
+      row: <TodoRow key="review" option="review" title="경기 후기가 남아 있어요" sub={`${eventRemaining}건`} href="/my/reviews" action="작성" />,
     });
   }
   const tournament = tournamentItems[0];
@@ -97,6 +99,7 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
       row: (
         <TodoRow
           key="tournament-review"
+          option="review"
           title="대회 후기가 남아 있어요"
           sub={tournament.tournamentTitle}
           href={`/tournaments/${tournament.tournamentId}/awards`}
@@ -111,6 +114,7 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
       row: (
         <TodoRow
           key="invitation"
+          option="invite"
           title="팀 초대가 왔어요"
           sub={invitations.length > 1 ? `${invitations[0].team.name} 외 ${invitations.length - 1}팀` : invitations[0].team.name}
           href="/my/invitations"
@@ -160,14 +164,14 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
   );
 }
 
-function TodoRow({ title, sub, href, action }: { title: string; sub?: string; href: string; action: string }) {
+function TodoRow({ option, title, sub, href, action }: { option: 'phone' | 'review' | 'invite'; title: string; sub?: string; href: string; action: string }) {
   return (
     <li className="tm-my-row">
       <span className="tm-my-row-body">
         <span className="tm-text-label">{title}</span>
         {sub ? <span className="tm-text-caption">{sub}</span> : null}
       </span>
-      <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={href} aria-label={`${title} ${action}`}>{action}</Link>
+      <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={href} aria-label={`${title} ${action}`} {...gaClick('my_todo', { option })}>{action}</Link>
     </li>
   );
 }

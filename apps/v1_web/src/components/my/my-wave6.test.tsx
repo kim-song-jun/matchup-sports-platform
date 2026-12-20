@@ -75,6 +75,7 @@ describe('내 매치', () => {
       sub: '새로운 매치를 찾아보세요.',
       cta: '개인 매치 찾기',
       ctaHref: '/matches',
+      ctaTracking: {},
     },
     loading: false,
     error: false,

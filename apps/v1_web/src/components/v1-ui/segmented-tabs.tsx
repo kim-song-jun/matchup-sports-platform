@@ -13,6 +13,8 @@ export interface SegmentedTabsItem {
   href?: string;
   /** 버튼 항목에만 적용된다(link 항목에 disabled 를 주는 소비처는 아직 없다). */
   disabled?: boolean;
+  /** Analytics data attributes from `gaClick()`, spread onto the item. */
+  tracking?: Record<string, string>;
 }
 
 export type SegmentedTabsRole = 'tablist' | 'radiogroup';
@@ -135,6 +137,7 @@ export function SegmentedTabs({ items, activeId, onSelect, ariaLabel, role, size
                 onSelect?.(item.id);
               }}
               {...stateProps}
+              {...item.tracking}
             >
               {item.label}
             </Link>
@@ -151,6 +154,7 @@ export function SegmentedTabs({ items, activeId, onSelect, ariaLabel, role, size
             disabled={item.disabled}
             onClick={() => onSelect?.(item.id)}
             {...stateProps}
+            {...item.tracking}
           >
             {item.label}
           </button>

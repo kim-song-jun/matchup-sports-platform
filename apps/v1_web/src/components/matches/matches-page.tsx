@@ -31,6 +31,7 @@ import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1MatchApiStatus, V1PlaceView } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { matchGenderRuleLabel } from '@/lib/v1-status-labels';
+import { gaClick } from '@/lib/click-analytics';
 
 /*
  * 사진이 그려지는 자리의 가장 넓은 CSS 폭(px). optimizedCssUrl 이 2배 밀도 폭으로 올려 받는다.
@@ -109,7 +110,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
       {/* Desktop-only page header with inline "매치 만들기" CTA */}
       <div className="tm-match-desktop-header tm-show-desktop">
         <h1 className="tm-text-heading tm-match-desktop-header-title">매치</h1>
-        <Link className="tm-match-desktop-create-btn" href="/matches/new/sport" aria-label="새 매치 만들기">
+        <Link className="tm-match-desktop-create-btn" href="/matches/new/sport" aria-label="새 매치 만들기" {...gaClick('match_create_start')}>
           <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
           매치 만들기
         </Link>
@@ -137,7 +138,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
           <>
             <MatchFeatureRail matches={model.matches.filter((match) => match.image).slice(0, 6)} />
             <div className="tm-match-card-stack">
-              {model.matches.map((match) => <MatchRowItem key={match.id} match={match} />)}
+              {model.matches.map((match, index) => <MatchRowItem key={match.id} match={match} position={index + 1} />)}
             </div>
             <MatchNearbyRail matches={model.nearbyMatches ?? []} />
           </>
@@ -154,6 +155,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
             sub="다른 종목이나 지역을 골라 보세요."
             cta={model.filterCount > 0 || model.sports.some((sport) => sport.active && sport.label !== '전체') ? '전체 매치 보기' : undefined}
             ctaHref="/matches"
+            ctaTracking={gaClick('empty_cta')}
           />
         )}
         {/* 서버는 20건씩 커서로 자르는데(matches.service.ts) 예전엔 여기서 더 볼 방법이
@@ -168,6 +170,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
               className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more"
               disabled={model.loadMorePending || model.loadMoreLocked}
               onClick={model.onLoadMore}
+              {...gaClick('load_more')}
             >
               {model.loadMorePending ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
             </button>
@@ -220,7 +223,7 @@ export function MatchStatePageView({ model }: { model: MatchStateViewModel }) {
         )}
         {model.state === 'joined' ? (
           <div className="tm-match-card-stack" style={{ marginTop: 20 }}>
-            {model.matches.map((match) => <MatchRowItem key={match.id} match={match} />)}
+            {model.matches.map((match, index) => <MatchRowItem key={match.id} match={match} position={index + 1} />)}
           </div>
         ) : null}
       </div>
@@ -231,7 +234,7 @@ export function MatchStatePageView({ model }: { model: MatchStateViewModel }) {
 
 function MatchCreateFloatingButton() {
   return (
-    <Link className="tm-floating-fab" href="/matches/new/sport" aria-label="매치 만들기">
+    <Link className="tm-floating-fab" href="/matches/new/sport" aria-label="매치 만들기" {...gaClick('match_create_start')}>
       <PlusIcon size={25} strokeWidth={2.2} />
     </Link>
   );
@@ -288,6 +291,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
   const [heroMessage, setHeroMessage] = useState('');
   const locked = mode === 'pending' || mode === 'approved' || mode === 'closed' || match.status === 'full';
   const canRunAction = Boolean(model.onApply);
+  const applyTracking = model.startsApply ? gaClick('match_apply_start') : undefined;
   const cta = model.applyLabel ?? (mode === 'mine' ? '매치 관리' : mode === 'approved' ? '승인 완료' : mode === 'pending' ? '신청 취소' : mode === 'closed' || match.status === 'full' ? '신청 마감' : '참가 신청');
   const ctaTone = mode === 'pending' ? 'tm-btn-warning' : mode === 'approved' ? 'tm-btn-success' : locked ? 'tm-btn-neutral' : 'tm-btn-primary';
   // [P2] 마감 시각이 지나 닫힌 매치(lifecycleStatus==='closed')만 정확히 구분한다 — 정원이
@@ -386,7 +390,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 <ChevronLeftIcon size={22} strokeWidth={2.2} />
               </Link>
               <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
-                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')}><ShareIcon size={20} /></button>
+                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
               </div>
             </div>
             <div>
@@ -492,7 +496,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
             )}
             <div className="tm-match-detail-desktop-cta-actions">
               {showChat ? (
-                <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral">
+                <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral" {...gaClick('detail_chat')}>
                   {model.chatLabel ?? '채팅'}
                 </Button>
               ) : null}
@@ -509,6 +513,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                   size="lg"
                   type="button"
                   variant={ctaTone === 'tm-btn-primary' ? 'primary' : ctaTone === 'tm-btn-warning' ? 'warning' : ctaTone === 'tm-btn-success' ? 'success' : 'neutral'}
+                  {...applyTracking}
                 >
                   {cta}
                 </Button>
@@ -582,7 +587,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
         )}
         <div className={showChat || mode === 'mine' ? 'tm-match-detail-fixed-cta-actions tm-match-detail-fixed-cta-actions-split' : 'tm-match-detail-fixed-cta-actions'}>
           {showChat ? (
-            <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral">
+            <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral" {...gaClick('detail_chat')}>
               {model.chatLabel ?? '채팅'}
             </Button>
           ) : null}
@@ -596,6 +601,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
               size="lg"
               type="button"
               variant={ctaTone === 'tm-btn-primary' ? 'primary' : ctaTone === 'tm-btn-warning' ? 'warning' : ctaTone === 'tm-btn-success' ? 'success' : 'neutral'}
+              {...applyTracking}
             >
               {cta}
             </Button>
@@ -742,7 +748,7 @@ function MatchSearchBar({ query, filterCount, search, filterHref = '/matches?fil
           </div>
         ) : null}
       </form>
-      <Link className="tm-list-filter-button" href={filterHref} aria-label="필터">
+      <Link className="tm-list-filter-button" href={filterHref} aria-label="필터" {...gaClick('filter_open')}>
         <FilterIcon size={21} strokeWidth={2} />
         {filterCount > 0 ? <span className="tm-list-filter-count tab-num">{filterCount}</span> : null}
       </Link>
@@ -763,13 +769,13 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
             <div className="tm-text-subhead">필터</div>
             <div className="tm-text-caption" style={{ marginTop: 2 }}>원하는 조건으로 매치를 걸러볼 수 있어요</div>
           </div>
-          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }}>초기화</Link>
+          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
         </div>
         <div className="tm-filter-section">
           <div className="tm-text-label">지역</div>
           <div className="tm-filter-chip-wrap">
             {sheet.regionOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined} {...gaClick('filter_chip', { option: 'region' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -777,7 +783,7 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
           <div className="tm-text-label">정렬</div>
           <div className="tm-filter-chip-wrap">
             {sheet.sortOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined} {...gaClick('filter_chip', { option: 'sort' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -785,7 +791,7 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
           <div className="tm-text-label">성별 조건</div>
           <div className="tm-filter-chip-wrap">
             {sheet.genderOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined} {...gaClick('filter_chip', { option: 'gender' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -793,13 +799,13 @@ function MatchFilterSheet({ model }: { model: MatchListViewModel }) {
           <div className="tm-text-label">레벨</div>
           <div className="tm-filter-chip-wrap">
             {sheet.levelOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? true : undefined} {...gaClick('filter_chip', { option: 'level' })}>{option.label}</Link>
             ))}
           </div>
         </div>
         <div className="tm-filter-actions">
           <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={sheet.closeHref}>닫기</Link>
-          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref}>적용하기</Link>
+          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref} {...gaClick('filter_apply')}>적용하기</Link>
         </div>
       </BottomSheet>
     </>
@@ -814,7 +820,7 @@ function SportSelector({ sports }: { sports: MatchListViewModel['sports'] }) {
         const content = <>{sport.label} <span className="tab-num">{sport.count}</span></>;
 
         return sport.href ? (
-          <Link key={sport.label} className={className} href={sport.href} aria-current={sport.active ? 'page' : undefined}>
+          <Link key={sport.label} className={className} href={sport.href} aria-current={sport.active ? 'page' : undefined} {...gaClick('sport_chip', { option: sport.key })}>
             {content}
           </Link>
         ) : (
@@ -855,10 +861,10 @@ function matchStateBadge(match: MatchCardModel): { label: string; className: str
  * 배너 카드는 미디어가 카드의 절반(146/286px)을 써서 390 폭에서 2.95장밖에 안 보였다.
  * 목록은 이해시키는 화면이 아니라 비교시키는 화면이라 개수가 먼저다(browse-density 스킬).
  */
-function MatchRowItem({ match }: { match: MatchCardModel }) {
+function MatchRowItem({ match, position }: { match: MatchCardModel; position: number }) {
   const stateBadge = matchStateBadge(match);
   return (
-    <Link className={`tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`}>
+    <Link className={`tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
       <div className={`tm-match-row-thumb${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_ROW_THUMB_PX) } : undefined}>
         {match.image ? null : <SportIllustration sport={match.sport} sizes="76px" />}
       </div>
@@ -953,7 +959,7 @@ function MatchFeatureRail({ matches }: { matches: MatchCardModel[] }) {
           카드 제목과 같은 크기라 위계가 서지 않았다 — DESIGN.md §2.1 의 섹션 제목 값. */}
       <h2 className="tm-text-body-lg tm-match-rail-heading" id="match-rail-heading">눈에 띄는 매치</h2>
       <div className="tm-match-rail-h" onFocus={revealFocusedRailCard}>
-        {matches.map((match) => <MatchCardItem key={`rail-${match.id}`} match={match} />)}
+        {matches.map((match, index) => <MatchCardItem key={`rail-${match.id}`} match={match} position={index + 1} section="feature" />)}
       </div>
     </section>
   );
@@ -976,16 +982,16 @@ function MatchNearbyRail({ matches }: { matches: MatchCardModel[] }) {
       <h2 className="tm-text-body-lg tm-match-rail-heading" id="match-nearby-heading">이런 매치는 어때요?</h2>
       <p className="tm-text-caption tm-match-nearby-sub">검색 조건 밖이지만 지금 모집 중인 매치예요</p>
       <div className="tm-match-rail-h" onFocus={revealFocusedRailCard}>
-        {matches.map((match) => <MatchCardItem key={`nearby-${match.id}`} match={match} />)}
+        {matches.map((match, index) => <MatchCardItem key={`nearby-${match.id}`} match={match} position={index + 1} section="nearby" />)}
       </div>
     </section>
   );
 }
 
-function MatchCardItem({ match }: { match: MatchCardModel }) {
+function MatchCardItem({ match, position, section }: { match: MatchCardModel; position: number; section: 'feature' | 'nearby' }) {
   const stateBadge = matchStateBadge(match);
   return (
-    <Link className={`tm-match-list-card tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`}>
+    <Link className={`tm-match-list-card tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`} {...gaClick('list_card', { position, section })}>
       <div className={`tm-match-list-media${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_LIST_MEDIA_PX) } : undefined}>
         {match.image ? null : <SportIllustration sport={match.sport} sizes="132px" />}
         <span className="tm-badge tm-badge-blue">{match.sport}</span>

@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, Clock3, MapPin, Trophy } from 'lucide-react';
 import { formatTournamentDateRangeShort } from '@/lib/date-utils';
+import { gaClick } from '@/lib/click-analytics';
 import { getSportAccent } from '@/lib/v1-sport-accent';
 import { getTournamentStatusConfig } from '@/lib/v1-tournament-status';
 import type { V1TournamentCampaignListItem } from '@/types/tournament-campaign';
 import { TournamentCampaignMedia } from './tournament-campaign-media';
 import styles from '@/app/events/events-page.module.css';
 
-export function EventCampaignCard({ item }: { readonly item: V1TournamentCampaignListItem }) {
+export function EventCampaignCard({ item, position }: { readonly item: V1TournamentCampaignListItem; readonly position: number }) {
   const sportAccent = getSportAccent(item.tournament.sport.code);
   const status = getTournamentStatusConfig(
     item.tournament.status,
@@ -40,6 +41,7 @@ export function EventCampaignCard({ item }: { readonly item: V1TournamentCampaig
       href={`/tournaments/campaigns/${item.slug}`}
       className={`tm-card tm-pressable ${styles.card}`}
       aria-label={ariaLabel}
+      {...gaClick('list_card', { position })}
     >
       <div className={styles.media} aria-hidden="true">
         {/* 사진이 없거나 로드에 실패하면 TournamentCampaignMedia 가 스스로 종목 그래픽

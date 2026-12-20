@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-api';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import Link from 'next/link';
+import { gaClick } from '@/lib/click-analytics';
 import { BellIcon } from './icons';
 
 type NotificationBellProps = {
@@ -122,6 +123,7 @@ export function NotificationBellLink({
       aria-label={buildAriaLabel(ariaLabel, count, unknown)}
       prefetch={prefetch}
       href="/notifications"
+      {...gaClick('nav_notifications')}
     >
       {content}
     </Link>

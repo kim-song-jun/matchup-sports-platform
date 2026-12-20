@@ -327,6 +327,12 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
   const hostHasChatPeer = viewerState !== 'host'
     || (query.data.participantCount ?? 0) > (query.data.hostParticipates === false ? 0 : 1);
 
+  const applyInput = {
+    viewerState,
+    eligible: eligibility.data?.eligible,
+    applicationId: eligibility.data?.applicationId ?? query.data.viewer?.applicationId,
+  };
+
   const model: MatchDetailViewModel = {
     ...fallback,
     match: {
@@ -392,10 +398,9 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
         }
       : undefined,
     onShare: () => shareMatch(query.data),
+    startsApply: !seeding && resolveApplyKind(applyInput) === 'apply',
     onApply: seeding ? undefined : getApplyAction({
-      viewerState,
-      eligible: eligibility.data?.eligible,
-      applicationId: eligibility.data?.applicationId ?? query.data.viewer?.applicationId,
+      ...applyInput,
       apply: async () => {
         setApplyError(null);
         setApplyDialogOpen(true);
@@ -669,20 +674,26 @@ async function shareMatch(match: V1Match): Promise<string | null> {
   return null;
 }
 
-function getApplyAction({
-  viewerState,
-  eligible,
-  applicationId,
-  apply,
-  withdraw,
-}: {
+type ApplyInput = {
   viewerState: V1ViewerState;
   eligible?: boolean;
   applicationId?: string | null;
+};
+
+function resolveApplyKind({ viewerState, eligible, applicationId }: ApplyInput): 'withdraw' | 'apply' | null {
+  if (viewerState === 'requested' && applicationId) return 'withdraw';
+  if (eligible) return 'apply';
+  return null;
+}
+
+function getApplyAction({
+  apply,
+  withdraw,
+  ...input
+}: ApplyInput & {
   apply: () => Promise<unknown>;
   withdraw: () => Promise<unknown>;
 }): (() => Promise<unknown>) | undefined {
-  if (viewerState === 'requested' && applicationId) return withdraw;
-  if (eligible) return apply;
-  return undefined;
+  const kind = resolveApplyKind(input);
+  return kind === 'withdraw' ? withdraw : kind === 'apply' ? apply : undefined;
 }

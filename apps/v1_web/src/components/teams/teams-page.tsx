@@ -19,6 +19,7 @@ import { FieldErrorText } from '@/components/v1-ui/create-form-fields';
 import { readTopbarHeight } from '@/components/v1-ui/focus-below-topbar';
 import { revealAndFocus } from '@/components/v1-ui/reveal-and-focus';
 import { optimizedCssUrl } from '@/lib/assets';
+import { gaClick } from '@/lib/click-analytics';
 import { useV1PublicTeamReviewSummary } from '@/hooks/use-v1-api';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamLogoPreset, TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
@@ -122,14 +123,14 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
   useShellOverride({
     // 팀이 없는 새 사용자에게 "+" 만으로는 진입점이 약하다 — 글자를 함께 쓴다(F21).
     // 필터 시트가 열려 있으면 FAB 이 시트 하단 버튼·칩을 가리므로 올리지 않는다.
-    floatingSlot: model.filterSheet?.open ? undefined : <Link className="tm-floating-fab tm-floating-fab-extended tm-hide-desktop tm-team-mobile-create" href="/teams/new"><PlusIcon size={20} strokeWidth={2.4} aria-hidden="true" />팀 만들기</Link>,
+    floatingSlot: model.filterSheet?.open ? undefined : <Link className="tm-floating-fab tm-floating-fab-extended tm-hide-desktop tm-team-mobile-create" href="/teams/new" {...gaClick('team_create_start')}><PlusIcon size={20} strokeWidth={2.4} aria-hidden="true" />팀 만들기</Link>,
   });
   return (
     <>
       {/* Desktop-only page header with inline create CTA */}
       <div className="tm-team-desktop-header tm-show-desktop">
         <h1 className="tm-text-heading tm-team-desktop-header-title">팀</h1>
-        <Link className="tm-team-desktop-create-btn" href="/teams/new">
+        <Link className="tm-team-desktop-create-btn" href="/teams/new" {...gaClick('team_create_start')}>
           <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
           팀 만들기
         </Link>
@@ -142,7 +143,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
             <div className="tm-text-body-lg">내 팀</div>
             <div className="tm-my-team-row">
               {model.myTeams.map((team) => (
-                <Link key={team.id} className="tm-my-team-chip tm-pressable" href={`/teams/${team.id}`}>
+                <Link key={team.id} className="tm-my-team-chip tm-pressable" href={`/teams/${team.id}`} {...gaClick('my_team_chip')}>
                   {/* 목록 카드(TeamCard)와 같은 로고 크기(lg). 이름·종목 줄에 인라인 display:block 을 두면 line-clamp-1(display:-webkit-box)을
                       덮어써서 긴 이름이 3줄로 늘어나 카드가 목록 카드보다 커진다 — 클래스만 쓴다. */}
                   <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="lg" />
@@ -155,7 +156,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
             </div>
           </section>
         ) : null}
-        <div className="tm-sport-chip-row" role="group" aria-label="종목 필터">{model.chips.map((chip) => chip.href ? <Link key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} href={chip.href} aria-current={chip.active ? 'page' : undefined}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</Link> : <button key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={chip.active}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</button>)}</div>
+        <div className="tm-sport-chip-row" role="group" aria-label="종목 필터">{model.chips.map((chip) => chip.href ? <Link key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} href={chip.href} aria-current={chip.active ? 'page' : undefined} {...gaClick('sport_chip', { option: chip.sportKey })}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</Link> : <button key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={chip.active}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</button>)}</div>
         {/* 2026-12 사용자 확정: 목록 머리의 회색 요약 바(제목 + 팀 수)를 없앴다 — 종목 칩이 이미 개수를 보여 주고,
             눈에 보이는 제목은 /matches·/team-matches 와 달리 팀 목록만 뺐다. 화면의 유일한 헤딩이라 화면 읽기용으로만 남긴다.
             태블릿(768~1023)에서도 모바일과 같은 하단 "+ 팀 만들기" 버튼을 쓴다(요약 바 안 인라인 버튼은 바와 함께 없앴다). */}
@@ -166,7 +167,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
           <TeamListSkeleton />
         ) : model.teams.length ? (
           <>
-            <div className="tm-team-card-stack">{model.teams.map((team) => <TeamCard key={team.id} team={team} />)}</div>
+            <div className="tm-team-card-stack">{model.teams.map((team, index) => <TeamCard key={team.id} team={team} position={index + 1} />)}</div>
             {model.hasNextPage && model.loadMoreLocked ? (
               <button type="button" disabled className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more">
                 {model.isFetchingNextPage ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
@@ -181,6 +182,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
                   prefetch={false}
                   className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more"
                   aria-disabled={model.isFetchingNextPage || model.loadMoreBusy || model.loadMoreLocked || !model.loadMoreHref || undefined}
+                  {...gaClick('load_more')}
                   onClick={(event) => {
                     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                     if (model.isFetchingNextPage || model.loadMoreBusy || model.loadMoreLocked || !model.loadMoreHref) {
@@ -206,6 +208,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
             sub="다른 종목을 선택하거나 필터를 초기화해 다시 확인해 주세요."
             cta={model.filterCount > 0 || model.chips.some((chip) => chip.active && chip.label !== '전체') ? '전체 팀 보기' : undefined}
             ctaHref="/teams"
+            ctaTracking={gaClick('empty_cta')}
           />
         )}
       </div>
@@ -542,8 +545,12 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   const activityRows = teamActivityRows(team);
   const participationTabs = buildParticipationTabs(model);
 
+  // The CTA is the join entry for a visitor and the chat entry for a member (same condition as the chat FAB).
+  const ctaTracking = model.joinStart
+    ? gaClick('team_join_start', { option: model.joinStart })
+    : mode === 'mine' && model.onCta ? gaClick('detail_chat') : undefined;
   const ctaButton = (
-    <button className={`tm-btn tm-btn-lg ${ctaTone} tm-btn-block`} type="button" disabled={!model.onCta || model.ctaPending} onClick={onCtaClick}>
+    <button className={`tm-btn tm-btn-lg ${ctaTone} tm-btn-block`} type="button" disabled={!model.onCta || model.ctaPending} onClick={onCtaClick} {...ctaTracking}>
       {model.ctaPending ? '처리 중' : cta}
     </button>
   );
@@ -854,7 +861,7 @@ function TeamContactRow({ href, unavailableReason, children }: { href?: string; 
             컨택 보내기
           </button>
         ) : (
-          <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={href}>
+          <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={href} {...gaClick('detail_contact')}>
             컨택 보내기
           </Link>
         )}
@@ -1928,7 +1935,7 @@ function TeamSearchBar({ model }: { model: TeamListViewModel }) {
           </div>
         ) : null}
       </form>
-      <Link className="tm-list-filter-button" href={model.filterHref ?? '/teams?filter=1'} aria-label="필터">
+      <Link className="tm-list-filter-button" href={model.filterHref ?? '/teams?filter=1'} aria-label="필터" {...gaClick('filter_open')}>
         <FilterIcon size={21} strokeWidth={2} />
         {model.filterCount > 0 ? <span className="tm-list-filter-count tab-num">{model.filterCount}</span> : null}
       </Link>
@@ -1952,19 +1959,19 @@ function TeamFilterSheet({ model }: { model: TeamListViewModel }) {
             <div className="tm-text-subhead">필터</div>
             <div className="tm-text-caption" style={{ marginTop: 2 }}>정렬과 팀 조건을 조정해 보세요.</div>
           </div>
-          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }}>초기화</Link>
+          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
         </div>
-        {[
-          ['지역', sheet.regionOptions],
-          ['정렬', sheet.sortOptions],
-          ['성별 조건', sheet.genderOptions],
-          ['레벨', sheet.levelOptions],
-        ].map(([title, options]) => (
+        {([
+          ['지역', sheet.regionOptions, 'region'],
+          ['정렬', sheet.sortOptions, 'sort'],
+          ['성별 조건', sheet.genderOptions, 'gender'],
+          ['레벨', sheet.levelOptions, 'level'],
+        ] as const).map(([title, options, kind]) => (
           <div key={title as string} className="tm-filter-section">
             <div className="tm-text-label">{title as string}</div>
             <div className="tm-filter-chip-wrap">
               {(options as Array<{ label: string; value: string; href: string; active?: boolean }>).map((option) => (
-                <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+                <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: kind })}>{option.label}</Link>
               ))}
             </div>
             {title === '지역' && sheet.regionNotice ? <RegionNotice notice={sheet.regionNotice} /> : null}
@@ -1972,7 +1979,7 @@ function TeamFilterSheet({ model }: { model: TeamListViewModel }) {
         ))}
         <div className="tm-filter-actions">
           <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={sheet.closeHref}>닫기</Link>
-          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref}>적용하기</Link>
+          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref} {...gaClick('filter_apply')}>적용하기</Link>
         </div>
       </BottomSheet>
     </>
@@ -1993,7 +2000,7 @@ function RegionNotice({ notice }: { notice: NonNullable<NonNullable<TeamListView
  * (설명이 있는 카드만 커서 줄마다 높이가 들쭉날쭉하던 문제 — alpha 390 에서 102px/124px 가 섞였다).
  * 팀장 이름은 비교 축이 아니라 팀 상세에서 본다.
  */
-function TeamCard({ team }: { readonly team: TeamModel }) {
+function TeamCard({ team, position }: { readonly team: TeamModel; readonly position: number }) {
   // 활동 일정과 소개 중 한 줄만. 둘 다 없으면 빈 줄로 둔다(자리는 유지).
   const extraLine = team.next.trim() || team.intro.trim();
   const subLine = [team.sport, team.region, teamCardGenderLabel(team.genderRule)].filter(Boolean).join(' · ');
@@ -2007,7 +2014,7 @@ function TeamCard({ team }: { readonly team: TeamModel }) {
     : team.recruiting ? { label: '모집 중', recruiting: true } : null;
 
   return (
-    <Link className="tm-team-card tm-team-card-compact tm-team-card-centered tm-pressable" href={`/teams/${team.id}`}>
+    <Link className="tm-team-card tm-team-card-compact tm-team-card-centered tm-pressable" href={`/teams/${team.id}`} {...gaClick('list_card', { section: 'list', position })}>
       {cornerBadge ? (
         <span className={`tm-team-card-corner-badge${cornerBadge.recruiting ? ' tm-team-card-corner-badge-recruiting' : ''}`}>{cornerBadge.label}</span>
       ) : null}

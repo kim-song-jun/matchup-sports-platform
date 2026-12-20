@@ -70,7 +70,8 @@ export type TeamListViewModel = {
   myTeams?: Array<{ id: string; name: string; logoUrl: string | null; sport: string; roleLabel: string }>;
   /** '팀원 모집 중' 가로 줄. 검색·필터·이어 보기 중이거나 모집 중인 팀이 없으면 비워 둔다. */
   recruitingStrip?: RecruitingStripModel;
-  chips: Array<{ label: string; count?: number; active?: boolean; href?: string }>;
+  /** `sportKey` is the sport code (`all` for the total chip) used to label the click. */
+  chips: Array<{ label: string; count?: number; active?: boolean; href?: string; sportKey?: string }>;
   summary: { scope: string; total?: number; totalState?: 'loading' | 'error'; totalRefreshError?: boolean; loaded?: number; recruiting: number; nearby?: number };
   listLoading?: boolean;
   hasNextPage?: boolean;
@@ -138,6 +139,8 @@ export type TeamDetailViewModel = {
    */
   backHref?: string;
   ctaLabel?: string;
+  /** Set only while the CTA is the join entry (signed in, or sign in first); labels the click as a join start. */
+  joinStart?: 'signed_in' | 'signed_out';
   ctaPending?: boolean;
   onCta?: () => void | Promise<unknown>;
   /** 결과를 말해 주면 안내가 거기에 맞게 바뀐다 — 공유창을 닫은 'cancelled' 에는 안내를 띄우지 않는다. 결과가 없으면 복사로 본다. */

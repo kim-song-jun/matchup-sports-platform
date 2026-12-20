@@ -9,6 +9,7 @@ import { MessageCircle, MoreHorizontal } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
+import { gaClick } from '@/lib/click-analytics';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
@@ -106,6 +107,7 @@ export function TeamDetailTabBar({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(tab.key)}
             onKeyDown={onKeyDown}
+            {...gaClick('detail_tab', { option: tab.key })}
           >
             {tab.label}
           </button>
@@ -275,6 +277,7 @@ export function TeamManageMoreButton({ membersHref, editHref, onShare }: { membe
               setOpen(false);
               onShare();
             }}
+            {...gaClick('detail_share')}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="tm-text-label">가입 신청 공유하기</div>
@@ -311,6 +314,7 @@ export function TeamChatFab({ onClick, pending, disabled }: { onClick: () => voi
       aria-busy={pending || undefined}
       disabled={disabled || pending}
       onClick={onClick}
+      {...gaClick('detail_chat')}
     >
       <MessageCircle size={26} strokeWidth={2.2} aria-hidden="true" />
     </button>

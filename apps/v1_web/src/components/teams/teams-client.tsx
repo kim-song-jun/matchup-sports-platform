@@ -558,6 +558,16 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
 
   // 컨택 진입점 자체가 보이는 조건 — 여기서 서버의 canSendContact 로 보낼 수 있는지가 갈린다.
   const contactEntry = authVerified && !seeding && detailMode !== 'mine' && operatorTeamCount > 0;
+  const ctaLabel = seeding
+    ? '불러오는 중'
+    : teamDetailCtaLabel(query.data, eligibility.data, {
+      authPending,
+      authUnauthorized,
+      authError,
+      authRetryable,
+      eligibilityError: eligibility.isError,
+      eligibilityUnauthorized: isUnauthenticatedError(eligibility.error),
+    });
   const model: TeamDetailViewModel = {
     ...fallback,
     team: {
@@ -608,16 +618,8 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
     mode: detailMode,
     // 데스크톱 뒤로가기 헤더(AppBackLink)의 fallback — 들어온 화면이 없을 때의 목적지.
     backHref: '/teams',
-    ctaLabel: seeding
-      ? '불러오는 중'
-      : teamDetailCtaLabel(query.data, eligibility.data, {
-        authPending,
-        authUnauthorized,
-        authError,
-        authRetryable,
-        eligibilityError: eligibility.isError,
-        eligibilityUnauthorized: isUnauthenticatedError(eligibility.error),
-      }),
+    ctaLabel,
+    joinStart: teamJoinStart(ctaLabel),
     ctaPending: join.isPending || withdraw.isPending || resolveChat.isPending,
     // ctaPending 에 seeding·authPending 을 넣지 않는다 — 렌더 쪽이 그걸 '처리 중'(= 내
     // 신청 처리 중)으로 읽어 ctaLabel 을 덮는다. 둘 다 onCta 를 비워 이미 disabled 다.
@@ -1407,6 +1409,13 @@ function canWithdrawJoin(team: V1TeamDetail, eligibility?: { joinState: string; 
  * 돌아와서야 정원이 찼다는 걸 알았다. 모집 마감이 정원보다 앞선다(teamRecruitmentLabel 순서).
  */
 const TEAM_FULL_CTA = '정원 마감';
+const TEAM_JOIN_CTA = '가입 신청';
+const TEAM_LOGIN_JOIN_CTA = '로그인 후 가입 신청';
+function teamJoinStart(ctaLabel: string): TeamDetailViewModel['joinStart'] {
+  if (ctaLabel === TEAM_JOIN_CTA) return 'signed_in';
+  if (ctaLabel === TEAM_LOGIN_JOIN_CTA) return 'signed_out';
+  return undefined;
+}
 function isTeamFullForViewer(team: V1TeamDetail, eligibility?: { joinState: string }) {
   if (isTeamMemberRole(team.viewer.role) || resolveJoinState(team, eligibility) === 'requested') return false;
   return teamRecruitmentLabel({ joinPolicy: team.profile.joinPolicy, memberCount: team.memberCount, memberGoalCount: team.profile.memberGoalCount }) === '정원 마감';
@@ -1416,14 +1425,14 @@ function teamDetailCtaLabel(team: V1TeamDetail, eligibility: { message: string; 
   if (state.authPending) return '로그인 상태 확인 중';
   if (state.authError && state.authRetryable) return '로그인 상태 다시 확인';
   if (state.authError) return '로그인 상태를 확인할 수 없어요';
-  if (state.authUnauthorized) return isTeamFullForViewer(team) ? TEAM_FULL_CTA : '로그인 후 가입 신청';
+  if (state.authUnauthorized) return isTeamFullForViewer(team) ? TEAM_FULL_CTA : TEAM_LOGIN_JOIN_CTA;
   if (isTeamMemberRole(team.viewer.role)) return '팀 채팅';
   if (canWithdrawJoin(team, eligibility)) return '신청 취소';
   if (isTeamFullForViewer(team, eligibility)) return TEAM_FULL_CTA;
   if (state.eligibilityError && !state.eligibilityUnauthorized) return '다시 시도';
-  if (team.viewer.disabledReason === 'LOGIN_REQUIRED' || state.eligibilityUnauthorized) return '로그인 후 가입 신청';
+  if (team.viewer.disabledReason === 'LOGIN_REQUIRED' || state.eligibilityUnauthorized) return TEAM_LOGIN_JOIN_CTA;
   if (resolveJoinState(team, eligibility) === 'requested') return '신청 상태 확인 중';
-  if (eligibility?.eligible) return '가입 신청';
+  if (eligibility?.eligible) return TEAM_JOIN_CTA;
   return eligibility?.message ?? '가입 불가';
 }
 

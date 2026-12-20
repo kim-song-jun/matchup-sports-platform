@@ -455,6 +455,22 @@ describe('대회 상세 — 신청한 팀의 입구는 카드 하나', () => {
     expect(myLinks(container).length).toBeGreaterThan(0);
   });
 
+  it('신청 시작 클릭 라벨은 처음 신청은 first, 취소 뒤 재신청은 retry 이고 마감 상태에는 없다', () => {
+    const open = makeTournament({ id: 't-r1', status: 'open', format: 'knockout' });
+    const first = render(<ApplyCTA tournament={open} myRegistration={null} />);
+    expect(first.getByRole('link', { name: '참가 신청하기' })).toHaveAttribute('data-ga-option', 'first');
+    expect(first.getByRole('link', { name: '참가 신청하기' })).toHaveAttribute('data-ga', 'tournament_apply_start');
+    first.unmount();
+
+    const retry = render(<ApplyCTA tournament={open} myRegistration={registration('cancelled')} />);
+    expect(retry.getByRole('link', { name: '대회 다시 신청하기' })).toHaveAttribute('data-ga-option', 'retry');
+    retry.unmount();
+
+    const full = render(<ApplyCTA tournament={makeTournament({ id: 't-r1', status: 'open', format: 'knockout', registrationDeadlineAt: '2000-01-01T00:00:00.000Z' })} myRegistration={null} />);
+    expect(full.getByText('신청 마감')).toBeInTheDocument();
+    expect(full.container.querySelector('[data-ga]')).toBeNull();
+  });
+
   it('대조군: 취소한 신청만 있으면 [다시 신청하기]가 남는다', () => {
     const tournament = makeTournament({ id: 't-r1', status: 'open', format: 'knockout' });
     render(<ApplyCTA tournament={tournament} myRegistration={registration('cancelled')} />);

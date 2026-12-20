@@ -26,6 +26,7 @@ import { MyScheduleMonthCard } from './my-schedule-month-card';
 import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1MySchedule } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
+import { gaClick } from '@/lib/click-analytics';
 
 // ponytail: 한 주에 100건(서버 상한)까지. 넘는 사용자가 생기면 커서로 이어 읽는다.
 const LIMIT = 100;
@@ -89,7 +90,7 @@ function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
         >
           ?
         </button>
-        <Link className="tm-team-detail-more-link" href="/my/schedule" aria-label="내 일정 전체 보기">
+        <Link className="tm-team-detail-more-link" href="/my/schedule" aria-label="내 일정 전체 보기" {...gaClick('my_schedule', { option: 'all' })}>
           더보기
           <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
         </Link>
@@ -103,7 +104,7 @@ function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
         </div>
       ) : null}
       <div className="tm-my-week">
-        <button type="button" className="tm-my-week-arrow" aria-label="이전 주" onClick={() => move(-1)}>
+        <button type="button" className="tm-my-week-arrow" aria-label="이전 주" onClick={() => move(-1)} {...gaClick('my_schedule', { option: 'prev' })}>
           <ChevronLeftIcon size={18} strokeWidth={2} aria-hidden="true" />
         </button>
         <ol
@@ -131,7 +132,7 @@ function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
             );
           })}
         </ol>
-        <button type="button" className="tm-my-week-arrow" aria-label="다음 주" onClick={() => move(1)}>
+        <button type="button" className="tm-my-week-arrow" aria-label="다음 주" onClick={() => move(1)} {...gaClick('my_schedule', { option: 'next' })}>
           <ChevronRightIcon size={18} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
@@ -143,7 +144,7 @@ function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
         <div className="tm-my-week-empty">
           <p className="tm-text-caption" style={{ margin: 0 }}>이 주는 일정이 없어요</p>
           {thisWeek ? null : (
-            <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => setAnchor(today)}>이번 주로</button>
+            <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => setAnchor(today)} {...gaClick('my_schedule', { option: 'this_week' })}>이번 주로</button>
           )}
         </div>
       ) : (

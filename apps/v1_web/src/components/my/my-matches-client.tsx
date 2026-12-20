@@ -5,6 +5,7 @@ import { useV1MyMatchesInfinite, useV1MyTeamMatchesInfinite } from '@/hooks/use-
 import { formatCardDate, formatCardTime } from '@/lib/date-utils';
 import { personalMatchLifecycleLabel } from '@/lib/v1-status-labels';
 import { getStatus as getTeamMatchStatus } from '../team-matches/team-matches.card-model';
+import { gaClick } from '@/lib/click-analytics';
 import type { V1Match, V1MyTeamMatch } from '@/types/api';
 import { MyMatchesPageView } from './my-page';
 import type { MyMatch, MyMatchesViewModel, MyMatchStatus } from './my.types';
@@ -116,12 +117,14 @@ function buildEmptyState(mode: 'joined' | 'created', type: MatchTypeFilter): MyM
           sub: '소속 팀이 팀매치를 신청하거나 확정하면 여기에 표시돼요.',
           cta: '팀 매치 둘러보기',
           ctaHref: '/team-matches',
+          ctaTracking: gaClick('empty_cta'),
         }
       : {
           title: '만든 팀 매치가 없어요',
           sub: '직접 만든 팀매치의 모집 현황을 여기서 관리할 수 있어요.',
           cta: '팀 매치 만들기',
           ctaHref: '/team-matches/new/team',
+          ctaTracking: gaClick('team_match_create_start'),
         };
   }
 
@@ -132,12 +135,14 @@ function buildEmptyState(mode: 'joined' | 'created', type: MatchTypeFilter): MyM
           sub: '개인 매치를 신청하거나 참여하면 여기에 표시돼요.',
           cta: '개인 매치 둘러보기',
           ctaHref: '/matches',
+          ctaTracking: gaClick('empty_cta'),
         }
       : {
           title: '만든 개인 매치가 없어요',
           sub: '직접 만든 개인 매치의 모집 현황을 여기서 관리할 수 있어요.',
           cta: '개인 매치 만들기',
           ctaHref: '/matches/new/sport',
+          ctaTracking: gaClick('match_create_start'),
         };
   }
 
@@ -147,12 +152,14 @@ function buildEmptyState(mode: 'joined' | 'created', type: MatchTypeFilter): MyM
         sub: '개인 매치나 소속 팀의 팀매치에 참여하면 여기에 표시돼요.',
         cta: '매치 둘러보기',
         ctaHref: '/matches',
+          ctaTracking: gaClick('empty_cta'),
       }
     : {
         title: '만든 매치가 없어요',
         sub: '개인 또는 팀 매치를 만들면 여기에 표시돼요.',
         cta: '개인 매치 만들기',
         ctaHref: '/matches/new/sport',
+          ctaTracking: gaClick('match_create_start'),
       };
 }
 

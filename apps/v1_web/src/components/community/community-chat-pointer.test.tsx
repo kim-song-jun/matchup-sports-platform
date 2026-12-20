@@ -3,6 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatListPageView } from './community-page';
 import type { ChatListViewModel } from './community.types';
+import { observeClickTracking } from '@/lib/click-analytics';
+
+const trackEvent = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics', () => ({ trackEvent }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/chat',
@@ -12,6 +16,7 @@ vi.mock('next/navigation', () => ({
 
 afterEach(() => {
   cleanup();
+  trackEvent.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -240,5 +245,24 @@ describe('ChatRoomRow pointer entry — real component gesture contract', () => 
     expect(row.release).toHaveBeenCalledExactlyOnceWith(1);
     expect(row.swipe).toHaveStyle({ transform: 'translateX(-72px)' });
     expect(allowsClick(row.swipe)).toBe(false);
+  });
+});
+
+describe('ChatRoomRow click tracking', () => {
+  it('reports a tap that opens the room but not a swipe whose click is cancelled', () => {
+    window.history.replaceState(null, '', '/chat');
+    const stop = observeClickTracking();
+    const row = renderRow();
+    pointer(row.link, 'pointerdown', 200);
+    pointer(row.link, 'pointermove', 140);
+    pointer(row.swipe, 'pointerup', 140);
+    expect(allowsClick(row.link)).toBe(false);
+    expect(trackEvent).not.toHaveBeenCalled();
+
+    pointer(row.link, 'pointerdown', 200);
+    pointer(row.link, 'pointerup', 200);
+    expect(allowsClick(row.link)).toBe(true);
+    expect(trackEvent).toHaveBeenCalledExactlyOnceWith('ui_click', { screen: 'chat', control: 'chat_room_open', section: 'list', position: 1 });
+    stop();
   });
 });

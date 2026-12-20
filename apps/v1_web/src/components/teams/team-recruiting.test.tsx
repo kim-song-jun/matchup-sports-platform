@@ -146,6 +146,19 @@ describe('모집 카드 화면', () => {
     expect(teamLink).not.toHaveTextContent('일 남음');
   });
 
+  it('가로 줄 타일은 모집 섹션과 1부터 센 순번을 클릭 라벨로 싣는다', () => {
+    const base = toRecruitingCard(recruitingTeam(), SPORTS, NOW)!;
+    const cards = [{ ...base, id: 'team-1', name: '첫째팀' }, { ...base, id: 'team-2', name: '둘째팀' }];
+    render(<TeamRecruitingStrip strip={{ total: 2, cards, moreHref: '/teams/recruiting' }} />);
+
+    const first = screen.getByRole('link', { name: /첫째팀/ });
+    const second = screen.getByRole('link', { name: /둘째팀/ });
+    expect(first).toHaveAttribute('data-ga', 'list_card');
+    expect(first).toHaveAttribute('data-ga-section', 'recruiting');
+    expect(first).toHaveAttribute('data-ga-position', '1');
+    expect(second).toHaveAttribute('data-ga-position', '2');
+  });
+
   it('가로 줄 타일은 마감이 7일 이하일 때만 D-N 을 달고, 화면 낭독기에는 남은 날로 읽힌다', () => {
     const base = toRecruitingCard(recruitingTeam(), SPORTS, NOW)!;
     const cards = [

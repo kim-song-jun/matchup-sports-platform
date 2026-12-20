@@ -25,6 +25,7 @@ import {
   useV1CurrentTerms,
 } from '@/hooks/use-v1-api';
 import { trackEvent } from '@/lib/analytics';
+import { gaClick } from '@/lib/click-analytics';
 import { extractErrorMessage } from '@/lib/error-message';
 import { appRoute } from '@/lib/app-route';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
@@ -63,6 +64,9 @@ function normalizeMyTeams(data: ReturnType<typeof useV1MyTeams>['data']): V1MyTe
 /* ── Step indicator ── */
 
 type ApplyStep = 'team' | 'agreements' | 'payment';
+
+/** Step numbers as shown by the indicator; sent as the click `position`. */
+const APPLY_STEP_NUMBER: Record<ApplyStep, number> = { team: 1, agreements: 2, payment: 3 };
 
 /**
  * 단계 라벨은 **참가비 유무로 갈린다.**
@@ -279,6 +283,7 @@ function DesktopRailSummary({
           disabled={!selectedTeamId || !hasManagerTeam || isCreating || nextBlocked}
           onClick={onNext}
           aria-label="다음 단계: 동의 및 결제 수단 선택"
+          {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.team })}
         >
           {isCreating ? '잠깐만요…' : '다음'}
         </button>
@@ -291,6 +296,7 @@ function DesktopRailSummary({
           disabled={!canSubmit || isSubmitting}
           onClick={onSubmitFromRail}
           aria-label="신청 제출하기"
+          {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.agreements })}
         >
           {isSubmitting ? '신청 중…' : '신청하기'}
         </button>
@@ -549,6 +555,7 @@ function TeamSelectStep({
             disabled={!selectedTeamId || !hasManagerTeam || isCreating || nextBlocked}
             onClick={onNext}
             aria-label="다음 단계: 동의 및 결제 수단 선택"
+            {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.team })}
           >
             {isCreating ? '잠깐만요…' : '다음'}
           </button>
@@ -927,6 +934,7 @@ function AgreementsStep({
             disabled={!canSubmit || isSubmitting}
             onClick={onSubmit}
             aria-label="신청 제출하기"
+            {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.agreements })}
           >
             {isSubmitting ? '신청 중…' : '신청하기'}
           </button>

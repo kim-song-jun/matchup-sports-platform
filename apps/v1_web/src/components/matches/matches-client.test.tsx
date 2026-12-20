@@ -79,6 +79,7 @@ vi.mock('./matches-page', () => ({
       <div data-testid="status-label">{model.statusLabel}</div>
       <div data-testid="apply-label">{model.applyLabel}</div>
       <div data-testid="apply-pending">{String(model.applyPending)}</div>
+      <div data-testid="starts-apply">{String(Boolean(model.startsApply))}</div>
       <div data-testid="rules">{model.match.rules.join('|')}</div>
       <div data-testid="participants">{model.match.participants.map((p) => p.name).join('|')}</div>
       <div data-testid="participant-statuses">{model.match.participants.map((p) => p.status).join('|')}</div>
@@ -191,6 +192,22 @@ describe('MatchDetailPageClient — GA events', () => {
       expect(withdrawMatchMutateAsync).toHaveBeenCalledWith({ reason: 'applicant_withdrawn_from_v1_web' });
     });
     expect(trackEvent).toHaveBeenCalledWith('match_leave', { matchId: 'match-1' });
+  });
+});
+
+// `startsApply` puts the match_apply_start label on the apply button; it must stay off cancel/closed states.
+describe('MatchDetailPageClient — 신청 시작 판정', () => {
+  beforeEach(() => vi.clearAllMocks());
+  it.each([
+    { name: '신청 가능', viewerState: 'none', viewer: undefined, eligibility: { eligible: true, applicationId: null }, expected: 'true' },
+    { name: '신청 대기(취소 버튼)', viewerState: 'requested', viewer: { state: 'requested', applicationId: 'app-1', participantId: null, canApply: false }, eligibility: { eligible: false, applicationId: 'app-1' }, expected: 'false' },
+    { name: '신청 불가', viewerState: 'none', viewer: undefined, eligibility: { eligible: false, applicationId: null }, expected: 'false' },
+    { name: '주최자', viewerState: 'host', viewer: undefined, eligibility: { eligible: false, applicationId: null }, expected: 'false' },
+  ])('$name → $expected', ({ viewerState, viewer, eligibility, expected }) => {
+    useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewerState, ...(viewer ? { viewer } : {}) }, isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: eligibility });
+    render(<MatchDetailPageClient matchId="match-1" />);
+    expect(screen.getByTestId('starts-apply')).toHaveTextContent(expected);
   });
 });
 

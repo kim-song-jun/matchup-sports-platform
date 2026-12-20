@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompetitionDiscoveryControls } from './competition-discovery-controls';
 
+const trackEvent = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics', () => ({ trackEvent }));
 const navigation = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => navigation, usePathname: () => '/tournaments', useSearchParams: () => new URLSearchParams() }));
 const props = { filters: { kind: 'tournament' as const }, sports: [{ id: 'sport-1', label: '풋살' }], sheetOpen: false, desktop: true, total: 12, pending: false };
@@ -24,6 +26,33 @@ describe('필터 선택·적용', () => {
     expect(dialog.getByRole('link', { name: '닫기' })).toHaveAttribute('href', '/tournaments?kind=tournament&page=3');
     fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament', { scroll: false });
+  });
+  it('필터 칩은 종류를, 열기·초기화·적용은 각자의 클릭 라벨을 싣는다', () => {
+    render(<CompetitionDiscoveryControls {...props} filters={{ kind: 'tournament', sportId: 'sport-1' }} sheetOpen />);
+    const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
+    const kindOf = (title: string) => [...dialog.getByRole('group', { name: title }).querySelectorAll('button')].map((button) => button.getAttribute('data-ga-option'));
+    expect(kindOf('모집 상태').every((option) => option === 'status')).toBe(true);
+    expect(kindOf('종목').every((option) => option === 'sport')).toBe(true);
+    expect(kindOf('성별 부문').every((option) => option === 'gender')).toBe(true);
+    expect(kindOf('경기 방식').every((option) => option === 'format')).toBe(true);
+    expect(kindOf('참가비').every((option) => option === 'fee')).toBe(true);
+    expect(dialog.getByRole('button', { name: '초기화' })).toHaveAttribute('data-ga', 'filter_reset');
+    expect(dialog.getByRole('button', { name: '결과 보기' })).not.toHaveAttribute('data-ga');
+    expect(screen.getAllByRole('link', { name: /필터 열기/ })[0]).toHaveAttribute('data-ga', 'filter_open');
+  });
+  it('적용은 기간·금액 검증을 통과해 실제로 이동할 때만 기록한다', () => {
+    window.history.replaceState(null, '', '/tournaments');
+    render(<CompetitionDiscoveryControls {...props} sheetOpen />);
+    const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
+    fireEvent.change(dialog.getByLabelText('최소 금액(원)'), { target: { value: '5000' } });
+    fireEvent.change(dialog.getByLabelText('최대 금액(원)'), { target: { value: '1000' } });
+    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(trackEvent).not.toHaveBeenCalled();
+    fireEvent.change(dialog.getByLabelText('최대 금액(원)'), { target: { value: '9000' } });
+    fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
+    expect(navigation.replace).toHaveBeenCalledTimes(1);
+    expect(trackEvent).toHaveBeenCalledWith('ui_click', { screen: 'tournaments', control: 'filter_apply' });
   });
   it('닫기·결과 보기 줄은 시트의 직계 자식이라 바닥에 고정되고 폼 밖에서도 제출한다', () => {
     render(<CompetitionDiscoveryControls {...props} sheetOpen />);

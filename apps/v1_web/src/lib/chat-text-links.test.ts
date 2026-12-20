@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { splitChatTextLinks, type ChatTextPart } from './chat-text-links';
+import { CHAT_LINK_PAGE_SEGMENTS, splitChatTextLinks, type ChatTextPart } from './chat-text-links';
 
 const PROD = 'https://teameet.co.kr';
 const ID = '9a190000-0000-4000-8000-0000000000d1';
@@ -194,8 +194,52 @@ describe('splitChatTextLinks — 눌러서는 안 되는 것', () => {
     expect(split('https://teameet.co.kr/teams/%ED%8C%80?q=100%25')[0]).toMatchObject({ kind: 'link', internal: true, href: '/teams/%ED%8C%80?q=100%25' });
   });
 
-  it('API 로 시작하는 이름의 페이지는 막지 않는다', () => {
-    expect(split('https://teameet.co.kr/apiary')[0]).toMatchObject({ kind: 'link', internal: true, href: '/apiary' });
+});
+
+describe('splitChatTextLinks — 우리 주소는 앱 페이지 목록에 있어야 링크다', () => {
+  it.each([...CHAT_LINK_PAGE_SEGMENTS])('/%s/… 는 앱 안 링크다', (segment) => {
+    expect(split(`https://teameet.co.kr/${segment}/x?y=1#z`)).toEqual([link(`https://teameet.co.kr/${segment}/x?y=1#z`, `/${segment}/x?y=1#z`, true)]);
+  });
+
+  it('홈(/)과 호스트만 쓴 주소도 앱 안 링크다', () => {
+    expect(split('https://teameet.co.kr/')[0]).toMatchObject({ internal: true, href: '/' });
+    expect(split('teameet.co.kr')[0]).toMatchObject({ internal: true, href: '/' });
+  });
+
+  // next.config redirects `/v1/:path*` to `/:path*` and rewrites /api, /uploads and /socket.io to the API, so a denylist
+  // of those names is bypassed through the redirect; only a listed first segment is a link, anything else is plain text.
+  it.each([
+    ['구 /v1 주소가 API 로 이어지는 경로', 'https://teameet.co.kr/v1/api/v1/me'],
+    ['구 /v1 주소가 로그인으로 이어지는 경로', 'https://teameet.co.kr/v1/login'],
+    ['구 /v1 주소가 업로드로 이어지는 경로', 'https://teameet.co.kr/v1/uploads/a.png'],
+    ['구 /v1 주소가 번들러 경로로 이어지는 경로', 'https://teameet.co.kr/v1/_next/static/a.js'],
+    ['/v1 을 겹쳐 쓴 경로', 'https://teameet.co.kr/v1/v1/api/v1/me'],
+    ['/v1 뒤의 정상 페이지도 목록에 없으니 글자', `https://teameet.co.kr/v1/matches/${ID}`],
+    ['소켓 경로', 'https://teameet.co.kr/socket.io/?EIO=4&transport=polling'],
+    ['슬래시 없는 소켓 경로', 'https://teameet.co.kr/socket.io'],
+    ['OAuth 콜백', 'https://teameet.co.kr/callback/kakao?code=abc'],
+    ['인증 흐름 화면', 'https://teameet.co.kr/auth/withdrawal-cancel?token=abc'],
+    ['로그인·가입·온보딩', 'https://teameet.co.kr/signup https://teameet.co.kr/onboarding/sport'],
+    ['계정 삭제 화면', 'https://teameet.co.kr/account-deletion'],
+    ['라우트 핸들러(IndexNow 키·llms·well-known)', 'https://teameet.co.kr/indexnow/abcdefgh12345678 https://teameet.co.kr/llms.txt https://teameet.co.kr/.well-known/assetlinks.json'],
+    ['IndexNow 키 파일 모양', 'https://teameet.co.kr/abcdefgh12345678.txt'],
+    ['사이트 파일', 'https://teameet.co.kr/favicon.ico https://teameet.co.kr/robots.txt https://teameet.co.kr/sitemap.xml'],
+    ['목록에 없는 이름', 'https://teameet.co.kr/apiary https://teameet.co.kr/nope/1'],
+    ['대문자로 쓴 페이지 이름은 라우트가 아니다', `https://teameet.co.kr/Matches/${ID} https://teameet.co.kr/ADMIN/x`],
+    ['글자를 %로 쓴 API 경로의 겹 인코딩', 'https://teameet.co.kr/%2561pi/v1/me'],
+    ['슬래시를 %로 써서 페이지 뒤에 API 를 붙인 경로', 'https://teameet.co.kr/matches%2F..%2Fapi%2Fv1%2Fme'],
+    ['점 구간(%2e)으로 API 로 빠져나가는 경로', 'https://teameet.co.kr/matches/%2e%2e/api/v1/me'],
+    ['역슬래시로 이어 붙인 경로', 'https://teameet.co.kr/matches%5Capi'],
+  ])('글자로만 남는다(링크도 외부 링크도 아니다): %s', (_label, value) => {
+    expect(split(value)).toEqual([text(value)]);
+  });
+
+  it('세 번 인코딩한 정상 한글 경로는 안정될 때까지 디코딩해 목록과 맞춘다', () => {
+    expect(split('https://teameet.co.kr/teams/%25ED%258C%2580')[0]).toMatchObject({ kind: 'link', internal: true, href: '/teams/%25ED%258C%2580' });
+  });
+
+  it('글자를 %로 쓴 페이지 이름은 디코딩해서 목록과 맞추고, 보낸 경로는 그대로 쓴다', () => {
+    expect(split(`https://teameet.co.kr/%6Datches/${ID}`)[0]).toMatchObject({ kind: 'link', internal: true, href: `/%6Datches/${ID}` });
   });
 });
 

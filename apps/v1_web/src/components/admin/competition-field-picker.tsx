@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import { useV1TournamentFields } from '@/hooks/use-v1-api';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 /** Same registered field choices for league and tournament fixture settings. */
 export function CompetitionFieldPicker({ tournamentId, value, onChange, disabled = false, allowNew = true, allowEmpty = false, emptyLabel = '새 구장 등록 · 장소 검색/입력' }: {
@@ -27,7 +27,7 @@ export function CompetitionFieldPicker({ tournamentId, value, onChange, disabled
       {options.filter((field) => field.active || field.id === value).map((field) =>
         <option key={field.id} value={field.id} disabled={!field.active}>{field.name}{field.active ? '' : ' (사용 안 함)'}</option>)}
     </select>
-    {fields.isError ? <ErrorState compact message={extractErrorMessage(fields.error, '구장 목록을 불러오지 못했어요.')}
+    {fields.isError ? <ErrorState compact message={extractOperatorErrorMessage(fields.error, '구장 목록을 불러오지 못했어요.')}
       onRetry={() => void fields.refetch()} /> :
       <p className="tm-text-caption" style={{ margin: 0 }}>{fields.isPending ? '구장을 불러오는 중이에요.' :
         allowNew ? '등록된 구장을 선택하거나 새 장소를 입력해 주세요. 새 장소도 저장하면 구장으로 등록·배정돼요.' : allowEmpty ? '등록된 구장을 선택하거나 미정으로 둘 수 있어요.' : '등록된 구장을 선택해 주세요.'}</p>}

@@ -7,7 +7,7 @@ import { PromotionRuleForm } from '@/components/admin/promotion-rule-form';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
 import { useV1CreateLeagueSeries } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { hasPreviousInAppEntry } from '@/lib/navigation-history';
 import { toDistrictRegionOptions } from '@/lib/v1-regions';
 import { V1_DEFAULT_PROMOTION_RULE, type V1PromotionRule } from '@/types/league-series';
@@ -41,7 +41,7 @@ export default function AdminLeagueSeriesNewPage() {
       { title: title.trim(), sportId, regionId, tierCount, promotionRule },
       {
         onSuccess: (series) => router.push(`/admin/league-series/${series.id}`),
-        onError: (error) => showToast(extractErrorMessage(error, '리그 체계를 만들지 못했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '리그 체계를 만들지 못했어요.'), 'error'),
       },
     );
   };

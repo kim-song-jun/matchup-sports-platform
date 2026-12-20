@@ -4,7 +4,7 @@ import { useTournamentPeriodSettings, useUpdateTournamentPeriodSettings } from '
 import { AdminButton } from '@/components/admin';
 import { AlertBanner, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import { hasValidPeriodDurations } from '@/lib/tournament-periods';
 import type { StagePlan } from '@/types/stage-plan';
 import { stageControl } from './stage-plan-editor';
@@ -36,7 +36,7 @@ function StagePeriodSettingsForm({ tournamentId, plan, canWrite }: Props) {
     if (mutation.isPending || query.isFetching) return;
     if ((draft || conflicted) && !await confirm({ title: '경기 시간을 다시 불러올까요?', message: '작성 중인 경기 시간을 최신 저장값으로 바꿔요.', confirmLabel: '다시 불러오기' })) return;
     const result = await query.refetch();
-    if (result.isError || !result.data) { setError(extractErrorMessage(result.error, '최신 경기 시간을 불러오지 못했어요. 입력은 유지돼요.')); return; }
+    if (result.isError || !result.data) { setError(extractOperatorErrorMessage(result.error, '최신 경기 시간을 불러오지 못했어요. 입력은 유지돼요.')); return; }
     setDraft(''); setBaseline(null); setSaveConflict(false); setError('');
   }
   async function changeScope(next: string) {
@@ -54,7 +54,7 @@ function StagePeriodSettingsForm({ tournamentId, plan, canWrite }: Props) {
       setDraft(''); setBaseline(null); setSaveConflict(false);
     } catch (cause) {
       if (extractErrorCode(cause) === 'TOURNAMENT_VERSION_CONFLICT') setSaveConflict(true);
-      setError(extractErrorMessage(cause, '경기 시간을 저장하지 못했어요.'));
+      setError(extractOperatorErrorMessage(cause, '경기 시간을 저장하지 못했어요.'));
     }
   }
   return <section className="space-y-3">

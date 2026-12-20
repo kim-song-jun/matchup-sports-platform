@@ -4,7 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1UpdateLeagueEntryFee } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatWithComma, onlyDigits } from '@/lib/number-format';
 import type { V1AdminLeagueDetail, V1UpdateLeagueEntryFeePayload } from '@/types/league-match';
 
@@ -135,7 +135,7 @@ export function LeagueFeeCard({
         setSaved(true);
       },
       onError: (error) => {
-        const message = extractErrorMessage(error, '참가비를 저장하지 못했어요.');
+        const message = extractOperatorErrorMessage(error, '참가비를 저장하지 못했어요.');
         if (pending) setModalError(message);
         else if (extractErrorCode(error) === REASON_REQUIRED_CODE) setPending(change);
         else setSaveError(message);

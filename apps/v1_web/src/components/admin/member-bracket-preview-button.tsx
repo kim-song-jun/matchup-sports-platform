@@ -2,7 +2,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { v1Post } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { AdminButton } from './admin-button';
 
@@ -85,7 +85,7 @@ export function MemberBracketPreviewButton({ userId, enabled }: { userId: string
           />
           {validation || error !== null ? (
             <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">
-              {validation || extractErrorMessage(error, '조회 화면을 열지 못했어요.')}
+              {validation || extractOperatorErrorMessage(error, '조회 화면을 열지 못했어요.')}
             </p>
           ) : null}
           <AdminButton type="submit" variant="primary" size="sm" disabled={pending}>

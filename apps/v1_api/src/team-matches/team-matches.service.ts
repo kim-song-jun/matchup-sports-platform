@@ -748,7 +748,7 @@ export class TeamMatchesService {
     await assertCreatorProfileComplete(this.prisma, user.id);
     const hostMembership = await this.assertCanManageTeam(user.id, dto.hostTeamId);
     if (hostMembership.team.sportId !== dto.sportId) {
-      throw validationError('sportId must match the host team sport', 'sportId');
+      throw validationError('주최팀과 같은 종목을 골라 주세요.', 'sportId');
     }
     const place = this.resolvePlace(dto);
     await this.validateMasterRefs(dto.sportId, dto.regionId);
@@ -925,15 +925,15 @@ export class TeamMatchesService {
   async update(user: V1AuthUser, teamMatchId: string, dto: UpdateTeamMatchDto) {
     this.assertActiveAccount(user);
     const teamMatch = await this.getManageableTeamMatch(user, teamMatchId);
-    if (teamMatch.updatedAt.toISOString() !== dto.version) throw stateConflict('Team match version is stale', 'VERSION_CONFLICT');
-    if (!['recruiting', 'closed'].includes(teamMatch.status) || teamMatch.approvedApplicantTeamId) throw stateConflict('Team match cannot be updated in current status');
-    if (dto.hostTeamId !== teamMatch.hostTeamId) throw stateConflict('Host team cannot be changed');
+    if (teamMatch.updatedAt.toISOString() !== dto.version) throw stateConflict('다른 곳에서 팀매치를 먼저 수정했어요. 새로고침한 뒤 다시 시도해 주세요.', 'VERSION_CONFLICT');
+    if (!['recruiting', 'closed'].includes(teamMatch.status) || teamMatch.approvedApplicantTeamId) throw stateConflict('지금 상태의 팀매치는 수정할 수 없어요.');
+    if (dto.hostTeamId !== teamMatch.hostTeamId) throw stateConflict('주최팀은 바꿀 수 없어요.');
     if (dto.sportId !== teamMatch.hostTeam.sportId) {
-      throw validationError('sportId must match the host team sport', 'sportId');
+      throw validationError('주최팀과 같은 종목을 골라 주세요.', 'sportId');
     }
     if (dto.sportId !== teamMatch.sportId) {
       throw stateConflict(
-        'The sport cannot change after the Game competition config is pinned',
+        '경기 규칙이 정해진 뒤에는 종목을 바꿀 수 없어요.',
         'COMPETITION_CONFIG_IMMUTABLE',
       );
     }
@@ -958,14 +958,14 @@ export class TeamMatchesService {
       await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ${teamMatch.id} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ${teamMatch.id} FOR UPDATE`;
       const current = await tx.v1TeamMatch.findFirst({ where: { id: teamMatch.id, deletedAt: null } });
-      if (!current || current.updatedAt.toISOString() !== dto.version || current.approvedApplicantTeamId || !['recruiting', 'closed'].includes(current.status)) throw stateConflict('Team match state changed', 'VERSION_CONFLICT');
+      if (!current || current.updatedAt.toISOString() !== dto.version || current.approvedApplicantTeamId || !['recruiting', 'closed'].includes(current.status)) throw stateConflict('그 사이 팀매치 상태가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.', 'VERSION_CONFLICT');
       let competitionConfigVersionId: string | undefined;
       let gameId: string | null;
       if (dto.periods !== undefined) {
         assertTeamMatchHasHostAndStart(current);
         const membership = await this.assertCanManageTeam(user.id, current.hostTeamId, tx);
         if (current.hostTeamId !== dto.hostTeamId || current.sportId !== dto.sportId || membership.team.sportId !== current.sportId) {
-          throw stateConflict('Team match host or sport changed', 'VERSION_CONFLICT');
+          throw stateConflict('그 사이 팀매치의 주최팀이나 종목이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.', 'VERSION_CONFLICT');
         }
         const repinned = await repinTeamMatchRules(tx, { match: current, periods: dto.periods, actorUserId: user.id });
         competitionConfigVersionId = repinned.competitionConfigVersionId;
@@ -1035,10 +1035,10 @@ export class TeamMatchesService {
       );
     }
     if (teamMatch.status === 'cancelled') {
-      throw new ConflictException({ code: 'ALREADY_PROCESSED', message: 'Team match is already cancelled' });
+      throw new ConflictException({ code: 'ALREADY_PROCESSED', message: '이미 취소된 팀매치예요.' });
     }
     if (teamMatch.status === 'completed' || teamMatch.status === 'archived') {
-      throw stateConflict('Team match cannot be cancelled in current status');
+      throw stateConflict('지금 상태의 팀매치는 취소할 수 없어요.');
     }
 
     const hostReason = dto.reason?.trim() || null;
@@ -1048,7 +1048,7 @@ export class TeamMatchesService {
       await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ${teamMatch.id} FOR UPDATE`;
       const current = await tx.v1TeamMatch.findFirst({ where: { id: teamMatch.id, deletedAt: null } });
       if (!current || current.status === 'completed' || current.status === 'cancelled') {
-        throw stateConflict('Team match state changed before cancellation');
+        throw stateConflict('취소하는 사이 팀매치 상태가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.');
       }
 
       await tx.v1TeamMatch.update({
@@ -1109,7 +1109,7 @@ export class TeamMatchesService {
       await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ${teamMatchId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ${teamMatchId} FOR UPDATE`;
       const match = await tx.v1TeamMatch.findFirst({ where: { id: teamMatchId, deletedAt: null } });
-      if (!match || match.leagueId || match.tournamentId || match.approvedApplicantTeamId || !['recruiting', 'closed', 'cancelled'].includes(match.status)) throw stateConflict('Team match cannot be deleted');
+      if (!match || match.leagueId || match.tournamentId || match.approvedApplicantTeamId || !['recruiting', 'closed', 'cancelled'].includes(match.status)) throw stateConflict('지금은 삭제할 수 없는 팀매치예요.');
       if (await tx.v1TeamMatchApplication.count({ where: { teamMatchId } })) throw stateConflict('신청 이력이 있어 삭제할 수 없어요. 팀매치 취소를 이용해 주세요.');
       await cascadeCancelTeamMatchSchedulesInTx(tx, teamMatchId, 'host_deleted');
       await tx.v1Game.updateMany({ where: { teamMatchId, state: 'SCHEDULED' }, data: { state: 'CANCELLED', version: { increment: 1 } } });
@@ -1123,10 +1123,10 @@ export class TeamMatchesService {
     this.assertActiveAccount(user);
     const teamMatch = await this.getManageableTeamMatch(user, teamMatchId);
     if (teamMatch.status === 'closed') {
-      throw new ConflictException({ code: 'ALREADY_PROCESSED', message: 'Team match is already closed' });
+      throw new ConflictException({ code: 'ALREADY_PROCESSED', message: '이미 모집이 마감된 팀매치예요.' });
     }
     if (teamMatch.status !== 'recruiting' || (teamMatch.startAt !== null && teamMatch.startAt <= new Date())) {
-      throw stateConflict('Only active recruiting team matches can be closed');
+      throw stateConflict('모집 중인 팀매치만 마감할 수 있어요.');
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -1145,7 +1145,7 @@ export class TeamMatchesService {
         currentTeamMatch.approvedApplicantTeamId ||
         (currentTeamMatch.startAt !== null && currentTeamMatch.startAt <= new Date())
       ) {
-        throw stateConflict('Only active recruiting team matches can be closed');
+        throw stateConflict('모집 중인 팀매치만 마감할 수 있어요.');
       }
 
       const updated = await tx.v1TeamMatch.update({
@@ -1188,14 +1188,14 @@ export class TeamMatchesService {
     this.assertActiveAccount(user);
     const teamMatch = await this.getManageableTeamMatch(user, teamMatchId);
     if (teamMatch.status !== 'closed') {
-      throw stateConflict('Only closed team matches can be reopened');
+      throw stateConflict('마감된 팀매치만 다시 열 수 있어요.');
     }
     const now = new Date();
     if (teamMatch.startAt <= now) {
-      throw stateConflict('Expired team matches cannot be reopened');
+      throw stateConflict('이미 시작 시간이 지난 팀매치는 다시 열 수 없어요.');
     }
     if (teamMatch.deadlineAt && teamMatch.deadlineAt <= now) {
-      throw stateConflict('Expired application deadlines cannot be reopened; update the deadline first');
+      throw stateConflict('신청 마감 시간이 지났어요. 마감 시간을 먼저 바꾼 뒤 다시 열어 주세요.');
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -1206,13 +1206,13 @@ export class TeamMatchesService {
       });
       const transactionNow = new Date();
       if (!currentTeamMatch || currentTeamMatch.status !== 'closed') {
-        throw stateConflict('Only closed team matches can be reopened');
+        throw stateConflict('마감된 팀매치만 다시 열 수 있어요.');
       }
       if (currentTeamMatch.startAt && currentTeamMatch.startAt <= transactionNow) {
-        throw stateConflict('Expired team matches cannot be reopened');
+        throw stateConflict('이미 시작 시간이 지난 팀매치는 다시 열 수 없어요.');
       }
       if (currentTeamMatch.deadlineAt && currentTeamMatch.deadlineAt <= transactionNow) {
-        throw stateConflict('Expired application deadlines cannot be reopened; update the deadline first');
+        throw stateConflict('신청 마감 시간이 지났어요. 마감 시간을 먼저 바꾼 뒤 다시 열어 주세요.');
       }
       const nextTeamMatch = await tx.v1TeamMatch.update({
         where: { id: teamMatch.id },
@@ -1306,7 +1306,7 @@ export class TeamMatchesService {
         select: { hostTeamId: true, status: true, startAt: true, deadlineAt: true, sportId: true },
       });
       if (!currentTeamMatch) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team match was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀매치예요. 목록에서 다시 찾아 주세요.' });
       }
       // 잠금을 잡은 뒤 원장을 다시 읽어 같은 규칙으로 재판정한다 — 잠금 대기 중에 다른
       // 요청이 신청서를 만들거나 호스트가 승인을 끝냈을 수 있다.
@@ -1335,7 +1335,7 @@ export class TeamMatchesService {
               },
             });
             if (transition.count !== 1) {
-              throw stateConflict('Team match application state changed before it could be resubmitted');
+              throw stateConflict('다시 신청하는 사이 신청 상태가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.');
             }
             return {
               ...application,
@@ -1528,7 +1528,7 @@ export class TeamMatchesService {
     if (application.status !== 'requested') {
       throw new ConflictException({
         code: 'ALREADY_PROCESSED',
-        message: 'Only requested team match applications can be withdrawn',
+        message: '이미 처리된 신청이에요. 상대팀이 먼저 승인하거나 거절했을 수 있어요.',
       });
     }
 
@@ -1540,7 +1540,7 @@ export class TeamMatchesService {
       if (transition.count !== 1) {
         throw new ConflictException({
           code: 'ALREADY_PROCESSED',
-          message: 'Only requested team match applications can be withdrawn',
+          message: '이미 처리된 신청이에요. 상대팀이 먼저 승인하거나 거절했을 수 있어요.',
         });
       }
       await tx.v1StatusChangeLog.create({
@@ -1589,10 +1589,10 @@ export class TeamMatchesService {
     await this.assertCanManageTeam(user.id, application.teamMatch.hostTeamId);
 
     if (application.status !== 'requested') {
-      throw stateConflict('Only requested team match applications can be approved');
+      throw stateConflict('이미 처리되거나 철회된 신청이라 승인할 수 없어요. 새로고침해서 확인해 주세요.');
     }
     if (!canConfirmTeamMatch(application.teamMatch)) {
-      throw stateConflict('Team match is not recruiting');
+      throw stateConflict('지금은 모집 중이 아닌 팀매치예요.');
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -1606,7 +1606,7 @@ export class TeamMatchesService {
         !canConfirmTeamMatch(currentTeamMatch) ||
         currentTeamMatch.approvedApplicantTeamId
       ) {
-        throw stateConflict('Team match is not recruiting');
+        throw stateConflict('지금은 모집 중이 아닌 팀매치예요.');
       }
 
       const otherRequestedApplications = await tx.v1TeamMatchApplication.findMany({
@@ -1623,7 +1623,7 @@ export class TeamMatchesService {
         data: { status: 'approved', reviewedByUserId: user.id, reviewedAt: new Date() },
       });
       if (transition.count !== 1) {
-        throw stateConflict('Only requested team match applications can be approved');
+        throw stateConflict('이미 처리되거나 철회된 신청이라 승인할 수 없어요. 새로고침해서 확인해 주세요.');
       }
       const updatedTeamMatch = await tx.v1TeamMatch.update({
         where: { id: application.teamMatchId },
@@ -1742,7 +1742,7 @@ export class TeamMatchesService {
     await this.assertCanManageTeam(user.id, application.teamMatch.hostTeamId);
 
     if (application.status !== 'requested') {
-      throw stateConflict('Only requested team match applications can be rejected');
+      throw stateConflict('이미 처리되거나 철회된 신청이라 거절할 수 없어요. 새로고침해서 확인해 주세요.');
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -1751,7 +1751,7 @@ export class TeamMatchesService {
         data: { status: 'rejected', reviewedByUserId: user.id, reviewedAt: new Date() },
       });
       if (transition.count !== 1) {
-        throw stateConflict('Only requested team match applications can be rejected');
+        throw stateConflict('이미 처리되거나 철회된 신청이라 거절할 수 없어요. 새로고침해서 확인해 주세요.');
       }
       await tx.v1StatusChangeLog.create({
         data: {
@@ -1981,7 +1981,7 @@ export class TeamMatchesService {
     });
     if (!teamMatch || teamMatch.status === 'archived' ||
       (teamMatch.status === 'cancelled' && (!options.includeCancelledLeague || !teamMatch.leagueId))) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team match was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀매치예요. 목록에서 다시 찾아 주세요.' });
     }
     assertTeamMatchPublicInvariant(teamMatch);
 
@@ -2127,7 +2127,7 @@ export class TeamMatchesService {
         hostTeam: { select: { id: true, sportId: true } },
       },
     });
-    if (!teamMatch) throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team match was not found' });
+    if (!teamMatch) throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀매치예요. 목록에서 다시 찾아 주세요.' });
     if (teamMatch.platformManaged) {
       throw new ForbiddenException({
         code: 'ADMIN_MANAGED_TEAM_MATCH',
@@ -2156,7 +2156,7 @@ export class TeamMatchesService {
     if (!application) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'Team match application was not found',
+        message: '삭제됐거나 볼 수 없는 신청이에요. 새로고침해서 확인해 주세요.',
       });
     }
 
@@ -2184,7 +2184,7 @@ export class TeamMatchesService {
       where: { teamId, userId, status: 'active', role: { in: ['owner', 'manager'] }, team: { status: 'active', deletedAt: null } },
       select: { id: true, team: { select: { sportId: true, name: true } } },
     });
-    if (!membership) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only team owners or managers can manage team matches' });
+    if (!membership) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀장·매니저만 팀매치를 관리할 수 있어요. 내 역할이 바뀌었는지 확인해 주세요.' });
     return membership;
   }
 
@@ -2239,7 +2239,7 @@ export class TeamMatchesService {
     if (competitionConfig === null || hostTeam === null) {
       throw new ConflictException({
         code: 'COMPETITION_CONFIG_REQUIRED',
-        message: 'Team match creation requires an active competition config preset',
+        message: '이 종목의 경기 규칙이 아직 준비되지 않아 팀매치를 만들 수 없어요. 잠시 뒤 다시 시도해 주세요.',
       });
     }
     const actorMembership = hostTeam.memberships.find(
@@ -2251,7 +2251,7 @@ export class TeamMatchesService {
     ) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only team owners or managers can create a team match game',
+        message: '팀장·매니저만 경기를 만들 수 있어요. 내 역할이 바뀌었는지 확인해 주세요.',
       });
     }
     return {
@@ -2281,7 +2281,7 @@ export class TeamMatchesService {
     if (membership === null) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only team owners or managers can replay a team match command',
+        message: '팀장·매니저만 이전 요청의 결과를 다시 볼 수 있어요.',
       });
     }
     return membership.role === 'owner' ? 'team_owner' : 'team_manager';
@@ -2336,7 +2336,7 @@ export class TeamMatchesService {
     if (game === null) {
       throw new ConflictException({
         code: 'TEAM_MATCH_GAME_REQUIRED',
-        message: 'The durable TeamMatch command has no committed Game',
+        message: '이전 요청에서 만든 경기 정보를 찾지 못했어요. 잠시 뒤 다시 시도해 주세요.',
       });
     }
     const sideKeyById = new Map(game.sides.map((side) => [side.id, side.sideKey]));
@@ -2345,7 +2345,7 @@ export class TeamMatchesService {
       if (sideKey === undefined) {
         throw new ConflictException({
           code: 'TEAM_MATCH_GAME_REQUIRED',
-          message: 'A persisted Game participant has no source side',
+          message: '경기 참가 정보를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.',
         });
       }
       return {
@@ -2373,14 +2373,14 @@ export class TeamMatchesService {
   }
 
   private assertActiveAccount(user: V1AuthUser) {
-    if (user.accountStatus !== 'active') throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot mutate team matches' });
+    if (user.accountStatus !== 'active') throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 팀매치를 바꿀 수 없어요.' });
   }
 
   private async validateMasterRefs(sportId: string, regionId: string) {
     const sport = await this.prisma.v1Sport.findFirst({ where: { id: sportId, isActive: true }, select: { id: true } });
-    if (!sport) throw validationError('sportId is invalid or inactive', 'sportId');
+    if (!sport) throw validationError('선택한 종목을 사용할 수 없어요. 다른 종목을 골라 주세요.', 'sportId');
     const region = await this.prisma.v1Region.findFirst({ where: { id: regionId, isActive: true, level: 2 }, select: { id: true } });
-    if (!region) throw validationError('regionId must be an active district region', 'regionId');
+    if (!region) throw validationError('선택한 지역을 사용할 수 없어요. 시·군·구 단위 지역을 골라 주세요.', 'regionId');
   }
 
   /**

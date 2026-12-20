@@ -1,5 +1,5 @@
 import { KNOWN_ERROR_MESSAGES } from '@/components/tournament-result-review/result-review-copy';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 
 /** 그림 편집기가 새로 만나는 코드. 결과 화면과 겹치는 코드(NEXT_FIXTURE_CONFLICT)는 여기 문구가 이긴다. */
 const BRACKET_CANVAS_MESSAGES: Readonly<Record<string, string>> = {
@@ -39,5 +39,5 @@ export function describeBracketCanvasError(err: unknown, fallback: string): stri
     const message = BRACKET_CANVAS_MESSAGES[code] ?? KNOWN_ERROR_MESSAGES[code];
     if (message !== undefined) return message;
   }
-  return extractErrorMessage(err, fallback);
+  return extractOperatorErrorMessage(err, fallback);
 }

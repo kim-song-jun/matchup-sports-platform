@@ -62,7 +62,7 @@ import { LeagueNextActionCard } from './league-next-action-card';
 import { describeLeaguePeriods, totalPeriodMinutes } from './league-period-defaults';
 import { pickLeagueNextAction } from '@/lib/league-next-action';
 import { leagueFixtureResultCell } from '@/lib/competition-status';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import { expandWeeklyFixtureDates, WEEKDAY_OPTIONS } from '@/lib/league-fixture-dates';
 import { DAY_MS, isoToKstDatetimeLocal, toKstDateString } from '@/lib/kst-calendar';
@@ -375,7 +375,7 @@ export default function LeagueMatchFixturesClient({
     return (
       <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">
-          {extractErrorMessage(error, '리그 정보를 불러오지 못했어요.')}
+          {extractOperatorErrorMessage(error, '리그 정보를 불러오지 못했어요.')}
         </p>
         <button
           type="button"
@@ -624,7 +624,7 @@ export default function LeagueMatchFixturesClient({
       showToast(appendFixtureWarnings(`대진 ${result.createdCount}경기를 만들었어요.`, result.warnings), 'success');
       setPreviewResult(null);
     } catch (error) {
-      showToast(extractErrorMessage(error, '대진을 만들지 못했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(error, '대진을 만들지 못했어요.'), 'error');
     }
   };
 
@@ -646,7 +646,7 @@ export default function LeagueMatchFixturesClient({
       setPreviewResult(result);
     } catch (error) {
       setPreviewResult(null);
-      showToast(extractErrorMessage(error, '미리보기를 만들지 못했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(error, '미리보기를 만들지 못했어요.'), 'error');
     }
   };
 
@@ -679,7 +679,7 @@ export default function LeagueMatchFixturesClient({
             'success',
           );
         },
-        onError: (error) => showToast(extractErrorMessage(error, '팀을 추가하지 못했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '팀을 추가하지 못했어요.'), 'error'),
       },
     );
   };
@@ -702,7 +702,7 @@ export default function LeagueMatchFixturesClient({
           'success',
         );
       },
-      onError: (error) => showToast(extractErrorMessage(error, '팀을 제외하지 못했어요.'), 'error'),
+      onError: (error) => showToast(extractOperatorErrorMessage(error, '팀을 제외하지 못했어요.'), 'error'),
     });
   };
 
@@ -715,7 +715,7 @@ export default function LeagueMatchFixturesClient({
           setDeleteTarget(null);
           showToast(result.leagueCompleted ? '경기를 삭제했어요. 남은 경기가 없어 리그가 종료 처리됐어요.' : '경기를 삭제했어요.', 'success');
         },
-        onError: (error) => showToast(extractErrorMessage(error, '경기를 삭제하지 못했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '경기를 삭제하지 못했어요.'), 'error'),
       },
     );
   };
@@ -757,7 +757,7 @@ export default function LeagueMatchFixturesClient({
             'success',
           );
         },
-        onError: (error) => showToast(extractErrorMessage(error, '몰수 처리에 실패했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '몰수 처리에 실패했어요.'), 'error'),
       },
     );
   };
@@ -785,7 +785,7 @@ export default function LeagueMatchFixturesClient({
             'success',
           );
         },
-        onError: (error) => showToast(extractErrorMessage(error, '대진을 취소하지 못했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '대진을 취소하지 못했어요.'), 'error'),
       },
     );
   };
@@ -815,7 +815,7 @@ export default function LeagueMatchFixturesClient({
             'success',
           );
         },
-        onError: (error) => showToast(extractErrorMessage(error, '대진을 다시 만들지 못했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '대진을 다시 만들지 못했어요.'), 'error'),
       },
     );
   };
@@ -1283,7 +1283,7 @@ export default function LeagueMatchFixturesClient({
               setFocusFixtureId(created.teamMatchIds[0] ?? null);
               showToast(`경기 ${created.teamMatchIds.length}개를 만들었어요.`, 'success');
             } catch (error) {
-              showToast(extractErrorMessage(error, '경기를 만들지 못했어요.'), 'error');
+              showToast(extractOperatorErrorMessage(error, '경기를 만들지 못했어요.'), 'error');
               throw error;
             }
           }}

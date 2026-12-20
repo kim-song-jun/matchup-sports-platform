@@ -5,7 +5,7 @@ import { AdminPageSkeleton, AdminToasts } from '@/components/admin';
 import { AlertBanner, ErrorState } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 import { useLeagueToast } from '../league-admin-context';
 import { LeagueNextSeasonCreate } from './league-next-season-create';
@@ -41,7 +41,7 @@ export function LeagueNextSeasonManage({ leagueId }: { leagueId: string }) {
   if (!league.data) {
     return (
       <ErrorState
-        message={extractErrorMessage(league.error, '리그 정보를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(league.error, '리그 정보를 불러오지 못했어요.')}
         onRetry={() => void league.refetch()}
       />
     );

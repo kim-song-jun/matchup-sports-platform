@@ -7,7 +7,7 @@ import {
   useV1AdminUsers,
   useV1ChangeUserStatus,
 } from '@/hooks/admin/use-v1-admin-moderation';
-import { extractErrorMessage } from '@/lib/error-message';
+import { adminErrorMessage } from '@/lib/admin-error-messages';
 import { formatAuthProviders, formatGender, formatUserTitleWithRealName } from '@/lib/format-user';
 import { formatAdminDate } from '@/lib/date-utils';
 import { ADMIN_USER_MULTI_FILTERS, ADMIN_USER_PROVIDER_OPTIONS, ADMIN_USER_SIGNUP_OPTIONS, adminUserSignupLabel } from '@/lib/admin-user-filters';
@@ -126,14 +126,14 @@ function AdminUsersPageContent() {
           showToast('회원 상태를 변경했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
+          showToast(adminErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
         },
       },
     );
   }
 
   const errorMessage = isError
-    ? extractErrorMessage(error, '회원 목록을 불러오지 못했어요.')
+    ? adminErrorMessage(error, '회원 목록을 불러오지 못했어요.')
     : undefined;
 
   const selectedSignupValues = selectedFilters.signup?.split(',').filter(Boolean) ?? [];

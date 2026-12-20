@@ -11,7 +11,7 @@ import {
   useV1TournamentFields,
   useV1TournamentStaffAssignments,
 } from '@/hooks/use-v1-api';
-import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
+import { extractOperatorErrorMessage, extractOperatorErrorMessageUnlessGated } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { TOURNAMENT_STAFF_ENTRY_LABEL, tournamentStaffEntryDestination } from '@/lib/tournament-staff-entry-label';
 import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
@@ -133,7 +133,7 @@ function TournamentFieldsSection({
           setNotice(`${updated.name} 구장 이름을 바꿨어요.`);
         },
         onError: (mutationError) => {
-          setError(extractErrorMessage(mutationError, '구장 이름을 바꾸지 못했어요.'));
+          setError(extractOperatorErrorMessage(mutationError, '구장 이름을 바꾸지 못했어요.'));
         },
       },
     );
@@ -151,7 +151,7 @@ function TournamentFieldsSection({
           setNotice(nextActive ? `${updated.name} 구장을 다시 사용해요.` : `${updated.name} 구장을 사용 안 함으로 바꿨어요.`);
         },
         onError: (mutationError) => {
-          setError(extractErrorMessage(mutationError, '구장 상태를 바꾸지 못했어요.'));
+          setError(extractOperatorErrorMessage(mutationError, '구장 상태를 바꾸지 못했어요.'));
         },
       },
     );
@@ -192,7 +192,7 @@ function TournamentFieldsSection({
           setNotice(`${field.name} 구장을 등록했어요.`);
         },
         onError: (mutationError) => {
-          setError(extractErrorMessage(mutationError, '구장을 등록하지 못했어요.'));
+          setError(extractOperatorErrorMessage(mutationError, '구장을 등록하지 못했어요.'));
         },
       },
     );
@@ -306,7 +306,7 @@ function TournamentFieldsSection({
             setError(null); setNotice(null);
             importPlaces.mutate(undefined, {
               onSuccess: (result) => setNotice(`경기 장소 ${result.addedCount}개를 추가했어요. 이미 등록된 장소는 ${result.existingCount}개예요.${result.updatedCount > 0 ? ` 장소 정보 ${result.updatedCount}개를 갱신했어요.` : ''}`),
-              onError: (err) => setError(extractErrorMessage(err, '기존 경기 장소를 가져오지 못했어요.')),
+              onError: (err) => setError(extractOperatorErrorMessage(err, '기존 경기 장소를 가져오지 못했어요.')),
             });
           }}
         >
@@ -422,7 +422,7 @@ export function StaffClient({ tournamentId }: Props) {
       },
       onError: (error) => {
         // 게이트 오류는 전역 안내 창이 설명한다 — 창 안에 같은 뜻을 한 번 더 그리지 않는다.
-        setGrantError(extractErrorMessageUnlessGated(error, '스태프 배정에 실패했어요.'));
+        setGrantError(extractOperatorErrorMessageUnlessGated(error, '스태프 배정에 실패했어요.'));
       },
     });
   }
@@ -438,7 +438,7 @@ export function StaffClient({ tournamentId }: Props) {
           showToast('배정을 해제했어요.');
         },
         onError: (error) => {
-          setRevokeError(extractErrorMessageUnlessGated(error, '배정 해제에 실패했어요.'));
+          setRevokeError(extractOperatorErrorMessageUnlessGated(error, '배정 해제에 실패했어요.'));
         },
       },
     );
@@ -485,7 +485,7 @@ export function StaffClient({ tournamentId }: Props) {
           </div>
         </>
       ) : staff.isError ? (
-        <ErrorState message={extractErrorMessage(staff.error, '스태프 목록을 불러오지 못했어요.')} onRetry={() => void staff.refetch()} />
+        <ErrorState message={extractOperatorErrorMessage(staff.error, '스태프 목록을 불러오지 못했어요.')} onRetry={() => void staff.refetch()} />
       ) : items.length === 0 ? (
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
           <AdminEmpty title="배정된 스태프가 없어요" />
@@ -649,7 +649,7 @@ export function StaffClient({ tournamentId }: Props) {
         fields={fields.isError ? [] : fields.data?.items ?? []}
         isPending={fields.isPending}
         canCreate={role === 'PLATFORM_OPS'}
-        queryError={fields.isError ? extractErrorMessage(fields.error, '구장 목록을 불러오지 못했어요.') : undefined}
+        queryError={fields.isError ? extractOperatorErrorMessage(fields.error, '구장 목록을 불러오지 못했어요.') : undefined}
         onRetry={() => void fields.refetch()}
       />
 

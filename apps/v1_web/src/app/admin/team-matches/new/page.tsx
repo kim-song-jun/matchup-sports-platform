@@ -11,7 +11,7 @@ import {
 } from '@/hooks/use-v1-api';
 import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import { useV1CreateAdminTeamMatchRecruitment } from '@/hooks/admin/use-v1-admin-moderation';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { MultiPresetChipSelector } from '@/components/v1-ui/create-form-fields';
 import { teamMatchDateErrors } from '@/lib/team-match-dates';
@@ -131,7 +131,7 @@ export default function AdminTeamMatchNewPage() {
       });
       router.push(result.detailRoute);
     } catch (error) {
-      showToast(extractErrorMessage(error, '팀매치 모집을 만들지 못했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(error, '팀매치 모집을 만들지 못했어요.'), 'error');
     }
   };
 

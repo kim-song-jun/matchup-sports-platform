@@ -333,7 +333,7 @@ export class MatchesService {
     if (!match) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Match was not found',
+        message: '삭제됐거나 볼 수 없는 매치예요. 목록에서 다시 찾아 주세요.',
       });
     }
 
@@ -450,7 +450,7 @@ export class MatchesService {
     if (!match) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Match was not found',
+        message: '삭제됐거나 볼 수 없는 매치예요. 목록에서 다시 찾아 주세요.',
       });
     }
 
@@ -560,7 +560,7 @@ export class MatchesService {
     this.assertActiveAccount(user);
     const requestedStatuses = new Map(dto.participants.map((item) => [item.participantId, item.status]));
     if (requestedStatuses.size !== dto.participants.length) {
-      throw validationError('participants must not contain duplicate participantId values', 'participants');
+      throw validationError('같은 참가자가 두 번 들어 있어요. 참가자를 한 번씩만 선택해 주세요.', 'participants');
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -575,14 +575,14 @@ export class MatchesService {
         },
       });
       if (!match) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Match was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 매치예요. 목록에서 다시 찾아 주세요.' });
       }
       if (match.hostUserId !== user.id) {
-        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only the match host can complete this match' });
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '호스트만 매치를 마무리할 수 있어요.' });
       }
       if (match.status === 'completed') {
         if (!match.completedAt) {
-          throw stateConflict('Completed match is missing its completion timestamp', 'MATCH_COMPLETION_INCONSISTENT');
+          throw stateConflict('완료된 매치의 마무리 시각을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'MATCH_COMPLETION_INCONSISTENT');
         }
         const finalizedGuests = match.participants.filter((participant) =>
           participant.role === 'participant' &&
@@ -590,7 +590,7 @@ export class MatchesService {
         );
         const finalizedById = new Map(finalizedGuests.map((participant) => [participant.id, participant.status]));
         if ([...requestedStatuses].some(([participantId, status]) => finalizedById.get(participantId) !== status)) {
-          throw stateConflict('Match was already completed with different attendance', 'ALREADY_PROCESSED');
+          throw stateConflict('이미 다른 출석 결과로 마무리된 매치예요. 새로고침해서 확인해 주세요.', 'ALREADY_PROCESSED');
         }
         return {
           completedAt: match.completedAt,
@@ -604,10 +604,10 @@ export class MatchesService {
         };
       }
       if (match.status !== 'recruiting' && match.status !== 'closed') {
-        throw stateConflict('Match cannot be completed in current status');
+        throw stateConflict('지금 상태의 매치는 마무리할 수 없어요.');
       }
       if (match.startAt > new Date()) {
-        throw stateConflict('Match cannot be completed before it starts', 'MATCH_NOT_STARTED');
+        throw stateConflict('시작 전인 매치는 마무리할 수 없어요.', 'MATCH_NOT_STARTED');
       }
 
       if (this.getApiStatus(match, this.getParticipantCount(match, true), this.getHostParticipates(match) ? 1 : 0) === 'on_hold') {
@@ -629,7 +629,7 @@ export class MatchesService {
           (participantId) => !activeGuestIds.has(participantId) && !alreadyNoShowGuestIds.has(participantId),
         )
       ) {
-        throw validationError('Every active participant must be marked completed or no_show', 'participants');
+        throw validationError('모든 참가자의 출석(참석·불참)을 표시해 주세요.', 'participants');
       }
 
       const completedAt = new Date();
@@ -789,10 +789,10 @@ export class MatchesService {
     const match = await this.getHostMatch(user, matchId);
 
     if (!['recruiting', 'closed'].includes(match.status)) {
-      throw stateConflict('Terminal match cannot be updated');
+      throw stateConflict('이미 끝났거나 취소된 매치는 수정할 수 없어요.');
     }
     if (match.updatedAt.toISOString() !== dto.version) {
-      throw stateConflict('Match version is stale', 'VERSION_CONFLICT');
+      throw stateConflict('다른 곳에서 매치를 먼저 수정했어요. 새로고침한 뒤 다시 시도해 주세요.', 'VERSION_CONFLICT');
     }
 
     const dates = this.validateMatchDates(dto);
@@ -812,16 +812,16 @@ export class MatchesService {
       if (!current || current.hostUserId !== user.id || !['recruiting', 'closed'].includes(current.status)) {
         throw stateConflict('매치 상태가 바뀌었어요. 다시 확인해 주세요.');
       }
-      if (current.updatedAt.toISOString() !== dto.version) throw stateConflict('Match version is stale', 'VERSION_CONFLICT');
+      if (current.updatedAt.toISOString() !== dto.version) throw stateConflict('다른 곳에서 매치를 먼저 수정했어요. 새로고침한 뒤 다시 시도해 주세요.', 'VERSION_CONFLICT');
       const [participantCount, activeHostParticipantCount] = await Promise.all([
         this.getActiveParticipantCount(match.id, tx),
         this.getActiveHostParticipantCount(match.id, user.id, tx),
       ]);
       const nextParticipantCount =
         participantCount - activeHostParticipantCount + (hostParticipates ? 1 : 0);
-      if (['in_progress', 'completion_pending'].includes(this.getApiStatus(current, current.startAt <= new Date() ? await this.getActiveParticipantCount(match.id, tx, true) : participantCount, activeHostParticipantCount))) throw stateConflict('Match is already proceeding');
+      if (['in_progress', 'completion_pending'].includes(this.getApiStatus(current, current.startAt <= new Date() ? await this.getActiveParticipantCount(match.id, tx, true) : participantCount, activeHostParticipantCount))) throw stateConflict('이미 진행하기로 확정된 매치예요.');
       if (dto.capacity < nextParticipantCount && !requiresReconfirmation) {
-        throw stateConflict('Capacity cannot be lower than active participants');
+        throw stateConflict('정원을 확정된 참가자 수보다 적게 줄일 수 없어요.');
       }
       const recipients = requiresReconfirmation ? await tx.v1MatchParticipant.findMany({ where: { matchId: match.id, status: 'active', role: 'participant' }, select: { userId: true } }) : [];
       if (requiresReconfirmation) {
@@ -912,11 +912,11 @@ export class MatchesService {
     if (match.status === 'cancelled') {
       throw new ConflictException({
         code: 'ALREADY_PROCESSED',
-        message: 'Match is already cancelled',
+        message: '이미 취소된 매치예요.',
       });
     }
     if (match.status === 'completed' || match.status === 'archived') {
-      throw stateConflict('Match cannot be cancelled in current status');
+      throw stateConflict('지금 상태의 매치는 취소할 수 없어요.');
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -999,7 +999,7 @@ export class MatchesService {
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM v1_matches WHERE id = ${matchId} FOR UPDATE`;
       const match = await tx.v1Match.findFirst({ where: { id: matchId, deletedAt: null } });
-      if (!match || match.hostUserId !== user.id) throw stateConflict('Match is unavailable');
+      if (!match || match.hostUserId !== user.id) throw stateConflict('삭제됐거나 내가 호스트가 아닌 매치예요.');
       const count = await this.getActiveParticipantCount(matchId, tx);
       const guestCount = await tx.v1MatchParticipant.count({ where: { matchId, role: 'participant', status: 'active' } });
       if (this.getApiStatus(match, count, count - guestCount) !== 'on_hold' || guestCount === 0) throw stateConflict('보류 중이고 주최자 외 확정 참가자가 있어야 진행할 수 있어요.');
@@ -1021,7 +1021,7 @@ export class MatchesService {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM v1_matches WHERE id = ${matchId} FOR UPDATE`;
       const match = await tx.v1Match.findFirst({ where: { id: matchId, deletedAt: null } });
-      if (!match || !['recruiting', 'closed', 'cancelled'].includes(match.status)) throw stateConflict('Match cannot be deleted');
+      if (!match || !['recruiting', 'closed', 'cancelled'].includes(match.status)) throw stateConflict('지금 상태의 매치는 삭제할 수 없어요.');
       const history = await tx.v1MatchApplication.count({ where: { matchId } });
       const participants = await tx.v1MatchParticipant.count({ where: { matchId, role: 'participant' } });
       if (history || participants) throw stateConflict('신청·참가 이력이 있어 삭제할 수 없어요. 매치 취소를 이용해 주세요.');
@@ -1046,11 +1046,11 @@ export class MatchesService {
     if (match.status === 'closed') {
       throw new ConflictException({
         code: 'ALREADY_PROCESSED',
-        message: 'Match is already closed',
+        message: '이미 모집이 마감된 매치예요.',
       });
     }
     if (match.status !== 'recruiting' || this.getApiStatus(match, await this.getActiveParticipantCount(match.id)) === 'on_hold') {
-      throw stateConflict('Only active recruiting matches can be closed');
+      throw stateConflict('모집 중인 매치만 마감할 수 있어요.');
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -1127,18 +1127,18 @@ export class MatchesService {
       const current = await tx.v1Match.findFirst({ where: { id: match.id, deletedAt: null } });
       if (!current || current.hostUserId !== user.id) throw stateConflict('매치 상태가 바뀌었어요. 다시 확인해 주세요.');
       if (current.status !== 'closed' && current.status !== 'recruiting') {
-        throw stateConflict('Only closed matches can be reopened');
+        throw stateConflict('마감된 매치만 다시 열 수 있어요.');
       }
       const now = new Date();
       if (current.startAt <= now) {
-        throw stateConflict('Expired matches cannot be reopened');
+        throw stateConflict('이미 시작 시간이 지난 매치는 다시 열 수 없어요.');
       }
 
       const deadlinePassed = Boolean(current.deadlineAt && current.deadlineAt <= now);
       if (current.status === 'recruiting' && !deadlinePassed) {
         throw new ConflictException({
           code: 'ALREADY_PROCESSED',
-          message: 'Match is already recruiting',
+          message: '이미 모집 중인 매치예요.',
         });
       }
 
@@ -1184,7 +1184,7 @@ export class MatchesService {
     if (!match) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Match was not found',
+        message: '삭제됐거나 볼 수 없는 매치예요. 목록에서 다시 찾아 주세요.',
       });
     }
 
@@ -1221,7 +1221,7 @@ export class MatchesService {
               },
             });
             if (transition.count !== 1) {
-              throw stateConflict('Application state changed before it could be resubmitted');
+              throw stateConflict('다시 신청하는 사이 신청 상태가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.');
             }
             return { ...existing, status: 'requested' as const, message: dto.message ?? null };
           })()
@@ -1391,7 +1391,7 @@ export class MatchesService {
     if (application.applicantUserId !== user.id) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only the applicant can withdraw this application',
+        message: '신청한 본인만 신청을 철회할 수 있어요.',
       });
     }
     if (application.status !== 'requested' && application.status !== 'approved') {
@@ -1819,7 +1819,7 @@ export class MatchesService {
     if (user.accountStatus !== 'active') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Account cannot mutate matches',
+        message: '지금 계정 상태에서는 매치를 바꿀 수 없어요.',
       });
     }
   }
@@ -1830,13 +1830,13 @@ export class MatchesService {
     const deadlineAt = dto.deadlineAt ? new Date(dto.deadlineAt) : null;
 
     if (Number.isNaN(startsAt.getTime()) || startsAt <= new Date()) {
-      throw validationError('startsAt must be a future datetime', 'startsAt');
+      throw validationError('시작 시간은 지금보다 이후여야 해요.', 'startsAt');
     }
     if (endsAt && endsAt <= startsAt) {
-      throw validationError('endsAt must be after startsAt', 'endsAt');
+      throw validationError('종료 시간은 시작 시간보다 늦어야 해요.', 'endsAt');
     }
     if (deadlineAt && deadlineAt >= startsAt) {
-      throw validationError('deadlineAt must be before startsAt', 'deadlineAt');
+      throw validationError('신청 마감 시간은 시작 시간보다 빨라야 해요.', 'deadlineAt');
     }
 
     return { startsAt, endsAt, deadlineAt };
@@ -1848,7 +1848,7 @@ export class MatchesService {
       select: { id: true },
     });
     if (!sport) {
-      throw validationError('sportId is invalid or inactive', 'sportId');
+      throw validationError('선택한 종목을 사용할 수 없어요. 다른 종목을 골라 주세요.', 'sportId');
     }
 
     const region = await this.prisma.v1Region.findFirst({
@@ -1856,7 +1856,7 @@ export class MatchesService {
       select: { id: true },
     });
     if (!region) {
-      throw validationError('regionId must be an active district region', 'regionId');
+      throw validationError('선택한 지역을 사용할 수 없어요. 시·군·구 단위 지역을 골라 주세요.', 'regionId');
     }
   }
 
@@ -1872,13 +1872,13 @@ export class MatchesService {
     if (!match) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Match was not found',
+        message: '삭제됐거나 볼 수 없는 매치예요. 목록에서 다시 찾아 주세요.',
       });
     }
     if (match.hostUserId !== user.id) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only the match host can mutate this match',
+        message: '호스트만 매치를 바꿀 수 있어요.',
       });
     }
 
@@ -1899,7 +1899,7 @@ export class MatchesService {
     if (!application) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Match application was not found',
+        message: '삭제됐거나 볼 수 없는 신청이에요. 새로고침해서 확인해 주세요.',
       });
     }
 
@@ -1913,7 +1913,7 @@ export class MatchesService {
     if (application.match.hostUserId !== user.id) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only the match host can review this application',
+        message: '호스트만 신청을 승인하거나 거절할 수 있어요.',
       });
     }
   }
@@ -1986,9 +1986,9 @@ function resolveReopenDeadline(
     return match.deadlineAt && match.deadlineAt < now ? null : match.deadlineAt;
   }
   const parsed = new Date(requested);
-  if (Number.isNaN(parsed.getTime())) throw validationError('deadlineAt must be a valid date', 'deadlineAt');
-  if (parsed <= now) throw validationError('deadlineAt must be in the future', 'deadlineAt');
-  if (parsed >= match.startAt) throw validationError('deadlineAt must be before startsAt', 'deadlineAt');
+  if (Number.isNaN(parsed.getTime())) throw validationError('신청 마감 시간을 올바르게 입력해 주세요.', 'deadlineAt');
+  if (parsed <= now) throw validationError('신청 마감 시간은 지금보다 이후여야 해요.', 'deadlineAt');
+  if (parsed >= match.startAt) throw validationError('신청 마감 시간은 시작 시간보다 빨라야 해요.', 'deadlineAt');
   return parsed;
 }
 

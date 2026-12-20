@@ -5,7 +5,7 @@ import { FixtureMetadataEditor } from '@/components/admin/bracket-canvas/fixture
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { BoardCard } from './ops-board-model';
 
 interface OpsFixtureTimeSheetProps {
@@ -21,7 +21,7 @@ function SheetBody({ card, tournamentId }: { card: BoardCard; tournamentId: stri
   if (data === undefined) {
     return bracket.isError ? (
       <div className="px-4 pb-6">
-        <ErrorState compact message={extractErrorMessage(bracket.error, '경기 정보를 불러오지 못했어요.')} onRetry={() => void bracket.refetch()} />
+        <ErrorState compact message={extractOperatorErrorMessage(bracket.error, '경기 정보를 불러오지 못했어요.')} onRetry={() => void bracket.refetch()} />
       </div>
     ) : (
       <p role="status" className="px-4 pb-6 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">

@@ -6,7 +6,7 @@ import { AdminButton, AdminToolDisclosure } from '@/components/admin';
 import { invalidateStagePlanRelatedQueries } from '@/hooks/use-stage-plan';
 import type { V1AdminTournamentBracket } from '@/types/api';
 import type { rankChanges } from '@/lib/competition-workbook';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { WorkbookFileButtons } from './workbook-file-buttons';
 
 export function GroupRankWorkbookControl({ id, bracket, canWrite }: { id: string; bracket: V1AdminTournamentBracket; canWrite: boolean }) {
@@ -26,7 +26,7 @@ export function GroupRankWorkbookControl({ id, bracket, canWrite }: { id: string
     try {
       await v1Put('/admin/tournaments/' + encodeURIComponent(id) + '/bracket/workbook/group-ranks', { changes });
       setChanges([]); await invalidateStagePlanRelatedQueries(client,id); setMessage('진출권 자리를 반영했어요.');
-    } catch (e) { setMessage(extractErrorMessage(e,'진출권을 변경하지 못했어요.')); }
+    } catch (e) { setMessage(extractOperatorErrorMessage(e,'진출권을 변경하지 못했어요.')); }
     finally { setBusy(false); }
   }
   return (

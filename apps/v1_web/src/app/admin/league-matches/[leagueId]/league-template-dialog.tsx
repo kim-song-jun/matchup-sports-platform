@@ -8,7 +8,7 @@ import {
   type V1ApplyLeagueTemplateExtendedPayload,
   type V1PreviewLeagueTemplateExtendedPayload,
 } from '@/hooks/use-league-fixture-mutations';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { describeDateSelection } from '@/lib/league-fixture-calendar';
 import { expandWeeklyFixtureDates, WEEKDAY_OPTIONS } from '@/lib/league-fixture-dates';
@@ -218,7 +218,7 @@ export function LeagueTemplateDialog({
       });
       onClose();
     } catch (err) {
-      setError(extractErrorMessage(err, '빈 경기를 만들지 못했어요.'));
+      setError(extractOperatorErrorMessage(err, '빈 경기를 만들지 못했어요.'));
     }
   };
 

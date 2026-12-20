@@ -6,7 +6,7 @@ import { useV1UpdateFixture } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1AssignTournamentSlot } from '@/hooks/use-v1-bracket-canvas';
 import { isFixtureLocked } from '@/lib/bracket-canvas-layout';
 import { pickableCandidates, type MobilePickCandidate } from '@/lib/bracket-canvas-mobile-model';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketSlot } from '@/types/api';
 import { MultiFinalAssignmentDialog } from './multi-final-assignment-dialog';
 import { ByeSideControl } from './bye-side-control';
@@ -45,7 +45,7 @@ export function ByeSlotEditor({ tournamentId, slot, fixture, fixtures, groups, s
     <form className="flex flex-col gap-3" onSubmit={async event => {
       event.preventDefault(); setError(null); setMessage(null);
       try { await update.mutateAsync({ fixtureId: fixture.id, [home ? 'homeDisplayLabel' : 'awayDisplayLabel']: label.trim() || null }); labelDirty.current = false; setMessage('표시 문구를 저장했어요.'); }
-      catch (err) { setError(extractErrorMessage(err, '표시 문구를 저장하지 못했어요.')); }
+      catch (err) { setError(extractOperatorErrorMessage(err, '표시 문구를 저장하지 못했어요.')); }
     }}>
       <label htmlFor={`${id}-label`} className="tm-text-label">표시 문구</label>
       <p className="tm-text-caption text-[var(--text-muted)]">자동 문구: {slot.automaticLabel ?? slot.label}</p>
@@ -66,7 +66,7 @@ export function ByeSlotEditor({ tournamentId, slot, fixture, fixtures, groups, s
     {canWrite ? <AdminButton type="button" variant="secondary" size="md" disabled={pending || locked || !registrationsLoaded || team === (slot.registrationId ?? '')} onClick={async () => {
       setError(null); setMessage(null);
       try { await assign.mutateAsync({ slotId: slot.id, registrationId: team || null, ...(peer && { swapSlotId: peer.id, expectedRegistrationId: slot.registrationId }) }); teamDirty.current = false; setMessage('배정팀을 저장했어요.'); }
-      catch (err) { setError(extractErrorMessage(err, '배정팀을 저장하지 못했어요.')); }
+      catch (err) { setError(extractOperatorErrorMessage(err, '배정팀을 저장하지 못했어요.')); }
     }}>팀 저장</AdminButton> : null}
     </div>}
     {error ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p> : null}

@@ -7,7 +7,7 @@ import {
   type V1GameRosterPlayerStatus,
 } from '@/hooks/use-v1-game-roster';
 import { GameRosterDisciplineBanners } from '@/components/game-roster/game-roster-discipline-banners';
-import { extractErrorMessageUnlessGated } from '@/lib/error-message';
+import { extractOperatorErrorMessageUnlessGated } from '@/lib/error-message';
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { rosterPersonLabel } from '@/lib/roster-presentation';
 import type { GameSide } from '@/types/game-operations';
@@ -101,7 +101,7 @@ function LeagueSideParticipation({
       }
     } catch (error) {
       // 게이트 오류는 전역 안내 창이 설명하므로 콘솔 알림으로 겹쳐 보내지 않는다.
-      const message = extractErrorMessageUnlessGated(error, '출전 선수를 바꾸지 못했어요.');
+      const message = extractOperatorErrorMessageUnlessGated(error, '출전 선수를 바꾸지 못했어요.');
       if (message !== null) onError(message);
     } finally {
       setPendingUserIds((current) => new Set([...current].filter((id) => !userIds.includes(id))));

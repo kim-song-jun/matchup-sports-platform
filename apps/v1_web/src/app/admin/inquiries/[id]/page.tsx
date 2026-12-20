@@ -25,7 +25,7 @@ import {
   useV1UpdateAdminInquiryReply,
 } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';
 import { inquiryTargetLink } from '../inquiry-target';
 import type { V1AdminReportedTeamSummary, V1InquiryCategory, V1InquiryStatus } from '@/types/api';
@@ -151,7 +151,7 @@ function ReportedTeamSection({
           onActionSuccess();
         },
         onError: (err) => {
-          const message = extractErrorMessage(err, '조치하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          const message = extractOperatorErrorMessage(err, '조치하지 못했어요. 잠시 후 다시 시도해 주세요.');
           setSuspendError(message);
           showToast(message, 'error');
         },
@@ -169,7 +169,7 @@ function ReportedTeamSection({
         onActionSuccess();
       },
       onError: (err) => {
-        const message = extractErrorMessage(err, '조치하지 못했어요. 잠시 후 다시 시도해 주세요.');
+        const message = extractOperatorErrorMessage(err, '조치하지 못했어요. 잠시 후 다시 시도해 주세요.');
         setBlockError(message);
         showToast(message, 'error');
       },
@@ -332,7 +332,7 @@ export default function AdminInquiryDetailPage() {
           showToast('답변을 수정했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '답변 수정에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '답변 수정에 실패했어요.'), 'error');
         },
       },
     );
@@ -358,7 +358,7 @@ export default function AdminInquiryDetailPage() {
           showToast('답변을 등록했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '답변 등록에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '답변 등록에 실패했어요.'), 'error');
         },
       },
     );
@@ -374,7 +374,7 @@ export default function AdminInquiryDetailPage() {
           showToast('문의 상태를 변경했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
         },
       },
     );
@@ -403,7 +403,7 @@ export default function AdminInquiryDetailPage() {
         />
         <AdminEmpty
           title="문의 정보를 불러오지 못했어요"
-          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           action={
             <AdminButton
               variant="primary"

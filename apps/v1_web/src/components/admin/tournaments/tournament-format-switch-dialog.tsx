@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, Check, GitBranch, Users } from 'lucide-react';
 import { AdminButton, AdminDialog } from '@/components/admin';
 import { useSwitchV1AdminTournamentFormat } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import {
   TOURNAMENT_SWITCH_MODE_OPTIONS,
   resolveTournamentSwitchMode,
@@ -66,7 +66,7 @@ export function TournamentFormatSwitchDialog({
       onSwitched?.(updated);
       onClose();
     } catch (cause) {
-      setError(extractErrorMessage(cause, '대회 방식을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      setError(extractOperatorErrorMessage(cause, '대회 방식을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 

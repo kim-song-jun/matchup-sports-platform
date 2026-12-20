@@ -43,7 +43,7 @@ export async function hydrateApprovedTeamMatchAwaySnapshot(
   if (game === null || awayTeam === null) {
     throw new ConflictException({
       code: 'TEAM_MATCH_GAME_REQUIRED',
-      message: 'Approved TeamMatch requires its atomically created Game',
+      message: '승인된 팀매치에 연결된 경기 정보를 찾지 못했어요. 잠시 뒤 다시 시도해 주세요.',
     });
   }
   const awaySide = game.sides.find((side) => side.sideKey === V1GameSideKey.AWAY);
@@ -51,13 +51,13 @@ export async function hydrateApprovedTeamMatchAwaySnapshot(
   if (awaySide === undefined || awayLineup === undefined) {
     throw new ConflictException({
       code: 'TEAM_MATCH_GAME_REQUIRED',
-      message: 'Approved TeamMatch requires an AWAY side and lineup',
+      message: '승인된 팀매치의 상대팀 경기 정보를 찾지 못했어요. 잠시 뒤 다시 시도해 주세요.',
     });
   }
   if (awaySide.teamId !== null && awaySide.teamId !== awayTeam.id) {
     throw new ConflictException({
       code: 'TEAM_MATCH_GAME_REQUIRED',
-      message: 'The AWAY side is already pinned to another team',
+      message: '이 경기의 상대팀 자리에 이미 다른 팀이 정해져 있어요.',
     });
   }
   await tx.v1GameSide.update({

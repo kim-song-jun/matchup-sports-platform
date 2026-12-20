@@ -6,7 +6,7 @@ import { X } from 'lucide-react';
 import { AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminIntegrationSettings, useV1UpdateIntegrationSettings } from '@/hooks/admin/use-v1-admin-console';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1IntegrationKeySource } from '@/types/api';
 
 // undefined = 미변경(전송 안 함), ''(빈 문자열) = 삭제 의도(전송 시 서버가 env 폴백/미설정으로 되돌림),
@@ -62,13 +62,13 @@ export function IntegrationsView() {
           showToast('연동 설정을 저장했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '연동 설정 저장에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '연동 설정 저장에 실패했어요.'), 'error');
         },
       },
     );
   }
 
-  const errorMessage = isError ? extractErrorMessage(error, '연동 설정을 불러오지 못했어요.') : undefined;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '연동 설정을 불러오지 못했어요.') : undefined;
 
   return (
     <>

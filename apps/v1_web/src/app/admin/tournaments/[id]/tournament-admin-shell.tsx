@@ -21,7 +21,7 @@ import {
   useV1ChangeTournamentStatus,
   useV1UpdateTournamentVisibility,
 } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { canWriteTournamentAdmin, deriveTournamentAdminRole, type TournamentAdminRole } from '@/lib/admin-tournament-role';
 import { useTournamentOpsAccess } from './tournament-ops-quick-links';
 import { TournamentAdminProvider, type TournamentStatusAdvance } from './tournament-admin-context';
@@ -78,7 +78,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
           setRevertOpen(false);
           showToast(REVERT_COPY[tournament.status]?.toast ?? '상태를 변경했어요.', 'success');
         },
-        onError: (err) => showToast(extractErrorMessage(err, '상태를 되돌리지 못했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '상태를 되돌리지 못했어요.'), 'error'),
       },
     );
   };
@@ -98,7 +98,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
     return (
       <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">
-          {extractErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
+          {extractOperatorErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
         </p>
         <button
           type="button"
@@ -136,7 +136,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
         onSuccess: (res) => {
           showToast(res.alreadyInStatus ? '이미 이 상태예요.' : '상태를 변경했어요.', 'success');
         },
-        onError: (err) => showToast(extractErrorMessage(err, '상태 변경에 실패했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '상태 변경에 실패했어요.'), 'error'),
       },
     );
   };
@@ -146,7 +146,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
       { isPublic: next },
       {
         onSuccess: () => showToast('공개 상태를 저장했어요.', 'success'),
-        onError: (err) => showToast(extractErrorMessage(err, '공개 상태를 저장하지 못했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '공개 상태를 저장하지 못했어요.'), 'error'),
       },
     );
   };
@@ -265,7 +265,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
                 setCancelOpen(false);
                 showToast('대회를 취소했어요.', 'success');
               },
-              onError: (err) => showToast(extractErrorMessage(err, '대회 취소에 실패했어요.'), 'error'),
+              onError: (err) => showToast(extractOperatorErrorMessage(err, '대회 취소에 실패했어요.'), 'error'),
             });
           }}
           onClose={() => setCancelOpen(false)}

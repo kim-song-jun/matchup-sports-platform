@@ -7,7 +7,7 @@ import { PlacePicker } from '@/components/v1-ui/place-picker';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1UpdateLeagueVenue } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { placeFromView, toVenuePayload, type PlaceValue, PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1PlaceView } from '@/types/api';
 
@@ -46,7 +46,7 @@ export function LeagueVenueControl({
         setEditing(false);
         setFeedback({ kind: 'saved' });
       },
-      onError: (err) => setFeedback({ kind: 'error', message: extractErrorMessage(err, '기본 장소를 저장하지 못했어요.') }),
+      onError: (err) => setFeedback({ kind: 'error', message: extractOperatorErrorMessage(err, '기본 장소를 저장하지 못했어요.') }),
     });
   };
 

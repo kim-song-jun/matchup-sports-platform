@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
 import { useV1CreateAdCampaign, useV1UpdateAdCampaign } from '@/hooks/use-v1-ads';
 import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/admin/use-v1-admin-console';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdCampaign } from '@/types/ads';
 import { AdChannelFields, AdTextField } from './ads-view-form-fields';
 import {
@@ -115,7 +115,7 @@ export function AdForm({
     try {
       await onReload();
     } catch (reloadError) {
-      setError(extractErrorMessage(reloadError, '최신 내용을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      setError(extractOperatorErrorMessage(reloadError, '최신 내용을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setReloading(false);
     }

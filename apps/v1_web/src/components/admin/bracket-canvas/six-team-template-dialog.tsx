@@ -12,7 +12,7 @@ import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks
 import { formatSixTeamDirectFinalRule } from '@/lib/tournament-tie-break';
 import { useV1ApplyBracketTemplate } from '@/hooks/use-v1-bracket-canvas';
 import { v1Get, v1Post, v1Put } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { v1Keys } from '@/lib/query-keys';
 import { randomUuid } from '@/lib/uuid';
 import { randomIndex } from '@/lib/random-index';
@@ -61,7 +61,7 @@ export function SixTeamTemplateDialog(
     mutationFn: () => v1Post<FlexibleBracketPreview>(`${base}/preview`, input),
     onSuccess: setPreview,
     onError: (e) =>
-      setError(extractErrorMessage(e, '미리보기를 불러오지 못했어요.')),
+      setError(extractOperatorErrorMessage(e, '미리보기를 불러오지 못했어요.')),
   });
   const busy = apply.isPending || showPreview.isPending;
   return (
@@ -139,7 +139,7 @@ export function SixTeamTemplateDialog(
                       onError: (e) => {
                         setPreview(null);
                         setError(
-                          extractErrorMessage(
+                          extractOperatorErrorMessage(
                             e,
                             '대진을 만들지 못했어요. 다시 미리보기를 확인해 주세요.'
                           )
@@ -355,7 +355,7 @@ export function SixTeamDecisionPanel({
       );
     },
     onError: (e) =>
-      setError(extractErrorMessage(e, '진출팀을 변경하지 못했어요.')),
+      setError(extractOperatorErrorMessage(e, '진출팀을 변경하지 못했어요.')),
   });
   if (tournament.isError)
     return (

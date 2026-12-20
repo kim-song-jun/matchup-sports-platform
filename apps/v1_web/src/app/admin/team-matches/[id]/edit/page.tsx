@@ -13,7 +13,7 @@ import {
   useV1AdminTeamMatch,
   useV1UpdateAdminTeamMatchRecruitment,
 } from '@/hooks/admin/use-v1-admin-moderation';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { teamMatchDateErrors } from '@/lib/team-match-dates';
 import { V1_LEVELS } from '@/lib/v1-levels';
@@ -98,7 +98,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
       });
       router.push(result.detailRoute);
     } catch (error) {
-      showToast(extractErrorMessage(error, '팀매치 모집을 수정하지 못했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(error, '팀매치 모집을 수정하지 못했어요.'), 'error');
     }
   };
 
@@ -207,7 +207,7 @@ export default function AdminTeamMatchEditPage() {
   const params = useParams<{ id: string }>();
   const { data, isPending, isError, error, refetch } = useV1AdminTeamMatch(params.id);
   if (isPending) return <AdminTableSkeleton rows={6} />;
-  if (isError || !data) return <AdminEmpty title="팀매치 정보를 불러오지 못했어요" description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')} action={<AdminButton type="button" variant="primary" onClick={() => void refetch()}>다시 시도</AdminButton>} />;
+  if (isError || !data) return <AdminEmpty title="팀매치 정보를 불러오지 못했어요" description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')} action={<AdminButton type="button" variant="primary" onClick={() => void refetch()}>다시 시도</AdminButton>} />;
   if (!data.platformManaged || !['recruiting', 'closed'].includes(data.status) || data.league || data.tournament) return <AdminEmpty title="수정할 수 없는 팀매치예요" description="모집 중·마감된 팀매치만 고칠 수 있어요." action={<AdminLinkButton href={`/admin/team-matches/${encodeURIComponent(data.teamMatchId)}`} variant="secondary">상세로</AdminLinkButton>} />;
   return <EditForm key={data.version} teamMatch={data} />;
 }

@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import type { Workbook } from 'exceljs';
 import { AdminButton } from '@/components/admin';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 export function WorkbookFileButtons({ name, disabled, write, read }: {
   name: string; disabled?: boolean; write: () => Promise<Workbook>; read?: (book: Workbook) => Promise<void>;
@@ -11,7 +11,7 @@ export function WorkbookFileButtons({ name, disabled, write, read }: {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   async function run(fn: () => Promise<void>) {
     setBusy(true); setError('');
-    try { await fn(); } catch (e) { setError(extractErrorMessage(e, '엑셀 작업을 완료하지 못했어요.')); }
+    try { await fn(); } catch (e) { setError(extractOperatorErrorMessage(e, '엑셀 작업을 완료하지 못했어요.')); }
     finally { setBusy(false); }
   }
   return <div className="flex flex-wrap items-center gap-2">

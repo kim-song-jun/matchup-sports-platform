@@ -117,7 +117,7 @@ describe('describeResultReviewError — 재제출 거부 문구 (Task 166 contra
 
 describe('describeResultReviewError — RESULT_ALREADY_OFFICIAL (contract 신설 409)', () => {
   it('영문 서버 원문 대신 한국어 안내로 노출되고, 다음 행동을 말한다', () => {
-    // 매핑이 없으면 `extractErrorMessage` 폴백이 서버 원문("This game already has an
+    // 매핑이 없으면 `extractOperatorErrorMessage` 폴백이 서버 원문("This game already has an
     // official result; use a correction instead")을 그대로 화면에 띄운다.
     const message = describeResultReviewError({
       response: {

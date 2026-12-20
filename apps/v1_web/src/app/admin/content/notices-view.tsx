@@ -24,7 +24,7 @@ import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useTemporaryContentAssets } from '@/hooks/use-temporary-content-assets';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { EMPTY_RICH_CONTENT, isRichContentEmpty, resolveRichContent, richContentPlainText } from '@/lib/rich-content';
 import type {
   AdminListFilters,
@@ -185,7 +185,7 @@ export function NoticesView() {
           showToast(payload.status === 'published' ? '공지를 수정하고 발행 상태로 저장했어요.' : '공지 수정사항을 초안으로 저장했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '공지 수정에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '공지 수정에 실패했어요.'), 'error');
         },
       });
       return;
@@ -199,7 +199,7 @@ export function NoticesView() {
         showToast(payload.status === 'published' ? '공지를 발행했어요.' : '공지 초안을 저장했어요.', 'success');
       },
       onError: (err) => {
-        showToast(extractErrorMessage(err, '공지 저장에 실패했어요.'), 'error');
+        showToast(extractOperatorErrorMessage(err, '공지 저장에 실패했어요.'), 'error');
       },
     });
   }
@@ -216,7 +216,7 @@ export function NoticesView() {
     count: option.value ? audienceCounts?.[option.value] : audienceTotal,
   }));
 
-  const errorMessage = isError ? extractErrorMessage(error, '공지 목록을 불러오지 못했어요.') : undefined;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '공지 목록을 불러오지 못했어요.') : undefined;
 
   return (
     <>

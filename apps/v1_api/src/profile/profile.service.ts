@@ -183,7 +183,7 @@ export class ProfileService {
         : before?.email ?? null;
 
     if (!nickname || !gender || (hasPassword && !email)) {
-      throw validationError('nickname and gender are required; email is required for password accounts', 'profile');
+      throw validationError('닉네임과 성별을 입력해 주세요. 비밀번호로 가입한 계정은 이메일도 입력해 주세요.', 'profile');
     }
 
     // Signup requires a name, so a profile save without one is refused, including for legacy accounts that never had one.
@@ -192,7 +192,7 @@ export class ProfileService {
     }
 
     if (birthDate && !isValidBirthDateDigits(birthDate)) {
-      throw validationError('Birth date must be a valid YYYYMMDD value', 'birthDate');
+      throw validationError('생년월일을 8자리 숫자(예: 19900101)로 올바르게 입력해 주세요.', 'birthDate');
     }
     // Only a changed value is checked, so an account already holding an under-14 date can still edit other fields.
     // Legacy stored values may carry separators ('YYYY-MM-DD'); compare digits only.
@@ -233,14 +233,14 @@ export class ProfileService {
     if (existingPhone) {
       throw new ConflictException({
         code: 'PHONE_CONFLICT',
-        message: 'Phone is already registered',
+        message: '이미 다른 계정에서 사용 중인 번호예요.',
       });
     }
 
     if (existingNickname) {
       throw new ConflictException({
         code: 'NICKNAME_CONFLICT',
-        message: 'Nickname is already registered',
+        message: '이미 다른 사용자가 쓰고 있는 닉네임이에요.',
       });
     }
 
@@ -391,7 +391,7 @@ export class ProfileService {
       },
       include: { profile: true, reputationSummary: true },
     });
-    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: 'User was not found' });
+    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: '사용자를 찾지 못했어요.' });
 
     // reputation.mannerScore/reviewCount도 캐시가 아니라 매 요청마다 live로 재계산한다 —
     // 캐시(V1UserReputationSummary)는 72시간 경과 단독으로는 갱신되지 않아 헤드라인 평점 배지가
@@ -760,7 +760,7 @@ export class ProfileService {
     });
 
     if (!region) {
-      throw validationError('regionId must be an active district region', 'regionId');
+      throw validationError('선택한 지역을 사용할 수 없어요. 시·군·구 단위 지역을 골라 주세요.', 'regionId');
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -795,7 +795,7 @@ export class ProfileService {
     validateNoDuplicates(dto.regions.map((region) => region.regionId), 'regions');
 
     if (dto.regions.filter((region) => region.primary).length > 1) {
-      throw validationError('Only one primary region is allowed', 'regions.primary');
+      throw validationError('대표 지역은 하나만 고를 수 있어요.', 'regions.primary');
     }
 
     await this.validateSports(dto.sports);
@@ -1078,7 +1078,7 @@ export class ProfileService {
         select: { accountStatus: true },
       });
       if (!current || current.accountStatus !== 'active') {
-        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot be modified' });
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 정보를 바꿀 수 없어요.' });
       }
 
       const admin = await tx.v1AdminUser.findUnique({
@@ -1088,7 +1088,7 @@ export class ProfileService {
       if (admin?.status === 'active') {
         throw new ForbiddenException({
           code: 'ADMIN_WITHDRAWAL_FORBIDDEN',
-          message: 'Active admins cannot request account withdrawal',
+          message: '운영자 권한이 있는 계정은 탈퇴를 요청할 수 없어요.',
         });
       }
 
@@ -1207,16 +1207,16 @@ export class ProfileService {
         authIdentities: { where: { status: 'active' }, select: { provider: true, passwordHash: true } },
       },
     });
-    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: 'User was not found' });
+    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: '사용자를 찾지 못했어요.' });
     if (user.accountStatus === 'deleted') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Deleted account cannot access profile' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '삭제된 계정이라 프로필을 볼 수 없어요.' });
     }
     return user;
   }
 
   private assertMutableAccount(user: V1AuthUser) {
     if (user.accountStatus !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot be modified' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 정보를 바꿀 수 없어요.' });
     }
   }
 
@@ -1273,7 +1273,7 @@ export class ProfileService {
       });
 
       if (!activeSport) {
-        throw validationError('Sport is not active or does not exist', 'sports');
+        throw validationError('선택한 종목을 사용할 수 없어요. 다른 종목을 골라 주세요.', 'sports');
       }
 
       // [D14] 선호 포지션은 **종목별로** 유효 집합이 다르다. 전역 화이트리스트 하나로
@@ -1308,7 +1308,7 @@ export class ProfileService {
         });
 
         if (!level) {
-          throw validationError('Level does not belong to the selected active sport', 'sports.levelId');
+          throw validationError('선택한 종목에 없는 실력 단계예요. 다시 골라 주세요.', 'sports.levelId');
         }
       }
     }
@@ -1326,14 +1326,14 @@ export class ProfileService {
     });
 
     if (count !== regionIds.length) {
-      throw validationError('Region is not an active district region', 'regions');
+      throw validationError('선택한 지역을 사용할 수 없어요. 시·군·구 단위 지역을 골라 주세요.', 'regions');
     }
   }
 }
 
 function validateNoDuplicates(values: string[], field: string) {
   if (new Set(values).size !== values.length) {
-    throw validationError(`Duplicate ${field} are not allowed`, field);
+    throw validationError('같은 항목이 두 번 들어 있어요. 한 번씩만 골라 주세요.', field);
   }
 }
 

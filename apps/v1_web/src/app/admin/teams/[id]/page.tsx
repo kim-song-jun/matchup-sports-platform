@@ -20,7 +20,7 @@ import {
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminTeam, useV1RenameArchivedTeam } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { teamRoleLabel } from '@/lib/v1-status-labels';
 import type { V1AdminTeamDetail } from '@/types/api';
 import { useAdminListReturnHref } from '../../use-admin-url-list-query';
@@ -132,7 +132,7 @@ export default function AdminTeamDetailPage() {
         <AdminPageHeader eyebrow="플랫폼 · 팀" title="팀 상세" action={<BackLink />} />
         <AdminEmpty
           title="팀 정보를 불러오지 못했어요"
-          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           action={
             <AdminButton
               variant="primary"
@@ -162,7 +162,7 @@ export default function AdminTeamDetailPage() {
           setRenameOpen(false);
           showToast('팀 이름을 바꿨어요. 이제 팀 목록의 상태 변경에서 보관을 풀 수 있어요.', 'success');
         },
-        onError: (err) => setRenameError(extractErrorMessage(err, '이름을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setRenameError(extractOperatorErrorMessage(err, '이름을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   };

@@ -8,6 +8,7 @@ import { V1DataSourceProvider } from '@/components/providers/v1-data-source';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { AbnormalEndDialog, OperateConsoleCore, type OperateConsoleRuntime } from '@/shared/game-operations';
 import { createAdminDemoSource } from '@/lib/tournament-admin-demo';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { appendFieldDemoEvent, commandFieldDemo, createFieldDemo, fieldDemoCommandResult, FIELD_DEMO_ACTOR_ID, FIELD_DEMO_GAME_ID, type FieldDemoState } from '@/lib/field-console-demo';
 import { v1Keys } from '@/lib/query-keys';
 import { FieldConsoleGuide } from './field-console-guide';
@@ -121,7 +122,7 @@ function FieldConsoleSession({ previewPhase = 'before' }: { previewPhase?: 'befo
         operations, postGameCommand: async (gameId, command, body) => {
           if (gameId !== FIELD_DEMO_GAME_ID) throw new Error('샘플 경기만 조작할 수 있어요.');
           const next = commandFieldDemo(current.current, command, body.expectedVersion); publish(next); return fieldDemoCommandResult(next);
-        }, gameOperationsErrorMessage: (code) => `샘플 기록을 처리하지 못했어요. (${code})`, isRetryableGameOperationsErrorCode: () => false }}
+        }, gameOperationsErrorMessage: (code) => `샘플 기록을 처리하지 못했어요. (${code})`, errorMessage: extractOperatorErrorMessage, isRetryableGameOperationsErrorCode: () => false }}
       gameDetail={detail} lineupsQuery={{ data: state.game.lineups, isLoading: false, isError: false, error: null, refetch: async () => state.game.lineups }}
       leaseRequired takeoverEnabled operatorScopeKey="FIELD_OPERATOR" operationContextKey="sample-field-console"
       headerTopClass="top-0" allowPenaltyShootout={false} resultReviewEnabled={false} sampleMode

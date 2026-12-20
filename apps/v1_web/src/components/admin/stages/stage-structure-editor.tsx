@@ -7,7 +7,7 @@ import type { StagePlanView } from '@/types/stage-plan';
 import { AdminButton } from '@/components/admin';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 export function StageStructureEditor({ tournamentId, view, defaultOpen = false, onNotify }: { tournamentId: string; view: StagePlanView; defaultOpen?: boolean; onNotify?: (message: string, variant?: 'success' | 'error') => void }) {
   const api = useStagePlan(tournamentId), [plan, setPlan] = useState(view.config), [reason, setReason] = useState(''), [error, setError] = useState('');
@@ -26,7 +26,7 @@ export function StageStructureEditor({ tournamentId, view, defaultOpen = false, 
   async function reload() {
     if (!await confirm({ title: '구성 입력을 다시 불러올까요?', message: '현재 작성 중인 구성과 변경 사유를 최신 저장값으로 바꿔요.', confirmLabel: '다시 불러오기' })) return;
     const result = await api.view.refetch();
-    if (result.isError || !result.data) { setError(extractErrorMessage(result.error, '최신 구성을 불러오지 못했어요. 입력은 유지돼요.')); return; }
+    if (result.isError || !result.data) { setError(extractOperatorErrorMessage(result.error, '최신 구성을 불러오지 못했어요. 입력은 유지돼요.')); return; }
     setPlan(result.data.config); setReason(''); setError('');
     setBaseline({ revision: result.data.revision, serialized: JSON.stringify(result.data.config) });
   }
@@ -47,7 +47,7 @@ export function StageStructureEditor({ tournamentId, view, defaultOpen = false, 
       setPlan(saved.config); setReason('');
       setBaseline({ revision: saved.revision, serialized: JSON.stringify(saved.config) });
       onNotify?.('단계·편성 구성을 저장했어요.', 'success');
-    } catch (cause) { setError(extractErrorMessage(cause, '대회 구성을 변경하지 못했어요.')); }
+    } catch (cause) { setError(extractOperatorErrorMessage(cause, '대회 구성을 변경하지 못했어요.')); }
   }
   const editorBody = (
     <>

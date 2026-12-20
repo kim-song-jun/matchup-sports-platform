@@ -5,7 +5,7 @@ import { Megaphone, Send, Pencil, Ellipsis } from 'lucide-react';
 import { ActionMenu } from '@/components/v1-ui/action-menu';
 import { useV1AdminAnnouncements, useV1CreateAnnouncement, useV1DeleteAnnouncement, useV1PublishAnnouncement, useV1UpdateAnnouncement } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentAnnouncement, V1AnnouncementAudience, V1AnnouncementCategory } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { getTournamentAnnouncementCategoryLabel } from '@/components/tournaments/tournament-announcement-category';
@@ -112,7 +112,7 @@ export function AnnouncementsTab({
             showToast('공지를 수정했어요.', 'success');
           },
           onError: (err) =>
-            showToast(extractErrorMessage(err, '공지 수정에 실패했어요.'), 'error'),
+            showToast(extractOperatorErrorMessage(err, '공지 수정에 실패했어요.'), 'error'),
         },
       );
       return;
@@ -131,7 +131,7 @@ export function AnnouncementsTab({
           showToast('공지를 작성했어요.', 'success');
         },
         onError: (err) =>
-          showToast(extractErrorMessage(err, '공지 작성에 실패했어요.'), 'error'),
+          showToast(extractOperatorErrorMessage(err, '공지 작성에 실패했어요.'), 'error'),
       },
     );
   };
@@ -152,7 +152,7 @@ export function AnnouncementsTab({
         }
       },
       onError: (err) =>
-        showToast(extractErrorMessage(err, '공지 발행에 실패했어요.'), 'error'),
+        showToast(extractOperatorErrorMessage(err, '공지 발행에 실패했어요.'), 'error'),
     });
   };
 
@@ -170,7 +170,7 @@ export function AnnouncementsTab({
         showToast('공지를 삭제했어요.', 'success');
       },
       onError: (err) =>
-        showToast(extractErrorMessage(err, '공지 삭제에 실패했어요.'), 'error'),
+        showToast(extractOperatorErrorMessage(err, '공지 삭제에 실패했어요.'), 'error'),
     });
   };
 
@@ -330,7 +330,7 @@ export function AnnouncementsTab({
         rows={announcements}
         keyExtractor={(ann) => ann.id}
         loading={annPending}
-        error={annError ? extractErrorMessage(annErr, '공지 목록을 불러오지 못했어요.') : undefined}
+        error={annError ? extractOperatorErrorMessage(annErr, '공지 목록을 불러오지 못했어요.') : undefined}
         onRetry={() => void annRefetch()}
         empty={<AdminEmpty title="공지가 없어요" description="아직 작성된 공지가 없어요." />}
         minCardWidth="100%"

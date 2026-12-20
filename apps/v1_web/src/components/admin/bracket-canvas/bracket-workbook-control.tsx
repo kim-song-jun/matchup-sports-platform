@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import type { Workbook } from 'exceljs';
 import type { CourtChoice } from '@/lib/fixture-assignment';
 import type { FixtureEdit } from '@/lib/bracket-workbook';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { AdminButton, AdminToolDisclosure } from '@/components/admin';
 import type { V1AdminTournamentBracket } from '@/types/api';
@@ -21,7 +21,7 @@ export function BracketWorkbookControl({ tournamentId, bracket, courts, canWrite
   const [busy, setBusy] = useState(false);
   async function run(action: () => Promise<void>) {
     setBusy(true); setMessage('');
-    try { await action(); } catch (err) { setMessage(extractErrorMessage(err, '엑셀 작업을 완료하지 못했어요.')); }
+    try { await action(); } catch (err) { setMessage(extractOperatorErrorMessage(err, '엑셀 작업을 완료하지 못했어요.')); }
     finally { setBusy(false); }
   }
   async function download() {
@@ -51,7 +51,7 @@ export function BracketWorkbookControl({ tournamentId, bracket, courts, canWrite
     let saved = 0;
     for (const edit of edits) {
       try { await save(edit); saved++; }
-      catch (err) { throw new Error(saved + '경기 저장 후 중단 · ' + edit.description + ' · ' + extractErrorMessage(err, '저장 실패')); }
+      catch (err) { throw new Error(saved + '경기 저장 후 중단 · ' + edit.description + ' · ' + extractOperatorErrorMessage(err, '저장 실패')); }
     }
     setMessage(saved + '경기를 반영했어요.');
   }

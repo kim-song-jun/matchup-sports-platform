@@ -5,7 +5,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useV1HideAdminMatch, useV1UnhideAdminMatch } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { ADMIN_MATCH_HIDDEN_BY_LABEL } from '@/lib/admin-labels';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminMatchDetail } from '@/types/api';
 import { AdminButton } from './admin-button';
 import { AdminReasonConfirmDialog } from './admin-reason-confirm-dialog';
@@ -23,7 +23,7 @@ function visibilityErrorMessage(error: unknown, fallback: string): string {
   const code = extractErrorCode(error);
   if (code === 'PERMISSION_DENIED') return '권한이 없어요.';
   if (code === 'NOT_FOUND') return '매치를 찾을 수 없어요.';
-  return extractErrorMessage(error, fallback);
+  return extractOperatorErrorMessage(error, fallback);
 }
 
 /** 숨긴 매치 상세 맨 위에 붙는 안내. 누가 언제 왜 숨겼는지를 한눈에 보인다. */

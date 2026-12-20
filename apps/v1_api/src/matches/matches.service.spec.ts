@@ -127,6 +127,7 @@ describe('MatchesService', () => {
       updateMany: jest.Mock;
     };
     v1MatchParticipant: {
+      findUnique: jest.Mock;
       findMany: jest.Mock;
       groupBy: jest.Mock;
       count: jest.Mock;
@@ -135,7 +136,7 @@ describe('MatchesService', () => {
       updateMany: jest.Mock;
       upsert: jest.Mock;
     };
-    v1StatusChangeLog: { create: jest.Mock };
+    v1StatusChangeLog: { create: jest.Mock; createMany: jest.Mock; findFirst: jest.Mock };
     v1Sport: { findFirst: jest.Mock };
     v1Region: { findFirst: jest.Mock };
     $transaction: jest.Mock;
@@ -164,6 +165,7 @@ describe('MatchesService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       v1MatchParticipant: {
+        findUnique: jest.fn(),
         findMany: jest.fn(),
         groupBy: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
@@ -172,7 +174,11 @@ describe('MatchesService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         upsert: jest.fn(),
       },
-      v1StatusChangeLog: { create: jest.fn().mockResolvedValue({ id: 'log-1' }) },
+      v1StatusChangeLog: {
+        create: jest.fn().mockResolvedValue({ id: 'log-1' }),
+        createMany: jest.fn().mockResolvedValue({ count: 2 }),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       v1Sport: { findFirst: jest.fn() },
       v1Region: { findFirst: jest.fn() },
       $transaction: jest.fn(),
@@ -611,6 +617,137 @@ describe('MatchesService', () => {
       response: { code: 'STATE_CONFLICT' },
     });
     expect(prisma.v1StatusChangeLog.create).not.toHaveBeenCalled();
+  });
+
+  describe('changeParticipant: 호스트의 승인 취소·불참 처리를 당사자에게 알린다', () => {
+    const participantRow = {
+      id: 'participant-1',
+      matchId: 'match-1',
+      userId: otherUser.id,
+      applicationId: 'app-1',
+      role: 'participant',
+      status: 'active',
+    };
+
+    function arrangeParticipant(matchOverrides: Record<string, unknown> = {}) {
+      prisma.v1MatchParticipant.findUnique.mockResolvedValue(participantRow);
+      prisma.v1Match.findFirst.mockResolvedValue(matchRow(matchOverrides));
+      prisma.v1MatchApplication.updateMany.mockResolvedValue({ count: 1 });
+      prisma.v1MatchParticipant.update.mockResolvedValue({});
+    }
+
+    it('승인 취소는 참가자에게 사유가 담긴 match_participant_removed 를 보내고 응답 모양은 그대로다', async () => {
+      arrangeParticipant();
+
+      const result = await service.changeParticipant(host, 'participant-1', 'removed', { reason: ' 인원 조정 ' });
+
+      expect(result).toEqual({
+        matchId: 'match-1',
+        participantId: 'participant-1',
+        applicationId: 'app-1',
+        status: 'removed',
+        applicationStatus: 'cancelled_by_host',
+        detailRoute: '/matches/match-1',
+      });
+      expect(notifications.emitNotification).toHaveBeenCalledTimes(1);
+      expect(notifications.emitNotification).toHaveBeenCalledWith(
+        otherUser.id,
+        'match_participant_removed',
+        'match-1',
+        '"테스트 매치" 매치 참가 승인이 취소됐어요. 사유: 인원 조정',
+      );
+    });
+
+    it('불참 처리도 참가자에게 사유와 함께 match_no_show 로 알린다', async () => {
+      arrangeParticipant({ startAt: PAST });
+
+      await service.changeParticipant(host, 'participant-1', 'no_show', { reason: '연락 없이 불참' });
+
+      expect(notifications.emitNotification).toHaveBeenCalledWith(
+        otherUser.id,
+        'match_no_show',
+        'match-1',
+        '"테스트 매치" 매치 불참으로 기록됐어요. 사유: 연락 없이 불참',
+      );
+    });
+
+    it('신청 상태가 바뀌어 처리에 실패하면 알리지 않는다', async () => {
+      arrangeParticipant();
+      prisma.v1MatchApplication.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.changeParticipant(host, 'participant-1', 'removed', { reason: '인원 조정' })).rejects.toBeInstanceOf(ConflictException);
+
+      expect(notifications.emitNotification).not.toHaveBeenCalled();
+    });
+
+    it('호스트가 아니면 403 이고 알리지 않는다', async () => {
+      arrangeParticipant();
+
+      await expect(service.changeParticipant(otherUser, 'participant-1', 'removed', { reason: '인원 조정' })).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(notifications.emitNotification).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('호스트가 승인을 취소한 신청자의 화면', () => {
+    const removedViewerMatch = (overrides: Record<string, unknown> = {}) => matchRow({
+      sport: { id: 'sport-1', name: '풋살' },
+      region: null,
+      participants: [],
+      applications: [{ id: 'app-1', applicantUserId: otherUser.id, status: 'cancelled_by_host' }],
+      hostUser: { id: host.id, profile: { nickname: '호스트', displayName: null, profileImageUrl: null }, reputationSummary: null },
+      ...overrides,
+    });
+
+    it('detail: 본인 viewer 에 호스트가 남긴 사유를 실어 준다', async () => {
+      prisma.v1Match.findFirst.mockResolvedValue(removedViewerMatch());
+      prisma.v1StatusChangeLog.findFirst.mockResolvedValue({ reason: '인원 조정' });
+
+      const result = await service.detail(otherUser, 'match-1');
+
+      expect(prisma.v1StatusChangeLog.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: { targetType: 'match_application', targetId: 'app-1', toStatus: 'cancelled_by_host' },
+      }));
+      expect(result.viewer).toMatchObject({ state: 'cancelled_by_host', applicationId: 'app-1', endedReason: '인원 조정' });
+    });
+
+    it('detail: 다른 상태의 신청자와 비로그인에게는 사유를 조회하지도 내려주지도 않는다', async () => {
+      prisma.v1Match.findFirst.mockResolvedValue(removedViewerMatch({
+        applications: [{ id: 'app-2', applicantUserId: otherUser.id, status: 'rejected' }],
+      }));
+
+      const rejected = await service.detail(otherUser, 'match-1');
+      const guest = await service.detail(null, 'match-1');
+
+      expect(prisma.v1StatusChangeLog.findFirst).not.toHaveBeenCalled();
+      expect(rejected.viewer).not.toHaveProperty('endedReason');
+      expect(guest.viewer).not.toHaveProperty('endedReason');
+    });
+
+    it('myMatches: includeRemoved 를 켜야 호스트가 승인을 취소한 매치를 최근 30일 범위로 더한다', async () => {
+      await service.myMatches(otherUser, { mode: 'joined' });
+      expect(prisma.v1Match.findMany.mock.calls[0][0].where.OR).toHaveLength(2);
+
+      await service.myMatches(otherUser, { mode: 'joined', includeRemoved: true });
+      const clauses = prisma.v1Match.findMany.mock.calls[1][0].where.OR;
+      expect(clauses).toHaveLength(3);
+      expect(clauses[2]).toMatchObject({
+        status: { not: 'cancelled' },
+        applications: { some: { applicantUserId: otherUser.id, status: 'cancelled_by_host' } },
+      });
+      const since: Date = clauses[2].applications.some.reviewedAt.gte;
+      const days = (Date.now() - since.getTime()) / (24 * 60 * 60 * 1000);
+      expect(days).toBeGreaterThan(29.9);
+      expect(days).toBeLessThan(30.1);
+    });
+
+    it('myMatches: 승인이 취소된 매치의 viewerState 는 cancelled_by_host 로 내려간다', async () => {
+      prisma.v1Match.findMany.mockResolvedValue([removedViewerMatch()]);
+
+      const result = await service.myMatches(otherUser, { mode: 'joined', includeRemoved: true });
+
+      expect(result.items[0]).toMatchObject({ viewerState: 'cancelled_by_host', viewer: { state: 'cancelled_by_host', applicationId: 'app-1' } });
+    });
   });
 
   it('rejectApplication: 신청 취소와 경쟁해 requested 전이가 실패하면 거절 성공으로 보고하지 않는다', async () => {

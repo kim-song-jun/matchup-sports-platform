@@ -105,6 +105,20 @@ describe('내 개인·팀 매치 이력', () => {
     expect(screen.getByText('호스트가 참여 여부를 확인하고 있어요.')).toBeInTheDocument();
   });
 
+  it('참여 이력은 호스트가 승인을 취소한 매치까지 요청하고, 그 매치를 "승인 취소"로 보여 준다', () => {
+    const item = { id: 'm6', title: '승인이 취소된 매치', startsAt: '2099-09-29T07:15:00Z', status: 'recruiting', displayState: 'recruiting', viewerState: 'cancelled_by_host' };
+    mock.personalQuery.mockReturnValue({ ...emptyQuery(), data: { pages: [{ items: [item] }] } });
+    render(<MyMatchesPageClient mode="joined" />);
+
+    expect(mock.personalQuery).toHaveBeenCalledWith('joined', expect.objectContaining({ includeRemoved: true }));
+    const head = screen.getByText('승인이 취소된 매치').closest('.tm-my-card-head');
+    expect(head?.querySelector('.tm-my-card-status')?.textContent).toBe('승인 취소');
+    expect(screen.getByText('호스트가 참가 승인을 취소했어요. 이 경기에는 참가하지 않아요.')).toBeInTheDocument();
+    // 후기·확정 안내가 붙지 않는다.
+    expect(screen.queryByText('참가가 확정됐어요. 장소와 시간을 확인해 보세요.')).toBeNull();
+    expect(screen.queryByRole('link', { name: '후기 남기기' })).toBeNull();
+  });
+
   it('승인되지 않은 신청자에게는 시작 후에도 승인 대기로 보인다', () => {
     const item = { id: 'm5', title: '신청만 한 매치', startsAt: '2026-09-29T07:15:00Z', status: 'expired', displayState: 'in_progress', viewerState: 'requested' };
     mock.personalQuery.mockReturnValue({ ...emptyQuery(), data: { pages: [{ items: [item] }] } });
@@ -213,7 +227,7 @@ describe('내 개인·팀 매치 이력', () => {
 
     render(<MyMatchesPageClient mode="created" />);
 
-    expect(mock.personalQuery).toHaveBeenCalledWith('created', { enabled: false });
+    expect(mock.personalQuery).toHaveBeenCalledWith('created', expect.objectContaining({ enabled: false }));
     expect(mock.teamQuery).toHaveBeenCalledWith('created', { enabled: true });
     expect(screen.getByRole('link', { name: '팀매치 관리' })).toHaveAttribute('href', '/team-matches/tm-1');
     expect(screen.getByRole('link', { name: '상세' })).toHaveAttribute(

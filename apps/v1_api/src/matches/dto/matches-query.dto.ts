@@ -92,4 +92,10 @@ export class MyMatchesQueryDto {
   @IsOptional()
   @IsIn(['joined', 'created'])
   mode?: 'joined' | 'created';
+
+  /** `mode=joined` 에서 호스트가 승인을 취소한 매치도 최근 30일간 함께 돌려준다. 이력 화면만 켠다. */
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  includeRemoved?: boolean;
 }

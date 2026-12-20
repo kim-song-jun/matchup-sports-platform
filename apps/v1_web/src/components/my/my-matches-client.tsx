@@ -17,7 +17,7 @@ export function MyMatchesPageClient({ mode }: { mode: 'joined' | 'created' }) {
   const typeFilter = parseTypeFilter(searchParams.get('type'));
   const personalEnabled = typeFilter !== 'team';
   const teamEnabled = typeFilter !== 'personal';
-  const personalQuery = useV1MyMatchesInfinite(mode, { enabled: personalEnabled });
+  const personalQuery = useV1MyMatchesInfinite(mode, { enabled: personalEnabled, includeRemoved: true });
   const teamQuery = useV1MyTeamMatchesInfinite(mode === 'created' ? 'created' : 'applied', { enabled: teamEnabled });
 
   const personalMatches = personalQuery.data
@@ -243,6 +243,7 @@ function toPersonalStatus(match: V1Match): MyMatchStatus {
   const display = match.displayState ?? match.status;
   if (display === 'on_hold') return 'on_hold';
   if (state === 'requested') return 'pending';
+  if (state === 'cancelled_by_host') return 'ended';
   if (display === 'scheduled' || display === 'in_progress') return display;
   if (display === 'completed' || display === 'expired' || display === 'closed' || display === 'cancelled') return 'ended';
   if (state === 'approved' || state === 'participant') return 'approved';
@@ -263,6 +264,7 @@ function isReviewablePersonalMatch(match: V1Match) {
 }
 
 function personalStatusLabel(status: MyMatchStatus, match: V1Match) {
+  if (getViewerState(match) === 'cancelled_by_host') return '승인 취소';
   if ((match.displayState ?? match.status) === 'completed') {
     return match.viewer?.participantStatus === 'no_show' ? '불참' : '참여 완료';
   }
@@ -297,6 +299,7 @@ function teamRelationLabel(relation: V1MyTeamMatch['relation']) {
 }
 
 function buildPersonalNote(match: V1Match, status: MyMatchStatus) {
+  if (getViewerState(match) === 'cancelled_by_host') return '호스트가 참가 승인을 취소했어요. 이 경기에는 참가하지 않아요.';
   if ((match.displayState ?? match.status) === 'completed' && match.viewer?.participantStatus === 'no_show') return '불참으로 확인된 경기예요. 개인 경기 점수는 기록되지 않아요.';
   const display = match.displayState ?? match.status;
   if (status !== 'pending' && display === 'in_progress') return '경기가 진행 중이에요.';

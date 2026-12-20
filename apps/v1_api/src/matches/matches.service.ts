@@ -280,6 +280,19 @@ export class MatchesService {
                   },
                 },
               },
+              // 호스트가 승인을 취소한 매치. 매치 자체가 취소돼 접수 중 신청이 함께 닫힌 경우는 제외한다.
+              ...(query.includeRemoved
+                ? [{
+                    status: { not: 'cancelled' as const },
+                    applications: {
+                      some: {
+                        applicantUserId: user.id,
+                        status: 'cancelled_by_host' as const,
+                        reviewedAt: { gte: new Date(Date.now() - REMOVED_HISTORY_DAYS * 24 * 60 * 60 * 1000) },
+                      },
+                    },
+                  }]
+                : []),
             ],
           };
     const matches = await this.prisma.v1Match.findMany({
@@ -374,7 +387,9 @@ export class MatchesService {
         trustState: match.hostUser.reputationSummary?.trustState ?? 'none',
       },
       participantsPreview,
-      viewer,
+      viewer: viewer.state === 'cancelled_by_host' && viewer.applicationId
+        ? { ...viewer, endedReason: await this.findHostCancelReason(viewer.applicationId) }
+        : viewer,
       canComplete: viewer.state === 'host' && ['recruiting', 'closed'].includes(match.status)
         && this.getDisplayState(match) === 'completion_pending',
       canWithdraw: viewer.state === 'participant' && ['recruiting', 'closed'].includes(match.status)
@@ -1317,7 +1332,7 @@ export class MatchesService {
     const target = await this.prisma.v1MatchParticipant.findUnique({ where: { id: participantId }, select: { matchId: true } });
     if (!target) throw new NotFoundException({ code: 'NOT_FOUND', message: '참가자를 찾을 수 없어요.' });
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "v1_matches" WHERE id = ${target.matchId} FOR UPDATE`;
       const match = await tx.v1Match.findFirst({ where: { id: target.matchId, deletedAt: null } });
       if (!match) throw new NotFoundException({ code: 'NOT_FOUND', message: '매치를 찾을 수 없어요.' });
@@ -1340,8 +1355,22 @@ export class MatchesService {
         { targetType: 'match_participant', targetId: participantId, fromStatus: 'active', toStatus: status, actorType: 'user', actorUserId: user.id, reason },
         { targetType: 'match_application', targetId: participant.applicationId, fromStatus: 'approved', toStatus: 'cancelled_by_host', actorType: 'user', actorUserId: user.id, reason },
       ] });
-      return { matchId: match.id, participantId, applicationId: participant.applicationId, status, applicationStatus: 'cancelled_by_host' as const, detailRoute: `/matches/${match.id}` };
+      return {
+        response: { matchId: match.id, participantId, applicationId: participant.applicationId, status, applicationStatus: 'cancelled_by_host' as const, detailRoute: `/matches/${match.id}` },
+        recipientUserId: participant.userId,
+        matchTitle: match.title,
+      };
     });
+
+    // 알림: 당사자에게 처리 결과와 호스트가 남긴 사유를 알린다 (fire-and-forget)
+    void this.notifications.emitNotification(
+      result.recipientUserId,
+      status === 'removed' ? 'match_participant_removed' : 'match_no_show',
+      result.response.matchId,
+      `"${result.matchTitle}" 매치 ${status === 'removed' ? '참가 승인이 취소됐어요' : '불참으로 기록됐어요'}. 사유: ${reason}`,
+    );
+
+    return result.response;
   }
 
   async withdrawApplication(
@@ -1662,6 +1691,16 @@ export class MatchesService {
     };
   }
 
+  /** 호스트가 승인을 취소하며 남긴 사유(없으면 null). 취소 당사자에게만 내려준다. */
+  private async findHostCancelReason(applicationId: string): Promise<string | null> {
+    const log = await this.prisma.v1StatusChangeLog.findFirst({
+      where: { targetType: 'match_application', targetId: applicationId, toStatus: 'cancelled_by_host' },
+      orderBy: { createdAt: 'desc' },
+      select: { reason: true },
+    });
+    return log?.reason ?? null;
+  }
+
   private getViewer(match: MatchWithRelations, user: V1AuthUser | null) {
     if (!user) {
       return {
@@ -1945,6 +1984,9 @@ function resolveReopenDeadline(
   if (parsed >= match.startAt) throw validationError('deadlineAt must be before startsAt', 'deadlineAt');
   return parsed;
 }
+
+/** 호스트가 승인을 취소한 매치를 내 매치 이력에 남겨 두는 기간. */
+const REMOVED_HISTORY_DAYS = 30;
 
 const NOT_RECRUITING_APPROVAL_MESSAGE = '모집 중인 매치만 승인할 수 있어요. 직접 마감했거나 시작 시간이 지났어요.';
 

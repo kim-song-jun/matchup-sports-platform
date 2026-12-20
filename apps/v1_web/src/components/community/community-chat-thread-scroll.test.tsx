@@ -369,4 +369,32 @@ describe('많이 불러온 대화의 가상화', () => {
 
     expect(room.topOf(anchor)).toBe(before);
   }, 60_000);
+  it('다시 불러오기에 실패해 오류를 보여도, 남아 있는 많은 메시지는 가상화된 채로 그린다', () => {
+    renderRoom(model(messages(1, 350), { status: 'error', emptyTitle: '메시지를 불러오지 못했어요' }));
+
+    expect(screen.getByText('메시지를 불러오지 못했어요')).toBeInTheDocument();
+    expect(document.querySelector('.tm-chat-virtual-list')).not.toBeNull();
+    expect(rendered()).toBeLessThan(40);
+  }, 60_000);
+
+  it('키보드 초점이 있는 말풍선은 스크롤로 멀어져도 그려 둬 초점을 잃지 않고, 초점이 떠나면 놓는다', () => {
+    const room = renderRoom(model(messages(1, 350), { onMessageSafety: () => {} }));
+    act(() => { fireEvent.scroll(room.thread); });
+    const button = () => document.querySelector<HTMLElement>('[data-chat-item="m350"] button[aria-label="비 메시지 신고·차단"]');
+    act(() => { button()?.focus(); });
+    expect(document.activeElement).toBe(button());
+
+    room.scrollTo(0);
+
+    expect(document.querySelector('[data-chat-item="m001"]')).not.toBeNull();
+    expect(button()).not.toBeNull();
+    expect(document.activeElement).toBe(button());
+    expect(rendered()).toBeLessThan(41);
+
+    act(() => { room.thread.focus(); });
+    room.scrollTo(300);
+    room.scrollTo(0);
+
+    expect(document.querySelector('[data-chat-item="m350"]')).toBeNull();
+  }, 60_000);
 });

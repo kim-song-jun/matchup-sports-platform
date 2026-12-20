@@ -216,7 +216,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   });
   // Many loaded messages render as a virtual list; set up before the scroll behaviour so it reads this render's rows.
   const { virtual, rows, items: virtualItems, virtualizer, listRef, scrollVirtual } = useChatThreadVirtual({
-    threadRef, messages: model.messages, days: messageDays, enabled: model.status === 'ready',
+    threadRef, messages: model.messages, days: messageDays,
   });
   const scroll = useChatThreadScroll({ threadRef, messages: model.messages, status: model.status ?? 'ready', olderStatus: older?.status, virtual: scrollVirtual });
   // Older pages load about one screen before the top is reached; the keyboard path is the button in the same row.

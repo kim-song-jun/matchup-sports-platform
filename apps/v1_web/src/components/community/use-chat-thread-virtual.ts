@@ -1,7 +1,7 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
 import { shouldShowChatDate } from './chat-message-time';
 import { isNearBottom, type ScrollAnchor } from './chat-thread-scroll';
 import { captureAnchor, domLayout, type ChatThreadLayout } from './use-chat-thread-scroll';
@@ -66,15 +66,14 @@ export function useChatThreadVirtual({
   threadRef,
   messages,
   days,
-  enabled,
 }: {
   threadRef: RefObject<HTMLDivElement | null>;
   messages: readonly { id: string; sentAt: string }[];
   /** The day label of each message, for the floating date. */
   days: readonly string[];
-  enabled: boolean;
 }) {
-  const virtual = enabled && messages.length > CHAT_VIRTUALIZE_AFTER;
+  // By count alone: a reload error keeps the cached messages on screen, and they stay just as many.
+  const virtual = messages.length > CHAT_VIRTUALIZE_AFTER;
   const rows = useMemo(() => (virtual ? chatVirtualRows(messages) : []), [virtual, messages]);
   const messageRows = useMemo(() => {
     const byMessage: number[] = [];
@@ -99,6 +98,16 @@ export function useChatThreadVirtual({
   }, [virtual]);
   // Where the list starts inside the thread's content (its padding and the older-history row sit above it).
   const [scrollMargin, setScrollMargin] = useState(0);
+  // The row holding keyboard focus stays rendered when scrolled out of range, or focus would fall to the page.
+  const focusedKey = useRef<string | null>(null);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const rangeExtractor = useCallback((range: Range) => {
+    const indexes = defaultRangeExtractor(range);
+    const key = focusedKey.current;
+    const focused = key === null ? -1 : rowsRef.current.findIndex((row) => row.key === key);
+    return focused < 0 || indexes.includes(focused) ? indexes : [...indexes, focused].sort((a, b) => a - b);
+  }, []);
   const virtualizer = useVirtualizer({
     count: rows.length,
     enabled: virtual,
@@ -126,8 +135,29 @@ export function useChatThreadVirtual({
     },
     getItemKey: (index) => rows[index]?.key ?? index,
     overscan: 10,
+    rangeExtractor,
     scrollMargin,
   });
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!virtual || !list) return undefined;
+    const rowOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>('.tm-chat-virtual-row') : null);
+    const onFocusIn = (event: FocusEvent) => {
+      const index = Number(rowOf(event.target)?.dataset.index);
+      focusedKey.current = Number.isInteger(index) ? rowsRef.current[index]?.key ?? null : null;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (!rowOf(event.relatedTarget)) focusedKey.current = null;
+    };
+    list.addEventListener('focusin', onFocusIn);
+    list.addEventListener('focusout', onFocusOut);
+    return () => {
+      focusedKey.current = null;
+      list.removeEventListener('focusin', onFocusIn);
+      list.removeEventListener('focusout', onFocusOut);
+    };
+  }, [virtual]);
   // Read during render so the measurements match this render's rows when the layout effects run.
   const items = virtual ? virtualizer.getVirtualItems() : [];
 

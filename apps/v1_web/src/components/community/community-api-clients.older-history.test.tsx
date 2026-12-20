@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createV1QueryClient } from '@/lib/query-client';
 import { v1Keys } from '@/lib/query-keys';
 import type { V1ChatMessage } from '@/types/api';
 import { clients, deferred, message, releaseMessageSyncRequests, restoreViewport, roomDetail, sendResult, server, state, timestamp } from './community-api-clients.message-sync.fixture';
@@ -108,8 +109,7 @@ afterEach(() => {
 const thread = () => document.querySelector('.tm-chat-thread') as HTMLElement;
 const shown = (text: string) => within(thread()).queryAllByText(text);
 
-async function openRoom() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+async function openRoom(client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
   client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } });
   clients.push(client);
   render(<QueryClientProvider client={client}><ChatRoomPageClient roomId="room-1" /></QueryClientProvider>);
@@ -222,6 +222,38 @@ describe('이전 대화 불러오기', () => {
     expect(olderRequests).toEqual(['m011', 'm011']);
     expect(within(thread()).queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('앱의 기본 재시도 정책에서 일시적 실패는 1초 뒤 한 번만 다시 보내고, 실패 줄이 뜬 뒤에는 저절로 부르지 않는다', async () => {
+    server.use(http.get('*/api/v1/chat/rooms/room-1/messages', ({ request }) => (new URL(request.url).searchParams.has('cursor')
+      ? HttpResponse.json({ status: 'error', statusCode: 503, code: 'SERVICE_UNAVAILABLE', message: '잠시 후 다시 시도해 주세요.' }, { status: 503 })
+      : undefined)));
+    await openRoom(createV1QueryClient());
+
+    reachTop();
+    await waitFor(() => expect(olderRequests).toEqual(['m011']));
+    // The retry waits inside the same load: the row still says it is loading, no failure yet.
+    expect(within(thread()).getByText('이전 대화를 불러오는 중이에요')).toBeInTheDocument();
+    expect(within(thread()).queryByRole('alert')).not.toBeInTheDocument();
+
+    const alert = await within(thread()).findByRole('alert', {}, { timeout: 5000 });
+    expect(alert).toHaveTextContent('이전 대화를 불러오지 못했어요');
+    expect(olderRequests).toEqual(['m011', 'm011']);
+    await new Promise((done) => setTimeout(done, 2500));
+    expect(olderRequests).toEqual(['m011', 'm011']);
+  }, 15_000);
+
+  it('앱의 기본 재시도 정책에서 4xx 실패는 다시 보내지 않고 바로 실패 줄을 띄운다', async () => {
+    server.use(http.get('*/api/v1/chat/rooms/room-1/messages', ({ request }) => (new URL(request.url).searchParams.has('cursor')
+      ? HttpResponse.json({ status: 'error', statusCode: 400, code: 'VALIDATION_FAILED', message: '요청을 확인해 주세요.' }, { status: 400 })
+      : undefined)));
+    await openRoom(createV1QueryClient());
+
+    reachTop();
+
+    expect(await within(thread()).findByRole('alert')).toHaveTextContent('이전 대화를 불러오지 못했어요');
+    await new Promise((done) => setTimeout(done, 1500));
+    expect(olderRequests).toEqual(['m011']);
+  }, 15_000);
 
   it('이전 대화를 불러온 뒤 보낸 메시지는 한 번만 보이고, 불러온 대화도 그대로 남는다', async () => {
     server.use(http.post('*/api/v1/chat/rooms/room-1/messages', async ({ request }) => {

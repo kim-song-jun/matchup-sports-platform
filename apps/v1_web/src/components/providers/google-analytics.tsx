@@ -37,8 +37,5 @@ export function GoogleAnalytics() {
 
   if (!measurementId) return null;
 
-  // lazyOnload keeps gtag.js out of the <head> preload and off the hydration path. It is only safe because
-  // lib/analytics installs the dataLayer/gtag stub on the first trackRoute/trackEvent, so everything sent
-  // before the script arrives is queued and replayed by it.
-  return <Script src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`} strategy="lazyOnload" />;
+  return <Script src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`} strategy="afterInteractive" />;
 }

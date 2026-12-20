@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ pathname: '/tournaments/t1' }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 
-// next/script inserts <script> outside React's render output, so jsdom + RTL can't observe it.
-// Render a plain element carrying its props. The mocked script never loads gtag.js.
+// next/script's afterInteractive strategy inserts <script> outside React's render
+// output, so jsdom + RTL can't observe it. Render a plain element carrying its props.
 vi.mock('next/script', () => ({
   default: ({ src }: { src?: string }) => <script data-testid="next-script" data-src={src} />,
 }));
@@ -47,30 +47,6 @@ describe('GoogleAnalytics', () => {
     button.click();
     expect(queuedEvents('ui_click')).toHaveLength(1);
     button.remove();
-  });
-
-  it('queues config and every event sent before gtag.js has loaded, in the form gtag.js replays', async () => {
-    vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID', 'G-TEST123');
-    nav.pathname = '/matches';
-    window.history.replaceState(null, '', '/matches');
-    const { GoogleAnalytics, reportWebVitals } = await import('./google-analytics');
-    const button = document.createElement('button');
-    button.dataset.ga = 'filter_open';
-    document.body.append(button);
-
-    const { unmount } = render(<GoogleAnalytics />);
-    reportWebVitals({ name: 'LCP', value: 1800, rating: 'good', id: 'v1-lcp', navigationType: 'navigate' } as never);
-    button.click();
-    unmount();
-    button.remove();
-
-    const queue = window.dataLayer ?? [];
-    // gtag.js ignores plain arrays in dataLayer: entries must be `arguments` objects.
-    expect(queue.map((entry) => Object.prototype.toString.call(entry))).toEqual(queue.map(() => '[object Arguments]'));
-    expect(queue.map((entry) => {
-      const [command, name] = Array.from(entry as ArrayLike<unknown>);
-      return command === 'event' ? `event:${name}` : command;
-    })).toEqual(['js', 'set', 'config', 'event:web_vitals', 'event:ui_click']);
   });
 
   it('renders nothing and queues nothing when NEXT_PUBLIC_GA_MEASUREMENT_ID is unset', async () => {

@@ -48,9 +48,11 @@ beforeEach(() => {
   state.messages = [{ ...message('msg-old', '이전 메시지'), sentAt: '2026-10-08T09:00:00.000Z' }];
   server.use(
     http.get('*/api/v1/me/schedule', () =>
-      HttpResponse.json({ status: 'success', data: { items: [{ id: 'sch-1', title: '토요일 친선', startAt: '2099-10-04T10:00:00.000Z', teamName: '번개 FC' }], nextCursor: null }, timestamp }),
+      HttpResponse.json({ status: 'success', data: { items: [{ id: 'sch-1', teamId: 'team-1', title: '토요일 친선', startAt: '2099-10-04T10:00:00.000Z', teamName: '번개 FC', visibility: 'PUBLIC' }], nextCursor: null }, timestamp }),
     ),
     http.get('*/api/v1/me/matches', () => HttpResponse.json({ status: 'success', data: { items: [], pageInfo: { nextCursor: null, hasNext: false } }, timestamp })),
+    http.get('*/api/v1/me/team-matches', () => HttpResponse.json({ status: 'success', data: { items: [], pageInfo: { nextCursor: null, hasNext: false } }, timestamp })),
+    http.get('*/api/v1/me/teams', () => HttpResponse.json({ status: 'success', data: { items: [], pageInfo: { nextCursor: null, hasNext: false } }, timestamp })),
   );
 });
 afterEach(() => {
@@ -91,7 +93,7 @@ const SCENARIOS = [
     fallback: '공유하지 못했어요. 다시 시도해 주세요.',
     press: async (user: User) => {
       await user.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
-      await user.click(screen.getByRole('button', { name: '일정·매치' }));
+      await user.click(screen.getByRole('button', { name: '공유' }));
       await user.click(await screen.findByRole('button', { name: /토요일 친선/ }));
     },
   },

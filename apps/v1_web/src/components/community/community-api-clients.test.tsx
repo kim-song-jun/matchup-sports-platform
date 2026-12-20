@@ -7,6 +7,7 @@ import { V1ApiError, V1_OFFLINE_WRITE_MESSAGE } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import * as clientErrorReporter from '@/lib/client-error-reporter';
 import { hasStoredV1Session, saveStoredV1Session } from '@/lib/session-storage';
+import { chatShareCardFixture, legacyChatShareCardFixture } from '@/test/msw/chat-share-cards';
 import type { NotificationsViewModel } from './community.types';
 import { ChatListPageClient, ChatRoomPageClient, NotificationsPageClient } from './community-api-clients';
 
@@ -33,6 +34,8 @@ const hooks = vi.hoisted(() => ({
   // 공유 시트는 열 때만 부른다 — 기본은 "아직 안 부름".
   mySchedule: vi.fn(() => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() })),
   myMatches: vi.fn(() => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() })),
+  myTeamMatches: vi.fn(() => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() })),
+  myTeams: vi.fn(() => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() })),
   updateMyChatRoom: vi.fn(),
 }));
 
@@ -105,6 +108,8 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1UploadChatFile: hooks.uploadChatFile,
     useV1MySchedule: hooks.mySchedule,
     useV1MyMatches: hooks.myMatches,
+    useV1MyTeamMatchesInfinite: hooks.myTeamMatches,
+    useV1MyTeams: hooks.myTeams,
     useV1UpdateMyChatRoom: hooks.updateMyChatRoom,
   };
 });
@@ -994,49 +999,91 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     });
   });
 
-  describe('일정·매치 공유 (Task 181 ②)', () => {
+  describe('공유 (Task 181 ②, 20261220)', () => {
     it('받은 공유 카드는 서버가 준 경로 그대로 그 화면으로 가고, 돌아올 곳 꼬리를 붙이지 않는다', () => {
       hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
       hooks.chatMessages.mockReturnValue({
         data: { items: [{
           messageId: 'share-1', messageType: 'share', content: '[매치] 수요일 저녁 풋살', status: 'sent', sentAt: '2026-10-01T01:00:00.000Z', mine: false,
           sender: { userId: 'u-2', displayName: '서연', profileImageUrl: null },
-          shareCard: { kind: 'match', targetId: 'm-1', title: '수요일 저녁 풋살', startAt: '2026-10-08T11:00:00.000Z', place: '성수 풋살파크', sub: null, route: '/matches/m-1' },
+          shareCard: chatShareCardFixture('match', 'open', { targetId: 'm-1', title: '수요일 저녁 풋살', route: '/matches/m-1' }),
         }] },
         isPending: false, isError: false, refetch: vi.fn(),
       });
       renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
 
-      expect(screen.getByRole('link', { name: /매치 공유/ })).toHaveAttribute('href', '/matches/m-1');
+      expect(screen.getByRole('link', { name: '신청하러 가기, 수요일 저녁 풋살' })).toHaveAttribute('href', '/matches/m-1');
     });
+
+    it('옛 카드(일곱 칸)와 접힌 카드도 서버 메시지에서 그대로 그려진다', () => {
+      hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
+      // Different senders, so neither card is drawn as the small row of a stack.
+      hooks.chatMessages.mockReturnValue({
+        data: { items: [
+          { messageId: 'share-old', messageType: 'share', content: '[매치]', status: 'sent', sentAt: '2026-10-01T01:00:00.000Z', mine: false, sender: { userId: 'u-2', displayName: '서연', profileImageUrl: null }, shareCard: legacyChatShareCardFixture('match') },
+          { messageId: 'share-gone', messageType: 'share', content: '[팀]', status: 'sent', sentAt: '2026-10-01T01:01:00.000Z', mine: false, sender: { userId: 'u-3', displayName: '민수', profileImageUrl: null }, shareCard: chatShareCardFixture('team', 'unavailable', { live: { collapsed: true } }) },
+        ] },
+        isPending: false, isError: false, refetch: vi.fn(),
+      });
+      renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
+
+      expect(screen.getByRole('link', { name: '자세히 보기, 일요 아침 풋살 한 판' })).toHaveAttribute('href', '/matches/match-1');
+      expect(screen.getByText('볼 수 없는 팀이에요')).toBeInTheDocument();
+    });
+
+    const readySheet = (rows: { schedules?: unknown[]; matches?: unknown[]; joined?: unknown[]; teamMatches?: unknown[]; teams?: unknown[] }) => {
+      hooks.mySchedule.mockImplementation(((_filters: unknown, options?: { enabled?: boolean }) => ({
+        data: options?.enabled ? { items: rows.schedules ?? [], nextCursor: null } : undefined,
+        isPending: !options?.enabled, isError: false, refetch: vi.fn(),
+      })) as never);
+      hooks.myMatches.mockImplementation(((filters: { mode: string }, options?: { enabled?: boolean }) => ({
+        data: options?.enabled ? { items: filters.mode === 'joined' ? rows.joined ?? [] : rows.matches ?? [] } : undefined,
+        isPending: !options?.enabled, isError: false, refetch: vi.fn(),
+      })) as never);
+      // Like the server: the scope, `kind`, `status` and `from` of the request decide which rows come back.
+      hooks.myTeamMatches.mockImplementation(((scope: string, options?: { enabled?: boolean; from?: string; kind?: string; status?: string }) => ({
+        data: options?.enabled ? {
+          pages: [{
+            items: (rows.teamMatches ?? []).map((item) => item as { startsAt: string; relation: string; league: unknown }).filter((item) => (
+              (scope === 'hosted' ? item.relation === 'host_team' : item.relation !== 'host_team')
+              && (!options.status || item.relation === options.status)
+              && (options.kind !== 'friendly' || !item.league)
+              && (!options.from || Date.parse(item.startsAt) >= Date.parse(options.from))
+            )),
+          }],
+        } : undefined,
+        isPending: !options?.enabled, isError: false, refetch: vi.fn(),
+      })) as never);
+      hooks.myTeams.mockImplementation(((_filters: unknown, options?: { enabled?: boolean }) => ({
+        data: options?.enabled ? { items: rows.teams ?? [] } : undefined,
+        isPending: !options?.enabled, isError: false, refetch: vi.fn(),
+      })) as never);
+    };
 
     it('시트를 열 때만 불러오고, 지난·취소 매치는 빼고 중복 없이 빠른 순 · 고르면 공유로 보낸다', async () => {
       const mutate = vi.fn();
       hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate, mutateAsync: vi.fn() });
       hooks.uploadImages.mockReturnValue({ mutateAsync: vi.fn() });
       hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
-      hooks.mySchedule.mockImplementation(((_filters: unknown, options?: { enabled?: boolean }) => ({
-        data: options?.enabled ? { items: [{ id: 'sch-1', title: '토요일 친선', startAt: '2099-10-04T10:00:00.000Z', teamName: '번개 FC' }], nextCursor: null } : undefined,
-        isPending: !options?.enabled, isError: false, refetch: vi.fn(),
-      })) as never);
       const match = (id: string, startsAt: string, status = 'open') => ({ id, title: `매치 ${id}`, startsAt, placeName: '성수', status });
-      hooks.myMatches.mockImplementation(((filters: { mode: string }, options?: { enabled?: boolean }) => ({
-        data: options?.enabled
-          ? { items: filters.mode === 'joined'
-            ? [match('late', '2099-10-09T10:00:00.000Z'), match('past', '2000-01-01T00:00:00.000Z'), match('gone', '2099-10-05T10:00:00.000Z', 'cancelled')]
-            : [match('early', '2099-10-02T10:00:00.000Z'), match('late', '2099-10-09T10:00:00.000Z')] }
-          : undefined,
-        isPending: !options?.enabled, isError: false, refetch: vi.fn(),
-      })) as never);
+      readySheet({
+        schedules: [{ id: 'sch-1', teamId: 'team-z', title: '토요일 친선', startAt: '2099-10-04T10:00:00.000Z', teamName: '번개 FC', visibility: 'PUBLIC' }],
+        joined: [match('late', '2099-10-09T10:00:00.000Z'), match('past', '2000-01-01T00:00:00.000Z'), match('gone', '2099-10-05T10:00:00.000Z', 'cancelled')],
+        matches: [match('early', '2099-10-02T10:00:00.000Z'), match('late', '2099-10-09T10:00:00.000Z')],
+      });
 
       renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
-      // 닫혀 있는 동안은 부르지 않는다.
+      // 닫혀 있는 동안은 아무것도 부르지 않는다.
       expect(hooks.mySchedule).toHaveBeenLastCalledWith(expect.anything(), { enabled: false });
+      expect(hooks.myTeams).toHaveBeenLastCalledWith(undefined, { enabled: false });
+      expect(hooks.myTeamMatches).toHaveBeenLastCalledWith('applied', { enabled: false, from: expect.any(String), kind: 'friendly', status: 'approved' });
 
       fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
-      fireEvent.click(screen.getByRole('button', { name: '일정·매치' }));
-      const sheet = await screen.findByRole('dialog', { name: '일정·매치 공유' });
+      fireEvent.click(screen.getByRole('button', { name: '공유' }));
+      const sheet = await screen.findByRole('dialog', { name: '공유하기' });
       expect(hooks.mySchedule).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'scheduled' }), { enabled: true });
+      expect(hooks.myTeamMatches).toHaveBeenCalledWith('hosted', { enabled: true, from: expect.any(String), kind: 'friendly' });
+      expect(hooks.myTeamMatches).toHaveBeenCalledWith('applied', { enabled: true, from: expect.any(String), kind: 'friendly', status: 'approved' });
 
       fireEvent.click(screen.getByRole('tab', { name: '매치' }));
       const titles = Array.from(sheet.querySelectorAll('.tm-chat-share-row-title')).map((node) => node.textContent);
@@ -1044,7 +1091,78 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /매치 early/ }));
       expect(mutate).toHaveBeenCalledWith({ share: { kind: 'match', targetId: 'early' } }, expect.anything());
-      expect(screen.queryByRole('dialog', { name: '일정·매치 공유' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '공유하기' })).not.toBeInTheDocument();
+    });
+
+    it('팀 매치 탭은 우리 팀의 다가오는 친선 경기만(마감된 것도 포함, 리그·지난·신청 중·거절 제외), 팀 탭은 활동 중인 팀만 · 고르면 그 종류로 보낸다', async () => {
+      const mutate = vi.fn();
+      hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate, mutateAsync: vi.fn() });
+      hooks.uploadImages.mockReturnValue({ mutateAsync: vi.fn() });
+      hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
+      const teamMatch = (teamMatchId: string, overrides: Record<string, unknown> = {}) => ({
+        teamMatchId, title: `팀 매치 ${teamMatchId}`, startsAt: '2099-10-10T10:00:00.000Z', status: 'recruiting', relation: 'host_team', teamId: 'team-a', teamName: '가팀', league: null, ...overrides,
+      });
+      readySheet({
+        teamMatches: [
+          teamMatch('hosted'),
+          teamMatch('closed', { status: 'closed', startsAt: '2099-10-11T10:00:00.000Z' }),
+          teamMatch('matched', { status: 'matched', startsAt: '2099-10-08T10:00:00.000Z' }),
+          teamMatch('approved', { relation: 'approved', startsAt: '2099-10-09T10:00:00.000Z' }),
+          teamMatch('requested', { relation: 'requested' }),
+          teamMatch('rejected', { relation: 'rejected' }),
+          teamMatch('league', { league: { leagueId: 'l-1' } }),
+          teamMatch('past', { startsAt: '2000-01-01T00:00:00.000Z' }),
+        ],
+        teams: [
+          { teamId: 'team-a', name: '가팀', status: 'active', sport: { sportId: 's', name: '풋살' }, region: { name: '서울 강남구' } },
+          { teamId: 'team-old', name: '해체된 팀', status: 'dissolved', sport: { sportId: 's', name: '풋살' }, region: { name: '서울 강남구' } },
+        ],
+      });
+      renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
+      fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
+      fireEvent.click(screen.getByRole('button', { name: '공유' }));
+      const sheet = await screen.findByRole('dialog', { name: '공유하기' });
+
+      fireEvent.click(screen.getByRole('tab', { name: '팀 매치' }));
+      expect(Array.from(sheet.querySelectorAll('.tm-chat-share-row-title')).map((node) => node.textContent)).toEqual(['팀 매치 matched', '팀 매치 approved', '팀 매치 hosted', '팀 매치 closed']);
+      fireEvent.click(screen.getByRole('button', { name: /팀 매치 hosted/ }));
+      expect(mutate).toHaveBeenLastCalledWith({ share: { kind: 'team_match', targetId: 'hosted' } }, expect.anything());
+
+      fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
+      fireEvent.click(screen.getByRole('button', { name: '공유' }));
+      const reopened = await screen.findByRole('dialog', { name: '공유하기' });
+      fireEvent.click(within(reopened).getByRole('tab', { name: '팀' }));
+      expect(within(reopened).getByText('풋살 · 서울 강남구')).toBeInTheDocument();
+      expect(within(reopened).queryByText('해체된 팀')).not.toBeInTheDocument();
+      fireEvent.click(within(reopened).getByRole('button', { name: /가팀/ }));
+      expect(mutate).toHaveBeenLastCalledWith({ share: { kind: 'team', targetId: 'team-a' } }, expect.anything());
+    });
+
+    it('팀 전용·비공개 일정은 그 팀의 채팅방에서만·비공개는 어디서도 눌리지 않는다', async () => {
+      const schedules = [
+        { id: 'pub', teamId: 'team-a', title: '공개 일정', startAt: '2099-10-04T10:00:00.000Z', teamName: '가팀', visibility: 'PUBLIC' },
+        { id: 'team-only', teamId: 'team-a', title: '팀 내 일정', startAt: '2099-10-05T10:00:00.000Z', teamName: '가팀', visibility: 'TEAM' },
+        { id: 'members', teamId: 'team-a', title: '멤버 일정', startAt: '2099-10-06T10:00:00.000Z', teamName: '가팀', visibility: 'MEMBERS' },
+        { id: 'secret', teamId: 'team-a', title: '운영진 일정', startAt: '2099-10-07T10:00:00.000Z', teamName: '가팀', visibility: 'PRIVATE' },
+      ];
+      const stateOf = async (room: unknown) => {
+        hooks.chatRoom.mockReturnValue({ data: room, isPending: false, isError: false, refetch: vi.fn() });
+        readySheet({ schedules });
+        const { unmount } = renderWithClient(<ChatRoomPageClient roomId="room-x" />, seedViewer);
+        fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
+        fireEvent.click(screen.getByRole('button', { name: '공유' }));
+        const sheet = await screen.findByRole('dialog', { name: '공유하기' });
+        const disabled = Object.fromEntries(['공개 일정', '팀 내 일정', '멤버 일정', '운영진 일정'].map((title) => [title, within(sheet).getByRole('button', { name: new RegExp(`^${title}`) }).hasAttribute('disabled')]));
+        unmount();
+        return disabled;
+      };
+
+      const teamRoom = { ...contactRoomDetail('accepted', 'from'), roomType: 'team' as const, linkedTarget: { type: 'team' as const, id: 'team-a', title: '가팀', route: '/teams/team-a' } };
+      const otherTeamRoom = { ...teamRoom, linkedTarget: { ...teamRoom.linkedTarget, id: 'team-b' } };
+
+      expect(await stateOf(teamRoom)).toEqual({ '공개 일정': false, '팀 내 일정': false, '멤버 일정': false, '운영진 일정': true });
+      expect(await stateOf(otherTeamRoom)).toEqual({ '공개 일정': false, '팀 내 일정': true, '멤버 일정': true, '운영진 일정': true });
+      expect(await stateOf(contactRoomDetail('accepted', 'from'))).toEqual({ '공개 일정': false, '팀 내 일정': true, '멤버 일정': true, '운영진 일정': true });
     });
   });
 

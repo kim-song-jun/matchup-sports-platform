@@ -372,17 +372,9 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
       </div>
 
       <article className="tm-match-detail tm-content-enter">
-        {/* 사진이 없으면 그래픽을 위, 카피를 아래로 쌓는다(영상 pCc9GspeYfg 02 의 4칸 모듈).
-            예전에는 사진 히어로와 같은 면에 그래픽을 우하단 구석으로 얹어 아이콘 버튼·오버레이
-            텍스트와 자리를 다퉜다 — alpha 에서 실제로 겹쳐 한 번 옮긴 자리다. */}
-        <div className={`tm-match-detail-hero${match.image ? ' tm-responsive-bg' : ' tm-match-detail-hero-stack'}`} style={match.image ? responsiveBackgroundImageVars(match.image, MATCH_DETAIL_HERO_NARROW_PX, MATCH_DETAIL_HERO_WIDE_PX) : undefined}>
-          {match.image ? null : (
-            <div className="tm-match-hero-graphic">
-              {/* 이 자리는 176px(≥1024 208px)이라 agy-3d-graphic 기준의 "큰 자리"다 —
-                  오브젝트 셋(삼각 구도) 판을 쓴다. 목록 썸네일(76px)은 둘짜리 기본 판을 쓴다. */}
-              <SportIllustration sport={match.sport} sizes="(min-width: 1024px) 208px, 176px" variant="hero" />
-            </div>
-          )}
+        {/* 사진이 없으면 그림 칸 없이 배지·제목부터 시작한다(종목은 배지가 말한다).
+            뒤로가기·공유는 얹힐 면이 없어 카피 위 첫 줄에 둔다. */}
+        <div className={`tm-match-detail-hero${match.image ? ' tm-responsive-bg' : ' tm-match-detail-hero-plain'}`} style={match.image ? responsiveBackgroundImageVars(match.image, MATCH_DETAIL_HERO_NARROW_PX, MATCH_DETAIL_HERO_WIDE_PX) : undefined}>
           <div className="tm-match-detail-overlay">
             <div className="tm-match-hero-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               {/* Mobile back button — hidden on desktop (desktop back is in the page head above) */}

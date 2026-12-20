@@ -4125,8 +4125,8 @@ label.tm-btn:focus-within {
 /*
  * 사진이 없는 매치 카드·홈 레일의 미디어 영역 — 목업 사진 대신 종목 그래픽(sportIllustration).
  * 영상(pCc9GspeYfg) 03·07 을 따라 밝은 바탕 위 중앙에, 크게, 방해 요소 없이 둔다. 예전에는
- * --blue700 진한 패널에 112px 아이콘을 얹고 그 위에 배지까지 겹쳤다. 상세·홈 히어로는 이제
- * 이 클래스를 쓰지 않고 .tm-match-detail-hero-stack / .tm-home-featured-stack 으로 쌓는다.
+ * --blue700 진한 패널에 112px 아이콘을 얹고 그 위에 배지까지 겹쳤다. 홈 히어로는 이 클래스를
+ * 쓰지 않고 .tm-home-featured-stack 으로 쌓는다.
  */
 .tm-match-media-sport {
   background: var(--grey50);
@@ -4173,15 +4173,6 @@ label.tm-btn:focus-within {
   background: var(--grey50);
 }
 
-.tm-home-featured-stack .tm-match-hero-graphic {
-  padding: 0;
-}
-
-/* .tm-match-hero-graphic .tm-match-sport-illustration(176px / ≥1024 208px)는 이 파일 **뒤쪽**에
-   같은 특이도(0,2,0)로 선언돼 있어 선언 순서로 이긴다 — alpha 실측(2026-09-07)에서 이 그래픽이
-   208px 로 그려져 2:1 밴드를 208px 까지 밀어 올렸다(aspect-ratio 는 내용이 넘치면 양보한다).
-   같은 행의 사진 카드 밴드는 152px 이라 다시 높이가 벌어졌다. 선택자를 한 단계 더 좁혀
-   선언 순서에 기대지 않게 한다. */
 .tm-home-featured-stack .tm-match-hero-graphic .tm-match-sport-illustration {
   width: 112px;
   height: 112px;
@@ -4215,52 +4206,54 @@ label.tm-btn:focus-within {
 
 
 /*
- * 사진이 없는 매치 상세 히어로 — 그래픽 위, 카피 아래로 쌓는다.
- * 구석 배치는 자리를 옮겨도 아이콘 버튼·오버레이 텍스트와 같은 면을 계속 나눠 써야 했다.
- * 영상 02 의 모듈(라벨 → 타이틀 → 본문 → 그래픽)을 세로 순서로 그대로 가져온다.
+ * 사진이 없는 매치 상세 히어로 — 그림 칸 없이 배지·제목·호스트만 페이지 바탕 위에 둔다.
+ * 종목은 종목 배지가 이미 말하므로 큰 그래픽 자리를 따로 주지 않는다.
  */
-.tm-match-detail-hero.tm-match-detail-hero-stack {
+.tm-match-detail-hero.tm-match-detail-hero-plain {
   /* .tm-match-detail-hero 의 height:220px 가 파일 뒤쪽에 있어 단일 클래스로는 진다. */
   height: auto;
   display: block;
   position: relative;
   background: none;
+  /* 데스크톱 .tm-match-detail-hero 의 overflow:hidden 은 사진 모서리용이다 — 가장자리에 붙은 공유 버튼의 포커스 링을 자르지 않게 푼다. */
+  overflow: visible;
 }
 
-/*
- * 그래픽을 담는 자리. 면(배경)을 깔지 않는다.
- * --grey50 을 깔아 봤는데 페이지 배경과 대비가 라이트 1.05 · 다크 1.09 라 눈에 안 보이면서
- * 패딩만 232px 를 먹었다(alpha 실측 2026-09-06). 면이 필요한 이유 셋 — 그룹핑 · 레이어 분리 ·
- * 글씨 대비 — 이 자리엔 셋 다 없다. 그래픽은 히어로 맨 위라 위에 구분할 것이 없고,
- * 실루엣도 스스로 선다(자산 10장 전부 순백 픽셀 0%, 경계 밝기 128~176).
- */
+/* 홈 추천 히어로의 그래픽 칸 — 크기·여백은 .tm-home-featured-stack 이 정한다. */
 .tm-match-hero-graphic {
-  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.tm-match-hero-graphic .tm-match-sport-illustration {
-  width: 176px;
-  height: 176px;
-}
-
 /* 오버레이가 아니라 평범한 카피 블록이 된다 — 그라디언트도 고정 높이도 필요 없다. */
-.tm-match-detail-hero-stack .tm-match-detail-overlay {
+.tm-match-detail-hero-plain .tm-match-detail-overlay {
   position: static;
   height: auto;
   display: block;
-  padding: 16px;
+  padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
   background: none;
 }
 
-/* 뒤로가기·공유는 그래픽 면 위에 남긴다 — 카피 블록으로 내려가면 제목보다 먼저 읽힌다. */
-.tm-match-detail-hero-stack .tm-match-hero-actions {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
+/* 뒤로가기·공유는 얹힐 면이 없어 카피 위 첫 줄이다. 44px 버튼의 투명 여백만큼 바깥으로 당겨
+   아이콘이 가장자리에서 12px 에 서게 한다. */
+.tm-match-detail-hero-plain .tm-match-hero-actions {
+  margin: 0 calc(-1 * var(--spacing-1)) var(--spacing-1);
+}
+
+@media (min-width: 1024px) {
+  /* 데스크톱은 뒤로가기가 페이지 헤드에 있어 줄에는 공유 버튼만 남는다 — 배지 줄 오른쪽 끝에
+     얹어 한 줄을 쓰고, 배지는 아래 정보 행과 같은 왼쪽 선에 맞춘다. */
+  .tm-match-detail-hero-plain .tm-match-detail-overlay {
+    padding: var(--spacing-2) 0 var(--spacing-4);
+  }
+
+  .tm-match-detail-hero-plain .tm-match-hero-actions {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+  }
 }
 
 /* 사진 히어로(오버레이)의 기본 색 — 마크업에서 인라인 style 을 뺐으므로 여기서 준다.
@@ -4284,19 +4277,19 @@ label.tm-btn:focus-within {
 
 /* 밝은 바탕이므로 흰 글씨 계열을 전부 본문 색으로 되돌린다.
    위 오버레이 규칙과 specificity 가 같아 순서로 이긴다 — 반드시 뒤에 둔다. */
-.tm-match-detail-hero-stack .tm-hero-button,
-.tm-match-detail-hero-stack .tm-match-detail-title {
+.tm-match-detail-hero-plain .tm-hero-button,
+.tm-match-detail-hero-plain .tm-match-detail-title {
   color: var(--text-strong);
 }
 
-.tm-match-detail-hero-stack .tm-match-detail-meta,
-.tm-match-detail-hero-stack .tm-match-detail-heromsg {
+.tm-match-detail-hero-plain .tm-match-detail-meta,
+.tm-match-detail-hero-plain .tm-match-detail-heromsg {
   color: var(--text-muted);
 }
 
 /* .tm-match-detail-sport-badge(app/desktop/matches.css)는 사진 히어로 전용 오버레이 배색 —
-   흰 바탕(hero-stack)에서는 .tm-badge-grey 형제와 같은 배색으로 맞춘다. */
-.tm-match-detail-hero-stack .tm-match-detail-sport-badge {
+   흰 바탕(hero-plain)에서는 .tm-badge-grey 형제와 같은 배색으로 맞춘다. */
+.tm-match-detail-hero-plain .tm-match-detail-sport-badge {
   background: var(--grey100);
   border: 1px solid var(--border-strong);
   color: var(--text-muted);
@@ -4304,19 +4297,8 @@ label.tm-btn:focus-within {
 
 /* .tm-badge-grey 다크 오버라이드(grey100=카드 표면과 같아지는 값이라 grey150으로 올림)를
    그대로 반복한다 — 위 규칙만 두면 라이트만 형제 배지와 같고 다크는 어긋난다. */
-:root.dark .tm-match-detail-hero-stack .tm-match-detail-sport-badge {
+:root.dark .tm-match-detail-hero-plain .tm-match-detail-sport-badge {
   background: var(--grey150);
-}
-
-@media (min-width: 1024px) {
-  .tm-match-hero-graphic {
-    padding: 16px;
-  }
-
-  .tm-match-hero-graphic .tm-match-sport-illustration {
-    width: 208px;
-    height: 208px;
-  }
 }
 
 .tm-match-list-media::after {

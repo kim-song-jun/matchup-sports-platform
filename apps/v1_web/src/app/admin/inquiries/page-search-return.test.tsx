@@ -45,8 +45,11 @@ const row: V1AdminInquiryRow = {
   relatedId: null, reportReason: 'spam', replyCount: 0, closedAt: null, purgedAt: null,
   createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z',
 };
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: undefined }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminGuestInquiryPurgeCandidates: () => ({
     data: { retentionDays: 365, total: 0, items: [] }, isError: false,
   }),

@@ -5,12 +5,13 @@ import {
   useV1RosterDeadlineOverrideRevoke,
   useV1RosterLock,
   useV1RosterUnlock,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import { V1ApiError } from '@/lib/api-client';
 import { registrationFixture as reg } from '@/test/registration-fixtures';
 import { RosterLockControls } from './registration-roster-lock-controls';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1RosterLock: vi.fn(),
   useV1RosterUnlock: vi.fn(),
   useV1RosterDeadlineOverrideGrant: vi.fn(),

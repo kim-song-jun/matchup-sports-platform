@@ -36,7 +36,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => state.canWrite }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1DeleteAdminUser: () => ({
     isPending: false,
     mutate: (vars: { reason: string }, options: { onSuccess?: () => void }) => {

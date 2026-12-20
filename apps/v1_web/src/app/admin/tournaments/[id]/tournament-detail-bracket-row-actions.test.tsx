@@ -22,7 +22,7 @@ import {
   useV1RemoveGroupTeam,
   useV1UpdateFixture,
   useV1UpdateGroup,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import { BracketTab } from './bracket-tab';
 
 function render(ui: ReactElement) {
@@ -30,7 +30,8 @@ function render(ui: ReactElement) {
   return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: vi.fn(),
   useV1AdminTournamentPlayers: vi.fn(),
   useV1CreateGroup: vi.fn(),

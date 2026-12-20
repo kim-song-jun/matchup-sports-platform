@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { AdminButton, AdminPageHeader } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import {
   useCancelSeries, useCreateBooking, useCreateOpenTime, useCreatePhoneBooking, useDeleteBooking, useDeleteOpenTime, useRentalBookings,
   useRentalSlots, useRentalVenue, useRentalVenues, useUpdateBooking,

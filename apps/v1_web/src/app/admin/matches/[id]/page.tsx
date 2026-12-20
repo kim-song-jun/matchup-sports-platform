@@ -17,7 +17,7 @@ import {
 import { AdminMatchHiddenBanner, AdminMatchVisibilityCard } from '@/components/admin/admin-match-visibility';
 import { AdminVisibilityBadge } from '@/components/admin/competition-visibility-row-action';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminMatch } from '@/hooks/use-v1-api';
+import { useV1AdminMatch } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useAdminListReturnHref } from '../../use-admin-url-list-query';

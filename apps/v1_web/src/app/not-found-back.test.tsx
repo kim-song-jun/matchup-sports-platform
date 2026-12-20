@@ -9,7 +9,8 @@ import { enterFrom, openColdTab } from '@/test/back-origin';
 
 const nav = vi.hoisted(() => ({ pathname: '/' }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1NotificationUnreadSummary: vi.fn(() => ({ data: { unreadCount: 0 } })),
 }));
 

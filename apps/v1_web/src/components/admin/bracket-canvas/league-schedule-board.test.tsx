@@ -54,7 +54,8 @@ const mocks = vi.hoisted(() => ({
   panelProps: [] as Array<Record<string, unknown>>,
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminTournamentRegistrations: () => mocks.registrations }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({ useV1AdminTournamentRegistrations: () => mocks.registrations }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutateAsync: mocks.assign, isPending: false }),
   useV1RandomFillSlots: () => ({ mutateAsync: mocks.randomFill, isPending: false }),

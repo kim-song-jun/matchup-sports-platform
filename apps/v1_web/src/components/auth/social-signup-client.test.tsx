@@ -45,12 +45,6 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AuthMe: () => {
-    if (hooks.authMePending) return { data: undefined, isPending: true, isError: false };
-    return hooks.authMeFailed
-      ? { data: undefined, isPending: false, isError: true }
-      : { data: hooks.authMe, refetch: hooks.authMeRefetch };
-  },
   useV1Logout: () => ({ mutateAsync: hooks.logoutMutateAsync, isPending: false }),
   useV1CompleteSocialProfile: () => ({ mutate: hooks.completeProfileMutate, isPending: false }),
   useV1DeferSocialProfile: () => ({ mutate: hooks.deferMutate, isPending: false }),
@@ -58,6 +52,14 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1PhoneVerify: () => ({ mutateAsync: hooks.phoneVerifyMutateAsync, isPending: false }),
   useV1AuthedPhoneRequest: () => ({ mutateAsync: hooks.authedPhoneRequestMutateAsync, isPending: false }),
   useV1AuthedPhoneConfirm: () => ({ mutateAsync: hooks.authedPhoneConfirmMutateAsync, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => {
+    if (hooks.authMePending) return { data: undefined, isPending: true, isError: false };
+    return hooks.authMeFailed
+      ? { data: undefined, isPending: false, isError: true }
+      : { data: hooks.authMe, refetch: hooks.authMeRefetch };
+  },
 }));
 
 vi.mock('@/lib/analytics', () => ({

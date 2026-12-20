@@ -4,7 +4,7 @@ import { FixtureAssignmentContext } from '@/components/admin/bracket-canvas/fixt
 import { FixtureMetadataEditor } from '@/components/admin/bracket-canvas/fixture-metadata-editor';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { BoardCard } from './ops-board-model';
 

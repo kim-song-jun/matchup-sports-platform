@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, Check, GitBranch, Users } from 'lucide-react';
 import { AdminButton, AdminDialog } from '@/components/admin';
-import { useSwitchV1AdminTournamentFormat } from '@/hooks/use-v1-api';
+import { useSwitchV1AdminTournamentFormat } from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import {
   TOURNAMENT_SWITCH_MODE_OPTIONS,

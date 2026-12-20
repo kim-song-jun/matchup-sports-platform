@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { AdminInlineError, AdminUnderlineTabs } from '@/components/admin';
 import { PushFailureTable } from '@/components/admin/push-failure-table';
 import { SmsFailureTable } from '@/components/admin/sms-failure-table';
-import { useV1AdminMonitoringSummary } from '@/hooks/use-v1-api';
+import { useV1AdminMonitoringSummary } from '@/hooks/admin/use-v1-admin-console';
 import { formatAdminKstDateTimeShort } from '@/lib/date-utils';
 import type { V1AdminLoginAnomalySummary, V1AdminMonitoringSummary } from '@/types/api';
 import { AuditLogView } from './audit-log-view';

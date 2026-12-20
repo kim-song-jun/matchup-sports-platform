@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
-import { useV1CreateGroup } from '@/hooks/use-v1-api';
+import { useV1CreateGroup } from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminBracketGroup, V1TournamentGroupPhase } from '@/types/api';
 import { GROUP_PHASE_TEMPLATES, templateFor } from './bracket-group-helpers';

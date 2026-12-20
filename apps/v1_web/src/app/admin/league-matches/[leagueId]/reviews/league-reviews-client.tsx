@@ -1,7 +1,8 @@
 'use client';
 
 import { AdminButton, AdminEmpty, AdminListSkeleton, AdminToasts } from '@/components/admin';
-import { useV1AdminLeagueMatch, useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
+import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { canWriteTournamentAdmin, deriveTournamentAdminRole } from '@/lib/admin-tournament-role';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useLeagueToast } from '../league-admin-context';

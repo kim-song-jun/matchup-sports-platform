@@ -8,11 +8,11 @@ import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { EmailVerificationCard } from '@/components/auth/email-verification/email-verification-card';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
 import {
-  useV1AuthMe,
   useV1FindAccountByPhone,
   useV1FindAccountByEmail,
   useV1ResetPasswordByEmail,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { ACCOUNT_WITHDRAWAL_PENDING_CODE } from '@/lib/auth-error-codes';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { sanitizeRedirectPath } from '@/lib/session-storage';

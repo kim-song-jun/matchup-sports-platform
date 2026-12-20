@@ -26,13 +26,15 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AuthMe: () => ({ data: { user: { email: 'runner@example.com', phone: '01012345678' } }, isError: false }),
   useV1FindAccountByPhone: () => ({ mutateAsync: hooks.findAccountMutateAsync, isPending: false }),
   useV1FindAccountByEmail: () => ({ mutateAsync: hooks.findAccountByEmailMutateAsync, isPending: false }),
   useV1ResetPasswordByEmail: () => ({
     mutateAsync: hooks.resetPasswordByEmailMutateAsync,
     isPending: false,
   }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => ({ data: { user: { email: 'runner@example.com', phone: '01012345678' } }, isError: false }),
 }));
 
 // 카드 내부(발급·폴링)와 디커플 — 부모가 넘긴 purpose 를 드러내고 onVerified 만 직접 트리거한다.

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { useRouter } from 'next/navigation';
-import { useV1LinkPending } from '@/hooks/use-v1-api';
+import { useV1LinkPending } from '@/hooks/use-v1-app-shell';
 import { isTransientFailure, isUnauthenticatedError, V1ApiError } from '@/lib/api-client';
 import { getSignupIncompleteRoute } from '@/lib/auth-link-errors';
 import { buildLinkResultPath, linkResultFromError, linkResultFromSuccess } from '@/lib/link-result';

@@ -6,7 +6,7 @@ import { stageBracketView } from '@/lib/stage-bracket-view';
 import type { StagePool } from '@/types/stage-plan';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
-import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { buildLeagueStandings } from '@/lib/bracket-league-standings-model';
 import { buildBracketMobileRounds, buildLeagueTournamentMobileRounds, candidatesFromRegistrations, type MobileRound } from '@/lib/bracket-canvas-mobile-model';
 import { extractErrorMessage } from '@/lib/error-message';

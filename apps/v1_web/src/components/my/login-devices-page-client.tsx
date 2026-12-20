@@ -7,7 +7,8 @@ import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { Button } from '@/components/v1-ui/button';
 import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { AlertBanner, Card, InfoRow } from '@/components/v1-ui/primitives';
-import { useV1AuthMe, useV1RevokeOtherSessions } from '@/hooks/use-v1-api';
+import { useV1RevokeOtherSessions } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { extractErrorMessage } from '@/lib/error-message';
 import { LOGIN_METHOD_NAME, signInMethods } from '@/lib/login-method';
 

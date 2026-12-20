@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import Image from 'next/image';
 import { isOptimizableImagePath } from '@/lib/assets';
 import { getSportAccent } from '@/lib/v1-sport-accent';
@@ -18,6 +18,12 @@ type TournamentCampaignMediaProps = {
   readonly eager?: boolean;
   /** 이미지가 실제로 그려지는 폭(`<img sizes>`). 기본값은 콘텐츠 열 전체 폭이다. */
   readonly sizes?: string;
+  /** 사진이 없거나 깨졌을 때 종목 그래픽 대신 아무것도 그리지 않는다(`frameClassName` 틀도 함께). */
+  readonly hideFallback?: boolean;
+  /** 지정하면 그려지는 미디어를 이 클래스의 틀로 감싼다 — `hideFallback` 이면 사진이 있을 때만 틀이 생긴다. */
+  readonly frameClassName?: string;
+  /** 사진 로드가 실패했을 때 한 번 불린다 — 틀 바깥의 배치가 사진 유무를 따라야 할 때 쓴다. */
+  readonly onLoadError?: () => void;
 };
 
 /**
@@ -34,6 +40,9 @@ export function TournamentCampaignMedia({
   className,
   eager = false,
   sizes = FULL_COLUMN_SIZES,
+  hideFallback = false,
+  frameClassName,
+  onLoadError,
 }: TournamentCampaignMediaProps) {
   const requestedSrc = src?.trim() || null;
   const [currentSrc, setCurrentSrc] = useState(requestedSrc);
@@ -44,9 +53,12 @@ export function TournamentCampaignMedia({
     setErrored(false);
   }, [requestedSrc]);
 
+  const framed = (media: ReactElement) => (frameClassName ? <div className={frameClassName}>{media}</div> : media);
+
   if (!currentSrc || errored) {
+    if (hideFallback) return null;
     const accent = getSportAccent(sportCode);
-    return (
+    return framed(
       <div
         className={`tm-campaign-media-fallback${className ? ` ${className}` : ''}`}
         style={{ background: `linear-gradient(135deg, ${accent.dot}, ${accent.gradientTo})` }}
@@ -60,11 +72,11 @@ export function TournamentCampaignMedia({
           height={640}
           sizes="160px"
         />
-      </div>
+      </div>,
     );
   }
 
-  return (
+  return framed(
     <Image
       src={currentSrc}
       alt={alt}
@@ -74,7 +86,10 @@ export function TournamentCampaignMedia({
       unoptimized={!isOptimizableImagePath(currentSrc)}
       className={className}
       priority={eager}
-      onError={() => setErrored(true)}
-    />
+      onError={() => {
+        setErrored(true);
+        onLoadError?.();
+      }}
+    />,
   );
 }

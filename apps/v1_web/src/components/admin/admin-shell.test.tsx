@@ -16,11 +16,14 @@ vi.mock('next/navigation', () => ({
 
 const badgeCounts = vi.hoisted(() => ({ inquiries: 0, teamMatches: 0, pushApprovals: 0 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminInquiriesPendingCount: () => ({ data: { count: badgeCounts.inquiries } }),
-  useV1AdminTeamMatchPendingApplicationCount: () => ({ data: { count: badgeCounts.teamMatches } }),
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   // CommandPalette(전역 검색)가 셸에 포함되면서 필요해졌다
   useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  useV1AdminInquiriesPendingCount: () => ({ data: { count: badgeCounts.inquiries } }),
+  useV1AdminTeamMatchPendingApplicationCount: () => ({ data: { count: badgeCounts.teamMatches } }),
 }));
 
 vi.mock('@/hooks/use-admin-push-campaigns', () => ({

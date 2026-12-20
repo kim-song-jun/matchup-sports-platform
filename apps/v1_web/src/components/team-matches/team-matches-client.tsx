@@ -167,6 +167,9 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   // 새 순서가 도착하면 바꿔 끼운다(빈 화면 없음).
   const allQuery = useV1TeamMatches(allQueryFilters, {
     seed: !teamMatchFilters && cursor ? undefined : seed?.page,
+    // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
+    seedFetchedAt: allQueryFilters === undefined ? seed?.fetchedAt : undefined,
+    refetchInterval: 15_000,
     refetchOnWindowFocus: 'always',
   });
   // 상단 숫자(전체·오늘·모집 중)와 종목 칩은 서버가 센 전체 건수다 — 불러온 20개만 세면 "전체 20"처럼 작게 보였다.
@@ -179,10 +182,15 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   }, [teamMatchFilters]);
   const filteredQuery = useV1TeamMatches(
     filteredQueryFilters,
-    { enabled: Boolean(teamMatchFilters), refetchOnWindowFocus: 'always' },
+    { enabled: Boolean(teamMatchFilters), refetchInterval: 15_000, refetchOnWindowFocus: 'always' },
   );
   // 무필터 첫 화면은 서버 seed(includeFacets)가 같은 숫자를 이미 갖고 있다.
-  const facetPage = useV1TeamMatches(facetFilters, { seed: teamMatchFilters ? undefined : seed?.page, refetchInterval: false, refetchOnWindowFocus: 'always' }).data;
+  // Only the counts are read here, and the seed carries the same unfiltered counts.
+  const facetPage = useV1TeamMatches(facetFilters, {
+    seed: teamMatchFilters ? undefined : seed?.page,
+    seedFetchedAt: teamMatchFilters ? undefined : seed?.fetchedAt,
+    refetchOnWindowFocus: 'always',
+  }).data;
   const facets = facetPage?.facets;
   const totalCount = facetPage?.pageInfo?.totalCount;
   const recentSearches = useV1RecentSearches();

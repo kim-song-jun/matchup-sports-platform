@@ -50,11 +50,20 @@ export type RecordCommand = {
   minute?: number | null;
 };
 const key = (id: string) => [...v1Keys.teamMatch(id), 'shared-record'];
+/** Nothing closes an abandoned friendly, so it stays `live` for good; long past kickoff the poll slows down. */
+const STALE_LIVE_AFTER_MS = 6 * 60 * 60 * 1000;
+function recordPollInterval(data: SharedRecord | undefined): number | false {
+  if (data?.phase === 'scheduled') return 15_000;
+  if (data?.phase !== 'live') return false;
+  const kickoff = data.startsAt === null ? Number.NaN : Date.parse(data.startsAt);
+  return Number.isFinite(kickoff) && Date.now() - kickoff > STALE_LIVE_AFTER_MS ? 60_000 : 2_000;
+}
 export function useTeamMatchRecord(id: string, enabled = true) {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: key(id), queryFn: () => v1Get<SharedRecord>(`/team-matches/${id}/record`), enabled: !!id && enabled,
-    refetchInterval: (query) => query.state.data?.phase === 'live' ? 2000 : query.state.data?.phase === 'scheduled' ? 15000 : false,
+    refetchInterval: (query) => recordPollInterval(query.state.data),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true, retry: retryTransientFailure,
   });
   // 참석명단의 `lateAdditionAllowed`(늦게 온 선수 추가)는 첫 기록·결과 확정으로 서버에서 열리고 닫힌다 — 누가 기록했든

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
-import { useV1UpdateFixture } from '@/hooks/use-v1-api';
+import { useV1UpdateFixture } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1AssignTournamentSlot, type AssignStageTeamsInput } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { isFixtureLocked, type SideKey } from '@/lib/bracket-canvas-layout';

@@ -8,6 +8,7 @@ import { setMotionPaused } from './landing-motion-store';
 
 const hooks = vi.hoisted(() => ({ useV1Settings: vi.fn(), useV1UpdateSettings: vi.fn() }));
 vi.mock('@/hooks/use-v1-api', () => hooks);
+vi.mock('@/hooks/use-v1-app-shell', () => hooks);
 vi.mock('@/lib/session-storage', () => ({ hasStoredV1Session: () => false }));
 
 beforeEach(() => {

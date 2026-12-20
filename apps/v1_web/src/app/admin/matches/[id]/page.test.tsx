@@ -12,7 +12,8 @@ const { hooks } = vi.hoisted(() => ({ hooks: { query: {} as Record<string, unkno
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'match-1' }) }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => hooks.canWrite }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminMatch: () => hooks.query,
   // 숨기기·다시 공개하기 동작은 admin-match-visibility.test.tsx 가 실제 훅과 MSW 로 확인한다.
   useV1HideAdminMatch: () => ({ isPending: false, mutate: vi.fn() }),

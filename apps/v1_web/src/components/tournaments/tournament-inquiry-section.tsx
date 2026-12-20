@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Instagram, Mail, MessageCircleQuestion } from 'lucide-react';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { isUnauthenticatedError } from '@/lib/api-client';
 import { OFFICIAL_INSTAGRAM } from '@/lib/official-surfaces';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';

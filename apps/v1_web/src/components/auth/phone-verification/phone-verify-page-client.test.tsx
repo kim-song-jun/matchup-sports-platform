@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PhoneVerifyPageClient } from './phone-verify-page-client';
 import * as api from '@/hooks/use-v1-api';
+import * as appShell from '@/hooks/use-v1-app-shell';
 import { V1ApiError } from '@/lib/api-client';
 
 const TIMESTAMP = '2026-10-31T00:00:00.000Z';
@@ -43,7 +44,7 @@ afterEach(() => {
 
 describe('PhoneVerifyPageClient — 인증 대상 번호 확인·수정', () => {
   it('계정에 저장된 번호를 화면에 보여준다 — 어느 번호로 문자가 가는지 알 수 있어야 한다', () => {
-    vi.spyOn(api, 'useV1AuthMe').mockReturnValue(authMe('01012345678'));
+    vi.spyOn(appShell, 'useV1AuthMe').mockReturnValue(authMe('01012345678'));
     vi.spyOn(api, 'useV1AuthedPhoneRequest').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
     vi.spyOn(api, 'useV1AuthedPhoneConfirm').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
 
@@ -58,7 +59,7 @@ describe('PhoneVerifyPageClient — 인증 대상 번호 확인·수정', () => 
     const requestMock = vi.fn().mockResolvedValue({
       expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
     });
-    vi.spyOn(api, 'useV1AuthMe').mockReturnValue(authMe('01012345678'));
+    vi.spyOn(appShell, 'useV1AuthMe').mockReturnValue(authMe('01012345678'));
     vi.spyOn(api, 'useV1AuthedPhoneRequest').mockReturnValue({ mutateAsync: requestMock, isPending: false } as never);
     vi.spyOn(api, 'useV1AuthedPhoneConfirm').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
 
@@ -78,7 +79,7 @@ describe('PhoneVerifyPageClient — 인증 대상 번호 확인·수정', () => 
   });
 
   it('번호를 고치다 마음이 바뀌면 기존 번호로 되돌릴 수 있다', () => {
-    vi.spyOn(api, 'useV1AuthMe').mockReturnValue(authMe('01012345678'));
+    vi.spyOn(appShell, 'useV1AuthMe').mockReturnValue(authMe('01012345678'));
     vi.spyOn(api, 'useV1AuthedPhoneRequest').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
     vi.spyOn(api, 'useV1AuthedPhoneConfirm').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
 
@@ -93,7 +94,7 @@ describe('PhoneVerifyPageClient — 인증 대상 번호 확인·수정', () => 
   });
 
   it('authMe 로딩 중에는 번호 UI를 렌더하지 않는다 — 빈 입력칸에 친 값이 저장된 번호로 덮이는 것을 막는다', () => {
-    vi.spyOn(api, 'useV1AuthMe').mockReturnValue({ data: undefined, isLoading: true, isPending: true } as never);
+    vi.spyOn(appShell, 'useV1AuthMe').mockReturnValue({ data: undefined, isLoading: true, isPending: true } as never);
     vi.spyOn(api, 'useV1AuthedPhoneRequest').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
     vi.spyOn(api, 'useV1AuthedPhoneConfirm').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
 
@@ -105,7 +106,7 @@ describe('PhoneVerifyPageClient — 인증 대상 번호 확인·수정', () => 
   });
 
   it('계정에 번호가 없으면 입력칸을 바로 연다', () => {
-    vi.spyOn(api, 'useV1AuthMe').mockReturnValue(authMe(null));
+    vi.spyOn(appShell, 'useV1AuthMe').mockReturnValue(authMe(null));
     vi.spyOn(api, 'useV1AuthedPhoneRequest').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
     vi.spyOn(api, 'useV1AuthedPhoneConfirm').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
 
@@ -130,7 +131,7 @@ describe('PhoneVerifyPageClient — 번호가 다른 계정에 있을 때', () =
     Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, replace } });
     vi.spyOn(api, 'useV1Logout').mockReturnValue({ mutateAsync: logout, isPending: false } as never);
     vi.spyOn(api, 'useV1AuthedPhoneConfirm').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
-    vi.spyOn(api, 'useV1AuthMe').mockReturnValue(authMe('01012345678'));
+    vi.spyOn(appShell, 'useV1AuthMe').mockReturnValue(authMe('01012345678'));
   });
 
   afterEach(() => {

@@ -5,12 +5,14 @@ import { useParams, useRouter } from 'next/navigation';
 import { AdminButton, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminSelect, AdminTableSkeleton, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
-  useV1AdminMe,
-  useV1AdminTeamMatch,
   useV1MasterRegions,
-  useV1UpdateAdminTeamMatchRecruitment,
   useV1UploadImages,
 } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
+import {
+  useV1AdminTeamMatch,
+  useV1UpdateAdminTeamMatchRecruitment,
+} from '@/hooks/admin/use-v1-admin-moderation';
 import { extractErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { teamMatchDateErrors } from '@/lib/team-match-dates';

@@ -803,6 +803,28 @@ describe('GET /league-matches (list, R5)', () => {
     expect(draftAfter.body.data.items).toEqual([]);
   });
 
+  it('query 가 제목을 대소문자 구분 없이 부분 일치로 거르고, 긴 검색어는 400 이다', async () => {
+    const needle = `Qsearch${suiteId}`;
+    const hit = await createLeagueScenario({
+      title: `T5 ${needle} 가을 리그`,
+      startsOn: '2026-09-01T00:00:00.000Z',
+      endsOn: '2026-09-30T00:00:00.000Z',
+      sportCode: `t5-query-a-${suiteId}`,
+    });
+    const ids = (body: { data: { items: Array<{ leagueId: string }> } }) => body.data.items.map((item) => item.leagueId);
+
+    const matched = await request(app.getHttpServer()).get('/api/v1/league-matches').query({ query: `  ${needle.toLowerCase()} ` });
+    expect(matched.status).toBe(200);
+    expect(ids(matched.body)).toEqual([hit.leagueId]);
+
+    const none = await request(app.getHttpServer()).get('/api/v1/league-matches').query({ query: `없는검색어${suiteId}` });
+    expect(none.status).toBe(200);
+    expect(ids(none.body)).toEqual([]);
+
+    const tooLong = await request(app.getHttpServer()).get('/api/v1/league-matches').query({ query: 'a'.repeat(51) });
+    expect(tooLong.status).toBe(400);
+  });
+
   it('cursor 페이지네이션이 중복·누락 없이 다음 페이지로 이어지고, 마지막 페이지는 hasNext=false다', async () => {
     const scopeId = randomUUID().slice(0, 8);
     // **고유 종목이어야 한다** — 이 테스트는 목록을 페이지로 훑으며 `toEqual` 로 완전 일치를

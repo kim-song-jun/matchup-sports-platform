@@ -5,7 +5,7 @@ import { useId, useState } from 'react';
 import { AdminButton, AdminLeagueStatePill, AdminLinkButton, AdminSelect } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner, ErrorState } from '@/components/v1-ui/primitives';
-import { useV1LinkNextSeason, useV1NextSeasonCandidates, useV1UnlinkNextSeason } from '@/hooks/use-v1-api';
+import { useV1LinkNextSeason, useV1NextSeasonCandidates, useV1UnlinkNextSeason } from '@/hooks/admin/use-v1-admin-leagues';
 import { formatTournamentDateMedium, formatTournamentDateRangeMedium } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { josa } from '@/lib/korean';

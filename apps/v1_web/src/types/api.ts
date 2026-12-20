@@ -131,6 +131,8 @@ export type V1AuthMe = {
    * 운영자가 회원 대리 조회 중이면 null 이다. 이전 배포의 캐시 응답에는 키가 없어 optional 이다.
    */
   analyticsUserId?: string | null;
+  /** True while an operator views this member through member access. Optional: older cached responses lack it. */
+  memberAccess?: boolean;
   user: {
     id: string;
     email: string | null;

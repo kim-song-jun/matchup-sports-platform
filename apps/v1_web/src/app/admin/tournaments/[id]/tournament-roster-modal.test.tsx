@@ -44,7 +44,8 @@ const DEFAULT_ELIGIBLE_MEMBERS = [
 
 let eligibleState: Record<string, unknown>;
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentPlayers: () => queryState,
   useV1AdminUpdatePlayerSettings: () => ({ mutate: vi.fn(), isPending: false }),
   useV1UpdatePlayerEligibility: () => ({ mutate: updateEligibility, mutateAsync: updateEligibility, isPending: false }),

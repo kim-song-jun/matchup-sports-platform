@@ -12,7 +12,8 @@ import { useBracketViewControls } from './use-bracket-view-controls';
 
 // 도구 줄·훅·api-client 는 진짜이고 네트워크만 MSW 다 — 메뉴 항목이 진행 중에 실제로 눌리지 않는지 본다.
 vi.mock('next/navigation', () => ({ usePathname: () => '/admin/tournaments/t-1/bracket', useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: () => ({ data: bracketData, isPending: false, isError: false, error: null, refetch: vi.fn() }),
   useV1PublishTournamentBracket: () => ({ mutate: vi.fn(), isPending: false }),
   useV1UnpublishTournamentBracket: () => ({ mutate: vi.fn(), isPending: false }),

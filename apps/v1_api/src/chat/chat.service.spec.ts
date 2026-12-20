@@ -1195,6 +1195,29 @@ describe('ChatService', () => {
       expect(result.shareCard).not.toHaveProperty('v');
     });
 
+    describe.each(['hidden', 'deleted'])('a resend of a message %s since it was sent', (status) => {
+      const asset = { url: '/uploads/2026/12/photo.jpg', originalName: 'photo.jpg', byteSize: BigInt(1024), mimeType: 'image/jpeg' };
+      const card = {
+        v: 2, kind: 'team_schedule', targetId: 'sch-1', title: '토요일 친선', startAt: null, place: null, sub: null,
+        route: '/team-matches/tm-1', sportCode: null, imageUrl: null, avatar: false, source: 'pick',
+      };
+      it.each([
+        ['text', { messageType: 'text', body: '안녕' }],
+        ['image', { messageType: 'image', body: '사진', attachmentAsset: asset }],
+        ['share', { messageType: 'share', body: '[일정] 토요일 친선', shareCard: card }],
+      ])('%s: the response and the sender\'s chat:message keep the status and carry no content', async (_kind, row) => {
+        arrangeRoom();
+        prisma.v1ChatMessage.findUnique.mockResolvedValue({ ...stored, ...row, status });
+
+        const result = await service.sendMessage(userA, 'room-1', { content: '안녕' }, cid);
+
+        const hiddenView = { messageId: 'msg-original', status, content: null, imageUrl: null, shareCard: null, file: null, clientMessageId: cid };
+        expect(result).toMatchObject(hiddenView);
+        expect(realtimeGateway.emitToUser).toHaveBeenCalledTimes(1);
+        expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(userA.id, 'chat:message', expect.objectContaining(hiddenView));
+      });
+    });
+
     it('a resend is answered even after the room stopped accepting messages', async () => {
       arrangeRoom();
       prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom({ matchId: null, match: null, teamId: 'team-1', team: { id: 'team-1', name: '팀' }, status: 'archived' }));

@@ -11,12 +11,15 @@ const sent = (clientId: string, messageId: string, roomId = 'room-1'): ChatOutbo
   sentAt: '2026-12-20T10:00:00.000Z', error: null,
 });
 
-function setup(entries: ChatOutboxEntry[], serverIds: string[], viewerId = 'user-a', serverClientIds: string[] = []) {
+function setup(
+  entries: ChatOutboxEntry[], serverIds: string[], viewerId = 'user-a', serverClientIds: string[] = [],
+  historyBoundary: { sentAt: string; messageId: string } | null = null,
+) {
   const client = new QueryClient();
   client.setQueryData(v1Keys.authMe(), { user: { id: viewerId } });
   for (const entry of entries) chatOutboxFor(client).add(entry);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const ids = { messageIds: new Set(serverIds), clientMessageIds: new Set(serverClientIds) };
+  const ids = { messageIds: new Set(serverIds), clientMessageIds: new Set(serverClientIds), historyBoundary };
   const rendered: string[][] = [];
   const view = renderHook(() => {
     const result = useChatOutbox('room-1', ids);
@@ -50,6 +53,43 @@ describe('useChatOutbox', () => {
     expect(rendered.at(-1)).toEqual(['still-failed']);
   });
 
+  describe('불러온 페이지보다 오래된 확정 항목(오래된 메시지를 돌려받은 재전송)', () => {
+    const boundary = { sentAt: '2026-12-20T10:00:00.000Z', messageId: 'msg-m' };
+    const confirmedAt = (clientId: string, messageId: string, sentAt: string): ChatOutboxEntry => ({ ...sent(clientId, messageId), sentAt });
+
+    it('더 오래된 기록이 있으면 기록에 속하므로 그려지지 않고 지워진다 — 같은 시각이면 id 순서로 가른다', async () => {
+      const { rendered, client } = setup([
+        confirmedAt('older', 'msg-z', '2026-12-20T09:00:00.000Z'),
+        confirmedAt('tie-before', 'msg-a', boundary.sentAt),
+        confirmedAt('tie-after', 'msg-z', boundary.sentAt),
+        confirmedAt('fresh', 'msg-new', '2026-12-20T11:00:00.000Z'),
+      ], [], 'user-a', [], boundary);
+
+      await waitFor(() => expect(chatOutboxFor(client).getSnapshot().map((entry) => entry.clientId)).toEqual(['tie-after', 'fresh']));
+
+      expect(rendered.every((ids) => !ids.includes('older') && !ids.includes('tie-before'))).toBe(true);
+      expect(rendered.at(-1)).toEqual(['tie-after', 'fresh']);
+    });
+
+    it('목록이 대화의 처음까지 닿았으면(더 오래된 기록 없음) 목록에 나올 때까지 남는다', async () => {
+      const { rendered, client } = setup([confirmedAt('older', 'msg-z', '2026-12-20T09:00:00.000Z')], [], 'user-a', [], null);
+
+      await waitFor(() => expect(rendered.length).toBeGreaterThan(0));
+
+      expect(rendered.at(-1)).toEqual(['older']);
+      expect(chatOutboxFor(client).getSnapshot()).toHaveLength(1);
+    });
+
+    it('서버가 아직 받지 않은 항목(보내는 중·실패)은 시각이 오래돼도 남는다', async () => {
+      const failedOld: ChatOutboxEntry = { ...confirmedAt('failed-old', '', '2026-12-20T09:00:00.000Z'), status: 'failed', messageId: null, error: new Error('x') };
+      const { rendered } = setup([failedOld], [], 'user-a', [], boundary);
+
+      await waitFor(() => expect(rendered.length).toBeGreaterThan(0));
+
+      expect(rendered.at(-1)).toEqual(['failed-old']);
+    });
+  });
+
   it('다른 방의 항목은 보여 주지도 지우지도 않는다', async () => {
     const { rendered, client } = setup([sent('other-room', 'msg-1', 'room-2')], ['msg-1']);
 
@@ -71,7 +111,7 @@ describe('useChatOutbox', () => {
   it('로그인한 사람을 모르는 동안에는 보내기를 거절하고 항목을 만들지 않는다', () => {
     const client = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const { result } = renderHook(() => useChatOutbox('room-1', { messageIds: new Set(), clientMessageIds: new Set() }), { wrapper });
+    const { result } = renderHook(() => useChatOutbox('room-1', { messageIds: new Set(), clientMessageIds: new Set(), historyBoundary: null }), { wrapper });
 
     expect(result.current.ready).toBe(false);
     let accepted = true;

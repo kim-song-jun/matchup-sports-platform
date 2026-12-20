@@ -7,8 +7,23 @@ import { randomUuid } from '@/lib/uuid';
 import { useV1SendChatMessage } from './use-v1-api';
 import { useV1AuthMe } from './use-v1-app-shell';
 
-/** What the fetched message list already contains: message ids, and the client message ids of the viewer's own messages. */
-export type ChatOutboxServerIds = { messageIds: ReadonlySet<string>; clientMessageIds: ReadonlySet<string> };
+/**
+ * What the fetched message list covers: its message ids, the client message ids of the viewer's own messages, and —
+ * when older history exists beyond it — its oldest message. A message ordered before that one lives in history.
+ */
+export type ChatOutboxServerIds = {
+  messageIds: ReadonlySet<string>;
+  clientMessageIds: ReadonlySet<string>;
+  /** The oldest loaded message when the server has older ones (`pageInfo.hasNext`); null when the list reaches the start. */
+  historyBoundary: { sentAt: string; messageId: string } | null;
+};
+
+/** True when a server message sorts before the boundary in the server's (sentAt, id) order. */
+function isBefore(message: { sentAt: string; messageId: string }, boundary: { sentAt: string; messageId: string }): boolean {
+  const a = Date.parse(message.sentAt);
+  const b = Date.parse(boundary.sentAt);
+  return a !== b ? a < b : message.messageId < boundary.messageId;
+}
 
 /**
  * Text messages of one room that the viewer sent but the message list does not show yet: sending, failed, or
@@ -26,9 +41,13 @@ export function useChatOutbox(roomId: string, server: ChatOutboxServerIds) {
   // Bumped each time the server accepts one of this screen's messages.
   const [confirmedCount, setConfirmedCount] = useState(0);
 
+  // A confirmed entry older than the loaded page (a resend answered with an old message) belongs to history:
+  // the list is the authority there, and it shows the message once older pages load.
   const listed = useCallback(
     (entry: ChatOutboxEntry) => (entry.messageId !== null && server.messageIds.has(entry.messageId))
-      || (entry.senderUserId === viewerId && server.clientMessageIds.has(entry.clientId)),
+      || (entry.senderUserId === viewerId && server.clientMessageIds.has(entry.clientId))
+      || (entry.messageId !== null && server.historyBoundary !== null
+        && isBefore({ sentAt: entry.sentAt, messageId: entry.messageId }, server.historyBoundary)),
     [server, viewerId],
   );
 

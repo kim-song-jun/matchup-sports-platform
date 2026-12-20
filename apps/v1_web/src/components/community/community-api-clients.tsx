@@ -209,7 +209,8 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const serverIds = useMemo(() => ({
     messageIds: new Set(items.map((item) => item.messageId)),
     clientMessageIds: new Set(items.flatMap((item) => (item.mine && item.clientMessageId ? [item.clientMessageId] : []))),
-  }), [items]);
+    historyBoundary: messages.data?.pageInfo?.hasNext === true && items[0] ? { sentAt: items[0].sentAt, messageId: items[0].messageId } : null,
+  }), [items, messages.data?.pageInfo?.hasNext]);
   // Text goes out through the outbox: the bubble shows at once and the POST settles it afterwards.
   const outbox = useChatOutbox(roomId, serverIds);
   // Read receipts name server messages only; an unconfirmed bubble has no id the server knows.

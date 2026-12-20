@@ -275,6 +275,34 @@ describe('텍스트 낙관적 전송', () => {
     expect(ids[1]).toBe(ids[0]);
   });
 
+  it('다시 보냈더니 불러온 페이지보다 오래된 원래 메시지가 돌아오면, 더 오래된 기록이 있는 동안 말풍선을 맨 아래에 남기지 않는다', async () => {
+    // The loaded page is not the start of the room: older history exists past its oldest message.
+    server.use(http.get('*/api/v1/chat/rooms/room-1/messages', () => HttpResponse.json({ status: 'success', data: {
+      items: [...state.messages].reverse(), pageInfo: { nextCursor: 'older', hasNext: true },
+    }, timestamp })));
+    let attempt = 0;
+    server.use(http.post(POST, async ({ request }) => {
+      await record(request);
+      attempt += 1;
+      if (attempt === 1) return failure();
+      // The first attempt was stored long ago; it sits in history, before the loaded page.
+      return HttpResponse.json({ status: 'success', data: {
+        messageId: 'msg-ancient', roomId: 'room-1', messageType: 'text', content: '오래된 글', status: 'sent', sentAt: '2026-10-01T10:00:00.000Z',
+        senderUserId: 'user-a', sender: { userId: 'user-a', displayName: '나', profileImageUrl: null }, clientMessageId: ids.at(-1),
+      }, timestamp });
+    }));
+    const client = await openRoom();
+    type('오래된 글');
+    const failed = await failedGroup('오래된 글');
+
+    fireEvent.click(within(failed).getByRole('button', { name: '다시 보내기' }));
+
+    await waitFor(() => expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(bubbles('오래된 글')).toHaveLength(0);
+    expect(failedGroups()).toHaveLength(0);
+  });
+
   it('실패한 말풍선은 삭제하면 사라지고 다시 보내지지 않는다', async () => {
     server.use(http.post(POST, async ({ request }) => {
       await record(request);

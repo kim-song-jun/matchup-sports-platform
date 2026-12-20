@@ -4,7 +4,7 @@ import { maskContactNumbers } from '../../common/public-text';
 import { MatchParticipantTally, tallyParticipantsByMatch } from '../../matches/match-list-group';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PUBLIC_PLAYER_CARD_USER_WHERE } from '../../profile/player-card-for-user';
-import { teamMatchPublicWhere } from '../../team-matches/team-match-public-where';
+import { friendlyTeamMatchWhere } from '../../team-matches/team-match-public-where';
 import { hiddenTeamMatchIds, operatorTeamIds, SCHEDULE_OPERATOR_ROLES } from '../../team-schedules/schedule-visibility';
 import { inviteLinkState } from '../../teams/team-invite-link-state';
 import { recruitmentSummary } from '../../teams/team-recruitment';
@@ -135,7 +135,7 @@ function liveOf(state: ChatShareLiveState, parts: Partial<Omit<ChatShareCardLive
  * 신고 스냅숏 공용). 페이지에 있는 종류마다 쿼리를 한 번씩 묶어 돌리므로 메시지 수와 무관하다 — 종류가 다 있어도 Prisma 호출은 13번이
  * 상한이다(개인 매치 2·일정 1·일정이 걸린 팀 살아 있음 1·숨겨진 팀 매치 1·팀 매치 1·팀 1·팀 칩 1·비공개 일정 운영진 1·대회 1·경기 1·초대 1·선수 1).
  *
- * 규칙은 상세 화면과 같은 함수를 쓴다: 팀 매치는 `teamMatchPublicWhere`, 팀은 `publicTeamWhere`, 일정은 `hiddenTeamMatchIds`·
+ * 규칙은 상세 화면과 같은 함수를 쓴다: 팀 매치는 `friendlyTeamMatchWhere`, 팀은 `publicTeamWhere`, 일정은 `hiddenTeamMatchIds`·
  * `operatorTeamIds`, 대회는 `findPublicCompetitionDetails`, 경기는 `publicFixtureWhere`, 초대는 `inviteLinkState`, 선수 카드는
  * `PUBLIC_PLAYER_CARD_USER_WHERE`. 못 보는 카드는 존재를 드러내지 않는 `unavailable` 한 줄로 내린다.
  */
@@ -188,7 +188,7 @@ export class ShareCardOverlay {
   }
 
   /**
-   * 친선 팀 매치는 상세가 열리는 것만(`teamMatchPublicWhere`), 대회·리그 경기는 옛 일정 카드의 경로를 경기 상세로 바꾸는 데만 쓴다.
+   * 친선 팀 매치는 상세가 열리는 것만(`friendlyTeamMatchWhere`), 대회·리그 경기는 옛 일정 카드의 경로를 경기 상세로 바꾸는 데만 쓴다.
    * 한 쿼리에 담아 가려 읽으므로, 친선 행이 돌아왔다면 공개 조건을 통과한 것이다.
    */
   private async teamMatches(ids: string[]): Promise<Lookups['teamMatches']> {
@@ -196,7 +196,7 @@ export class ShareCardOverlay {
     const rows = await this.prisma.v1TeamMatch.findMany({
       where: {
         id: { in: ids },
-        OR: [{ ...teamMatchPublicWhere(), leagueId: null, tournamentId: null }, { leagueId: { not: null } }, { tournamentId: { not: null } }],
+        OR: [friendlyTeamMatchWhere(), { leagueId: { not: null } }, { tournamentId: { not: null } }],
       },
       select: TEAM_MATCH_SELECT,
     });

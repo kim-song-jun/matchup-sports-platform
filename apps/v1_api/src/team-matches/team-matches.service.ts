@@ -37,7 +37,7 @@ import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../l
 import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor, placementByListId, type ListGroupPlacement } from '../common/pagination/list-status-groups';
 import { isInPreferredRegion, PREFERRED_REGION_SELECT } from '../common/region/preferred-region';
 import { teamMatchListGroup } from './team-match-list-group';
-import { teamMatchPublicWhere } from './team-match-public-where';
+import { friendlyTeamMatchWhere, teamMatchPublicWhere } from './team-match-public-where';
 import { PlaceProvider, PlaceView, resolvePlaceSnapshot, toPlaceColumns, toPlaceView } from '../places/place-snapshot';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -607,6 +607,9 @@ export class TeamMatchesService {
           { OR: [{ tournamentId: null }, { leagueId: { not: null } }] },
           PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
           excludeUnfilledSlotFixturesWhere(),
+          // In the AND list so they combine with the `expired` filter (startAt) and the membership OR at the top level.
+          ...(query.kind === 'friendly' ? [friendlyTeamMatchWhere()] : []),
+          ...(query.from ? [{ startAt: { gte: new Date(query.from) } }] : []),
           ...(matchStatusFilter === 'closed' || matchStatusFilter === 'recruiting'
             ? [deadlineAwareStatusWhere(matchStatusFilter, now)]
             : []),

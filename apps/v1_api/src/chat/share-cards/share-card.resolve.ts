@@ -3,7 +3,7 @@ import { maskContactNumbers } from '../../common/public-text';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buildPlayerCardForUser, PUBLIC_PLAYER_CARD_USER_WHERE } from '../../profile/player-card-for-user';
 import { hiddenTeamMatchIds } from '../../team-schedules/schedule-visibility';
-import { teamMatchPublicWhere } from '../../team-matches/team-match-public-where';
+import { friendlyTeamMatchWhere } from '../../team-matches/team-match-public-where';
 import { findInviteLinkByToken, inviteLinkState } from '../../teams/team-invite-link-state';
 import { publicTeamWhere } from '../../teams/team-public-where';
 import { findPublicCompetitionDetail } from '../../tournaments/tournament-surface-lookup';
@@ -162,10 +162,10 @@ export class ShareCardResolver {
     };
   }
 
-  /** 친선 팀 매치: 팀 매치 상세가 열리는 조건(`teamMatchPublicWhere`)에 리그·대회 경기가 아닌 것만. 대회·리그 경기는 `fixture` 다. */
+  /** 친선 팀 매치: 상세가 열리고 리그·대회 경기가 아닌 것만(`friendlyTeamMatchWhere`). 대회·리그 경기는 `fixture` 다. */
   private async teamMatch(targetId: string): Promise<CardBody | null> {
     const teamMatch = await this.prisma.v1TeamMatch.findFirst({
-      where: { id: targetId, ...teamMatchPublicWhere(), leagueId: null, tournamentId: null },
+      where: { id: targetId, ...friendlyTeamMatchWhere() },
       select: {
         id: true, title: true, startAt: true, placeName: true, imageUrl: true, listImageUrl: true,
         sport: { select: { code: true } }, hostTeam: { select: { name: true } },

@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
 
 export class ScheduleListQueryDto {
   @IsOptional()
@@ -24,11 +25,11 @@ export class ScheduleListQueryDto {
   limit?: number;
 
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   from?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   to?: string;
 
   @IsOptional()

@@ -6,7 +6,6 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
-  IsISO8601,
   IsNumber,
   IsOptional,
   IsString,
@@ -20,13 +19,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { IsSafeImageUrl } from '../../common/safe-image-url';
+import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_MESSAGE = '$property must be a date like 2026-12-17';
-/** 시각은 오프셋까지 적어야 한다. 오프셋이 없으면 UTC 로 읽혀 9시간 어긋난다. */
-const TIMESTAMP_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-const TIMESTAMP_MESSAGE = '$property must be an ISO 8601 timestamp with a UTC offset, e.g. 2026-12-17T20:00:00+09:00';
 
 export const COURT_FORMATS = ['5vs5', '6vs6'] as const;
 export const COURT_FLOORS = ['artificial_turf', 'urethane'] as const;
@@ -201,7 +198,7 @@ export class CreateBookingDto {
   teamId?: string | null;
 
   /** 끝나는 시각은 코트의 이용 시간(slotMinutes)으로 서버가 정한다. */
-  @IsISO8601({ strict: true }) @Matches(TIMESTAMP_WITH_OFFSET, { message: TIMESTAMP_MESSAGE })
+  @IsTimestampWithOffset()
   startsAt!: string;
 
   @IsOptional() @IsIn(PAYMENT_METHODS)
@@ -214,7 +211,7 @@ export class CreatePhoneBookingDto {
   courtId!: string;
 
   /** 끝나는 시각은 코트의 이용 시간(slotMinutes)으로 서버가 정한다. */
-  @IsISO8601({ strict: true }) @Matches(TIMESTAMP_WITH_OFFSET, { message: TIMESTAMP_MESSAGE })
+  @IsTimestampWithOffset()
   startsAt!: string;
 
   /** 이유 없이 시간을 막는 것과 구분하려고 이름은 꼭 받는다. */

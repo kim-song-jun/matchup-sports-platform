@@ -17,6 +17,7 @@ import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-message-time';
 import { CHAT_MESSAGE_COUNTER_FROM, CHAT_MESSAGE_MAX_LENGTH, chatMessageLength } from './chat-message-limit';
 import { ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
+import { ChatShareCard } from './chat-share-card';
 import { NotificationDetailSheet } from './notification-detail-sheet';
 import { NotificationTypeIcon, notificationTypeLabel, notificationVisualType } from './notification-visual';
 import type { ChatListViewModel, ChatOlderHistoryModel, ChatRoomModel, ChatRoomViewModel, NotificationModel, NotificationsViewModel } from './community.types';
@@ -27,6 +28,8 @@ import { TeamContactStatusCard, contactStatusLabel } from './team-contact-status
 
 /** `.tm-chat-image` 의 200×200 과 `.tm-chat-avatar` 의 46×46(모바일 42) — globals.css 와 같아야 한다. */
 const CHAT_IMAGE_SIZE = 200;
+/** Cards from one sender within this window stack as small rows. */
+const STACKED_CARD_WINDOW_MS = 5 * 60 * 1000;
 const CHAT_AVATAR_SIZE = 46;
 
 export function ChatListPageView({ model }: { model: ChatListViewModel }) {
@@ -320,6 +323,10 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
     // A date line below ends the block's spacing too (it collapses into the line's margin in normal flow; virtual rows do not collapse).
     const endsBlock = isLastInGroup || Boolean(next && shouldShowChatDate(next.sentAt, message.sentAt));
     const showDate = shouldShowChatDate(message.sentAt, model.messages[index - 1]?.sentAt);
+    // A card sent right after the same sender's card is drawn as a small row, so a few cards in a row do not fill the
+    // screen. A date line or a pause longer than STACKED_CARD_WINDOW_MS starts a fresh full card.
+    const stackedAfterCard = !isFirstInGroup && !showDate && prev?.kind === 'share' && Boolean(prev.share)
+      && Date.parse(message.sentAt) - Date.parse(prev.sentAt) <= STACKED_CARD_WINDOW_MS;
     const dateLabel = showDate ? formatChatDate(message.sentAt) : '';
     const day = messageDays[index];
     const timeLabel = formatChatTime(message.sentAt);
@@ -350,7 +357,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                 {showTime ? <time dateTime={message.sentAt}>{timeLabel}</time> : null}
               </div>
             ) : null}
-            <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
+            <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share tm-chat-bubble-card' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
               {message.kind === 'file' && message.file ? (
                 // 참여자 인증 경로로 내려받는다(서버가 attachment 로 보낸다). 공개 URL 은 없다.
                 <a className="tm-chat-file-card" href={message.file.href} download={message.file.name} aria-label={`${message.file.name} 파일 받기, ${message.file.sizeLabel}`}>
@@ -362,16 +369,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                   <Download size={18} strokeWidth={2.2} aria-hidden="true" className="tm-chat-file-card-download" />
                 </a>
               ) : message.kind === 'share' && message.share ? (
-                <Link className="tm-chat-share-card" href={message.share.href}>
-                  <span className="tm-text-micro tm-chat-share-card-kind">{message.share.label} 공유</span>
-                  <span className="tm-text-body tm-chat-share-card-title">{message.share.title}</span>
-                  {message.share.when ? <span className="tm-text-caption">{message.share.when}</span> : null}
-                  {message.share.place ? <span className="tm-text-caption">{message.share.place}</span> : null}
-                  {message.share.sub ? <span className="tm-text-caption">{message.share.sub}</span> : null}
-                  <span className="tm-text-caption tm-chat-share-card-cta">
-                    자세히 보기 <ChevronRightIcon size={14} strokeWidth={2.2} />
-                  </span>
-                </Link>
+                <ChatShareCard model={message.share} compact={stackedAfterCard} />
               ) : message.kind === 'image' && message.imageUrl ? (
                 <button type="button" className="tm-chat-image-button" aria-label="사진 크게 보기" onClick={() => setViewerUrl(message.imageUrl ?? null)}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- <img> 를 유지하고 src 만 optimizedImageSrc 로 줄여 받는다. */}

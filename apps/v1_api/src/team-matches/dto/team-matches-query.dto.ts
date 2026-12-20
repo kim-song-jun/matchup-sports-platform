@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { queryBoolean } from '../../common/query-boolean';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class TeamMatchesQueryDto {
   @IsOptional()
@@ -105,6 +105,11 @@ export class MyTeamMatchesQueryDto {
   @IsOptional()
   @IsIn(['recruiting', 'closed', 'matched', 'cancelled', 'completed', 'expired', 'requested', 'approved', 'rejected', 'withdrawn'])
   status?: 'recruiting' | 'closed' | 'matched' | 'cancelled' | 'completed' | 'expired' | 'requested' | 'approved' | 'rejected' | 'withdrawn';
+
+  /** Keeps only matches starting at or after this instant. The list is oldest first, so without it past rows fill the first pages. */
+  @IsOptional()
+  @IsDateString()
+  from?: string;
 
   @IsOptional()
   @IsString()

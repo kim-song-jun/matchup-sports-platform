@@ -338,6 +338,7 @@ describe('TeamMatchesController rule-options HTTP boundary', () => {
     twoPeriodDefaults: FUTSAL_V1_CONFIG.periods.map((period) => ({ ...period })),
   };
   const teamMatchesService = {
+    myTeamMatches: jest.fn(async () => ({ items: [], pageInfo: { nextCursor: null, hasNext: false } })),
     ruleOptions: jest.fn(async (actor: V1AuthUser, teamId: string) => {
       if (actor.id !== owner.id || teamId !== hostTeamId) {
         throw new ForbiddenException({
@@ -399,6 +400,7 @@ describe('TeamMatchesController rule-options HTTP boundary', () => {
 
   beforeEach(() => {
     teamMatchesService.ruleOptions.mockClear();
+    teamMatchesService.myTeamMatches.mockClear();
   });
 
   afterAll(async () => {
@@ -414,6 +416,30 @@ describe('TeamMatchesController rule-options HTTP boundary', () => {
     expect(response.body).toEqual({ status: 'success', data: ruleOptions, timestamp: expect.any(String) });
     expect(response.body.data.twoPeriodDefaults).toEqual(FUTSAL_V1_CONFIG.periods);
     expect(teamMatchesService.ruleOptions).toHaveBeenCalledWith(expect.objectContaining(owner), hostTeamId);
+  });
+
+  it('passes the typed from/limit/scope of my team matches through the global validation pipe', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/me/team-matches')
+      .query({ scope: 'all', from: '2026-12-21T03:00:00.000Z', limit: '50' })
+      .set('x-v1-user-id', owner.id)
+      .expect(200);
+
+    expect(teamMatchesService.myTeamMatches).toHaveBeenCalledWith(
+      expect.objectContaining(owner),
+      expect.objectContaining({ scope: 'all', from: '2026-12-21T03:00:00.000Z', limit: 50 }),
+    );
+  });
+
+  it('rejects a from that is not a date before reaching the service', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/me/team-matches')
+      .query({ from: 'tomorrow' })
+      .set('x-v1-user-id', owner.id)
+      .expect(400);
+
+    expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(teamMatchesService.myTeamMatches).not.toHaveBeenCalled();
   });
 
   it('rejects a rule-options request without an authenticated identity', async () => {

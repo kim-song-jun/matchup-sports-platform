@@ -766,6 +766,41 @@ describe('TeamMatchesService', () => {
     expect(args.where.startAt.lt).toBeInstanceOf(Date);
   });
 
+  it('myTeamMatches: from 은 startAt 하한으로 걸리고 커서·정렬은 그대로다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { scope: 'all', from: '2026-12-21T03:00:00.000Z', cursor: 'cursor-1', limit: 50 });
+
+    const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
+    expect(args.where.AND).toEqual(expect.arrayContaining([{ startAt: { gte: new Date('2026-12-21T03:00:00.000Z') } }]));
+    expect(args.cursor).toEqual({ id: 'cursor-1' });
+    expect(args.orderBy).toEqual([{ startAt: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }]);
+    expect(args.take).toBe(51);
+  });
+
+  it('myTeamMatches: from 이 없으면 startAt 하한을 걸지 않는다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { scope: 'all' });
+
+    const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
+    expect(JSON.stringify(args.where.AND)).not.toContain('"startAt"');
+    expect(args.where.startAt).toBeUndefined();
+  });
+
+  it('myTeamMatches: from 과 expired 를 함께 보내면 두 조건이 모두 걸린다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { status: 'expired', from: '2026-01-01T00:00:00.000Z' });
+
+    const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
+    expect(args.where.startAt.lt).toBeInstanceOf(Date);
+    expect(args.where.AND).toEqual(expect.arrayContaining([{ startAt: { gte: new Date('2026-01-01T00:00:00.000Z') } }]));
+  });
+
   it('myTeamMatches: 신청 상태 필터(requested)는 내 신청 상태로 걸리고 hosted 분기를 제외한다', async () => {
     prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-applicant', role: 'owner' }]);
     prisma.v1TeamMatch.findMany.mockResolvedValue([]);

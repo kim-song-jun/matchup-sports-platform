@@ -607,6 +607,8 @@ export class TeamMatchesService {
           { OR: [{ tournamentId: null }, { leagueId: { not: null } }] },
           PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
           excludeUnfilledSlotFixturesWhere(),
+          // In the AND list so it combines with the `expired` filter, which sets startAt at the top level.
+          ...(query.from ? [{ startAt: { gte: new Date(query.from) } }] : []),
           ...(matchStatusFilter === 'closed' || matchStatusFilter === 'recruiting'
             ? [deadlineAwareStatusWhere(matchStatusFilter, now)]
             : []),

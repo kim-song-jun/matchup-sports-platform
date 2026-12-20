@@ -2411,6 +2411,8 @@ model V1ChatMessage {
   /// 공유 카드 스냅숏 `{ kind, targetId, title, startAt, place, sub, route }` — 보낼 때 보내는 사람의
   /// 열람 권한을 확인하고 찍는다. 받는 사람이 카드를 눌러 여는 화면의 권한은 그 화면이 따로 본다.
   shareCard       Json?                  @map("share_card")
+  /// 보내는 사람이 전송 시도마다 붙인 id(`X-Client-Message-Id`). 같은 보낸 사람의 같은 id 는 한 행 — 다시 보내기가 원래 메시지를 돌려받는다.
+  clientMessageId String?                @map("client_message_id")
   sentAt          DateTime               @default(now()) @map("sent_at")
   hiddenAt        DateTime?              @map("hidden_at")
   deletedAt       DateTime?              @map("deleted_at")
@@ -2422,6 +2424,7 @@ model V1ChatMessage {
   attachmentAsset    V1UploadAsset?          @relation("V1ChatMessageAttachment", fields: [attachmentAssetId], references: [id], onDelete: SetNull)
   readByParticipants V1ChatRoomParticipant[] @relation("V1LastReadMessage")
 
+  @@unique([senderUserId, clientMessageId])
   @@index([chatRoomId, sentAt, id])
   @@index([attachmentAssetId])
   @@index([senderUserId])

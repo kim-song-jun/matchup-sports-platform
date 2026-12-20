@@ -7,7 +7,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
+import { Prisma, V1ChatMessage, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { WebPushService } from '../notifications/web-push.service';
@@ -397,6 +397,8 @@ export class ChatService {
         status: message.status,
         sentAt: message.sentAt,
         mine: message.senderUserId === user.id,
+        // Only the sender's own id: it pairs the sender's pending bubble with this row; others have no use for it.
+        clientMessageId: message.senderUserId === user.id ? message.clientMessageId : null,
         unreadCount: this.unreadCountForMessage(message, readers),
       })),
       pageInfo: { nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null, hasNext },
@@ -510,6 +512,18 @@ export class ChatService {
     }
     if (sentKinds === 0) throw validationError('content is required', 'content');
     const room = await this.getActiveParticipantRoom(user.id, roomId, this.findFullRoom);
+    // fullRoomSelect loaded only the sender's own participant row, profile included.
+    const senderProfile = room.participants[0].user.profile;
+    const sender = {
+      userId: user.id,
+      displayName: senderProfile?.nickname ?? senderProfile?.displayName ?? '사용자',
+      profileImageUrl: senderProfile?.profileImageUrl ?? null,
+    };
+    // A resend of a stored attempt returns that message, before the send-state checks: it was accepted when it was sent.
+    if (clientMessageId !== null) {
+      const stored = await this.replayClientMessage(user.id, room.id, clientMessageId, sender);
+      if (stored) return stored;
+    }
     this.assertMatchChatSendable(room.sendBlock);
     if (room.teamContact) {
       const status = contactDisplayStatus(room.teamContact.status, room.teamContact.expiresAt);
@@ -547,27 +561,37 @@ export class ChatService {
         ? `${shareLabel}${shareCard.kind === 'team_schedule' ? '을' : '를'} 공유했어요 · ${shareCard.title}`.slice(0, 120)
         : content.slice(0, 120);
 
-    const { message, recipientUserIds } = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.v1ChatMessage.create({
-        data: image
-          ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'image', attachmentAssetId: image.id }
-          : file
-            ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'file', attachmentAssetId: file.id }
-            : shareCard
-            ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'share', shareCard }
-            : { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent' },
+    const base = { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent' as const, clientMessageId };
+    let sent: { message: V1ChatMessage; recipientUserIds: string[] };
+    try {
+      sent = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.v1ChatMessage.create({
+          data: image
+            ? { ...base, messageType: 'image', attachmentAssetId: image.id }
+            : file
+              ? { ...base, messageType: 'file', attachmentAssetId: file.id }
+              : shareCard
+              ? { ...base, messageType: 'share', shareCard }
+              : base,
+        });
+        await tx.v1ChatRoom.update({
+          where: { id: room.id },
+          data: { lastMessageAt: created.sentAt },
+        });
+        // 방을 한쪽만 열어 둔 채 쌓인 기존 방도 첫 메시지부터 상대 팀 운영진에게 알림이 가도록 보낼 때 등록한다.
+        if (room.teamMatch) await enrollTeamMatchChatMembers(tx, room, room.teamMatch);
+        return { message: created, recipientUserIds: await this.messageRecipientIds(tx, room, user.id) };
       });
-      await tx.v1ChatRoom.update({
-        where: { id: room.id },
-        data: { lastMessageAt: created.sentAt },
-      });
-      // 방을 한쪽만 열어 둔 채 쌓인 기존 방도 첫 메시지부터 상대 팀 운영진에게 알림이 가도록 보낼 때 등록한다.
-      if (room.teamMatch) await enrollTeamMatchChatMembers(tx, room, room.teamMatch);
-      return { message: created, recipientUserIds: await this.messageRecipientIds(tx, room, user.id) };
-    });
+    } catch (err) {
+      // A concurrent request with the same id inserted first: answer with its row, not a 500.
+      if (clientMessageId !== null && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const stored = await this.replayClientMessage(user.id, room.id, clientMessageId, sender);
+        if (stored) return stored;
+      }
+      throw err;
+    }
+    const { message, recipientUserIds } = sent;
 
-    // fullRoomSelect loaded only the sender's own participant row, profile included.
-    const senderProfile = room.participants[0].user.profile;
     const chatMessagePayload = {
       messageId: message.id,
       roomId: room.id,
@@ -579,14 +603,10 @@ export class ChatService {
       status: message.status,
       sentAt: message.sentAt,
       senderUserId: user.id,
-      // Echoed so the sending client pairs this event with its own request; not stored.
+      // Echoed so the sending client pairs this event with its own request.
       clientMessageId,
       // Same shape as `messages()` items, so a recipient renders the bubble without reading the room again.
-      sender: {
-        userId: user.id,
-        displayName: senderProfile?.nickname ?? senderProfile?.displayName ?? '사용자',
-        profileImageUrl: senderProfile?.profileImageUrl ?? null,
-      },
+      sender,
     };
     // 메시지는 이미 위 트랜잭션에서 커밋됐다. 선호도 조회나 알림 부가 작업 실패가
     // 성공한 채팅 전송을 500으로 되돌리면 안 되므로 알림만 건너뛴다.
@@ -653,6 +673,52 @@ export class ChatService {
     }
 
     return chatMessagePayload;
+  }
+
+  /**
+   * The sender's stored message for this clientMessageId, in the send response shape, or null when none exists.
+   * Re-emits `chat:message` to the sender only — recipients, notifications and push already had it.
+   * The same id from another room is a 409: the sender reused an id, and answering with another room's message would be wrong.
+   */
+  private async replayClientMessage(
+    senderUserId: string,
+    roomId: string,
+    clientMessageId: string,
+    sender: { userId: string; displayName: string; profileImageUrl: string | null },
+  ) {
+    const stored = await this.prisma.v1ChatMessage.findUnique({
+      where: { senderUserId_clientMessageId: { senderUserId, clientMessageId } },
+      include: { attachmentAsset: { select: { url: true, originalName: true, byteSize: true, mimeType: true } } },
+    });
+    if (!stored) return null;
+    if (stored.chatRoomId !== roomId) {
+      throw stateConflict('이 전송 id 는 다른 채팅방에서 이미 썼어요.', 'CHAT_CLIENT_MESSAGE_ID_CONFLICT');
+    }
+    const visible = stored.status === 'sent';
+    const asset = visible ? stored.attachmentAsset : null;
+    const payload = {
+      messageId: stored.id,
+      roomId,
+      messageType: stored.messageType,
+      content: visible ? stored.body : null,
+      imageUrl: stored.messageType === 'image' ? asset?.url ?? null : null,
+      shareCard: visible ? parseShareCard(stored.shareCard) : null,
+      file:
+        stored.messageType === 'file' && asset
+          ? { name: asset.originalName ?? '파일', size: Number(asset.byteSize), mimeType: asset.mimeType }
+          : null,
+      status: stored.status,
+      sentAt: stored.sentAt,
+      senderUserId,
+      clientMessageId,
+      sender,
+    };
+    try {
+      this.realtimeGateway.emitToUser(senderUserId, 'chat:message', payload);
+    } catch (err) {
+      this.logger.warn({ roomId, err }, '실시간 채팅 재전송 응답 전송 실패');
+    }
+    return payload;
   }
 
   /** 보낸 사람의 메시지를 실시간으로 받을 참여자 — 텍스트 메시지와 시스템 줄이 같은 규칙을 쓴다. */

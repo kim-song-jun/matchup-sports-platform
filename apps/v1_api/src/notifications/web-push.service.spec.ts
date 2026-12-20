@@ -171,6 +171,25 @@ describe('WebPushService', () => {
     });
   });
 
+  it('a subscription lookup that finishes after the caller aborted sends no browser push', async () => {
+    const service = await build({
+      VAPID_PUBLIC_KEY: 'pub-key',
+      VAPID_PRIVATE_KEY: 'priv-key',
+      VAPID_SUBJECT: 'mailto:ops@teameet.co.kr',
+    });
+    const abort = new AbortController();
+    prisma.v1PushSubscription.findMany.mockImplementationOnce(async () => {
+      abort.abort();
+      return [{ id: 'sub-1', endpoint: 'https://fcm.googleapis.com/a', p256dh: 'p1', auth: 'a1' }];
+    });
+
+    const summary = await service.sendToUser('user-1', { title: 'hi' }, { signal: abort.signal });
+
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ subscriptions: 1, delivered: 0, failed: 1 });
+    expect(prisma.v1WebPushFailureLog.create).not.toHaveBeenCalled();
+  });
+
   it('enables and returns the configured public key when all three VAPID vars are set', async () => {
     const service = await build({
       VAPID_PUBLIC_KEY: 'pub-key',
@@ -587,6 +606,32 @@ describe('WebPushService native fan-out', () => {
 
     expect(failedLookup.native).toEqual({ devices: 0, delivered: 0, failed: 0, disabled: false, errored: true });
     expect(noDevice.native).toEqual({ devices: 0, delivered: 0, failed: 0, disabled: false });
+  });
+
+  it('a device lookup that finishes after the caller aborted hands nothing to the adapters', async () => {
+    prisma.v1PushSubscription.findMany.mockResolvedValue([]);
+    const service = await build();
+    const abort = new AbortController();
+    pushDevices.activeTokens.mockImplementationOnce(async () => {
+      abort.abort();
+      return [{ id: 'a1', token: 'android-token-1', platform: 'android' }, { id: 'i1', token: 'ios-token-1', platform: 'ios' }];
+    });
+
+    const result = await service.sendToUser('user-1', { notificationId: 'n-7', title: '채팅' }, { signal: abort.signal });
+
+    expect(fcm.send).not.toHaveBeenCalled();
+    expect(apns.send).not.toHaveBeenCalled();
+    expect(result.native).toEqual({ devices: 2, delivered: 0, failed: 2, disabled: false });
+  });
+
+  it('passes the caller\'s signal to the adapters', async () => {
+    const service = await build();
+    const abort = new AbortController();
+    pushDevices.activeTokens.mockResolvedValueOnce([{ id: 'a1', token: 'android-token-1', platform: 'android' }]);
+
+    await service.sendToUser('user-1', { notificationId: 'n-8', title: '채팅' }, { signal: abort.signal });
+
+    expect(fcm.send).toHaveBeenCalledWith(expect.any(Array), expect.any(Object), abort.signal);
   });
 
   it('marks an unusable push environment as errored', async () => {

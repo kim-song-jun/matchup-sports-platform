@@ -147,20 +147,23 @@ export class WebPushService implements OnModuleInit {
    * 다만 아무 값도 돌려주지 않으면 호출부가 "성공"과 "구독이 하나도 없음"과
    * "전송 실패"를 구분할 수 없어, 운영 화면이 실제로는 아무에게도 안 간 발송을
    * 성공으로 표시하게 된다. 그래서 상태만 요약해 반환한다.
+   *
+   * `signal` 이 끊기면 그 뒤로는 어느 채널에도 요청을 새로 시작하지 않고(기기 조회가 늦게 끝나도), 진행 중인 앱 푸시 요청은
+   * 취소한다. 그렇게 못 보낸 곳은 실패로 센다.
    */
-  async sendToUser(userId: string, payload: PushPayload): Promise<PushDeliverySummary> {
+  async sendToUser(userId: string, payload: PushPayload, options: { signal?: AbortSignal } = {}): Promise<PushDeliverySummary> {
     // 한쪽 채널의 실패가 다른 쪽을 취소하거나 호출부를 되돌리면 안 된다 — 그래서 예외는
     // 여기서 삼키고, 그 사실을 0이 아니라 요약으로 돌려준다.
     const { alimtalk, ...push } = payload;
     const tracked: PushPayload = { ...push, url: withPushOpenId(push.url, push.notificationId) };
-    const nativeDelivery = this.sendNativeToUser(userId, tracked).catch(
+    const nativeDelivery = this.sendNativeToUser(userId, tracked, options.signal).catch(
       (err: unknown): NativeDeliverySummary => {
         this.logger.warn({ userId, err }, 'native push delivery failed');
         return { devices: 0, delivered: 0, failed: 0, disabled: false, errored: true };
       },
     );
 
-    const webDelivery = this.sendWebPushToUser(userId, tracked);
+    const webDelivery = this.sendWebPushToUser(userId, tracked, options.signal);
     const [summary, native] = await Promise.all([webDelivery, nativeDelivery]);
     if (alimtalk !== undefined && push.notificationId !== undefined && this.alimtalk !== undefined) {
       await this.alimtalk.sendIfPushMissed({
@@ -188,6 +191,7 @@ export class WebPushService implements OnModuleInit {
   private async sendNativeToUser(
     userId: string,
     payload: PushPayload,
+    signal?: AbortSignal,
   ): Promise<NativeDeliverySummary> {
     // Configured adapters only. A deployment with push turned off has none, and asking for
     // the environment in that state would throw where the old per-adapter path simply did
@@ -213,6 +217,8 @@ export class WebPushService implements OnModuleInit {
 
     const devices = await this.pushDevices.activeTokens(userId, environment);
     if (devices.length === 0) return { devices: 0, delivered: 0, failed: 0, disabled: false };
+    // The lookup can outlive the caller's deadline; nothing may start after it.
+    if (signal?.aborted) return { devices: devices.length, delivered: 0, failed: devices.length, disabled: false };
 
     const byPlatform = new Map<V1PushPlatform, PushTarget[]>();
     for (const device of devices) {
@@ -240,7 +246,7 @@ export class WebPushService implements OnModuleInit {
           return failed;
         }
         try {
-          return await adapter.send(targets, native);
+          return await (signal ? adapter.send(targets, native, signal) : adapter.send(targets, native));
         } catch (err) {
           this.logger.warn({ userId, platform, err }, 'native push adapter failed');
           return failed;
@@ -288,6 +294,7 @@ export class WebPushService implements OnModuleInit {
   private async sendWebPushToUser(
     userId: string,
     payload: PushPayload,
+    signal?: AbortSignal,
   ): Promise<WebDeliverySummary> {
     if (!this.enabled) return { subscriptions: 0, delivered: 0, failed: 0, disabled: true };
 
@@ -298,6 +305,11 @@ export class WebPushService implements OnModuleInit {
     await Promise.all(
       subscriptions.map((subscription) => {
         // 등록 검사가 생기기 전에 저장된 행도 있다 — 보내기 직전에 다시 보고, 걸리면 그 구독을 지운다.
+        // web-push 는 요청 취소를 받지 않는다 — 시작 직전에만 본다.
+        if (signal?.aborted) {
+          failed += 1;
+          return undefined;
+        }
         const endpoint = normalizePushEndpoint(subscription.endpoint);
         if (endpoint === null) {
           failed += 1;

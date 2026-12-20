@@ -60,5 +60,9 @@ export interface NativePushAdapter {
    * the push environment would then throw on a deployment that simply has push turned off.
    */
   readonly isConfigured: boolean;
-  send(devices: PushTarget[], payload: NativePushPayload): Promise<NativeDeliverySummary>;
+  /**
+   * `signal`: once aborted, no further provider request starts and requests in flight are cancelled; those devices
+   * count as failed but their registration state is left alone (the device did nothing wrong).
+   */
+  send(devices: PushTarget[], payload: NativePushPayload, signal?: AbortSignal): Promise<NativeDeliverySummary>;
 }

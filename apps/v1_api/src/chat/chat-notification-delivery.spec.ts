@@ -92,7 +92,9 @@ function setup(options: {
     $executeRaw: raw,
   };
   const prisma = { v1OutboxEvent: { updateMany: pullForward }, $executeRaw: raw };
-  const webPush = { sendToUser: jest.fn(async (_userId: string, _payload: unknown): Promise<PushDeliverySummary> => reached) };
+  const webPush = {
+    sendToUser: jest.fn(async (_userId: string, _payload: unknown, _options?: { signal?: AbortSignal }): Promise<PushDeliverySummary> => reached),
+  };
   const service = new ChatPushDeliveryService(prisma as never, webPush, options.clock ?? (() => NOW), options.sendDeadlineMs);
   return { tx, outbox, createMany, pullForward, record, notification, webPush, service };
 }
@@ -164,7 +166,10 @@ describe('ChatPushDeliveryService.sendHandler', () => {
     });
     expect(CHAT_PUSH_SAFETY_NET_MS).toBeGreaterThan(CHAT_PUSH_RETRY_DELAYS_MS[0]);
     await runAfterCommit(event);
-    expect(webPush.sendToUser).toHaveBeenCalledWith('user-a', { notificationId: 'n-user-a', title: '심사 준비 QA 풋살팀', body: '최신 메시지', url: '/chat/room-1' });
+    expect(webPush.sendToUser).toHaveBeenCalledWith(
+      'user-a', { notificationId: 'n-user-a', title: '심사 준비 QA 풋살팀', body: '최신 메시지', url: '/chat/room-1' }, { signal: expect.any(AbortSignal) },
+    );
+    expect(webPush.sendToUser.mock.calls[0][2]?.signal?.aborted).toBe(false);
     expect(notification?.pushedMergedCount).toBe(3);
   });
 
@@ -204,6 +209,8 @@ describe('ChatPushDeliveryService.sendHandler', () => {
     expect(outbox.get('chat-push-send:n-user-a:3:2')?.availableAt).toEqual(at(CHAT_PUSH_SAFETY_NET_MS));
     expect(notification?.pushedMergedCount).toBeNull();
     expect(notification?.pushInFlightUntil).toEqual(at(CHAT_PUSH_LEASE_MS));
+    // Aborted at the deadline, so the push services start nothing more for it (they report what had already landed).
+    expect(webPush.sendToUser.mock.calls[0][2]?.signal?.aborted).toBe(true);
     land(reached);
     await new Promise(setImmediate);
     expect(notification?.pushedMergedCount).toBe(3);

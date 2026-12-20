@@ -18,13 +18,15 @@ export const CHAT_PUSH_SAFETY_NET_MS = 60_000;
  * How long a send is waited for. Each provider request and the FCM token exchange time out at 10s; one device costs at
  * most 4 of them (FCM: token + send, again after a 401; APNs: send + provider-token retry at each of two gateways), and
  * channels and a user's devices (up to 50 per platform) go in parallel, so a send settles within 40s < 45s < 60s safety
- * net. A send that still runs late is recorded when it lands, and the next attempt stays at the safety-net delay.
+ * net. At the deadline the send is aborted (no provider request starts after it, those in flight are cancelled); what
+ * had already reached a device is recorded when the send settles, and the next attempt stays at the safety-net delay.
  */
 export const CHAT_PUSH_SEND_DEADLINE_MS = 45_000;
 /**
  * A send holds its row for this long (or until it settles), so a newer merged count's send never overtakes an older one
- * still in flight and leaves the older text on the device (both use the row id as collapse id). Longer than the deadline
- * and the slowest send; shorter than the safety net, so a crash's next attempt is not held up by its own lease.
+ * still in flight and leaves the older text on the device (both use the row id as collapse id). The send is aborted at
+ * the 45s deadline (no provider request starts after it, those in flight are cancelled), so 50s leaves a 5s margin over
+ * the last moment it can land; shorter than the 60s safety net, so a crash's next attempt is not held up by its own lease.
  */
 export const CHAT_PUSH_LEASE_MS = 50_000;
 /** How soon a send that found the row held looks again. */
@@ -385,16 +387,22 @@ export class ChatPushDeliveryService {
   }
 
   private async send(roomId: string, row: PushRow, attempt: number, safetyNet: string | null, lease: Date): Promise<void> {
-    const sending = this.deliver(roomId, row);
+    // Aborted at the deadline: no provider request starts after it (say, behind a hung device lookup) and those in
+    // flight are cancelled, so this send cannot land after its lease runs out and a newer send has gone.
+    const abort = new AbortController();
+    const sending = this.deliver(roomId, row, abort.signal);
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<'late'>((resolve) => {
-      timer = setTimeout(() => resolve('late'), this.sendDeadlineMs);
+      timer = setTimeout(() => {
+        abort.abort();
+        resolve('late');
+      }, this.sendDeadlineMs);
       timer.unref();
     });
     const outcome = await Promise.race([sending, deadline]);
     clearTimeout(timer);
     if (outcome === 'late') {
-      logger.warn(`chat push for notification ${row.id} did not settle in ${this.sendDeadlineMs}ms; the next attempt stays at the safety-net delay`);
+      logger.warn(`chat push for notification ${row.id} did not settle in ${this.sendDeadlineMs}ms and was aborted; the next attempt stays at the safety-net delay`);
       void sending.then(async (late) => {
         if (late === 'done') await this.recordPushed(row);
         await this.release(row, lease);
@@ -416,14 +424,14 @@ export class ChatPushDeliveryService {
   }
 
   /** Never rejects: a thrown send counts as one to retry. */
-  private async deliver(roomId: string, row: PushRow): Promise<'done' | 'retry'> {
+  private async deliver(roomId: string, row: PushRow, signal: AbortSignal): Promise<'done' | 'retry'> {
     try {
       const summary = await this.webPush.sendToUser(row.recipientUserId, {
         notificationId: row.id,
         title: row.title,
         body: row.body ?? undefined,
         url: row.deepLink ?? `/chat/${roomId}`,
-      });
+      }, { signal });
       return pushNeedsRetry(summary) ? 'retry' : 'done';
     } catch (error: unknown) {
       logger.warn(`chat push for notification ${row.id} failed; the next attempt will retry: ${String(error)}`);

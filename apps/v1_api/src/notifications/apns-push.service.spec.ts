@@ -387,6 +387,36 @@ describe('ApnsPushService', () => {
     }
   });
 
+  it('starts no request once the caller aborted, and leaves the devices\' registration alone', async () => {
+    configure();
+    const { service, session } = build();
+    const abort = new AbortController();
+    abort.abort();
+
+    await expect(service.send([iosDevice('d1', 'token')], { notificationId: 'n', title: 't' }, abort.signal))
+      .resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    expect(session.sent).toEqual([]);
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith([]);
+  });
+
+  it('cancels a request in flight on abort; a device Apple already answered still counts as delivered', async () => {
+    configure();
+    const { service, session } = build({ t1: [{ status: 200 }], t2: [{ status: 0, hang: true }] });
+    const abort = new AbortController();
+
+    const sending = service.send([iosDevice('ok', 't1'), iosDevice('slow', 't2')], { notificationId: 'n', title: 't' }, abort.signal);
+    await new Promise(setImmediate);
+    await new Promise(setImmediate);
+    abort.abort();
+
+    // Cancelled now, not at the request timeout.
+    const promptly = new Promise((resolve) => { setTimeout(() => resolve('still waiting'), 1_000).unref(); });
+    await expect(Promise.race([sending, promptly])).resolves.toEqual({ devices: 2, delivered: 1, failed: 1, disabled: false });
+    expect(session.cancelled).toEqual([constants.NGHTTP2_CANCEL]);
+    expect(pushDevices.recordSuccessfulDeliveries).toHaveBeenCalledWith(['ok']);
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith([]);
+  });
+
   it('sorts each concurrently sent device into its own result bucket', async () => {
     configure();
     const { service } = build({

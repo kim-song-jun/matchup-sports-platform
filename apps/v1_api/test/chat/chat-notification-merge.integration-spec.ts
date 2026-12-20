@@ -35,11 +35,12 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     where: { recipientUserId, targetType: 'chat', targetId: roomId }, orderBy: { createdAt: 'asc' },
   });
   const pushEvents = (roomId = ids.room) => prisma.v1OutboxEvent.findMany({ where: { type: CHAT_PUSH_TYPE, aggregateId: roomId } });
-  type FakePush = { sendToUser: jest.Mock<Promise<PushDeliverySummary>, [string, unknown]> };
-  const fakePush = (): FakePush => ({ sendToUser: jest.fn(async (_userId: string, _payload: unknown) => reached) });
+  type FakePush = { sendToUser: jest.Mock<Promise<PushDeliverySummary>, [string, unknown, { signal?: AbortSignal }?]> };
+  const fakePush = (): FakePush => ({ sendToUser: jest.fn(async (_userId: string, _payload: unknown, _options?: { signal?: AbortSignal }) => reached) });
   /** Push calls for one room (the worker drains the whole queue, so other rooms' due pushes may go out too). */
   const sentTo = (webPush: FakePush, roomId: string) => webPush.sendToUser.mock.calls
-    .filter(([, payload]) => (payload as { url?: string }).url === `/chat/${roomId}`);
+    .filter(([, payload]) => (payload as { url?: string }).url === `/chat/${roomId}`)
+    .map(([userId, payload]) => [userId, payload]);
   /** Pretend the room's queued chat jobs are due now (test-only time travel; the outbox trigger requires a version bump). */
   const jobsDue = (roomId: string) => prisma.v1OutboxEvent.updateMany({
     where: { aggregateId: roomId, type: { in: [CHAT_PUSH_TYPE, CHAT_PUSH_SEND_TYPE] }, status: { in: ['PENDING', 'RETRY'] } },
@@ -132,7 +133,7 @@ describe('chat notifications merge per room and push through the outbox (Postgre
 
     const [rowA] = await rows(ids.a);
     expect(sentTo(webPush, ids.room).map(([userId]) => userId).sort()).toEqual([ids.a, ids.c].sort());
-    expect(webPush.sendToUser).toHaveBeenCalledWith(ids.a, expect.objectContaining({ notificationId: rowA.id, body: '세 번째', url: `/chat/${ids.room}` }));
+    expect(sentTo(webPush, ids.room)).toContainEqual([ids.a, expect.objectContaining({ notificationId: rowA.id, body: '세 번째', url: `/chat/${ids.room}` })]);
     expect(rowA).toMatchObject({ pushDueAt: null, pushedMergedCount: rowA.mergedCount, pushInFlightUntil: null });
     expect(await prisma.v1OutboxEvent.count({ where: { aggregateId: ids.room, status: { notIn: ['COMPLETED'] } } })).toBe(0);
   });
@@ -269,7 +270,7 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     await windowEnds(otherRoom);
     await jobsDue(otherRoom);
     await drainWorker(webPush);
-    expect(webPush.sendToUser).toHaveBeenCalledWith(ids.a, expect.objectContaining({ notificationId: row.id, body: '독 뒤' }));
+    expect(sentTo(webPush, otherRoom)).toContainEqual([ids.a, expect.objectContaining({ notificationId: row.id, body: '독 뒤' })]);
   });
 
   it('a crash between the send job commit and the send itself is recovered by the committed next attempt', async () => {

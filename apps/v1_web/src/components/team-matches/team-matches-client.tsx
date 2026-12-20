@@ -658,6 +658,7 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
       ),
     },
     mode: toDetailMode(viewerState, displayStatus),
+    reportable: !seeding && !canManageHostTeam,
     detailBackHref: fromPath ?? '/team-matches',
     applyLabel: seeding
       ? '불러오는 중'

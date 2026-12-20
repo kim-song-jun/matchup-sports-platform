@@ -7,6 +7,8 @@ export type ShellOverride = {
   title?: ReactNode;
   floatingSlot?: ReactNode;
   topbarActions?: ReactNode;
+  // `desktopHead` 가 켜진 화면의 데스크톱 헤더 오른쪽 끝. 모바일 머리줄은 `topbarActions` 가 맡는다.
+  desktopHeadAction?: ReactNode;
   hasNewNotification?: boolean;
   desktopHead?: boolean;
   // route-chrome 에서 모바일 머리줄을 껐더라도(`topBar: false`) 이 화면만은 머리줄이 필요할 때 — 404 의 뒤로가기가 머리줄에 있다.

@@ -127,6 +127,7 @@ vi.mock('./team-matches-page', () => ({
       <span data-testid="team-match-my-application-team" data-logo={model.myApplicationTeam?.logoUrl ?? ''}>{model.myApplicationTeam?.name}</span>
       <span data-testid="team-match-viewer-applicant-side">{String(model.viewerOnApplicantSide === true)}</span>
       <span data-testid="team-match-viewer-participant">{String(model.viewerIsParticipant)}</span>
+      <span data-testid="team-match-reportable">{String(Boolean(model.reportable))}</span>
       {model.applicationsError ? <button onClick={model.applicationsError.retry}>신청 목록 다시 불러오기</button> : null}
       <span data-testid="team-match-applicants">{JSON.stringify(model.match.applicantTeams.map(({ name, applicationStatus, appliedByName, message }) => ({ name, applicationStatus, appliedByName, message })))}</span>
       {model.applyTeamPicker ? (
@@ -482,6 +483,50 @@ describe('TeamMatchDetailPageClient — 매칭 뒤 신청 팀 편 판정 (W4-V3)
     mockMatch(viewer, matched);
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
     expect(screen.getByTestId('team-match-viewer-applicant-side')).toHaveTextContent('false');
+  });
+});
+
+// 신고 ⋯ 는 호스트 팀을 운영하지 않는 사람에게만 보인다 — 신청 팀 운영진은 상대 팀을 신고할 수 있어야 한다.
+describe('TeamMatchDetailPageClient — 신고 진입 노출', () => {
+  function mockViewer(viewer: Record<string, unknown>, isPlaceholderData = false) {
+    useV1TeamMatchMock.mockReturnValue({
+      data: {
+        id: 'team-match-1',
+        teamMatchId: 'team-match-1',
+        title: '풋살 팀매치',
+        sportName: '풋살',
+        placeName: '서울 풋살장',
+        startsAt: '2026-10-01T10:00:00.000Z',
+        status: 'recruiting',
+        displayState: 'recruiting',
+        viewer,
+        hostTeam: { teamId: 'team-host', name: '호스트 팀' },
+        approvedOpponentTeam: null,
+      },
+      isError: false,
+      isPlaceholderData,
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useV1TeamMatchEligibilityMock.mockReturnValue({ data: undefined, isSuccess: false });
+  });
+
+  it.each([
+    ['무관한 방문자', { state: 'none', manageableHostTeam: false, manageableOpponentTeam: false }, 'true'],
+    ['신청 팀 운영진', { state: 'requested', manageableHostTeam: false, manageableOpponentTeam: true }, 'true'],
+    ['호스트 팀 운영진', { state: 'host_team', manageableHostTeam: true, manageableOpponentTeam: false }, 'false'],
+  ])('%s → %s', (_who, viewer, expected) => {
+    mockViewer(viewer);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+    expect(screen.getByTestId('team-match-reportable')).toHaveTextContent(expected);
+  });
+
+  it('뷰어를 아직 모르는 승계 데이터에서는 숨긴다', () => {
+    mockViewer({ state: 'none', manageableHostTeam: false, manageableOpponentTeam: false }, true);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+    expect(screen.getByTestId('team-match-reportable')).toHaveTextContent('false');
   });
 });
 

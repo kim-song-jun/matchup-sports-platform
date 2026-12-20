@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft, Ban, Clock, Flag, Mail, MessageSquareText, Pencil, Send, ShieldOff, Tag, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Ban, Clock, Flag, Mail, MessageSquareText, Pencil, Send, ShieldOff, Tag, UserRound } from 'lucide-react';
 import {
   AdminButton,
   AdminDetailSkeleton,
@@ -27,6 +27,7 @@ import {
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';
+import { inquiryTargetLink } from '../inquiry-target';
 import type { V1AdminReportedTeamSummary, V1InquiryCategory, V1InquiryStatus } from '@/types/api';
 
 const STATUS_LABEL: Record<V1InquiryStatus, string> = {
@@ -418,6 +419,7 @@ export default function AdminInquiryDetailPage() {
 
   // 파기한 문의에 새로 쓴 답변은 다시 파기할 경로가 없다 — 서버도 409 INQUIRY_PURGED 로 막는다.
   const purged = Boolean(inquiry.purgedAt);
+  const targetLink = inquiryTargetLink(inquiry.relatedType, inquiry.relatedId);
   const canEditInquiry = canWrite && !purged;
 
   return (
@@ -471,6 +473,19 @@ export default function AdminInquiryDetailPage() {
               </div>
               <AdminStatusPill status={inquiry.status} label={STATUS_LABEL[inquiry.status]} />
             </div>
+
+            {targetLink ? (
+              <div className="mt-3">
+                <AdminLinkButton
+                  href={targetLink.href}
+                  variant="subtle"
+                  size="sm"
+                  icon={<ArrowUpRight size={14} aria-hidden="true" />}
+                >
+                  {inquiry.category === 'report' ? '신고 대상' : '연결된'} {targetLink.label} 열기
+                </AdminLinkButton>
+              </div>
+            ) : null}
 
             {inquiry.purgedAt ? (
               <p className="tm-on-tint mt-4 rounded-xl border border-[var(--tint-orange-border)] bg-[var(--tint-orange)] px-4 py-3 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--orange700)]">

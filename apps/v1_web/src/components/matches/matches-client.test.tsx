@@ -83,6 +83,7 @@ vi.mock('./matches-page', () => ({
       <div data-testid="apply-label">{model.applyLabel}</div>
       <div data-testid="apply-pending">{String(model.applyPending)}</div>
       <div data-testid="starts-apply">{String(Boolean(model.startsApply))}</div>
+      <div data-testid="reportable">{String(Boolean(model.reportable))}</div>
       <div data-testid="rules">{model.match.rules.join('|')}</div>
       <div data-testid="participants">{model.match.participants.map((p) => p.name).join('|')}</div>
       <div data-testid="participant-statuses">{model.match.participants.map((p) => p.status).join('|')}</div>
@@ -217,6 +218,25 @@ describe('MatchDetailPageClient — 신청 시작 판정', () => {
     useV1MatchApplicationEligibilityMock.mockReturnValue({ data: eligibility });
     render(<MatchDetailPageClient matchId="match-1" />);
     expect(screen.getByTestId('starts-apply')).toHaveTextContent(expected);
+  });
+});
+
+// 신고 ⋯ 는 남이 연 매치에서만 보인다 — 내가 연 매치와 뷰어를 아직 모르는 승계 데이터에서는 숨긴다.
+describe('MatchDetailPageClient — 신고 진입 노출', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: false, applicationId: null } });
+  });
+
+  it.each([
+    { name: '참가 신청 전의 방문자', match: { viewerState: 'none' }, expected: 'true' },
+    { name: '이미 참가 중인 사람', match: { viewerState: 'participant', viewer: { state: 'participant' } }, expected: 'true' },
+    { name: '내가 연 매치', match: { viewerState: 'host', viewer: { state: 'host' } }, expected: 'false' },
+    { name: '뷰어를 아직 모르는 승계 데이터', match: { viewerState: undefined, viewer: undefined }, expected: 'false', placeholder: true },
+  ])('$name → $expected', ({ match, expected, placeholder }) => {
+    useV1MatchMock.mockReturnValue({ data: { ...baseMatch, ...match }, isError: false, isPlaceholderData: placeholder ?? false });
+    render(<MatchDetailPageClient matchId="match-1" />);
+    expect(screen.getByTestId('reportable')).toHaveTextContent(expected);
   });
 });
 

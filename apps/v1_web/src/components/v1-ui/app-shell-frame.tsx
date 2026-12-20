@@ -52,6 +52,7 @@ export function AppShellFrame({ children }: { children: ReactNode }) {
       pageOwnsHeading={chrome.pageOwnsHeading}
       floatingSlot={override.floatingSlot}
       topbarActions={override.topbarActions}
+      desktopHeadAction={override.desktopHeadAction}
       hasNewNotification={override.hasNewNotification ?? false}
     >
       {children}

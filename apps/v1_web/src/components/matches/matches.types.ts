@@ -108,6 +108,8 @@ export type MatchDetailViewModel = {
   /** 완료된 매치에서 호스트가 이 뷰어를 불참으로 확인했다. */
   noShow?: boolean;
   canComplete?: boolean;
+  /** 신고 진입(⋯)을 보일지 — 내가 연 매치이거나 뷰어 상태를 아직 모르면 false. */
+  reportable?: boolean;
   withdrawApplicationId?: string | null;
   /**
    * 뒤로가기 목적지. `/matches/:id`는 topBar:false라 셸 뒤로가기가 없고 페이지가 직접

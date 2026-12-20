@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { ReportMenu } from '@/components/report/report-menu';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { Card, EmptyState, ErrorState, KPIStat } from '@/components/v1-ui/primitives';
@@ -26,6 +27,7 @@ import {
 } from './reviews.view-model';
 import { ReviewsSummaryDashboard } from './reviews-summary-dashboard';
 import type { V1ReceivedReviewDetail, V1ReviewReceivedSummaryResponse, V1ReviewTargetType } from '@/types/api';
+import type { ReportTarget } from '@/lib/report-target';
 import { nextStarValue, STAR_VALUES } from '@/lib/star-rating-keys';
 
 type QueryStateProps = {
@@ -810,6 +812,10 @@ function ReceivedGroupSection({ groups, title }: { groups: ReviewsReceivedPageMo
 
 function ReceivedReviewRow({ review }: { review: V1ReceivedReviewDetail }) {
   const firstTag = review.tags[0]?.label ?? '별점만';
+  // 후기를 신고하면 그 후기를 남긴 쪽(팀 대상 후기는 보낸 팀, 아니면 작성자)이 신고 대상이다. 작성자를 모르면 신고할 대상이 없다.
+  const reportTarget: ReportTarget | null = review.reviewerTeam
+    ? { type: 'team', id: review.reviewerTeam.teamId, from: 'review' }
+    : review.reviewerUser?.userId ? { type: 'user', id: review.reviewerUser.userId, from: 'review' } : null;
   return (
     <div className="tm-review-received-row">
       {/* 작성자를 공개한다(2026-08-18). 팀 대상 후기는 보낸 팀 이름이 더 유용해서 팀명을 우선한다. */}
@@ -818,6 +824,7 @@ function ReceivedReviewRow({ review }: { review: V1ReceivedReviewDetail }) {
         <div className="tm-text-label">{review.reviewerTeam?.name ?? review.reviewerUser?.name ?? '작성자 미상'}</div>
         <div className="tm-text-caption" style={{ marginTop: 2 }}>{review.rating}점 · {firstTag}</div>
       </div>
+      {reportTarget ? <ReportMenu target={reportTarget} /> : null}
     </div>
   );
 }

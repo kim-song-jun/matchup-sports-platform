@@ -1819,6 +1819,79 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
   });
 });
 
+// 신고 ⋯ 는 팀을 운영하지 않는 사람에게만 보인다. 팀 상세는 모바일·데스크톱 두 벌을 그리므로 메뉴도 두 개다.
+describe('TeamDetailPageClient — 신고 진입 노출', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    navigationMocks.searchParams = new URLSearchParams();
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined });
+    teamApiMocks.useV1TeamJoinEligibility.mockReturnValue({ data: undefined });
+    teamApiMocks.useV1CreateTeamJoinApplication.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    teamApiMocks.useV1WithdrawTeamJoinApplication.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    teamApiMocks.useV1ResolveChatRoom.mockReturnValue({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
+    teamApiMocks.useV1TeamMatches.mockReturnValue({ data: { items: [] }, isLoading: false });
+  });
+
+  function detailFor(role: string) {
+    return {
+      teamId: 'team-1',
+      name: '성수 풋살 크루',
+      status: 'active',
+      visibility: 'public',
+      sport: { sportId: 'sport-futsal', name: '풋살' },
+      region: { regionId: 'region-seoul', name: '서울', parentName: null },
+      regionName: '서울 성동구',
+      joinPolicy: 'approval_required',
+      membersVisibilityEnabled: true,
+      canViewMembers: true,
+      memberCount: 4,
+      managerCount: 1,
+      profile: { logoUrl: null, coverImageUrl: null, introduction: '', activityAreaText: null, activityDays: [], activityFrequency: null, activityTimeSlots: [], ageRange: null, genderRule: null, memberGoalCount: null },
+      membersPreview: [],
+      owner: null,
+      trust: null,
+      trustState: null,
+      viewer: { role, membershipId: role === 'none' ? null : 'membership-1', joinState: 'none', canRequestJoin: false, disabledReason: null, manageRoute: null },
+    };
+  }
+
+  const reportMenus = () => screen.queryAllByRole('button', { name: '더보기' });
+
+  it.each([
+    ['로그인 전 방문자', 'none'],
+    ['일반 팀원', 'member'],
+  ])('%s 에게는 신고 ⋯ 가 두 벌 모두에 있다', (_who, role) => {
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: detailFor(role), isError: false, isPlaceholderData: false });
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(reportMenus()).toHaveLength(2);
+  });
+
+  it.each(['owner', 'manager'])('팀 운영진(%s)에게는 신고 ⋯ 가 없다', (role) => {
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'user-1', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: detailFor(role), isError: false, isPlaceholderData: false });
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(reportMenus()).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: '팀 관리 메뉴' }).length).toBeGreaterThan(0);
+  });
+
+  it('운영진의 로그인 확인이 끝나기 전에도 신고 ⋯ 가 잠깐 비쳤다 사라지지 않는다', () => {
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: true, isFetching: true, isError: false });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: detailFor('owner'), isError: false, isPlaceholderData: false });
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(reportMenus()).toHaveLength(0);
+  });
+
+  it('뷰어를 아직 모르는 서버 seed 로 그리는 동안은 숨긴다', () => {
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: detailFor('none'), isError: false, isPlaceholderData: true });
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(reportMenus()).toHaveLength(0);
+  });
+});
+
 describe('TeamMembersPageClient 초대 폼', () => {
   const inviteMutate = vi.fn();
 

@@ -20,8 +20,8 @@ import {
   TeamFormPreview,
   TeamMembershipFeeField,
 } from './teams-page';
-import { serverTextLength } from '@/lib/server-text-length';
-import { TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
+import { submittedTextLength } from '@/lib/create-form-limits';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH, teamTextLimitErrors } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 
 type WizardStep = 1 | 2 | 3 | 4;
@@ -142,10 +142,11 @@ export function TeamCreateWizardView({
     headingRef.current?.focus({ preventScroll: true });
   }, [step]);
 
+  const limitErrors = teamTextLimitErrors(team);
   const canAdvance =
-    step === 1 ? team.name.trim().length > 0 && !nameTaken
-    : step === 2 ? Boolean(form?.sportId)
-    : step === 3 ? Boolean(form?.regionId)
+    step === 1 ? team.name.trim().length > 0 && !nameTaken && !limitErrors.name
+    : step === 2 ? Boolean(form?.sportId) && !limitErrors.description
+    : step === 3 ? Boolean(form?.regionId) && !limitErrors.activityMemo
     : true;
   const submitting = Boolean(form?.submitting);
   const primaryDisabled = !form || submitting || !canAdvance;
@@ -261,14 +262,14 @@ function CreateProgress({ step }: { step: WizardStep }) {
   );
 }
 
-/** 라벨 줄 — 필수는 별표, 나머지는 "(선택)", 글자 수 한도가 있으면 오른쪽에 센다. */
-function FieldLabel({ children, required, optional, counter }: { children: ReactNode; required?: boolean; optional?: boolean; counter?: string }) {
+/** 라벨 줄 — 필수는 별표, 나머지는 "(선택)", 글자 수 한도가 있으면 오른쪽에 센다(넘으면 강조색). */
+function FieldLabel({ children, required, optional, counter, counterOver }: { children: ReactNode; required?: boolean; optional?: boolean; counter?: string; counterOver?: boolean }) {
   return (
     <div className="tm-text-label" style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
       <span>{children}</span>
       {required ? <span aria-hidden="true" style={{ color: 'var(--red500)' }}>*</span> : null}
       {optional ? <span className="tm-text-caption" style={{ fontWeight: 400 }}>(선택)</span> : null}
-      {counter ? <span className="tm-text-caption" style={{ fontWeight: 400, marginLeft: 'auto' }}>{counter}</span> : null}
+      {counter ? <span className="tm-text-caption" style={{ fontWeight: 400, marginLeft: 'auto', color: counterOver ? 'var(--orange700)' : undefined }}>{counter}</span> : null}
     </div>
   );
 }
@@ -278,6 +279,7 @@ type StepProps = { team: TeamFormViewModel['team']; form: TeamFormViewModel['for
 function StepNameLogo({ team, form }: StepProps) {
   const errorId = useId();
   const nameError = form?.nameError;
+  const limitError = teamTextLimitErrors(team).name;
   // 이름 중복 확인은 종목·지역이 있어야 돈다 — 둘은 뒤 단계에서 고르므로, 그때 알려 준다고 사실대로 말한다.
   const nameCheckHint = form?.sportId && form.regionId
     ? '같은 종목·지역에 같은 이름이 있는지 바로 알려드려요'
@@ -292,22 +294,23 @@ function StepNameLogo({ team, form }: StepProps) {
         </div>
       ) : null}
       <div className="tm-create-field">
-        <FieldLabel required counter={`${serverTextLength(team.name)}/${TEAM_NAME_MAX_LENGTH}`}>
+        <FieldLabel required counter={`${submittedTextLength(team.name)}/${TEAM_NAME_MAX_LENGTH}`} counterOver={Boolean(limitError)}>
           <label htmlFor={`${errorId}-name`}>팀 이름</label>
         </FieldLabel>
-        <div className={`tm-create-input ${nameError ? 'tm-create-input-error' : ''}`}>
+        <div className={`tm-create-input ${nameError || limitError ? 'tm-create-input-error' : ''}`}>
           <input
             id={`${errorId}-name`}
             className="tm-create-native-input"
             type="text"
             value={team.name}
             placeholder="예: 성수 풋살 크루"
-            aria-invalid={nameError ? true : undefined}
-            aria-describedby={nameError ? errorId : undefined}
+            aria-invalid={nameError || limitError ? true : undefined}
+            aria-describedby={nameError ? errorId : limitError ? `${errorId}-limit` : undefined}
             onChange={(event) => form?.onFieldChange('name', event.target.value)}
           />
         </div>
         <FieldErrorText id={errorId} message={nameError} />
+        <FieldErrorText id={`${errorId}-limit`} message={limitError} />
         {nameError ? null : <div className="tm-text-caption" style={{ marginTop: 8 }}>{nameCheckHint}</div>}
       </div>
       <LogoSection teamName={team.name} logoUrl={team.logoUrl} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
@@ -392,6 +395,7 @@ function LogoSection({
 
 function StepSportIntro({ team, form, sportsLoading }: StepProps & { sportsLoading: boolean }) {
   const id = useId();
+  const introError = teamTextLimitErrors(team).description;
   return (
     <>
       <div className="tm-create-field">
@@ -422,19 +426,22 @@ function StepSportIntro({ team, form, sportsLoading }: StepProps & { sportsLoadi
         <div className="tm-text-caption" style={{ marginTop: 8 }}>종목을 골라야 다음으로 넘어가요.</div>
       </div>
       <div className="tm-create-field">
-        <FieldLabel optional counter={`${serverTextLength(team.description)}/${TEAM_INTRODUCTION_MAX_LENGTH}`}>
+        <FieldLabel optional counter={`${submittedTextLength(team.description)}/${TEAM_INTRODUCTION_MAX_LENGTH}`} counterOver={Boolean(introError)}>
           <label htmlFor={`${id}-intro`}>팀 소개</label>
         </FieldLabel>
-        <div className="tm-create-input tm-create-input-multiline tm-team-intro-large">
+        <div className={`tm-create-input tm-create-input-multiline tm-team-intro-large ${introError ? 'tm-create-input-error' : ''}`}>
           <textarea
             id={`${id}-intro`}
             className="tm-create-native-input"
             rows={8}
             value={team.description}
             placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요."
+            aria-invalid={introError ? true : undefined}
+            aria-describedby={introError ? `${id}-intro-error` : undefined}
             onChange={(event) => form?.onFieldChange('description', event.target.value)}
           />
         </div>
+        <FieldErrorText id={`${id}-intro-error`} message={introError} />
         <div className="tm-text-caption" style={{ marginTop: 8 }}>팀 목록과 팀 상세에 보여요. 여러 줄로 적어도 돼요.</div>
       </div>
     </>
@@ -443,6 +450,7 @@ function StepSportIntro({ team, form, sportsLoading }: StepProps & { sportsLoadi
 
 function StepActivity({ team, form, onOpenRegion }: StepProps & { onOpenRegion: () => void }) {
   const id = useId();
+  const memoError = teamTextLimitErrors(team).activityMemo;
   const toggle = (field: 'activityDays' | 'activityTimeSlots' | 'activityTypes', value: string) => {
     const current = team[field];
     form?.onFieldChange(field, current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
@@ -520,19 +528,22 @@ function StepActivity({ team, form, onOpenRegion }: StepProps & { onOpenRegion: 
         </div>
       </div>
       <div className="tm-create-field">
-        <FieldLabel>
+        <FieldLabel counter={`${submittedTextLength(team.activityMemo)}/${TEAM_ACTIVITY_MEMO_MAX_LENGTH}`} counterOver={Boolean(memoError)}>
           <label htmlFor={`${id}-memo`}>활동 메모</label>
         </FieldLabel>
-        <div className="tm-create-input">
+        <div className={`tm-create-input ${memoError ? 'tm-create-input-error' : ''}`}>
           <input
             id={`${id}-memo`}
             className="tm-create-native-input"
             type="text"
             value={team.activityMemo}
             placeholder="예: 홈 구장, 우천 시 실내 구장으로 변경"
+            aria-invalid={memoError ? true : undefined}
+            aria-describedby={memoError ? `${id}-memo-error` : undefined}
             onChange={(event) => form?.onFieldChange('activityMemo', event.target.value)}
           />
         </div>
+        <FieldErrorText id={`${id}-memo-error`} message={memoError} />
       </div>
     </>
   );

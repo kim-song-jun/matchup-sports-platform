@@ -424,18 +424,37 @@ describe('Team form client contracts', () => {
     expect(updateTeamMutateAsync.mock.calls[0][0].activityMemo).toBe(saved);
   });
 
-  it('이름은 서버가 세는 글자 수(이모지 하나 = 1자)로 50자까지 받고 넘치는 부분만 자른다', async () => {
+  it('만들기: 이름이 서버 한도(이모지 하나 = 1자)를 넘으면 입력은 그대로 두고 저장만 막는다', async () => {
     render(<TeamCreatePageClient />);
+    pickRequired();
     const name = await screen.findByLabelText('팀 이름');
+    const overLimit = '😀'.repeat(50) + '축구';
+
+    fireEvent.change(name, { target: { value: overLimit } });
+    expect(name).toHaveValue(overLimit);
+    fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('팀 이름은 50자 이내로 적어 주세요');
+    expect(createTeamMutateAsync).not.toHaveBeenCalled();
 
     fireEvent.change(name, { target: { value: '😀'.repeat(50) } });
-    expect(name).toHaveValue('😀'.repeat(50));
+    fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
+    await waitFor(() => expect(createTeamMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ name: '😀'.repeat(50) })));
+  });
 
-    fireEvent.change(name, { target: { value: '😀'.repeat(60) } });
-    expect(name).toHaveValue('😀'.repeat(50));
+  it('수정: 활동 메모가 한도를 넘으면 저장을 막고, 줄이면 저장된다', async () => {
+    const current = useV1TeamDetailMock();
+    useV1TeamDetailMock.mockReturnValue({
+      ...current,
+      data: { ...current.data, profile: { ...current.data.profile, activityDays: ['sat'], activityMemo: '나'.repeat(501) } },
+    });
+    render(<TeamEditPageClient teamId="team-futsal" />);
+    await waitFor(() => expect(screen.getByLabelText('팀 이름')).toHaveValue('기존 풋살 팀'));
 
-    fireEvent.change(name, { target: { value: 'a'.repeat(51) } });
-    expect(name).toHaveValue('a'.repeat(50));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('활동 메모는 500자 이내로 적어 주세요');
+    expect(updateTeamMutateAsync).not.toHaveBeenCalled();
   });
 
   it('기록 공개 스위치를 누르면 값이 바뀌고, 저장할 때 바뀐 값이 서버로 간다', async () => {

@@ -157,27 +157,45 @@ describe('용병 모집 정보 수정 — 모집 인원 하한', () => {
 });
 
 describe('용병 입력칸 글자 수 한도 — 서버 DTO 와 같고, 이모지 하나를 1자로 센다', () => {
-  it('안내 메모는 500자까지만 받는다', async () => {
+  it('안내 메모가 500자(이모지 포함)까지면 저장되고, 넘으면 자르지 않고 오류로 알리며 저장을 막는다', async () => {
     await openRecruitmentEdit();
     const note = screen.getByLabelText(/^안내 메모/);
 
     fireEvent.change(note, { target: { value: '😀'.repeat(500) } });
-    expect(note).toHaveValue('😀'.repeat(500));
+    expect(note).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByRole('button', { name: '저장' })).toBeEnabled();
 
-    fireEvent.change(note, { target: { value: '😀'.repeat(510) } });
-    expect(note).toHaveValue('😀'.repeat(500));
+    const original = '가'.repeat(500);
+    fireEvent.change(note, { target: { value: original.slice(0, 250) + '붙여넣기' + original.slice(250) } });
+    expect(note).toHaveValue(original.slice(0, 250) + '붙여넣기' + original.slice(250));
+    expect(note).toHaveAccessibleDescription('안내 메모는 500자 이내로 적어 주세요.');
+    expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
+    expect(patches).toEqual([]);
+
+    fireEvent.change(note, { target: { value: '😀'.repeat(500) } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0].note).toBe('😀'.repeat(500));
   });
 
-  it('용병 신청의 표시 이름은 50자, 메모는 300자까지만 받는다', async () => {
+  it('용병 신청은 표시 이름 50자·메모 300자(이모지 하나 = 1자)까지 가능하고, 넘으면 오류로 알리며 신청을 막는다', async () => {
     role = 'none';
     await open();
     const name = await screen.findByLabelText('표시 이름');
     const note = screen.getByLabelText(/^메모/);
+    const apply = screen.getByRole('button', { name: '신청하기' });
 
-    fireEvent.change(name, { target: { value: '😀'.repeat(60) } });
-    fireEvent.change(note, { target: { value: '😀'.repeat(310) } });
+    fireEvent.change(name, { target: { value: '😀'.repeat(50) } });
+    fireEvent.change(note, { target: { value: '😀'.repeat(300) } });
+    expect(apply).toBeEnabled();
 
-    expect(name).toHaveValue('😀'.repeat(50));
-    expect(note).toHaveValue('😀'.repeat(300));
+    fireEvent.change(name, { target: { value: '😀'.repeat(50) + '가' } });
+    expect(name).toHaveAccessibleDescription('표시 이름은 50자 이내로 적어 주세요.');
+    expect(apply).toBeDisabled();
+
+    fireEvent.change(name, { target: { value: '😀'.repeat(50) } });
+    fireEvent.change(note, { target: { value: '가'.repeat(301) } });
+    expect(note).toHaveAccessibleDescription('메모는 300자 이내로 적어 주세요.');
+    expect(apply).toBeDisabled();
   });
 });

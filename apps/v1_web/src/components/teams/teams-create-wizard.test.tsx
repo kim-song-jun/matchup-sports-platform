@@ -10,7 +10,7 @@ import {
   levelRangeFromLabel,
   toggleLevelRange,
 } from './teams-create-wizard';
-import { TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 
 vi.mock('next/navigation', () => ({
@@ -134,6 +134,21 @@ describe('팀 만들기 4단계', () => {
       expect(screen.getByText(`6/${TEAM_NAME_MAX_LENGTH}`)).toBeInTheDocument();
     });
 
+    it('이름이 서버 한도를 넘으면 지우지 않고 그대로 두되, 오류로 알리고 다음을 막는다', () => {
+      setup();
+      typeName('😀'.repeat(TEAM_NAME_MAX_LENGTH));
+      expect(screen.getByLabelText('팀 이름')).not.toHaveAttribute('aria-invalid');
+      expect(nextButton()).toBeEnabled();
+
+      const overLimit = '😀'.repeat(TEAM_NAME_MAX_LENGTH) + '축구';
+      typeName(overLimit);
+      expect(screen.getByLabelText('팀 이름')).toHaveValue(overLimit);
+      expect(screen.getByLabelText('팀 이름')).toHaveAccessibleDescription(`팀 이름은 ${TEAM_NAME_MAX_LENGTH}자 이내로 적어 주세요`);
+      expect(screen.getByLabelText('팀 이름')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByText(`${TEAM_NAME_MAX_LENGTH + 2}/${TEAM_NAME_MAX_LENGTH}`)).toBeInTheDocument();
+      expect(nextButton()).toBeDisabled();
+    });
+
     it.each([
       { seed: {}, hint: '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요' },
       { seed: { sportId: 'sport-futsal' }, hint: '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요' },
@@ -213,6 +228,24 @@ describe('팀 만들기 4단계', () => {
       expect(screen.getByText('(선택)')).toBeInTheDocument();
     });
 
+    it('소개가 서버 한도를 넘으면 중간에 붙여 넣어도 뒤가 잘리지 않고, 오류로 알리고 다음을 막는다', () => {
+      toStepTwo({ sportId: 'sport-futsal' });
+      const intro = screen.getByLabelText('팀 소개');
+      const original = '가'.repeat(TEAM_INTRODUCTION_MAX_LENGTH);
+      fireEvent.change(intro, { target: { value: original } });
+      expect(nextButton()).toBeEnabled();
+
+      const pasted = original.slice(0, 1000) + '붙여넣은 문장' + original.slice(1000);
+      fireEvent.change(intro, { target: { value: pasted } });
+
+      expect(intro).toHaveValue(pasted);
+      expect(intro).toHaveAccessibleDescription(`팀 소개는 ${TEAM_INTRODUCTION_MAX_LENGTH}자 이내로 적어 주세요`);
+      expect(nextButton()).toBeDisabled();
+
+      fireEvent.change(intro, { target: { value: original } });
+      expect(nextButton()).toBeEnabled();
+    });
+
     it('이전을 누르면 1단계로 돌아가고 입력한 이름이 남아 있다', () => {
       toStepTwo();
       clickBack();
@@ -229,6 +262,19 @@ describe('팀 만들기 4단계', () => {
       fireEvent.click(nextButton());
       return view;
     }
+
+    it('활동 메모가 서버 한도를 넘으면 오류로 알리고 다음을 막는다', () => {
+      toStepThree({ regionId: 'seoul-seongdong', regionPrefilled: true });
+      const memo = screen.getByLabelText('활동 메모');
+      fireEvent.change(memo, { target: { value: '😀'.repeat(TEAM_ACTIVITY_MEMO_MAX_LENGTH) } });
+      expect(nextButton()).toBeEnabled();
+
+      fireEvent.change(memo, { target: { value: '😀'.repeat(TEAM_ACTIVITY_MEMO_MAX_LENGTH + 1) } });
+
+      expect(memo).toHaveAccessibleDescription(`활동 메모는 ${TEAM_ACTIVITY_MEMO_MAX_LENGTH}자 이내로 적어 주세요`);
+      expect(screen.getByText(`${TEAM_ACTIVITY_MEMO_MAX_LENGTH + 1}/${TEAM_ACTIVITY_MEMO_MAX_LENGTH}`)).toBeInTheDocument();
+      expect(nextButton()).toBeDisabled();
+    });
 
     it('지역이 비어 있으면 "지역을 선택해주세요"와 다음 막힘으로 시작한다', () => {
       toStepThree();

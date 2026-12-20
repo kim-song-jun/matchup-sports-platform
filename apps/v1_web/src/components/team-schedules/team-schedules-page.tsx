@@ -13,6 +13,11 @@ import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import {
+  GUEST_APPLICANT_NAME_MAX_LENGTH,
+  GUEST_APPLICANT_NOTE_MAX_LENGTH,
+  GUEST_RECRUITMENT_NOTE_MAX_LENGTH,
+  SCHEDULE_TITLE_MAX_LENGTH,
+  scheduleTextLimitMessage,
   scheduleTypeLabel,
   weekdayHeaders,
 } from './team-schedules.view-model';
@@ -673,6 +678,9 @@ function showsGuestRecruitment(model: ScheduleDetailViewModel['guestRecruitment'
 function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['guestRecruitment'] }) {
   const headingId = useId();
   const scheduleActive = model.manage?.scheduleActive ?? false;
+  const noteLimitError = scheduleTextLimitMessage('안내 메모는', model.manage?.editPanel?.note ?? '', GUEST_RECRUITMENT_NOTE_MAX_LENGTH);
+  const applicantNameLimitError = scheduleTextLimitMessage('표시 이름은', model.applicationForm?.displayName ?? '', GUEST_APPLICANT_NAME_MAX_LENGTH);
+  const applicantNoteLimitError = scheduleTextLimitMessage('메모는', model.applicationForm?.note ?? '', GUEST_APPLICANT_NOTE_MAX_LENGTH);
 
   return (
     <section aria-labelledby={headingId}>
@@ -738,6 +746,7 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
             multiline
             rows={2}
             value={model.manage.editPanel.note}
+            error={noteLimitError}
             onChange={(e) => model.manage?.editPanel?.onNoteChange(e.target.value)}
             disabled={model.manage.editPanel.pending}
           />
@@ -773,7 +782,7 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
             <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={model.manage.editPanel.onDismiss} disabled={model.manage.editPanel.pending}>
               닫기
             </button>
-            <button type="button" className="tm-btn tm-btn-sm tm-btn-primary" onClick={model.manage.editPanel.onSave} disabled={model.manage.editPanel.pending}>
+            <button type="button" className="tm-btn tm-btn-sm tm-btn-primary" onClick={model.manage.editPanel.onSave} disabled={model.manage.editPanel.pending || Boolean(noteLimitError)}>
               {model.manage.editPanel.pending ? '저장하는 중…' : '저장'}
             </button>
           </div>
@@ -797,6 +806,7 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
               <TextField
                 label="표시 이름"
                 value={model.applicationForm.displayName}
+                error={applicantNameLimitError}
                 onChange={(e) => model.applicationForm?.onDisplayNameChange(e.target.value)}
                 disabled={model.applicationForm.submitting}
               />
@@ -806,6 +816,7 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
                 multiline
                 rows={2}
                 value={model.applicationForm.note}
+                error={applicantNoteLimitError}
                 onChange={(e) => model.applicationForm?.onNoteChange(e.target.value)}
                 disabled={model.applicationForm.submitting}
               />
@@ -816,7 +827,7 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
                 type="button"
                 className="tm-btn tm-btn-sm tm-btn-primary"
                 style={{ marginTop: 8 }}
-                disabled={model.applicationForm.submitting || model.applicationForm.displayName.trim().length === 0}
+                disabled={model.applicationForm.submitting || model.applicationForm.displayName.trim().length === 0 || Boolean(applicantNameLimitError || applicantNoteLimitError)}
                 onClick={model.applicationForm.onSubmit}
               >
                 {model.applicationForm.submitting ? '신청하는 중…' : '신청하기'}
@@ -1010,6 +1021,7 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
             <TextField
               label="제목"
               value={draft.title}
+              error={fieldErrors.title ?? scheduleTextLimitMessage('제목은', draft.title, SCHEDULE_TITLE_MAX_LENGTH)}
               onChange={(e) => model.onFieldChange('title', e.target.value)}
               placeholder="예: 주말 정기 훈련"
             />

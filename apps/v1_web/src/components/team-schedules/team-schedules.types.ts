@@ -284,7 +284,7 @@ export type ScheduleFormDraft = {
 };
 
 /** 입력칸 옆에 보일 오류 — 칸 이름은 ScheduleFormDraft 와 같다. */
-export type ScheduleFormFieldErrors = Partial<Record<'startAt' | 'endAt' | 'capacity', string>>;
+export type ScheduleFormFieldErrors = Partial<Record<'title' | 'startAt' | 'endAt' | 'capacity', string>>;
 
 export type ScheduleFormViewModel = {
   mode: ScheduleFormMode;

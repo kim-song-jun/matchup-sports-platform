@@ -1,4 +1,5 @@
 import { extractErrorCode, extractErrorDetails, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
+import { submittedTextLength } from '@/lib/create-form-limits';
 import { kstDatetimeLocalToIso, toKstDateString } from '@/lib/kst-calendar';
 import { formatTournamentDateRangeWithTime, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import type {
@@ -26,6 +27,14 @@ export const SCHEDULE_TITLE_MAX_LENGTH = 120;
 export const GUEST_RECRUITMENT_NOTE_MAX_LENGTH = 500;
 export const GUEST_APPLICANT_NAME_MAX_LENGTH = 50;
 export const GUEST_APPLICANT_NOTE_MAX_LENGTH = 300;
+
+/**
+ * 서버는 이모지를 한 글자로 세므로 입력칸은 막지 않고, 한도를 넘은 칸만 안내한다(저장·신청이 이것으로 막힌다).
+ * 서버는 보내는 값(앞뒤 공백을 뗀 값)을 잰다.
+ */
+export function scheduleTextLimitMessage(subject: string, value: string, max: number): string | undefined {
+  return submittedTextLength(value) > max ? `${subject} ${max}자 이내로 적어 주세요.` : undefined;
+}
 
 // ── 권한 판정 ──────────────────────────────────────────────────────────────────
 // V1TeamDetail.viewer.role은 'owner' | 'manager' | 'member' | 'none' 문자열이다
@@ -233,6 +242,8 @@ export function validateScheduleDraft(
   context: { currentCapacity: number | null; goingCount: number },
 ): ScheduleFormFieldErrors {
   const errors: ScheduleFormFieldErrors = {};
+  const titleError = scheduleTextLimitMessage('제목은', draft.title, SCHEDULE_TITLE_MAX_LENGTH);
+  if (titleError) errors.title = titleError;
   const startAtIso = kstDatetimeLocalToIso(draft.startAt);
   const endAtIso = kstDatetimeLocalToIso(draft.endAt);
   if (!startAtIso) errors.startAt = '시작 시각을 입력해 주세요.';

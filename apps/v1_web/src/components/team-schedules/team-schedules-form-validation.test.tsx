@@ -193,15 +193,41 @@ describe('팀 일정 폼 — 칸별 오류', () => {
     expect(writes).toEqual([]);
   });
 
-  it('제목은 서버가 세는 글자 수(이모지 하나 = 1자)로 120자까지 받고 넘치는 부분만 자른다', async () => {
+  it('제목은 서버가 세는 글자 수(이모지 하나 = 1자)로 120자까지 저장된다', async () => {
     await renderForm('create');
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '2030-01-10T10:00' } });
+    fireEvent.change(screen.getByLabelText('종료 시각'), { target: { value: '2030-01-10T12:00' } });
+    fireEvent.change(screen.getByLabelText('제목'), { target: { value: '😀'.repeat(120) } });
+
+    expect(screen.getByLabelText('제목')).not.toHaveAttribute('aria-invalid');
+    await userEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0].body.title).toBe('😀'.repeat(120));
+  });
+
+  it('제목이 한도를 넘으면 입력을 자르지 않고(중간에 붙여 넣어도 뒤가 남는다) 오류로 알리고 저장하지 않는다', async () => {
+    await renderForm('create');
+    fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '2030-01-10T10:00' } });
+    fireEvent.change(screen.getByLabelText('종료 시각'), { target: { value: '2030-01-10T12:00' } });
+    const original = '가'.repeat(120);
+    fireEvent.change(screen.getByLabelText('제목'), { target: { value: original } });
+    const pasted = original.slice(0, 60) + '붙여넣기' + original.slice(60);
+
+    fireEvent.change(screen.getByLabelText('제목'), { target: { value: pasted } });
+
     const title = screen.getByLabelText('제목');
+    expect(title).toHaveValue(pasted);
+    expect(title).toHaveAttribute('aria-invalid', 'true');
+    expect(title).toHaveAccessibleDescription('제목은 120자 이내로 적어 주세요.');
+    await userEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+    expect(title).toHaveFocus();
+    expect(writes).toEqual([]);
 
-    fireEvent.change(title, { target: { value: '😀'.repeat(120) } });
-    expect(title).toHaveValue('😀'.repeat(120));
-
-    fireEvent.change(title, { target: { value: '😀'.repeat(130) } });
-    expect(title).toHaveValue('😀'.repeat(120));
+    fireEvent.change(title, { target: { value: original } });
+    expect(title).not.toHaveAttribute('aria-invalid');
+    await userEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+    await waitFor(() => expect(writes).toHaveLength(1));
   });
 
   it('서버가 입력칸을 가리키지 않는 거절은 폼 아래 배너에 그대로 둔다', async () => {

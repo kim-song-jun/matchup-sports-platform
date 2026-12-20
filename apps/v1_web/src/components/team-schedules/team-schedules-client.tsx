@@ -80,10 +80,6 @@ import {
   scheduleFieldErrorFromServer,
   slotsBelowApprovedMessage,
   validateScheduleDraft,
-  GUEST_APPLICANT_NAME_MAX_LENGTH,
-  GUEST_APPLICANT_NOTE_MAX_LENGTH,
-  GUEST_RECRUITMENT_NOTE_MAX_LENGTH,
-  SCHEDULE_TITLE_MAX_LENGTH,
   myScheduleStateDisplay,
   scheduleCancelNoticeLine,
   scheduleCreatableTypeOptions,
@@ -99,7 +95,6 @@ import {
   toScheduleListItemModel,
 } from './team-schedules.view-model';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
-import { clampServerText } from '@/lib/clamp-server-text';
 
 const GUEST_APPLICATION_STATE_LABELS: Record<string, string> = {
   PENDING: '대기 중',
@@ -624,7 +619,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
                   visibility: recruitmentVisibility,
                   onSlotsChange: setRecruitmentSlots,
                   onClosesAtChange: setRecruitmentClosesAt,
-                  onNoteChange: (value: string) => setRecruitmentNote(clampServerText(value, GUEST_RECRUITMENT_NOTE_MAX_LENGTH)),
+                  onNoteChange: setRecruitmentNote,
                   onVisibilityChange: setRecruitmentVisibility,
                   onSave: onSaveRecruitmentEdit,
                   onDismiss: () => setRecruitmentEditOpen(false),
@@ -655,8 +650,8 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
           ? {
               displayName: applicantName,
               note: applicantNote,
-              onDisplayNameChange: (value: string) => setApplicantName(clampServerText(value, GUEST_APPLICANT_NAME_MAX_LENGTH)),
-              onNoteChange: (value: string) => setApplicantNote(clampServerText(value, GUEST_APPLICANT_NOTE_MAX_LENGTH)),
+              onDisplayNameChange: setApplicantName,
+              onNoteChange: setApplicantNote,
               onSubmit: onApplyRecruitment,
               submitting: applyRecruitment.isPending,
               error: applicationError,
@@ -784,8 +779,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
   }, [mode, detail.data, hydrated]);
 
   function onFieldChange<K extends keyof ScheduleFormDraft>(field: K, value: ScheduleFormDraft[K]) {
-    const next = field === 'title' ? (clampServerText(value, SCHEDULE_TITLE_MAX_LENGTH) as ScheduleFormDraft[K]) : value;
-    setDraft((prev) => ({ ...prev, [field]: next }));
+    setDraft((prev) => ({ ...prev, [field]: value }));
     // 고친 칸의 오류는 거둔다. 종료 시각이 시작보다 이른 오류는 시작 시각을 고쳐서 풀릴 수도 있다.
     setFieldErrors((prev) => {
       const next = { ...prev };

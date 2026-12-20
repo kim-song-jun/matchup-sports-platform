@@ -958,6 +958,22 @@ describe('TeamFormPageView — 수정 화면', () => {
     expect(screen.getByText('7/500')).toBeInTheDocument();
   });
 
+  it('한도를 넘은 칸은 지우지 않고 오류로 표시한다(카운터 강조·aria-invalid·안내)', () => {
+    const model = editModel();
+    model.team = { ...model.team, name: '가'.repeat(51), description: '주말 모임', activityMemo: '나'.repeat(501) };
+    render(<TeamFormPageView model={model} />);
+    fireEvent.click(screen.getByRole('button', { name: /활동 일정/ }));
+
+    const name = screen.getByRole('textbox', { name: '팀 이름' });
+    expect(name).toHaveValue('가'.repeat(51));
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription('팀 이름은 50자 이내로 적어 주세요');
+    expect(screen.getByRole('textbox', { name: '활동 메모' })).toHaveAccessibleDescription('활동 메모는 500자 이내로 적어 주세요');
+    expect(screen.getByRole('textbox', { name: '팀 소개' })).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByText('51/50')).toHaveStyle({ color: 'var(--orange700)' });
+    expect(screen.getByText('5/2000')).not.toHaveStyle({ color: 'var(--orange700)' });
+  });
+
   it('모든 항목을 접지 않고 바로 보인다', () => {
     render(<TeamFormPageView model={editModel()} />);
 

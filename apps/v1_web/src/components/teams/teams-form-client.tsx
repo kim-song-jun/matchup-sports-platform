@@ -20,8 +20,7 @@ import type { V1TeamMutationPayload } from '@/types/api';
 import { TeamCreateWizardView } from './teams-create-wizard';
 import { TeamDetailPageSkeleton, TeamFormPageView } from './teams-page';
 import { getRandomTeamLogoPreset } from '@/lib/team-logo-presets';
-import { clampServerText } from '@/lib/clamp-server-text';
-import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
+import { teamTextLimitErrors } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 import { getTeamFormViewModel } from './teams.view-model';
 
@@ -136,6 +135,11 @@ export function TeamCreatePageClient() {
     onSubmit: () => {
       if (submitLockRef.current || createTeam.isPending) return;
       setError(null);
+      const overLimit = firstTeamTextLimitError(draft);
+      if (overLimit) {
+        setError(overLimit);
+        return;
+      }
       const payload = buildPayload(draft, selectedSportId, regionId, joinPolicy);
       if (!payload) {
         setError('팀 이름, 종목, 지역을 모두 입력해 주세요.');
@@ -313,6 +317,11 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     onSubmit: () => {
       if (submitLockRef.current || updateTeam.isPending) return;
       setError(null);
+      const overLimit = firstTeamTextLimitError(draft);
+      if (overLimit) {
+        setError(overLimit);
+        return;
+      }
       const payload = buildPayload(draft, sportId, regionId, joinPolicy);
       if (!payload || !version) {
         setError('팀 정보를 다시 확인하고 저장해 주세요.');
@@ -469,11 +478,7 @@ function buildModel({
       minCapacity,
       regionPrefilled,
       nameError,
-      onFieldChange: (field, value) => {
-        const limit = TEXT_FIELD_LIMITS[field];
-        const next = limit !== undefined && typeof value === 'string' ? clampServerText(value, limit) : value;
-        setDraft((current) => ({ ...current, [field]: next }));
-      },
+      onFieldChange: (field, value) => setDraft((current) => ({ ...current, [field]: value })),
       onSportChange: setSportId,
       onRegionChange: (nextRegionId) => {
         const region = regions.find((item) => item.id === nextRegionId);
@@ -572,12 +577,9 @@ function buildPayload(draft: TeamDraft, sportId: string, regionId: string, joinP
   };
 }
 
-/** 서버가 글자 수를 세는 방식(이모지 하나 = 1자)으로 입력을 한도에서 자른다. 입력칸의 `maxLength` 는 UTF-16 으로 세서 쓰지 않는다. */
-const TEXT_FIELD_LIMITS: Partial<Record<keyof TeamFormViewModel['team'], number>> = {
-  name: TEAM_NAME_MAX_LENGTH,
-  description: TEAM_INTRODUCTION_MAX_LENGTH,
-  activityMemo: TEAM_ACTIVITY_MEMO_MAX_LENGTH,
-};
+function firstTeamTextLimitError(draft: TeamDraft) {
+  return Object.values(teamTextLimitErrors(draft))[0] ?? null;
+}
 
 function normalizeHydratedActivityMemo(profile: {
   activityAreaText?: string | null;

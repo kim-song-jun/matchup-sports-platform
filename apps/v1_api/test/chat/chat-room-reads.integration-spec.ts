@@ -177,8 +177,9 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     const page = await service.messages(as(ids.c), ids.room, { limit: 50 });
     expect(page.items.length).toBeGreaterThan(0);
     expect(await statementsFor(() => service.messages(as(ids.c), ids.room, { limit: 50 }))).toBeLessThanOrEqual(8);
-    // 7, not 5: the read marker commits together with reading the room's chat notifications (BEGIN, that UPDATE, COMMIT).
-    expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message }))).toBeLessThanOrEqual(7);
+    // Entry room (Prisma may load its participant relation separately), membership, the read message, then one
+    // statement that moves the marker and reads the room's chat notifications — no transaction round trips.
+    expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message }))).toBeLessThanOrEqual(5);
     expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { pinned: false }))).toBeLessThanOrEqual(5);
   });
 });

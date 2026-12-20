@@ -145,7 +145,6 @@ describe('ChatService', () => {
     v1Inquiry: { create: jest.Mock };
     v1OutboxEvent: { create: jest.Mock; createMany: jest.Mock; findMany: jest.Mock };
     $queryRaw: jest.Mock;
-    $executeRaw: jest.Mock;
     $transaction: jest.Mock;
   };
   const logger = { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() };
@@ -197,7 +196,6 @@ describe('ChatService', () => {
       v1Inquiry: { create: jest.fn() },
       v1OutboxEvent: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
-      $executeRaw: jest.fn().mockResolvedValue(0),
       $transaction: jest.fn(),
     };
     // Default $transaction: pass-through (runs the callback with the same prisma stub)
@@ -1010,59 +1008,75 @@ describe('ChatService', () => {
       }),
     );
     expect(result).toMatchObject({ roomId: 'room-1', mutedUntil: new Date(mutedUntil), status: 'active' });
-    // 읽음 표시가 없으면 알림을 건드리지 않고 트랜잭션도 열지 않는다.
-    expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    // 읽음 표시가 없으면 알림을 건드리지 않는다.
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   describe('updateMe: 읽음 표시가 그 방의 채팅 알림을 읽는다', () => {
     const readSentAt = new Date('2026-06-21T10:00:00Z');
-    const participantRow = { id: 'participant-user-a', chatRoomId: 'room-1', userId: userA.id, status: 'active', pinnedAt: null, mutedUntil: null, lastReadMessageId: 'msg-9' };
-    /** The notification UPDATE as `[sql, ...values]`. */
-    const readCalls = () => prisma.$executeRaw.mock.calls.map(([strings, ...values]) => [(strings as string[]).join('?'), ...values]);
+    const markerRow = (readNotifications: number) => ({ pinnedAt: null, mutedUntil: null, lastReadMessageId: 'msg-9', status: 'active', readNotifications });
+    /** The read-marker statement as `[sql, ...values]`. */
+    const markerCalls = () => prisma.$queryRaw.mock.calls
+      .map(([strings, ...values]) => [(strings as string[]).join('?'), ...values] as [string, ...unknown[]])
+      .filter(([sql]) => sql.includes('v1_chat_room_participants'));
 
     beforeEach(() => {
       prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoomForParticipant(userA.id));
       prisma.v1ChatMessage.findUnique.mockResolvedValue({ id: 'msg-9', chatRoomId: 'room-1', sentAt: readSentAt });
-      prisma.v1ChatRoomParticipant.update.mockResolvedValue(participantRow);
     });
 
-    it('읽음 표시와 알림 읽음을 한 트랜잭션에서 쓰고, 읽힌 행 수를 그 사용자에게 알린다', async () => {
-      const order: string[] = [];
-      let open = false;
-      prisma.$transaction.mockImplementationOnce(async (cb: (tx: typeof prisma) => Promise<unknown>) => {
-        open = true;
-        try { return await cb(prisma); } finally { open = false; }
-      });
-      prisma.v1ChatRoomParticipant.update.mockImplementationOnce(async () => { order.push(open ? 'marker' : 'marker outside'); return participantRow; });
-      prisma.$executeRaw.mockImplementationOnce(async () => { order.push(open ? 'notifications' : 'notifications outside'); return 2; });
+    it('읽음 표시와 알림 읽음을 한 문장으로 쓰고(트랜잭션 없이 원자적), 읽힌 행 수를 그 사용자에게 알린다', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([markerRow(2)]);
 
       const result = await service.updateMe(userA, 'room-1', { lastReadMessageId: 'msg-9' });
 
-      expect(order).toEqual(['marker', 'notifications']);
-      const [[sql, ...values]] = readCalls();
+      const [[sql, ...values], ...more] = markerCalls();
+      expect(more).toHaveLength(0);
+      expect(sql).toMatch(/WITH participant AS \(\s*UPDATE v1_chat_room_participants/);
+      expect(sql).toMatch(/read_rows AS \(\s*UPDATE v1_notifications/);
       expect(sql).toMatch(/business_key LIKE \?/);
       expect(sql).toMatch(/created_at <= \?/);
       expect(sql).toMatch(/read_at IS NULL/);
-      expect(values).toEqual(expect.arrayContaining([userA.id, 'room-1', 'chat-room:%', readSentAt]));
+      expect(sql).toMatch(/EXISTS \(SELECT 1 FROM participant\)/);
+      expect(values).toEqual(expect.arrayContaining(['msg-9', userA.id, 'room-1', 'chat-room:%', readSentAt]));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.v1ChatRoomParticipant.update).not.toHaveBeenCalled();
       expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(userA.id, 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 2 });
-      expect(result).toMatchObject({ roomId: 'room-1', lastReadMessageId: 'msg-9' });
+      expect(result).toEqual({ roomId: 'room-1', pinned: false, mutedUntil: null, lastReadMessageId: 'msg-9', status: 'active' });
+    });
+
+    it('같이 온 고정·음소거는 같은 문장에 싣고, 안 온 값은 그대로 둔다', async () => {
+      const mutedUntil = '2026-07-08T00:00:00.000Z';
+      prisma.$queryRaw.mockResolvedValueOnce([{ ...markerRow(0), mutedUntil: new Date(mutedUntil) }]);
+
+      await service.updateMe(userA, 'room-1', { lastReadMessageId: 'msg-9', mutedUntil });
+
+      const [[sql, ...values]] = markerCalls();
+      expect(sql).toMatch(/pinned_at = CASE WHEN \?::boolean THEN \?::timestamp\(3\) ELSE pinned_at END/);
+      // pinned 은 안 왔으니 유지(false, null), mutedUntil 은 바꿈(true, ISO).
+      expect(values).toEqual(expect.arrayContaining([false, null, true, mutedUntil]));
     });
 
     it('읽힌 행이 없으면 알리지 않는다', async () => {
-      prisma.$executeRaw.mockResolvedValueOnce(0);
+      prisma.$queryRaw.mockResolvedValueOnce([markerRow(0)]);
 
       await service.updateMe(userA, 'room-1', { lastReadMessageId: 'msg-9' });
 
-      expect(readCalls()).toHaveLength(1);
+      expect(markerCalls()).toHaveLength(1);
       expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith(userA.id, 'notification:read', expect.anything());
     });
 
-    it('알림 읽음이 실패하면 요청이 실패하고 아무것도 알리지 않는다', async () => {
-      prisma.$executeRaw.mockRejectedValueOnce(new Error('notification write failed'));
+    it('참가 행이 갱신되지 않으면 404 이고 아무것도 알리지 않는다', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(service.updateMe(userA, 'room-1', { lastReadMessageId: 'msg-9' })).rejects.toThrow(NotFoundException);
+      expect(realtimeGateway.emitToUser).not.toHaveBeenCalled();
+    });
+
+    it('문장이 실패하면 요청이 실패하고 아무것도 알리지 않는다', async () => {
+      prisma.$queryRaw.mockRejectedValueOnce(new Error('notification write failed'));
 
       await expect(service.updateMe(userA, 'room-1', { lastReadMessageId: 'msg-9' })).rejects.toThrow('notification write failed');
-
       expect(realtimeGateway.emitToUser).not.toHaveBeenCalled();
     });
   });

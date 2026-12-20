@@ -138,25 +138,65 @@ async function rearmPoisonedDues(tx: Prisma.TransactionClient, roomId: string, d
   dues.set(dueAt.getTime(), dueAt);
 }
 
+export type ReadMarkerRow = {
+  pinnedAt: Date | null;
+  mutedUntil: Date | null;
+  lastReadMessageId: string | null;
+  status: string;
+  readNotifications: number;
+};
+
+const isoOrNull = (value: Date | null | undefined) => (value ? value.toISOString() : null);
+
 /**
- * Marks the reader's merged chat rows for the room read, up to the message the read marker now points at. A row's
- * `createdAt` is its latest merged message, so a row that already took a newer message stays unread. Team-contact rows
- * share the target but are never touched. Returns how many rows turned read.
+ * Moves the reader's read marker (and any pin/mute change sent with it) and reads their merged chat rows for the room,
+ * up to the message read, in one statement — atomic without an explicit transaction. A row's `createdAt` is its latest
+ * merged message, so a row that already took a newer message stays unread. Team-contact rows share the target but are
+ * never touched. `pinnedAt`/`mutedUntil` left undefined keep the stored value. Returns null if the user has no
+ * participant row.
  */
-export async function readChatNotifications(
-  tx: Prisma.TransactionClient,
-  input: { roomId: string; userId: string; readUpTo: Date; readAt: Date },
-): Promise<number> {
-  return tx.$executeRaw`
-    UPDATE v1_notifications
-    SET read_at = ${input.readAt}, updated_at = ${input.readAt}
-    WHERE recipient_user_id = ${input.userId}
-      AND target_type = 'chat'
-      AND target_id = ${input.roomId}
-      AND read_at IS NULL
-      AND business_key LIKE ${`${CHAT_MESSAGE_KEY_PREFIX}%`}
-      AND created_at <= ${input.readUpTo}
+export async function moveReadMarker(
+  db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  input: {
+    roomId: string;
+    userId: string;
+    lastReadMessageId: string;
+    readUpTo: Date;
+    now: Date;
+    pinnedAt?: Date | null;
+    mutedUntil?: Date | null;
+  },
+): Promise<ReadMarkerRow | null> {
+  const [row] = await db.$queryRaw<ReadMarkerRow[]>`
+    WITH participant AS (
+      UPDATE v1_chat_room_participants
+      SET last_read_message_id = ${input.lastReadMessageId},
+          pinned_at = CASE WHEN ${input.pinnedAt !== undefined}::boolean THEN ${isoOrNull(input.pinnedAt)}::timestamp(3) ELSE pinned_at END,
+          muted_until = CASE WHEN ${input.mutedUntil !== undefined}::boolean THEN ${isoOrNull(input.mutedUntil)}::timestamp(3) ELSE muted_until END,
+          updated_at = ${input.now}
+      WHERE chat_room_id = ${input.roomId}
+        AND user_id = ${input.userId}
+      RETURNING pinned_at, muted_until, last_read_message_id, status
+    ), read_rows AS (
+      UPDATE v1_notifications
+      SET read_at = ${input.now}, updated_at = ${input.now}
+      WHERE recipient_user_id = ${input.userId}
+        AND target_type = 'chat'
+        AND target_id = ${input.roomId}
+        AND read_at IS NULL
+        AND business_key LIKE ${`${CHAT_MESSAGE_KEY_PREFIX}%`}
+        AND created_at <= ${input.readUpTo}
+        AND EXISTS (SELECT 1 FROM participant)
+      RETURNING id
+    )
+    SELECT pinned_at AS "pinnedAt",
+           muted_until AS "mutedUntil",
+           last_read_message_id AS "lastReadMessageId",
+           status::text AS status,
+           (SELECT count(*) FROM read_rows)::int AS "readNotifications"
+    FROM participant
   `;
+  return row ?? null;
 }
 
 type PushRow = { id: string; recipientUserId: string; title: string; body: string | null; deepLink: string | null; mergedCount: number };

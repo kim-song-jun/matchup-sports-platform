@@ -18,7 +18,7 @@ import {
   matchChatSendBlock, matchChatHistoryParticipantWhere, teamMatchChatEntitlementWhere,
 } from './chat-entitlement';
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
-import { readChatNotifications, recordChatNotifications } from './chat-notification-delivery';
+import { moveReadMarker, recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import {
@@ -793,7 +793,7 @@ export class ChatService {
 
   async updateMe(user: V1AuthUser, roomId: string, dto: UpdateMyChatRoomDto) {
     const room = await this.ensureEntered(user.id, await this.getActiveParticipantRoom(user.id, roomId, this.findEntryRoom));
-    let readUpTo: Date | null = null;
+    let read: { messageId: string; sentAt: Date } | null = null;
     if (dto.lastReadMessageId) {
       const visibleFromAt = room.participants[0].visibleFromAt ?? new Date(0);
       const readMessage = await this.prisma.v1ChatMessage.findUnique({
@@ -803,23 +803,28 @@ export class ChatService {
       if (!readMessage || readMessage.chatRoomId !== roomId || readMessage.sentAt < visibleFromAt) {
         throw validationError('lastReadMessageId must reference a visible message in this chat room', 'lastReadMessageId');
       }
-      readUpTo = readMessage.sentAt;
+      read = { messageId: readMessage.id, sentAt: readMessage.sentAt };
     }
-    const participantUpdate = {
+    const pinnedAt = dto.pinned === undefined ? undefined : dto.pinned ? new Date() : null;
+    const mutedUntil = dto.mutedUntil === undefined ? undefined : dto.mutedUntil ? new Date(dto.mutedUntil) : null;
+    // 읽음 표시는 그 방의 채팅 알림 읽음과 한 문장으로 쓴다 — 한쪽만 남으면 방은 읽었는데 종이 계속 남는다.
+    const moved = read
+      ? await moveReadMarker(this.prisma, {
+        roomId, userId: user.id, lastReadMessageId: read.messageId, readUpTo: read.sentAt, now: new Date(), pinnedAt, mutedUntil,
+      })
+      : null;
+    if (read && !moved) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room participant was not found' });
+    }
+    const updated = moved ?? await this.prisma.v1ChatRoomParticipant.update({
       where: { chatRoomId_userId: { chatRoomId: roomId, userId: user.id } },
       data: {
-        ...(dto.pinned === undefined ? {} : { pinnedAt: dto.pinned ? new Date() : null }),
+        ...(pinnedAt === undefined ? {} : { pinnedAt }),
         ...(dto.lastReadMessageId === undefined ? {} : { lastReadMessageId: dto.lastReadMessageId }),
-        ...(dto.mutedUntil === undefined ? {} : { mutedUntil: dto.mutedUntil ? new Date(dto.mutedUntil) : null }),
+        ...(mutedUntil === undefined ? {} : { mutedUntil }),
       },
-    };
-    // 읽음 표시와 그 방의 채팅 알림 읽음은 함께 커밋한다 — 한쪽만 남으면 방은 읽었는데 종이 계속 남는다.
-    const { updated, readNotifications } = readUpTo === null
-      ? { updated: await this.prisma.v1ChatRoomParticipant.update(participantUpdate), readNotifications: 0 }
-      : await this.prisma.$transaction(async (tx) => ({
-        updated: await tx.v1ChatRoomParticipant.update(participantUpdate),
-        readNotifications: await readChatNotifications(tx, { roomId, userId: user.id, readUpTo, readAt: new Date() }),
-      }));
+    });
+    const readNotifications = moved?.readNotifications ?? 0;
     if (readNotifications > 0) {
       try {
         this.realtimeGateway.emitToUser(user.id, 'notification:read', { targetType: 'chat', targetId: roomId, count: readNotifications });

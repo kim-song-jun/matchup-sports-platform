@@ -28,7 +28,7 @@ import { ChatService, parseShareCard } from './chat.service';
 const userA = { id: 'user-a', email: 'a@teameet.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const userB = { id: 'user-b', email: 'b@teameet.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 
-/** Minimal V1ChatRoom row that roomInclude() expands. */
+/** Minimal V1ChatRoom row as the single-room selects load it. */
 function makeRoom(overrides: Record<string, unknown> = {}) {
   return {
     id: 'room-1',
@@ -135,6 +135,7 @@ describe('ChatService', () => {
     v1UploadAsset: { findFirst: jest.Mock };
     v1TeamSchedule: { findFirst: jest.Mock };
     v1Team: { findFirst: jest.Mock };
+    $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   };
   const webPushService = { sendToUser: jest.fn().mockResolvedValue(undefined) };
@@ -181,6 +182,7 @@ describe('ChatService', () => {
       v1UploadAsset: { findFirst: jest.fn() },
       v1TeamSchedule: { findFirst: jest.fn() },
       v1Team: { findFirst: jest.fn() },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };
     // Default $transaction: pass-through (runs the callback with the same prisma stub)

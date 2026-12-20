@@ -30,6 +30,7 @@ const placeholder = (previousItems: unknown[]): QueryState => ({
 const failed = (): QueryState => ({ data: undefined, isLoading: false, isError: true, isFetching: false, refetch: vi.fn() });
 
 const queries = vi.hoisted(() => ({
+  tournaments: null as unknown as QueryState,
   matches: null as unknown as QueryState,
   teamMatches: null as unknown as QueryState,
   teams: null as unknown as QueryState,
@@ -39,6 +40,7 @@ const queries = vi.hoisted(() => ({
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1RecentSearches: () => ({ data: { items: [] }, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
+  useV1Tournaments: () => queries.tournaments,
   useV1Matches: () => queries.matches,
   useV1TeamMatches: () => queries.teamMatches,
   useV1Teams: () => queries.teams,
@@ -46,6 +48,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
 }));
 
 const match = { id: 'm1', title: '수용 풋살 매치', sportName: '풋살' };
+const tournament = { id: 't-cup', title: '수용 컵 대회', status: 'open', sport: { code: 'futsal', name: '풋살' }, scheduledAt: null, scheduledEndAt: null, venue: null, teamCount: 8, confirmedCount: 1, pendingPaymentCount: 0, registrationDeadlineAt: null, registrationOpen: true };
 const team = { id: 't1', name: '수용 테스트팀', sportName: '풋살', memberCount: 13 };
 
 const groupRegion = (name: string) => screen.getByRole('region', { name });
@@ -53,13 +56,14 @@ const groupRegion = (name: string) => screen.getByRole('region', { name });
 beforeEach(() => {
   vi.clearAllMocks();
   window.history.pushState({}, '', '/search?q=%EC%88%98%EC%9A%A9');
+  queries.tournaments = ready();
   queries.matches = ready([match]);
   queries.teamMatches = ready();
   queries.teams = ready([team]);
   queries.leagues = ready();
 });
 
-describe('검색 4종 중 일부만 실패하거나 늦을 때', () => {
+describe('검색 5종 중 일부만 실패하거나 늦을 때', () => {
   it('한 종류가 실패해도 도착한 결과는 그대로 보이고, 실패한 종류 자리에만 안내와 다시 불러오기가 뜬다', () => {
     queries.teams = failed();
     render(<SearchExperience state="results" />);
@@ -75,6 +79,24 @@ describe('검색 4종 중 일부만 실패하거나 늦을 때', () => {
     expect(queries.matches.refetch).not.toHaveBeenCalled();
     expect(queries.teamMatches.refetch).not.toHaveBeenCalled();
     expect(queries.leagues.refetch).not.toHaveBeenCalled();
+    expect(queries.tournaments.refetch).not.toHaveBeenCalled();
+  });
+
+  it('대회만 실패하면 대회 자리에만 안내가 뜨고, 그 자리의 다시 불러오기는 대회 요청만 다시 보낸다', () => {
+    queries.tournaments = failed();
+    render(<SearchExperience state="results" />);
+
+    const tournamentGroup = groupRegion('대회');
+    expect(within(tournamentGroup).getByRole('alert')).toHaveTextContent('불러오지 못했어요');
+    expect(within(groupRegion('매치')).getByText('수용 풋살 매치')).toBeInTheDocument();
+    expect(screen.queryByText('검색 결과를 불러오지 못했어요')).not.toBeInTheDocument();
+
+    // 한 종류라도 실패한 검색은 결과 수가 확정되지 않았으므로 검색 기록을 남기지 않는다.
+    expect(analytics.trackEvent).not.toHaveBeenCalled();
+
+    fireEvent.click(within(tournamentGroup).getByRole('button', { name: '다시 불러오기' }));
+    expect(queries.tournaments.refetch).toHaveBeenCalledTimes(1);
+    expect(queries.matches.refetch).not.toHaveBeenCalled();
   });
 
   it('성공한 종류가 모두 비어 있어도 실패한 종류가 남아 있으면 「결과가 없어요」라고 단정하지 않는다', () => {
@@ -97,7 +119,18 @@ describe('검색 4종 중 일부만 실패하거나 늦을 때', () => {
     expect(within(leagueGroup).getByRole('status')).toHaveTextContent('불러오는 중이에요');
   });
 
-  it('네 종류가 모두 오는 중이면 예전처럼 한 줄 안내만 보인다', () => {
+  it('대회가 늦으면 다른 결과는 바로 보이고 대회 자리만 불러오는 중으로 표시한다', () => {
+    queries.tournaments = loading();
+    render(<SearchExperience state="results" />);
+
+    expect(within(groupRegion('매치')).getByText('수용 풋살 매치')).toBeInTheDocument();
+    const tournamentGroup = groupRegion('대회');
+    expect(tournamentGroup).toHaveAttribute('aria-busy', 'true');
+    expect(within(tournamentGroup).getByRole('status')).toHaveTextContent('불러오는 중이에요');
+  });
+
+  it('다섯 종류가 모두 오는 중이면 예전처럼 한 줄 안내만 보인다', () => {
+    queries.tournaments = loading();
     queries.matches = loading();
     queries.teamMatches = loading();
     queries.teams = loading();
@@ -108,7 +141,8 @@ describe('검색 4종 중 일부만 실패하거나 늦을 때', () => {
     expect(screen.queryAllByRole('region')).toHaveLength(0);
   });
 
-  it('네 종류가 모두 실패했을 때만 화면 전체 오류가 뜨고, 다시 불러오기는 네 요청을 모두 다시 보낸다', () => {
+  it('모든 종류가 실패했을 때만 화면 전체 오류가 뜨고, 다시 불러오기는 모든 요청을 다시 보낸다', () => {
+    queries.tournaments = failed();
     queries.matches = failed();
     queries.teamMatches = failed();
     queries.teams = failed();
@@ -137,7 +171,8 @@ describe('새 검색어로 바꾼 직후 이전 검색어의 결과가 남아 �
     expect(within(groupRegion('팀')).getByText('수용 테스트팀')).toBeInTheDocument();
   });
 
-  it('네 종류가 모두 이전 결과를 들고 있어도 한 줄 불러오는 중 안내만 보인다', () => {
+  it('다섯 종류가 모두 이전 결과를 들고 있어도 한 줄 불러오는 중 안내만 보인다', () => {
+    queries.tournaments = placeholder([{ ...tournament, id: 'old-t', title: '이전 검색어의 대회' }]);
     queries.matches = placeholder([previousMatch]);
     queries.teamMatches = placeholder([previousTeamMatch]);
     queries.teams = placeholder([team]);
@@ -149,17 +184,28 @@ describe('새 검색어로 바꾼 직후 이전 검색어의 결과가 남아 �
     expect(screen.queryByText('조건에 맞는 결과가 없어요')).not.toBeInTheDocument();
   });
 
+  it('이전 검색어의 대회 카드를 새 검색어 아래에 보이지 않고 불러오는 중으로 표시한다', () => {
+    queries.tournaments = placeholder([{ ...tournament, id: 'old-t', title: '이전 검색어의 대회' }]);
+    render(<SearchExperience state="results" />);
+
+    expect(screen.queryByText('이전 검색어의 대회')).not.toBeInTheDocument();
+    expect(groupRegion('대회')).toHaveAttribute('aria-busy', 'true');
+    expect(within(groupRegion('매치')).getByText('수용 풋살 매치')).toBeInTheDocument();
+  });
+
   it('이전 결과가 남아 있는 동안에는 검색 기록을 남기지 않고, 새 결과가 오면 새 결과 수로 한 번 남긴다', () => {
+    queries.tournaments = placeholder([{ ...tournament, id: 'old-t', title: '이전 검색어의 대회' }]);
     queries.matches = placeholder([previousMatch]);
     queries.teamMatches = placeholder([previousTeamMatch]);
     const { rerender } = render(<SearchExperience state="results" />);
     expect(analytics.trackEvent).not.toHaveBeenCalled();
 
+    queries.tournaments = ready([tournament]);
     queries.matches = ready();
     queries.teamMatches = ready();
     rerender(<SearchExperience state="results" />);
     expect(analytics.trackEvent).toHaveBeenCalledTimes(1);
-    expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ resultCount: 1, domain: 'team' }));
+    expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ resultCount: 2, domain: 'tournament,team' }));
   });
 });
 

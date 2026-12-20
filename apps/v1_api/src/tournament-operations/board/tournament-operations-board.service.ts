@@ -25,6 +25,9 @@ import { STABLE_WARNING_CODES } from './dto/list-operations-query.dto';
 
 type Tx = Prisma.TransactionClient;
 
+/** A game still `SCHEDULED` this long after its scheduled start raises `START_DELAYED`. */
+const START_DELAY_GRACE_MS = 10 * 60 * 1000;
+
 /** Review finding #2: type guard so a `?warning=` value can be narrowed (and rejected when it
  * isn't stable) without an unchecked cast -- see `list()`'s use near the top of the method. */
 function isStableWarningCode(code: string): code is StableWarningCode {
@@ -247,6 +250,9 @@ type BoardRow = {
  *                               `true` (D-07). (stable)
  * - `RESULT_REVIEW_OVERDUE`  -- an open (`PENDING`|`ACKNOWLEDGED`) `V1ResultEscalation` exists
  *                               for the fixture's game (any of its result revisions). (stable)
+ * - `START_DELAYED`          -- the fixture's game is still `SCHEDULED` `START_DELAY_GRACE_MS`
+ *                               (10m) or more after `scheduledAt`. Cleared by starting the game,
+ *                               cancelling it, or moving `scheduledAt`. (time-relative)
  *
  * ## `warning=<code>` only accepts STABLE_WARNING_CODES (P0 fix, review finding #2)
  * `?warning=<code>` filters the *returned* `items`/`liveWarnings` to fixtures whose STABLE warning
@@ -301,7 +307,8 @@ type BoardRow = {
  * `liveWarnings[].warnings` holds `TIME_RELATIVE_WARNING_CODES` only, each a function of
  * persisted state AND `now` (`NO_STAFF_ASSIGNED` <- `V1TournamentStaffAssignment.expiresAt` vs
  * `now`; `LINEUP_NOT_SUBMITTED` <- `V1TeamMatch.startAt - 60m` vs `now`, plus the
- * latest `V1GameLineup.state` per side).
+ * latest `V1GameLineup.state` per side; `START_DELAYED` <- `V1TeamMatch.startAt + 10m` vs `now`
+ * while `V1Game.state` is `SCHEDULED`).
  *
  * ## Incremental key: `items[].stableRevision` + hashed `watermark` (P0 fix, review finding #5)
  * `(fixtureId, version, revisionId)` cannot identify every stable-body change: `version`/
@@ -631,6 +638,9 @@ export class TournamentOperationsBoardService {
       if (row.game !== null && this.isLineupOverdue(row.scheduledAt, row.game.id, lineupLatestBySideKey, now)) {
         liveWarnings.push('LINEUP_NOT_SUBMITTED');
       }
+      if (this.isStartDelayed(row.scheduledAt, row.game?.state ?? null, now)) {
+        liveWarnings.push('START_DELAYED');
+      }
 
       // Review finding #5 / Task 18 review P0-5: one hash covering every persisted input that can
       // move this item's stable fields -- see the "Incremental key" doc section above.
@@ -850,6 +860,11 @@ export class TournamentOperationsBoardService {
     return latest;
   }
 
+  private isStartDelayed(scheduledAt: Date | null, gameState: V1GameState | null, now: Date): boolean {
+    if (scheduledAt === null || gameState !== 'SCHEDULED') return false;
+    return now.getTime() - scheduledAt.getTime() >= START_DELAY_GRACE_MS;
+  }
+
   private isLineupOverdue(
     scheduledAt: Date | null,
     gameId: string,
@@ -897,8 +912,7 @@ export class TournamentOperationsBoardService {
         -- ESCALATION(48h) **두 행**이 함께 생긴다(game-result-submitted-escalation).
         -- 가르지 않으면 MIN 이 REMINDER 를 집어 검토 기한 초과가 **24시간 일찍** 켜진다 --
         -- 지금 고치는 결함("기한을 안 보고 켠다")과 같은 부류다.
-        -- 기한을 정의하는 것은 ESCALATION 이다: 플랫폼 ops 의 기한 판정도 같은 기준을 쓴다
-        -- (ResultEscalationAccessService.platformRows 의 kind = 'ESCALATION').
+        -- 기한을 정의하는 것은 ESCALATION 이다(48h 행). REMINDER 는 독촉 알림용이다.
         -- (SQL 템플릿 안에서는 백틱을 쓰지 않는다 -- 템플릿 리터럴이 끊긴다.)
         MIN(e.due_at) FILTER (
           WHERE e.kind = 'ESCALATION'::"V1EscalationKind"

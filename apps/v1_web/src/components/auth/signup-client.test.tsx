@@ -394,6 +394,36 @@ describe('SignupClient required profile contract', () => {
     expect(group).toHaveAttribute('aria-required', 'true');
   });
 
+  it('성별 라디오는 탭 정지점이 하나이고 화살표 키가 포커스를 옮기며 선택까지 한다', async () => {
+    // Given — 아무것도 고르지 않으면 첫 라디오가 그룹의 유일한 탭 정지점이다
+    render(<SignupClient />);
+    await advanceToProfile();
+    const male = screen.getByRole('radio', { name: '남' });
+    const female = screen.getByRole('radio', { name: '여' });
+    expect(male).toHaveAttribute('tabindex', '0');
+    expect(female).toHaveAttribute('tabindex', '-1');
+
+    // When / Then — 오른쪽으로 옮기면 이웃을 선택하고 탭 정지점도 따라간다
+    male.focus();
+    fireEvent.keyDown(male, { key: 'ArrowRight' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    expect(male).not.toBeChecked();
+    expect(female).toHaveAttribute('tabindex', '0');
+    expect(male).toHaveAttribute('tabindex', '-1');
+
+    // 끝에서 한 칸 더 가면 처음으로 돌아가고, 위·왼쪽도 같은 규칙이다
+    fireEvent.keyDown(female, { key: 'ArrowDown' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
+    fireEvent.keyDown(male, { key: 'ArrowLeft' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    fireEvent.keyDown(female, { key: 'ArrowUp' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
+  });
+
   it.each([
     ['010123456789'],
     ['0101234abcd'],

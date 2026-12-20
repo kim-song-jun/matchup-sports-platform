@@ -2,7 +2,7 @@ import { BoardCardStateBadge, WarningBadge } from '@/components/tournament-ops/b
 import { formatPenaltyShootout, readGameResultScore } from '@/lib/game-result-score';
 import { CardActionLink } from './board-card';
 import { BoardCardMenu } from './board-card-menu';
-import type { BoardCard, CardAction } from './ops-board-model';
+import { checkLabelOf, type BoardCard, type CardAction } from './ops-board-model';
 
 const CONSOLE_FALLBACK: CardAction = { kind: 'console', label: '경기 콘솔 열기', emphasis: 'secondary' };
 
@@ -41,7 +41,7 @@ function ChecksCell({ card }: { card: BoardCard }) {
   return (
     <span className="flex flex-wrap gap-1">
       {card.checks.map((code) => (
-        <WarningBadge key={code} code={code} />
+        <WarningBadge key={code} code={code} label={checkLabelOf(card, code)} />
       ))}
     </span>
   );

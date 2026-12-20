@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NotificationsPageClient } from './community-api-clients';
 
@@ -7,6 +7,7 @@ const mock = vi.hoisted(() => ({
   query: vi.fn(),
   fetchNextPage: vi.fn(),
   readMutate: vi.fn(),
+  readMutateAsync: vi.fn(),
   readAllMutate: vi.fn(),
 }));
 
@@ -15,7 +16,7 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
   return {
     ...actual,
     useV1NotificationsInfinite: mock.query,
-    useV1ReadNotification: () => ({ mutate: mock.readMutate }),
+    useV1ReadNotification: () => ({ mutate: mock.readMutate, mutateAsync: mock.readMutateAsync }),
     useV1ReadAllNotifications: () => ({ mutate: mock.readAllMutate, isPending: false }),
   };
 });
@@ -128,7 +129,8 @@ describe('알림 목록 "더 보기"', () => {
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
   });
 
-  it('안읽은 카드는 탭하면 읽음 처리하고, 이미 읽은 카드는 처리하지 않는다', () => {
+  it('안읽은 카드는 탭하면 읽음 처리하고, 이미 읽은 카드는 처리하지 않는다', async () => {
+    mock.readMutateAsync.mockResolvedValue({});
     mock.query.mockReturnValue(baseQuery({
       data: {
         pages: [{
@@ -142,10 +144,10 @@ describe('알림 목록 "더 보기"', () => {
     }));
     render(<NotificationsPageClient />);
     fireEvent.click(screen.getByRole('button', { name: /새 소식 도착/ }));
-    expect(mock.readMutate).toHaveBeenCalledWith('unread-1', expect.objectContaining({ onError: expect.any(Function) }));
-    mock.readMutate.mockClear();
+    await waitFor(() => expect(mock.readMutateAsync).toHaveBeenCalledWith('unread-1'));
+    mock.readMutateAsync.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /지난 알림 확인함/ }));
-    expect(mock.readMutate).not.toHaveBeenCalled();
+    expect(mock.readMutateAsync).not.toHaveBeenCalled();
   });
 
   it('여러 페이지를 이어 붙여도 날짜 그룹이 유지된다', () => {
@@ -168,7 +170,9 @@ describe('알림 목록 "더 보기"', () => {
     const FAILED = '읽음 처리하지 못했어요. 다시 눌러 주세요';
 
     afterEach(() => {
+      vi.restoreAllMocks();
       mock.readMutate.mockReset();
+      mock.readMutateAsync.mockReset();
       mock.readAllMutate.mockReset();
     });
 
@@ -200,8 +204,27 @@ describe('알림 목록 "더 보기"', () => {
       expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
     });
 
-    it('카드를 열 때 읽음 처리가 실패해도 같은 오류를 알린다', () => {
+    it('카드를 눌러 바로 이동하려는데 읽음 처리가 실패해도 같은 오류를 알린다', async () => {
       showUnread();
+      mock.readMutateAsync.mockRejectedValue(new Error('server down'));
+      render(<NotificationsPageClient />);
+
+      fireEvent.click(screen.getByRole('button', { name: /새 소식 도착/ }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(FAILED);
+    });
+
+    it('잘린 글을 시트로 열 때 읽음 처리가 실패해도 같은 오류를 알린다', () => {
+      // jsdom has no layout; make the card body look cut off so the tap opens the sheet.
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+        return this.hasAttribute('data-notification-body') ? 48 : 0;
+      });
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+        return this.hasAttribute('data-notification-body') ? 32 : 0;
+      });
+      mock.query.mockReturnValue(baseQuery({
+        data: { pages: [{ unreadCount: 1, items: [notif({ notificationId: 'unread-1', title: '새 소식 도착', body: '문의 답변이 등록됐어요. 자세한 내용은 문의 화면에서 확인해 주세요.' })] }] },
+      }));
       mock.readMutate.mockImplementation((_id, options) => options.onError(new Error('server down')));
       render(<NotificationsPageClient />);
 

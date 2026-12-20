@@ -86,6 +86,7 @@ describe('OnboardingClient GA events', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
   });
@@ -168,6 +169,7 @@ describe('OnboardingClient GA events', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     window.sessionStorage.setItem(
@@ -189,6 +191,7 @@ describe('OnboardingClient GA events', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     window.sessionStorage.setItem(
@@ -211,6 +214,7 @@ describe('OnboardingClient GA events', () => {
       unsubscribe: vi.fn(),
       permission: 'granted',
       isSubscribed: true,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     window.sessionStorage.setItem(
@@ -232,6 +236,7 @@ describe('OnboardingClient GA events', () => {
       unsubscribe: vi.fn(),
       permission,
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     window.sessionStorage.setItem(
@@ -256,6 +261,7 @@ describe('OnboardingClient 확인 단계', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     window.sessionStorage.setItem(
@@ -297,6 +303,7 @@ describe('OnboardingClient 지역 단계', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     window.sessionStorage.setItem(

@@ -10,6 +10,8 @@ vi.mock('@/lib/analytics', () => ({ trackEvent: analytics.trackEvent }));
 
 type Page = { items: unknown[]; pageInfo?: { hasNext: boolean; nextCursor: string | null } };
 const apiMocks = vi.hoisted(() => ({
+  tournaments: { items: [] } as Page,
+  tournamentFilters: [] as unknown[],
   matches: { items: [] } as Page,
   teamMatches: { items: [] } as Page,
   teams: { items: [] } as Page,
@@ -21,6 +23,10 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1RecentSearches: () => ({ data: { items: apiMocks.recent }, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
+  useV1Tournaments: (filters: unknown) => {
+    apiMocks.tournamentFilters.push(filters);
+    return { data: apiMocks.tournaments, isLoading: false, isError: false, refetch: vi.fn() };
+  },
   useV1Matches: () => ({ data: apiMocks.matches, isLoading: false, isError: false, refetch: vi.fn() }),
   useV1TeamMatches: () => ({ data: apiMocks.teamMatches, isLoading: false, isError: false, refetch: vi.fn() }),
   useV1Teams: () => ({ data: apiMocks.teams, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -37,6 +43,12 @@ const league = (id: string, title: string) => ({
   sport: { sportId: 's1', code: 'futsal', name: '풋살' }, region: { regionId: 'r1', name: '송파구' },
   seriesId: null, tier: null, tierLabel: null, seasonNo: null, seriesTitle: null, teamCount: 6,
 });
+const tournament = (overrides: Record<string, unknown> = {}) => ({
+  id: 'kuff-1', title: 'KUFF 대학왕중왕전', status: 'in_progress', sport: { code: 'futsal', name: '풋살' },
+  scheduledAt: '2026-12-08T03:00:00.000Z', scheduledEndAt: null, venue: 'KUFF 중앙 풋살 스타디움',
+  teamCount: 16, confirmedCount: 16, pendingPaymentCount: 0, registrationDeadlineAt: null, registrationOpen: false,
+  ...overrides,
+});
 const teamMatch = { id: 'tm-1', teamMatchId: 'tm-1', title: '매치 QA', sportName: '풋살', hostTeamName: '수용 테스트팀1', placeName: '장소 미정', startsAt: '2026-12-05T08:00:00.000Z' };
 
 const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
@@ -45,6 +57,8 @@ const cardsIn = (group: string) => within(screen.getByRole('region', { name: gro
 beforeEach(() => {
   vi.clearAllMocks();
   window.history.pushState({}, '', '/search?q=%EC%88%98%EC%9A%A9');
+  apiMocks.tournaments = { items: [] };
+  apiMocks.tournamentFilters = [];
   apiMocks.matches = { items: [] };
   apiMocks.teamMatches = { items: [teamMatch] };
   apiMocks.teams = { items: teams(5) };
@@ -166,6 +180,96 @@ describe('검색 결과를 종류별 소제목으로 묶는다', () => {
     await vi.waitFor(() =>
       expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ resultCount: 9, domain: 'team_match,team,league' })),
     );
+  });
+});
+
+describe('대회 묶음', () => {
+  it('대회가 걸리면 다른 모든 종류보다 위에 소제목과 개수로 그린다', () => {
+    apiMocks.tournaments = { items: [tournament()] };
+    apiMocks.matches = { items: [{ id: 'm1', title: '수용 풋살 매치' }] };
+    render(<SearchExperience state="results" />);
+
+    expect(headings()).toEqual(['대회', '매치', '팀매치', '팀', '정규 리그']);
+    expect(within(screen.getByRole('region', { name: '대회' })).getByText('1개')).toBeInTheDocument();
+  });
+
+  it('카드는 이름과 상태 배지, 종목·종류·날짜·장소를 한 줄로 보이고 누르면 대회 상세로 간다', () => {
+    apiMocks.tournaments = { items: [tournament()] };
+    render(<SearchExperience state="results" />);
+
+    const card = within(screen.getByRole('region', { name: '대회' })).getByRole('button', { name: /KUFF 대학왕중왕전/ });
+    expect(within(card).getByText('KUFF 대학왕중왕전')).toBeInTheDocument();
+    expect(within(card).getByText('대회 진행 중')).toHaveClass('tm-badge');
+    expect(within(card).getByText('풋살 · 정규 대회 · 12/8 (화) · KUFF 중앙 풋살 스타디움')).toBeInTheDocument();
+    expect(card).toHaveAttribute('data-ga-section', 'tournament');
+
+    fireEvent.click(card);
+    expect(router.push).toHaveBeenCalledWith('/tournaments/kuff-1');
+  });
+
+  it('날짜가 없으면 「일정 미정」으로 알리고 장소가 없으면 그 칸을 만들지 않는다', () => {
+    apiMocks.tournaments = { items: [tournament({ scheduledAt: null, venue: null })] };
+    render(<SearchExperience state="results" />);
+
+    expect(screen.getByText('풋살 · 정규 대회 · 일정 미정')).toBeInTheDocument();
+  });
+
+  // 배지 문구는 대회 목록 카드(getCompetitionCardStatus)와 같은 말이어야 한다 — 마감·정원은 서버 판정과 화면 재계산을 모두 거친다.
+  it.each([
+    ['접수 중', { status: 'open', registrationOpen: true, confirmedCount: 3 }, '신청 접수 중'],
+    ['서버는 열렸다고 했지만 마감 시각이 지난 것', { status: 'open', registrationOpen: true, registrationDeadlineAt: '2020-01-01T00:00:00.000Z' }, '접수 마감'],
+    ['정원이 찬 것', { status: 'open', registrationOpen: true, confirmedCount: 16 }, '접수 마감'],
+    ['접수를 닫은 것', { status: 'closed', registrationOpen: false }, '접수 마감'],
+    ['끝난 것', { status: 'completed', registrationOpen: false }, '종료'],
+  ])('상태 배지: %s', (_label, overrides, badge) => {
+    apiMocks.tournaments = { items: [tournament(overrides)] };
+    render(<SearchExperience state="results" />);
+
+    expect(within(screen.getByRole('region', { name: '대회' })).getByText(badge)).toHaveClass('tm-badge');
+  });
+
+  it('종류는 소제목이 말하므로 카드에 종류 배지는 없고 상태 배지만 있다', () => {
+    apiMocks.tournaments = { items: [tournament()] };
+    const { container } = render(<SearchExperience state="results" />);
+
+    const badges = [...container.querySelectorAll('.tm-search-result-card .tm-badge')].map((badge) => badge.textContent);
+    expect(badges).toEqual(['대회 진행 중']);
+  });
+
+  it('정규 대회만 요청하고 검색어와 개수 제한을 싣는다 — 리그는 리그 목록이 맡는다', () => {
+    render(<SearchExperience state="results" />);
+
+    expect(apiMocks.tournamentFilters.at(-1)).toEqual({ query: '수용', kind: 'tournament', limit: 5 });
+  });
+
+  it('클릭 위치 번호는 대회부터 화면 순서대로 이어진다', () => {
+    apiMocks.tournaments = { items: [tournament()] };
+    render(<SearchExperience state="results" />);
+    const positionOf = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('data-ga-position');
+
+    expect(positionOf(/KUFF 대학왕중왕전/)).toBe('1');
+    expect(positionOf(/매치 QA/)).toBe('2');
+    expect(positionOf(/수용 리그 1/)).toBe('6');
+  });
+
+  it('GA 검색 이벤트는 대회 결과를 합계와 domain 에 넣는다', async () => {
+    apiMocks.tournaments = { items: [tournament()] };
+    render(<SearchExperience state="results" />);
+
+    await vi.waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ resultCount: 10, domain: 'tournament,team_match,team,league' })),
+    );
+  });
+
+  it('대회만 걸린 검색도 「결과가 없어요」로 빠지지 않는다', () => {
+    apiMocks.teamMatches = { items: [] };
+    apiMocks.teams = { items: [] };
+    apiMocks.leagues = { items: [] };
+    apiMocks.tournaments = { items: [tournament()] };
+    render(<SearchExperience state="results" />);
+
+    expect(screen.queryByText('조건에 맞는 결과가 없어요')).not.toBeInTheDocument();
+    expect(headings()).toEqual(['대회']);
   });
 });
 

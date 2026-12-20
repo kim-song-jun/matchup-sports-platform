@@ -22,6 +22,7 @@ vi.mock('@/hooks/use-v1-push-registration', () => ({
     unsubscribe: vi.fn(),
     permission: 'unsupported',
     isSubscribed: false,
+    isSubscriptionKnown: true,
     isPending: false,
   }),
 }));

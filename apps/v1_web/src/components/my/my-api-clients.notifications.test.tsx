@@ -85,6 +85,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const user = userEvent.setup();
@@ -105,6 +106,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const user = userEvent.setup();
@@ -125,6 +127,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const user = userEvent.setup();
@@ -142,6 +145,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe,
       permission: 'granted',
       isSubscribed: true,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const user = userEvent.setup();
@@ -159,6 +163,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'denied',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const user = userEvent.setup();
@@ -187,6 +192,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'denied',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const user = userEvent.setup();
@@ -209,6 +215,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const user = userEvent.setup();
@@ -243,6 +250,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const view = renderWithClient(<NotificationSettingsPageClient />);
@@ -266,6 +274,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'granted',
       isSubscribed: true,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -282,6 +291,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -305,6 +315,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: true,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -326,6 +337,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'granted',
       isSubscribed: true,
+      isSubscriptionKnown: true,
       isPending: true,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -345,6 +357,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
 
@@ -360,6 +373,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'unsupported',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -373,6 +387,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     const { container } = renderWithClient(<NotificationSettingsPageClient />);
@@ -394,6 +409,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'denied',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -413,6 +429,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -427,6 +444,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'denied',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -445,6 +463,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -460,6 +479,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -480,6 +500,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);
@@ -505,6 +526,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
       unsubscribe: vi.fn(),
       permission: 'default',
       isSubscribed: false,
+      isSubscriptionKnown: true,
       isPending: false,
     });
     renderWithClient(<NotificationSettingsPageClient />);

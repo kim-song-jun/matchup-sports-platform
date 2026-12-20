@@ -36,6 +36,7 @@ import { FeaturedSlotSkeleton } from './featured-slot-skeleton';
 import type { HomeChatRoom, HomeMatchCard, HomeQuickAction, HomeViewModel } from './home.types';
 import { homeCapacity } from './home-capacity';
 import { gaClick } from '@/lib/click-analytics';
+import { writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
 
 /** `.tm-match-card-media` 가 가장 넓어지는 폭 — 데스크톱 2열 그리드 한 칸(주 컬럼 688px). 모바일 레일은 220px. */
 const HOME_MATCH_CARD_MEDIA_PX = 336;
@@ -93,15 +94,23 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   // model.statsLoading(= 홈 응답 미도착)도 "아직 모름"이다. 이게 빠지면, 로컬 캐시 복원으로
   // tournaments.isPending 이 이미 false 인 재방문에서 홍보 대회가 하나도 없으면 섹션 자체가
   // 사라졌다가 홈 응답이 도착하며 통째로 삽입된다 — 슬롯 안에서 자리를 잡아 봐야 소용없다.
+  // 리그·팀매치도 같다: 홍보 대회·추천 매치가 없는 계정은 이 둘이 유일한 추천이라, 늦게 도착하면
+  // 섹션이 접혔다가 다시 끼어든다.
+  const featuredPending =
+    tournaments.isPending || model.statsLoading || openLeagues.isPending || teamMatches.isPending;
   const hasFeaturedContent =
     model.network ||
     Boolean(model.featuredMatch) ||
-    tournaments.isPending ||
     tournaments.isError ||
-    model.statsLoading ||
     hasHomePromo ||
     Boolean(featuredLeague) ||
     Boolean(featuredTeamMatch);
+  const showFeaturedBlock = hasFeaturedContent || featuredPending;
+  // 네트워크·대회 조회 오류는 "추천이 있었다"가 아니므로 기억하지 않는다.
+  const featuredSettled = !featuredPending && !model.network && !tournaments.isError;
+  useEffect(() => {
+    if (featuredSettled) writeHomeTopCardsMemory({ featured: hasFeaturedContent });
+  }, [featuredSettled, hasFeaturedContent]);
   const hasRecommendedMatches = model.network || model.recommendedMatches.length > 0;
   const weatherPermission = model.weatherPermission ?? 'prompt';
   const weatherPermissionCopy = getWeatherPermissionCopy(weatherPermission);
@@ -258,9 +267,12 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           {/* aria-busy: 두 슬롯 중 **하나라도** 자리표시를 그리고 있으면 로딩이다.
               tournaments 만 보면, 대회 목록은 캐시돼 있고 홈 응답만 늦은 경우(추천 매치
               자리표시가 떠 있는데 aria-busy 는 꺼진 상태)를 놓친다. */}
-          {hasFeaturedContent ? (
+          {/* 추천이 아직 하나도 없는 동안(= 자리표시뿐)은 지난 방문에 이 블록이 있었을 때만 보인다 —
+              추천이 없는 계정이 약 300px 를 잡았다 접으며 아래(최근 채팅)를 끌어올리는 것을 막는다.
+              진짜 추천이 도착하면 같은 요소가 그대로 보인다(lib/home-layout-hint.ts). */}
+          {showFeaturedBlock ? (
           <div
-            className="tm-home-featured-block"
+            className={hasFeaturedContent ? 'tm-home-featured-block' : 'tm-home-featured-block tm-home-reserve-featured'}
             aria-busy={tournaments.isPending || model.statsLoading || undefined}
           >
             {/* 같은 화면의 "추천 매치"·"최근 채팅" 과 같은 역할인데 인라인 tm-text-label(13px)
@@ -274,7 +286,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                   자식 1개 → 2개로 바뀌는 중간 프레임을 포착했다).
                   model.statsLoading 은 "홈 응답이 아직 안 왔다"는 뜻으로 모델이 이미 쓰는
                   신호다(no-data fallback 경로에서만 true 로 설정된다).
-                  대가: 추천 매치가 없는 날엔 빈 자리가 잠깐 보였다가 접힌다(사용자 확정). */}
+                  대가: 지난 방문에 추천이 있던 계정이 추천 없는 날을 만나면 빈 자리가 잠깐 보였다가 접힌다. */}
               {model.featuredMatch ? (
                 <FeaturedMatchCard match={model.featuredMatch} network={model.network} signedOut={model.signedOut} onRetry={model.retry} />
               ) : model.statsLoading ? (

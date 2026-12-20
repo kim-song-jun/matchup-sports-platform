@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
@@ -38,6 +38,7 @@ import { applySubmitBlockReason } from './apply-submit-block';
 import {
   describeTeamGenderBlock,
   filterTournamentTeamsBySport,
+  firstUnblockedTeam,
   getTournamentTeamEmptyState,
   resolveTeamGenderBlock,
   type TeamGenderBlock,
@@ -255,6 +256,7 @@ function DesktopRailSummary({
   hasManagerTeam,
   isCreating,
   nextBlocked,
+  nextBlockNoticeId,
   onNext,
 }: {
   tournament: V1TournamentDetail;
@@ -269,6 +271,8 @@ function DesktopRailSummary({
   hasManagerTeam: boolean;
   isCreating: boolean;
   nextBlocked: boolean;
+  /** Element explaining why 다음 is disabled; wired as the button's description. */
+  nextBlockNoticeId: string | undefined;
   onNext: () => void;
 }) {
   return (
@@ -288,6 +292,7 @@ function DesktopRailSummary({
           disabled={!selectedTeamId || !hasManagerTeam || isCreating || nextBlocked}
           onClick={onNext}
           aria-label="다음 단계: 동의 및 결제 수단 선택"
+          aria-describedby={nextBlockNoticeId}
           {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.team })}
         >
           {isCreating ? '잠깐만요…' : '다음'}
@@ -329,7 +334,10 @@ function DesktopRailSummary({
 
 /* ── Step 1: Team selection ── */
 
-type TeamGenderNoticeProps = { title: string; detail: string; settingsHref: string };
+type TeamGenderNoticeProps = { title: string; detail: string; settingsHref?: string };
+
+/** Id the disabled 다음 buttons point at (aria-describedby) while a gender notice explains why they are off. */
+const TEAM_BLOCK_NOTICE_ID = 'apply-team-block';
 
 /** 서버가 신청 생성을 거절할 팀(성별 미설정·부문 불일치)을 누르기 전에 알린다. */
 function TeamGenderNotice({ title, detail, settingsHref }: TeamGenderNoticeProps) {
@@ -350,13 +358,15 @@ function TeamGenderNotice({ title, detail, settingsHref }: TeamGenderNoticeProps
         alignItems: 'flex-start',
       }}
     >
-      <div>
+      <div id={TEAM_BLOCK_NOTICE_ID}>
         <p style={{ fontWeight: 700 }}>{title}</p>
         <p>{detail}</p>
       </div>
-      <Link href={settingsHref} className="tm-btn tm-btn-md tm-btn-neutral">
-        팀 설정에서 성별 정하기
-      </Link>
+      {settingsHref ? (
+        <Link href={settingsHref} className="tm-btn tm-btn-md tm-btn-neutral">
+          팀 설정에서 성별 정하기
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -373,6 +383,7 @@ function TeamSelectStep({
   isCreating,
   nextBlocked,
   teamGenderNotice,
+  noSelectableTeamNotice,
   cancelHref,
 }: {
   tournament: V1TournamentDetail;
@@ -385,7 +396,10 @@ function TeamSelectStep({
   onNext: () => void;
   isCreating: boolean;
   nextBlocked: boolean;
+  /** Why the picked team cannot apply; drawn under that team's card so it is on screen where the user tapped. */
   teamGenderNotice: TeamGenderNoticeProps | null;
+  /** Shown above the list when no team is picked because every team is blocked. */
+  noSelectableTeamNotice: TeamGenderNoticeProps | null;
   cancelHref: string;
 }) {
   const managerTeams = teams.filter((t) => t.role === 'owner' || t.role === 'manager');
@@ -394,6 +408,7 @@ function TeamSelectStep({
     teams.map((team) => ({ selected: team.teamId === selectedTeamId, disabled: !managerTeams.includes(team) })),
   );
   const emptyState = getTournamentTeamEmptyState(hasAnyTeam, tournament.kind === 'regular_league');
+  const nextBlockNoticeId = teamGenderNotice || noSelectableTeamNotice ? TEAM_BLOCK_NOTICE_ID : undefined;
 
   return (
     <div style={{ padding: '0 20px 168px' }}>
@@ -429,6 +444,12 @@ function TeamSelectStep({
             />
           </div>
         ) : (
+          <>
+          {noSelectableTeamNotice ? (
+            <div style={{ marginBottom: 12 }}>
+              <TeamGenderNotice {...noSelectableTeamNotice} />
+            </div>
+          ) : null}
           <div
             role="radiogroup"
             aria-labelledby="team-select-heading"
@@ -440,8 +461,8 @@ function TeamSelectStep({
               const isSelected = team.teamId === selectedTeamId;
               const registration = registrations.find((item) => item.teamId === team.teamId);
               return (
+                <Fragment key={team.teamId}>
                 <button
-                  key={team.teamId}
                   role="radio"
                   aria-checked={isSelected}
                   aria-disabled={!isManager}
@@ -539,12 +560,13 @@ function TeamSelectStep({
                     </div>
                   </Card>
                 </button>
+                {isSelected && teamGenderNotice ? <TeamGenderNotice {...teamGenderNotice} /> : null}
+                </Fragment>
               );
             })}
           </div>
+          </>
         )}
-
-        {teamGenderNotice ? <TeamGenderNotice {...teamGenderNotice} /> : null}
 
         {/* Info card: entry fee */}
         {tournament.entryFee > 0 ? (
@@ -573,6 +595,7 @@ function TeamSelectStep({
             disabled={!selectedTeamId || !hasManagerTeam || isCreating || nextBlocked}
             onClick={onNext}
             aria-label="다음 단계: 동의 및 결제 수단 선택"
+            aria-describedby={nextBlockNoticeId}
             {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.team })}
           >
             {isCreating ? '잠깐만요…' : '다음'}
@@ -1501,13 +1524,13 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   // 안 넣었는데 신청이 됐다"고 느끼고, 실제 입금은 개인 이름으로 들어와 입금 확인이 지연된다.
   // 실제로 입금할 이름을 직접 적게 한다.
 
-  // Auto-select first manager team
+  // Auto-select the first manager team that can actually apply; when every team is blocked, select none and explain below.
   useEffect(() => {
     if (requestedTeamId) return;
     if (selectedTeamId) return;
-    const first = managerTeams[0];
-    if (first) setSelectedTeamId(first.teamId);
-  }, [managerTeams, requestedTeamId, selectedTeamId]);
+    const pick = firstUnblockedTeam(managerTeams, tournament?.genderCategory);
+    if (pick) setSelectedTeamId(pick.teamId);
+  }, [managerTeams, requestedTeamId, selectedTeamId, tournament?.genderCategory]);
 
   // P1-5: 위저드 재진입 자동 스킵 일반화 — 매니저 팀이 여럿이어도 진행 중 registration을 우선 복원한다.
   // 여러 팀에 진행 중 registration이 있으면 가장 최근에 갱신된 것을 복원 대상으로 삼는다.
@@ -1736,6 +1759,21 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   const competitionNoun = competitionNounOf(tournament.kind);
   const applyError = submitError ?? newRegistrationBlockMessage;
   const displayedApplyError = applyError ? withCompetitionNoun(applyError, competitionNoun) : null;
+  // Every manager team is blocked by its stored gender, so nothing was pre-selected. One team: say exactly why and link its
+  // settings; several: the per-team reason and link appear once the user picks one.
+  const noSelectableTeamNotice: TeamGenderNoticeProps | null = (() => {
+    if (requestedTeamId || selectedTeamId || managerTeams.length === 0) return null;
+    if (firstUnblockedTeam(managerTeams, tournament?.genderCategory)) return null;
+    const [only] = managerTeams;
+    if (managerTeams.length === 1) {
+      const block = resolveTeamGenderBlock(tournament?.genderCategory, only.genderRule);
+      return block ? { ...describeTeamGenderBlock(block, competitionNoun), settingsHref: `/teams/${only.teamId}/edit` } : null;
+    }
+    return {
+      title: '신청할 수 있는 팀이 없어요',
+      detail: `팀 성별을 정하지 않았거나 ${competitionNoun}의 성별 부문과 맞지 않는 팀이에요. 팀을 눌러 이유를 확인해 주세요.`,
+    };
+  })();
   const loadedDetailHref = competitionDetailHref({ isRegularLeague, competitionId: tournamentId });
 
   // 대회 신청은 본인확인이 전제다(서버도 submit에서 403 PHONE_NOT_VERIFIED로 막는다).
@@ -1933,6 +1971,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
                         }
                       : null
                   }
+                  noSelectableTeamNotice={noSelectableTeamNotice}
                   cancelHref={applyBackHref}
                 />
               </>
@@ -1989,6 +2028,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
               hasManagerTeam={managerTeams.length > 0}
               isCreating={isCreating}
               nextBlocked={nextBlocked}
+              nextBlockNoticeId={teamGenderBlock || noSelectableTeamNotice ? TEAM_BLOCK_NOTICE_ID : undefined}
               onNext={handleTeamNext}
             />
           </aside>

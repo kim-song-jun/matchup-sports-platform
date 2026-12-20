@@ -42,7 +42,25 @@ const state = vi.hoisted(() => ({
   reviews: undefined as unknown,
   tournamentReviews: undefined as unknown,
   chatRooms: [] as Array<{ enabled?: boolean; expectUnauthenticated?: boolean }>,
+  /** 「오늘의 추천」 재료(대회·리그·팀매치 조회)의 상태 — pending 은 응답 전, team-matches-pending 은 팀매치만 응답 전, none 은 끝났는데 추천 0건, some 은 끝나고 팀매치 1건. */
+  recommendations: 'pending' as 'pending' | 'team-matches-pending' | 'none' | 'some',
 }));
+
+const TEAM_MATCH = {
+  teamMatchId: 'tm-1',
+  title: '토요일 친선전',
+  sport: { sportId: 's1', name: '풋살' },
+  place: { name: '마포 풋살장' },
+  hostTeam: { teamId: 't1', name: 'FC 번개' },
+  startsAt: '2099-11-02T10:00:00.000Z',
+  imageUrl: null,
+};
+
+/** 추천 재료 조회를 상태 하나로 움직인다 — 훅 구성이 렌더마다 같아야 하므로 실제 훅과 섞지 않고 항상 이 모양으로 돌려준다. */
+function recommendationQuery<T>(settledData: T, pendingStates: Array<typeof state.recommendations> = ['pending']) {
+  const pending = pendingStates.includes(state.recommendations);
+  return { data: pending ? undefined : settledData, isPending: pending, isLoading: false, isError: false, refetch: vi.fn() };
+}
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-v1-api')>();
@@ -53,6 +71,9 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
       state.chatRooms.push({ enabled: options?.enabled, expectUnauthenticated: options?.expectUnauthenticated });
       return { data: undefined, isPending: true, isError: false, refetch: vi.fn() };
     },
+    useV1AllTournaments: () => recommendationQuery([]),
+    useV1Tournaments: () => recommendationQuery({ items: [] }),
+    useV1TeamMatches: () => recommendationQuery({ items: state.recommendations === 'some' ? [TEAM_MATCH] : [] }, ['pending', 'team-matches-pending']),
     useV1PendingTournamentReviews: () => ({ data: state.tournamentReviews, isPending: state.tournamentReviews === undefined }),
     useV1Reviews: () => ({ data: state.reviews, isPending: state.reviews === undefined }),
   };
@@ -104,7 +125,7 @@ function shownByText(container: HTMLElement, text: string) {
 }
 
 /** 맨 위부터 화면에 보이는 블록 이름. 뼈대와 완성 화면이 같은 이름을 같은 순서로 가져야 아래가 밀리지 않는다. */
-function shownTopBlocks(container: HTMLElement) {
+function shownTopBlocks(container: HTMLElement, options: { featured?: boolean } = {}) {
   const candidates: Array<[string, Element]> = [
     ...[...container.querySelectorAll('[data-home-slot]')].map((el) => [el.getAttribute('data-home-slot') ?? '', el] as [string, Element]),
     ...[...container.querySelectorAll('h2,h3,div')]
@@ -113,6 +134,7 @@ function shownTopBlocks(container: HTMLElement) {
     ...within(container).queryAllByText(/^남은 후기/).map((el) => ['pending-reviews', el] as [string, Element]),
     ...[...container.querySelectorAll('.tm-home-greeting-block')].map((el) => ['greeting', el] as [string, Element]),
     ...[...container.querySelectorAll('.tm-home-chat-block')].map((el) => ['chat', el] as [string, Element]),
+    ...(options.featured ? [...container.querySelectorAll('.tm-home-featured-block')].map((el) => ['featured', el] as [string, Element]) : []),
   ];
   return candidates
     .filter(([, el]) => isShown(el))
@@ -141,7 +163,7 @@ function firstPaint() {
   return host;
 }
 
-const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews'];
+const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -150,6 +172,7 @@ beforeEach(() => {
   state.reviews = undefined;
   state.tournamentReviews = undefined;
   state.chatRooms = [];
+  state.recommendations = 'pending';
 });
 
 afterEach(() => {
@@ -179,11 +202,11 @@ describe('하이드레이션 전 화면 — 서버 HTML + <html> 속성 CSS', ()
 
   it('지난 방문의 모양을 첫 페인트부터 따른다 — 카드가 없었으면 자리를 잡지 않고, 후기 버튼 수에 맞는 높이만 보인다', () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
-    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: false, pendingReviews: null }));
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: false, pendingReviews: null, featured: true }));
     expect(shownTopBlocks(firstPaint())).toEqual(['greeting', 'chat']);
 
     document.body.innerHTML = '';
-    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: true, pendingReviews: 'single' }));
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: true, pendingReviews: 'single', featured: true }));
     const host = firstPaint();
     const shownReviewSlots = [...host.querySelectorAll('[data-home-slot="pending-reviews"]')].filter(isShown);
     expect(shownReviewSlots.map((el) => el.className)).toEqual(['tm-home-reserve-reviews-single']);
@@ -263,7 +286,7 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     state.tournamentReviews = [];
     const first = render(tree());
 
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: false, pendingReviews: null }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: false, pendingReviews: null, featured: true }));
     expect(document.documentElement.getAttribute('data-home-next')).toBe('0');
     expect(document.documentElement.getAttribute('data-home-reviews')).toBe('none');
     first.unmount();
@@ -272,7 +295,105 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     state.reviews = { items: [{ remainingCount: 1 }] };
     const second = render(tree());
     await second.findByRole('heading', { name: 'vs 합정 유나이티드' });
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: true, pendingReviews: 'single' }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: true, pendingReviews: 'single', featured: true }));
     expect(document.documentElement.getAttribute('data-home-reviews')).toBe('single');
+  });
+});
+
+describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에도 자리를 잡지 않는다', () => {
+  const remember = (featured?: boolean) =>
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: false, pendingReviews: null, ...(featured === undefined ? {} : { featured }) }));
+  const settleHome = () => {
+    state.home = memberHome(false);
+    state.reviews = { items: [] };
+    state.tournamentReviews = [];
+  };
+
+  it('첫 페인트는 지난 방문을 따른다 — 기억이 없거나 예전 모양(featured 없음)이면 자리를 잡고, 추천이 없었다면 잡지 않는다', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    expect(shownTopBlocks(firstPaint(), { featured: true })).toEqual(['next-game', 'pending-reviews', 'greeting', 'featured', 'chat']);
+
+    document.body.innerHTML = '';
+    remember();
+    expect(shownTopBlocks(firstPaint(), { featured: true })).toEqual(['greeting', 'featured', 'chat']);
+
+    document.body.innerHTML = '';
+    remember(true);
+    expect(shownTopBlocks(firstPaint(), { featured: true })).toEqual(['greeting', 'featured', 'chat']);
+
+    document.body.innerHTML = '';
+    remember(false);
+    expect(shownTopBlocks(firstPaint(), { featured: true })).toEqual(['greeting', 'chat']);
+  });
+
+  it('추천이 없던 계정 — 불러오는 동안도 다 불러온 뒤도 같은 블록만 보인다(밀림 0)', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(false);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const { container, rerender } = render(tree());
+
+    const loading = shownTopBlocks(container, { featured: true });
+    expect(loading).toEqual(['greeting', 'chat']);
+
+    settleHome();
+    state.recommendations = 'none';
+    rerender(tree());
+
+    await waitFor(() => expect(container.querySelector('.tm-home-featured-block')).toBeNull());
+    expect(shownTopBlocks(container, { featured: true })).toEqual(loading);
+    expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: false });
+  });
+
+  it('추천이 있던 계정 — 불러오는 동안 잡은 자리가 그대로 진짜 추천이 되고, 기억도 유지된다', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(true);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const { container, rerender } = render(tree());
+
+    const loading = shownTopBlocks(container, { featured: true });
+    expect(loading).toEqual(['greeting', 'featured', 'chat']);
+    const reserved = container.querySelector('.tm-home-featured-block');
+    expect(reserved).toHaveClass('tm-home-reserve-featured');
+
+    settleHome();
+    state.recommendations = 'some';
+    rerender(tree());
+
+    await screen.findByText('토요일 친선전');
+    // 요소가 바뀌지 않았다 — 새로 끼어드는 게 아니라 잡아 둔 자리가 채워진다.
+    expect(container.querySelector('.tm-home-featured-block')).toBe(reserved);
+    expect(reserved).not.toHaveClass('tm-home-reserve-featured');
+    expect(shownTopBlocks(container, { featured: true })).toEqual(loading);
+    expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: true });
+  });
+
+  it('첫 방문의 추천 없는 계정은 한 번 접히지만 그 방문이 기억되어 다음 방문의 첫 페인트는 자리를 잡지 않는다', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const first = render(tree());
+    expect(shownTopBlocks(first.container, { featured: true })).toContain('featured');
+
+    settleHome();
+    state.recommendations = 'none';
+    first.rerender(tree());
+    await waitFor(() => expect(document.documentElement.getAttribute('data-home-featured')).toBe('0'));
+    first.unmount();
+    document.body.innerHTML = '';
+
+    state.home = undefined;
+    state.recommendations = 'pending';
+    expect(shownTopBlocks(firstPaint(), { featured: true })).not.toContain('featured');
+  });
+
+  it('추천 재료 중 하나(리그·팀매치)가 아직 오지 않았으면 접지 않고 기다린다 — 늦게 끼어들며 아래를 밀지 않게', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(true);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    settleHome();
+    state.recommendations = 'team-matches-pending';
+    const { container } = render(tree());
+
+    expect(container.querySelector('.tm-home-featured-block')).toHaveClass('tm-home-reserve-featured');
+    expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: true });
   });
 });

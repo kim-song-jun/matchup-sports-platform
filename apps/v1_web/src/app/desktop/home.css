@@ -29,7 +29,8 @@ html:not([data-v1-session="member"]) .tm-home-when-member,
 html[data-v1-session="member"] .tm-home-when-guest,
 html:not([data-home-next="1"]) .tm-home-reserve-next,
 html:not([data-home-reviews="single"]) .tm-home-reserve-reviews-single,
-html:not([data-home-reviews="double"]) .tm-home-reserve-reviews-double {
+html:not([data-home-reviews="double"]) .tm-home-reserve-reviews-double,
+html:not([data-home-featured="1"]) .tm-home-reserve-featured {
   display: none;
 }
 

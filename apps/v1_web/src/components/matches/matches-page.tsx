@@ -1367,16 +1367,21 @@ function DetailPlace({ place, fallbackName, isOnline }: { place: V1PlaceView | n
 
 function RegionSelect({ value, regions, onChange, error }: { value: string; regions: Array<{ id: string; name: string }>; onChange?: (regionId: string) => void; error?: string }) {
   const required = isMatchFieldRequired('regionId');
+  // A <label> wrapper is inline, so .tm-create-field's margin-top is ignored and the field hugs the note above;
+  // keep the same block/flex-row structure as CreateField so spacing and the required mark match the other fields.
   return (
-    <label className="tm-create-field">
-      <div className="tm-text-label">지역{required ? <RequiredMark /> : null}</div>
-      <select id="field-regionId" aria-label="지역" aria-required={required || undefined} className="tm-create-input tm-create-select-control" value={value} onChange={(event) => onChange?.(event.target.value)}>
+    <div className="tm-create-field">
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+        <label htmlFor="field-regionId" className="tm-text-label">지역</label>
+        {required ? <RequiredMark /> : null}
+      </div>
+      <select id="field-regionId" aria-required={required || undefined} className="tm-create-input tm-create-select-control" value={value} onChange={(event) => onChange?.(event.target.value)}>
         <option value="">시/군/구 선택</option>
         {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
       </select>
       <div className="tm-text-caption" style={{ marginTop: 8 }}>지역은 검색·추천에 쓰여요. 장소는 아래에서 검색해 골라 주세요.</div>
       <FieldErrorText message={error} />
-    </label>
+    </div>
   );
 }
 

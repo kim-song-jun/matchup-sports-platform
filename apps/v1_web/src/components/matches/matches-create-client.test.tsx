@@ -386,6 +386,31 @@ describe('개인 매치 종료 시간 — 실제 화면과 API 제출 계약', (
     expect(postBodies).toEqual([]);
   });
 
+  it('지역 칸도 다른 필수 칸과 같은 구조다 — 칸이 블록이라 위 여백을 받고, 별표는 라벨 밖에서 같은 간격으로 붙는다', async () => {
+    seedDraft('');
+    renderStep('place-time');
+    await waitFor(() => expect(screen.getByLabelText('지역')).toHaveValue('region-gangnam'));
+
+    const rowOf = (name: string) => {
+      const label = screen.getByText(name, { selector: 'label' });
+      const field = label.closest('.tm-create-field');
+      const row = label.parentElement;
+      if (!(field instanceof HTMLElement) || !(row instanceof HTMLElement)) throw new Error(`${name} 칸 구조를 찾지 못했어요`);
+      return { label, field, row };
+    };
+    const region = rowOf('지역');
+    const date = rowOf('날짜');
+
+    // <label> 로 감싸면 인라인이라 .tm-create-field 의 위 여백이 먹히지 않아 위 안내 줄에 4px 로 붙는다.
+    expect(region.field.tagName).toBe(date.field.tagName);
+    expect(region.field.tagName).toBe('DIV');
+    // 별표가 라벨 안에 있으면 라벨과 2px 만 떨어진다 — 다른 칸은 라벨 밖 flex 줄에서 gap 으로 띄운다.
+    const asterisk = region.row.querySelector('[aria-hidden="true"]');
+    expect(asterisk).toHaveTextContent('*');
+    expect(region.label.contains(asterisk)).toBe(false);
+    expect(region.row.getAttribute('style')).toBe(date.row.getAttribute('style'));
+  });
+
   it('자정을 넘는 경기의 종료 날짜 직접 선택 안내를 표시하고 날짜를 자동 변경하지 않는다', async () => {
     seedDraft('');
     renderStep('place-time');

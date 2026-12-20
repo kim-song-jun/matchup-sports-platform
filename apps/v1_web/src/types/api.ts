@@ -1036,6 +1036,8 @@ export type V1MyTeam = {
   activityMemo?: string | null;
   activitySummary?: string | null;
   memberGoalCount?: number | null;
+  /** Stored team gender; null = never set. Absent on responses cached before the field existed. */
+  genderRule?: string | null;
   sport: { sportId: string; name: string };
   region: { regionId: string; name: string; parentName?: string | null } | null;
   trust?: {

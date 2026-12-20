@@ -1300,6 +1300,8 @@ describe('TournamentApplyPageClient GA events', () => {
       expect(nextButtons.length).toBeGreaterThan(0);
       for (const button of nextButtons) {
         expect(button).toBeDisabled();
+        // 막힌 이유가 버튼의 설명으로 이어진다 — 이유 문장이 목록 아래 화면 밖에 있어도 보조기기는 버튼에서 이유를 듣는다.
+        expect(button).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
         fireEvent.click(button);
       }
       expect(create).not.toHaveBeenCalled();
@@ -1353,6 +1355,124 @@ describe('TournamentApplyPageClient GA events', () => {
 
       expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
       for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeEnabled();
+    });
+
+    describe('처음 골라 두는 팀은 신청할 수 있는 팀이다', () => {
+      const teams = (...genders: Array<string | null | undefined>) => ({
+        data: {
+          items: genders.map((genderRule, index) => makeTeam({
+            teamId: `team-${index + 1}`,
+            membershipId: `membership-${index + 1}`,
+            name: `성수 ${index + 1}군`,
+            ...(genderRule === undefined ? {} : { genderRule }),
+          })),
+        },
+        isLoading: false,
+      });
+      const checkedTeam = () => screen.queryByRole('radio', { checked: true });
+
+      it('성별을 정하지 않은 앞 팀을 건너뛰고 신청할 수 있는 팀을 고른다 — 12팀 목록에서도 막힌 채로 시작하지 않는다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        TEAM_GENDER['team-12'] = '성별 무관';
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(null, ...Array.from({ length: 10 }, () => null), '성별 무관'));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(checkedTeam()).toHaveAccessibleName(/성수 12군/));
+        expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeEnabled();
+      });
+
+      it('부문과 맞지 않는 팀도 건너뛴다', async () => {
+        TEAM_GENDER['team-2'] = '여';
+        arrange('female');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams('남', '여'));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(checkedTeam()).toHaveAccessibleName(/성수 2군/));
+      });
+
+      it('팀 목록 응답에 성별 칸이 없던 때(예전 캐시)는 막지 않고 첫 팀을 고른다', async () => {
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(undefined, undefined));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(checkedTeam()).toHaveAccessibleName(/성수 1군/));
+      });
+
+      it('모든 팀이 막혀 있으면 아무것도 고르지 않고, 이유를 목록 맨 위에 보이며 다음 버튼의 설명으로 잇는다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        TEAM_GENDER['team-2'] = null;
+        const create = arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(null, null));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('신청할 수 있는 팀이 없어요')).toBeVisible();
+        expect(checkedTeam()).toBeNull();
+        const list = screen.getByRole('radiogroup');
+        // 이유는 목록 아래가 아니라 위에 있다 — 긴 목록에서도 첫 화면에 보인다.
+        expect(screen.getByText('신청할 수 있는 팀이 없어요').compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) {
+          expect(button).toBeDisabled();
+          expect(button).toHaveAccessibleDescription(/신청할 수 있는 팀이 없어요/);
+          fireEvent.click(button);
+        }
+        expect(create).not.toHaveBeenCalled();
+      });
+
+      it('팀이 하나뿐이고 막혀 있으면 그 팀의 이유와 팀 설정 바로가기를 곧장 보인다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(null));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeVisible();
+        expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-1/edit');
+        expect(checkedTeam()).toBeNull();
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) {
+          expect(button).toBeDisabled();
+          expect(button).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
+        }
+      });
+
+      it('막힌 팀을 직접 누르면 그 팀 카드 바로 아래에 이유와 설정 길이 나오고 맨 위 안내는 거둔다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        TEAM_GENDER['team-2'] = null;
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams(null, null));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        fireEvent.click(await screen.findByRole('radio', { name: /성수 2군/ }));
+
+        const reason = await screen.findByText('팀 성별을 먼저 정해 주세요');
+        expect(screen.queryByText('신청할 수 있는 팀이 없어요')).not.toBeInTheDocument();
+        // 목록 맨 아래가 아니라 고른 카드 바로 다음 칸이다 — 목록이 길어도 누른 자리에서 이유가 보인다.
+        const selectedCard = screen.getByRole('radio', { name: /성수 2군/ });
+        expect(selectedCard.nextElementSibling).toContainElement(reason);
+        expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-2/edit');
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) {
+          expect(button).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
+        }
+      });
+
+      it('대조군 — 막히지 않은 팀을 고르면 설명도 안내도 없다', async () => {
+        TEAM_GENDER['team-1'] = '성별 무관';
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue(teams('성별 무관'));
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(checkedTeam()).toHaveAccessibleName(/성수 1군/));
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) {
+          expect(button).toBeEnabled();
+          expect(button).not.toHaveAttribute('aria-describedby');
+        }
+      });
     });
 
     // 「내 신청」의 「신청 시작」 링크(`?team=`)는 팀 단계를 건너뛰어 곧장 약관 단계로 가던 길이었다.

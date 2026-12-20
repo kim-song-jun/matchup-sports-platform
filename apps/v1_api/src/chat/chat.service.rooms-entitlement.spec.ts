@@ -137,6 +137,7 @@ async function world(rooms: Room[], schedules: Row[] = []) {
   const prisma = {
     v1ChatRoom: { findMany, findFirst, updateMany: jest.fn(async () => ({ count: 0 })) },
     v1TeamSchedule: { findMany: findSchedules },
+    v1Team: { findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id }))) },
     v1TeamContact: { updateMany: jest.fn(async () => ({ count: 0 })) },
     v1ChatMessage: { groupBy, findMany: jest.fn(async () => []) },
     $queryRaw,
@@ -234,7 +235,7 @@ describe('ChatService.rooms current content access', () => {
     };
     const own = withShare(fixture('team', 'a'));
     const foreign = withShare(fixture('match', 'm'));
-    const { service, findSchedules } = await world([own, foreign], [{ id: 'sch-1', teamId: 'team-a', visibility: 'TEAM' }]);
+    const { service, findSchedules } = await world([own, foreign], [{ id: 'sch-1', teamId: 'team-a', teamMatchId: null, visibility: 'TEAM' }]);
 
     const result = await service.rooms(viewer, {});
 

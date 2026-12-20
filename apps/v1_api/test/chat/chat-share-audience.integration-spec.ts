@@ -136,6 +136,41 @@ describe('chat share card audience with PostgreSQL', () => {
     expect(await preview()).toBe('[일정] 팀 일정');
   });
 
+  it('일정 상세가 못 여는 일정(보관된 팀·취소된 팀 매치)은 공개 일정이어도 카드를 가리고 보낼 수도 없다 · 살아 있는 공개 일정은 그대로', async () => {
+    const [closedTeam, closedSchedule, cancelledMatch, cancelledSchedule, liveSchedule] = ['c1', 'c2', 'c3', 'c4', 'c5'].map((suffix) => `9a190000-0000-4000-8000-0000000000${suffix}`);
+    const home = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } });
+    const startAt = new Date('2026-10-12T10:00:00Z');
+    const endAt = new Date('2026-10-12T12:00:00Z');
+    const publicSchedule = (id: string, teamId: string, teamMatchId: string | null = null) =>
+      prisma.v1TeamSchedule.create({ data: { id, teamId, teamMatchId, title: `공개 ${id.slice(-2)}`, type: 'TRAINING', startAt, endAt, timezone: 'Asia/Seoul', visibility: 'PUBLIC' } });
+    await prisma.v1Team.create({ data: { id: closedTeam, ownerUserId: ids.outsider, sportId: home.sportId, regionId: home.regionId, name: '보관된 QA 팀', status: 'archived', memberCount: 1, memberships: { create: [{ userId: ids.outsider, role: 'owner' }] } } });
+    await prisma.v1TeamMatch.create({ data: {
+      id: cancelledMatch, title: '취소된 친선', sportId: home.sportId, regionId: home.regionId, placeName: '잠실', startAt, hostTeamId: ids.team,
+      approvedApplicantTeamId: awayTeam, platformManaged: false, createdByUserId: ids.a, status: 'cancelled',
+    } });
+    await publicSchedule(closedSchedule, closedTeam);
+    await publicSchedule(cancelledSchedule, ids.team, cancelledMatch);
+    await publicSchedule(liveSchedule, ids.team);
+
+    // 보낼 때 — 일정 상세가 404 인 일정은 읽을 수 없는 일정과 같은 400 이다.
+    for (const targetId of [closedSchedule, cancelledSchedule]) {
+      const res = await send(matchRoom, ids.a, targetId).expect(400);
+      expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED', message: '공유할 일정을 찾을 수 없어요.', details: { field: 'share' } });
+    }
+
+    // 읽을 때 — 이미 저장된 카드는 가린다.
+    const storedCard = (targetId: string, title: string, teamId: string) => ({ kind: 'team_schedule', targetId, title, startAt: '2026-10-12T10:00:00.000Z', place: null, sub: null, route: `/teams/${teamId}/schedules/${targetId}` });
+    for (const [index, [targetId, teamId]] of [[closedSchedule, closedTeam], [cancelledSchedule, ids.team], [liveSchedule, ids.team]].entries()) {
+      await prisma.v1ChatMessage.create({ data: { chatRoomId: matchRoom, senderUserId: ids.a, body: `[일정] 공개 ${targetId.slice(-2)}`, messageType: 'share',
+        shareCard: storedCard(targetId, `공개 ${targetId.slice(-2)}`, teamId), sentAt: new Date(`2027-02-0${index + 1}T00:00:00Z`) } });
+    }
+    const items = await read(matchRoom, ids.b);
+    const cardOf = (targetId: string) => items.find((item) => item.shareCard?.targetId === targetId);
+    expect(cardOf(closedSchedule)).toMatchObject({ content: '[일정] 팀 일정', shareCard: { title: '팀 일정', startAt: null, place: null } });
+    expect(cardOf(cancelledSchedule)).toMatchObject({ content: '[일정] 팀 일정', shareCard: { title: '팀 일정', startAt: null, place: null } });
+    expect(cardOf(liveSchedule)).toMatchObject({ shareCard: { title: '공개 c5', startAt: '2026-10-12T10:00:00.000Z' } });
+  });
+
   it('카드 제목의 전화번호는 스냅숏·본문에 가려서 저장된다', async () => {
     const sent = await send(ids.room, ids.a, phoneSchedule).expect(201);
     expect(sent.body.data).toMatchObject({ content: '[일정] 문의 ***-****-****', shareCard: { title: '문의 ***-****-****' } });

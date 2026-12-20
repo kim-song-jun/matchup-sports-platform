@@ -13,7 +13,7 @@ import { V1AuthUser } from '../auth/v1-auth-user';
 import { WebPushService } from '../notifications/web-push.service';
 import { maskContactNumbers } from '../common/public-text';
 import { PrismaService } from '../prisma/prisma.service';
-import { operatorTeamIds } from '../team-schedules/schedule-visibility';
+import { hiddenTeamMatchIds, operatorTeamIds } from '../team-schedules/schedule-visibility';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import {
   currentChatEntitlementWhere, currentChatRecipientEntitlementWhere, MatchChatSendBlock, matchChatReadableWhere,
@@ -438,20 +438,29 @@ export class ChatService {
 
   /**
    * 읽는 쪽 페이지의 팀 일정 카드가 가리키는 일정의 팀·공개 범위를 한 번에 읽는다(메시지마다 묻지 않는다).
-   * 비공개 일정이 섞여 있을 때만 읽는 사람이 팀장·매니저인 팀을 한 번 더 묻는다.
+   * 일정 상세가 못 찾는 일정(팀이 보관·정지·삭제됨, 취소·삭제된 팀 매치나 삭제·보류된 대회·리그 경기의 일정)은 삭제된 일정처럼
+   * 빼서 카드를 가린다. 팀·팀 매치 조회는 일정과 relation 이 없어 따로 하되 페이지당 한 번씩 묶어 하고, 비공개 일정이 섞여
+   * 있을 때만 읽는 사람이 팀장·매니저인 팀을 한 번 더 묻는다.
    */
   private async scheduleAudiences(cards: (ChatShareCard | null)[], viewerUserId: string): Promise<ScheduleAudiences> {
     const scheduleIds = new Set(cards.flatMap((card) => (card?.kind === 'team_schedule' ? [card.targetId] : [])));
     if (scheduleIds.size === 0) return { schedules: new Map(), operatorTeamIds: new Set() };
     const rows = await this.prisma.v1TeamSchedule.findMany({
       where: { id: { in: [...scheduleIds] } },
-      select: { id: true, teamId: true, visibility: true },
+      select: { id: true, teamId: true, teamMatchId: true, visibility: true },
     });
+    const teamIds = [...new Set(rows.map((row) => row.teamId))];
+    const teamMatchIds = [...new Set(rows.flatMap((row) => (row.teamMatchId ? [row.teamMatchId] : [])))];
     const privateTeamIds = [...new Set(rows.filter((row) => row.visibility === 'PRIVATE').map((row) => row.teamId))];
-    return {
-      schedules: new Map(rows.map((row) => [row.id, row])),
-      operatorTeamIds: new Set(privateTeamIds.length > 0 ? await operatorTeamIds(this.prisma, viewerUserId, privateTeamIds) : []),
-    };
+    const [liveTeams, hiddenTeamMatches, operators] = await Promise.all([
+      teamIds.length > 0 ? this.prisma.v1Team.findMany({ where: { id: { in: teamIds }, status: 'active', deletedAt: null }, select: { id: true } }) : [],
+      teamMatchIds.length > 0 ? hiddenTeamMatchIds(this.prisma, teamIds, teamMatchIds) : [],
+      privateTeamIds.length > 0 ? operatorTeamIds(this.prisma, viewerUserId, privateTeamIds) : [],
+    ]);
+    const liveTeamIds = new Set(liveTeams.map((team) => team.id));
+    const hiddenMatchIds = new Set(hiddenTeamMatches);
+    const viewable = rows.filter((row) => liveTeamIds.has(row.teamId) && !(row.teamMatchId && hiddenMatchIds.has(row.teamMatchId)));
+    return { schedules: new Map(viewable.map((row) => [row.id, row])), operatorTeamIds: new Set(operators) };
   }
 
   /**
@@ -481,6 +490,10 @@ export class ChatService {
       }
       if (schedule.visibility !== 'PUBLIC' && room.teamId !== schedule.teamId) {
         throw validationError('이 일정은 팀 채팅방에서만 공유할 수 있어요.', 'share');
+      }
+      // 취소·삭제된 팀 매치나 삭제·보류된 대회·리그 경기의 일정은 일정 상세도 못 찾는다(읽을 때 카드를 가리는 규칙과 같다).
+      if (schedule.teamMatchId && (await hiddenTeamMatchIds(this.prisma, [schedule.teamId], [schedule.teamMatchId])).length > 0) {
+        throw validationError('공유할 일정을 찾을 수 없어요.', 'share');
       }
       // 카드는 보낼 때의 스냅숏이라 취소·끝난 일정을 보내면 받는 사람이 진행되는 줄 안다.
       if (schedule.state !== 'SCHEDULED') throw validationError('취소됐거나 끝난 일정은 공유할 수 없어요.', 'share');
@@ -1417,7 +1430,8 @@ type ScheduleAudiences = { schedules: ReadonlyMap<string, ScheduleAudience>; ope
 /**
  * 저장된 카드를 읽는 방·읽는 사람 기준으로 내보낸다. 제목·장소의 전화번호는 가린다. 공개가 아닌 팀 일정은 그 팀의 방에서만
  * 제목·일시·장소를 보이고(비공개 PRIVATE 는 그 방에서도 팀장·매니저에게만), 그 밖에는 이름 없는 카드로 내린다 — 경로는 그대로라
- * 팀원은 카드로 일정 화면을 열 수 있고, 열람 권한은 그 화면이 따로 본다. 지금 일정을 못 찾으면(삭제) 범위를 알 수 없어 내린다.
+ * 팀원은 카드로 일정 화면을 열 수 있고, 열람 권한은 그 화면이 따로 본다. 지금 일정을 못 찾거나 일정 상세가 못 여는 일정이면
+ * (삭제·팀 보관·숨겨진 경기) 범위를 알 수 없어 내린다.
  */
 function presentShareCard(
   card: ChatShareCard | null,

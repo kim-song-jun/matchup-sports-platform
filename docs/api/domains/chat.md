@@ -170,10 +170,13 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   없어요."). Match shares go to any room. The same rule applies when reading stored cards (`GET .../messages`, and the
   room-list `lastMessage.contentPreview`): a card whose schedule is not `PUBLIC` is returned with `title = "팀 일정"`,
   `startAt = null`, `place = null` and `content = "[일정] 팀 일정"` unless the room is that schedule's team room — and for
-  `PRIVATE` unless the viewer is also an active owner/manager of that team; a schedule that no longer exists is treated
-  the same. `kind`/`targetId`/`route` stay so a team member can still open it (the schedule page checks access). The
-  schedule audience is read with one `findMany` per page (plus one team-role lookup when the page holds a `PRIVATE`
-  card). Phone-number shapes in a card's `title`/`place` are masked (`***-****-****`, same pattern as the web's
+  `PRIVATE` unless the viewer is also an active owner/manager of that team; a schedule that no longer exists, or that the
+  schedule detail page itself would 404 (its team is not `active` or is soft-deleted; it is linked to a cancelled/archived/
+  deleted team match or a deleted/on-hold league or tournament match), is treated the same — even when it is `PUBLIC`. Sending
+  such a schedule is rejected with the same 400 as an unreadable one. `kind`/`targetId`/`route` stay so a team member can
+  still open it (the schedule page checks access). The schedule audience is read with one schedule `findMany` per page plus
+  one batched team lookup (and one batched team-match lookup only when a schedule is linked to a team match, one team-role
+  lookup only when the page holds a `PRIVATE` card). Phone-number shapes in a card's `title`/`place` are masked (`***-****-****`, same pattern as the web's
   `maskContactNumbers`) both in the stored snapshot and on read.
 - File messages (Task 181 ③): `messageType = "file"`, `content = "[파일] 이름"`, `file = { name, size, mimeType }` (never
   the storage path; `null` when hidden/deleted or the upload was deleted). Notification body "파일을 보냈어요 · 이름".

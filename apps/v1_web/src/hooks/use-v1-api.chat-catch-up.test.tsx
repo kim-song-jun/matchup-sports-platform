@@ -39,12 +39,19 @@ const room: {
   versionChange: { direction: 'after' | 'before'; request: number; version: string } | null;
   /** Holds `direction=before` responses (already read) until it resolves. */
   holdOlder: Promise<void> | null;
-} = { messages: [], requests: [], listRequests: 0, failAfter: false, failOlder: false, safetyVersion: '0.0', versionChange: null, holdOlder: null };
+  /** Answers this many next requests with 503 CHAT_SAFETY_CHANGING (blocks kept changing during the read). */
+  safetyChanging: number;
+} = { messages: [], requests: [], listRequests: 0, failAfter: false, failOlder: false, safetyVersion: '0.0', versionChange: null, holdOlder: null, safetyChanging: 0 };
 
 const timestamp = '2026-12-21T00:00:00.000Z';
 const server = setupServer(
   http.get('*/api/v1/chat/rooms/room-1/messages', async ({ request }) => {
     const params = new URL(request.url).searchParams;
+    if (room.safetyChanging > 0) {
+      room.safetyChanging -= 1;
+      room.requests.push({ params: Object.fromEntries(params.entries()), bytes: 0 });
+      return HttpResponse.json({ status: 'error', statusCode: 503, code: 'CHAT_SAFETY_CHANGING', message: 'changing', timestamp }, { status: 503 });
+    }
     if (room.failOlder && params.get('direction') === 'before') {
       room.requests.push({ params: Object.fromEntries(params.entries()), bytes: 0 });
       return HttpResponse.json({ status: 'error', statusCode: 503, code: 'UNAVAILABLE', message: 'down', timestamp }, { status: 503 });
@@ -157,6 +164,7 @@ beforeEach(() => {
   room.safetyVersion = '0.0';
   room.versionChange = null;
   room.holdOlder = null;
+  room.safetyChanging = 0;
 });
 afterEach(() => {
   for (const client of clients) client.clear();
@@ -442,6 +450,33 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     expect(cached()?.pages[0].items[0]).toMatchObject({ messageId: id(202), shareCard: { live: card.live, viewer: card.viewer } });
     expect(cached()?.pages).toHaveLength(3);
     expect(loadedIds(cached())).toEqual([...messages(51, 200).map((item) => item.messageId).reverse(), id(202)]);
+  });
+
+  it('차단이 계속 바뀌는 중이라 서버가 쪽을 주지 않으면(503) 캐시에 아무것도 쓰지 않고 1초 뒤 다시 읽는다', async () => {
+    const { client, hook, cached } = await openRoom(1);
+    room.messages = messages(1, 201);
+    room.safetyChanging = 1;
+
+    await act(async () => { await hook.result.current.refetch(); });
+    await idle(client);
+
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }, { limit: '50' }]);
+    expect(loadedIds(cached()).at(-1)).toBe(id(201));
+  });
+
+  it('계속 503 이면 다시 읽기를 멈추고 실패를 보이며, 불러온 쪽은 그대로 둔다', async () => {
+    const { client, hook, cached } = await openRoom(1);
+    const before = cached();
+    room.messages = messages(1, 201);
+    room.safetyChanging = 10;
+
+    await act(async () => { await hook.result.current.refetch(); });
+    await idle(client);
+
+    expect(hook.result.current.isError).toBe(true);
+    expect(room.requests.length).toBeGreaterThan(1);
+    expect(room.requests.length).toBeLessThan(10);
+    expect(cached()).toBe(before);
   });
 
   it('다시 읽기가 실패하면 캐시를 그대로 두고 평소처럼 다시 받으며, 5분 창을 새로 열지 않아 다음 탭 복귀도 처음부터 다시 읽는다', async () => {

@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
@@ -215,15 +215,15 @@ describe('ChatService room polish', () => {
       expect(page.safetyVersion).toBe(chatSafetyVersion(userA.id, [blockAt(1)]));
     });
 
-    it('returns a version matching neither side when blocks keep changing, so a client holding pages resets', async () => {
+    it('returns no page while blocks keep changing: a retryable 503 CHAT_SAFETY_CHANGING', async () => {
       prisma.v1ChatMessage.findMany.mockImplementation(async () => {
         blocks.push(blockAt(prisma.v1ChatMessage.findMany.mock.calls.length));
         return [];
       });
-      const page = await service.messages(userA, 'room-1', { limit: 30 });
+      const read = service.messages(userA, 'room-1', { limit: 30 });
+      await expect(read).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(read).rejects.toMatchObject({ response: { code: 'CHAT_SAFETY_CHANGING' } });
       expect(prisma.v1ChatMessage.findMany).toHaveBeenCalledTimes(2);
-      for (const seen of [[], [blockAt(1)], [blockAt(1), blockAt(2)]]) expect(page.safetyVersion).not.toBe(chatSafetyVersion(userA.id, seen));
-      expect(page.safetyVersion).toMatch(/^[A-Za-z0-9_-]{22}$/);
     });
 
     it('an older page follows the same rule, so a block made while scrolling up is noticed too', async () => {

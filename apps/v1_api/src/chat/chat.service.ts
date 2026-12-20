@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma, V1ChatMessage, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -19,7 +20,7 @@ import {
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
 import { moveReadMarker, recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
-import { chatSafetyVersion, unsettledChatSafetyVersion } from './chat-safety-version';
+import { chatSafetyVersion } from './chat-safety-version';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
 import { ShareCardResolver, ShareTargetRejected } from './share-cards/share-card.resolve';
@@ -378,15 +379,14 @@ export class ChatService {
     });
     // Every page tells the client whether blocks changed since its cached pages (an event it missed).
     // The version is read before and after the messages; a block landing in between makes them differ, and the page is
-    // read once more. Still unsettled, the version matches nothing, so a client holding pages resets.
+    // read once more. Still unsettled, no page is returned: its items might belong to neither version.
     let safetyVersion = await this.readChatSafetyVersion(user.id);
     let messages = await readPage();
     for (let attempt = 1; ; attempt += 1) {
       const after = await this.readChatSafetyVersion(user.id);
       if (after === safetyVersion) break;
       if (attempt === 2) {
-        safetyVersion = unsettledChatSafetyVersion();
-        break;
+        throw new ServiceUnavailableException({ code: 'CHAT_SAFETY_CHANGING', message: '차단 설정이 바뀌는 중이에요. 잠시 뒤 다시 불러와 주세요.' });
       }
       safetyVersion = after;
       messages = await readPage();

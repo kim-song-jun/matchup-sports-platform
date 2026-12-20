@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { CHAT_SHARE_PICKABLE_KINDS, ChatSharePickableKind } from '../share-cards/share-card.types';
+import { CHAT_SHARE_KINDS, ChatShareKind } from '../share-cards/share-card.types';
 
 export class ChatRoomsQueryDto {
   @IsOptional()
@@ -50,8 +50,8 @@ export class ChatMessagesQueryDto {
 
 /** 공유할 대상 — 서버가 보내는 사람의 열람 권한을 확인하고 제목·일시·장소를 스냅숏한다(Task 181 ②). */
 export class ChatShareTargetDto {
-  @IsIn(CHAT_SHARE_PICKABLE_KINDS)
-  kind!: ChatSharePickableKind;
+  @IsIn(CHAT_SHARE_KINDS)
+  kind!: ChatShareKind;
 
   @IsUUID()
   targetId!: string;

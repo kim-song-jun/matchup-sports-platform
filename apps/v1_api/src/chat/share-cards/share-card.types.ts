@@ -1,9 +1,5 @@
-/** Kinds the + panel can send as an explicit share. */
-export const CHAT_SHARE_PICKABLE_KINDS = ['team_schedule', 'match', 'team_match', 'team'] as const;
-export type ChatSharePickableKind = (typeof CHAT_SHARE_PICKABLE_KINDS)[number];
-
-/** Every kind a stored share card can have. */
-export const CHAT_SHARE_KINDS = CHAT_SHARE_PICKABLE_KINDS;
+/** Every kind a stored share card can have — also what the + panel can send. */
+export const CHAT_SHARE_KINDS = ['team_schedule', 'match', 'team_match', 'team'] as const;
 export type ChatShareKind = (typeof CHAT_SHARE_KINDS)[number];
 
 /**
@@ -22,11 +18,11 @@ export type StoredShareCard = {
   sub: string | null;
   /** `V1Sport.code` — 글리프·색. */
   sportCode: string | null;
-  /** 대상 고유 이미지(같은 출처 `/` 경로만). */
+  /** 대상 고유 이미지(같은 출처 `/uploads/` 아래의 안전한 경로만). */
   imageUrl: string | null;
   /** true 면 정사각 로고라 2:1 대신 아바타형 머리로 그린다. */
   avatar: boolean;
-  source: 'pick' | 'link';
+  source: 'pick';
 };
 
 export type ChatShareLiveState =
@@ -65,7 +61,7 @@ export type ChatShareCardView = {
   sub: string | null;
   /** 늘 같은 출처 경로 문자열이다 — 웹이 링크로 바로 쓴다. 볼 수 없는 카드는 대상이 아니라 종류별 목록(`/matches`·`/team-matches`·`/teams`). */
   route: string;
-  source: 'pick' | 'link';
+  source: 'pick';
   sport: { code: string } | null;
   image: { url: string; shape: 'wide' | 'avatar' } | null;
   /** 소켓·POST 응답의 방 기준 스냅숏에서만 null — 이 값이 null 이면 목록을 다시 받아 덧입힌 카드로 바꾼다. */

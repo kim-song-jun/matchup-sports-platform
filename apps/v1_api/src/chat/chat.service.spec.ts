@@ -727,6 +727,8 @@ describe('ChatService', () => {
         kind: 'team_schedule', targetId, title: '팀 일정', startAt: null, place: null, sub: '번개 FC', route, sport: null, image: null,
         live: expect.objectContaining({ state: 'unavailable', collapsed: true }), viewer: null,
       });
+      /** 일정이 모두에게 사라졌으면 팀 화면도 없을 수 있어 보조 줄·경로까지 내리지 않는다. */
+      const gone = (targetId: string) => ({ ...redacted(targetId, '/teams'), sub: null });
 
       it('다른 방(매치 방)에서는 공개가 아닌 일정 카드를 제목·일시·장소 없이 내리고 경로는 남긴다 · 공개·매치 카드는 그대로', async () => {
         arrangeRead(makeRoom(), page(), schedules);
@@ -739,7 +741,7 @@ describe('ChatService', () => {
           redacted('sch-private'),
           expect.objectContaining({ kind: 'team_schedule', targetId: 'sch-public', title: '공개 연습 ***-****-****', startAt: '2026-10-04T10:00:00.000Z', place: '잠실 풋살장', sub: '번개 FC', route: '/teams/team-1/schedules/sch-public' }),
           redacted('sch-other'),
-          redacted('sch-gone'),
+          gone('sch-gone'),
           expect.objectContaining({ kind: 'match', targetId: 'match-1', title: '수요일 풋살', startAt: '2026-10-04T10:00:00.000Z', place: '성수', sub: '번개 FC', route: '/matches/match-1' }),
           redacted('sch-team'),
         ]);

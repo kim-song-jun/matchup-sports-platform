@@ -61,7 +61,7 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 - [x] Original conditions(PR1 범위) 충족
 - [x] 단위 테스트 green(`src/chat`·`src/inquiries`·`src/team*`), `tsc` spec 설정 0, `v1-surface-check` 통과
 - [ ] 통합 스펙(CI 전용) green
-- [x] 범위 내 tech debt 해결(옛 `presentShareCards`·`scheduleAudiences`·`resolveShareCard` 삭제)
+- [x] 범위 내 tech debt 해결(옛 `presentShareCards`·`scheduleAudiences` 와 서비스 안의 해석 본문 삭제 — 해석은 `ShareCardResolver` 로 옮기고 `ChatService.resolveShareCard` 는 거절을 400 으로 바꾸는 얇은 변환만 남음)
 - [x] 보안: 아래 노트
 - [x] 스키마 변경 없음 → 마이그레이션·스냅숏 재고정 없음
 
@@ -72,7 +72,7 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 ## Security Notes
 - 카드는 읽는 사람이 열 수 있는 것의 부분집합에만 보인다(방 청중 + 대상 공개 조건). 가려진 카드는 제목·일시·장소·이미지·종목·경로(일정 제외)를 내리지 않는다.
 - 소켓·POST 카드는 per-reader 값이 없는 방 기준 스냅숏이라 다른 사람 몫이 새지 않는다. 연락처 모양은 제목·장소·보조 줄에서 가린다.
-- 이미지는 같은 출처 `/` 경로만 싣는다.
+- 이미지는 `/uploads/` 아래 안전한 경로만(`isSafeImageUrl` localUploadsOnly), 카드 경로는 같은 출처 절대 경로만(`//`·백슬래시·공백·제어 문자 거부) 싣는다. 모집 문구 등 대상의 자유 텍스트는 전화번호 모양을 가린다.
 
 ## Risks & Dependencies
 - `capacity.total` 이 `null` 일 수 있다(목표 인원 없는 팀) — PR2 가 처리한다. `route` 는 늘 문자열이다(지금 웹 번들이 `<Link href>` 로 바로 쓰고, 배포 뒤에도 열려 있는 탭의 옛 번들이 깨지면 안 된다) — 볼 수 없는 카드는 종류별 목록(`/matches`·`/team-matches`·`/teams`)을 가리킨다.

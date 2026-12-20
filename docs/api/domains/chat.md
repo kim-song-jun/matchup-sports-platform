@@ -179,7 +179,7 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   lookup only when the page holds a `PRIVATE` card). Phone-number shapes in a card's `title`/`place` are masked (`***-****-****`, same pattern as the web's
   `maskContactNumbers`) both in the stored snapshot and on read.
 - Share cards v2 (Task 20261220, `src/chat/share-cards/`). **Stored** `V1ChatMessage.shareCard` (JSONB, no migration) is a
-  snapshot `{ v: 2, kind, targetId, route, title, startAt, place, sub, sportCode, imageUrl, avatar, source: 'pick' | 'link' }`;
+  snapshot `{ v: 2, kind, targetId, route, title, startAt, place, sub, sportCode, imageUrl, avatar, source: 'pick' }`;
   rows without `v` (written before v2) are read as v2 with defaults, an unknown `v` or a malformed row is `shareCard: null`.
   **Response** `ChatShareCardView` = `{ kind, targetId, title, startAt, place, sub, route, source, sport: { code } | null,
   image: { url, shape: 'wide' | 'avatar' } | null, live, viewer, rsvp }` — the first seven keys keep the old names and meanings.
@@ -202,10 +202,17 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
     schedule time, `guest` = the schedule's guest recruitment shown only in that team's own room or when it is `PUBLIC`.
   - `unavailable` (target deleted, cancelled/archived team match, suspended/deleted team, or hidden from this room/viewer):
     one collapsed line with a generic title (`볼 수 없는 매치 | 볼 수 없는 팀 매치 | 볼 수 없는 팀 | 팀 일정`), `startAt`/`place`/
-    `image`/`sport`/`viewer` null and `sub: null` — except a team-schedule card, which keeps its stored `sub` (phone shapes
-    masked) and route so team members can still open it. **`route` is always a non-null same-origin path string** (the web
-    renders it straight into a link, and a bundle already open in a tab must not break): an unavailable match / team match / team card
-    points at the kind's list page (`/matches`, `/team-matches`, `/teams`), never at the hidden target.
+    `image`/`sport`/`viewer` null and `sub: null` — except a team-schedule card hidden only by the room/viewer audience, which keeps
+    its stored `sub` (the team name, phone shapes masked) and route so team members can still open it. A schedule that is gone for
+    everyone (deleted, its team archived/suspended/deleted, or its team match hidden) also drops `sub` and points at `/teams`.
+    **`route` is always a non-null same-origin path string** (the web renders it straight into a link, and a bundle already open
+    in a tab must not break): an unavailable match / team match / team card points at the kind's list page (`/matches`,
+    `/team-matches`, `/teams`), never at the hidden target.
+  - Safety of what a card carries: `route` must be a same-origin path (no `//`, backslash, whitespace or control character —
+    browsers read `/\host` and `/<TAB>/host` as another host) and an image must be a local `/uploads/` path
+    (`isSafeImageUrl(..., { localUploadsOnly: true })`); a stored row that breaks either is read as `shareCard: null`, a live
+    target image that breaks it is dropped. Free text from the live target (title, place, team name, region, recruitment message)
+    has phone shapes masked.
   - `viewer` (match: `host | participant | requested | approved | rejected`; team: `team_member | team_operator`; else null) is
     per-reader, so it exists only on the overlaid card. `rsvp` is always `null` until the team-room RSVP stage.
   - **Audience.** A card is only shown in full to someone who could open the target: public targets (a public schedule, a

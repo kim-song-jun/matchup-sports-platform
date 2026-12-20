@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { maskContactNumbers } from '../../common/public-text';
+import { isSafeImageUrl } from '../../common/safe-image-url';
 import { CHAT_SHARE_KINDS } from './share-card.types';
 import type { ChatShareCardView, ChatShareKind, StoredShareCard } from './share-card.types';
 
@@ -32,8 +33,11 @@ export function visibleMessageText(messageType: string, shown: Pick<ChatShareCar
   return shown ? shareMessageBody(shown) : UNREADABLE_SHARE_BODY;
 }
 
-function isInternalPath(value: string): boolean {
-  return value.startsWith('/') && !value.startsWith('//');
+const SAME_ORIGIN_PATH = /^\/(?!\/)[^\s\\\u0000-\u001f\u007f]*$/u;
+
+/** 같은 출처의 절대 경로만 — 브라우저는 `//host`·`/\host`·`/<탭>/host` 를 다른 호스트로 읽는다. */
+export function isSameOriginPath(value: string): boolean {
+  return SAME_ORIGIN_PATH.test(value);
 }
 
 /** DB JSON 을 카드 모양으로 — 모양이 어긋난 행은 카드 없이(null) 내보낸다(본문 대체 문구는 그대로 보인다). `v` 가 없는 옛 행도 읽는다. */
@@ -47,8 +51,8 @@ export function parseShareCard(value: Prisma.JsonValue | null): StoredShareCard 
   const title = text('title');
   const route = text('route');
   const imageUrl = text('imageUrl');
-  if (!kind || !(CHAT_SHARE_KINDS as readonly string[]).includes(kind) || !targetId || !title || !route || !isInternalPath(route)) return null;
-  if (imageUrl !== null && !isInternalPath(imageUrl)) return null;
+  if (!kind || !(CHAT_SHARE_KINDS as readonly string[]).includes(kind) || !targetId || !title || !route || !isSameOriginPath(route)) return null;
+  if (imageUrl !== null && internalImageUrl(imageUrl) === null) return null;
   return {
     v: 2,
     kind: kind as ChatShareKind,
@@ -61,13 +65,13 @@ export function parseShareCard(value: Prisma.JsonValue | null): StoredShareCard 
     sportCode: text('sportCode'),
     imageUrl,
     avatar: card.avatar === true,
-    source: card.source === 'link' ? 'link' : 'pick',
+    source: 'pick',
   };
 }
 
-/** 대상 이미지는 같은 출처 경로만 카드에 싣는다 — 외부 주소를 채팅 카드로 끌어오지 않는다. */
+/** 대상 이미지는 우리 업로드(`/uploads/` 아래 안전한 경로)만 카드에 싣는다 — 외부 주소·브라우저가 다른 호스트로 읽는 경로를 끌어오지 않는다. */
 export function internalImageUrl(url: string | null | undefined): string | null {
-  return url && isInternalPath(url) ? url : null;
+  return url && isSafeImageUrl(url, { localUploadsOnly: true }) ? url : null;
 }
 
 /**

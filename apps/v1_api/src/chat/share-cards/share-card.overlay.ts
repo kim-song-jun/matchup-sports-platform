@@ -30,7 +30,8 @@ const UNAVAILABLE_TITLE: Record<Exclude<ChatShareKind, 'team_schedule'>, string>
   team: '볼 수 없는 팀',
 };
 /** 볼 수 없는 카드가 가리키는 곳 — 대상을 드러내지 않는 종류별 목록 화면. `route` 는 응답에서 늘 문자열이라 열리는 링크를 받는 쪽이 null 을 따로 다루지 않는다. */
-const UNAVAILABLE_ROUTE: Record<Exclude<ChatShareKind, 'team_schedule'>, string> = {
+const UNAVAILABLE_ROUTE: Record<ChatShareKind, string> = {
+  team_schedule: '/teams',
   match: '/matches',
   team_match: '/team-matches',
   team: '/teams',
@@ -220,15 +221,17 @@ export class ShareCardOverlay {
 
   /**
    * 공개가 아닌 팀 일정은 그 팀의 방에서만 제목·일시·장소를 보이고(비공개 PRIVATE 는 그 방에서도 팀장·매니저에게만), 그 밖에는
-   * 이름 없는 카드로 내린다 — 경로는 그대로라 팀원은 카드로 일정 화면을 열 수 있고, 열람 권한은 그 화면이 따로 본다.
+   * 이름 없는 카드로 내린다 — 팀 이름(보조 줄)과 경로는 그대로라 팀원은 카드로 일정 화면을 열 수 있고, 열람 권한은 그 화면이 따로 본다.
+   * 일정이 모두에게 사라졌으면(지워짐·팀 보관/정지/삭제·숨겨진 팀 매치) 일정 화면도 팀 화면도 없을 수 있어 보조 줄·경로도 내리지 않는다.
    */
   private scheduleView(card: StoredShareCard, roomTeamId: string | null, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
     const { schedules, hiddenFromEveryone, operatorTeamIds: operators } = lookups.schedules;
     const schedule = schedules.get(card.targetId);
-    const visible = schedule !== undefined && !hiddenFromEveryone.has(schedule.id) && (
-      schedule.visibility === 'PUBLIC'
-      || (schedule.teamId === roomTeamId && (schedule.visibility !== 'PRIVATE' || operators.has(schedule.teamId)))
-    );
+    if (schedule === undefined || hiddenFromEveryone.has(schedule.id)) {
+      return unavailableView(card, REDACTED_SCHEDULE_TITLE, UNAVAILABLE_ROUTE.team_schedule);
+    }
+    const visible = schedule.visibility === 'PUBLIC'
+      || (schedule.teamId === roomTeamId && (schedule.visibility !== 'PRIVATE' || operators.has(schedule.teamId)));
     if (!visible) {
       return { ...unavailableView(card, REDACTED_SCHEDULE_TITLE, card.route), sub: card.sub === null ? null : maskContactNumbers(card.sub) };
     }
@@ -291,7 +294,7 @@ export class ShareCardOverlay {
       live: liveOf(openShareState(null, recruitment && row.recruitment ? row.recruitment.endsAt : null, ctx.now), {
         capacity: { filled: row.memberCount, total: row.profile?.memberGoalCount ?? null },
         deadlineAt: recruitment?.endsAt ?? null,
-        recruitment: recruitment ? { positions: recruitment.positions, ageGroups: recruitment.ageGroups, message: recruitment.message, endsAt: recruitment.endsAt } : null,
+        recruitment: recruitment ? { positions: recruitment.positions, ageGroups: recruitment.ageGroups, message: recruitment.message === null ? null : maskContactNumbers(recruitment.message), endsAt: recruitment.endsAt } : null,
       }),
       viewer: teamViewer(lookups.teamRoles.get(row.id)),
     };

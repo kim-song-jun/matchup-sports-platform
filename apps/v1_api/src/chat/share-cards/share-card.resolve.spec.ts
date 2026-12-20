@@ -45,12 +45,13 @@ describe('ShareCardResolver', () => {
     ['커버가 있으면 2:1 커버', { logoUrl: '/uploads/logo.webp', coverImageUrl: '/uploads/cover.webp' }, '/uploads/cover.webp', false],
     ['로고만 있으면 아바타형 로고', { logoUrl: '/uploads/logo.webp', coverImageUrl: null }, '/uploads/logo.webp', true],
     ['같은 출처가 아닌 이미지는 싣지 않음', { logoUrl: 'https://evil.example/l.png', coverImageUrl: null }, null, false],
+    ['브라우저가 다른 호스트로 읽는 경로는 싣지 않음', { logoUrl: '/\\evil.example/l.png', coverImageUrl: '/\t/evil.example/c.png' }, null, false],
     ['프로필이 없으면 이미지 없음', null, null, false],
   ])('팀: %s', async (_label, profile, imageUrl, avatar) => {
     const { resolver } = build({ v1Team: { findFirst: jest.fn().mockResolvedValue(team(profile)) } });
 
-    await expect(resolver.resolve('u', { kind: 'team', targetId: 't1' }, ROOM, 'link')).resolves.toMatchObject({
-      kind: 'team', targetId: 't1', route: '/teams/t1', title: '번개 FC ***-****-****', sub: '송파구', sportCode: 'futsal', imageUrl, avatar, source: 'link',
+    await expect(resolver.resolve('u', { kind: 'team', targetId: 't1' }, ROOM)).resolves.toMatchObject({
+      kind: 'team', targetId: 't1', route: '/teams/t1', title: '번개 FC ***-****-****', sub: '송파구', sportCode: 'futsal', imageUrl, avatar, source: 'pick',
     });
   });
 

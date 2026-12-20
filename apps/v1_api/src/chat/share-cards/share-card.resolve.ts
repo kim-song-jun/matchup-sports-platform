@@ -23,21 +23,16 @@ export class ShareTargetRejected extends Error {
 export class ShareCardResolver {
   constructor(private readonly prisma: PrismaService) {}
 
-  async resolve(
-    userId: string,
-    target: ChatShareTargetDto,
-    room: { teamId: string | null },
-    source: StoredShareCard['source'] = 'pick',
-  ): Promise<StoredShareCard> {
+  async resolve(userId: string, target: ChatShareTargetDto, room: { teamId: string | null }): Promise<StoredShareCard> {
     switch (target.kind) {
       case 'team_schedule':
-        return this.teamSchedule(userId, target.targetId, room, source);
+        return this.teamSchedule(userId, target.targetId, room);
       case 'match':
-        return this.match(target.targetId, source);
+        return this.match(target.targetId);
       case 'team_match':
-        return this.teamMatch(target.targetId, source);
+        return this.teamMatch(target.targetId);
       case 'team':
-        return this.team(target.targetId, source);
+        return this.team(target.targetId);
       default:
         // 검증을 빠져나온 이상한 종류가 어느 분기로 흘러 `id: undefined` 조회(= 아무 대상)가 되지 않게 닫는다.
         throw new ShareTargetRejected('공유할 대상을 알 수 없어요.');
@@ -51,7 +46,7 @@ export class ShareCardResolver {
    * 팀원이 있어 어느 방에도 보낼 수 없다.
    * 팀 매치 일정이면 카드는 상대 팀도 열 수 있는 경기 화면(친선은 팀 매치, 대회·리그는 공개 경기 상세)으로 연다.
    */
-  private async teamSchedule(userId: string, targetId: string, room: { teamId: string | null }, source: StoredShareCard['source']): Promise<StoredShareCard> {
+  private async teamSchedule(userId: string, targetId: string, room: { teamId: string | null }): Promise<StoredShareCard> {
     const schedule = await this.prisma.v1TeamSchedule.findFirst({
       where: { id: targetId },
       select: { id: true, teamId: true, teamMatchId: true, title: true, startAt: true, visibility: true, state: true },
@@ -96,12 +91,12 @@ export class ShareCardResolver {
       sportCode: team.sport.code,
       imageUrl: null,
       avatar: false,
-      source,
+      source: 'pick',
     };
   }
 
   /** 매치: 지워지지 않은 매치(매치 상세의 규칙과 같다). 취소·보관된 매치는 보낼 때 막는다. */
-  private async match(targetId: string, source: StoredShareCard['source']): Promise<StoredShareCard> {
+  private async match(targetId: string): Promise<StoredShareCard> {
     const match = await this.prisma.v1Match.findFirst({
       where: { id: targetId, deletedAt: null },
       select: { id: true, title: true, startAt: true, placeName: true, status: true, imageUrl: true, sport: { select: { code: true } } },
@@ -120,12 +115,12 @@ export class ShareCardResolver {
       sportCode: match.sport.code,
       imageUrl: internalImageUrl(match.imageUrl),
       avatar: false,
-      source,
+      source: 'pick',
     };
   }
 
   /** 친선 팀 매치: 팀 매치 상세가 열리는 조건(`teamMatchPublicWhere`)에 리그·대회 경기가 아닌 것만. 대회·리그 경기는 이 PR 의 공유 종류가 아니다. */
-  private async teamMatch(targetId: string, source: StoredShareCard['source']): Promise<StoredShareCard> {
+  private async teamMatch(targetId: string): Promise<StoredShareCard> {
     const teamMatch = await this.prisma.v1TeamMatch.findFirst({
       where: { id: targetId, ...teamMatchPublicWhere(), leagueId: null, tournamentId: null },
       select: {
@@ -146,12 +141,12 @@ export class ShareCardResolver {
       sportCode: teamMatch.sport.code,
       imageUrl: internalImageUrl(teamMatch.listImageUrl ?? teamMatch.imageUrl),
       avatar: false,
-      source,
+      source: 'pick',
     };
   }
 
   /** 팀: 팀 상세가 열리는 팀(활성이거나 해체됨). 정지·삭제된 팀은 보낼 수 없다. */
-  private async team(targetId: string, source: StoredShareCard['source']): Promise<StoredShareCard> {
+  private async team(targetId: string): Promise<StoredShareCard> {
     const team = await this.prisma.v1Team.findFirst({
       where: { id: targetId, ...publicTeamWhere({ includeDissolved: true }) },
       select: {
@@ -174,7 +169,7 @@ export class ShareCardResolver {
       sportCode: team.sport.code,
       imageUrl: cover ?? logo,
       avatar: cover === null && logo !== null,
-      source,
+      source: 'pick',
     };
   }
 }

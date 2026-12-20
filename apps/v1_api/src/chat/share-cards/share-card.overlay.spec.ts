@@ -257,6 +257,19 @@ describe('ShareCardOverlay', () => {
       expect(own.image).toEqual({ url: '/uploads/list.webp', shape: 'wide' });
       expect(external.image).toBeNull();
     });
+
+    it.each([
+      ['백슬래시로 시작', '/\\evil.example/x.png'],
+      ['탭이 낀 경로', '/\t/evil.example/x.png'],
+      ['프로토콜 상대 주소', '//evil.example/x.png'],
+      ['업로드 밖의 같은 출처 경로', '/api/v1/auth/logout'],
+    ])('매치·팀 매치·팀의 이미지가 %s 이면 싣지 않는다', async (_label, hostile) => {
+      const match = await present({ matches: [matchRow('m1', { imageUrl: hostile })] }, stored('match', 'm1'));
+      const teamMatch = await present({ teamMatches: [teamMatchRow('tm1', { listImageUrl: hostile })] }, stored('team_match', 'tm1'));
+      const team = await present({ teams: [teamRow('t1', { profile: { logoUrl: hostile, coverImageUrl: hostile, memberGoalCount: null } })] }, stored('team', 't1'));
+
+      expect([match.image, teamMatch.image, team.image]).toEqual([null, null, null]);
+    });
   });
 
   describe('팀', () => {
@@ -269,6 +282,20 @@ describe('ShareCardOverlay', () => {
         state: 'open', collapsed: false, capacity: { filled: 12, total: 20 },
         recruitment: { positions: ['GK'], ageGroups: ['20s'], message: '같이 뛰어요', endsAt: hours(24 * 5).toISOString() },
       });
+    });
+
+    it('모집 문구의 전화번호는 가린다', async () => {
+      const recruitment = { positions: [], ageGroups: [], message: '문의는 010-1234-5678 로 주세요', startedAt: hours(-24), endsAt: hours(24 * 5), closedAt: null };
+      const view = await present({ teams: [teamRow('t1', { recruitment })] }, stored('team', 't1'));
+
+      expect(view.live?.recruitment?.message).toBe('문의는 ***-****-**** 로 주세요');
+      expect(JSON.stringify(view)).not.toContain('1234');
+    });
+
+    it('모집 문구가 없으면 null 이다', async () => {
+      const recruitment = { positions: [], ageGroups: [], message: null, startedAt: hours(-24), endsAt: hours(24 * 5), closedAt: null };
+
+      expect((await present({ teams: [teamRow('t1', { recruitment })] }, stored('team', 't1'))).live?.recruitment?.message).toBeNull();
     });
 
     it('모집 마감이 하루 안이면 마감 임박, 모집을 안 하면 모집 칸이 없다', async () => {
@@ -353,13 +380,25 @@ describe('ShareCardOverlay', () => {
       expect(view).toMatchObject({ sub: '번개 FC ***-****-****', route: '/team_schedule/s1' });
     });
 
-    it('일정이 지워졌거나 일정의 팀이 살아 있지 않거나 팀 매치가 숨겨졌으면 공개 일정도 가린다', async () => {
-      const row = scheduleRow('s1');
-      expect((await present({ schedules: [] }, stored('team_schedule', 's1'))).live?.state).toBe('unavailable');
-      expect((await present({ schedules: [row], liveTeamIds: [] }, stored('team_schedule', 's1'))).live?.state).toBe('unavailable');
-      expect((await present({ schedules: [scheduleRow('s1', { teamMatchId: 'tm-1' })], hiddenTeamMatchIds: ['tm-1'] }, stored('team_schedule', 's1'))).live?.state).toBe('unavailable');
-      // 대조: 같은 일정이 숨겨지지 않았으면 그대로 보인다.
+    it.each([
+      ['일정이 지워짐', { schedules: [] }],
+      ['일정의 팀이 살아 있지 않음', { schedules: [scheduleRow('s1')], liveTeamIds: [] }],
+      ['팀 매치가 숨겨짐', { schedules: [scheduleRow('s1', { teamMatchId: 'tm-1' })], hiddenTeamMatchIds: ['tm-1'] }],
+    ] as [string, Fixture][])('모두에게 사라진 일정은 공개·팀 방·팀장이어도 보조 줄·경로까지 내린다: %s', async (_label, fixture) => {
+      for (const roomTeamId of [null, 'team-1']) {
+        const view = await present({ ...fixture, operatorOf: ['team-1'] }, stored('team_schedule', 's1', { sub: '번개 FC 010-1234-5678' }), roomTeamId);
+
+        expectUnavailable(view, '팀 일정');
+        expect(view).toMatchObject({ sub: null, route: '/teams' });
+      }
+    });
+
+    it('대조: 숨겨지지 않은 같은 일정은 그대로 보이고, 청중 때문에만 가린 일정은 보조 줄·경로를 남긴다', async () => {
       expect((await present({ schedules: [scheduleRow('s1', { teamMatchId: 'tm-1' })] }, stored('team_schedule', 's1'))).live?.state).toBe('scheduled');
+
+      const audienceOnly = await present({ schedules: [scheduleRow('s1', { visibility: 'TEAM' })] }, stored('team_schedule', 's1', { sub: '번개 FC' }), 'team-9');
+      expectUnavailable(audienceOnly, '팀 일정');
+      expect(audienceOnly).toMatchObject({ sub: '번개 FC', route: '/team_schedule/s1' });
     });
 
     it.each([

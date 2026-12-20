@@ -79,6 +79,38 @@ describe('chat share cards v2 with PostgreSQL', () => {
       }
     });
 
+    it('호스트 팀이 정지·삭제된 친선 팀 매치는 보낼 수 없고, 호스트 없이 플랫폼이 연 친선은 보낼 수 있다', async () => {
+      const home = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } });
+      const base = { sportId: home.sportId, regionId: home.regionId!, ownerUserId: ids.outsider, memberCount: 1 };
+      await prisma.v1Team.create({ data: { id: id('e1'), ...base, name: '정지된 호스트 팀', status: 'suspended' } });
+      await prisma.v1Team.create({ data: { id: id('e2'), ...base, name: '삭제된 호스트 팀', deletedAt: new Date() } });
+      const friendly = { sportId: home.sportId, regionId: home.regionId, placeName: '잠실', startAt, createdByUserId: ids.a };
+      await prisma.v1TeamMatch.create({ data: { id: id('e3'), title: '정지 호스트 친선', ...friendly, hostTeamId: id('e1'), platformManaged: false } });
+      await prisma.v1TeamMatch.create({ data: { id: id('e4'), title: '삭제 호스트 친선', ...friendly, hostTeamId: id('e2'), platformManaged: false } });
+      await prisma.v1TeamMatch.create({ data: { id: id('e5'), title: '플랫폼 친선', ...friendly, hostTeamId: null, platformManaged: true } });
+
+      for (const target of [id('e3'), id('e4')]) {
+        const res = await send(ids.b, 'team_match', target).expect(400);
+        expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED', message: '공유할 팀 매치를 찾을 수 없어요.', details: { field: 'share' } });
+      }
+      await send(ids.b, 'team_match', id('e5')).expect(201);
+      expect((await cardOf(ids.c, id('e5')))?.live).toMatchObject({ state: 'open' });
+    });
+
+    it('이미 보낸 팀 매치 카드는 호스트 팀이 정지되면 읽을 때 가려진다', async () => {
+      const home = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } });
+      await prisma.v1Team.create({ data: { id: id('e6'), sportId: home.sportId, regionId: home.regionId!, ownerUserId: ids.outsider, memberCount: 1, name: '곧 정지될 호스트 팀' } });
+      await prisma.v1TeamMatch.create({ data: {
+        id: id('e7'), title: '호스트가 바뀌는 친선', sportId: home.sportId, regionId: home.regionId, placeName: '잠실', startAt, hostTeamId: id('e6'), createdByUserId: ids.a, platformManaged: false,
+      } });
+      await send(ids.b, 'team_match', id('e7')).expect(201);
+      expect((await cardOf(ids.c, id('e7')))?.live).toMatchObject({ state: 'open' });
+
+      await prisma.v1Team.update({ where: { id: id('e6') }, data: { status: 'suspended' } });
+
+      expect(await cardOf(ids.c, id('e7'))).toMatchObject({ title: '볼 수 없는 팀 매치', route: '/team-matches', live: { state: 'unavailable', collapsed: true } });
+    });
+
     it('취소된 팀 매치와 리그·대회 경기는 팀 매치 카드로 보낼 수 없다', async () => {
       const before = await prisma.v1ChatMessage.count({ where: { messageType: 'share' } });
       for (const target of [friendlyCancelled, leagueMatch, id('fe')]) {

@@ -126,14 +126,21 @@ describe('chat list summaries, read counts and per-request query budget with Pos
   it('adds a fixed number of statements for share cards however many are on the page', async () => {
     const startAt = new Date('2030-01-01T12:00:00Z');
     // `last` decides which kind the room list previews, so the kinds on the list page are the same however many rooms there are.
-    const cardRoom = async (name: string, count: number, minute: number, last: 'match' | 'team_match' | 'team') => {
+    const cardRoom = async (name: string, count: number, minute: number, last: 'match' | 'team_match' | 'team' | 'team_schedule') => {
       const room = await teamRoom(name, [ids.c, ids.b], at(minute));
       for (let index = 0; index < count; index++) {
         const label = `${name} ${index}`;
         const match = await prisma.v1Match.create({ data: { hostUserId: ids.b, sportId, regionId, title: label, placeName: 'Court', startAt, maxParticipants: 10 } });
         const teamMatch = await prisma.v1TeamMatch.create({ data: { title: label, sportId, regionId, placeName: 'Court', startAt, hostTeamId: ids.team, createdByUserId: ids.b, platformManaged: false } });
         const target = await prisma.v1Team.create({ data: { ownerUserId: ids.b, sportId, regionId, name: label } });
-        for (const [kind, targetId, route] of [['match', match.id, `/matches/${match.id}`], ['team_match', teamMatch.id, `/team-matches/${teamMatch.id}`], ['team', target.id, `/teams/${target.id}`]]) {
+        // A PRIVATE schedule linked to a team match, read by the room team's owner: the schedule lookup runs every optional batch.
+        const schedule = await prisma.v1TeamSchedule.create({ data: {
+          teamId: room.teamId!, teamMatchId: teamMatch.id, title: label, type: 'MATCH', startAt, endAt: new Date(startAt.getTime() + 3_600_000), timezone: 'Asia/Seoul', visibility: 'PRIVATE',
+        } });
+        for (const [kind, targetId, route] of [
+          ['match', match.id, `/matches/${match.id}`], ['team_match', teamMatch.id, `/team-matches/${teamMatch.id}`], ['team', target.id, `/teams/${target.id}`],
+          ['team_schedule', schedule.id, `/teams/${room.teamId}/schedules/${schedule.id}`],
+        ]) {
           await prisma.v1ChatMessage.create({ data: {
             chatRoomId: room.id, senderUserId: ids.b, messageType: 'share', sentAt: new Date(at(minute).getTime() + (kind === last ? 1000 : 0)), body: `[${kind}] ${label}`,
             shareCard: { v: 2, kind, targetId, route, title: label, startAt: null, place: null, sub: null, sportCode: 'futsal', imageUrl: null, avatar: false, source: 'pick' },
@@ -142,18 +149,23 @@ describe('chat list summaries, read counts and per-request query budget with Pos
       }
       return room;
     };
-    // Statements per page are decided by the kinds present, not by how many cards there are. The absolute number is
-    // asserted by the CI run of this spec, so only the page-size independence is pinned here.
+    // Statements per page are decided by the kinds present, not by how many cards there are.
     const small = await cardRoom('Share small', 2, 40, 'match');
     const large = await cardRoom('Share large', 12, 41, 'team_match');
     await cardRoom('Share third', 1, 42, 'team');
+    await cardRoom('Share fourth', 1, 44, 'team_schedule');
     const smallPage = await service.messages(as(ids.c), small.id, { limit: 50 });
     const largePage = await service.messages(as(ids.c), large.id, { limit: 50 });
-    expect(smallPage.items).toHaveLength(6);
-    expect(largePage.items).toHaveLength(36);
-    expect(largePage.items.every((item) => item.shareCard?.live?.state === 'open')).toBe(true);
+    expect(smallPage.items).toHaveLength(8);
+    expect(largePage.items).toHaveLength(48);
+    expect(largePage.items.map((item) => [item.shareCard?.kind, item.shareCard?.live?.state]).every(([kind, state]) => state === (kind === 'team_schedule' ? 'scheduled' : 'open'))).toBe(true);
 
+    // Prisma runs each selected relation as its own statement, so the page's own reads (8, as in the budget test below) plus the
+    // most the overlay can add when every optional batch runs: matches 5 (rows, sport, the viewer's participation and
+    // application, participant tally), team matches 3 (rows, sport, game), teams 5 (rows, sport, region, profile, recruitment),
+    // team roles 1, schedules 5 (rows, guest recruitment, live teams, hidden team matches, operator teams).
     const smallStatements = await statementsFor(() => service.messages(as(ids.c), small.id, { limit: 50 }));
+    expect(smallStatements).toBeLessThanOrEqual(8 + 5 + 3 + 5 + 1 + 5);
     expect(await statementsFor(() => service.messages(as(ids.c), large.id, { limit: 50 }))).toBe(smallStatements);
 
     // The room list previews each room's last card with the lightweight overlay: one more batch per kind, never per room.

@@ -316,7 +316,7 @@ describe('채팅방 파일 보내기 (Task 181 ③)', () => {
 
   it('보내는 중이면 알리고 + 패널 칸을 잠근다', () => {
     renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, onPickImages: vi.fn(), onPickFile: vi.fn(), sendingFile: true }} roomId="room-1" />);
-    expect(screen.getByRole('status')).toHaveTextContent('파일을 보내는 중이에요…');
+    expect(screen.getByText(/파일을 보내는 중이에요…/)).toHaveAttribute('role', 'status');
     fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
     expect(screen.getByRole('button', { name: '파일' })).toBeDisabled();
   });

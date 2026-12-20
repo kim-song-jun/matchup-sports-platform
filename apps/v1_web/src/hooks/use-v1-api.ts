@@ -2,7 +2,7 @@
 
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteQueryObserverResult, type Query, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { getV1ApiBaseUrl, v1Api, v1Delete, v1Get, v1MultipartPost, v1Patch, v1Post, v1Put, V1ApiError } from '@/lib/api-client';
 import { trackEvent } from '@/lib/analytics';
@@ -14,6 +14,7 @@ import { invalidateV1ChatMessageQueries, isChatListKey } from './use-v1-realtime
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
+import { joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
 import type { GameLineup } from '@/types/game-operations';
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import type {
@@ -49,7 +50,6 @@ import type {
   V1LoginStepUpResendResult,
   V1CurrentSignupTerms,
   V1CurrentTerms,
-  V1ChatMessage,
   V1ChatMessageSendResult,
   V1ChatShareKind,
   V1ChatFileUploadResult,
@@ -198,6 +198,7 @@ import type {
   V1TournamentFieldListResponse,
   V1TournamentFixtureFieldResult,
   V1CreateTournamentFieldPayload,
+  V1ChatMessage,
 } from '@/types/api';
 import { invalidateLoginMethodQueries } from './use-v1-app-shell';
 import { useServerSeed } from './use-server-seed';
@@ -2732,12 +2733,67 @@ export function useV1ChatRooms(
   return query;
 }
 
-export function useV1ChatMessages(roomId: string, filters?: ListFilters) {
-  return useQuery({
-    queryKey: [...v1Keys.chatMessages(roomId), filters ?? {}] as const,
-    queryFn: () => v1Get<CursorPage<V1ChatMessage>>(`/chat/rooms/${roomId}/messages`, filters),
+/** Messages per page in a chat room — the newest page on open, and each older page scrolled up to. */
+export const CHAT_MESSAGES_PAGE_SIZE = 50;
+
+/**
+ * A room's messages as pages, newest page first; `fetchNextPage` loads the page before the oldest loaded message.
+ * A refetch reads the newest page from the server and serves the older pages from the cache
+ * (`olderChatPageFromCache`), so sends and live events cost one request however far the viewer scrolled. When more
+ * messages arrived than a page holds, the messages between are read with `direction=after` and joined into the
+ * newest page, so the loaded older pages never shift (`joinNewestChatPage`).
+ * Older pages keep the read counts and statuses they were loaded with; a block change resets the whole query.
+ * Failures follow the app's default retry (`createV1QueryClient`): a transient failure of any page, older ones
+ * included, is sent once more after TanStack's 1s delay while the row still shows loading; then the failure row
+ * shows and nothing is sent again until the viewer retries or a later refetch succeeds and clears the error.
+ */
+export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_PAGE_SIZE) {
+  const path = `/chat/rooms/${roomId}/messages`;
+  return useInfiniteQuery<ChatMessagePage, Error, ChatMessagePages, readonly unknown[], string | null>({
+    queryKey: v1Keys.chatMessagePages(roomId, limit),
+    initialPageParam: null,
+    queryFn: async ({ pageParam, queryKey, client }) => {
+      const loaded = client.getQueryData<ChatMessagePages>(queryKey);
+      if (pageParam !== null) {
+        return olderChatPageFromCache(loaded, pageParam)
+          ?? v1Get<ChatMessagePage>(path, { limit, cursor: pageParam, direction: 'before' });
+      }
+      const fresh = await v1Get<ChatMessagePage>(path, { limit });
+      if (!loaded || newestChatPageMeetsCache(loaded, fresh)) return fresh;
+      const freshOldest = fresh.items.at(-1)?.messageId;
+      const gap: V1ChatMessage[] = [];
+      let cursor: string | null = loaded.pages[0].items[0].messageId;
+      while (cursor) {
+        const page: ChatMessagePage = await v1Get<ChatMessagePage>(path, { limit, cursor, direction: 'after' });
+        gap.push(...page.items);
+        if (page.items.length === 0 || page.items.some((item) => item.messageId === freshOldest)) break;
+        cursor = page.pageInfo?.hasNext ? page.pageInfo.nextCursor ?? null : null;
+      }
+      return joinNewestChatPage(loaded, fresh, gap);
+    },
+    getNextPageParam: olderChatPageCursor,
     enabled: Boolean(roomId),
   });
+}
+
+/**
+ * Loads the page before the oldest loaded message. A running refetch is never cancelled — it may carry a live
+ * message the cache could not place — so the call waits for whatever is fetching and then loads the page.
+ */
+export async function loadOlderChatMessages(
+  client: QueryClient,
+  roomId: string,
+  fetchNextPage: (options: { cancelRefetch: boolean }) => Promise<InfiniteQueryObserverResult<ChatMessagePages>>,
+  limit: number = CHAT_MESSAGES_PAGE_SIZE,
+): Promise<void> {
+  const queryKey = v1Keys.chatMessagePages(roomId, limit);
+  for (;;) {
+    const before = client.getQueryData<ChatMessagePages>(queryKey)?.pages.length ?? 0;
+    const busy = client.isFetching({ queryKey, exact: true }) > 0;
+    const result = await fetchNextPage({ cancelRefetch: false });
+    // Joining a fetch that was not this page (a refetch keeps the page count) leaves the page still to load.
+    if (!busy || result.isError || !result.hasNextPage || (result.data?.pages.length ?? 0) > before) return;
+  }
 }
 
 export function useV1ChatRoom(roomId: string) {
@@ -2835,10 +2891,13 @@ export function useV1UpdateMyChatRoom() {
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body, { automatic }),
     onSuccess: async (updated, { roomId }) => {
       // 열린 방의 상세·메시지는 이 변경과 무관해 다시 받지 않는다. 상세의 me 는 응답으로 맞춘다.
-      queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
-        ...detail,
-        me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
-      });
+      // 마지막 조회가 실패한 상세(권한 잃음 등)는 건드리지 않는다 — 쓰는 순간 성공 상태가 되어 막힌 방이 다시 열려 보인다.
+      if (queryClient.getQueryState(v1Keys.chatRoom(roomId))?.status === 'success') {
+        queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
+          ...detail,
+          me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
+        });
+      }
       // 읽음 처리는 이 방의 안읽음 수만 바꾸므로 캐시된 목록의 그 항목만 0 으로 맞춘다 — 목록을 다시 받지 않는다.
       await markChatRoomReadInLists(queryClient, roomId);
     },

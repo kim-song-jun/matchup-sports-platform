@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 
 /**
  * 목록 끝에 둘 감시자(sentinel). 그 요소가 화면에 들어오면 `onReachEnd` 를 부른다.
@@ -16,10 +16,13 @@ export function useInfiniteScroll({
   onReachEnd,
   /** 화면 아래 이만큼 남았을 때 미리 부른다 — 바닥에 닿고 나서 부르면 빈 화면이 보인다. */
   rootMargin = '400px',
+  /** 감시 기준 스크롤 요소. 없으면 화면(viewport) — 중간 스크롤 상자의 바깥 여백은 rootMargin 이 늘리지 못하므로, 미리 부르려면 그 상자를 준다. */
+  rootRef,
 }: {
   enabled: boolean;
   onReachEnd: () => void;
   rootMargin?: string;
+  rootRef?: RefObject<Element | null>;
 }) {
   const nodeRef = useRef<HTMLDivElement | null>(null);
   // 콜백은 렌더마다 새로 만들어지므로 ref 로 최신 값만 들고 간다 — 의존성에 넣으면
@@ -40,13 +43,13 @@ export function useInfiniteScroll({
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) callbackRef.current();
       },
-      { rootMargin },
+      { root: rootRef?.current ?? null, rootMargin },
     );
     observer.observe(node);
     return () => observer.disconnect();
     // `enabled` 가 바뀔 때(다음 페이지가 생겼거나 로딩이 끝났을 때) 다시 건다 —
     // 감시자가 이미 화면 안에 있는 상태에서도 재관찰하면 즉시 한 번 더 발화한다.
-  }, [enabled, rootMargin]);
+  }, [enabled, rootMargin, rootRef]);
 
   return setNode;
 }

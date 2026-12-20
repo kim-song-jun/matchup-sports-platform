@@ -32,11 +32,9 @@ class ScriptedSession extends EventEmitter {
     this.paths.push(String(headers[':path']));
     const stream = new EventEmitter() as EventEmitter & {
       setEncoding(encoding: string): void;
-      setTimeout(ms: number, onTimeout: () => void): void;
       end(body: string): void;
     };
     stream.setEncoding = () => {};
-    stream.setTimeout = () => {};
     stream.end = () => {
       setImmediate(() => {
         stream.emit('response', { ':status': this.answer.status });

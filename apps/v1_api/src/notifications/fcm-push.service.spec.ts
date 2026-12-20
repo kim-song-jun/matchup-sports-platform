@@ -202,6 +202,18 @@ describe('FcmPushService', () => {
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('short-lived-access-token');
   });
 
+  it('a token exchange that times out fails the device as transient without calling FCM, so the caller can retry', async () => {
+    configureCredentials();
+    currentToken.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+    const service = new FcmPushService(pushDevices as never, logger as never);
+    service.onModuleInit();
+
+    await expect(service.send(androidDevices(['token-1']), { notificationId: 'n-1', title: 't' }))
+      .resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith([expect.any(String)]);
+  });
+
   it('serves Android devices only', () => {
     expect(new FcmPushService({} as never, { warn: jest.fn() } as never).platform).toBe('android');
   });

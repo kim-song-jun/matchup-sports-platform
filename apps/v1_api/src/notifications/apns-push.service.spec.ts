@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { generateKeyPairSync } from 'node:crypto';
-import { connect } from 'node:http2';
+import { connect, constants } from 'node:http2';
 import { ApnsPushService } from './apns-push.service';
 import type { PinoLogger } from 'nestjs-pino';
 import type { PushDeviceService } from './push-device.service';
@@ -32,7 +32,7 @@ class FakeSession extends EventEmitter {
   destroyed = false;
   readonly sent: Record<string, unknown>[] = [];
   readonly bodies: string[] = [];
-  readonly timeouts: Array<{ ms: number; fire: () => void; cancelled: () => boolean }> = [];
+  readonly cancelled: number[] = [];
   private readonly script: Scripted[];
 
   constructor(script: Scripted[]) {
@@ -45,17 +45,12 @@ class FakeSession extends EventEmitter {
     const scripted = this.script.shift() ?? { status: 200 };
     const stream = new EventEmitter() as EventEmitter & {
       setEncoding(encoding: string): void;
-      setTimeout(ms: number, onTimeout: () => void): void;
       close(code: number): void;
       end(body: string): void;
     };
-    let closedWith: number | null = null;
     stream.setEncoding = () => {};
-    stream.setTimeout = (ms, onTimeout) => {
-      this.timeouts.push({ ms, fire: onTimeout, cancelled: () => closedWith !== null });
-    };
     stream.close = (code) => {
-      closedWith = code;
+      this.cancelled.push(code);
     };
     stream.end = (body: string) => {
       this.bodies.push(body);
@@ -332,18 +327,23 @@ describe('ApnsPushService', () => {
     expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['d1']);
   });
 
-  it('gives up on a request the gateway never answers, cancels it, and counts the device as a transient failure', async () => {
+  it('gives up on a request the gateway (or the connection) never answers, cancels it, and counts the device as a transient failure', async () => {
     configure();
     const { service, session } = build([{ status: 0, hang: true }]);
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      let settled = false;
+      const sending = service.send([iosDevice('d1', 'token')], { notificationId: 'n', title: 't' }).finally(() => { settled = true; });
+      await jest.advanceTimersByTimeAsync(PUSH_REQUEST_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
 
-    const sending = service.send([iosDevice('d1', 'token')], { notificationId: 'n', title: 't' });
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(session.timeouts.map(({ ms }) => ms)).toEqual([PUSH_REQUEST_TIMEOUT_MS]);
-    session.timeouts[0].fire();
-
-    await expect(sending).resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
-    expect(session.timeouts[0].cancelled()).toBe(true);
-    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['d1']);
+      await expect(sending).resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
+      expect(session.cancelled).toEqual([constants.NGHTTP2_CANCEL]);
+      expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['d1']);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   // MARK: - Connection reuse

@@ -387,11 +387,19 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
       request.on('data', (chunk: string) => {
         received += chunk;
       });
-      request.on('end', () => resolve({ status, body: received }));
-      request.on('error', reject);
-      request.setTimeout(PUSH_REQUEST_TIMEOUT_MS, () => {
+      // A plain timer, not the stream's idle timeout: it also covers a connection that never finishes setting up.
+      const timer = setTimeout(() => {
         request.close(constants.NGHTTP2_CANCEL);
         reject(new Error('APNs request timed out'));
+      }, PUSH_REQUEST_TIMEOUT_MS);
+      timer.unref();
+      request.on('end', () => {
+        clearTimeout(timer);
+        resolve({ status, body: received });
+      });
+      request.on('error', (error: Error) => {
+        clearTimeout(timer);
+        reject(error);
       });
       request.end(body);
     });

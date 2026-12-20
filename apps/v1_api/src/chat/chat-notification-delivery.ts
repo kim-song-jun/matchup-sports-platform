@@ -14,6 +14,14 @@ export const CHAT_PUSH_COALESCE_MS = 2_000;
  * per-request push timeouts, so a slow send that still lands is recorded before the next attempt looks.
  */
 export const CHAT_PUSH_SAFETY_NET_MS = 60_000;
+/**
+ * How long a send is waited for. Each provider request and the FCM token exchange time out at 10s; one device costs at
+ * most 4 of them (FCM: token + send, again after a 401; APNs: send + provider-token retry at each of two gateways), and
+ * channels and FCM devices go in parallel, so a send settles within 40s < 45s < 60s safety net. APNs devices go one by
+ * one, so several hung iOS devices can run longer: the late result is still recorded, and the next attempt stays at the
+ * safety-net delay.
+ */
+export const CHAT_PUSH_SEND_DEADLINE_MS = 45_000;
 /** The next attempt is pulled forward to these delays when a send threw or reached no device. */
 export const CHAT_PUSH_RETRY_DELAYS_MS = [5_000, 30_000, 120_000] as const;
 /** Marks the rows this module merges into; team-contact notifications share targetType 'chat' but are never merged. */
@@ -256,6 +264,7 @@ export class ChatPushDeliveryService {
     private readonly prisma: Pick<Prisma.TransactionClient, 'v1OutboxEvent' | '$executeRaw'>,
     private readonly webPush: Pick<WebPushService, 'sendToUser'>,
     private readonly clock: () => Date = () => new Date(),
+    private readonly sendDeadlineMs: number = CHAT_PUSH_SEND_DEADLINE_MS,
   ) {}
 
   readonly pushHandler: GameOperationHandler = async (claim, tx) => {
@@ -341,28 +350,21 @@ export class ChatPushDeliveryService {
   }
 
   private async send(roomId: string, row: PushRow, attempt: number, safetyNet: string | null): Promise<void> {
-    let done = false;
-    try {
-      const summary = await this.webPush.sendToUser(row.recipientUserId, {
-        notificationId: row.id,
-        title: row.title,
-        body: row.body ?? undefined,
-        url: row.deepLink ?? `/chat/${roomId}`,
-      });
-      done = !pushNeedsRetry(summary);
-    } catch (error: unknown) {
-      logger.warn(`chat push for notification ${row.id} failed; the next attempt will retry: ${String(error)}`);
+    const sending = this.deliver(roomId, row);
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), this.sendDeadlineMs);
+      timer.unref();
+    });
+    const outcome = await Promise.race([sending, deadline]);
+    clearTimeout(timer);
+    if (outcome === 'late') {
+      logger.warn(`chat push for notification ${row.id} did not settle in ${this.sendDeadlineMs}ms; the next attempt stays at the safety-net delay`);
+      void sending.then((late) => (late === 'done' ? this.recordPushed(row) : undefined));
+      return;
     }
-    if (done) {
-      try {
-        // Raw so updated_at (the merge's ordering input) stays as the message set it.
-        await this.prisma.$executeRaw`
-          UPDATE v1_notifications SET pushed_merged_count = ${row.mergedCount}
-          WHERE id = ${row.id} AND merged_count = ${row.mergedCount}
-        `;
-      } catch (error: unknown) {
-        logger.warn(`chat push for notification ${row.id} was sent but not recorded; the next attempt may resend it: ${String(error)}`);
-      }
+    if (outcome === 'done') {
+      await this.recordPushed(row);
       return;
     }
     if (!safetyNet) return;
@@ -374,6 +376,35 @@ export class ChatPushDeliveryService {
       });
     } catch (error: unknown) {
       logger.warn(`chat push retry ${safetyNet} could not be pulled forward; it runs at the safety-net delay: ${String(error)}`);
+    }
+  }
+
+  /** Never rejects: a thrown send counts as one to retry. */
+  private async deliver(roomId: string, row: PushRow): Promise<'done' | 'retry'> {
+    try {
+      const summary = await this.webPush.sendToUser(row.recipientUserId, {
+        notificationId: row.id,
+        title: row.title,
+        body: row.body ?? undefined,
+        url: row.deepLink ?? `/chat/${roomId}`,
+      });
+      return pushNeedsRetry(summary) ? 'retry' : 'done';
+    } catch (error: unknown) {
+      logger.warn(`chat push for notification ${row.id} failed; the next attempt will retry: ${String(error)}`);
+      return 'retry';
+    }
+  }
+
+  /** Reached a device (or none to reach): the next attempt finds this content done. */
+  private async recordPushed(row: PushRow): Promise<void> {
+    try {
+      // Raw so updated_at (the merge's ordering input) stays as the message set it.
+      await this.prisma.$executeRaw`
+        UPDATE v1_notifications SET pushed_merged_count = ${row.mergedCount}
+        WHERE id = ${row.id} AND merged_count = ${row.mergedCount}
+      `;
+    } catch (error: unknown) {
+      logger.warn(`chat push for notification ${row.id} was sent but not recorded; the next attempt may resend it: ${String(error)}`);
     }
   }
 }

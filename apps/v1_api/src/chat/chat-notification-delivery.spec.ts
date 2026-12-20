@@ -1,8 +1,10 @@
 import type { GameOperationClaim } from '../jobs/v1-game-operations-worker.service';
+import { PUSH_REQUEST_TIMEOUT_MS } from '../notifications/native-push.types';
 import type { PushDeliverySummary } from '../notifications/web-push.service';
 import {
   CHAT_PUSH_RETRY_DELAYS_MS,
   CHAT_PUSH_SAFETY_NET_MS,
+  CHAT_PUSH_SEND_DEADLINE_MS,
   CHAT_PUSH_SEND_TYPE,
   ChatPushDeliveryService,
   pushNeedsRetry,
@@ -34,7 +36,7 @@ const row = (recipientUserId: string, extra: Record<string, unknown> = {}) => ({
 const stored = (extra: Record<string, unknown> = {}) => ({ ...row('user-a'), targetId: 'room-1', pushDueAt: null, pushedMergedCount: null, ...extra });
 
 /** An in-memory outbox and notification row shared by the worker's transaction and its after-commit client. */
-function setup(options: { due?: unknown[]; listening?: string[]; disabled?: string[]; stored?: Record<string, unknown> } = {}) {
+function setup(options: { due?: unknown[]; listening?: string[]; disabled?: string[]; stored?: Record<string, unknown>; sendDeadlineMs?: number } = {}) {
   const outbox = new Map<string, { type: string; payload: unknown; availableAt: Date; status: string }>();
   const createMany = jest.fn(async ({ data }: { data: Array<{ businessKey: string; type: string; payload: unknown; availableAt: Date }> }) => {
     for (const event of data) if (!outbox.has(event.businessKey)) outbox.set(event.businessKey, { ...event, status: 'PENDING' });
@@ -65,7 +67,7 @@ function setup(options: { due?: unknown[]; listening?: string[]; disabled?: stri
   };
   const prisma = { v1OutboxEvent: { updateMany: pullForward }, $executeRaw: record };
   const webPush = { sendToUser: jest.fn(async (_userId: string, _payload: unknown): Promise<PushDeliverySummary> => reached) };
-  const service = new ChatPushDeliveryService(prisma as never, webPush, () => NOW);
+  const service = new ChatPushDeliveryService(prisma as never, webPush, () => NOW, options.sendDeadlineMs);
   return { tx, outbox, createMany, pullForward, record, notification, webPush, service };
 }
 
@@ -156,6 +158,28 @@ describe('ChatPushDeliveryService.sendHandler', () => {
 
     expect(webPush.sendToUser).toHaveBeenCalledTimes(1);
     expect(outbox.has('chat-push-send:n-user-a:3:3')).toBe(false);
+  });
+
+  it('발송을 기다리는 한도는 요청 제한 4번(한 기기의 최악)보다 길고 다음 차수 지연보다 짧다', () => {
+    expect(4 * PUSH_REQUEST_TIMEOUT_MS).toBeLessThan(CHAT_PUSH_SEND_DEADLINE_MS);
+    expect(CHAT_PUSH_SEND_DEADLINE_MS).toBeLessThan(CHAT_PUSH_SAFETY_NET_MS);
+  });
+
+  it('한도 안에 끝나지 않은 발송은 다음 차수를 당기지 않고 두며, 늦게라도 닿으면 그때 보낸 기록을 남긴다', async () => {
+    const { tx, outbox, pullForward, notification, webPush, service } = setup({ stored: stored(), listening: ['user-a'], sendDeadlineMs: 20 });
+    let land!: (summary: PushDeliverySummary) => void;
+    webPush.sendToUser.mockImplementationOnce(() => new Promise((resolve) => { land = resolve; }));
+    const event = sendEvent(1);
+
+    await service.sendHandler(event, tx as never);
+    await runAfterCommit(event);
+
+    expect(pullForward).not.toHaveBeenCalled();
+    expect(outbox.get('chat-push-send:n-user-a:3:2')?.availableAt).toEqual(at(CHAT_PUSH_SAFETY_NET_MS));
+    expect(notification?.pushedMergedCount).toBeNull();
+    land(reached);
+    await new Promise(setImmediate);
+    expect(notification?.pushedMergedCount).toBe(3);
   });
 
   it('커밋 뒤 보내기 전에 죽어도(커밋 뒤 작업이 돌지 않음) 다음 차수가 돌아 한 번 보낸다', async () => {

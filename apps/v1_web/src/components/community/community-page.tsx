@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Check, Download, FileText, MoreHorizontal, Pin, Send } from 'lucide-react';
+import { Check, Download, FileText, MoreHorizontal, Pin, Send, Settings } from 'lucide-react';
 import { ActionSheet } from '@/components/v1-ui/action-sheet';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
@@ -506,15 +506,18 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
   useShellOverride({
     title: <span>알림 <span className={`tm-notification-count ${allRead ? 'tm-notification-count-muted' : ''}`}>{model.unreadCount}</span></span>,
     topbarActions: (
-      <button
-        className="tm-btn tm-btn-sm tm-btn-ghost"
-        type="button"
-        disabled={allRead || !model.onReadAll || model.readAllPending}
-        onClick={model.onReadAll}
-        {...gaClick('notification_read_all')}
-      >
-        {model.readAllPending ? '읽는 중' : '모두 읽기'}
-      </button>
+      <>
+        <NotificationSettingsLink />
+        <button
+          className="tm-btn tm-btn-sm tm-btn-ghost"
+          type="button"
+          disabled={allRead || !model.onReadAll || model.readAllPending}
+          onClick={model.onReadAll}
+          {...gaClick('notification_read_all')}
+        >
+          {model.readAllPending ? '읽는 중' : '모두 읽기'}
+        </button>
+      </>
     ),
   });
   return (
@@ -539,6 +542,7 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
             </h1>
           </div>
           <div className="tm-notifications-desktop-head-actions">
+            <NotificationSettingsLink />
             <button
               className="tm-btn tm-btn-sm tm-btn-ghost"
               type="button"
@@ -588,9 +592,10 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
                       <NotificationCard
                         key={notification.id}
                         notification={notification}
-                        onOpen={(opened) => {
+                        onOpen={(opened, openSheet) => {
                           model.onOpen?.(opened);
-                          setDetail(opened);
+                          if (openSheet) setDetail(opened);
+                          else model.onNavigate?.(opened);
                         }}
                       />
                     ))}
@@ -866,19 +871,51 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
   );
 }
 
+/** Where a notification with no destination falls back to (see normalizeNotificationHref) — the page itself. */
+const NO_DESTINATION_HREF = '/notifications';
+
 /**
- * 알림 카드. 탭하면 곧바로 이동하지 않고 상세 시트를 연다(본문이 2줄로 잘리므로
- * 전문·수신 시각·이동 CTA를 시트에서 제공). 이동 자체는 시트의 CTA가 담당하므로
- * 링크가 아니라 다이얼로그를 여는 버튼이 정확한 시맨틱이다.
+ * The detail sheet only adds the full body text, so it opens only when the card cuts that text short.
+ * Otherwise a tap goes straight to the target. A notification with no destination keeps the sheet:
+ * there is nowhere to go, and the sheet is the only place its text is readable.
  */
-function NotificationCard({ notification, onOpen }: { notification: NotificationModel; onOpen: (notification: NotificationModel) => void }) {
+function opensDetailSheet(notification: NotificationModel, bodyEl: HTMLElement | null): boolean {
+  if (notification.href === NO_DESTINATION_HREF) return true;
+  const body = notification.body.trim();
+  if (body === '' || body === notification.title.trim()) return false;
+  // The card clamps the body to 2 lines (line-clamp-2); a 1px slack absorbs sub-pixel rounding.
+  return bodyEl !== null && bodyEl.scrollHeight > bodyEl.clientHeight + 1;
+}
+
+function NotificationSettingsLink() {
+  return (
+    <Link
+      className="tm-btn tm-btn-icon tm-btn-ghost"
+      href="/my/settings/notifications"
+      aria-label="알림 설정"
+      prefetch={false}
+      {...gaClick('notification_settings')}
+    >
+      <Settings size={21} strokeWidth={2} aria-hidden="true" />
+    </Link>
+  );
+}
+
+/**
+ * Opens the detail sheet only when it has more text than the card shows; otherwise goes straight to the
+ * target. Which one is decided at tap time from how the card actually rendered, so the button carries no
+ * aria-haspopup.
+ */
+function NotificationCard({ notification, onOpen }: { notification: NotificationModel; onOpen: (notification: NotificationModel, openSheet: boolean) => void }) {
   const visualType = notificationVisualType(notification.type, notification.href);
   return (
     <button
       type="button"
       className={`tm-notification-card ${notification.unread ? 'tm-notification-card-unread' : ''}`}
-      aria-haspopup="dialog"
-      onClick={() => onOpen(notification)}
+      onClick={(event) => {
+        const bodyEl = event.currentTarget.querySelector<HTMLElement>('[data-notification-body]');
+        onOpen(notification, opensDetailSheet(notification, bodyEl));
+      }}
     >
       <div className="tm-notification-icon" aria-hidden="true">
         <NotificationTypeIcon type={visualType} size={18} />
@@ -893,7 +930,7 @@ function NotificationCard({ notification, onOpen }: { notification: Notification
           <span className="tm-text-body-lg">{notification.title}</span>
           {notification.unread ? <span className="tm-notification-dot" aria-hidden="true" /> : null}
         </div>
-        <div className="tm-text-caption line-clamp-2" style={{ marginTop: 3 }}>{notification.body}</div>
+        <div data-notification-body className="tm-text-caption line-clamp-2" style={{ marginTop: 3 }}>{notification.body}</div>
         <div className="tm-notification-meta">{notification.time}</div>
       </div>
     </button>

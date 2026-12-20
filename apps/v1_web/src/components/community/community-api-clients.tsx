@@ -449,7 +449,7 @@ export function NotificationsPageClient() {
           onError: flashReadError,
         },
       ),
-    // 카드 탭은 상세 시트를 여는 동작 — 읽음 처리만 하고 이동은 시트 CTA(onNavigate)가 맡는다.
+    // 카드 탭: 읽음 처리·분석만 한다. 이동(onNavigate)은 시트 CTA 가, 시트가 더 보여 줄 글이 없으면 카드 탭이 직접 부른다.
     onOpen: (notification) => {
       trackEvent('notification_click', { type: notification.type });
       if (notification.unread) read.mutate(notification.id, { onError: flashReadError });

@@ -16,7 +16,7 @@ import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { useToast } from '@/components/v1-ui/toast';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
-import { Check, Lock } from 'lucide-react';
+import { BellOff, Check, Lock } from 'lucide-react';
 import { formatMissingProfileFields, getMissingRequiredProfileFields, hasBlockingMissingField } from '@/lib/profile-required-fields';
 import { formatBirthDate, isValidBirthDateDigits, normalizeSeparatedDigits, normalizeSignupDisplayName } from '@/components/auth/signup-profile-validation';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
@@ -24,6 +24,8 @@ import { emailVerifyNudgeTarget } from './email-verify-nudge';
 import { describeInvitationActionError } from './invitation-action-error';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
+import { AppInstallGuideSheet } from './app-install-guide-sheet';
+import { gaClick } from '@/lib/click-analytics';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { extractErrorMessage } from '@/lib/error-message';
 import { reportClientError } from '@/lib/client-error-reporter';
@@ -1488,6 +1490,13 @@ export function NotificationSettingsPageClient() {
   const [toggleError, setToggleError] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
   const [recoveredNativeSubscription, setRecoveredNativeSubscription] = useState<boolean | null>(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  // The hook reports 'unsupported' until its mount effect has read the browser, so "this browser cannot
+  // receive push" is only true once that effect has run. Both effects flush in one commit and batch.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const nativePushAvailable = isNativePushAvailable();
 
   // loading/error 상태에선 테이블 기본값(desktopHead:true)을 쓰고, success 분기만 자기
@@ -1533,6 +1542,8 @@ export function NotificationSettingsPageClient() {
   const showAsOn = deviceSubscribed || pushRegistration.isPending;
   const pushCaptionId = `${idBase}-push-caption`;
   const pushBlockedHintId = `${idBase}-push-blocked`;
+  const pushSupported = pushRegistration.permission !== 'unsupported';
+  const browserPushUnsupported = mounted && !nativePushAvailable && !pushSupported;
   const pendingKeys = new Set<string>(update.isPending ? Object.keys(update.variables?.notifications ?? {}) : []);
 
   const togglePush = async () => {
@@ -1602,6 +1613,9 @@ export function NotificationSettingsPageClient() {
   const marketing = settings.data.marketingConsent;
   // A flag without a consent record is not consent (senders skip it), so it shows as off.
   const marketingOn = marketing.marketingEnabled && marketing.consentedAt !== null;
+  // Ad pushes only reach devices with push on; the consent record stays as the reader set it.
+  const marketingPushOff = marketingOn && pushSupported && !deviceSubscribed;
+  const marketingNoteId = `${idBase}-marketing-note`;
   const consentDate = formatKstKoreanDate(marketing.consentedAt);
   const consentWhere = marketing.source === 'signup' ? '가입할 때' : '알림 설정에서';
   const showReconfirm = reconfirmNotice && marketingOn;
@@ -1691,6 +1705,27 @@ export function NotificationSettingsPageClient() {
                 </div>
               ) : null}
             </>
+          ) : browserPushUnsupported ? (
+            <div className="tm-card tm-noti-unsupported" style={{ marginBottom: 8 }}>
+              <div className="tm-noti-unsupported-head">
+                <div className="tm-noti-unsupported-icon" aria-hidden="true">
+                  <BellOff size={18} strokeWidth={2} />
+                </div>
+                <div className="tm-noti-unsupported-body">
+                  <h2 className="tm-text-body" style={{ fontWeight: 700, color: 'var(--text-strong)' }}>이 브라우저는 푸시를 받을 수 없어요</h2>
+                  <p className="tm-text-caption">지금은 알림함에서만 볼 수 있어요. 팀밋 앱을 설치하면 경기 일정·결과를 바로 받아요.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="tm-btn tm-btn-md tm-btn-primary tm-btn-block"
+                aria-haspopup="dialog"
+                onClick={() => setInstallGuideOpen(true)}
+                {...gaClick('app_install_guide')}
+              >
+                앱 설치 안내 보기
+              </button>
+            </div>
           ) : null}
           {pushError ? (
             <Card pad={16} className="tm-auth-soft-card-warning" style={{ marginBottom: 8 }}>
@@ -1779,6 +1814,7 @@ export function NotificationSettingsPageClient() {
                 aria-checked={marketingOn}
                 aria-busy={updateMarketing.isPending}
                 aria-label="광고성 정보 받기"
+                aria-describedby={marketingPushOff ? marketingNoteId : undefined}
                 style={{ width: '100%', background: 'none', border: 'none', cursor: updateMarketing.isPending ? 'progress' : 'pointer', textAlign: 'left' }}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -1794,6 +1830,24 @@ export function NotificationSettingsPageClient() {
                 <ToggleStateLabel on={marketingOn} pending={updateMarketing.isPending} />
                 <span className={`tm-toggle ${marketingOn ? 'tm-toggle-on' : ''}`} aria-hidden="true" />
               </button>
+              {marketingPushOff ? (
+                <div className="tm-noti-channel-note">
+                  <span className="tm-noti-channel-note-icon" aria-hidden="true"><AlertTriangleIcon size={18} /></span>
+                  <p id={marketingNoteId} className="tm-text-caption tm-noti-channel-note-text" role="status">
+                    이 기기는 푸시가 꺼져 있어 광고 알림도 오지 않아요.
+                  </p>
+                  {pushUnblockable ? null : (
+                    <button
+                      type="button"
+                      className="tm-btn tm-btn-sm tm-btn-ghost tm-noti-channel-note-action"
+                      disabled={pushRegistration.isPending}
+                      onClick={() => void (recovering ? openNativeNotificationSettings() : togglePush())}
+                    >
+                      {pushRegistration.isPending ? '켜는 중' : recovering ? '설정 열기' : '푸시 켜기'}
+                    </button>
+                  )}
+                </div>
+              ) : null}
             </div>
             <div className="tm-text-caption tm-my-settings-footnote">
               {showReconfirm
@@ -1803,6 +1857,7 @@ export function NotificationSettingsPageClient() {
           </section>
         </div>
         {toast}
+        {installGuideOpen ? <AppInstallGuideSheet onClose={() => setInstallGuideOpen(false)} /> : null}
       </div>
   );
 }

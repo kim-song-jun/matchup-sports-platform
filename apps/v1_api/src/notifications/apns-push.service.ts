@@ -20,6 +20,9 @@ import { resolvePushEnvironment } from './push-environment';
  * turning Apple's status codes into the permanent/transient buckets the device store
  * already understands.
  */
+/** Devices of one send in flight at once over the shared connection (same group size as the FCM adapter). */
+const APNS_HTTP_CONCURRENCY = 50;
+
 /** What one request to one gateway came back as. */
 type AttemptResult =
   | { kind: 'delivered' }
@@ -131,9 +134,21 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
     const correctedIds = new Map<V1ApnsEnvironment, string[]>();
 
     // APNs has no multicast endpoint, so each device is its own request — but they share one
-    // HTTP/2 connection, which is the whole point of the protocol here.
-    for (const device of devices) {
-      const outcome = await this.deliver(device, payload);
+    // HTTP/2 connection, which is the whole point of the protocol here. Devices in a group go
+    // concurrently, so a user's send takes about one device's worst case (bounded by the request
+    // timeout), not one per device.
+    const outcomes: DeliveryOutcome[] = [];
+    for (let offset = 0; offset < devices.length; offset += APNS_HTTP_CONCURRENCY) {
+      const group = devices.slice(offset, offset + APNS_HTTP_CONCURRENCY);
+      const settled = await Promise.allSettled(group.map((device) => this.deliver(device, payload)));
+      settled.forEach((result, index) => {
+        if (result.status === 'fulfilled') return outcomes.push(result.value);
+        this.logger.warn({ deviceId: group[index]!.id, err: result.reason }, 'APNs delivery failed unexpectedly');
+        return outcomes.push({ result: 'transient' });
+      });
+    }
+    devices.forEach((device, index) => {
+      const outcome = outcomes[index]!;
       switch (outcome.result) {
         case 'delivered':
           successIds.push(device.id);
@@ -150,7 +165,7 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
           transientFailureIds.push(device.id);
           break;
       }
-    }
+    });
 
     // Same three buckets, same writers the Firebase adapter already uses — the device store
     // never needed to know which service reported the failure.
@@ -315,13 +330,16 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
     isProviderRetry = false,
   ): Promise<AttemptResult> {
     try {
-      const response = await this.request(host, device.token, payload, this.providerToken!.current());
+      const providerToken = this.providerToken!.current();
+      const response = await this.request(host, device.token, payload, providerToken);
       if (response.status === 200) return { kind: 'delivered' };
 
       const reason = this.reasonOf(response.body);
       if (!isProviderRetry && ApnsPushService.PROVIDER_TOKEN_REASONS.has(reason)) {
-        const { reissued } = this.providerToken!.refresh();
-        if (reissued) return this.attempt(device, payload, host, true);
+        // Concurrent devices share one token: if another device's rejection already re-signed it,
+        // retry with that one instead of giving up because this refresh came too soon.
+        const refreshed = this.providerToken!.refresh();
+        if (refreshed.reissued || refreshed.token !== providerToken) return this.attempt(device, payload, host, true);
       }
       return { kind: 'rejected', status: response.status, reason };
     } catch (err) {

@@ -17,9 +17,8 @@ export const CHAT_PUSH_SAFETY_NET_MS = 60_000;
 /**
  * How long a send is waited for. Each provider request and the FCM token exchange time out at 10s; one device costs at
  * most 4 of them (FCM: token + send, again after a 401; APNs: send + provider-token retry at each of two gateways), and
- * channels and FCM devices go in parallel, so a send settles within 40s < 45s < 60s safety net. APNs devices go one by
- * one, so several hung iOS devices can run longer: the late result is still recorded, and the next attempt stays at the
- * safety-net delay.
+ * channels and a user's devices (up to 50 per platform) go in parallel, so a send settles within 40s < 45s < 60s safety
+ * net. A send that still runs late is recorded when it lands, and the next attempt stays at the safety-net delay.
  */
 export const CHAT_PUSH_SEND_DEADLINE_MS = 45_000;
 /** The next attempt is pulled forward to these delays when a send threw or reached no device. */

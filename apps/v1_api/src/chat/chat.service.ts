@@ -501,7 +501,7 @@ export class ChatService {
     return { storagePath: asset.storagePath, name: asset.originalName ?? 'file', mimeType: asset.mimeType };
   }
 
-  async sendMessage(user: V1AuthUser, roomId: string, dto: SendChatMessageDto) {
+  async sendMessage(user: V1AuthUser, roomId: string, dto: SendChatMessageDto, clientMessageId: string | null = null) {
     const content = dto.content?.trim() ?? '';
     const imageUrl = dto.imageUrl?.trim() ?? '';
     const sentKinds = [content, imageUrl, dto.share, dto.fileId].filter(Boolean).length;
@@ -579,6 +579,8 @@ export class ChatService {
       status: message.status,
       sentAt: message.sentAt,
       senderUserId: user.id,
+      // Echoed so the sending client pairs this event with its own request; not stored.
+      clientMessageId,
       // Same shape as `messages()` items, so a recipient renders the bubble without reading the room again.
       sender: {
         userId: user.id,

@@ -158,8 +158,26 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   `/teams/:teamId/schedules/:id`; matches route to `/matches/:id`. Cards stored earlier with `/team-matches/:id` for a
   league/tournament match are returned with the competition route on read (the stored snapshot is unchanged). The
   target page enforces the recipient's own access. `shareCard` is `null` when hidden/deleted or when
-  the stored JSON is malformed (`route` must be a same-origin path). Notification body "일정을 공유했어요 · 제목" /
-  "매치를 공유했어요 · 제목".
+  the stored JSON is malformed (`route` must be a same-origin path). Notification/push body "일정을 공유했어요" (a team schedule's title is never
+  stored in the inbox — its audience can narrow later) / "매치를 공유했어요 · 제목". A message report's inquiry body carries the card
+  as the reporter saw it in that room (`내용: [일정] 팀 일정` when redacted) plus a `카드: <kind> <targetId>` evidence line.
+  **Audience of a team-schedule card** (the readers of a card must be a subset of who may see the schedule). Schedule
+  `visibility` values: `PUBLIC` — any room; `TEAM` / `MEMBERS` (team members) — only the chat room of that same team
+  (`room.teamId = schedule.teamId`), any other room (match, team match, contact, another team) gets 400
+  `VALIDATION_FAILED` field `share` ("이 일정은 팀 채팅방에서만 공유할 수 있어요."), checked after the sender's own view check so
+  a non-member never learns the schedule exists; `PRIVATE` (owner/manager only) — never shareable, not even into the
+  team's own room (it has ordinary members), rejected with the same 400 as an unreadable schedule ("공유할 일정을 찾을 수
+  없어요."). Match shares go to any room. The same rule applies when reading stored cards (`GET .../messages`, and the
+  room-list `lastMessage.contentPreview`): a card whose schedule is not `PUBLIC` is returned with `title = "팀 일정"`,
+  `startAt = null`, `place = null` and `content = "[일정] 팀 일정"` unless the room is that schedule's team room — and for
+  `PRIVATE` unless the viewer is also an active owner/manager of that team; a schedule that no longer exists, or that the
+  schedule detail page itself would 404 (its team is not `active` or is soft-deleted; it is linked to a cancelled/archived/
+  deleted team match or a deleted/on-hold league or tournament match), is treated the same — even when it is `PUBLIC`. Sending
+  such a schedule is rejected with the same 400 as an unreadable one. `kind`/`targetId`/`route` stay so a team member can
+  still open it (the schedule page checks access). The schedule audience is read with one schedule `findMany` per page plus
+  one batched team lookup (and one batched team-match lookup only when a schedule is linked to a team match, one team-role
+  lookup only when the page holds a `PRIVATE` card). Phone-number shapes in a card's `title`/`place` are masked (`***-****-****`, same pattern as the web's
+  `maskContactNumbers`) both in the stored snapshot and on read.
 - File messages (Task 181 ③): `messageType = "file"`, `content = "[파일] 이름"`, `file = { name, size, mimeType }` (never
   the storage path; `null` when hidden/deleted or the upload was deleted). Notification body "파일을 보냈어요 · 이름".
   Files live outside the public `/uploads` path and are readable only through the download route above. Reports append

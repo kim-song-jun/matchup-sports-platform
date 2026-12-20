@@ -105,6 +105,16 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     expect(seen).toEqual(expected);
   });
 
+  it('previews a share card as its card text with contact numbers masked, not the stored body', async () => {
+    const room = await teamRoom('Reads share preview', [ids.c, ids.b], at(12));
+    await prisma.v1ChatMessage.create({ data: {
+      chatRoomId: room.id, senderUserId: ids.b, messageType: 'share', sentAt: at(12),
+      body: '[매치] 연락 010-1234-5678 주세요',
+      shareCard: { kind: 'match', targetId: 'm-1', title: '연락 010-1234-5678 주세요', startAt: null, place: null, sub: null, route: '/matches/m-1' },
+    } });
+    expect(await rowFor(ids.c, room.id)).toMatchObject({ lastMessage: { contentPreview: '[매치] 연락 ***-****-**** 주세요' } });
+  });
+
   it('lists an overdue contact room as archived at read time without writing', async () => {
     const away = await prisma.v1Team.create({ data: {
       ownerUserId: ids.outsider, sportId, regionId, name: 'Reads contact away', memberships: { create: [{ userId: ids.outsider, role: 'owner' }] },

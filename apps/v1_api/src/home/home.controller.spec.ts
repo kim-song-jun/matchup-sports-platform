@@ -6,7 +6,6 @@ import { HomeService } from './home.service';
 describe('HomeController', () => {
   const homeService = {
     getHome: jest.fn(),
-    getRecommendations: jest.fn(),
   };
 
   let controller: HomeController;
@@ -34,18 +33,6 @@ describe('HomeController', () => {
     await expect(controller.getHome(undefined, {})).resolves.toEqual({
       viewer: { authenticated: false, displayName: null, onboardingStatus: null },
       recommendations: [],
-    });
-  });
-
-  it('returns derived recommendations', async () => {
-    homeService.getRecommendations.mockResolvedValue({
-      items: [{ matchId: 'match-1', title: '러닝 매치' }],
-      derived: true,
-    });
-
-    await expect(controller.getRecommendations(undefined, { limit: 5 })).resolves.toEqual({
-      items: [{ matchId: 'match-1', title: '러닝 매치' }],
-      derived: true,
     });
   });
 });

@@ -12,6 +12,7 @@ import { trackEvent } from '@/lib/analytics';
 import { gaClick } from '@/lib/click-analytics';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { AUTH_NOTICE_STAGE } from '@/components/auth/auth-page';
+import { josa } from '@/lib/korean';
 import { teamRecruitmentLabel } from '@/lib/v1-status-labels';
 
 type SearchState = 'results' | 'new' | 'empty' | 'error' | 'stale';
@@ -20,11 +21,23 @@ type SearchSection = 'match' | 'team_match' | 'team' | 'league';
 type SearchSource = 'typed' | 'recent' | 'url';
 
 type SearchResultItem = { section: SearchSection; title: string; meta: string; href: string };
-type SearchGroup = { section: SearchSection; items: SearchResultItem[]; hasMore: boolean };
+// loading/error 는 그 종류의 요청만 아직 오는 중이거나 실패한 상태 — 다른 종류의 결과는 그대로 보여 준다.
+type SearchGroupStatus = 'loading' | 'error' | 'ready';
+type SearchGroup = { section: SearchSection; items: SearchResultItem[]; hasMore: boolean; status: SearchGroupStatus; fetching: boolean; retry: () => void };
+type SearchGroupQuery<T> = {
+  data?: { items?: T[]; pageInfo?: { hasNext?: boolean } | null };
+  isLoading: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  refetch: () => unknown;
+};
 
 // 소제목 순서 = 지금 바로 참여할 수 있는 정도: 시간이 정해진 경기(개인 매치 → 팀매치)를 먼저,
 // 그다음 가입할 팀, 시즌 단위로 오래 가는 정규 리그를 마지막에 둔다.
 const GROUP_LABEL: Record<SearchSection, string> = { match: '매치', team_match: '팀매치', team: '팀', league: '정규 리그' };
+const SECTION_ORDER: readonly SearchSection[] = ['match', 'team_match', 'team', 'league'];
+// 처음 화면의 안내는 소제목과 같은 이름·순서에서 만든다 — 종류가 늘거나 이름이 바뀌어도 한 곳만 고친다.
+const SEARCH_SCOPE_SUB = `${josa(SECTION_ORDER.map((section) => GROUP_LABEL[section]).join('·'), ['을', '를'])} 한 번에 찾아요.`;
 const VISIBLE_PER_GROUP = 3;
 type ExpandedGroups = { sections: SearchSection[]; focusHref: string | null };
 const COLLAPSED: ExpandedGroups = { sections: [], focusHref: null };
@@ -60,29 +73,34 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   const teamMatchesQuery = useV1TeamMatches(filters, { enabled: shouldSearch });
   const teamsQuery = useV1Teams(teamFilters, { enabled: shouldSearch });
   const leagueMatchesQuery = useV1LeagueMatches(leagueFilters, { enabled: shouldSearch });
-  const groups = useMemo<SearchGroup[]>(() => {
-    if (!shouldSearch) return [];
-    const ordered: SearchGroup[] = [
-      { section: 'match', items: (matchesQuery.data?.items ?? []).map(toMatchResult), hasMore: matchesQuery.data?.pageInfo?.hasNext === true },
-      { section: 'team_match', items: (teamMatchesQuery.data?.items ?? []).map(toTeamMatchResult), hasMore: teamMatchesQuery.data?.pageInfo?.hasNext === true },
-      { section: 'team', items: (teamsQuery.data?.items ?? []).map(toTeamResult), hasMore: teamsQuery.data?.pageInfo?.hasNext === true },
-      { section: 'league', items: (leagueMatchesQuery.data?.items ?? []).map(toLeagueResult), hasMore: leagueMatchesQuery.data?.pageInfo?.hasNext === true },
-    ];
-    return ordered.filter((group) => group.items.length > 0);
-  }, [leagueMatchesQuery.data, matchesQuery.data, shouldSearch, teamMatchesQuery.data, teamsQuery.data]);
+  const groups: SearchGroup[] = shouldSearch
+    ? [
+        toGroup('match', matchesQuery, toMatchResult),
+        toGroup('team_match', teamMatchesQuery, toTeamMatchResult),
+        toGroup('team', teamsQuery, toTeamResult),
+        toGroup('league', leagueMatchesQuery, toLeagueResult),
+      ]
+    : [];
   const totalResultCount = groups.reduce((sum, group) => sum + group.items.length, 0);
+  // 결과 칸에 그릴 종류: 결과가 온 것 + 아직 오는 중이거나 실패한 것(결과 없이 끝난 종류는 그리지 않는다).
+  const shownGroups = groups.filter((group) => group.status !== 'ready' || group.items.length > 0);
   // 새 검색을 시작하는 모든 길(제출·최근 검색어·지우기)이 펼침을 접는다 — 나중에 같은 검색어로 돌아와도 3개씩 접힌 채여야 한다.
   // 「더 보기」 버튼은 눌리면 사라지므로 포커스는 새로 나타난 첫 결과로 옮긴다.
   const [expanded, setExpanded] = useState<ExpandedGroups>(COLLAPSED);
   const { sections: expandedSections, focusHref } = expanded;
   const headingIdPrefix = useId();
   let nextPosition = 1;
-  const groupViews = groups.map((group) => {
+  const groupViews = shownGroups.map((group) => {
     const visibleItems = expandedSections.includes(group.section) ? group.items : group.items.slice(0, VISIBLE_PER_GROUP);
     const view = { group, visibleItems, hiddenCount: group.items.length - visibleItems.length, firstPosition: nextPosition };
     nextPosition += visibleItems.length;
     return view;
   });
+  // 화면 전체를 오류·로딩으로 바꾸는 것은 네 종류가 모두 실패했거나 모두 오는 중일 때뿐이다.
+  const allFailed = shouldSearch && groups.every((group) => group.status === 'error');
+  const allLoading = shouldSearch && groups.every((group) => group.status === 'loading');
+  const allSettled = shouldSearch && groups.every((group) => group.status === 'ready');
+  // 검색 기록(analytics)은 네 종류가 모두 끝나 결과 수가 확정된 뒤에만 남긴다.
   const loading = shouldSearch && (matchesQuery.isLoading || teamMatchesQuery.isLoading || teamsQuery.isLoading || leagueMatchesQuery.isLoading);
   const errored = shouldSearch && (matchesQuery.isError || teamMatchesQuery.isError || teamsQuery.isError || leagueMatchesQuery.isError);
 
@@ -90,10 +108,10 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     if (state !== 'results') {
       return state;
     }
-    if (errored) return 'error';
-    if (loading) return 'stale';
+    if (allFailed) return 'error';
+    if (allLoading) return 'stale';
     return submittedQuery.trim() ? 'results' : 'new';
-  }, [errored, loading, state, submittedQuery]);
+  }, [allFailed, allLoading, state, submittedQuery]);
 
   useEffect(() => {
     if (state !== 'results') return;
@@ -192,12 +210,12 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   }
 
   function retry() {
-    void Promise.all([matchesQuery.refetch(), teamMatchesQuery.refetch(), teamsQuery.refetch(), leagueMatchesQuery.refetch()]);
+    for (const group of groups) group.retry();
   }
 
   // 결과는 API 에서 온 것만 그린다. 예전엔 /search/new 가 코드에 박힌 카드 3장(죽은 /…/sample
   // 링크)을 그렸다(2026-09-04 감사 결함) — 가짜 데이터는 어떤 상태에서도 렌더하지 않는다.
-  const hasEmptyApiResults = shouldSearch && !loading && !errored && totalResultCount === 0;
+  const hasEmptyApiResults = allSettled && totalResultCount === 0;
   const effectiveViewState = viewState === 'results' && hasEmptyApiResults ? 'empty' : viewState;
 
   return (
@@ -263,7 +281,8 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
               <div className="tm-text-label">검색 결과</div>
               {submittedQuery ? (
                 <div className="tm-text-caption" style={{ marginTop: 2 }}>
-                  {submittedQuery} · 매치/팀매치/팀/정규 리그 통합 조회
+                  {submittedQuery}
+                  {allSettled && totalResultCount > 0 ? ` · 결과 ${totalResultCount}개${groups.some((group) => group.hasMore) ? ' 이상' : ''}` : ''}
                 </div>
               ) : null}
             </div>
@@ -273,27 +292,40 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
                 {groupViews.map(({ group, visibleItems, hiddenCount, firstPosition }) => {
                   const headingId = `${headingIdPrefix}-${group.section}`;
                   return (
-                    <section key={group.section} aria-labelledby={headingId}>
+                    <section key={group.section} aria-labelledby={headingId} aria-busy={group.status === 'loading' || undefined}>
                       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
                         <h2 id={headingId} className="tm-text-label" style={{ margin: 0, color: 'var(--text-strong)' }}>{GROUP_LABEL[group.section]}</h2>
-                        <span className="tm-text-caption">{group.items.length}개{group.hasMore ? ' 이상' : ''}</span>
+                        {group.status === 'ready' ? <span className="tm-text-caption">{group.items.length}개{group.hasMore ? ' 이상' : ''}</span> : null}
                       </div>
-                      <div className="tm-search-results-list" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
-                        {visibleItems.map((item, index) => (
-                          <button
-                            key={item.href}
-                            ref={item.href === focusHref ? focusOnMount : undefined}
-                            type="button"
-                            onClick={() => router.push(item.href)}
-                            className="tm-card tm-card-interactive tm-search-result-card"
-                            style={{ width: '100%', minHeight: 56, textAlign: 'left', border: 0, background: 'var(--bg)', padding: '12px 16px' }}
-                            {...gaClick('search_result', { position: firstPosition + index, section: item.section })}
-                          >
-                            <div className="tm-text-card-title">{item.title}</div>
-                            <div className="tm-text-caption" style={{ marginTop: 4 }}>{item.meta}</div>
-                          </button>
-                        ))}
-                      </div>
+                      {group.status === 'loading' ? (
+                        <>
+                          <div className="tm-skeleton" aria-hidden="true" style={{ height: 56, marginTop: 8, borderRadius: 'var(--radius-control)' }} />
+                          <span className="sr-only" role="status">불러오는 중이에요</span>
+                        </>
+                      ) : null}
+                      {group.status === 'error' ? (
+                        <div style={{ marginTop: 8 }}>
+                          <ErrorState compact title="불러오지 못했어요" message="이 목록만 다시 불러올 수 있어요." onRetry={group.retry} retryLabel="다시 불러오기" retryPending={group.fetching} />
+                        </div>
+                      ) : null}
+                      {visibleItems.length > 0 ? (
+                        <div className="tm-search-results-list" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                          {visibleItems.map((item, index) => (
+                            <button
+                              key={item.href}
+                              ref={item.href === focusHref ? focusOnMount : undefined}
+                              type="button"
+                              onClick={() => router.push(item.href)}
+                              className="tm-card tm-card-interactive tm-search-result-card"
+                              style={{ width: '100%', minHeight: 56, textAlign: 'left', border: 0, background: 'var(--bg)', padding: '12px 16px' }}
+                              {...gaClick('search_result', { position: firstPosition + index, section: item.section })}
+                            >
+                              <div className="tm-text-card-title">{item.title}</div>
+                              <div className="tm-text-caption" style={{ marginTop: 4 }}>{item.meta}</div>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
                       {hiddenCount > 0 ? (
                         <button
                           type="button"
@@ -316,7 +348,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
               <EmptyState
                 illustration={{ name: AUTH_NOTICE_STAGE.illustration }}
                 title="무엇을 찾고 있나요?"
-                sub="매치·팀·리그를 한 번에 찾아요."
+                sub={SEARCH_SCOPE_SUB}
               />
             ) : null}
 
@@ -351,6 +383,20 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
       ) : null}
     </div>
   );
+}
+
+function toGroup<T>(section: SearchSection, query: SearchGroupQuery<T>, toResult: (item: T) => SearchResultItem): SearchGroup {
+  const items = (query.data?.items ?? []).map(toResult);
+  // 결과가 이미 있으면 새로 고침이 실패해도 그 결과를 계속 보여 준다.
+  const status: SearchGroupStatus = items.length > 0 ? 'ready' : query.isLoading ? 'loading' : query.isError ? 'error' : 'ready';
+  return {
+    section,
+    items,
+    hasMore: query.data?.pageInfo?.hasNext === true,
+    status,
+    fetching: query.isFetching === true,
+    retry: () => void query.refetch(),
+  };
 }
 
 function focusOnMount(element: HTMLButtonElement | null) {

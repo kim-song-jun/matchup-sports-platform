@@ -3,7 +3,6 @@ import { NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger as PinoNestLogger } from 'nestjs-pino';
-import * as compression from 'compression';
 import * as path from 'path';
 import { AppModule } from './app.module';
 import { createGlobalValidationPipe } from './common/global-validation-pipe';
@@ -32,7 +31,7 @@ async function bootstrap() {
 
   app.enableShutdownHooks();
   app.set('trust proxy', 1);
-  app.use(compression());
+  // No compression() here: nginx gzips browser-facing /api/v1 responses (deploy/nginx*.conf gzip_proxied).
   if (frontendOrigin) {
     app.use(createV1MutationOriginMiddleware(frontendOrigin));
   }

@@ -436,7 +436,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
   });
 
   /**
-   * 팀 활동·팀매치 푸시는 서버가 밤 9시~아침 9시에 보내지 않는다(notifications.service 의 NIGHT_HELD_PREF_FIELDS).
+   * NotificationsService 를 거치는 팀 활동·팀매치 푸시는 서버가 밤 9시~아침 9시에 보내지 않는다(NIGHT_HELD_PREF_FIELDS). 경기 결과·출전정지·기록 연결은 예외다.
    * 푸시를 켜지 않은 사람도 알림 종류를 고르므로 푸시 구독 여부와 무관하게 늘 보여야 한다.
    */
   it('푸시를 켜지 않았어도 밤에는 팀 푸시가 가지 않는다는 안내를 알림 종류 아래에 보여 준다', () => {
@@ -450,7 +450,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
     renderWithClient(<NotificationSettingsPageClient />);
 
     expect(
-      screen.getByText(/밤 9시~아침 9시에는 팀 활동·팀매치 푸시를 보내지 않고 알림함에만 쌓여요\. 그 밤이 끝나기 전에 시작하는 일정·경기 알림은 밤에도 푸시로 보내요/),
+      screen.getByText(/밤 9시~아침 9시에는 팀 활동·팀매치 신청·변경 푸시를 보내지 않고 알림함에만 쌓여요\. 경기 결과·출전정지·기록 연결 알림과, 그 밤이 끝나기 전에 시작하는 일정·경기 알림은 밤에도 푸시로 보내요/),
     ).toBeInTheDocument();
   });
 

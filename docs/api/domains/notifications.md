@@ -269,8 +269,10 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
   outbox 키 `team-match-lineup-included:{lineupId}:{userId}`, payload `{ lineupId, userId }`(제출본에 원래 있던 선수는 이때 받지 않는다).
 - **발송 경로**: 일정 생성·취소와 참석명단 포함은 같은 트랜잭션의 outbox 행(`SCHEDULE_CREATED_NOTIFICATION`·
   `SCHEDULE_CANCELLED_NOTIFICATION`·`TEAM_MATCH_LINEUP_INCLUDED_NOTIFICATION`)을 게임 운영 워커가 받아 쓴다(실시간 소켓 이벤트 없음 — 목록 polling 으로 보인다).
-- **밤(KST 21~09시)**: 팀(`teamEnabled`)·경기(`teamMatchEnabled`) 사건 알림은 알림함 행만 남기고 푸시하지 않는다(아침에 몰아 보내지도 않음).
+- **밤(KST 21~09시)**: `NotificationsService` 를 거치는 팀(`teamEnabled`)·경기(`teamMatchEnabled`) 사건 알림은 알림함 행만 남기고 푸시하지 않는다(아침에 몰아 보내지도 않음).
   그 밤이 끝나기(다음 9시) 전에 시작하는 일정·경기에 관한 알림은 밤에도 푸시한다.
+  `WebPushService.sendToUser` 를 직접 부르는 경기 결과 확정(리그·팀매치)·출전정지·경고 임박·기록 연결(승인 요청·승인·거절·만료) 알림은 이 보류를 받지 않고 밤에도 푸시한다.
+  설정 화면의 안내 문장(`NotificationSettingsPageClient`)이 이 목록을 그대로 말하므로, 직접 푸시하는 경로를 더하거나 빼면 문장도 같이 고친다.
 - **참석명단 미제출 안내**(팀장·매니저, `teamEnabled`): 킥오프 2시간 전 알림의 시각이 밤이면 밤이 시작되기 전 마지막 스캔(20:45~21:00)에
   앞당겨 보내고(본문에 킥오프 일시), 그 뒤에 잡힌 경기면 알림함에만 남긴다. 킥오프 시각이 지나도 미제출이면 `경기 시간이 됐어요 — 참석명단을 제출해 주세요`
   를 한 번 보낸다(밤이면 알림함만). 같은 스캔이 어느 경기·팀에 킥오프 2시간 전 안내(앞당긴 것 포함, 이미 보냈으면 키 중복으로

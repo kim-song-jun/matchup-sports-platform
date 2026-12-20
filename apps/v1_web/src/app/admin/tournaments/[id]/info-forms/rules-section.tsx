@@ -165,7 +165,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
     }
     if (options.isPending) return { text: '선택지를 불러오는 중이에요…', tone: 'muted' };
     if (options.isError || !options.data) {
-      return { text: `${subject} 선택지를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.${now}`, tone: 'error' };
+      return { text: `${subject} 선택지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.${now}`, tone: 'error' };
     }
     if (!options.data.supported) {
       return { text: `이 종목은 아직 ${subject === '출전 인원' ? '출전 인원을' : '교체 방식을'} 고를 수 없어요.`, tone: 'muted' };

@@ -122,7 +122,7 @@ export function RosterModal({
 
   const handleAddPlayer = () => {
     if (!selectedMember) {
-      setAddError('추가할 팀원을 선택해주세요.');
+      setAddError('추가할 팀원을 선택해 주세요.');
       return;
     }
     // 버튼이 열려 있어도 마지막에 한 번 더 본다 — 목록 갱신과 클릭이 겹치면 버튼 상태가

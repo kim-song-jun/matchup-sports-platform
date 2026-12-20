@@ -120,7 +120,7 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
     try {
       await action(await persist());
     } catch (err) {
-      setError(extractErrorMessage(err, '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      setError(extractErrorMessage(err, '처리하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setConfirm(null);
     }

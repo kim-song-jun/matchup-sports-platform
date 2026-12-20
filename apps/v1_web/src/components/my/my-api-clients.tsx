@@ -1721,9 +1721,9 @@ export function NotificationSettingsPageClient() {
                 여기서 끈 종류는 알림함과 푸시 알림 모두에서 빠져요.
               </div>
             ) : null}
-            {/* 서버는 팀 활동·팀매치 사건 알림만 밤에 보류한다(notifications.service NIGHT_HELD_PREF_FIELDS). */}
+            {/* 보류는 NotificationsService 를 거치는 팀 활동·팀매치 알림뿐이다. 경기 결과·출전정지·기록 연결은 webPush 를 직접 불러 밤에도 간다. */}
             <div className="tm-text-caption tm-my-settings-footnote">
-              밤 9시~아침 9시에는 팀 활동·팀매치 푸시를 보내지 않고 알림함에만 쌓여요. 그 밤이 끝나기 전에 시작하는 일정·경기 알림은 밤에도 푸시로 보내요.
+              밤 9시~아침 9시에는 팀 활동·팀매치 신청·변경 푸시를 보내지 않고 알림함에만 쌓여요. 경기 결과·출전정지·기록 연결 알림과, 그 밤이 끝나기 전에 시작하는 일정·경기 알림은 밤에도 푸시로 보내요.
             </div>
             {alimtalkPhone !== null ? (
               <div className="tm-text-caption tm-my-settings-footnote">

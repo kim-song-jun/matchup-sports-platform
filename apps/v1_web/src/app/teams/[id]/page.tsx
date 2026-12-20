@@ -8,7 +8,7 @@ import {
   fetchPublicV1,
 } from '@/lib/seo';
 import { buildTeamDiscoveryMetadata } from '@/lib/team-discovery-metadata';
-import { resolveTeamLogoUrl } from '@/lib/team-logo-presets';
+import { teamShareImage } from '@/lib/share-preview';
 import { buildBreadcrumbLd, buildSportsTeamLd, displayRegionName } from '@/lib/structured-data';
 import type { V1TeamDetail } from '@/types/api';
 
@@ -26,15 +26,16 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     ...team,
     regionName: displayRegionName(team),
   });
-  const logoUrl = resolveTeamLogoUrl({ teamId: team.id ?? team.teamId ?? id, logoUrl: team.profile?.logoUrl });
-  const coverImageUrl = team.profile?.coverImageUrl || undefined;
 
   return buildPublicMetadata({
     title: discovery.title,
     description: discovery.description,
     path: `/teams/${id}`,
-    image: coverImageUrl || logoUrl || undefined,
-    squareImage: !coverImageUrl && Boolean(logoUrl),
+    ...teamShareImage({
+      teamId: team.id ?? team.teamId ?? id,
+      logoUrl: team.profile?.logoUrl,
+      coverImageUrl: team.profile?.coverImageUrl,
+    }),
   });
 }
 

@@ -5,6 +5,8 @@ import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver } from './share-cards/share-card.resolve';
 
 const userA = { id: 'user-a', email: 'a@teameet.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const userB = { id: 'user-b', email: 'b@teameet.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
@@ -46,8 +48,8 @@ describe('ChatService room polish', () => {
   let service: ChatService;
   let prisma: {
     v1ChatRoom: { findFirst: jest.Mock; findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
-    v1Match: { findFirst: jest.Mock; findUnique: jest.Mock };
-    v1MatchParticipant: { findFirst: jest.Mock };
+    v1Match: { findFirst: jest.Mock; findUnique: jest.Mock; findMany: jest.Mock };
+    v1MatchParticipant: { findFirst: jest.Mock; groupBy: jest.Mock };
     v1ChatMessage: { findMany: jest.Mock; findUnique: jest.Mock; create: jest.Mock; count: jest.Mock };
     v1ChatRoomParticipant: { findMany: jest.Mock; findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     v1Notification: { createMany: jest.Mock };
@@ -63,6 +65,7 @@ describe('ChatService room polish', () => {
     prisma = {
       v1ChatRoom: { findFirst: jest.fn(), findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
       v1Match: {
+        findMany: jest.fn().mockResolvedValue([]),
         // 열람 시작(matchChatHistory) — 승인 시각이 없는 참가자: 예전처럼 입장 시각부터 보인다.
         findUnique: jest.fn().mockResolvedValue({ hostUserId: 'host-user', participants: [] }),
         findFirst: jest.fn().mockResolvedValue({
@@ -70,7 +73,7 @@ describe('ChatService room polish', () => {
           participants: [{ userId: userA.id, role: 'participant' }],
         }),
       },
-      v1MatchParticipant: { findFirst: jest.fn().mockResolvedValue({ id: 'match-participant-a' }) },
+      v1MatchParticipant: { findFirst: jest.fn().mockResolvedValue({ id: 'match-participant-a' }), groupBy: jest.fn().mockResolvedValue([]) },
       v1ChatMessage: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), count: jest.fn() },
       v1ChatRoomParticipant: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
       v1Notification: { createMany: jest.fn() },
@@ -84,6 +87,8 @@ describe('ChatService room polish', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ChatService,
+        ShareCardResolver,
+        ShareCardOverlay,
         { provide: PrismaService, useValue: prisma },
         { provide: RealtimeGateway, useValue: realtime },
         { provide: WebPushService, useValue: { sendToUser: jest.fn().mockResolvedValue(undefined) } },
@@ -245,6 +250,10 @@ describe('ChatService room polish', () => {
       senderUser: { id: userA.id, profile: { nickname: 'Alice', displayName: null, profileImageUrl: null } },
     });
     prisma.v1ChatMessage.findMany.mockResolvedValue([shareMessage('share-1', 'sent'), shareMessage('share-2', 'hidden')]);
+    prisma.v1Match.findMany.mockResolvedValue([{
+      id: 'm-1', hostUserId: 'host-user', status: 'recruiting', title: '토요일 풋살', startAt: new Date('2026-06-27T10:00:00Z'), endAt: null,
+      deadlineAt: null, proceedConfirmedAt: null, maxParticipants: 10, placeName: '잠실', imageUrl: null, sport: { code: 'futsal' }, participants: [], applications: [],
+    }]);
     prisma.$queryRaw.mockResolvedValue([
       { userId: userA.id, visibleFromAt, lastReadAt: sentAt, blockedWith: [] },
       { userId: userB.id, visibleFromAt, lastReadAt: null, blockedWith: [] },
@@ -253,7 +262,7 @@ describe('ChatService room polish', () => {
     const result = await service.messages(userA, 'room-1', { limit: 30 });
 
     expect(result.items).toEqual([
-      expect.objectContaining({ messageId: 'share-1', messageType: 'share', shareCard: card, unreadCount: 1 }),
+      expect.objectContaining({ messageId: 'share-1', messageType: 'share', shareCard: expect.objectContaining(card), unreadCount: 1 }),
       expect.objectContaining({ messageId: 'share-2', content: null, shareCard: null }),
     ]);
   });

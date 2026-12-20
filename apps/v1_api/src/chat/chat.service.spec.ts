@@ -21,7 +21,9 @@ import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { matchChatReadableWhere, matchChatReaderUserWhere } from './chat-entitlement';
-import { ChatService, parseShareCard } from './chat.service';
+import { ChatService } from './chat.service';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver } from './share-cards/share-card.resolve';
 
 // ─── shared test fixtures ──────────────────────────────────────────────────────
 
@@ -103,6 +105,19 @@ function roomWithTwoRecipients() {
   };
 }
 
+/** `ShareCardOverlay` 가 일정 카드를 덧입힐 때 읽는 일정 행. */
+function scheduleRow(id: string, teamId = 'team-1', teamMatchId: string | null = null, visibility = 'PUBLIC') {
+  return { id, teamId, teamMatchId, visibility, state: 'SCHEDULED', startAt: new Date('2026-10-04T10:00:00Z'), rsvpDeadlineAt: null, guestRecruitment: null };
+}
+
+/** `ShareCardOverlay` 가 매치 카드를 덧입힐 때 읽는 매치 행(모집 중·시작 전). */
+function matchRow(id: string, title: string, placeName: string | null) {
+  return {
+    id, hostUserId: 'host-user', status: 'recruiting', title, startAt: new Date('2026-10-04T10:00:00Z'), endAt: null, deadlineAt: null,
+    proceedConfirmedAt: null, maxParticipants: 10, placeName, imageUrl: null, sport: { code: 'futsal' }, participants: [], applications: [],
+  };
+}
+
 // ─── test suite ────────────────────────────────────────────────────────────────
 
 describe('ChatService', () => {
@@ -134,8 +149,8 @@ describe('ChatService', () => {
     v1Notification: { createMany: jest.Mock };
     v1NotificationPreference: { findMany: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock };
-    v1Match: { findFirst: jest.Mock; findUnique: jest.Mock };
-    v1MatchParticipant: { findFirst: jest.Mock };
+    v1Match: { findFirst: jest.Mock; findUnique: jest.Mock; findMany: jest.Mock };
+    v1MatchParticipant: { findFirst: jest.Mock; groupBy: jest.Mock };
     v1TeamMembership: { findFirst: jest.Mock; findMany: jest.Mock };
     v1TeamMatch: { findFirst: jest.Mock; findMany: jest.Mock };
     v1UploadAsset: { findFirst: jest.Mock };
@@ -178,6 +193,7 @@ describe('ChatService', () => {
       v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
       v1StatusChangeLog: { create: jest.fn().mockResolvedValue({ id: 'log-1' }) },
       v1Match: {
+        findMany: jest.fn().mockResolvedValue([]),
         // 열람 시작(matchChatHistory) — 승인 시각이 없는 참가자: 예전처럼 입장 시각부터 보인다.
         findUnique: jest.fn().mockResolvedValue({ hostUserId: 'host-user', participants: [] }),
         findFirst: jest.fn().mockResolvedValue({
@@ -186,7 +202,7 @@ describe('ChatService', () => {
           participants: [{ userId: userA.id, role: 'participant', status: 'active' }],
         }),
       },
-      v1MatchParticipant: { findFirst: jest.fn() },
+      v1MatchParticipant: { findFirst: jest.fn(), groupBy: jest.fn().mockResolvedValue([]) },
       v1TeamMembership: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       v1TeamMatch: { findFirst: jest.fn(), findMany: jest.fn() },
       v1UploadAsset: { findFirst: jest.fn() },
@@ -206,6 +222,8 @@ describe('ChatService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ChatService,
+        ShareCardResolver,
+        ShareCardOverlay,
         { provide: PrismaService, useValue: prisma },
         { provide: RealtimeGateway, useValue: realtimeGateway },
         { provide: WebPushService, useValue: webPushService },
@@ -381,14 +399,16 @@ describe('ChatService', () => {
     it('팀원이 팀 매치 일정을 공유하면 상대 팀도 열 수 있는 팀 매치 화면 카드로 저장한다', async () => {
       arrangeSend(makeTeamRoom('team-1'));
       prisma.v1TeamSchedule.findFirst.mockResolvedValue({ id: 'sch-1', teamId: 'team-1', teamMatchId: 'tm-1', title: '토요일 친선', startAt: new Date('2026-10-04T10:00:00Z'), visibility: 'TEAM', state: 'SCHEDULED' });
-      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC' });
+      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC', sport: { code: 'futsal' } });
       prisma.v1TeamMembership.findFirst.mockResolvedValue({ id: 'mem-1' });
       prisma.v1TeamMatch.findFirst.mockResolvedValue({ id: 'tm-1', placeName: '잠실 풋살장', leagueId: null, tournamentId: null });
 
       const result = await service.sendMessage(userA, 'room-1', { share: { kind: 'team_schedule', targetId: 'sch-1' } });
 
       const card = { kind: 'team_schedule', targetId: 'sch-1', title: '토요일 친선', startAt: '2026-10-04T10:00:00.000Z', place: '잠실 풋살장', sub: '번개 FC', route: '/team-matches/tm-1' };
-      expect(prisma.v1ChatMessage.create).toHaveBeenCalledWith({ data: expect.objectContaining({ messageType: 'share', body: '[일정] 토요일 친선', shareCard: card }) });
+      expect(prisma.v1ChatMessage.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ messageType: 'share', body: '[일정] 토요일 친선', shareCard: { ...card, v: 2, sportCode: 'futsal', imageUrl: null, avatar: false, source: 'pick' } }),
+      });
       expect(result).toMatchObject({ messageType: 'share', content: '[일정] 토요일 친선', shareCard: card });
       expect(prisma.v1Notification.createMany).toHaveBeenCalledWith(
         expect.objectContaining({ data: [expect.objectContaining({ body: '일정을 공유했어요' })] }),
@@ -398,7 +418,7 @@ describe('ChatService', () => {
     it('대회·리그 경기 일정은 팀 매치 화면(대회 경기면 404)이 아니라 공개 경기 상세로 연다', async () => {
       arrangeSend(makeTeamRoom('team-1'));
       prisma.v1TeamSchedule.findFirst.mockResolvedValue({ id: 'sch-c', teamId: 'team-1', teamMatchId: 'tm-c', title: '공식 경기', startAt: new Date('2026-10-04T10:00:00Z'), visibility: 'TEAM', state: 'SCHEDULED' });
-      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC' });
+      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC', sport: { code: 'futsal' } });
       prisma.v1TeamMembership.findFirst.mockResolvedValue({ id: 'mem-1' });
 
       // 리그 대진은 tournamentId 도 리그 id 로 채워져 있다(league-fixture-creation.ts).
@@ -447,8 +467,9 @@ describe('ChatService', () => {
       );
       // 이 케이스는 경로만 본다 — 일정은 모두 공개라 카드가 그대로 나온다.
       prisma.v1TeamSchedule.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) =>
-        where.id.in.map((id) => ({ id, teamId: 'team-1', teamMatchId: null, visibility: 'PUBLIC' })),
+        where.id.in.map((id) => scheduleRow(id, 'team-1', null, 'PUBLIC')),
       );
+      prisma.v1Match.findMany.mockResolvedValue([matchRow('sch-match', '경기', '성수')]);
 
       const result = await service.messages(userA, 'room-1', { limit: 30 });
 
@@ -467,7 +488,7 @@ describe('ChatService', () => {
     it('팀원이 아니면 비공개 팀 일정을 공유할 수 없다(400, 존재를 드러내지 않음) · 공개 일정은 된다', async () => {
       arrangeSend();
       prisma.v1TeamSchedule.findFirst.mockResolvedValue({ id: 'sch-2', teamId: 'team-2', teamMatchId: null, title: '팀 훈련', startAt: new Date('2026-10-05T10:00:00Z'), visibility: 'TEAM', state: 'SCHEDULED' });
-      prisma.v1Team.findFirst.mockResolvedValue({ name: '천둥 FC' });
+      prisma.v1Team.findFirst.mockResolvedValue({ name: '천둥 FC', sport: { code: 'futsal' } });
       prisma.v1TeamMembership.findFirst.mockResolvedValue(null);
 
       await expect(service.sendMessage(userA, 'room-1', { share: { kind: 'team_schedule', targetId: 'sch-2' } })).rejects.toMatchObject({
@@ -484,12 +505,18 @@ describe('ChatService', () => {
       arrangeSend();
       const entitlement = await prisma.v1Match.findFirst();
       prisma.v1Match.findFirst.mockImplementation(async (args?: { select?: { placeName?: boolean } }) =>
-        args?.select?.placeName ? { id: 'match-9', title: '수요일 저녁 풋살', startAt: new Date('2026-10-08T11:00:00Z'), placeName: '성수 풋살파크', status: 'recruiting' } : entitlement,
+        args?.select?.placeName ? { id: 'match-9', title: '수요일 저녁 풋살', startAt: new Date('2026-10-08T11:00:00Z'), placeName: '성수 풋살파크', status: 'recruiting', imageUrl: null, sport: { code: 'futsal' } } : entitlement,
       );
 
       const result = await service.sendMessage(userA, 'room-1', { share: { kind: 'match', targetId: 'match-9' } });
 
-      expect(result.shareCard).toEqual({ kind: 'match', targetId: 'match-9', title: '수요일 저녁 풋살', startAt: '2026-10-08T11:00:00.000Z', place: '성수 풋살파크', sub: null, route: '/matches/match-9' });
+      // 소켓·POST 응답의 카드는 방 기준 스냅숏이라 읽을 때 덧입히는 값(live·viewer)이 없다.
+      expect(result.shareCard).toEqual({
+        kind: 'match', targetId: 'match-9', title: '수요일 저녁 풋살', startAt: '2026-10-08T11:00:00.000Z', place: '성수 풋살파크', sub: null, route: '/matches/match-9',
+        source: 'pick', sport: { code: 'futsal' }, image: null, live: null, viewer: null, rsvp: null,
+      });
+      // 받는 사람 화면에 붙는 소켓 페이로드도 같은 방 기준 카드다 — `live === null` 이 웹이 목록을 다시 받는 신호.
+      expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(userB.id, 'chat:message', expect.objectContaining({ shareCard: result.shareCard }));
       expect(prisma.v1Notification.createMany).toHaveBeenCalledWith(
         expect.objectContaining({ data: [expect.objectContaining({ body: '매치를 공유했어요 · 수요일 저녁 풋살' })] }),
       );
@@ -498,7 +525,7 @@ describe('ChatService', () => {
     it('취소·끝난 일정, 취소·보관된 매치는 공유할 수 없다 — 카드는 스냅숏이라 받는 사람이 진행되는 줄 안다', async () => {
       arrangeSend(makeTeamRoom('team-1'));
       prisma.v1TeamSchedule.findFirst.mockResolvedValue({ id: 'sch-3', teamId: 'team-1', teamMatchId: null, title: '취소된 훈련', startAt: new Date('2026-10-05T10:00:00Z'), visibility: 'TEAM', state: 'CANCELLED' });
-      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC' });
+      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC', sport: { code: 'futsal' } });
       prisma.v1TeamMembership.findFirst.mockResolvedValue({ id: 'mem-1' });
       await expect(service.sendMessage(userA, 'room-1', { share: { kind: 'team_schedule', targetId: 'sch-3' } })).rejects.toMatchObject({
         response: { code: 'VALIDATION_FAILED', details: { field: 'share' } },
@@ -515,7 +542,7 @@ describe('ChatService', () => {
     it('취소·삭제된 팀 매치나 숨겨진 대회·리그 경기에 걸린 일정은 공유할 수 없다 — 일정 상세도 그 일정을 못 찾는다', async () => {
       arrangeSend(makeTeamRoom('team-1'));
       prisma.v1TeamSchedule.findFirst.mockResolvedValue({ id: 'sch-1', teamId: 'team-1', teamMatchId: 'tm-1', title: '토요일 친선', startAt: new Date('2026-10-04T10:00:00Z'), visibility: 'TEAM', state: 'SCHEDULED' });
-      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC' });
+      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC', sport: { code: 'futsal' } });
       prisma.v1TeamMembership.findFirst.mockResolvedValue({ id: 'mem-1' });
       prisma.v1TeamMatch.findFirst.mockResolvedValue({ id: 'tm-1', placeName: '잠실', leagueId: null, tournamentId: null });
       prisma.v1TeamMatch.findMany.mockResolvedValue([{ id: 'tm-1' }]);
@@ -540,13 +567,6 @@ describe('ChatService', () => {
     it('공유와 텍스트·사진을 함께 보내면 400', async () => {
       await expect(service.sendMessage(userA, 'room-1', { content: '이거 봐', share: { kind: 'match', targetId: 'match-9' } })).rejects.toThrow(BadRequestException);
       expect(prisma.v1ChatMessage.create).not.toHaveBeenCalled();
-    });
-
-    it('parseShareCard: 모양이 어긋나거나 경로가 / 로 시작하지 않으면 카드 없이(null)', () => {
-      expect(parseShareCard({ kind: 'match', targetId: 'm', title: 't', route: 'https://evil.example' })).toBeNull();
-      expect(parseShareCard({ kind: 'nope', targetId: 'm', title: 't', route: '/matches/m' })).toBeNull();
-      expect(parseShareCard(null)).toBeNull();
-      expect(parseShareCard({ kind: 'match', targetId: 'm', title: 't', route: '/matches/m' })).toEqual({ kind: 'match', targetId: 'm', title: 't', startAt: null, place: null, sub: null, route: '/matches/m' });
     });
   });
 
@@ -576,7 +596,7 @@ describe('ChatService', () => {
       prisma.v1TeamMatch.findFirst.mockResolvedValue({ hostTeamId: 'team-1', approvedApplicantTeamId: 'team-2', platformManaged: false, createdByUserId: null });
       prisma.v1TeamContact.findFirst.mockResolvedValue({ fromTeamId: 'team-1', toTeamId: 'team-2' });
       prisma.v1TeamMatch.findMany.mockResolvedValue([]);
-      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC' });
+      prisma.v1Team.findFirst.mockResolvedValue({ name: '번개 FC', sport: { code: 'futsal' } });
       prisma.v1TeamSchedule.findFirst.mockResolvedValue({
         id: 'sch-1', teamId: 'team-1', teamMatchId: schedule.teamMatchId ?? null, title: schedule.title ?? '비공개 훈련',
         startAt: new Date('2026-10-04T10:00:00Z'), visibility: schedule.visibility, state: 'SCHEDULED',
@@ -645,7 +665,7 @@ describe('ChatService', () => {
 
     it('매치 공유는 방 종류와 무관하다', async () => {
       arrange(teamMatchRoom(), { visibility: 'TEAM' });
-      prisma.v1Match.findFirst.mockResolvedValue({ id: 'match-9', title: '수요일 저녁 풋살', startAt: new Date('2026-10-08T11:00:00Z'), placeName: '성수 풋살파크', status: 'recruiting' });
+      prisma.v1Match.findFirst.mockResolvedValue({ id: 'match-9', title: '수요일 저녁 풋살', startAt: new Date('2026-10-08T11:00:00Z'), placeName: '성수 풋살파크', status: 'recruiting', imageUrl: null, sport: { code: 'futsal' } });
 
       const result = await service.sendMessage(userA, 'room-1', { share: { kind: 'match', targetId: 'match-9' } });
 
@@ -679,7 +699,7 @@ describe('ChatService', () => {
         },
       });
       /** `operatorOf` — 읽는 사람이 팀장·매니저인 팀(없으면 일반 팀원). */
-      const arrangeRead = (room: ReturnType<typeof makeRoom>, messages: ReturnType<typeof stored>[], schedules: { id: string; teamId: string; teamMatchId: string | null; visibility: string }[], operatorOf: string[] = []) => {
+      const arrangeRead = (room: ReturnType<typeof makeRoom>, messages: ReturnType<typeof stored>[], schedules: ReturnType<typeof scheduleRow>[], operatorOf: string[] = []) => {
         prisma.v1ChatRoom.findFirst.mockResolvedValue(room);
         prisma.v1TeamMembership.findFirst.mockResolvedValue(owner);
         prisma.v1TeamMembership.findMany.mockResolvedValue(operatorOf.map((teamId) => ({ teamId })));
@@ -688,10 +708,10 @@ describe('ChatService', () => {
         prisma.v1TeamSchedule.findMany.mockResolvedValue(schedules);
       };
       const schedules = [
-        { id: 'sch-team', teamId: 'team-1', teamMatchId: null, visibility: 'TEAM' },
-        { id: 'sch-private', teamId: 'team-1', teamMatchId: null, visibility: 'PRIVATE' },
-        { id: 'sch-public', teamId: 'team-1', teamMatchId: null, visibility: 'PUBLIC' },
-        { id: 'sch-other', teamId: 'team-2', teamMatchId: null, visibility: 'MEMBERS' },
+        scheduleRow('sch-team', 'team-1', null, 'TEAM'),
+        scheduleRow('sch-private', 'team-1', null, 'PRIVATE'),
+        scheduleRow('sch-public', 'team-1', null, 'PUBLIC'),
+        scheduleRow('sch-other', 'team-2', null, 'MEMBERS'),
       ];
       const page = () => [
         stored('m1', 'sch-team'),
@@ -702,21 +722,27 @@ describe('ChatService', () => {
         stored('m6', 'match-1', { kind: 'match', title: '수요일 풋살', place: '성수', route: '/matches/match-1' }),
         stored('m7', 'sch-team'),
       ];
-      const redacted = (targetId: string, route = `/teams/team-1/schedules/${targetId}`) =>
-        ({ kind: 'team_schedule', targetId, title: '팀 일정', startAt: null, place: null, sub: '번개 FC', route });
+      /** 가려진 카드 — 제목·일시·장소·종목·이미지 없이 접힌 「볼 수 없음」 한 줄이고 경로·보조 줄만 남는다. */
+      const redacted = (targetId: string, route = `/teams/team-1/schedules/${targetId}`) => ({
+        kind: 'team_schedule', targetId, title: '팀 일정', startAt: null, place: null, sub: '번개 FC', route, sport: null, image: null,
+        live: expect.objectContaining({ state: 'unavailable', collapsed: true }), viewer: null,
+      });
+      /** 일정이 모두에게 사라졌으면 팀 화면도 없을 수 있어 보조 줄·경로까지 내리지 않는다. */
+      const gone = (targetId: string) => ({ ...redacted(targetId, '/teams'), sub: null });
 
       it('다른 방(매치 방)에서는 공개가 아닌 일정 카드를 제목·일시·장소 없이 내리고 경로는 남긴다 · 공개·매치 카드는 그대로', async () => {
         arrangeRead(makeRoom(), page(), schedules);
+        prisma.v1Match.findMany.mockResolvedValue([matchRow('match-1', '수요일 풋살', '성수')]);
 
         const { items } = await service.messages(userA, 'room-1', { limit: 30 });
 
-        expect(items.map((item) => item.shareCard)).toEqual([
+        expect(items.map((item) => item.shareCard)).toMatchObject([
           redacted('sch-team'),
           redacted('sch-private'),
-          { kind: 'team_schedule', targetId: 'sch-public', title: '공개 연습 ***-****-****', startAt: '2026-10-04T10:00:00.000Z', place: '잠실 풋살장', sub: '번개 FC', route: '/teams/team-1/schedules/sch-public' },
+          expect.objectContaining({ kind: 'team_schedule', targetId: 'sch-public', title: '공개 연습 ***-****-****', startAt: '2026-10-04T10:00:00.000Z', place: '잠실 풋살장', sub: '번개 FC', route: '/teams/team-1/schedules/sch-public' }),
           redacted('sch-other'),
-          redacted('sch-gone'),
-          { kind: 'match', targetId: 'match-1', title: '수요일 풋살', startAt: '2026-10-04T10:00:00.000Z', place: '성수', sub: '번개 FC', route: '/matches/match-1' },
+          gone('sch-gone'),
+          expect.objectContaining({ kind: 'match', targetId: 'match-1', title: '수요일 풋살', startAt: '2026-10-04T10:00:00.000Z', place: '성수', sub: '번개 FC', route: '/matches/match-1' }),
           redacted('sch-team'),
         ]);
         // 본문 대체 문구도 같은 값 — 카드만 가리고 content 로 제목이 새지 않게.
@@ -727,7 +753,7 @@ describe('ChatService', () => {
         expect(prisma.v1TeamSchedule.findMany).toHaveBeenCalledTimes(1);
         expect(prisma.v1TeamSchedule.findMany).toHaveBeenCalledWith({
           where: { id: { in: ['sch-team', 'sch-private', 'sch-public', 'sch-other', 'sch-gone'] } },
-          select: { id: true, teamId: true, teamMatchId: true, visibility: true },
+          select: expect.objectContaining({ id: true, teamId: true, teamMatchId: true, visibility: true }),
         });
       });
 
@@ -748,7 +774,7 @@ describe('ChatService', () => {
 
         expect(items[0].shareCard).toMatchObject({ title: '비공개 훈련', startAt: '2026-10-04T10:00:00.000Z', place: '잠실 풋살장' });
         expect(items[0].content).toBe('[일정] 비공개 훈련');
-        expect(items[3].shareCard).toEqual(redacted('sch-other'));
+        expect(items[3].shareCard).toMatchObject(redacted('sch-other'));
       });
 
       describe('이미 저장된 PRIVATE 일정 카드 — 팀장·매니저에게만', () => {
@@ -757,7 +783,7 @@ describe('ChatService', () => {
 
           const { items } = await service.messages(userA, 'room-1', { limit: 30 });
 
-          expect(items[0].shareCard).toEqual(redacted('sch-private'));
+          expect(items[0].shareCard).toMatchObject(redacted('sch-private'));
           expect(items[0].content).toBe('[일정] 팀 일정');
           expect(prisma.v1TeamMembership.findMany).toHaveBeenCalledWith({
             where: { userId: userA.id, status: 'active', role: { in: ['owner', 'manager'] }, teamId: { in: ['team-1'] } },
@@ -776,10 +802,10 @@ describe('ChatService', () => {
 
         it('다른 팀의 팀장·매니저이거나 다른 방이면 팀장이어도 가린다', async () => {
           arrangeRead(makeTeamRoom('team-1'), [stored('m2', 'sch-private')], schedules, ['team-2']);
-          expect((await service.messages(userA, 'room-1', { limit: 30 })).items[0].shareCard).toEqual(redacted('sch-private'));
+          expect((await service.messages(userA, 'room-1', { limit: 30 })).items[0].shareCard).toMatchObject(redacted('sch-private'));
 
           arrangeRead(makeRoom(), [stored('m2', 'sch-private')], schedules, ['team-1']);
-          expect((await service.messages(userA, 'room-1', { limit: 30 })).items[0].shareCard).toEqual(redacted('sch-private'));
+          expect((await service.messages(userA, 'room-1', { limit: 30 })).items[0].shareCard).toMatchObject(redacted('sch-private'));
         });
 
         it('비공개 일정이 없는 페이지는 팀 역할을 묻지 않는다', async () => {
@@ -794,7 +820,7 @@ describe('ChatService', () => {
       describe('일정 상세가 못 여는 일정의 카드 — 삭제된 일정처럼 가린다', () => {
         type TeamRow = { id: string; status: string; deletedAt: Date | null };
         const live = { id: 'team-1', status: 'active', deletedAt: null };
-        const schedule = (id: string, teamId = 'team-1', teamMatchId: string | null = null, visibility = 'PUBLIC') => ({ id, teamId, teamMatchId, visibility });
+        const schedule = scheduleRow;
         /** DB 대신: 팀은 `where` 의 status·deletedAt 으로 걸러 내고, 숨길 팀 매치는 DB 가 이미 가려 낸 id 로 준다. */
         const arrangeLiveness = (
           teams: TeamRow[],
@@ -887,7 +913,7 @@ describe('ChatService', () => {
         prisma.v1ChatMessage.findFirst.mockResolvedValue({
           id: 'msg-1', chatRoomId: 'room-1', senderUserId: userB.id, status: 'sent', messageType: 'share', attachmentAsset: null, ...message,
         });
-        prisma.v1TeamSchedule.findMany.mockResolvedValue(schedule ? [{ id: 'sch-1', teamId: 'team-1', teamMatchId: null, visibility: schedule.visibility }] : []);
+        prisma.v1TeamSchedule.findMany.mockResolvedValue(schedule ? [scheduleRow('sch-1', 'team-1', null, schedule.visibility)] : []);
         prisma.v1Inquiry.create.mockResolvedValue({ id: 'inq-1', category: 'report', title: '채팅 메시지 신고', relatedType: 'user', relatedId: userB.id, createdAt: new Date('2026-10-02T00:00:00Z') });
       };
       const report = async () => {
@@ -953,6 +979,7 @@ describe('ChatService', () => {
 
       it('매치 카드·일반 텍스트 메시지는 그대로 담고, 텍스트에는 카드 증거 줄이 없다', async () => {
         arrangeReport(makeRoom(), shareMessage('수요일 풋살', 'match', 'match-1'), null);
+        prisma.v1Match.findMany.mockResolvedValue([matchRow('match-1', '수요일 풋살', '잠실 풋살장')]);
         const matchCard = await report();
 
         prisma.v1Inquiry.create.mockClear();

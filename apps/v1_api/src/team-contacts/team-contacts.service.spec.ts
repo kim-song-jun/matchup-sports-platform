@@ -1,6 +1,8 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ChatService } from '../chat/chat.service';
+import { ShareCardOverlay } from '../chat/share-cards/share-card.overlay';
+import { ShareCardResolver } from '../chat/share-cards/share-card.resolve';
 import { TeamContactsService } from './team-contacts.service';
 
 // 이 레포의 유닛 테스트 관례: Prisma 는 전체 jest.fn() mock. 실 DB 를 쓰지 않는다.
@@ -51,7 +53,7 @@ function makeNotifications() {
 
 // 응답 시스템 줄은 실제 ChatService 가 저장·전달한다 — 실시간 게이트웨이만 바꿔 끼운다.
 function makeService(prisma: any, notifications = makeNotifications(), realtime = { emitToUser: jest.fn() }) {
-  const chat = new ChatService(prisma, realtime as any, { sendToUser: jest.fn() } as any, { warn: jest.fn() } as any);
+  const chat = new ChatService(prisma, realtime as any, { sendToUser: jest.fn() } as any, { warn: jest.fn() } as any, new ShareCardResolver(prisma), new ShareCardOverlay(prisma));
   return new TeamContactsService(prisma, notifications, chat);
 }
 

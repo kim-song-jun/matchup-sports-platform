@@ -12,7 +12,8 @@ export interface Block {
   body: string;
 }
 
-/** 중괄호 짝을 맞춰 최상위 블록을 나눈다. 안쪽 블록(@media 안의 규칙)은 `body` 에 그대로 남는다. */export function blocksOf(source: string): Block[] {
+/** 중괄호 짝을 맞춰 최상위 블록을 나눈다. 안쪽 블록(@media 안의 규칙)은 `body` 에 그대로 남는다. */
+export function blocksOf(source: string): Block[] {
   const blocks: Block[] = [];
   let depth = 0;
   let headerStart = 0;

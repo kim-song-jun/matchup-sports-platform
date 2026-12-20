@@ -90,6 +90,8 @@ export const v1Keys = {
   chatRooms: () => [...v1Keys.all, 'chat', 'rooms'] as const,
   chatRoom: (roomId: string) => [...v1Keys.chatRooms(), roomId] as const,
   chatMessages: (roomId: string) => [...v1Keys.chatRoom(roomId), 'messages'] as const,
+  /** Loaded message pages of one room (an infinite query, newest page first). */
+  chatMessagePages: (roomId: string, limit: number) => [...v1Keys.chatMessages(roomId), { limit }] as const,
   notificationsRoot: () => [...v1Keys.all, 'notifications'] as const,
   notifications: (filters?: Record<string, unknown>) => [...v1Keys.notificationsRoot(), filters ?? {}] as const,
   /** "더 보기" 무한 목록 — notificationsRoot() 하위라 read/readAll 무효화가 그대로 덮는다. */

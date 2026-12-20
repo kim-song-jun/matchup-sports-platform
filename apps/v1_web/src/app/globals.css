@@ -8397,6 +8397,14 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   flex: 0 0 auto;
 }
 
+.tm-chat-thread-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .tm-chat-thread {
   flex: 1;
   min-height: 0;
@@ -8404,6 +8412,105 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   overflow: auto;
   overscroll-behavior: contain;
   scroll-behavior: auto;
+  /* 위에 이전 대화를 붙일 때 보던 말풍선 자리는 useChatThreadScroll 이 직접 지킨다(Safari 는 스크롤 앵커가 없다).
+     브라우저 앵커까지 켜 두면 두 번 보정돼 튄다. */
+  overflow-anchor: none;
+}
+
+/* 이전 대화 줄 — 더 있음·불러오는 중·실패 모두 44px 자리를 잡아 두어 상태가 바뀌어도 아래 대화가 밀리지 않는다. */
+.tm-chat-older-row {
+  position: relative;
+  min-height: 44px;
+  margin: 0 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+
+.tm-chat-older-row .tm-load-more-error {
+  margin: 0;
+  color: var(--orange700);
+}
+
+.tm-chat-older-sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.tm-chat-older-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  color: var(--text-caption);
+}
+
+/* 키보드·스크린리더용 「이전 대화 불러오기」 — 포커스가 닿을 때만 보인다(.sr-only 와 같은 숨김). */
+.tm-chat-older-skip:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 스크롤하는 동안 지금 보는 날짜. 화면용 보조라 읽히지 않는다(날짜는 구분선이 이미 읽힌다). */
+.tm-chat-date-chip {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) ease;
+}
+
+.tm-chat-date-chip.is-visible {
+  opacity: 1;
+}
+
+.tm-chat-date-chip span {
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--grey150);
+  color: var(--text);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  font-weight: 600;
+  box-shadow: var(--shadow-card);
+}
+
+/* 아래에서 멀어지면 뜨는 「맨 아래로」(동그란 44px) · 그사이 새 메시지가 오면 「새 메시지 N개」(파란 바탕 + 글자 + 화살표). */
+.tm-chat-jump {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  z-index: 3;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-dropdown);
+}
+
+.tm-chat-jump-round {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-chat-date-chip {
+    transition: none;
+  }
 }
 
 .tm-chat-message-row {

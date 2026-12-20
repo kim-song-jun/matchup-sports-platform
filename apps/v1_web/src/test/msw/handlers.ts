@@ -10,7 +10,7 @@ import isISO8601 from 'validator/lib/isISO8601';
 import isEmail from 'validator/lib/isEmail';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { randomUuid } from '@/lib/uuid';
-import type { V1TournamentField, V1PlaceView } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1TournamentField, V1PlaceView } from '@/types/api';
 import type { SharedRecord } from '@/hooks/use-team-match-record';
 import type { GameLineup } from '@/types/game-operations';
 import {
@@ -123,6 +123,29 @@ function ok<T>(data: T) {
     data,
     timestamp: '2026-05-18T00:00:00.000Z',
   });
+}
+
+/**
+ * One page of a room's messages like ChatService.messages: newest first, `cursor` + `direction=before` continues
+ * after that message, default 30 and at most 100 per page, `pageInfo.nextCursor` is the page's oldest message.
+ */
+export function chatMessagesPage(newestFirst: V1ChatMessage[], params: URLSearchParams): CursorPage<V1ChatMessage> {
+  const limit = Math.min(Math.max(Number(params.get('limit') ?? 30), 1), 100);
+  const cursor = params.get('cursor');
+  if (params.get('direction') === 'after') {
+    // Oldest first after the cursor; the cursor is then the newest message of the page.
+    const end = cursor ? newestFirst.findIndex((item) => item.messageId === cursor) : newestFirst.length;
+    const from = Math.max(end - limit, 0);
+    const items = newestFirst.slice(from, end).reverse();
+    const hasNext = from > 0;
+    const nextCursor = hasNext ? items.at(-1)?.messageId ?? null : null;
+    return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+  }
+  const start = cursor ? newestFirst.findIndex((item) => item.messageId === cursor) + 1 : 0;
+  const items = newestFirst.slice(start, start + limit);
+  const hasNext = start + limit < newestFirst.length;
+  const nextCursor = hasNext ? items.at(-1)?.messageId ?? null : null;
+  return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
 }
 
 const authAccountPhoneFixture = '01012345678';
@@ -1123,7 +1146,8 @@ export const v1MswHandlers = [
       ],
     });
   }),
-  http.get(`${api}/chat/rooms/:roomId/messages`, ({ params }) => ok(v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture)),
+  http.get(`${api}/chat/rooms/:roomId/messages`, ({ params, request }) =>
+    ok(chatMessagesPage((v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture).items, new URL(request.url).searchParams))),
   http.post(`${api}/chat/rooms/:roomId/messages`, async ({ params, request }) => {
     const body = await request.json() as { content?: string; imageUrl?: string; share?: { kind: 'team_schedule' | 'match'; targetId: string }; fileId?: string };
     const clientMessageId = request.headers.get('x-client-message-id');

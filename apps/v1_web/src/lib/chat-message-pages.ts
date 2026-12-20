@@ -1,0 +1,111 @@
+import type { InfiniteData } from '@tanstack/react-query';
+import type { CursorPage, V1ChatMessage } from '@/types/api';
+
+/** One `GET /chat/rooms/:roomId/messages` page: newest first, `pageInfo.nextCursor` is its oldest message. */
+export type ChatMessagePage = CursorPage<V1ChatMessage>;
+/** Loaded pages of one room, newest page first. The page param is the cursor (null for the newest page). */
+export type ChatMessagePages = InfiniteData<ChatMessagePage, string | null>;
+
+export function isChatMessagePages(data: unknown): data is ChatMessagePages {
+  return typeof data === 'object' && data !== null && 'pages' in data && Array.isArray(data.pages)
+    && data.pages.every((page: unknown) => typeof page === 'object' && page !== null && 'items' in page && Array.isArray(page.items));
+}
+
+/** The server's order (sent_at, id): negative when `a` was sent before `b`. */
+export function compareChatMessages(a: Pick<V1ChatMessage, 'sentAt' | 'messageId'>, b: Pick<V1ChatMessage, 'sentAt' | 'messageId'>): number {
+  const at = Date.parse(a.sentAt);
+  const bt = Date.parse(b.sentAt);
+  if (at !== bt) return at - bt;
+  return a.messageId < b.messageId ? -1 : a.messageId > b.messageId ? 1 : 0;
+}
+
+/** The cursor for the page before this one, or undefined at the beginning of the room. */
+export function olderChatPageCursor(page: ChatMessagePage): string | undefined {
+  return page.pageInfo?.hasNext ? page.pageInfo.nextCursor ?? undefined : undefined;
+}
+
+/** All loaded messages, oldest first. A message present in two pages is kept once. */
+export function flattenChatPages(data: ChatMessagePages | undefined): V1ChatMessage[] {
+  if (!data) return [];
+  const seen = new Set<string>();
+  const newestFirst: V1ChatMessage[] = [];
+  for (const page of data.pages) {
+    for (const item of page.items) {
+      if (seen.has(item.messageId)) continue;
+      seen.add(item.messageId);
+      newestFirst.push(item);
+    }
+  }
+  return newestFirst.reverse();
+}
+
+/**
+ * The page before `cursor`, cut from pages already loaded, or null when they hold nothing older than it.
+ *
+ * A refetch of an infinite query walks every loaded page again. The newest page comes from the server; each
+ * older page asks for the messages before the previous page's oldest one. When that cursor is a loaded message,
+ * everything older than it up to the next old page boundary is already here, contiguous, so the page is served
+ * from the cache and a refetch costs one request instead of one per page. Taking the rest of the cursor's page
+ * together with the whole next page keeps the page count, so no loaded message drops off the top.
+ */
+export function olderChatPageFromCache(data: ChatMessagePages | undefined, cursor: string): ChatMessagePage | null {
+  if (!data) return null;
+  for (let index = 0; index < data.pages.length; index += 1) {
+    const page = data.pages[index];
+    const at = page.items.findIndex((item) => item.messageId === cursor);
+    if (at < 0) continue;
+    const next = data.pages[index + 1];
+    const items = next ? [...page.items.slice(at + 1), ...next.items] : page.items.slice(at + 1);
+    const oldest = items.at(-1);
+    if (!oldest) return null;
+    const hasNext = (next ?? page).pageInfo?.hasNext ?? false;
+    const nextCursor = hasNext ? oldest.messageId : null;
+    return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+  }
+  return null;
+}
+
+/**
+ * Whether a freshly read newest page meets the loaded messages, so a refetch can cut the older pages from the cache.
+ * It does not when more messages arrived than one page holds: the newest page then needs `joinNewestChatPage`.
+ */
+export function newestChatPageMeetsCache(data: ChatMessagePages | undefined, fresh: ChatMessagePage): boolean {
+  const loadedNewest = data?.pages[0]?.items[0];
+  const freshOldest = fresh.items.at(-1);
+  if (!loadedNewest || !freshOldest || !fresh.pageInfo?.hasNext) return true;
+  return compareChatMessages(freshOldest, loadedNewest) <= 0;
+}
+
+/**
+ * The newest page for a refetch that found more new messages than a page holds: the fresh page, the messages
+ * between it and the loaded ones (`gap`, read with `direction=after`) and the previous newest page, newest first.
+ * The page keeps the previous newest page's cursor, so every older page is served from the cache unchanged.
+ */
+export function joinNewestChatPage(data: ChatMessagePages, fresh: ChatMessagePage, gap: V1ChatMessage[]): ChatMessagePage {
+  const previous = data.pages[0];
+  const byId = new Map<string, V1ChatMessage>();
+  // The fresh page wins: its read counts and statuses are the newest.
+  for (const item of [...fresh.items, ...gap, ...previous.items]) {
+    if (!byId.has(item.messageId)) byId.set(item.messageId, item);
+  }
+  const items = [...byId.values()].sort((a, b) => compareChatMessages(b, a));
+  return { ...previous, items };
+}
+
+/**
+ * Adds a live message to the newest page in server order. Returns the data unchanged when the message is already
+ * loaded, and null when it sorts before the newest page while older pages exist — the cache cannot place it.
+ * The newest page may grow past the page size; the next refetch cuts it back.
+ */
+export function insertIntoNewestChatPage(data: ChatMessagePages, message: V1ChatMessage): { data: ChatMessagePages; inserted: boolean } | null {
+  const newest = data.pages[0];
+  if (!newest) return null;
+  if (data.pages.some((page) => page.items.some((item) => item.messageId === message.messageId))) return { data, inserted: false };
+  const oldest = newest.items.at(-1);
+  const startReached = data.pages.length === 1 && !newest.pageInfo?.hasNext;
+  if (oldest && compareChatMessages(message, oldest) < 0 && !startReached) return null;
+  const items = [...newest.items];
+  const at = items.findIndex((item) => compareChatMessages(item, message) < 0);
+  items.splice(at < 0 ? items.length : at, 0, message);
+  return { data: { ...data, pages: [{ ...newest, items }, ...data.pages.slice(1)] }, inserted: true };
+}

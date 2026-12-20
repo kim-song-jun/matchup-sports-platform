@@ -64,7 +64,7 @@ const UI_CONTROLS = {
   detail_awards: {},
   tournament_apply_step: {},
   // Search
-  search_result: { sections: ['match', 'team_match', 'team', 'league'] },
+  search_result: { sections: ['tournament', 'match', 'team_match', 'team', 'league'] },
   // Chat
   chat_category: { options: ['all', 'personal_match', 'team_match', 'team', 'team_contact'] },
   chat_room_open: { sections: ['pinned', 'list', 'ended'] },

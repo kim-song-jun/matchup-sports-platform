@@ -12,7 +12,8 @@ import {
   type ScrollAnchor,
 } from './chat-thread-scroll';
 
-type ThreadMessage = { id: string; who: 'me' | 'other' | 'system' };
+/** `delivery` marks my pending bubble: it is not on the server yet, so it never counts as loaded or arrived. */
+type ThreadMessage = { id: string; who: 'me' | 'other' | 'system'; delivery?: 'sending' | 'failed' };
 
 /** Messages are the thread's direct children carrying `data-chat-item` (their id) and `data-chat-date` (their day). */
 function threadItems(thread: HTMLElement): HTMLElement[] {
@@ -69,6 +70,7 @@ export function useChatThreadScroll({
   const newCountRef = useRef(0);
   const chipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const announceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const announceFrame = useRef<number | undefined>(undefined);
   const [awayFromBottom, setAwayFromBottom] = useState(false);
   const [newCount, setNewCount] = useState(0);
   // Kept after hiding so it can fade out; visible only while scrolling.
@@ -80,6 +82,16 @@ export function useChatThreadScroll({
   const setScrollTop = useCallback((thread: HTMLElement, top: number) => {
     thread.scrollTop = top;
     ownScrollTopRef.current = thread.scrollTop;
+  }, []);
+
+  /** Empties the live region, then fills it a frame later, so the same words are read again. */
+  const announce = useCallback((text: string) => {
+    setAnnouncement('');
+    if (announceFrame.current !== undefined) cancelAnimationFrame(announceFrame.current);
+    announceFrame.current = requestAnimationFrame(() => {
+      announceFrame.current = undefined;
+      setAnnouncement(text);
+    });
   }, []);
 
   const settle = useCallback((thread: HTMLElement) => {
@@ -110,8 +122,10 @@ export function useChatThreadScroll({
     const thread = threadRef.current;
     if (!thread || status === 'error') return;
     const previous = previousRef.current;
-    const prepended = previous ? countPrepended(previous.first, ids) : 0;
-    const arrived = previous ? arrivedSince(previous.ids, previous.first, messages) : [];
+    const loaded = messages.filter((message) => !message.delivery);
+    const loadedIds = loaded.map((message) => message.id);
+    const prepended = previous ? countPrepended(previous.first, loadedIds) : 0;
+    const arrived = previous ? arrivedSince(previous.ids, previous.first, loaded) : [];
     if (stickRef.current) {
       setScrollTop(thread, thread.scrollHeight);
     } else {
@@ -122,14 +136,14 @@ export function useChatThreadScroll({
         setNewCount(newCountRef.current);
         announceTimer.current ??= setTimeout(() => {
           announceTimer.current = undefined;
-          if (newCountRef.current > 0) setAnnouncement(`새 메시지 ${newCountRef.current}개`);
+          if (newCountRef.current > 0) announce(`새 메시지 ${newCountRef.current}개`);
         }, CHAT_NEW_MESSAGE_ANNOUNCE_MS);
       }
     }
-    if (prepended > 0) setAnnouncement(`이전 메시지 ${prepended}개를 불러왔어요`);
+    if (prepended > 0) announce(`이전 메시지 ${prepended}개를 불러왔어요`);
     if (status === 'ready' && ids.length > 0) setArmed(true);
     settle(thread);
-    previousRef.current = { ids: new Set(ids), first: ids[0] ?? null };
+    previousRef.current = { ids: new Set(loadedIds), first: loadedIds[0] ?? null };
     // The signature names every change that moves content: status, the top row, the first/last message and the count.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
@@ -164,7 +178,7 @@ export function useChatThreadScroll({
       clearTimeout(chipTimer.current);
       chipTimer.current = setTimeout(() => setDateChip((chip) => chip && { ...chip, visible: false }), CHAT_DATE_CHIP_HIDE_MS);
     };
-    // The viewer taking over ends a smooth jump; from then on their position decides the following.
+    // The viewer taking over (wheel, touch, keys, the scrollbar) ends a smooth jump; their position decides from then on.
     const onInput = () => {
       jumpingRef.current = false;
     };
@@ -179,17 +193,22 @@ export function useChatThreadScroll({
     thread.addEventListener('scroll', onScroll, { passive: true });
     thread.addEventListener('wheel', onInput, { passive: true });
     thread.addEventListener('touchstart', onInput, { passive: true });
+    thread.addEventListener('keydown', onInput);
+    thread.addEventListener('pointerdown', onInput, { passive: true });
     return () => {
       observer?.disconnect();
       thread.removeEventListener('scroll', onScroll);
       thread.removeEventListener('wheel', onInput);
       thread.removeEventListener('touchstart', onInput);
+      thread.removeEventListener('keydown', onInput);
+      thread.removeEventListener('pointerdown', onInput);
     };
   }, [threadRef, settle, clearNew, restoreAnchor, setScrollTop]);
 
   useEffect(() => () => {
     clearTimeout(chipTimer.current);
     clearTimeout(announceTimer.current);
+    if (announceFrame.current !== undefined) cancelAnimationFrame(announceFrame.current);
   }, []);
 
   /** 「맨 아래로」/「새 메시지 N개」: to the newest message, smoothly unless reduced motion is asked for. */

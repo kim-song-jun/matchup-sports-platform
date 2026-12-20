@@ -7,11 +7,10 @@ import { teamMatchPublicWhere } from '../../team-matches/team-match-public-where
 import { hiddenTeamMatchIds, operatorTeamIds, SCHEDULE_OPERATOR_ROLES } from '../../team-schedules/schedule-visibility';
 import { recruitmentSummary } from '../../teams/team-recruitment';
 import { publicTeamWhere } from '../../teams/team-public-where';
-import { ChatShareKind } from '../dto/chat.dto';
 import { internalImageUrl, snapshotShareCardView, teamMatchShareRoute } from './share-card.snapshot';
 import { matchShareState, openShareState, teamMatchShareState } from './share-card.state';
 import { COLLAPSED_SHARE_STATES } from './share-card.types';
-import type { ChatShareCardLive, ChatShareCardView, ChatShareLiveState, ChatShareViewerCode, StoredShareCard } from './share-card.types';
+import type { ChatShareCardLive, ChatShareCardView, ChatShareKind, ChatShareLiveState, ChatShareViewerCode, StoredShareCard } from './share-card.types';
 
 /** 읽을 카드와 그 카드가 놓인 방의 팀 id(팀 방이 아니면 null). 방 목록은 방마다 다른 팀 id 로 한 번에 묻는다. */
 export type ShareCardEntry = { card: StoredShareCard | null; roomTeamId: string | null };

@@ -515,6 +515,8 @@ describe('ChatService', () => {
         kind: 'match', targetId: 'match-9', title: '수요일 저녁 풋살', startAt: '2026-10-08T11:00:00.000Z', place: '성수 풋살파크', sub: null, route: '/matches/match-9',
         source: 'pick', sport: { code: 'futsal' }, image: null, live: null, viewer: null, rsvp: null,
       });
+      // 받는 사람 화면에 붙는 소켓 페이로드도 같은 방 기준 카드다 — `live === null` 이 웹이 목록을 다시 받는 신호.
+      expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(userB.id, 'chat:message', expect.objectContaining({ shareCard: result.shareCard }));
       expect(prisma.v1Notification.createMany).toHaveBeenCalledWith(
         expect.objectContaining({ data: [expect.objectContaining({ body: '매치를 공유했어요 · 수요일 저녁 풋살' })] }),
       );

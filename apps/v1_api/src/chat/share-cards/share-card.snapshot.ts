@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { maskContactNumbers } from '../../common/public-text';
-import { CHAT_SHARE_KINDS, ChatShareKind } from '../dto/chat.dto';
-import type { ChatShareCardView, StoredShareCard } from './share-card.types';
+import { CHAT_SHARE_KINDS } from './share-card.types';
+import type { ChatShareCardView, ChatShareKind, StoredShareCard } from './share-card.types';
 
 const SHARE_LABEL: Record<ChatShareKind, string> = { team_schedule: '일정', match: '매치', team_match: '팀매치', team: '팀' };
 

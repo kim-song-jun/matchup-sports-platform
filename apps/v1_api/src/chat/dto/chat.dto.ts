@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { CHAT_SHARE_PICKABLE_KINDS, ChatSharePickableKind } from '../share-cards/share-card.types';
 
 export class ChatRoomsQueryDto {
   @IsOptional()
@@ -46,14 +47,6 @@ export class ChatMessagesQueryDto {
   @IsIn(['before', 'after'])
   direction?: 'before' | 'after';
 }
-
-/** Kinds the + panel can send as an explicit share. */
-export const CHAT_SHARE_PICKABLE_KINDS = ['team_schedule', 'match', 'team_match', 'team'] as const;
-export type ChatSharePickableKind = (typeof CHAT_SHARE_PICKABLE_KINDS)[number];
-
-/** Every kind a stored share card can have. */
-export const CHAT_SHARE_KINDS = CHAT_SHARE_PICKABLE_KINDS;
-export type ChatShareKind = (typeof CHAT_SHARE_KINDS)[number];
 
 /** 공유할 대상 — 서버가 보내는 사람의 열람 권한을 확인하고 제목·일시·장소를 스냅숏한다(Task 181 ②). */
 export class ChatShareTargetDto {

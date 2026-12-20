@@ -111,12 +111,55 @@ describe('chat list summaries, read counts and per-request query budget with Pos
 
   it('previews a share card as its card text with contact numbers masked, not the stored body', async () => {
     const room = await teamRoom('Reads share preview', [ids.c, ids.b], at(12));
+    // The preview reads the live target, so the card needs a real match.
+    const match = await prisma.v1Match.create({ data: {
+      hostUserId: ids.b, sportId, regionId, title: '연락 010-1234-5678 주세요', placeName: 'Court', startAt: new Date('2030-01-01T12:00:00Z'), maxParticipants: 10,
+    } });
     await prisma.v1ChatMessage.create({ data: {
       chatRoomId: room.id, senderUserId: ids.b, messageType: 'share', sentAt: at(12),
       body: '[매치] 연락 010-1234-5678 주세요',
-      shareCard: { kind: 'match', targetId: 'm-1', title: '연락 010-1234-5678 주세요', startAt: null, place: null, sub: null, route: '/matches/m-1' },
+      shareCard: { kind: 'match', targetId: match.id, title: '연락 010-1234-5678 주세요', startAt: null, place: null, sub: null, route: `/matches/${match.id}` },
     } });
     expect(await rowFor(ids.c, room.id)).toMatchObject({ lastMessage: { contentPreview: '[매치] 연락 ***-****-**** 주세요' } });
+  });
+
+  it('adds a fixed number of statements for share cards however many are on the page', async () => {
+    const startAt = new Date('2030-01-01T12:00:00Z');
+    // `last` decides which kind the room list previews, so the kinds on the list page are the same however many rooms there are.
+    const cardRoom = async (name: string, count: number, minute: number, last: 'match' | 'team_match' | 'team') => {
+      const room = await teamRoom(name, [ids.c, ids.b], at(minute));
+      for (let index = 0; index < count; index++) {
+        const label = `${name} ${index}`;
+        const match = await prisma.v1Match.create({ data: { hostUserId: ids.b, sportId, regionId, title: label, placeName: 'Court', startAt, maxParticipants: 10 } });
+        const teamMatch = await prisma.v1TeamMatch.create({ data: { title: label, sportId, regionId, placeName: 'Court', startAt, hostTeamId: ids.team, createdByUserId: ids.b, platformManaged: false } });
+        const target = await prisma.v1Team.create({ data: { ownerUserId: ids.b, sportId, regionId, name: label } });
+        for (const [kind, targetId, route] of [['match', match.id, `/matches/${match.id}`], ['team_match', teamMatch.id, `/team-matches/${teamMatch.id}`], ['team', target.id, `/teams/${target.id}`]]) {
+          await prisma.v1ChatMessage.create({ data: {
+            chatRoomId: room.id, senderUserId: ids.b, messageType: 'share', sentAt: new Date(at(minute).getTime() + (kind === last ? 1000 : 0)), body: `[${kind}] ${label}`,
+            shareCard: { v: 2, kind, targetId, route, title: label, startAt: null, place: null, sub: null, sportCode: 'futsal', imageUrl: null, avatar: false, source: 'pick' },
+          } });
+        }
+      }
+      return room;
+    };
+    // Statements per page are decided by the kinds present, not by how many cards there are. The absolute number is
+    // asserted by the CI run of this spec, so only the page-size independence is pinned here.
+    const small = await cardRoom('Share small', 2, 40, 'match');
+    const large = await cardRoom('Share large', 12, 41, 'team_match');
+    await cardRoom('Share third', 1, 42, 'team');
+    const smallPage = await service.messages(as(ids.c), small.id, { limit: 50 });
+    const largePage = await service.messages(as(ids.c), large.id, { limit: 50 });
+    expect(smallPage.items).toHaveLength(6);
+    expect(largePage.items).toHaveLength(36);
+    expect(largePage.items.every((item) => item.shareCard?.live?.state === 'open')).toBe(true);
+
+    const smallStatements = await statementsFor(() => service.messages(as(ids.c), small.id, { limit: 50 }));
+    expect(await statementsFor(() => service.messages(as(ids.c), large.id, { limit: 50 }))).toBe(smallStatements);
+
+    // The room list previews each room's last card with the lightweight overlay: one more batch per kind, never per room.
+    const listWithFew = await statementsFor(() => service.rooms(as(ids.c), { roomType: 'team', limit: 50 }));
+    await cardRoom('Share more', 6, 43, 'match');
+    expect(await statementsFor(() => service.rooms(as(ids.c), { roomType: 'team', limit: 50 }))).toBe(listWithFew);
   });
 
   it('lists an overdue contact room as archived at read time without writing', async () => {

@@ -1,4 +1,10 @@
-import type { ChatShareKind } from '../dto/chat.dto';
+/** Kinds the + panel can send as an explicit share. */
+export const CHAT_SHARE_PICKABLE_KINDS = ['team_schedule', 'match', 'team_match', 'team'] as const;
+export type ChatSharePickableKind = (typeof CHAT_SHARE_PICKABLE_KINDS)[number];
+
+/** Every kind a stored share card can have. */
+export const CHAT_SHARE_KINDS = CHAT_SHARE_PICKABLE_KINDS;
+export type ChatShareKind = (typeof CHAT_SHARE_KINDS)[number];
 
 /**
  * 공유 카드 스냅숏 v2(`V1ChatMessage.shareCard` JSONB). 보낼 때의 값만 담고 상태는 담지 않는다 — 상태·인원·마감은

@@ -3,6 +3,11 @@ import type { AuthExceptionKind, AuthExceptionViewModel, EmailLoginViewModel, Lo
 /** 카카오 로그인 버튼 가이드가 허용하는 문구는 「카카오 로그인」과 「로그인」뿐이다. */
 export const KAKAO_LOGIN_LABEL = '카카오 로그인';
 
+/** redirectPath 는 호출부가 sanitizeRedirectPath 를 거친 값이다. */
+function signupHrefFor(redirectPath?: string | null) {
+  return redirectPath ? `/terms?mode=signup&redirect=${encodeURIComponent(redirectPath)}` : '/terms?mode=signup';
+}
+
 export function getLoginViewModel(redirectPath?: string | null): LoginViewModel {
   const kakaoHref = buildKakaoAuthUrl();
   // redirect 파라미터가 있으면 이메일 로그인 버튼도 해당 경로를 보존해야 세션 만료 후 복귀가 끊기지 않음.
@@ -13,7 +18,7 @@ export function getLoginViewModel(redirectPath?: string | null): LoginViewModel 
     heroSub: 'Teameet에 오신 걸 환영해요',
     emailHref,
     guestHref: '/home',
-    signupHref: '/terms?mode=signup',
+    signupHref: signupHrefFor(redirectPath),
     // Apple 은 여기 없다. 네이티브 셸에서만 동작하므로 AppleLoginButton 이 브리지 존재
     // 여부를 보고 스스로 나타난다 — 목록에 두면 브라우저에서 영영 "준비 중" 으로 남는다.
     providers: [{ label: KAKAO_LOGIN_LABEL, ...(kakaoHref ? { href: kakaoHref } : {}), disabled: !kakaoHref }],
@@ -65,7 +70,7 @@ export function getEmailLoginViewModel(redirectPath?: string | null): EmailLogin
       { label: '비밀번호', placeholder: '비밀번호', type: 'password' },
     ],
     primary: { label: '로그인', tone: 'primary' },
-    signupHref: '/terms?mode=signup',
+    signupHref: signupHrefFor(redirectPath),
     notice: undefined,
   };
 }
@@ -105,9 +110,9 @@ export function getAuthExceptionViewModel(kind: AuthExceptionKind): AuthExceptio
   return models[kind];
 }
 
-export function getTermsViewModel(): TermsViewModel {
+export function getTermsViewModel(redirectPath?: string | null): TermsViewModel {
   return {
-    backHref: '/login',
+    backHref: redirectPath ? `/login?redirect=${encodeURIComponent(redirectPath)}` : '/login',
     title: '약관에 동의해 주세요',
     primary: { label: '동의하고 회원가입하기', href: '/signup' },
   };
@@ -123,7 +128,7 @@ export function getSignupCompleteViewModel(): SignupCompleteViewModel {
       { title: '회원가입 완료', body: '계정을 만들었어요. 뒤로 가도 계정은 유지돼요.', done: true },
     ],
     primary: { label: '운동 설정 시작하기', href: '/onboarding/sport' },
-    secondary: { label: '나중에 설정하기', href: '/home', tone: 'neutral' },
+    secondary: { label: '나중에 설정하기', href: '/home', tone: 'neutral', resumeDestination: true },
   };
 }
 

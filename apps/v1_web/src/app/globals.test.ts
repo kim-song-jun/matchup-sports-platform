@@ -1229,3 +1229,20 @@ describe('bottom sheet scrim in operations shells', () => {
     expect(rule).toMatch(/transform:\s*none/);
   });
 });
+
+describe('하단탭 활성 pill 슬롯', () => {
+  const slot = globalsRootRules.find((rule) => rule.selector === '.tm-bottom-nav-pill-slot');
+  const valueOf = (property: string) => slot?.nodes.find((node): node is postcss.Declaration => node.type === 'decl' && node.prop === property)?.value.trim();
+
+  // absolute 그리드 아이템은 끝 줄이 auto 이면 nav 의 padding 가장자리까지 늘어난다. 슬롯이 탭보다
+  // 아래 패딩만큼 커지고, 슬롯 50% 를 기준으로 놓는 pill 이 아이콘 아래로 밀려 라벨에 걸친다.
+  it('탭이 놓인 행에서 끝나도록 끝 줄을 명시한다', () => {
+    expect(slot).toBeDefined();
+    expect(valueOf('grid-row')).toMatch(/^1\s*\/\s*2$/);
+  });
+
+  // 슬롯은 탭 한 칸 폭의 투명 상자라, 그림자를 걸면 활성 칸 양옆에 세로 선이 생긴다.
+  it('투명 슬롯 자체에는 그림자를 걸지 않는다', () => {
+    expect(valueOf('box-shadow')).toBeUndefined();
+  });
+});

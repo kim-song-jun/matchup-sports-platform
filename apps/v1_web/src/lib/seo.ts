@@ -7,13 +7,14 @@ import {
   formatTournamentDateLong,
   formatTournamentDateRangeLong,
   formatTournamentDateTimeLong,
+  formatTournamentDateTimeMedium,
 } from '@/lib/date-utils';
 import { socialImageSrc } from '@/lib/og-image';
 import { maskContactNumbers } from '@/lib/public-text';
 import { serverFetchSignal } from '@/lib/server-fetch-timeout';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import { resolveTournamentRegistrationBlock } from '@/lib/tournament-registration-availability';
-import type { ApiEnvelope, V1TournamentDetail, V1TournamentStatus } from '@/types/api';
+import type { ApiEnvelope, V1Match, V1TournamentDetail, V1TournamentStatus } from '@/types/api';
 
 const DEFAULT_SITE_ORIGIN = 'https://teameet.co.kr';
 /**
@@ -74,6 +75,8 @@ type PublicMetadataInput = {
   /** 정사각 이미지(팀 로고 등). X 의 큰 카드는 1.91:1 로 잘라 위아래가 잘리므로 작은 카드로 보낸다. */
   squareImage?: boolean;
   type?: 'website' | 'article';
+  /** false 면 링크 미리보기 태그는 그대로 내고 검색 색인만 막는다(초대 링크·비공개 일정처럼 주소가 곧 접근 수단인 화면). */
+  indexable?: boolean;
 };
 
 export function getSiteOrigin(): string {
@@ -103,6 +106,7 @@ export function buildPublicMetadata({
   image,
   squareImage = false,
   type = 'website',
+  indexable = true,
 }: PublicMetadataInput): Metadata {
   const socialTitle = withSiteTitleTail(title);
   const imageUrl = socialImageSrc(image || DEFAULT_SOCIAL_IMAGE.path);
@@ -114,8 +118,8 @@ export function buildPublicMetadata({
   return {
     title: pageTitle(title),
     description,
-    alternates: { canonical: path, types: SITE_FEED_ALTERNATE_TYPES },
-    robots: { index: true, follow: true },
+    ...(indexable ? { alternates: { canonical: path, types: SITE_FEED_ALTERNATE_TYPES } } : {}),
+    robots: indexable ? { index: true, follow: true } : { index: false, follow: false },
     openGraph: {
       type,
       locale: 'ko_KR',
@@ -169,6 +173,68 @@ export function matchDescriptionFallback(
   if (place) return `${place}에서 열리는 ${kind} 정보를 확인해 보세요.`;
   if (sport) return `${sport} ${kind} 정보를 확인해 보세요.`;
   return `${kind} 정보를 확인해 보세요.`;
+}
+
+const MATCH_STATUS_PHRASE: Partial<Record<string, string>> = {
+  recruiting: '모집 중',
+  open: '모집 중',
+  full: '정원 마감',
+  closed: '모집 마감',
+  expired: '모집 마감',
+  cancelled: '취소됨',
+  completed: '종료',
+  in_progress: '진행 중',
+  completion_pending: '종료 확인 중',
+  on_hold: '보류',
+  scheduled: '진행 확정',
+};
+
+/** 개인 매치 상태 문구. 마감 시각이 지난 모집 중 매치는 화면과 같이 「모집 마감」이다. */
+function matchStatusPhrase(match: Pick<V1Match, 'status' | 'displayState' | 'deadlineAt'>, now: Date): string | null {
+  const state = match.displayState ?? match.status;
+  if (state === 'recruiting' || state === 'open') {
+    const deadline = match.deadlineAt ? Date.parse(match.deadlineAt) : Number.NaN;
+    if (deadline < now.getTime()) return '모집 마감';
+  }
+  return MATCH_STATUS_PHRASE[state] ?? null;
+}
+
+/**
+ * 개인 매치 상세의 검색·공유 미리보기 설명. 호스트 소개글은 비어 있거나 짧은 경우가 많아 카카오톡 카드가
+ * 언제·어디·몇 명인지 못 알려 준다 — 일시(KST) · 장소 · 종목 · 인원 · 상태를 앞에 두고 소개글은 뒤에 붙인다.
+ * 일시·장소를 모두 모르면 사실 줄이 설명이 못 되므로 기본 문구로 둔다.
+ */
+export function buildMatchDescription(
+  match: Pick<
+    V1Match,
+    | 'description'
+    | 'sportName'
+    | 'sport'
+    | 'placeName'
+    | 'place'
+    | 'startsAt'
+    | 'deadlineAt'
+    | 'capacity'
+    | 'participantCount'
+    | 'status'
+    | 'displayState'
+  >,
+  now: Date = new Date(),
+): string {
+  const sport = match.sport?.name ?? match.sportName;
+  const place = match.place?.name ?? match.placeName;
+  const when = formatTournamentDateTimeMedium(match.startsAt);
+  const capacity = typeof match.capacity === 'number' && match.capacity > 0
+    ? typeof match.participantCount === 'number'
+      ? `모집 ${match.participantCount}/${match.capacity}명`
+      : `정원 ${match.capacity}명`
+    : null;
+  const facts = when || place?.trim()
+    ? [when, place?.trim(), sport?.trim(), capacity, matchStatusPhrase(match, now)].filter(Boolean).join(' · ')
+    : '';
+  const intro = match.description?.replace(/\s+/g, ' ').trim();
+  const lead = intro && intro.length >= MIN_DESCRIPTION_LENGTH ? [facts, intro].filter(Boolean).join(' — ') : facts;
+  return metadataDescription(lead, matchDescriptionFallback('개인 매치', sport, place));
 }
 
 export function buildNoIndexMetadata(title: string, description?: string): Metadata {
@@ -414,12 +480,17 @@ const readPublicV1 = cache(async (path: string, noStore: boolean): Promise<unkno
     ...(noStore ? { cache: 'no-store' as const } : { next: { revalidate: 300 } }),
   });
 
-  if (response.status === 404 || !response.ok) await response.body?.cancel();
-  if (response.status === 404) return null;
+  if (isAbsentStatus(response.status) || !response.ok) await response.body?.cancel();
+  if (isAbsentStatus(response.status)) return null;
   if (!response.ok) throw new Error(`SEO metadata request failed: ${path} (${response.status})`);
 
   return ((await response.json()) as ApiEnvelope<unknown>).data;
 });
+
+// 404 와 410(Gone: 만료·회수된 초대 링크 등)은 둘 다 로그아웃 방문자에게 「없음」이다.
+function isAbsentStatus(status: number): boolean {
+  return status === 404 || status === 410;
+}
 
 export async function fetchPublicV1<T>(path: string, options: { cache?: 'no-store' } = {}): Promise<T | null> {
   return (await readPublicV1(path, options.cache === 'no-store')) as T | null;

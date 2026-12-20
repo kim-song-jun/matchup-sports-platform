@@ -13,8 +13,7 @@ vi.mock('@/lib/seo', () => ({
   fetchPublicV1: vi.fn(),
   buildNoIndexMetadata: vi.fn(() => ({ robots: { index: false, follow: false } })),
   buildPublicMetadata: vi.fn(() => ({ robots: { index: true, follow: true }, alternates: { canonical: 'https://teameet.co.kr/matches/match-1' } })),
-  matchDescriptionFallback: vi.fn(() => '온라인 풋살 매치예요.'),
-  metadataDescription: vi.fn(),
+  buildMatchDescription: vi.fn(() => '온라인 풋살 매치예요.'),
 }));
 
 vi.mock('@/lib/structured-data', () => ({

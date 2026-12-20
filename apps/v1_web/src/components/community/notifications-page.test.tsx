@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, waitForElementToBeRemoved, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
 import { NotificationsPageView } from './community-page';
 import type { NotificationModel, NotificationsViewModel } from './community.types';
 
@@ -42,7 +43,21 @@ function renderWithClient(ui: ReactElement) {
   return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
+// jsdom does no layout: scrollHeight and clientHeight are both 0, which reads as "the card shows the whole
+// body". Pretend the card body is cut off after 2 lines unless a test says otherwise.
+function mockCardBodyHeights(overflowing: boolean) {
+  vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+    return this.hasAttribute('data-notification-body') ? (overflowing ? 48 : 32) : 0;
+  });
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+    return this.hasAttribute('data-notification-body') ? 32 : 0;
+  });
+}
+
 describe('NotificationsPageView — 상세 시트', () => {
+  beforeEach(() => mockCardBodyHeights(true));
+  afterEach(() => vi.restoreAllMocks());
+
   it('카드를 탭하면 곧바로 이동하지 않고 상세 시트를 열어 본문 전문을 보여준다', () => {
     const onOpen = vi.fn();
     const onNavigate = vi.fn();
@@ -91,13 +106,46 @@ describe('NotificationsPageView — 상세 시트', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
-  it('본문이 비어 있어도 시트가 안내 문구로 대체한다', () => {
+  it('카드가 본문을 다 보여 주면 시트 없이 onGo 로 넘기고, 시트 쪽 onOpen·onNavigate 는 부르지 않는다', () => {
+    mockCardBodyHeights(false);
+    const onOpen = vi.fn();
+    const onNavigate = vi.fn();
+    const onGo = vi.fn();
+    renderWithClient(<NotificationsPageView model={makeModel({ onOpen, onNavigate, onGo })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /문의에 답변이 등록됐어요/ }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onGo).toHaveBeenCalledTimes(1);
+    expect(onGo).toHaveBeenCalledWith(notification);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['본문이 비어 있으면', ''],
+    ['본문이 제목과 같으면', '문의에 답변이 등록됐어요'],
+  ])('%s 카드 글이 잘려 보여도 시트에 더할 글이 없으니 시트 없이 onGo 로 넘긴다', (_label, body) => {
+    const onGo = vi.fn();
+    renderWithClient(
+      <NotificationsPageView model={makeModel({ notifications: [{ ...notification, body }], onOpen: vi.fn(), onNavigate: vi.fn(), onGo })} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /문의에 답변이 등록됐어요/ }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onGo).toHaveBeenCalledTimes(1);
+  });
+
+  it('갈 곳이 없는 알림은 본문이 비어 있어도 시트를 열어 안내 문구를 보여 준다', () => {
+    const onGo = vi.fn();
     renderWithClient(
       <NotificationsPageView
         model={makeModel({
-          notifications: [{ ...notification, body: '' }],
+          notifications: [{ ...notification, body: '', href: '/notifications' }],
           onOpen: vi.fn(),
           onNavigate: vi.fn(),
+          onGo,
         })}
       />,
     );
@@ -105,11 +153,31 @@ describe('NotificationsPageView — 상세 시트', () => {
     fireEvent.click(screen.getByRole('button', { name: /문의에 답변이 등록됐어요/ }));
 
     expect(screen.getByRole('dialog')).toHaveTextContent('추가 안내 내용이 없어요.');
+    expect(onGo).not.toHaveBeenCalled();
+  });
+
+  it('두 종류가 한 목록에 섞여 있으면 카드마다 따로 가른다 (잘린 것은 시트, 짧은 것은 바로 이동)', () => {
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return this.hasAttribute('data-notification-body') && this.textContent === LONG_BODY ? 48 : 0;
+    });
+    const onGo = vi.fn();
+    const short: NotificationModel = { ...notification, id: 'notif-2', title: '명단이 확정됐어요', body: '팀원 1명이 등록됐어요.', href: '/teams/t-1' };
+    renderWithClient(
+      <NotificationsPageView model={makeModel({ notifications: [notification, short], onOpen: vi.fn(), onNavigate: vi.fn(), onGo })} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /명단이 확정됐어요/ }));
+    expect(onGo).toHaveBeenCalledWith(short);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /문의에 답변이 등록됐어요/ }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(LONG_BODY);
+    expect(onGo).toHaveBeenCalledTimes(1);
   });
 
   it('F44: 한 리그의 대진·명단 알림은 서버 종류가 달라도 같은 아이콘·"리그 알림"이다 (대조군: 리그 아닌 팀매치·대회 알림은 그대로)', () => {
     const make = (id: string, type: string, title: string, href: string): NotificationModel => ({
-      ...notification, id, type, title, href, body: '',
+      ...notification, id, type, title, href, body: `${title} 자세한 내용이에요.`,
     });
     renderWithClient(
       <NotificationsPageView
@@ -158,5 +226,28 @@ describe('NotificationsPageView — 상세 시트', () => {
     fireEvent.click(screen.getByRole('button', { name: '보기' }));
 
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith(released));
+  });
+
+  it('알림함 위쪽 막대의 톱니는 알림 설정으로 가고, 모두 읽기는 그대로 있다', () => {
+    function TopBarProbe() {
+      return <>{useShellOverrideForRoute('/notifications').topbarActions}</>;
+    }
+    renderWithClient(
+      <>
+        <NotificationsPageView model={makeModel({ onReadAll: vi.fn() })} />
+        <div data-testid="topbar"><TopBarProbe /></div>
+      </>,
+    );
+
+    const topbar = within(screen.getByTestId('topbar'));
+    expect(topbar.getByRole('link', { name: '알림 설정' })).toHaveAttribute('href', '/my/settings/notifications');
+    expect(topbar.getByRole('button', { name: '모두 읽기' })).toBeEnabled();
+  });
+
+  it('PC 머리줄에도 알림 설정 톱니가 있다', () => {
+    const { container } = renderWithClient(<NotificationsPageView model={makeModel()} />);
+
+    const head = container.querySelector('.tm-notifications-desktop-head') as HTMLElement;
+    expect(within(head).getByRole('link', { name: '알림 설정' })).toHaveAttribute('href', '/my/settings/notifications');
   });
 });

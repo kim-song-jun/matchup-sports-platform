@@ -339,31 +339,122 @@ describe('Team form client contracts', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('팀 이름, 종목, 지역을 모두 입력해 주세요.');
   });
 
-  it('keeps create submission locked through the compatibility retry', async () => {
-    createTeamMutateAsync
-      .mockRejectedValueOnce(new V1ApiError({
-        status: 'error',
-        statusCode: 400,
-        code: 'VALIDATION_ERROR',
-        message: '지원하지 않는 필드',
-        details: { activityDays: 'property activityDays should not exist' },
-        timestamp: '2026-07-18T00:00:00.000Z',
-      }))
-      .mockReturnValueOnce(new Promise(() => undefined));
+  it('만들기: 저장이 끝나기 전에 다시 눌러도 요청은 한 번만 간다', () => {
+    createTeamMutateAsync.mockReturnValue(new Promise(() => undefined));
     render(<TeamCreatePageClient />);
     pickRequired();
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '중복 방지 팀' } });
 
     const submit = screen.getByRole('button', { name: '팀 만들기' });
     fireEvent.click(submit);
-
-    await waitFor(() => {
-      expect(createTeamMutateAsync).toHaveBeenCalledTimes(2);
-    });
-
     fireEvent.click(submit);
 
-    expect(createTeamMutateAsync).toHaveBeenCalledTimes(2);
+    expect(createTeamMutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('만들기: 활동 필드 검증 실패는 필드를 빼고 다시 보내지 않고 거절 이유를 그대로 보여 준다', async () => {
+    createTeamMutateAsync.mockRejectedValueOnce(new V1ApiError({
+      status: 'error',
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: '활동 메모는 500자까지 쓸 수 있어요.',
+      details: { activityMemo: 'activityMemo must be shorter than or equal to 500 characters' },
+      timestamp: '2026-07-18T00:00:00.000Z',
+    }));
+    render(<TeamCreatePageClient />);
+    pickRequired();
+    fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '메모가 긴 팀' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('활동 메모는 500자까지 쓸 수 있어요.');
+    expect(createTeamMutateAsync).toHaveBeenCalledTimes(1);
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it('수정: 활동 필드 검증 실패는 요일·시간대·유형을 뺀 채 저장되지 않고, 거절 이유를 보여 준다', async () => {
+    const current = useV1TeamDetailMock();
+    useV1TeamDetailMock.mockReturnValue({
+      ...current,
+      data: {
+        ...current.data,
+        profile: { ...current.data.profile, activityDays: ['sat'], activityTimeSlots: ['evening'], activityTypes: ['regular_meetup'], activityMemo: '기존 메모' },
+      },
+    });
+    updateTeamMutateAsync.mockRejectedValueOnce(new V1ApiError({
+      status: 'error',
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: '활동 메모는 500자까지 쓸 수 있어요.',
+      details: { activityMemo: 'activityMemo must be shorter than or equal to 500 characters' },
+      timestamp: '2026-07-18T00:00:00.000Z',
+    }));
+    render(<TeamEditPageClient teamId="team-futsal" />);
+    await waitFor(() => expect(screen.getByLabelText('팀 이름')).toHaveValue('기존 풋살 팀'));
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('활동 메모는 500자까지 쓸 수 있어요.');
+    expect(updateTeamMutateAsync).toHaveBeenCalledTimes(1);
+    expect(updateTeamMutateAsync).toHaveBeenCalledWith(expect.objectContaining({
+      activityDays: ['sat'], activityTimeSlots: ['evening'], activityTypes: ['regular_meetup'], activityMemo: '기존 메모',
+    }));
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: '메모 안의 가운뎃점은 요약으로 오해하지 않는다 (끝이 요약 토큰)', stored: '우천 시 실내 · 평일', saved: '우천 시 실내 · 평일' },
+    { name: '메모 안의 가운뎃점은 요약으로 오해하지 않는다 (앞이 요일 하나)', stored: '화 · 목 저녁 모임', saved: '화 · 목 저녁 모임' },
+    { name: '메모 안의 가운뎃점은 요약으로 오해하지 않는다 (요약 토큰이 하나도 없음)', stored: '홈 구장 · 원정 구장', saved: '홈 구장 · 원정 구장' },
+    { name: '예전에 요약으로 저장된 값은 메모만 남긴다', stored: '평일 · 저녁 · 주 2회 · 우천 시 실내', saved: '우천 시 실내' },
+    { name: '요일 묶음이 든 예전 요약도 메모만 남긴다', stored: '월·수·금 · 저녁 · 우천 시 실내', saved: '우천 시 실내' },
+    { name: '메모 없이 요약만 저장된 값은 비운다', stored: '주말 · 오전 · 비정기', saved: null },
+  ])('수정: 구조화된 활동 값이 없는 팀의 활동 메모 — $name', async ({ stored, saved }) => {
+    const current = useV1TeamDetailMock();
+    useV1TeamDetailMock.mockReturnValue({
+      ...current,
+      data: { ...current.data, profile: { ...current.data.profile, activityMemo: null, activityAreaText: stored } },
+    });
+    render(<TeamEditPageClient teamId="team-futsal" />);
+    await waitFor(() => expect(screen.getByLabelText('팀 이름')).toHaveValue('기존 풋살 팀'));
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(updateTeamMutateAsync).toHaveBeenCalledTimes(1));
+    expect(updateTeamMutateAsync.mock.calls[0][0].activityMemo).toBe(saved);
+  });
+
+  it('만들기: 이름이 서버 한도(이모지 하나 = 1자)를 넘으면 입력은 그대로 두고 저장만 막는다', async () => {
+    render(<TeamCreatePageClient />);
+    pickRequired();
+    const name = await screen.findByLabelText('팀 이름');
+    const overLimit = '😀'.repeat(50) + '축구';
+
+    fireEvent.change(name, { target: { value: overLimit } });
+    expect(name).toHaveValue(overLimit);
+    fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('팀 이름은 50자 이내로 적어 주세요');
+    expect(createTeamMutateAsync).not.toHaveBeenCalled();
+
+    fireEvent.change(name, { target: { value: '😀'.repeat(50) } });
+    fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
+    await waitFor(() => expect(createTeamMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ name: '😀'.repeat(50) })));
+  });
+
+  it('수정: 활동 메모가 한도를 넘으면 저장을 막고, 줄이면 저장된다', async () => {
+    const current = useV1TeamDetailMock();
+    useV1TeamDetailMock.mockReturnValue({
+      ...current,
+      data: { ...current.data, profile: { ...current.data.profile, activityDays: ['sat'], activityMemo: '나'.repeat(501) } },
+    });
+    render(<TeamEditPageClient teamId="team-futsal" />);
+    await waitFor(() => expect(screen.getByLabelText('팀 이름')).toHaveValue('기존 풋살 팀'));
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('활동 메모는 500자 이내로 적어 주세요');
+    expect(updateTeamMutateAsync).not.toHaveBeenCalled();
   });
 
   it('기록 공개 스위치를 누르면 값이 바뀌고, 저장할 때 바뀐 값이 서버로 간다', async () => {

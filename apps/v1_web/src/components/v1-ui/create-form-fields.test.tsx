@@ -219,3 +219,30 @@ describe('GenderRuleSelector', () => {
     expect(onChange).toHaveBeenCalledWith('성별 무관');
   });
 });
+
+describe('CreateField — 필수·선택 표시', () => {
+  it('필수는 별표 + aria-required 로 알리되 입력의 이름은 라벨 그대로다', () => {
+    render(<CreateField label="제목" requirement="required" value="" onChange={() => undefined} />);
+
+    const input = screen.getByLabelText('제목');
+    expect(input).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByText('*')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('(필수)')).toBeInTheDocument();
+  });
+
+  it('선택은 (선택)만 달고 aria-required 는 주지 않는다 — 글자 수 한도와 한 줄에 함께 둔다', () => {
+    render(<CreateField label="설명" requirement="optional" lengthLimit={10} value="가나" multiline onChange={() => undefined} />);
+
+    expect(screen.getByText('(선택)')).toBeInTheDocument();
+    expect(screen.getByLabelText('설명')).not.toHaveAttribute('aria-required');
+    expect(screen.getByText('2/10')).toBeInTheDocument();
+  });
+
+  it('requirement 를 안 주면 표시도 aria-required 도 없다 — 기본값이 있는 칸의 기존 모양 그대로', () => {
+    render(<CreateField label="정원" value="4" onChange={() => undefined} />);
+
+    expect(screen.queryByText('(선택)')).not.toBeInTheDocument();
+    expect(screen.queryByText('(필수)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('정원')).not.toHaveAttribute('aria-required');
+  });
+});

@@ -327,9 +327,8 @@ export async function cascadeCompleteTeamMatchSchedulesInTx(tx: Tx, teamMatchId:
  * team-schedules.module.ts for wiring; each lane has its own standalone controller so they never
  * collide on the same file).
  *
- * Mirrors the optimistic-version CAS + idempotency pattern established by Task 9's
- * result-escalation-mutation.service.ts: advisory-lock the idempotency scope, replay-check, then
- * mutate under a row lock inside the same transaction.
+ * Uses an optimistic-version CAS + idempotency pattern: advisory-lock the idempotency scope,
+ * replay-check, then mutate under a row lock inside the same transaction.
  */
 @Injectable()
 export class TeamSchedulesService {
@@ -748,7 +747,7 @@ export class TeamSchedulesService {
         if (nextCapacity !== null && nextCapacity < goingCountForCapacityChange) {
           throw new ConflictException({
             code: 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT',
-            message: 'New capacity is lower than the current number of GOING attendees',
+            message: '이미 참석을 확정한 인원보다 정원을 적게 줄일 수 없어요.',
             details: { capacity: nextCapacity, goingCount: goingCountForCapacityChange },
           });
         }
@@ -1420,7 +1419,7 @@ export class TeamSchedulesService {
     if (!(endAt.getTime() > startAt.getTime())) {
       throw new UnprocessableEntityException({
         code: 'SCHEDULE_INVALID_TIME_RANGE',
-        message: 'Schedule end time must be after start time',
+        message: '종료 시각은 시작 시각보다 늦어야 해요.',
       });
     }
   }

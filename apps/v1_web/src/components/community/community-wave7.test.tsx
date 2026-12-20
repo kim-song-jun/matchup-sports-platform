@@ -1,6 +1,6 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './community-page';
 import { resolveNextImageSrc } from '@/test/next-image';
@@ -350,5 +350,69 @@ describe('알림 빈 상태', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('알림을 불러오지 못했어요');
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('실패한 말풍선의 버튼을 누른 뒤 포커스', () => {
+  type Message = ChatRoomViewModel['messages'][number];
+  const failed = (id: string, body: string, retryable = true): Message => ({
+    id, who: 'me', senderId: 'user-a', label: '나', body, sentAt: '2026-12-20T10:00:00.000Z', delivery: 'failed', retryable,
+  });
+
+  /** Behaves like the room client: retry turns the bubble into "sending", delete and restore remove it. */
+  function FailedThread({ initial, locked }: { initial: Message[]; locked?: boolean }) {
+    const [messages, setMessages] = useState(initial);
+    const drop = (id: string) => setMessages((current) => current.filter((message) => message.id !== id));
+    return (
+      <ChatRoomPageView
+        listModel={emptyChatList}
+        roomId="room-1"
+        model={{
+          ...emptyRoom,
+          messages,
+          inputLockedMessage: locked ? '수락하면 대화할 수 있어요' : undefined,
+          onRetryMessage: (id) => setMessages((current) => current.map((message) => (message.id === id ? { ...message, delivery: 'sending' } : message))),
+          onDiscardMessage: drop,
+          onRestoreMessage: drop,
+        }}
+      />
+    );
+  }
+  const group = (body: string) => screen.getByRole('group', { name: `전송하지 못한 메시지: ${body}` });
+  const composer = () => screen.getByLabelText('메시지 입력');
+
+  it('다시 보내기는 입력창이 아니라 다음 실패 말풍선의 버튼으로 간다 — 폰에서 키보드가 뜨지 않게', async () => {
+    renderWithClient(<FailedThread initial={[failed('f1', '첫 글'), failed('f2', '둘째 글')]} />);
+
+    fireEvent.click(within(group('첫 글')).getByRole('button', { name: '다시 보내기' }));
+
+    await waitFor(() => expect(within(group('둘째 글')).getByRole('button', { name: '다시 보내기' })).toHaveFocus());
+    expect(composer()).not.toHaveFocus();
+  });
+
+  it('마지막 실패 말풍선을 지우면 대화 내용으로 간다', async () => {
+    renderWithClient(<FailedThread initial={[failed('f1', '지울 글')]} />);
+
+    fireEvent.click(within(group('지울 글')).getByRole('button', { name: '삭제' }));
+
+    await waitFor(() => expect(screen.getByRole('region', { name: '대화 내용' })).toHaveFocus());
+    expect(composer()).not.toHaveFocus();
+  });
+
+  it('고쳐서 다시 보내기는 글을 받은 입력창으로 간다', async () => {
+    renderWithClient(<FailedThread initial={[failed('f1', '고칠 글', false)]} />);
+
+    fireEvent.click(within(group('고칠 글')).getByRole('button', { name: '고쳐서 다시 보내기' }));
+
+    await waitFor(() => expect(composer()).toHaveFocus());
+  });
+
+  it('입력이 잠긴 방에서는 고쳐서 다시 보내기도 꺼진 입력창이 아니라 대화 내용으로 간다', async () => {
+    renderWithClient(<FailedThread initial={[failed('f1', '고칠 글', false)]} locked />);
+    expect(composer()).toBeDisabled();
+
+    fireEvent.click(within(group('고칠 글')).getByRole('button', { name: '고쳐서 다시 보내기' }));
+
+    await waitFor(() => expect(screen.getByRole('region', { name: '대화 내용' })).toHaveFocus());
   });
 });

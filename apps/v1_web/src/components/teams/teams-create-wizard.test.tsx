@@ -5,13 +5,13 @@ import { TEAM_NAME_TAKEN_MESSAGE } from '@/lib/team-error-messages';
 import { TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { clickBack, clickNext } from '@/test/team-create-wizard';
 import {
-  TEAM_INTRODUCTION_MAX_LENGTH,
-  TEAM_NAME_MAX_LENGTH,
   TeamCreateWizardView,
+  type WizardStep,
   levelLabelFromRange,
   levelRangeFromLabel,
   toggleLevelRange,
 } from './teams-create-wizard';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 
 vi.mock('next/navigation', () => ({
@@ -43,6 +43,7 @@ function Harness({ seed = {}, onSubmit }: { seed?: Seed; onSubmit: () => void })
   const [sportId, setSportId] = useState(seed.sportId ?? '');
   const [regionId, setRegionId] = useState(seed.regionId ?? '');
   const [prefilled, setPrefilled] = useState(seed.regionPrefilled ?? false);
+  const [step, setStep] = useState<WizardStep>(1);
   const model: TeamFormViewModel = {
     mode: 'create',
     team: { ...team, sports: SPORTS.filter((sport) => sport.id === sportId).map((sport) => sport.name) },
@@ -62,7 +63,7 @@ function Harness({ seed = {}, onSubmit }: { seed?: Seed; onSubmit: () => void })
       onSubmit,
     },
   };
-  return <TeamCreateWizardView model={model} sportsLoading={seed.sportsLoading} />;
+  return <TeamCreateWizardView model={model} step={step} onStepChange={setStep} sportsLoading={seed.sportsLoading} />;
 }
 
 function setup(seed: Seed = {}) {
@@ -127,17 +128,33 @@ describe('팀 만들기 4단계', () => {
       expect(nextButton()).toBeDisabled();
     });
 
-    it('이름은 서버 한도(50자)까지만 받고 글자 수를 센다', () => {
+    it('이름 글자 수는 서버가 세는 방식으로 센다(이모지 하나 = 1자)', () => {
       setup();
-      expect(screen.getByLabelText('팀 이름')).toHaveAttribute('maxLength', String(TEAM_NAME_MAX_LENGTH));
       typeName('성수 풋살 크루');
-      expect(screen.getByText('8/50')).toBeInTheDocument();
+      expect(screen.getByText(`8/${TEAM_NAME_MAX_LENGTH}`)).toBeInTheDocument();
+      typeName('성수 크루😀');
+      expect(screen.getByText(`6/${TEAM_NAME_MAX_LENGTH}`)).toBeInTheDocument();
+    });
+
+    it('이름이 서버 한도를 넘으면 지우지 않고 그대로 두되, 오류로 알리고 다음을 막는다', () => {
+      setup();
+      typeName('😀'.repeat(TEAM_NAME_MAX_LENGTH));
+      expect(screen.getByLabelText('팀 이름')).not.toHaveAttribute('aria-invalid');
+      expect(nextButton()).toBeEnabled();
+
+      const overLimit = '😀'.repeat(TEAM_NAME_MAX_LENGTH) + '축구';
+      typeName(overLimit);
+      expect(screen.getByLabelText('팀 이름')).toHaveValue(overLimit);
+      expect(screen.getByLabelText('팀 이름')).toHaveAccessibleDescription(`팀 이름은 ${TEAM_NAME_MAX_LENGTH}자 이내로 적어 주세요`);
+      expect(screen.getByLabelText('팀 이름')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByText(`${TEAM_NAME_MAX_LENGTH + 2}/${TEAM_NAME_MAX_LENGTH}`)).toBeInTheDocument();
+      expect(nextButton()).toBeDisabled();
     });
 
     it.each([
-      { seed: {}, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
-      { seed: { sportId: 'sport-futsal' }, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
-      { seed: { regionId: 'seoul-seongdong' }, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
+      { seed: {}, hint: '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요' },
+      { seed: { sportId: 'sport-futsal' }, hint: '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요' },
+      { seed: { regionId: 'seoul-seongdong' }, hint: '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요' },
       { seed: { sportId: 'sport-futsal', regionId: 'seoul-seongdong' }, hint: '같은 종목·지역에 같은 이름이 있는지 바로 알려드려요' },
     ])('이름 확인 안내는 확인이 실제로 도는 때만 "바로 알려드려요"라고 한다 (%j)', ({ seed, hint }) => {
       setup(seed);
@@ -203,14 +220,32 @@ describe('팀 만들기 4단계', () => {
       expect(nextButton()).toBeDisabled();
     });
 
-    it('팀 소개는 여러 줄로 서버 한도(2000자)까지 받고 선택 항목이다', () => {
+    it('팀 소개는 여러 줄로 받고 선택 항목이며, 글자 수는 서버가 세는 방식으로 센다', () => {
       toStepTwo();
       const intro = screen.getByLabelText('팀 소개');
       expect(intro.tagName).toBe('TEXTAREA');
-      expect(intro).toHaveAttribute('maxLength', String(TEAM_INTRODUCTION_MAX_LENGTH));
-      fireEvent.change(intro, { target: { value: '첫 줄\n둘째 줄' } });
-      expect(intro).toHaveValue('첫 줄\n둘째 줄');
+      fireEvent.change(intro, { target: { value: '첫 줄\n둘째 줄😀' } });
+      expect(intro).toHaveValue('첫 줄\n둘째 줄😀');
+      expect(screen.getByText(`9/${TEAM_INTRODUCTION_MAX_LENGTH}`)).toBeInTheDocument();
       expect(screen.getByText('(선택)')).toBeInTheDocument();
+    });
+
+    it('소개가 서버 한도를 넘으면 중간에 붙여 넣어도 뒤가 잘리지 않고, 오류로 알리고 다음을 막는다', () => {
+      toStepTwo({ sportId: 'sport-futsal' });
+      const intro = screen.getByLabelText('팀 소개');
+      const original = '가'.repeat(TEAM_INTRODUCTION_MAX_LENGTH);
+      fireEvent.change(intro, { target: { value: original } });
+      expect(nextButton()).toBeEnabled();
+
+      const pasted = original.slice(0, 1000) + '붙여넣은 문장' + original.slice(1000);
+      fireEvent.change(intro, { target: { value: pasted } });
+
+      expect(intro).toHaveValue(pasted);
+      expect(intro).toHaveAccessibleDescription(`팀 소개는 ${TEAM_INTRODUCTION_MAX_LENGTH}자 이내로 적어 주세요`);
+      expect(nextButton()).toBeDisabled();
+
+      fireEvent.change(intro, { target: { value: original } });
+      expect(nextButton()).toBeEnabled();
     });
 
     it('이전을 누르면 1단계로 돌아가고 입력한 이름이 남아 있다', () => {
@@ -229,6 +264,19 @@ describe('팀 만들기 4단계', () => {
       fireEvent.click(nextButton());
       return view;
     }
+
+    it('활동 메모가 서버 한도를 넘으면 오류로 알리고 다음을 막는다', () => {
+      toStepThree({ regionId: 'seoul-seongdong', regionPrefilled: true });
+      const memo = screen.getByLabelText('활동 메모');
+      fireEvent.change(memo, { target: { value: '😀'.repeat(TEAM_ACTIVITY_MEMO_MAX_LENGTH) } });
+      expect(nextButton()).toBeEnabled();
+
+      fireEvent.change(memo, { target: { value: '😀'.repeat(TEAM_ACTIVITY_MEMO_MAX_LENGTH + 1) } });
+
+      expect(memo).toHaveAccessibleDescription(`활동 메모는 ${TEAM_ACTIVITY_MEMO_MAX_LENGTH}자 이내로 적어 주세요`);
+      expect(screen.getByText(`${TEAM_ACTIVITY_MEMO_MAX_LENGTH + 1}/${TEAM_ACTIVITY_MEMO_MAX_LENGTH}`)).toBeInTheDocument();
+      expect(nextButton()).toBeDisabled();
+    });
 
     it('지역이 비어 있으면 "지역을 선택해 주세요"와 다음 막힘으로 시작한다', () => {
       toStepThree();

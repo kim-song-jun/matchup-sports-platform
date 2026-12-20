@@ -5,6 +5,7 @@ import type { QueryClient, Query } from '@tanstack/react-query';
 import { getV1Socket, type V1Socket } from '@/lib/v1-socket';
 import { v1Keys } from '@/lib/query-keys';
 import { isTransientFailure } from '@/lib/api-client';
+import { chatOutboxFor } from '@/lib/chat-outbox-store';
 import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
@@ -22,6 +23,9 @@ function chatMessageIdentity(payload: unknown): ChatMessageIdentity | null {
 /** A `chat:message` payload (ChatService.sendMessage) complete enough to render without a refetch. */
 type ChatMessageEvent = ChatMessageIdentity & {
   senderUserId: string;
+  sender: V1ChatMessage['sender'];
+  /** Names the sender's own request (`X-Client-Message-Id`); null for a request that sent none. */
+  clientMessageId: string | null;
   messageType: 'text' | 'image' | 'share' | 'file';
   content: string;
   imageUrl: string | null;
@@ -37,12 +41,21 @@ function isObjectOrNull(value: unknown): value is object | null {
   return value === null || typeof value === 'object';
 }
 
+function isChatSender(value: unknown): value is V1ChatMessage['sender'] {
+  return typeof value === 'object' && value !== null
+    && 'userId' in value && typeof value.userId === 'string'
+    && 'displayName' in value && typeof value.displayName === 'string'
+    && 'profileImageUrl' in value && (value.profileImageUrl === null || typeof value.profileImageUrl === 'string');
+}
+
 // System lines and partial payloads return null: they change participants/contact state or lack rendered fields.
 function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
   const identity = chatMessageIdentity(payload);
   if (!identity || typeof payload !== 'object' || payload === null) return null;
   const field = (key: string): unknown => (key in payload ? Reflect.get(payload, key) : undefined);
   const senderUserId = field('senderUserId');
+  const sender = field('sender');
+  const clientMessageId = field('clientMessageId');
   const messageType = field('messageType');
   const content = field('content');
   const imageUrl = field('imageUrl');
@@ -50,7 +63,8 @@ function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
   const file = field('file');
   const status = field('status');
   const sentAt = field('sentAt');
-  if (typeof senderUserId !== 'string' || typeof messageType !== 'string' || !RENDERABLE_MESSAGE_TYPES.has(messageType)
+  if (typeof senderUserId !== 'string' || !isChatSender(sender) || sender.userId !== senderUserId
+    || typeof messageType !== 'string' || !RENDERABLE_MESSAGE_TYPES.has(messageType)
     || typeof content !== 'string' || typeof status !== 'string'
     || typeof sentAt !== 'string' || Number.isNaN(Date.parse(sentAt))
     || !(imageUrl === null || typeof imageUrl === 'string') || !isObjectOrNull(shareCard) || !isObjectOrNull(file)) return null;
@@ -58,6 +72,8 @@ function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
   return {
     ...identity,
     senderUserId,
+    sender,
+    clientMessageId: typeof clientMessageId === 'string' ? clientMessageId : null,
     messageType: messageType as ChatMessageEvent['messageType'],
     content,
     imageUrl,
@@ -140,23 +156,22 @@ const DEFAULT_CHAT_MESSAGES_LIMIT = 30;
  * Returns false when the cache cannot represent it exactly — the caller then refetches the room as before.
  */
 function applyChatMessageToRoomCache(queryClient: QueryClient, event: ChatMessageEvent): boolean {
+  // Own messages need the server's read count, and without a known viewer nothing tells own from other.
+  const viewerId = queryClient.getQueryData<V1AuthMe>(v1Keys.authMe())?.user?.id;
+  if (!viewerId || event.senderUserId === viewerId) return false;
   const messagesKey = v1Keys.chatMessages(event.roomId);
   const pages = queryClient.getQueryCache().findAll({ queryKey: messagesKey });
   if (pages.length === 0) return false;
-  let sender: V1ChatMessage | undefined;
   for (const query of pages) {
     const filters = query.queryKey[messagesKey.length];
     // Only newest-first head pages take the message; a cursor/direction page or an unsettled read is refetched.
     if (filters !== undefined && (typeof filters !== 'object' || filters === null || 'cursor' in filters || 'direction' in filters)) return false;
     if (!hasSettledData(query) || !isCursorPage<V1ChatMessage>(query.state.data)) return false;
-    sender ??= query.state.data.items.find((item) => item.messageType !== 'system' && item.sender.userId === event.senderUserId);
   }
-  // The payload carries no profile and no read count; own messages need the server's unreadCount.
-  if (!sender || sender.mine) return false;
 
   const message: V1ChatMessage = {
     messageId: event.messageId,
-    sender: sender.sender,
+    sender: event.sender,
     messageType: event.messageType,
     systemEventType: null,
     content: event.content,
@@ -433,6 +448,10 @@ export function useV1ChatRoomSocket(roomId: string): void {
       const message = chatMessageIdentity(payload);
       if (message?.roomId !== roomId) return;
       const event = chatMessageEvent(payload);
+      // The echo of this viewer's own send settles its outbox entry (it can beat the POST response).
+      if (event?.clientMessageId) {
+        chatOutboxFor(queryClient).claimEcho({ ...event, clientMessageId: event.clientMessageId });
+      }
       if (!event || !applyChatMessageToRoomCache(queryClient, event)) invalidateV1ChatMessageQueries(queryClient, message, 'room');
     };
     socket.on('chat:message', handler);

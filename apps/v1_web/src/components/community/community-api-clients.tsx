@@ -6,17 +6,18 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
-import { gaClick } from '@/lib/click-analytics';
+import { gaClick, trackControl } from '@/lib/click-analytics';
 import { normalizeNotificationHref } from '@/lib/notification-route';
 import { v1Keys } from '@/lib/query-keys';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
-import { isUnauthenticatedError } from '@/lib/api-client';
+import { isTransientFailure, isUnauthenticatedError } from '@/lib/api-client';
 import { replaceDocument } from '@/lib/navigation-history';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 import { ChatSafetyDialog, type ChatSafetyTarget } from './chat-safety-dialog';
 import { useV1ChatListSocket, useV1ChatRoomSocket } from '@/hooks/use-v1-realtime-socket';
 import { useChatReadReceipt } from '@/hooks/use-chat-read-receipt';
+import { useChatOutbox } from '@/hooks/use-chat-outbox';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   useV1ChatMessages,
@@ -34,6 +35,7 @@ import {
   useV1UpdateChatRoomMe,
 } from '@/hooks/use-v1-api';
 import type { V1ChatMessage, V1ChatRoom, V1Notification } from '@/types/api';
+import type { ChatOutboxEntry } from '@/lib/chat-outbox-store';
 import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './community-page';
 import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
@@ -192,6 +194,8 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   // 채팅 사진은 크기와 무관하게 다시 그려 촬영 위치(EXIF GPS)·기기 정보를 지운다.
   const uploadImages = useV1UploadImages({ stripMetadata: true });
   const [draft, setDraft] = useState('');
+  // 실패한 글을 입력창으로 되돌리려는데 쓰던 글과 합치면 한도를 넘을 때의 안내.
+  const [restoreNotice, setRestoreNotice] = useState<string>();
   const [sendingImages, setSendingImages] = useState(false);
   const uploadFile = useV1UploadChatFile();
   const [sendingFile, setSendingFile] = useState(false);
@@ -203,6 +207,14 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const joinedMatches = useV1MyMatches({ mode: 'joined', limit: 30 }, { enabled: shareOpen });
   const createdMatches = useV1MyMatches({ mode: 'created', limit: 30 }, { enabled: shareOpen });
   const items = useMemo(() => [...(messages.data?.items ?? [])].reverse(), [messages.data]);
+  const serverIds = useMemo(() => ({
+    messageIds: new Set(items.map((item) => item.messageId)),
+    clientMessageIds: new Set(items.flatMap((item) => (item.mine && item.clientMessageId ? [item.clientMessageId] : []))),
+    historyBoundary: items[0] ? { sentAt: items[0].sentAt, messageId: items[0].messageId } : null,
+  }), [items]);
+  // Text goes out through the outbox: the bubble shows at once and the POST settles it afterwards.
+  const outbox = useChatOutbox(roomId, serverIds);
+  // Read receipts name server messages only; an unconfirmed bubble has no id the server knows.
   const lastMessageId = items.at(-1)?.messageId ?? null;
 
   useChatReadReceipt(roomId, lastMessageId);
@@ -217,14 +229,20 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
         : undefined
     : undefined;
   // 상세는 옛 매치 쓰기 제한만 대체한다. 네트워크/서버 전송 오류는 해결되지 않았으므로 유지한다.
+  const failedTexts = outbox.entries.filter((entry) => entry.status === 'failed');
+  const textComposerBlock = failedTexts.reduce<ReturnType<typeof composerBlockFromSendError>>(
+    (found, entry) => found ?? composerBlockFromSendError(entry.error), null);
   const sendComposerBlockedRef = useRef(false);
-  sendComposerBlockedRef.current = Boolean(composerBlockFromSendError(send.error));
+  sendComposerBlockedRef.current = Boolean(composerBlockFromSendError(send.error)) || textComposerBlock !== null;
   const resetSend = send.reset;
+  const clearOutboxErrors = outbox.clearErrors;
   useEffect(() => {
-    if (sendComposerBlockedRef.current) resetSend();
-  }, [room.dataUpdatedAt, resetSend]);
+    if (!sendComposerBlockedRef.current) return;
+    resetSend();
+    clearOutboxErrors((error) => composerBlockFromSendError(error) !== null);
+  }, [room.dataUpdatedAt, resetSend, clearOutboxErrors]);
   // 서버가 알려 준 막힘, 또는 방금 보내다 409 로 확인된 막힘 — 방은 열어 둔 채 입력창만 안내로 바꾼다.
-  const composerBlock = room.data?.composer.blockedReason ?? composerBlockFromSendError(send.error);
+  const composerBlock = room.data?.composer.blockedReason ?? composerBlockFromSendError(send.error) ?? textComposerBlock;
   const readOnlyNotice = composerBlock ? describeChatComposerBlock(composerBlock) : undefined;
   const isError = room.isError || messages.isError;
   // 4xx 는 다시 불러와도 같은 답이라 재시도 대신 나갈 길을 준다.
@@ -252,13 +270,20 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   }, [queryClient, roomId, room.isPending]);
   // 말풍선은 실제 메시지를 받아온 뒤에만 그린다 — 불러오는 동안은 스켈레톤만 보인다(예시 대화를 깔면
   // 다른 채팅방의 대화처럼 잠깐 보였다).
-  const messageItems = messages.data ? items.map((message) => toChatMessageModel(message, roomId)) : [];
+  const messageItems = messages.data
+    ? [...items.map((message) => toChatMessageModel(message, roomId)), ...outbox.entries.map(toOutboxMessageModel)]
+    : [];
   const shareQueries = [mySchedules, joinedMatches, createdMatches];
   // 보내기 실패 안내. 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 그리지 않는다.
+  const textFailure = failedTexts.findLast((entry) => !composerBlockFromSendError(entry.error));
   const sendError =
-    send.isError && !composerBlockFromSendError(send.error)
-      ? (extractErrorMessageUnlessGated(send.error, '메시지를 전송하지 못했어요. 다시 시도해 주세요.') ?? undefined)
-      : undefined;
+    restoreNotice
+      ? restoreNotice
+      : textFailure
+      ? (extractErrorMessageUnlessGated(textFailure.error, SEND_FAILURE_FALLBACK) ?? undefined)
+      : send.isError && !composerBlockFromSendError(send.error)
+        ? (extractErrorMessageUnlessGated(send.error, SEND_FAILURE_FALLBACK) ?? undefined)
+        : undefined;
   const model: ChatRoomViewModel = {
     onMessageSafety: setSafety,
     onManageBlocked: () => setSafety('manage'),
@@ -294,19 +319,32 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
     sending: send.isPending,
     sendError,
     sendGated: send.isError && isGloballyHandledError(send.error),
-    onDraftChange: setDraft,
-    onSend: () => {
+    sentSignal: outbox.confirmedCount,
+    onDraftChange: (value) => {
+      setRestoreNotice(undefined);
+      setDraft(value);
+    },
+    // Until the viewer is known there is no sender to file the bubble under, so sending waits (the button stays disabled).
+    onSend: outbox.ready ? () => {
       const content = draft.trim();
-      // 로딩 중 재클릭/재입력 시 중복 제출 방지 — isPending 은 disabled 속성과 동일하게 리렌더
-      // 이후에나 반영되는 값이라 동시 클릭까지 막지는 못하지만, 스피너가 보이는 동안의
-      // 재클릭/재입력은 막는다(동시 클릭 방지가 필요하면 ref 락을 따로 둔다).
-      if (!content || chatMessageLength(content) > CHAT_MESSAGE_MAX_LENGTH || send.isPending) return;
-      send.mutate(
-        { content },
-        {
-          onSuccess: () => setDraft(''),
-        },
-      );
+      if (!content || chatMessageLength(content) > CHAT_MESSAGE_MAX_LENGTH) return;
+      // 말풍선이 바로 뜨므로 입력칸도 바로 비운다. 실패하면 그 말풍선에서 다시 보내거나 지운다.
+      if (outbox.send(content)) setDraft('');
+    } : undefined,
+    onRetryMessage: outbox.retry,
+    onDiscardMessage: outbox.discard,
+    // 다시 보내도 같은 답인 실패(4xx)는 글을 입력창으로 돌려 고치게 한다. 쓰던 글이 있으면 그 뒤에 붙인다.
+    onRestoreMessage: (id) => {
+      const entry = failedTexts.find((candidate) => candidate.clientId === id);
+      if (!entry) return;
+      const restored = draft.trim() ? `${draft.trimEnd()}\n${entry.content}` : entry.content;
+      if (chatMessageLength(restored) > CHAT_MESSAGE_MAX_LENGTH) {
+        setRestoreNotice('쓰던 글과 합치면 너무 길어요. 쓰던 글을 먼저 보내거나 줄인 뒤 다시 눌러 주세요.');
+        return;
+      }
+      setRestoreNotice(undefined);
+      setDraft(restored);
+      outbox.discard(id);
     },
     // 사진마다 "올리기 → 보내기"를 차례로 한다 — 말풍선이 사진별로 올라가고(카카오톡처럼), 중간에 실패해도
     // 몇 장이 갔는지 정확히 알려 다시 고를 때 앞 사진이 중복되지 않으며, 올리기만 되고 안 보내진 사진이 쌓이지 않는다.
@@ -400,6 +438,22 @@ export function NotificationsPageClient() {
   const router = useRouter();
   const [readAllToastVisible, setReadAllToastVisible] = useState(false);
   const [readErrorVisible, setReadErrorVisible] = useState(false);
+  // Raised by a direct-navigation tap until it fails or this page goes away, so a second tap cannot start a second navigation.
+  const leavingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    // A page restored from the back/forward cache keeps its state, including a raised leavingRef.
+    const releaseOnRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) leavingRef.current = false;
+    };
+    window.addEventListener('pageshow', releaseOnRestore);
+    return () => {
+      mountedRef.current = false;
+      leavingRef.current = false;
+      window.removeEventListener('pageshow', releaseOnRestore);
+    };
+  }, []);
   // "더 보기" 무한 목록 — useV1MyMatchesInfinite/MyMatchesPageClient 와 동일한 패턴.
   const query = useV1NotificationsInfinite();
   const read = useV1ReadNotification();
@@ -449,12 +503,28 @@ export function NotificationsPageClient() {
           onError: flashReadError,
         },
       ),
-    // 카드 탭은 상세 시트를 여는 동작 — 읽음 처리만 하고 이동은 시트 CTA(onNavigate)가 맡는다.
+    // 시트를 여는 카드 탭: 읽음 처리·분석만 한다. 이동(onNavigate)은 시트 CTA 가 맡는다.
     onOpen: (notification) => {
       trackEvent('notification_click', { type: notification.type });
       if (notification.unread) read.mutate(notification.id, { onError: flashReadError });
     },
     onNavigate: (notification) => router.push(notification.href),
+    onGo: async (notification) => {
+      if (leavingRef.current) return;
+      leavingRef.current = true;
+      trackEvent('notification_click', { type: notification.type });
+      trackControl('notification_go');
+      const readFailed = notification.unread && (await readOutcome(read.mutateAsync(notification.id))) === 'failed';
+      // The reader may have gone elsewhere (tab bar, back) while the read was in flight; do not override that.
+      if (!mountedRef.current) return;
+      if (readFailed) {
+        // Still on this page, so the failure can be shown here and the next tap retries.
+        leavingRef.current = false;
+        flashReadError();
+        return;
+      }
+      router.push(notification.href);
+    },
     hasNext: query.hasNextPage,
     loadMorePending: query.isFetchingNextPage,
     loadMoreError: query.isFetchNextPageError,
@@ -463,6 +533,27 @@ export function NotificationsPageClient() {
   };
 
   return <NotificationsPageView model={model} />;
+}
+
+/** How long a direct-navigation tap waits for the read request before leaving anyway. */
+const READ_WAIT_MS = 300;
+
+/**
+ * Callbacks passed to `mutate` are dropped once the page unmounts, and the page is gone as soon as navigation
+ * starts, so a failed read can only be reported if it fails while we are still here. Waits briefly:
+ * 'failed' keeps the reader on the page, 'ok'/'slow' lets navigation go (a slow read that fails later just
+ * leaves the notification unread).
+ */
+async function readOutcome(read: Promise<unknown>): Promise<'ok' | 'failed' | 'slow'> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<'slow'>((resolve) => {
+    timer = setTimeout(() => resolve('slow'), READ_WAIT_MS);
+  });
+  try {
+    return await Promise.race([read.then(() => 'ok' as const, () => 'failed' as const), slow]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function toChatRoomModel(room: V1ChatRoom): ChatRoomModel {
@@ -506,7 +597,27 @@ function upcomingMatches(matches: Array<{ id: string; title: string; startsAt: s
     }));
 }
 
+const SEND_FAILURE_FALLBACK = '메시지를 전송하지 못했어요. 다시 시도해 주세요.';
 const SHARE_LABEL = { team_schedule: '일정', match: '매치' } as const;
+
+/** An unconfirmed bubble reads as the viewer's own; a confirmed one waits for the list to take its place. */
+function toOutboxMessageModel(entry: ChatOutboxEntry): ChatRoomViewModel['messages'][number] {
+  return {
+    id: entry.clientId,
+    who: 'me',
+    senderId: entry.senderUserId ?? 'me',
+    label: '나',
+    body: entry.content,
+    sentAt: entry.sentAt,
+    delivery: entry.status === 'sent' ? undefined : entry.status,
+    retryable: entry.status === 'failed' ? isRetryableFailure(entry.error) : undefined,
+  };
+}
+
+/** 같은 글을 다시 보내 볼 만한 실패인가. 막힌 방·게이트 안내는 글이 아니라 바깥에서 풀리므로 원래 동작(다시 보내기)을 둔다. */
+function isRetryableFailure(error: unknown): boolean {
+  return isTransientFailure(error) || isGloballyHandledError(error) || composerBlockFromSendError(error) !== null;
+}
 /** 서버 채팅 파일 한도(CHAT_FILE_MAX_BYTES)와 같게. */
 const CHAT_FILE_MAX_BYTES = 10 * 1024 * 1024;
 

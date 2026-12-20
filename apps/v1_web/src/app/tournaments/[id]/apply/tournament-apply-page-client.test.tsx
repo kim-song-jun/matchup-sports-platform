@@ -1484,4 +1484,73 @@ describe('TournamentApplyPageClient GA events', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(MESSAGE);
     });
   });
+
+  // 팀 카드는 radiogroup 이다 — Tab 정차점은 선택한 팀 하나, 팀 사이 이동은 화살표 키. 권한 없는 팀(disabled)은 건너뛴다.
+  describe('팀 선택 키보드 이동', () => {
+    function arrangeFourTeams() {
+      tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+      tournamentApplyApiMocks.useV1SubmitRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+      tournamentApplyApiMocks.useV1MyTeams.mockReturnValue({
+        data: {
+          items: [
+            makeTeam({ teamId: 'team-a', membershipId: 'm-a', name: '성수 1군' }),
+            makeTeam({ teamId: 'team-b', membershipId: 'm-b', name: '성수 2군', role: 'member' }),
+            makeTeam({ teamId: 'team-c', membershipId: 'm-c', name: '성수 3군', role: 'manager' }),
+            makeTeam({ teamId: 'team-d', membershipId: 'm-d', name: '성수 4군' }),
+          ],
+        },
+        isLoading: false,
+      });
+    }
+    const team = (name: string) => screen.getByRole('radio', { name: new RegExp(name) });
+    const press = (key: string) => fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+
+    it('선택한 팀만 Tab 정차점이고, 권한 없는 팀과 나머지 팀은 tabindex -1 이다', async () => {
+      arrangeFourTeams();
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+      expect(await screen.findByRole('radio', { name: /성수 1군/ })).toBeChecked();
+      expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+    });
+
+    it('↓ 는 권한 없는 팀을 건너뛰어 다음 팀으로 가고 그 팀을 고르며, 정차점도 따라간다', async () => {
+      arrangeFourTeams();
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      const first = await screen.findByRole('radio', { name: /성수 1군/ });
+      first.focus();
+
+      press('ArrowDown');
+
+      expect(team('성수 3군')).toHaveFocus();
+      expect(team('성수 3군')).toBeChecked();
+      expect(first).not.toBeChecked();
+      expect(team('성수 2군')).not.toBeChecked();
+      expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('tabindex'))).toEqual(['-1', '-1', '0', '-1']);
+    });
+
+    it('처음에서 ↑ 는 끝 팀으로, 끝에서 ↓ 는 처음 팀으로 돈다', async () => {
+      arrangeFourTeams();
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      (await screen.findByRole('radio', { name: /성수 1군/ })).focus();
+
+      press('ArrowUp');
+      expect(team('성수 4군')).toHaveFocus();
+      expect(team('성수 4군')).toBeChecked();
+
+      press('ArrowDown');
+      expect(team('성수 1군')).toHaveFocus();
+      expect(team('성수 1군')).toBeChecked();
+    });
+
+    it('End 는 끝 팀으로, Home 은 처음 팀으로 간다', async () => {
+      arrangeFourTeams();
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      (await screen.findByRole('radio', { name: /성수 1군/ })).focus();
+
+      press('End');
+      expect(team('성수 4군')).toHaveFocus();
+      press('Home');
+      expect(team('성수 1군')).toHaveFocus();
+    });
+  });
 });

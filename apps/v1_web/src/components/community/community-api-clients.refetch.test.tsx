@@ -66,6 +66,8 @@ function Shell() {
 }
 function renderRoom() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // The fixture's messages are written by user-a; the shell has already loaded who is signed in.
+  client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } });
   clients.push(client);
   const view = render(<QueryClientProvider client={client}><Shell /><ChatRoomPageClient roomId="room-1" /></QueryClientProvider>);
   return { client, ...view };
@@ -184,7 +186,6 @@ describe('열어 둔 채팅방에 메시지가 들어올 때의 요청 수', () 
   });
 
   it('폰: 상대 메시지의 전체 이벤트가 3건 연달아 와도 방 목록·메시지를 다시 받지 않고 읽음 처리는 한 번이다', async () => {
-    // 캐시된 대화에 같은 발신자의 이전 메시지가 있어야 이벤트만으로 말풍선을 붙일 수 있다.
     const peer = { userId: 'user-b', displayName: '상대', profileImageUrl: null };
     state.messages = [{ ...message('msg-old', '이전 메시지'), sender: peer, mine: false }];
     const { client } = await openRoomAndReadReceipt();
@@ -199,7 +200,7 @@ describe('열어 둔 채팅방에 메시지가 들어올 때의 요청 수', () 
     for (const [index, id] of ['msg-1', 'msg-2', 'msg-3'].entries()) {
       emit('chat:message', {
         roomId: 'room-1', messageId: id, messageType: 'text', content: `새 메시지 ${id}`, imageUrl: null, shareCard: null,
-        file: null, status: 'sent', sentAt: `2026-10-08T10:0${index + 1}:00.000Z`, senderUserId: 'user-b',
+        file: null, status: 'sent', sentAt: `2026-10-08T10:0${index + 1}:00.000Z`, senderUserId: 'user-b', sender: peer,
       });
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
     }

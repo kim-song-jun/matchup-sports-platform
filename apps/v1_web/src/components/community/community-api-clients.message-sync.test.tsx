@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { v1Keys } from '@/lib/query-keys';
 import { clients, deferred, message, pageInfo, releaseMessageSyncRequests, renderSendConsumer, renderSender, restoreViewport, sendResult, server, setDesktopViewport, state, timestamp } from './community-api-clients.message-sync.fixture';
 import { ChatListPageClient, ChatRoomPageClient } from './community-api-clients';
 
@@ -46,6 +47,8 @@ afterEach(() => {
 });
 function renderPage(page: 'list' | 'room') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // The fixture's messages are written by user-a; the shell has already loaded who is signed in.
+  client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } });
   clients.push(client);
   return render(<QueryClientProvider client={client}>
     {page === 'list' ? <ChatListPageClient /> : <ChatRoomPageClient roomId="room-1" />}
@@ -244,7 +247,7 @@ describe('채팅 메시지 동기화 — 실제 화면·조회 훅·HTTP', () =>
       for (const listener of socket.listeners.get('chat:message') ?? []) {
         listener({
           roomId: 'room-1', messageId: 'msg-peer-new', messageType: 'text', content: '바로 붙는 메시지',
-          imageUrl: null, shareCard: null, file: null, status: 'sent', sentAt: '2026-10-08T10:05:00.000Z', senderUserId: 'user-b',
+          imageUrl: null, shareCard: null, file: null, status: 'sent', sentAt: '2026-10-08T10:05:00.000Z', senderUserId: 'user-b', sender: peer,
         });
       }
     });

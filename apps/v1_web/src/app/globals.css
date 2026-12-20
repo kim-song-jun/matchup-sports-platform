@@ -2304,6 +2304,83 @@ button:disabled {
   background: var(--blue50);
 }
 
+/* /my/settings/notifications — 켜져 있어도 이 기기에서는 닿지 않는 알림을 그 스위치 바로 아래에서 밝힌다. */
+.tm-noti-channel-note {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-2) var(--spacing-2) var(--spacing-4);
+}
+
+.tm-noti-channel-note-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--orange700);
+}
+
+.tm-noti-channel-note-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.tm-noti-channel-note-action {
+  flex: 0 0 auto;
+  color: var(--blue700);
+  font-weight: 700;
+}
+
+/* 푸시를 받을 수 없는 브라우저 안내 카드: 아이콘 + 제목·설명, 아래에 전체 폭 버튼. */
+.tm-noti-unsupported {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+}
+
+.tm-noti-unsupported-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+}
+
+.tm-noti-unsupported-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-field);
+  background: var(--grey100);
+  color: var(--text-muted);
+}
+
+.tm-noti-unsupported-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tm-noti-unsupported-body .tm-text-caption {
+  margin-top: var(--spacing-1);
+}
+
+/* 앱 설치 안내 시트 */
+.tm-app-install-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-3);
+  padding: 0 var(--spacing-1) var(--spacing-2);
+}
+
+.tm-app-install-guide-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-2);
+}
+
+.tm-app-install-guide .tm-text-caption {
+  margin: 0;
+}
+
 /* [대진표 12px 인라인 정리] 캡션(400)보다 한 단 강조가 필요하지만 3단계 라벨
    (tm-text-label, 13px)까지는 안 가는 짧은 굵은 보조 라벨(조 이름, "대진표 준비
    중" 같은 상태 타이틀)용. 크기·줄높이는 tm-text-caption과 동일하고 굵기·색만
@@ -6206,6 +6283,9 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   position: absolute;
   top: var(--spacing-3);
   right: var(--spacing-3);
+  /* 공유 옆에 신고 ⋯ 가 나란히 놓이는 팀이 있어 한 줄로 가운데 맞춘다. */
+  display: flex;
+  align-items: center;
   /* z-index 를 주지 않는다 — 주면 쌓임 맥락이 생겨 이 안에 그려지는 ⋯ 메뉴 바텀시트(스크림 z 38·시트 z 40)가 그 층에
    * 갇히고, 탭 막대(z 10)·팀 채팅 버튼(z 30)이 시트 위로 올라온다(2026-12-01 alpha). 문서 순서만으로 배너 위에 그려진다. */
 }
@@ -8363,6 +8443,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-chat-message-meta time,
+.tm-chat-message-meta .tm-chat-delivery-state,
 .tm-chat-message-time {
   color: var(--text-caption);
   /* [공개 화면 R-T2 정리] 고정폭 없는 인라인 타임스탬프 — 캡션 토큰으로 상향. */
@@ -8502,6 +8583,31 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 
 .tm-chat-bubble-grouped.tm-chat-bubble-me {
   border-top-right-radius: var(--radius-chip);
+}
+
+/* 서버가 아직 받지 않은 내 텍스트. opacity 는 위에 얹힌 글자 대비까지 합성하므로, 연한 바탕 + 본문색 글자로 구분한다. */
+.tm-chat-bubble-me.tm-chat-bubble-sending {
+  background: var(--blue100);
+  color: var(--text-strong);
+}
+
+.tm-chat-bubble-me.tm-chat-bubble-failed {
+  background: var(--red50);
+  color: var(--text-strong);
+}
+
+.tm-chat-failed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.tm-chat-failed-label {
+  margin-right: 8px;
+  color: var(--red700);
+  font-weight: 600;
 }
 
 .tm-chat-inputbar {

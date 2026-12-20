@@ -514,6 +514,21 @@ describe('Task 18 tournament operations board snapshot/filter', () => {
     expect(liveByFixture.get(ids.lineupMissingFixture)?.warnings).toContain('LINEUP_NOT_SUBMITTED');
   });
 
+  it('raises START_DELAYED only for a still-SCHEDULED game whose start passed 10+ minutes ago, and never puts it in the stable body', async () => {
+    const board = new TournamentOperationsBoardService(prisma);
+    const page = await board.list(ids.detailTournament, { limit: 50 }, safeNow);
+    const liveByFixture = new Map(page.liveWarnings.map((entry) => [entry.fixtureId, entry.warnings]));
+
+    // SCHEDULED games that were due 3h ago.
+    expect(liveByFixture.get(ids.lineupSubmittedFixture)).toContain('START_DELAYED');
+    expect(liveByFixture.get(ids.lineupMissingFixture)).toContain('START_DELAYED');
+    // LIVE game, ENDED game, a start time in the future, and a fixture with no start time / game.
+    for (const fixtureId of [ids.liveFixture, ids.overdueFixture, ids.boundaryFixture, ids.clearFixture]) {
+      expect(liveByFixture.get(fixtureId) ?? []).not.toContain('START_DELAYED');
+    }
+    for (const item of page.items) expect(item.warnings).not.toContain('START_DELAYED');
+  });
+
   it('returns a clean empty page (never a 500) when the cursor value does not match any existing fixture row', async () => {
     // Copilot C2 claimed `cursor` needed @IsUUID() validation because a non-UUID value could
     // surface as an internal error. Verified false: `ListTournamentOperationsQueryDto.cursor` is a

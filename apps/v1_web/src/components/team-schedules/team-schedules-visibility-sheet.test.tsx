@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -104,5 +105,48 @@ describe('일정 만들기 폼 — 공개 범위 바텀시트', () => {
     fireEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].body).toMatchObject({ visibility: 'PRIVATE' });
+  });
+});
+
+describe('공개 범위 바텀시트 — 키보드', () => {
+  async function openSheet() {
+    await renderForm();
+    fireEvent.click(screen.getByRole('button', { name: /공개 범위/ }));
+    const sheet = await screen.findByRole('dialog', { name: '공개 범위' });
+    return within(sheet).getAllByRole('radio');
+  }
+
+  it('지금 값인 항목만 Tab 정차점이다 — 나머지는 tabindex -1', async () => {
+    const radios = await openSheet();
+    expect(radios.map((radio) => radio.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+  });
+
+  it('↓ 는 포커스만 옮기고 고르지 않는다 — 시트는 열린 채, Enter 를 눌러야 고른다', async () => {
+    const user = userEvent.setup();
+    const radios = await openSheet();
+    radios[1].focus();
+
+    await user.keyboard('{ArrowDown}');
+
+    expect(radios[2]).toHaveFocus();
+    expect(screen.getByRole('dialog', { name: '공개 범위' })).toBeInTheDocument();
+    expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+    expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '공개 범위' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /공개 범위/ })).toHaveTextContent('비공개');
+  });
+
+  it('끝에서 ↓ 는 처음으로, 처음에서 ↑ 는 끝으로 돈다', async () => {
+    const user = userEvent.setup();
+    const radios = await openSheet();
+    radios[2].focus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(radios[0]).toHaveFocus();
+
+    await user.keyboard('{ArrowUp}');
+    expect(radios[2]).toHaveFocus();
   });
 });

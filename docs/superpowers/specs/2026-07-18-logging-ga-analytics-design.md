@@ -71,7 +71,7 @@ GA4 명명 규칙(snake_case) 준수. 카테고리별 이벤트 카탈로그:
 
 **유입/탐색**
 - `landing_cta_click { cta }`
-- `search { queryLength, resultCount, domain }` — 실제 전송 필드는 `query`가 아니라 `queryLength`(문자 길이, PII 방지)다. `domain`은 검색 결과가 있었던 도메인들을 콤마로 join한 문자열(`match`/`team_match`/`team`/`league` 중 0개 이상 조합, 전부 0건이면 빈 문자열 — `league`는 리그 발견성 감사, Task 153 Wave 3에서 추가). `tournament`는 통합검색 대상이 아니므로 포함되지 않는다(대회는 `/league-matches`와 달리 검색 API에 아직 편입되지 않았다) (구현: `apps/v1_web/src/components/search/search-experience.tsx`의 `trackEvent('search', { queryLength, resultCount, domain })`)
+- `search { queryLength, resultCount, domain }` — 실제 전송 필드는 `query`가 아니라 `queryLength`(문자 길이, PII 방지)다. `domain`은 검색 결과가 있었던 도메인들을 결과 칸의 순서대로 콤마로 join한 문자열(`tournament`/`match`/`team_match`/`team`/`league` 중 0개 이상 조합, 전부 0건이면 빈 문자열 — `league`는 리그 발견성 감사, Task 153 Wave 3에서, `tournament`는 2026-12-21 통합검색에 「대회」 묶음이 생기며 추가). 이전 값에는 `tournament`가 없었으므로 그 값이 없는 조합의 순서는 그대로다 (구현: `apps/v1_web/src/components/search/search-experience.tsx`의 `trackEvent('search', { queryLength, resultCount, domain })`)
 - `home_view {}`
 - `home_navigation_click { destination, destination_type }` — 홈에서 내부 링크를 누른 이동 의도. `destination`은 정해진 경로 종류만, `destination_type`은 `list`/`detail`/`create`/`page`만 보낸다. ID·이름·링크 문구·쿼리·해시는 보내지 않는다. 가입·신청 완료 지표로 사용하지 않는다.
 

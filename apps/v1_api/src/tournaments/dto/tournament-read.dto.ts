@@ -137,6 +137,13 @@ export class TournamentListQueryDto {
   @MaxLength(100)
   preferRegionId?: string;
 
+  /** 대회·리그 이름 또는 장소 부분 일치(대소문자 무시). 매치·팀·리그 목록의 `query` 와 같은 길이 제한이다. 공개 범위·상태 조건 위에 더해 거른다. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  @Matches(/^[^\u0000]*$/u, { message: 'query 에 NUL 문자를 넣을 수 없어요.' })
+  query?: string;
+
   @IsOptional()
   // 성별 미지정(`null`)은 필터로 고르지 않는다(2026-11-06). 값이 비어 있는 옛 대회·리그는 성별 필터를 걸지 않을 때만 나온다.
   // 대회·리그 모두에 걸린다(2026-11-06) — 리그도 만들 때 성별을 고른다.

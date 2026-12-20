@@ -380,6 +380,7 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
     completed: getStatus(query.data) === 'completed',
     noShow: getStatus(query.data) === 'completed' && query.data.viewer?.participantStatus === 'no_show',
     canComplete: !seeding && query.data.canComplete === true,
+    reportable: !seeding && viewerState !== 'host',
     withdrawApplicationId: !seeding && query.data.canWithdraw ? query.data.viewer?.applicationId : null,
     reviewAction: buildMatchReviewAction(matchId, viewerState, getStatus(query.data), query.data.viewer?.participantStatus),
     applyLabel: seeding ? '불러오는 중' : applyLabel(viewerState, getStatus(query.data), eligibility.data?.eligible, eligibility.data?.message),

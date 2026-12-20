@@ -21,6 +21,9 @@ vi.mock('@/lib/route-chrome', () => ({
     if (pathname === '/campaign-fixture') {
       return { chrome: { title: '캠페인', activeTab: 'tournaments' as const, backHref: '/tournaments' }, params: {} };
     }
+    if (pathname === '/head-fixture') {
+      return { chrome: { title: '프로필', activeTab: 'home' as const, desktopHead: true, backHref: '/home' }, params: {} };
+    }
     return null;
   },
 }));
@@ -168,5 +171,31 @@ describe('AppShellFrame — 앱 설치 안내 배너 자리', () => {
     expect(container.firstElementChild).toBe(banner);
     expect(banner.nextElementSibling).toBe(screen.getByTestId('page-content'));
     expect(screen.queryByRole('main')).toBeNull();
+  });
+});
+
+describe('AppShellFrame — 데스크톱 제목 줄 오른쪽 액션', () => {
+  it('desktopHead 화면이 게시한 desktopHeadAction 은 제목 줄 안에 그려진다', () => {
+    mockPathname = '/head-fixture';
+    function Page() {
+      useShellOverride({ desktopHeadAction: <button type="button">제목 줄 액션</button> });
+      return <div>본문</div>;
+    }
+    const { container } = render(<AppShellFrame><Page /></AppShellFrame>);
+
+    const head = container.querySelector('.tm-desktop-page-head') as HTMLElement;
+    expect(within(head).getByRole('heading', { name: '프로필' })).toBeInTheDocument();
+    expect(within(head).getByRole('button', { name: '제목 줄 액션' }).closest('.tm-desktop-page-head-action')).not.toBeNull();
+  });
+
+  it('제목 줄이 없는 화면에서는 desktopHeadAction 을 어디에도 그리지 않는다', () => {
+    mockPathname = '/home';
+    function Page() {
+      useShellOverride({ desktopHeadAction: <button type="button">제목 줄 액션</button> });
+      return <div>본문</div>;
+    }
+    render(<AppShellFrame><Page /></AppShellFrame>);
+
+    expect(screen.queryByRole('button', { name: '제목 줄 액션' })).not.toBeInTheDocument();
   });
 });

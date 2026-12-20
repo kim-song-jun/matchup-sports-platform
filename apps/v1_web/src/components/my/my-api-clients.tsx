@@ -13,10 +13,11 @@ import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon, InfoCircleIcon } from '@/components/v1-ui/icons';
 import { AlertBanner, Card, DatePickerTextInput, ListItem } from '@/components/v1-ui/primitives';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
+import { onRadioGroupKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import { useToast } from '@/components/v1-ui/toast';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
-import { Check, Lock } from 'lucide-react';
+import { BellOff, Check, Lock } from 'lucide-react';
 import { formatMissingProfileFields, getMissingRequiredProfileFields, hasBlockingMissingField } from '@/lib/profile-required-fields';
 import { formatBirthDate, isValidBirthDateDigits, normalizeSeparatedDigits, normalizeSignupDisplayName } from '@/components/auth/signup-profile-validation';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
@@ -24,6 +25,8 @@ import { emailVerifyNudgeTarget } from './email-verify-nudge';
 import { describeInvitationActionError } from './invitation-action-error';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
+import { AppInstallGuideSheet } from './app-install-guide-sheet';
+import { gaClick } from '@/lib/click-analytics';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { extractErrorMessage } from '@/lib/error-message';
 import { reportClientError } from '@/lib/client-error-reporter';
@@ -663,6 +666,7 @@ export function ProfileEditPageClient() {
       setFieldErrors({ form: extractErrorMessage(nextError, '저장하지 못했어요. 다시 시도해 주세요.') });
     }
   };
+  const genderStops = rovingTabIndexes([{ selected: gender === 'male' }, { selected: gender === 'female' }]);
 
   return (
     <>
@@ -875,14 +879,15 @@ export function ProfileEditPageClient() {
             aria-label="성별"
             aria-invalid={fieldErrors.gender ? true : undefined}
             aria-describedby={fieldErrors.gender ? 'profile-gender-error' : undefined}
+            onKeyDown={onRadioGroupKeyDown}
           >
-            <button className={`tm-auth-segment ${gender === 'male' ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === 'male'} onClick={() => {
+            <button className={`tm-auth-segment ${gender === 'male' ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === 'male'} tabIndex={genderStops[0]} onClick={() => {
               setGender('male');
               setFieldErrors((current) => ({ ...current, gender: undefined }));
             }}>
               남
             </button>
-            <button className={`tm-auth-segment ${gender === 'female' ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === 'female'} onClick={() => {
+            <button className={`tm-auth-segment ${gender === 'female' ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === 'female'} tabIndex={genderStops[1]} onClick={() => {
               setGender('female');
               setFieldErrors((current) => ({ ...current, gender: undefined }));
             }}>
@@ -1488,6 +1493,13 @@ export function NotificationSettingsPageClient() {
   const [toggleError, setToggleError] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
   const [recoveredNativeSubscription, setRecoveredNativeSubscription] = useState<boolean | null>(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  // The hook reports 'unsupported' until its mount effect has read the browser, so "this browser cannot
+  // receive push" is only true once that effect has run. Both effects flush in one commit and batch.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const nativePushAvailable = isNativePushAvailable();
 
   // loading/error 상태에선 테이블 기본값(desktopHead:true)을 쓰고, success 분기만 자기
@@ -1533,6 +1545,8 @@ export function NotificationSettingsPageClient() {
   const showAsOn = deviceSubscribed || pushRegistration.isPending;
   const pushCaptionId = `${idBase}-push-caption`;
   const pushBlockedHintId = `${idBase}-push-blocked`;
+  const pushSupported = pushRegistration.permission !== 'unsupported';
+  const browserPushUnsupported = mounted && !nativePushAvailable && !pushSupported;
   const pendingKeys = new Set<string>(update.isPending ? Object.keys(update.variables?.notifications ?? {}) : []);
 
   const togglePush = async () => {
@@ -1602,6 +1616,11 @@ export function NotificationSettingsPageClient() {
   const marketing = settings.data.marketingConsent;
   // A flag without a consent record is not consent (senders skip it), so it shows as off.
   const marketingOn = marketing.marketingEnabled && marketing.consentedAt !== null;
+  // Ad pushes only reach devices with push on; the consent record stays as the reader set it. The hook reports
+  // "not subscribed" until the device answers, so the note waits for the real state instead of flashing.
+  const deviceStateKnown = recoveredNativeSubscription !== null || pushRegistration.isSubscriptionKnown;
+  const marketingPushOff = marketingOn && pushSupported && deviceStateKnown && !deviceSubscribed;
+  const marketingNoteId = `${idBase}-marketing-note`;
   const consentDate = formatKstKoreanDate(marketing.consentedAt);
   const consentWhere = marketing.source === 'signup' ? '가입할 때' : '알림 설정에서';
   const showReconfirm = reconfirmNotice && marketingOn;
@@ -1691,6 +1710,31 @@ export function NotificationSettingsPageClient() {
                 </div>
               ) : null}
             </>
+          ) : browserPushUnsupported ? (
+            <div className="tm-card tm-noti-unsupported" style={{ marginBottom: 8 }}>
+              <div className="tm-noti-unsupported-head">
+                <div className="tm-noti-unsupported-icon" aria-hidden="true">
+                  <BellOff size={18} strokeWidth={2} />
+                </div>
+                <div className="tm-noti-unsupported-body">
+                  <h2 className="tm-text-body" style={{ fontWeight: 700, color: 'var(--text-strong)' }}>이 브라우저는 푸시를 받을 수 없어요</h2>
+                  <p className="tm-text-caption">
+                    {alimtalk.available
+                      ? '이 브라우저로는 알림이 오지 않아요. 팀밋 앱을 설치하면 이 기기에서도 경기 일정·결과를 바로 받아요.'
+                      : '지금은 알림함에서만 볼 수 있어요. 팀밋 앱을 설치하면 경기 일정·결과를 바로 받아요.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="tm-btn tm-btn-md tm-btn-primary tm-btn-block"
+                aria-haspopup="dialog"
+                onClick={() => setInstallGuideOpen(true)}
+                {...gaClick('app_install_guide')}
+              >
+                앱 설치 안내 보기
+              </button>
+            </div>
           ) : null}
           {pushError ? (
             <Card pad={16} className="tm-auth-soft-card-warning" style={{ marginBottom: 8 }}>
@@ -1779,6 +1823,7 @@ export function NotificationSettingsPageClient() {
                 aria-checked={marketingOn}
                 aria-busy={updateMarketing.isPending}
                 aria-label="광고성 정보 받기"
+                aria-describedby={marketingPushOff ? marketingNoteId : undefined}
                 style={{ width: '100%', background: 'none', border: 'none', cursor: updateMarketing.isPending ? 'progress' : 'pointer', textAlign: 'left' }}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -1794,6 +1839,24 @@ export function NotificationSettingsPageClient() {
                 <ToggleStateLabel on={marketingOn} pending={updateMarketing.isPending} />
                 <span className={`tm-toggle ${marketingOn ? 'tm-toggle-on' : ''}`} aria-hidden="true" />
               </button>
+              {marketingPushOff ? (
+                <div className="tm-noti-channel-note">
+                  <span className="tm-noti-channel-note-icon" aria-hidden="true"><AlertTriangleIcon size={18} /></span>
+                  <p id={marketingNoteId} className="tm-text-caption tm-noti-channel-note-text" role="status">
+                    이 기기는 푸시가 꺼져 있어 광고 알림도 오지 않아요.
+                  </p>
+                  {pushUnblockable ? null : (
+                    <button
+                      type="button"
+                      className="tm-btn tm-btn-sm tm-btn-ghost tm-noti-channel-note-action"
+                      disabled={pushRegistration.isPending}
+                      onClick={() => void (recovering ? openNativeNotificationSettings() : togglePush())}
+                    >
+                      {pushRegistration.isPending ? '켜는 중' : recovering ? '설정 열기' : '푸시 켜기'}
+                    </button>
+                  )}
+                </div>
+              ) : null}
             </div>
             <div className="tm-text-caption tm-my-settings-footnote">
               {showReconfirm
@@ -1803,6 +1866,7 @@ export function NotificationSettingsPageClient() {
           </section>
         </div>
         {toast}
+        {installGuideOpen ? <AppInstallGuideSheet onClose={() => setInstallGuideOpen(false)} /> : null}
       </div>
   );
 }
@@ -2342,6 +2406,7 @@ const THEME_OPTIONS: { key: ThemePreference; label: string; sub: string }[] = [
 
 export function ThemeSettingsPageClient() {
   const { preference, setPreference, isSaving, saveError } = useTheme();
+  const themeStops = rovingTabIndexes(THEME_OPTIONS.map((option) => ({ selected: preference === option.key })));
 
   return (
       <div className="tm-my-shell tm-content-enter">
@@ -2360,21 +2425,25 @@ export function ThemeSettingsPageClient() {
                 <div className="tm-text-caption" style={{ marginTop: 4 }}>잠시 후 다시 시도해 주세요. 이 화면에서는 그대로 적용돼요.</div>
               </Card>
             ) : null}
-            <div className="tm-card" style={{ padding: 0 }} role="radiogroup" aria-label="화면 테마 선택">
-              {THEME_OPTIONS.map((option) => {
+            <div className="tm-card" style={{ padding: 0 }} role="radiogroup" aria-label="화면 테마 선택" onKeyDown={onRadioGroupKeyDown}>
+              {THEME_OPTIONS.map((option, index) => {
                 const selected = preference === option.key;
                 return (
                   <button
                     key={option.key}
                     className="tm-my-menu-row tm-pressable"
-                    onClick={() => setPreference(option.key)}
+                    onClick={() => {
+                      if (!isSaving) setPreference(option.key);
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={selected}
+                    tabIndex={themeStops[index]}
                     // 저장 중엔 다른 옵션도 함께 막는다 — 선택된 행만 막으면 저장 대기 중에
                     // 다른 옵션을 눌러 PATCH 두 개가 동시에 날아갈 수 있고, 응답이 뒤바뀌어
                     // 도착하면 서버에 최종 저장되는 값이 마지막 클릭과 달라질 수 있다.
-                    disabled={isSaving}
+                    // `disabled` 는 쓰지 않는다 — 방향키로 고른 직후 포커스 중인 버튼이 비활성이 되면 포커스가 body 로 떨어진다.
+                    aria-disabled={isSaving || undefined}
                     style={{
                       width: '100%',
                       border: 'none',

@@ -2674,6 +2674,8 @@ export type V1ChatMessage = {
   status: string;
   sentAt: string;
   mine: boolean;
+  /** The `X-Client-Message-Id` the viewer sent it with; null on others' messages and on sends that named none. */
+  clientMessageId?: string | null;
   unreadCount?: number;
 };
 
@@ -2731,8 +2733,14 @@ export type V1ChatShareCard = {
 export type V1ChatMessageSendResult = {
   messageId: string;
   roomId: string;
+  senderUserId: string;
+  /** Same shape as the message list's `sender`, so a recipient can draw the bubble without reading the room. */
+  sender: V1ChatMessage['sender'];
+  /** The `X-Client-Message-Id` of the request that sent it; null when the request named none. */
+  clientMessageId: string | null;
   messageType?: 'text' | 'image' | 'share' | 'file';
-  content: string;
+  /** null when a retried send replays a message that has since been hidden or deleted. */
+  content: string | null;
   imageUrl?: string | null;
   shareCard?: V1ChatShareCard | null;
   file?: V1ChatFile | null;
@@ -5883,7 +5891,8 @@ export type V1TournamentStableWarningCode = 'NO_FIELD_ASSIGNED' | 'MISSING_SCORE
 export type V1TournamentTimeRelativeWarningCode =
   | 'NO_STAFF_ASSIGNED'
   | 'LINEUP_NOT_SUBMITTED'
-  | 'RESULT_REVIEW_OVERDUE';
+  | 'RESULT_REVIEW_OVERDUE'
+  | 'START_DELAYED';
 export type V1TournamentOperationsWarningCode = V1TournamentStableWarningCode | V1TournamentTimeRelativeWarningCode;
 
 /** GET /tournament-ops/tournaments/:tournamentId/operations 응답의 items[] 항목. */

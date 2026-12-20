@@ -69,7 +69,7 @@ describe('채팅방 열기 — 요청 중복', () => {
     expect(count('GET /chat/rooms')).toBe(0);
   });
 
-  it('데스크톱 분할 화면은 목록을 한 번만 받고, 읽음 처리 뒤에는 다시 받지 않고 안읽음 수만 0 으로 맞춘다', async () => {
+  it('데스크톱 분할 화면은 목록·상세·메시지를 한 번씩만 받고, 읽음 처리 뒤에는 다시 받지 않고 안읽음 수만 0 으로 맞춘다', async () => {
     setDesktopViewport(true);
     server.use(http.get('*/api/v1/chat/rooms', () => HttpResponse.json({ status: 'success', timestamp, data: {
       pageInfo,
@@ -91,9 +91,11 @@ describe('채팅방 열기 — 요청 중복', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     expect(count('GET /chat/rooms')).toBe(1);
+    expect(count('GET /chat/rooms/room-1')).toBe(1);
+    expect(count('GET /chat/rooms/room-1/messages')).toBe(1);
   });
 
-  it('하드 로드로 REST 읽기 뒤에 소켓이 붙으면 메시지를 한 번만 더 받고 폰은 방 목록을 받지 않는다', async () => {
+  it('하드 로드로 REST 읽기 뒤에 소켓이 붙으면 상세·메시지를 한 번씩만 더 받고 폰은 방 목록을 받지 않는다', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     clients.push(client);
     render(<QueryClientProvider client={client}><ChatRoomPageClient roomId="room-1" /></QueryClientProvider>);
@@ -104,6 +106,7 @@ describe('채팅방 열기 — 요청 중복', () => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
 
     expect(count('GET /chat/rooms/room-1/messages')).toBe(2);
+    expect(count('GET /chat/rooms/room-1')).toBe(2);
     expect(count('GET /chat/rooms')).toBe(0);
   });
 

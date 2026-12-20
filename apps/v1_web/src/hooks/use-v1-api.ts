@@ -2779,12 +2779,22 @@ export function useV1ResolveChatRoom() {
   });
 }
 
+/** 서버가 이 값을 `chat:message` 와 응답의 `clientMessageId` 로 돌려줘, 보낸 사람이 어느 전송의 이벤트인지 가린다. */
+const CLIENT_MESSAGE_ID_HEADER = 'X-Client-Message-Id';
+
 export function useV1SendChatMessage(roomId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     // 텍스트 또는 사진(내가 올린 업로드 경로) 중 하나 — 서버가 둘 다·둘 다 없음을 400 으로 막는다.
-    mutationFn: (body: { content: string } | { imageUrl: string } | { share: { kind: V1ChatShareKind; targetId: string } } | { fileId: string }) =>
-      v1Post<V1ChatMessageSendResult>(`/chat/rooms/${roomId}/messages`, body),
+    // clientMessageId 는 본문이 아니라 헤더로 간다: 새 본문 필드는 옛 API 의 ValidationPipe 가 400 으로 거절한다.
+    mutationFn: ({ clientMessageId, ...body }: (
+      { content: string } | { imageUrl: string } | { share: { kind: V1ChatShareKind; targetId: string } } | { fileId: string }
+    ) & { clientMessageId?: string }) =>
+      v1Post<V1ChatMessageSendResult>(
+        `/chat/rooms/${roomId}/messages`,
+        body,
+        clientMessageId ? { headers: { [CLIENT_MESSAGE_ID_HEADER]: clientMessageId } } : undefined,
+      ),
     onSuccess: (message) => {
       invalidateV1ChatMessageQueries(queryClient, message);
       invalidateV1NotificationQueries(queryClient);
@@ -3306,6 +3316,8 @@ type TournamentListFilters = {
   limit?: number;
   /** 목록 표면(전체/정규 대회/정규 리그). 서버 `COMPETITION_LIST_SURFACE` 의 키와 같다. */
   kind?: CompetitionKind;
+  /** 이름·장소 부분 일치(대소문자 무시, 최대 50자). 통합 검색의 「대회」 묶음이 쓴다. */
+  query?: string;
   genderCategory?: 'mixed' | 'male' | 'female';
   /** 관리자가 그 자리 홍보를 켠 것만(`home` 홈 추천, `list` 대회 목록 캐러셀). */
   promo?: 'home' | 'list';

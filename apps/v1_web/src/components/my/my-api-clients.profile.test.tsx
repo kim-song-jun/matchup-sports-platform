@@ -460,6 +460,30 @@ describe('ProfileEditPageClient 이메일은 직접 고치지 않고 변경 화�
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
+  it('성별 라디오는 선택된 값이 유일한 탭 정지점이고 화살표 키로 옮기면 그 값으로 저장된다', async () => {
+    renderWithClient(<ProfileEditPageClient />);
+    const male = screen.getByRole('radio', { name: '남' });
+    const female = screen.getByRole('radio', { name: '여' });
+    expect(male).toBeChecked();
+    expect(male).toHaveAttribute('tabindex', '0');
+    expect(female).toHaveAttribute('tabindex', '-1');
+
+    male.focus();
+    fireEvent.keyDown(male, { key: 'ArrowRight' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    expect(female).toHaveAttribute('tabindex', '0');
+    expect(male).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(female, { key: 'ArrowDown' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
+    fireEvent.keyDown(male, { key: 'ArrowLeft' });
+    expect(female).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: '프로필 저장' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ gender: 'female' })));
+  });
+
   it('바꾼 이름은 앞뒤 공백을 정리해 저장한다', async () => {
     renderWithClient(<ProfileEditPageClient />);
     fireEvent.change(screen.getByRole('textbox', { name: '이름' }), { target: { value: '  새이름 ' } });

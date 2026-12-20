@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -158,5 +159,73 @@ describe('알림 카드 바로 이동 (시트 없이)', () => {
     await waitFor(() => expect(mock.push).toHaveBeenCalledTimes(1));
     expect(mock.push).toHaveBeenCalledWith('/my/inquiries/t1');
     expect(mock.patch).toHaveBeenCalledTimes(1);
+  });
+
+  describe('이동 전에 이 화면을 떠난 경우', () => {
+    it('읽음 응답이 끝나지 않은 채 화면이 사라지면 대기 시간이 지나도 이동하지 않는다', async () => {
+      showNotifications(item());
+      mock.patch.mockReturnValue(new Promise(() => undefined));
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { unmount } = renderPage();
+
+      fireEvent.click(card());
+      unmount();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+
+      expect(mock.push).not.toHaveBeenCalled();
+    });
+
+    it('읽음이 빨리 성공해도 그 사이 화면이 사라졌으면 이동하지 않는다', async () => {
+      showNotifications(item());
+      let finishRead: (value: unknown) => void = () => undefined;
+      mock.patch.mockReturnValue(new Promise((resolve) => { finishRead = resolve; }));
+      const { unmount } = renderPage();
+
+      fireEvent.click(card());
+      await waitFor(() => expect(mock.patch).toHaveBeenCalledTimes(1));
+      unmount();
+      await act(async () => { finishRead({ notificationId: 'n1', status: 'read', readAt: '2026-09-25T00:00:01.000Z' }); });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+
+      expect(mock.push).not.toHaveBeenCalled();
+    });
+
+    it('숨겼다가(Activity) 다시 보이는 화면은 이전 탭의 이동 잠금 없이 다시 누를 수 있다', async () => {
+      showNotifications(item({ status: 'read', readAt: '2026-09-25T00:00:00.000Z' }));
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+      const view = (mode: 'visible' | 'hidden') => (
+        <QueryClientProvider client={queryClient}>
+          <Activity mode={mode}><NotificationsPageClient /></Activity>
+        </QueryClientProvider>
+      );
+      const { rerender } = render(view('visible'));
+
+      fireEvent.click(card());
+      await waitFor(() => expect(mock.push).toHaveBeenCalledTimes(1));
+
+      rerender(view('hidden'));
+      rerender(view('visible'));
+      fireEvent.click(card());
+
+      await waitFor(() => expect(mock.push).toHaveBeenCalledTimes(2));
+    });
+
+    it('뒤로가기 캐시에서 복원된 화면(pageshow persisted)은 다시 누를 수 있다', async () => {
+      showNotifications(item({ status: 'read', readAt: '2026-09-25T00:00:00.000Z' }));
+      renderPage();
+
+      fireEvent.click(card());
+      await waitFor(() => expect(mock.push).toHaveBeenCalledTimes(1));
+      fireEvent.click(card());
+      expect(mock.push).toHaveBeenCalledTimes(1);
+
+      act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })); });
+      fireEvent.click(card());
+      expect(mock.push).toHaveBeenCalledTimes(1);
+
+      act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+      fireEvent.click(card());
+      await waitFor(() => expect(mock.push).toHaveBeenCalledTimes(2));
+    });
   });
 });

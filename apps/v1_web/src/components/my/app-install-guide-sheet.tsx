@@ -9,9 +9,9 @@ import { detectIosBrowser } from '@/lib/ios-browser';
  * 시트는 눌렀을 때만 마운트되므로 userAgent 는 렌더 중에 읽어도 서버 렌더와 어긋나지 않는다.
  */
 export function AppInstallGuideSheet({ onClose }: { onClose: () => void }) {
-  const userAgent = window.navigator.userAgent;
+  const { userAgent, maxTouchPoints } = window.navigator;
   const deviceStoreUrl = getMobileAppStoreUrl(userAgent);
-  const iosBrowser = detectIosBrowser(userAgent);
+  const iosBrowser = detectIosBrowser(userAgent, maxTouchPoints);
   const stores = [
     { url: IOS_APP_STORE_URL, label: 'App Store에서 받기' },
     { url: ANDROID_PLAY_STORE_URL, label: 'Google Play에서 받기' },

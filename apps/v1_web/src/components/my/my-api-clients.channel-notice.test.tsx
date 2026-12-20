@@ -28,6 +28,8 @@ const UNSUPPORTED_TITLE = '이 브라우저는 푸시를 받을 수 없어요';
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1';
 const KAKAOTALK_IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.9.5';
 const CHROME_IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0.6478.153 Mobile/15E148 Safari/604.1';
+const IPAD_DESKTOP_SAFARI_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+const IPAD_DESKTOP_CHROME_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0.6478.153 Mobile/15E148 Safari/604.1';
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36';
 const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36';
 
@@ -78,8 +80,9 @@ function renderPage() {
   );
 }
 
-function setUserAgent(userAgent: string) {
+function setUserAgent(userAgent: string, maxTouchPoints = 0) {
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+  Object.defineProperty(window.navigator, 'maxTouchPoints', { configurable: true, value: maxTouchPoints });
 }
 
 describe('알림 설정 — 이 기기에서 닿지 않는 알림을 사실대로 밝힌다', () => {
@@ -89,7 +92,10 @@ describe('알림 설정 — 이 기기에서 닿지 않는 알림을 사실대�
     hooks.updateSettings.mockReturnValue({ mutate: vi.fn(), isPending: false });
     mockSettings(false);
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(window.navigator, 'maxTouchPoints');
+  });
 
   describe('광고 알림 — 동의는 켜져 있는데 이 기기 푸시가 꺼진 경우', () => {
     it('스위치 바로 아래에 오지 않는다고 밝히고, 광고 동의 스위치는 그대로 켜져 있다', () => {
@@ -277,6 +283,42 @@ describe('알림 설정 — 이 기기에서 닿지 않는 알림을 사실대�
       expect(dialog.queryByText(/공유 버튼에서 「홈 화면에 추가」를 한 뒤 그 아이콘으로 열어 푸시 알림을 켜면/)).not.toBeInTheDocument();
       // The store links stay: they work from any browser.
       expect(dialog.getByRole('link', { name: /App Store/ })).toHaveClass('tm-btn-primary');
+    });
+
+    it('데스크톱 UA 를 보내는 아이패드 Safari 에도 홈 화면 추가 안내를 보인다', async () => {
+      setUserAgent(IPAD_DESKTOP_SAFARI_UA, 5);
+      mockPush({ permission: 'unsupported' });
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(screen.getByRole('button', { name: '앱 설치 안내 보기' }));
+
+      const dialog = within(screen.getByRole('dialog', { name: '팀밋 앱 설치 안내' }));
+      expect(dialog.getByText(/공유 버튼에서 「홈 화면에 추가」/)).toBeInTheDocument();
+      expect(dialog.queryByText(/Safari로 열어/)).not.toBeInTheDocument();
+    });
+
+    it('데스크톱 UA 를 보내는 아이패드 크롬에는 Safari 로 열라고 안내한다', async () => {
+      setUserAgent(IPAD_DESKTOP_CHROME_UA, 5);
+      mockPush({ permission: 'unsupported' });
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(screen.getByRole('button', { name: '앱 설치 안내 보기' }));
+
+      expect(within(screen.getByRole('dialog', { name: '팀밋 앱 설치 안내' })).getByText(/Safari로 열어/)).toBeInTheDocument();
+    });
+
+    it('터치가 없는 Mac Safari 에는 홈 화면 안내를 보이지 않는다', async () => {
+      setUserAgent(IPAD_DESKTOP_SAFARI_UA, 0);
+      mockPush({ permission: 'unsupported' });
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(screen.getByRole('button', { name: '앱 설치 안내 보기' }));
+
+      const dialog = within(screen.getByRole('dialog', { name: '팀밋 앱 설치 안내' }));
+      expect(dialog.queryByText(/홈 화면에 추가/)).not.toBeInTheDocument();
     });
 
     it('안드로이드에서는 Google Play 가 먼저 눈에 띄고 홈 화면 추가 안내는 없다', async () => {

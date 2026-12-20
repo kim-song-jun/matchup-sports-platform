@@ -400,8 +400,22 @@ export function NotificationsPageClient() {
   const router = useRouter();
   const [readAllToastVisible, setReadAllToastVisible] = useState(false);
   const [readErrorVisible, setReadErrorVisible] = useState(false);
-  // Raised by a direct-navigation tap until it fails or the page unmounts, so a second tap cannot start a second navigation.
+  // Raised by a direct-navigation tap until it fails or this page goes away, so a second tap cannot start a second navigation.
   const leavingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    // A page restored from the back/forward cache keeps its state, including a raised leavingRef.
+    const releaseOnRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) leavingRef.current = false;
+    };
+    window.addEventListener('pageshow', releaseOnRestore);
+    return () => {
+      mountedRef.current = false;
+      leavingRef.current = false;
+      window.removeEventListener('pageshow', releaseOnRestore);
+    };
+  }, []);
   // "더 보기" 무한 목록 — useV1MyMatchesInfinite/MyMatchesPageClient 와 동일한 패턴.
   const query = useV1NotificationsInfinite();
   const read = useV1ReadNotification();
@@ -462,7 +476,10 @@ export function NotificationsPageClient() {
       leavingRef.current = true;
       trackEvent('notification_click', { type: notification.type });
       trackControl('notification_go');
-      if (notification.unread && (await readOutcome(read.mutateAsync(notification.id))) === 'failed') {
+      const readFailed = notification.unread && (await readOutcome(read.mutateAsync(notification.id))) === 'failed';
+      // The reader may have gone elsewhere (tab bar, back) while the read was in flight; do not override that.
+      if (!mountedRef.current) return;
+      if (readFailed) {
         // Still on this page, so the failure can be shown here and the next tap retries.
         leavingRef.current = false;
         flashReadError();

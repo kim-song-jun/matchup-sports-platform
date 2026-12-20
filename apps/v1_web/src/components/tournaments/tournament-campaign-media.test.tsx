@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TournamentCampaignMedia } from './tournament-campaign-media';
 
 function widths(img: HTMLImageElement) {
@@ -71,6 +71,17 @@ describe('TournamentCampaignMedia hideFallback', () => {
     fireEvent.error(container.querySelector('img')!);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('불러오기에 실패하면 onLoadError 를 한 번 부른다', () => {
+    const onLoadError = vi.fn();
+    const { container } = render(
+      <TournamentCampaignMedia src="/uploads/2026/11/broken.png" sportCode="futsal" alt="대표" onLoadError={onLoadError} />,
+    );
+    expect(onLoadError).not.toHaveBeenCalled();
+    fireEvent.error(container.querySelector('img')!);
+
+    expect(onLoadError).toHaveBeenCalledTimes(1);
   });
 
   it('hideFallback 이 없으면 기존처럼 종목 그래픽을 그린다(목록 카드·캠페인 페이지)', () => {

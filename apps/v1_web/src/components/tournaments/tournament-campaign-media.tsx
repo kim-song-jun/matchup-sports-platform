@@ -22,6 +22,8 @@ type TournamentCampaignMediaProps = {
   readonly hideFallback?: boolean;
   /** 지정하면 그려지는 미디어를 이 클래스의 틀로 감싼다 — `hideFallback` 이면 사진이 있을 때만 틀이 생긴다. */
   readonly frameClassName?: string;
+  /** 사진 로드가 실패했을 때 한 번 불린다 — 틀 바깥의 배치가 사진 유무를 따라야 할 때 쓴다. */
+  readonly onLoadError?: () => void;
 };
 
 /**
@@ -40,6 +42,7 @@ export function TournamentCampaignMedia({
   sizes = FULL_COLUMN_SIZES,
   hideFallback = false,
   frameClassName,
+  onLoadError,
 }: TournamentCampaignMediaProps) {
   const requestedSrc = src?.trim() || null;
   const [currentSrc, setCurrentSrc] = useState(requestedSrc);
@@ -83,7 +86,10 @@ export function TournamentCampaignMedia({
       unoptimized={!isOptimizableImagePath(currentSrc)}
       className={className}
       priority={eager}
-      onError={() => setErrored(true)}
+      onError={() => {
+        setErrored(true);
+        onLoadError?.();
+      }}
     />,
   );
 }

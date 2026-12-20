@@ -761,6 +761,17 @@ describe('대회 상세 이미지 표시', () => {
     expect(view.container.querySelector('.tm-campaign-media-fallback')).not.toBeInTheDocument();
     expect(view.container.querySelector('.aspect-video')).not.toBeInTheDocument();
   });
+  it.each([
+    { status: 'in_progress', expected: '0px' },
+    { status: 'open', expected: 'var(--spacing-3)' },
+  ] as const)('$status · 사진이 깨지면 제목 위 여백도 사진이 없을 때($expected)와 같아져요', ({ status, expected }) => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ status, coverImageUrl: '/uploads/broken.webp', showDetailImage: true }), isPending: false, isError: false });
+    const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
+    const section = screen.getByRole('region', { name: '대회 기본 정보' });
+    expect(section.style.marginTop).toBe('20px');
+    fireEvent.error(queryImageBySrc(view.container, '/uploads/broken.webp') as HTMLImageElement);
+    expect(section.style.marginTop).toBe(expected);
+  });
   // 제목 블록은 위 요소에서 20px 아래에서 시작한다. 진입 줄은 아래 여백(12px)+본문 상단 여백(8px)이 이미 그만큼이라 더하지 않는다.
   it.each([
     { status: 'in_progress', cover: null, expected: '0px', entryRow: true },

@@ -877,8 +877,11 @@ export function TournamentDetailView({
   const hasEntryRow = Boolean(bracketCtaLabel) && (!showsApplyCta || showsPublicLeagueLiveCta);
   // 리그는 상세 이미지 표시 옵션과 무관하게 저장된 커버를 쓴다.
   const detailImageSrc = (tournament.kind === 'regular_league' ? tournament.coverImageUrl : resolveTournamentImage(tournament, 'detail'))?.trim() || null;
+  // 못 불러온 사진은 사진이 없는 것과 같은 배치여야 해서 실패한 주소를 여기서도 안다.
+  const [failedPhotoSrc, setFailedPhotoSrc] = useState<string | null>(null);
+  const hasDetailPhoto = detailImageSrc !== null && detailImageSrc !== failedPhotoSrc;
   // 첫 요소는 위 요소에서 20px 아래에서 시작한다. 진입 줄은 아래 여백(12px)+본문 상단 여백(8px)이 이미 20px 이다.
-  const heroLeadMargin = detailImageSrc ? 20 : hasEntryRow ? 0 : 'var(--spacing-3)';
+  const heroLeadMargin = hasDetailPhoto ? 20 : hasEntryRow ? 0 : 'var(--spacing-3)';
 
   /* ── Prize card — rendered in left column just after metric strip ── */
   const prizeCard = hasPrize ? (
@@ -964,6 +967,7 @@ export function TournamentDetailView({
       frameClassName="mb-4 aspect-video overflow-hidden rounded-[var(--radius-container)] bg-[var(--grey50)]"
       sizes="(min-width: 1024px) 680px, (min-width: 768px) 600px, 100vw"
       hideFallback
+      onLoadError={() => setFailedPhotoSrc(detailImageSrc)}
       eager
     />
     <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16 }}>

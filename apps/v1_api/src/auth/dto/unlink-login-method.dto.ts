@@ -1,6 +1,6 @@
 import { IsIn } from 'class-validator';
 
-export const UNLINKABLE_LOGIN_PROVIDERS = ['kakao', 'apple', 'email'] as const;
+export const UNLINKABLE_LOGIN_PROVIDERS = ['kakao', 'apple', 'email', 'naver'] as const;
 
 export type UnlinkableLoginProvider = (typeof UNLINKABLE_LOGIN_PROVIDERS)[number];
 

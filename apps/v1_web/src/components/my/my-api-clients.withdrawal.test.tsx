@@ -505,6 +505,7 @@ describe('WithdrawalPageClient session termination', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^탈퇴 요청$/ }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('진행 중인 매치를 먼저 종료해 주세요.');
+    expect(screen.getByRole('link', { name: '매치 보기' })).toHaveAttribute('href', '/my/matches/joined');
     expect(requestCount).toBe(1);
     expect(localStorage.getItem(V1_SESSION_HINT_KEY)).toBe('active');
     expect(localStorage.getItem(V1_USER_ID_KEY)).toBe('withdrawal-user');

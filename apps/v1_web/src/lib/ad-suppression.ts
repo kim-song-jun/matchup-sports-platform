@@ -3,7 +3,7 @@ import { toKstDateString } from '@/lib/kst-calendar';
 /**
  * Per-device memory of which popup campaigns were already shown or dismissed today. The key is the campaign and
  * the placement; the value is the KST calendar date it applies to, so suppression ends at 00:00 KST rather than
- * 24 hours after the dismissal. Closing and "don't show today" are the same action: call `suppressPopupForToday`.
+ * 24 hours later. The window records the day when it opens; closing it records nothing more.
  */
 const PLACEMENT = 'popup';
 const KEY_PREFIX = `teameet.v1.ad-suppressed.${PLACEMENT}.`;

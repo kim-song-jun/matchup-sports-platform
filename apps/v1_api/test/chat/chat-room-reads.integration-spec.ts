@@ -140,10 +140,10 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     expect(await service.messages(as(ids.c), room.id, { cursor: unread.id, receiptsFrom: first.id, limit: 50 })).not.toHaveProperty('receipts');
     expect((await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: foreign.id, limit: 50 })).receipts).toEqual([]);
 
-    // Query budget (a newest page is 9, see below): the bounds and the viewer's messages add 2, and the read-count query
+    // Query budget (a newest page is 10, see below): the bounds and the viewer's messages add 2, and the read-count query
     // runs once more for the viewer when none of the page's messages is theirs.
-    expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: read.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(9 + 2);
-    expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(9 + 3);
+    expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: read.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(10 + 2);
+    expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(10 + 3);
   });
 
   it('a newest or catch-up page carries a block version that changes on every block or unblock involving the viewer', async () => {
@@ -236,14 +236,14 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     const stateOf: Record<string, string> = { team_schedule: 'scheduled', tournament: 'live', fixture: 'scheduled' };
     expect(largePage.items.map((item) => [item.shareCard?.kind, item.shareCard?.live?.state]).every(([kind, state]) => state === (stateOf[kind as string] ?? 'open'))).toBe(true);
 
-    // Prisma runs each selected relation as its own statement, so the page's own reads (9, as in the budget test below) plus the
+    // Prisma runs each selected relation as its own statement, so the page's own reads (10, as in the budget test below) plus the
     // most the overlay can add when every optional batch runs: matches 5 (rows, sport, the viewer's participation and
     // application, participant tally), team matches 3 (rows, sport, game), teams 5 (rows, sport, region, profile, recruitment),
     // team roles 1, schedules 5 (rows, guest recruitment, live teams, hidden team matches, operator teams), tournaments 3 (rows, sport,
     // confirmed team count), fixtures 8 (rows, host team, opponent, tournament details, tournament, game, visibility policy, official
     // result), invites 4 (rows, team, team profile, team region), players 2 (rows, profile).
     const smallStatements = await statementsFor(() => service.messages(as(ids.c), small.id, { limit: 50 }));
-    expect(smallStatements).toBeLessThanOrEqual(9 + 5 + 3 + 5 + 1 + 5 + 3 + 8 + 4 + 2);
+    expect(smallStatements).toBeLessThanOrEqual(10 + 5 + 3 + 5 + 1 + 5 + 3 + 8 + 4 + 2);
     expect(await statementsFor(() => service.messages(as(ids.c), large.id, { limit: 50 }))).toBe(smallStatements);
 
     // The room list previews each room's last card with the lightweight overlay: one more batch per kind, never per room.
@@ -315,8 +315,8 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     // c is not in any block pair, so the page has messages and the read-count query runs.
     const page = await service.messages(as(ids.c), ids.room, { limit: 50 });
     expect(page.items.length).toBeGreaterThan(0);
-    // The newest page also reads the viewer's block version (one aggregate).
-    expect(await statementsFor(() => service.messages(as(ids.c), ids.room, { limit: 50 }))).toBeLessThanOrEqual(9);
+    // The newest page also reads the viewer's blocks before and after its messages (two statements).
+    expect(await statementsFor(() => service.messages(as(ids.c), ids.room, { limit: 50 }))).toBeLessThanOrEqual(10);
     // Entry room (Prisma may load its participant relation separately), membership, the read message, then one
     // statement that moves the marker and reads the room's chat notifications — no transaction round trips.
     expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message }))).toBeLessThanOrEqual(5);

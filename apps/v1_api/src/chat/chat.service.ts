@@ -19,7 +19,7 @@ import {
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
 import { moveReadMarker, recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
-import { chatSafetyVersion } from './chat-safety-version';
+import { chatSafetyVersion, unsettledChatSafetyVersion } from './chat-safety-version';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
 import { ShareCardResolver, ShareTargetRejected } from './share-cards/share-card.resolve';
@@ -360,11 +360,7 @@ export class ChatService {
     const limit = Math.min(Math.max(query.limit ?? 30, 1), 100);
     const direction = query.direction ?? 'before';
     const order = direction === 'after' ? 'asc' : 'desc';
-    // A newest or catch-up read tells the client whether blocks changed since its cached pages (an event it missed).
-    // Read before the messages: a block landing in between then changes the next page's version, never pairs pre-block
-    // messages with a post-block version.
-    const safetyVersion = !query.cursor || direction === 'after' ? await this.readChatSafetyVersion(user.id) : null;
-    const messages = await this.prisma.v1ChatMessage.findMany({
+    const readPage = () => this.prisma.v1ChatMessage.findMany({
       where: { chatRoomId: roomId, sentAt: { gte: visibleFromAt }, senderUser: chatVisibleUserWhere(user.id) },
       include: {
         attachmentAsset: { select: { url: true, originalName: true, byteSize: true, mimeType: true } },
@@ -380,6 +376,21 @@ export class ChatService {
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
+    // A newest or catch-up read tells the client whether blocks changed since its cached pages (an event it missed).
+    // The version is read before and after the messages; a block landing in between makes them differ, and the page is
+    // read once more. Still unsettled, the version matches nothing, so a client holding pages resets.
+    let safetyVersion = !query.cursor || direction === 'after' ? await this.readChatSafetyVersion(user.id) : null;
+    let messages = await readPage();
+    for (let attempt = 1; safetyVersion !== null; attempt += 1) {
+      const after = await this.readChatSafetyVersion(user.id);
+      if (after === safetyVersion) break;
+      if (attempt === 2) {
+        safetyVersion = unsettledChatSafetyVersion();
+        break;
+      }
+      safetyVersion = after;
+      messages = await readPage();
+    }
     const pageItems = messages.slice(0, limit);
     const hasNext = messages.length > limit;
     const senderUserIds = [...new Set(pageItems.filter((message) => message.messageType !== 'system').map((message) => message.senderUserId))];

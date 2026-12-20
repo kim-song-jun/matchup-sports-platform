@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { proofDigest } from '../verification/proof-token';
 
 export type ChatBlockRow = { blockerUserId: string; blockedUserId: string; createdAt: Date };
@@ -12,4 +13,9 @@ export function chatSafetyVersion(userId: string, blocks: ChatBlockRow[]): strin
     .map((block) => `${block.blockerUserId}>${block.blockedUserId}@${block.createdAt.getTime()}`)
     .sort();
   return proofDigest('chat-safety-version', `${userId}|${rows.join(',')}`).slice(0, 22);
+}
+
+/** A version no read ever produced: the blocks kept changing while the page was read, so a client holding pages resets. */
+export function unsettledChatSafetyVersion(): string {
+  return randomBytes(16).toString('base64url').slice(0, 22);
 }

@@ -4,6 +4,7 @@ import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { chatSafetyVersion } from './chat-safety-version';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
 import { ShareCardResolver } from './share-cards/share-card.resolve';
 
@@ -187,14 +188,50 @@ describe('ChatService room polish', () => {
     expect(prisma.v1ChatRoom.update).not.toHaveBeenCalled();
   });
 
-  it('reads the block version before the messages, so a block made in between shows on the next page', async () => {
-    prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom(new Date('2026-06-21T09:00:00Z')));
-    prisma.v1ChatMessage.findMany.mockResolvedValue([]);
-    const page = await service.messages(userA, 'room-1', { limit: 30 });
-    expect(page.safetyVersion).toMatch(/^[A-Za-z0-9_-]{22}$/);
-    const versionRead = prisma.v1ChatUserBlock.findMany.mock.invocationCallOrder[0];
-    const messagesRead = prisma.v1ChatMessage.findMany.mock.invocationCallOrder.at(-1) ?? 0;
-    expect(versionRead).toBeLessThan(messagesRead);
+  describe('block version around the page read', () => {
+    const blockAt = (n: number) => ({ blockerUserId: `blocker-${n}`, blockedUserId: userA.id, createdAt: new Date(2026, 11, 21, 0, 0, n) });
+    let blocks: Array<ReturnType<typeof blockAt>>;
+    beforeEach(() => {
+      blocks = [];
+      prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom(new Date('2026-06-21T09:00:00Z')));
+      prisma.v1ChatUserBlock.findMany.mockImplementation(async () => [...blocks]);
+    });
+
+    it('returns the version read on both sides of an undisturbed page read, reading the page once', async () => {
+      prisma.v1ChatMessage.findMany.mockResolvedValue([]);
+      const page = await service.messages(userA, 'room-1', { limit: 30 });
+      expect(page.safetyVersion).toBe(chatSafetyVersion(userA.id, []));
+      expect(prisma.v1ChatMessage.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.v1ChatUserBlock.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads the page again when a block lands during the read, and returns the version after it', async () => {
+      prisma.v1ChatMessage.findMany.mockImplementation(async () => {
+        if (prisma.v1ChatMessage.findMany.mock.calls.length === 1) blocks.push(blockAt(1));
+        return [];
+      });
+      const page = await service.messages(userA, 'room-1', { limit: 30 });
+      expect(prisma.v1ChatMessage.findMany).toHaveBeenCalledTimes(2);
+      expect(page.safetyVersion).toBe(chatSafetyVersion(userA.id, [blockAt(1)]));
+    });
+
+    it('returns a version matching neither side when blocks keep changing, so a client holding pages resets', async () => {
+      prisma.v1ChatMessage.findMany.mockImplementation(async () => {
+        blocks.push(blockAt(prisma.v1ChatMessage.findMany.mock.calls.length));
+        return [];
+      });
+      const page = await service.messages(userA, 'room-1', { limit: 30 });
+      expect(prisma.v1ChatMessage.findMany).toHaveBeenCalledTimes(2);
+      for (const seen of [[], [blockAt(1)], [blockAt(1), blockAt(2)]]) expect(page.safetyVersion).not.toBe(chatSafetyVersion(userA.id, seen));
+      expect(page.safetyVersion).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    });
+
+    it('older pages carry no version and read no blocks', async () => {
+      prisma.v1ChatMessage.findMany.mockResolvedValue([]);
+      const page = await service.messages(userA, 'room-1', { limit: 30, cursor: 'message-9' });
+      expect(page).not.toHaveProperty('safetyVersion');
+      expect(prisma.v1ChatUserBlock.findMany).not.toHaveBeenCalled();
+    });
   });
 
   it('returns visible messages with Kakao-style unread counts', async () => {

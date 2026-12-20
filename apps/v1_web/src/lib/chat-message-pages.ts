@@ -130,7 +130,8 @@ function oldestUnreadOwnMessage(page: ChatMessagePage): string | undefined {
  * The newest page brought up to date by reading only what follows its newest message (`direction=after`), with the
  * read counts of the viewer's unread messages on it refreshed in the same request (`receiptsFrom`). The page keeps its
  * cursor, so every older page is served from the cache unchanged. Null when a full refetch is needed instead: an
- * empty room, more than {@link CHAT_CATCH_UP_MAX_PAGES} pages of new messages, or receipts missing from the answer.
+ * empty room, more than {@link CHAT_CATCH_UP_MAX_PAGES} pages of new messages, or receipts missing from the answer or
+ * not naming every loaded own message in the window.
  */
 export async function catchUpNewestChatPage(
   data: ChatMessagePages,
@@ -147,7 +148,7 @@ export async function catchUpNewestChatPage(
   for (let pageNo = 0; pageNo < CHAT_CATCH_UP_MAX_PAGES; pageNo += 1) {
     const page = await read({ limit, cursor, direction: 'after', ...(pageNo === 0 && receiptsFrom ? { receiptsFrom } : {}) });
     if (pageNo === 0 && receiptsFrom) {
-      if (!page.receipts) return null;
+      if (!page.receipts || !coversOwnMessages(newest, receiptsFrom, page.receipts)) return null;
       receipts = page.receipts;
     }
     arrived.push(...page.items);
@@ -156,6 +157,13 @@ export async function catchUpNewestChatPage(
     cursor = next;
   }
   return null;
+}
+
+/** Whether `receipts` names every loaded own message from `receiptsFrom` up (the server returns at most 100). */
+function coversOwnMessages(newest: ChatMessagePage, receiptsFrom: string, receipts: V1ChatMessageReceipt[]): boolean {
+  const named = new Set(receipts.map((receipt) => receipt.messageId));
+  const end = newest.items.findIndex((item) => item.messageId === receiptsFrom);
+  return newest.items.slice(0, end + 1).every((item) => !item.mine || item.messageType === 'system' || named.has(item.messageId));
 }
 
 function withArrivals(newest: ChatMessagePage, arrived: V1ChatMessage[], receipts: V1ChatMessageReceipt[]): ChatMessagePage {

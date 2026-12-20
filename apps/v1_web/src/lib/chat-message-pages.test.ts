@@ -158,6 +158,14 @@ describe('catchUpNewestChatPage', () => {
     expect(await catchUpNewestChatPage(pages(page([mine('m2', 2, 1), msg('m1', 1)], false)), read, 3)).toBeNull();
   });
 
+  it('gives way to a full read when receipts leave out a loaded own message (the server caps them), not a system line', async () => {
+    const loaded = pages(page([msg('m4', 4), mine('m3', 3, 1), { ...mine('m2', 2, 0), messageType: 'system' }, mine('m1', 1, 1)], false));
+    const answer = (receipts: Array<{ messageId: string; unreadCount: number }>) => async () => ({ ...page([], false), receipts });
+    expect(await catchUpNewestChatPage(loaded, answer([{ messageId: 'm3', unreadCount: 0 }]), 3)).toBeNull();
+    const caughtUp = await catchUpNewestChatPage(loaded, answer([{ messageId: 'm3', unreadCount: 0 }, { messageId: 'm1', unreadCount: 0 }]), 3);
+    expect(caughtUp?.items.map((item) => [item.messageId, item.unreadCount])).toEqual([['m4', undefined], ['m3', 0], ['m2', 0], ['m1', 0]]);
+  });
+
   it('asks receipts only from the oldest unread own message and sets counts on messages it already holds', async () => {
     const loaded = pages(page([msg('m4', 4), mine('m3', 3, 1), mine('m2', 2, 2), mine('m1', 1, 0)], false));
     const asked: unknown[] = [];

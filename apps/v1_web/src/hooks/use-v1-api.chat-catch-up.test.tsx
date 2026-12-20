@@ -31,12 +31,17 @@ const room: {
   requests: Array<{ params: Record<string, string>; bytes: number }>;
   listRequests: number;
   failAfter: boolean;
-} = { messages: [], requests: [], listRequests: 0, failAfter: false };
+  failFull: boolean;
+} = { messages: [], requests: [], listRequests: 0, failAfter: false, failFull: false };
 
 const timestamp = '2026-12-21T00:00:00.000Z';
 const server = setupServer(
   http.get('*/api/v1/chat/rooms/room-1/messages', ({ request }) => {
     const params = new URL(request.url).searchParams;
+    if (room.failFull && !params.has('direction')) {
+      room.requests.push({ params: Object.fromEntries(params.entries()), bytes: 0 });
+      return HttpResponse.json({ status: 'error', statusCode: 503, code: 'UNAVAILABLE', message: 'down', timestamp }, { status: 503 });
+    }
     if (room.failAfter && params.get('direction') === 'after') {
       room.requests.push({ params: Object.fromEntries(params.entries()), bytes: 0 });
       // An API that predates `receiptsFrom` rejects it (forbidNonWhitelisted): a 4xx, which the app never retries.
@@ -130,6 +135,7 @@ beforeEach(() => {
   room.requests = [];
   room.listRequests = 0;
   room.failAfter = false;
+  room.failFull = false;
 });
 afterEach(() => {
   for (const client of clients) client.clear();
@@ -244,6 +250,26 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now + CHAT_FULL_READ_MAX_AGE_MS);
     room.messages = messages(1, 201);
 
+    returnToTab();
+    await settleResync(client, 1);
+
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }]);
+  });
+
+  it('실패한 전체 읽기는 5분 창을 새로 열지 않는다 — 마지막으로 성공한 전체 읽기에서 5분이 지나면 전체 읽기다', async () => {
+    const { client, hook } = await openRoom(1);
+    const openedAt = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS - 60_000);
+    room.failFull = true;
+    await act(async () => { await hook.result.current.refetch(); });
+    // A transient failure: the app retries once, and the resync reads it again.
+    await waitFor(() => expect(hook.result.current.isError).toBe(true), { timeout: 3000 });
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }, { limit: '50' }]);
+    room.failFull = false;
+    room.requests = [];
+
+    clock.mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS);
+    room.messages = messages(1, 201);
     returnToTab();
     await settleResync(client, 1);
 

@@ -2781,23 +2781,31 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
           .catch(() => null);
         if (caughtUp) return caughtUp;
       }
-      if (query) recordChatFullRead(query);
-      const fresh = await v1Get<ChatMessagePage>(path, { limit });
-      if (!loaded || newestChatPageMeetsCache(loaded, fresh)) return fresh;
-      const freshOldest = fresh.items.at(-1)?.messageId;
-      const gap: V1ChatMessage[] = [];
-      let cursor: string | null = loaded.pages[0].items[0].messageId;
-      while (cursor) {
-        const page: ChatMessagePage = await v1Get<ChatMessagePage>(path, { limit, cursor, direction: 'after' });
-        gap.push(...page.items);
-        if (page.items.length === 0 || page.items.some((item) => item.messageId === freshOldest)) break;
-        cursor = page.pageInfo?.hasNext ? page.pageInfo.nextCursor ?? null : null;
-      }
-      return joinNewestChatPage(loaded, fresh, gap);
+      const readAt = Date.now();
+      const read = await readNewestChatPage(path, limit, loaded);
+      // Only a read that succeeded refreshes the catch-up window; a failed one leaves the cached page as old as it was.
+      if (query) recordChatFullRead(query, readAt);
+      return read;
     },
     getNextPageParam: olderChatPageCursor,
     enabled: Boolean(roomId),
   });
+}
+
+/** The newest page read in full; when more arrived than a page holds, joined to the loaded pages (`joinNewestChatPage`). */
+async function readNewestChatPage(path: string, limit: number, loaded: ChatMessagePages | undefined): Promise<ChatMessagePage> {
+  const fresh = await v1Get<ChatMessagePage>(path, { limit });
+  if (!loaded || newestChatPageMeetsCache(loaded, fresh)) return fresh;
+  const freshOldest = fresh.items.at(-1)?.messageId;
+  const gap: V1ChatMessage[] = [];
+  let cursor: string | null = loaded.pages[0].items[0].messageId;
+  while (cursor) {
+    const page: ChatMessagePage = await v1Get<ChatMessagePage>(path, { limit, cursor, direction: 'after' });
+    gap.push(...page.items);
+    if (page.items.length === 0 || page.items.some((item) => item.messageId === freshOldest)) break;
+    cursor = page.pageInfo?.hasNext ? page.pageInfo.nextCursor ?? null : null;
+  }
+  return joinNewestChatPage(loaded, fresh, gap);
 }
 
 /**

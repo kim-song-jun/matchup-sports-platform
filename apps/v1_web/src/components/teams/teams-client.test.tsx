@@ -18,7 +18,7 @@ import { toTeam } from './teams.card-model';
 import { getTeamListViewModel } from './teams.view-model';
 import type { V1Team } from '@/types/api';
 
-type AuthProbeFixture = Partial<Pick<ReturnType<typeof import('@/hooks/use-v1-api').useV1AuthMe>,
+type AuthProbeFixture = Partial<Pick<ReturnType<typeof import('@/hooks/use-v1-app-shell').useV1AuthMe>,
   'data' | 'error' | 'isPending' | 'isFetching' | 'isError'>> & {
   refetch?: () => Promise<{ data?: V1AuthMe; error?: Error | null }>;
 };
@@ -67,6 +67,10 @@ const navigationMocks = vi.hoisted(() => ({ searchParams: new URLSearchParams() 
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+  ...teamApiMocks,
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   ...teamApiMocks,
 }));
 

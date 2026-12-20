@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useImperativeHandle, useState } from 'react';
 import { Button } from '@/components/v1-ui/button';
-import { useV1AdminTournaments } from '@/hooks/use-v1-api';
+import { useV1AdminTournaments } from '@/hooks/admin/use-v1-admin-tournaments';
 import { formatEntryFee } from '@/lib/date-utils';
 import { formatWithComma, onlyDigits } from '@/lib/number-format';
 import { saveStep } from '@/lib/sequential-save';

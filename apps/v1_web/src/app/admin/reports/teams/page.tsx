@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AdminDataTable, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminStatusPill } from '@/components/admin';
 import type { AdminTableColumn } from '@/components/admin';
-import { useV1AdminReportedTeams } from '@/hooks/use-v1-api';
+import { useV1AdminReportedTeams } from '@/hooks/admin/use-v1-admin-moderation';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { inquiryReportReasonLabel } from '@/lib/v1-status-labels';

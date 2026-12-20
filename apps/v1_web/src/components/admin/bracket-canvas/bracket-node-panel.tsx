@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { AdminButton } from '@/components/admin';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { useV1DeleteFixture, useV1UpdateFixture } from '@/hooks/use-v1-api';
+import { useV1DeleteFixture, useV1UpdateFixture } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1AssignTournamentSlot, useV1QuickResult, useV1SwapTournamentFixtureSides } from '@/hooks/use-v1-bracket-canvas';
 import { TEAM_IN_OTHER_GROUP_HIDDEN_NOTE, applyGroupRule, registrationIdsBlockedForGroup, registrationIdsInOppositeFinalStage } from '@/lib/bracket-group-enrollment';
 import { placedRegistrationIdsForSlot } from '@/lib/bracket-slot-candidates';

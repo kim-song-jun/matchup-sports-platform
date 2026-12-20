@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
-import { useV1CloseLeagueRegistration, useV1OpenLeagueRegistration, useV1UpdateLeagueEntryFee } from '@/hooks/use-v1-api';
+import { useV1CloseLeagueRegistration, useV1OpenLeagueRegistration, useV1UpdateLeagueEntryFee } from '@/hooks/admin/use-v1-admin-leagues';
 import { formatEntryFee, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';

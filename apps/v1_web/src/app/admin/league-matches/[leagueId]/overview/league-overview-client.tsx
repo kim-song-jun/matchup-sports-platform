@@ -5,7 +5,7 @@ import { CheckCircle2, ChevronRight, Circle } from 'lucide-react';
 import { AdminKpiCard, AdminKpiGridSkeleton, AdminLinkButton } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useLeagueSettings } from '@/hooks/use-league-settings';
-import { useV1AdminLeagueMatch, useV1AdminLeagueTeams } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatch, useV1AdminLeagueTeams } from '@/hooks/admin/use-v1-admin-leagues';
 import { formatDate, formatDateRange } from '@/app/admin/tournaments/[id]/tournament-admin-shared';
 import { extractErrorMessage } from '@/lib/error-message';
 import { leagueFixtureMatchupLabel } from '@/lib/league-fixture-meta';

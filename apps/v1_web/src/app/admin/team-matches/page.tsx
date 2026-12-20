@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useV1MasterRegions } from '@/hooks/use-v1-api';
 import {
   useV1AdminTeamMatches,
   useV1ChangeTeamMatchStatus,
-  useV1MasterRegions,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-moderation';
 import type { V1AdminTeamMatchRow } from '@/types/api';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';

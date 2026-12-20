@@ -23,7 +23,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => {
 });
 
 import { v1Delete } from '@/lib/api-client';
-import { useV1DeleteAdminUser } from './use-v1-api';
+import { useV1DeleteAdminUser } from './admin/use-v1-admin-moderation';
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LeagueStateModal, leagueStateOptions } from './league-state-modal';
 
 const mutate = vi.fn();
-vi.mock('@/hooks/use-v1-api', () => ({ useV1ChangeLeagueState: () => ({ mutate, isPending: false }) }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({ useV1ChangeLeagueState: () => ({ mutate, isPending: false }) }));
 
 type Fixture = Parameters<typeof leagueStateOptions>[0]['fixtures'][number];
 const fixture = (status: string, resultStage: string, gameState: string | null = null) =>

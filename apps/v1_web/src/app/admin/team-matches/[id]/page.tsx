@@ -20,7 +20,7 @@ import {
   useV1AdminTeamMatch,
   useV1ApproveAdminTeamMatchApplication,
   useV1RejectAdminTeamMatchApplication,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';

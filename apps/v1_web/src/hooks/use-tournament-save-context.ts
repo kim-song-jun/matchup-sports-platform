@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef } from 'react';
 import { usePatchPeriods } from '@/hooks/use-tournament-period-settings';
-import { useV1AdminTournament, useV1UpdateTournament } from '@/hooks/use-v1-api';
+import { useV1AdminTournament, useV1UpdateTournament } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1UpdateTournamentPayload } from '@/types/api';
 
 /** 섹션 폼의 저장 단계가 쓰는 호출 — 시트가 열린 시점의 CAS 버전을 기준으로 이어서 저장한다. */

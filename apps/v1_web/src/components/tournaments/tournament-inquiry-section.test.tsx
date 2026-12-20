@@ -15,6 +15,9 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1CreateInquiry: () => ({ mutate: hookMocks.mutate, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1AuthMe: () => ({
     data: hookMocks.authMode === 'authenticated'
       ? {
@@ -38,7 +41,6 @@ vi.mock('@/hooks/use-v1-api', () => ({
         : null,
     refetch: hookMocks.refetch,
   }),
-  useV1CreateInquiry: () => ({ mutate: hookMocks.mutate, isPending: false }),
 }));
 
 function renderSection() {

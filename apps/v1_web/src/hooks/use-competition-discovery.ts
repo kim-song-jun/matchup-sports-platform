@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { v1Get } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
+import { useServerSeed } from './use-server-seed';
 import type { CompetitionDiscoveryFilters, CompetitionDiscoveryPage } from '@/lib/competition-discovery';
 import type { TournamentListSeed } from '@/lib/public-list-seed';
 
@@ -10,10 +11,14 @@ import type { TournamentListSeed } from '@/lib/public-list-seed';
 export function useCompetitionDiscovery(
   params: CompetitionDiscoveryFilters & { page?: number; cursor?: string; limit: number; preferRegionId?: string },
   seed?: TournamentListSeed['page'],
+  /** API response time of `seed`. Set it only when `seed` answers exactly this request — see `useServerSeed`. */
+  seedFetchedAt?: number,
 ) {
+  const serverSeed = useServerSeed<CompetitionDiscoveryPage>(seed, seedFetchedAt);
   return useQuery({
     queryKey: v1Keys.tournaments({ ...params, withTotal: 'true' }),
     queryFn: () => v1Get<CompetitionDiscoveryPage>('/tournaments', { ...params, withTotal: 'true' }),
+    ...serverSeed,
     placeholderData: (previous) => previous ?? seed,
     // 시각 기반 마감·정원 정보를 다시 확인한다. 창 복귀 시에도 기본 refetch가 동작한다.
     refetchInterval: 30_000,

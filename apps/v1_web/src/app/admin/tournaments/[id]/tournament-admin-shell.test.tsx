@@ -27,11 +27,15 @@ const h = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminTournament: () => ({ data: h.tournament, isPending: false, isError: false, error: null, refetch: vi.fn() }),
+  useV1TournamentStaffAssignments: () => h.staff,
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'], adminRole: h.adminRole } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
+  useV1AdminTournament: () => ({ data: h.tournament, isPending: false, isError: false, error: null, refetch: vi.fn() }),
   useV1ChangeTournamentStatus: () => ({ mutate: h.statusMutate, isPending: h.statusPending }),
   useV1UpdateTournamentVisibility: () => ({ mutate: h.visibilityMutate, isPending: h.visibilityPending }),
-  useV1TournamentStaffAssignments: () => h.staff,
 }));
 
 // 전광판 설정 창은 자체 시험이 있다 — 여기서는 셸이 어느 대회로 여는지만 본다.

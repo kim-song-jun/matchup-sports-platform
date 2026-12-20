@@ -108,7 +108,11 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const filteredMatchesFilters = useMemo(() => (matchFilters ? matchPageFilters(matchFilters, prefer, cursor) : undefined), [matchFilters, prefer, cursor]);
   // seed 는 무필터 첫 페이지라 allMatches 의 cursor 없는 키에만 맞는다(필터가 걸려도 이 키는 무필터다).
   // 내 지역 순서를 읽는 동안에도 seed 를 placeholder 로 보여 주다가 새 순서가 도착하면 바꿔 끼운다(빈 화면 없음).
-  const allMatches = useV1Matches(allMatchesFilters, { seed: !matchFilters && cursor ? undefined : seed?.page });
+  const allMatches = useV1Matches(allMatchesFilters, {
+    seed: !matchFilters && cursor ? undefined : seed?.page,
+    // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
+    seedFetchedAt: allMatchesFilters === undefined ? seed?.fetchedAt : undefined,
+  });
   // 상단 숫자(전체·오늘·모집 중)와 종목 칩은 서버가 센 전체 건수다 — 불러온 20개만 세면 "전체 20"처럼 작게 보였다.
   // 정렬·보기 방식은 건수와 무관해 빼고, 한 건만 받는다(목록은 위 조회가 맡는다).
   const facetFilters = useMemo(() => {
@@ -119,7 +123,8 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   }, [matchFilters]);
   const filteredMatches = useV1Matches(filteredMatchesFilters, { enabled: Boolean(matchFilters) });
   // 무필터 첫 화면은 서버 seed(includeFacets)가 같은 숫자를 이미 갖고 있다.
-  const facetPage = useV1Matches(facetFilters, { seed: matchFilters ? undefined : seed?.page }).data;
+  // Only the counts are read here, and the seed carries the same unfiltered counts.
+  const facetPage = useV1Matches(facetFilters, { seed: matchFilters ? undefined : seed?.page, seedFetchedAt: matchFilters ? undefined : seed?.fetchedAt }).data;
   const facets = facetPage?.facets;
   const totalCount = facetPage?.pageInfo?.totalCount;
   const recentSearches = useV1RecentSearches();

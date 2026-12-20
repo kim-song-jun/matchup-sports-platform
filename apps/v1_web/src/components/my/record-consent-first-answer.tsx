@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { usePublicUserRecords } from '@/components/public-game-records/use-public-game-records';
 import { UserRecordRow } from '@/components/public-game-records/user-records-content';

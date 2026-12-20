@@ -1,7 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { useV1AddPreviousSeasonTeams, useV1AdminLeagueTeams, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useV1AddPreviousSeasonTeams, useV1AdminLeagueTeams } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1LeagueSeasonLink } from '@/types/league-match';
 

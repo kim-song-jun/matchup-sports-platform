@@ -7,7 +7,8 @@ import type { V1LeagueFixture } from '@/types/league-match';
 import { LeagueScheduleBoard } from './league-schedule-board';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentRegistrations: () => ({ data: { items: [], truncated: false }, isError: false, error: null, refetch: vi.fn() }),
 }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({

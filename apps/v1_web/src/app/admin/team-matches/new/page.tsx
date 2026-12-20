@@ -5,12 +5,12 @@ import { useRouter } from 'next/navigation';
 import { AdminButton, AdminLinkButton, AdminPageHeader, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
-  useV1AdminMe,
-  useV1CreateAdminTeamMatchRecruitment,
   useV1MasterRegions,
   useV1MasterSports,
   useV1UploadImages,
 } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
+import { useV1CreateAdminTeamMatchRecruitment } from '@/hooks/admin/use-v1-admin-moderation';
 import { extractErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { MultiPresetChipSelector } from '@/components/v1-ui/create-form-fields';

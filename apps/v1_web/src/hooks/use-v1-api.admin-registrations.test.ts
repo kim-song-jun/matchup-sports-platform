@@ -13,7 +13,8 @@ vi.mock('@/lib/api-client', async (importOriginal) => {
 
 import { v1Get } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
-import { useV1AdminLeagueMatchList, useV1AdminTournamentRegistrations } from './use-v1-api';
+import { useV1AdminLeagueMatchList } from './admin/use-v1-admin-leagues';
+import { useV1AdminTournamentRegistrations } from './admin/use-v1-admin-tournaments';
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

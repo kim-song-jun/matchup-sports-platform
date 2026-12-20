@@ -3,6 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MockSeedPanel, mockSeedBlockReason } from './mock-seed-panel';
 const mocks = vi.hoisted(()=>({ mutate:vi.fn() }));
 vi.mock('@/hooks/use-v1-api',()=>({
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments',()=>({
   useV1MockSeedAvailability:()=>({data:{enabled:true,usableTeamCount:32,maxTeamCount:32,minPlayersPerTeam:3,rankedLeagueUsableTeamCount:20,rankedLeagueMaxTeamCount:20}}),
   useV1CreateMockTournament:()=>({mutate:mocks.mutate,isPending:false}),
 }));

@@ -7,7 +7,7 @@
 1. `apps/v1_api/src/admin/admin.controller.ts`
 2. `apps/v1_api/src/admin/dto/admin.dto.ts`
 3. `apps/v1_api/src/admin/admin.service.ts`
-4. `apps/v1_web/src/hooks/use-v1-api.ts`
+4. `apps/v1_web/src/hooks/admin/*.ts`
 5. `apps/v1_api/src/admin/admin-ops.controller.ts`, `admin-ops.service.ts`, `push-campaigns.controller.ts`, `admin-push-history.service.ts`
 
 ## 공통 인증/권한
@@ -340,7 +340,7 @@ type AdminListSummary = {
 - `apps/v1_api/src/admin/admin-terms.service.ts`
 - `apps/v1_api/src/admin/dto/admin-terms.dto.ts`
 - `apps/v1_api/prisma/migrations/20260719043000_v1_admin_active_account_invariant/migration.sql`
-- `apps/v1_web/src/hooks/use-v1-api.ts`
+- `apps/v1_web/src/hooks/admin/*.ts`
 
 ## 대시보드 신청 집계
 

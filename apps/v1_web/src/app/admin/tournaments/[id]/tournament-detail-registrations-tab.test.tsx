@@ -23,7 +23,7 @@ import {
   useV1AdminAddPlayer,
   useV1AdminRemovePlayer,
   useV1AdminRosterEligibleMembers,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import { RegistrationsTab } from './registrations-tab';
 
 const clients: QueryClient[] = [];
@@ -57,7 +57,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn() }),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentRegistrations: vi.fn(),
   useV1ConfirmPayment: vi.fn(),
   useV1ConfirmRegistration: vi.fn(),

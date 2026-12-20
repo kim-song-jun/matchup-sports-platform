@@ -6,7 +6,7 @@ import { ChartColumn, FileText, Megaphone, MessageCircle, Server, ShieldCheck, t
 import { getPendingSocialSignupRoute } from '@/components/auth/social-signup-access';
 import { useNativeAppUpdateGateOpen } from '@/components/providers/native-app-update-gate';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
-import { useV1AcknowledgePrivacyNotice, useV1AuthMe, useV1PrivacyNotice } from '@/hooks/use-v1-api';
+import { useV1AcknowledgePrivacyNotice, useV1AuthMe, useV1PrivacyNotice } from '@/hooks/use-v1-app-shell';
 import { formatKstKoreanDate } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { overlayLinkClick } from '@/lib/overlay-history';

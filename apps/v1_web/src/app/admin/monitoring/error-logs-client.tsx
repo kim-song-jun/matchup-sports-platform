@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useAdminErrorLogs } from '@/hooks/use-v1-api';
+import { useAdminErrorLogs } from '@/hooks/admin/use-v1-admin-console';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';

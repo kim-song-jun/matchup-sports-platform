@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { AdminButton, AdminKpiCard, AdminKpiGridSkeleton, AdminLinkButton } from '@/components/admin';
-import { useV1AdminTournament } from '@/hooks/use-v1-api';
+import { useV1AdminTournament } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/stage-tie-notice';
 import { pendingStageTieDecisions } from '@/lib/stage-ties';

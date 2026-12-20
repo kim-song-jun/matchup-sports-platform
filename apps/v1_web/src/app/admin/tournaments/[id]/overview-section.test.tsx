@@ -26,7 +26,8 @@ vi.mock('@/hooks/use-stage-plan', () => ({
   },
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournament: () => h.tournamentQuery.current,
 }));
 

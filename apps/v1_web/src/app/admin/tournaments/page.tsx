@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { Plus, Calendar, Clock, Users, Coins } from 'lucide-react';
-import { useV1AdminTournaments } from '@/hooks/use-v1-api';
+import { useV1AdminTournaments } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1Tournament } from '@/types/api';
 import { formatAdminKstDateTimeShort, formatEntryFee } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';

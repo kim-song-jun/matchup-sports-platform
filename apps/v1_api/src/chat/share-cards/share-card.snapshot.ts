@@ -2,12 +2,16 @@ import { Prisma } from '@prisma/client';
 import { maskContactNumbers } from '../../common/public-text';
 import { isSafeImageUrl } from '../../common/safe-image-url';
 import { CHAT_SHARE_KINDS } from './share-card.types';
-import type { ChatShareCardView, ChatShareKind, StoredShareCard } from './share-card.types';
+import type { ChatShareCardView, ChatShareKind, StoredPlayerCardExtra, StoredShareCard } from './share-card.types';
 
-const SHARE_LABEL: Record<ChatShareKind, string> = { team_schedule: '일정', match: '매치', team_match: '팀매치', team: '팀' };
+const SHARE_LABEL: Record<ChatShareKind, string> = {
+  team_schedule: '일정', match: '매치', team_match: '팀매치', team: '팀', team_invite: '초대', tournament: '대회', fixture: '경기', player_card: '선수 카드',
+};
 
 /** 알림 문구의 목적어(받침에 맞춘 조사까지). */
-const SHARE_OBJECT: Record<ChatShareKind, string> = { team_schedule: '일정을', match: '매치를', team_match: '팀매치를', team: '팀을' };
+const SHARE_OBJECT: Record<ChatShareKind, string> = {
+  team_schedule: '일정을', match: '매치를', team_match: '팀매치를', team: '팀을', team_invite: '초대를', tournament: '대회를', fixture: '경기를', player_card: '선수 카드를',
+};
 
 export const UNREADABLE_SHARE_BODY = '[공유] 볼 수 없는 항목이에요';
 
@@ -22,6 +26,13 @@ export function shareMessageBody(card: Pick<ChatShareCardView, 'kind' | 'title'>
  */
 export function shareNotificationText(card: Pick<StoredShareCard, 'kind' | 'title'>): string {
   return card.kind === 'team_schedule' ? '일정을 공유했어요' : `${SHARE_OBJECT[card.kind]} 공유했어요 · ${card.title}`.slice(0, 120);
+}
+
+/**
+ * 주소를 붙여넣어 카드가 된 메시지의 알림·푸시 문구. 원문 주소(초대 토큰이 들어 있을 수 있다)는 싣지 않고, 팀 일정만 제목도 싣지 않는다.
+ */
+export function linkShareNotificationText(card: Pick<StoredShareCard, 'kind' | 'title'>): string {
+  return card.kind === 'team_schedule' ? shareNotificationText(card) : shareMessageBody(card).slice(0, 120);
 }
 
 /**
@@ -53,6 +64,8 @@ export function parseShareCard(value: Prisma.JsonValue | null): StoredShareCard 
   const imageUrl = text('imageUrl');
   if (!kind || !(CHAT_SHARE_KINDS as readonly string[]).includes(kind) || !targetId || !title || !route || !isSameOriginPath(route)) return null;
   if (imageUrl !== null && internalImageUrl(imageUrl) === null) return null;
+  const extra = parsePlayerCardExtra(card.extra);
+  if (extra === null) return null;
   return {
     v: 2,
     kind: kind as ChatShareKind,
@@ -65,8 +78,20 @@ export function parseShareCard(value: Prisma.JsonValue | null): StoredShareCard 
     sportCode: text('sportCode'),
     imageUrl,
     avatar: card.avatar === true,
-    source: 'pick',
+    source: card.source === 'link' ? 'link' : 'pick',
+    ...(extra === undefined ? {} : { extra }),
   };
+}
+
+/** 없으면 `undefined`, 모양이 어긋나면 `null`(카드 전체를 읽지 않는다). */
+function parsePlayerCardExtra(value: unknown): StoredPlayerCardExtra | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { overall, appearances, tier } = value as Record<string, unknown>;
+  const overallOk = overall === null || (typeof overall === 'number' && Number.isFinite(overall));
+  const tierOk = tier === null || typeof tier === 'string';
+  if (!overallOk || !tierOk || typeof appearances !== 'number' || !Number.isInteger(appearances) || appearances < 0) return null;
+  return { overall: overall as number | null, appearances, tier: tier as string | null };
 }
 
 /** 대상 이미지는 우리 업로드(`/uploads/` 아래 안전한 경로)만 카드에 싣는다 — 외부 주소·브라우저가 다른 호스트로 읽는 경로를 끌어오지 않는다. */

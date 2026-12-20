@@ -255,6 +255,17 @@ describe('ChatService.rooms current content access', () => {
     expect(result.items[0].lastMessage?.contentPreview).toBe('[공유] 볼 수 없는 항목이에요');
   });
 
+  it('마지막 메시지가 초대 링크를 담은 글이면 미리보기는 토큰을 가리고, 같은 글의 앞부분은 그대로 보인다', async () => {
+    const room = fixture('match', 'm');
+    const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+    room.messages = [{ ...room.messages[0], messageType: 'text', body: `우리 팀 와요 https://teameet.co.kr/invite/${token}`, shareCard: null }];
+    const { service } = await world([room]);
+
+    const result = await service.rooms(viewer, {});
+
+    expect(result.items[0].lastMessage?.contentPreview).toBe('우리 팀 와요 https://teameet.co.kr/invite/[redacted]');
+  });
+
   it.each(['room list', 'summary'])('propagates a failure from the %s query', async (query) => {
     const { service, findMany, $queryRaw } = await world([fixture('team')]);
     (query === 'room list' ? findMany : $queryRaw).mockRejectedValueOnce(new Error('Database unavailable'));

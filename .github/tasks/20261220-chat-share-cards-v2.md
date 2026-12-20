@@ -50,7 +50,7 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 ## Parallel Work Breakdown
 ### Backend
 - [x] PR1: `share-cards/{types,snapshot,state,resolve,overlay}`, `chat.service` 위임, DTO pickable 4종, 공개 판정 추출(`teamMatchPublicWhere`·`publicTeamWhere`), 문서·통합 스펙.
-- [ ] PR3: 주소 해석 + 주소 전용 4종(대회·경기·팀 초대·선수 카드).
+- [x] PR3: 주소 해석 + 주소 전용 4종(대회·경기·팀 초대·선수 카드).
 - [ ] PR4: 팀 방 참석 응답(`rsvp`).
 ### Frontend
 - [ ] PR2: 카드 컴포넌트·접힌 줄·피커 4탭 — UI 는 「3안 → 선택」이 끝난 결정 페이지(2026-12-20)를 따른다. 머지는 PR1 뒤.

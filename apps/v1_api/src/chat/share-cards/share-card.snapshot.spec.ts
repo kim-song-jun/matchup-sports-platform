@@ -1,4 +1,4 @@
-import { internalImageUrl, isSameOriginPath, parseShareCard, shareNotificationText, snapshotShareCardView, teamMatchShareRoute, UNREADABLE_SHARE_BODY, visibleMessageText } from './share-card.snapshot';
+import { internalImageUrl, isSameOriginPath, linkShareNotificationText, parseShareCard, shareMessageBody, shareNotificationText, snapshotShareCardView, teamMatchShareRoute, UNREADABLE_SHARE_BODY, visibleMessageText } from './share-card.snapshot';
 import type { StoredShareCard } from './share-card.types';
 
 const v2: StoredShareCard = {
@@ -35,6 +35,42 @@ describe('parseShareCard', () => {
     ['업로드 밖의 같은 출처 이미지', { v: 2, kind: 'match', targetId: 'm', title: 't', route: '/matches/m', imageUrl: '/api/v1/auth/logout' }],
   ])('%s 는 카드 없이(null) 내보낸다', (_label, value) => {
     expect(parseShareCard(value as never)).toBeNull();
+  });
+
+  it('주소로 만든 카드(source link)는 그대로 읽고, 알 수 없는 출처 값은 고른 카드로 본다', () => {
+    expect(parseShareCard({ ...v2, source: 'link' })?.source).toBe('link');
+    expect(parseShareCard({ ...v2, source: 'bogus' })?.source).toBe('pick');
+    expect(parseShareCard({ ...v2 })?.source).toBe('pick');
+  });
+
+  it.each([
+    ['team_invite', '/invite/AbCdEfGhIjKlMnOpQrStUvWxYz012345'], ['tournament', '/tournaments/t1'], ['fixture', '/tournaments/t1/matches/f1'], ['player_card', '/users/u1/card'],
+  ])('주소 전용 종류 %s 도 읽는다', (kind, route) => {
+    expect(parseShareCard({ ...v2, kind, route, source: 'link' })).toMatchObject({ kind, route, source: 'link' });
+  });
+
+  describe('선수 카드의 보낼 때 수치(extra)', () => {
+    const player = { ...v2, kind: 'player_card', route: '/users/u1/card', source: 'link' };
+
+    it('모양이 맞으면 그대로 읽고, 없으면 칸을 만들지 않는다(옛 행)', () => {
+      expect(parseShareCard({ ...player, extra: { overall: 77, appearances: 12, tier: 'silver' } })?.extra).toEqual({ overall: 77, appearances: 12, tier: 'silver' });
+      expect(parseShareCard({ ...player, extra: { overall: null, appearances: 0, tier: null } })?.extra).toEqual({ overall: null, appearances: 0, tier: null });
+      expect(parseShareCard({ ...player })).not.toHaveProperty('extra');
+      expect(parseShareCard({ ...player, extra: null })).not.toHaveProperty('extra');
+    });
+
+    it.each([
+      ['배열', []],
+      ['문자열', 'silver'],
+      ['점수가 문자열', { overall: '77', appearances: 12, tier: 'silver' }],
+      ['점수가 무한대', { overall: Infinity, appearances: 12, tier: 'silver' }],
+      ['출전 수가 음수', { overall: 77, appearances: -1, tier: 'silver' }],
+      ['출전 수가 소수', { overall: 77, appearances: 1.5, tier: 'silver' }],
+      ['출전 수가 없음', { overall: 77, tier: 'silver' }],
+      ['등급이 숫자', { overall: 77, appearances: 12, tier: 3 }],
+    ])('모양이 어긋나면(%s) 카드 전체를 읽지 않는다', (_label, extra) => {
+      expect(parseShareCard({ ...player, extra } as never)).toBeNull();
+    });
   });
 
   it('같은 출처 경로와 업로드 이미지는 통과한다 — 거부 쪽의 대조군', () => {
@@ -111,6 +147,24 @@ describe('visibleMessageText · shareNotificationText', () => {
     expect(shareNotificationText({ kind: 'team_schedule', title: '비공개 훈련' })).toBe('일정을 공유했어요');
     expect(shareNotificationText({ kind: 'team', title: '번개 FC' })).toBe('팀을 공유했어요 · 번개 FC');
     expect(shareNotificationText({ kind: 'team_match', title: '가'.repeat(200) })).toHaveLength(120);
+  });
+});
+
+describe('linkShareNotificationText · 주소로 만든 카드의 알림', () => {
+  it.each([
+    ['team_invite', '초대'], ['tournament', '대회'], ['fixture', '경기'], ['player_card', '선수 카드'], ['team', '팀'], ['match', '매치'], ['team_match', '팀매치'],
+  ])('%s 는 「[%s] 제목」이다', (kind, label) => {
+    expect(linkShareNotificationText({ kind: kind as StoredShareCard['kind'], title: '번개 FC' })).toBe(`[${label}] 번개 FC`);
+  });
+
+  it('팀 일정은 제목 없이, 긴 제목은 120자로 자른다', () => {
+    expect(linkShareNotificationText({ kind: 'team_schedule', title: '비공개 훈련' })).toBe('일정을 공유했어요');
+    expect(linkShareNotificationText({ kind: 'tournament', title: '가'.repeat(200) })).toHaveLength(120);
+  });
+
+  it('새 종류의 공유 알림과 본문 문구', () => {
+    expect(shareNotificationText({ kind: 'player_card', title: '번개' })).toBe('선수 카드를 공유했어요 · 번개');
+    expect(shareMessageBody({ kind: 'fixture', title: '8강 1경기' })).toBe('[경기] 8강 1경기');
   });
 });
 

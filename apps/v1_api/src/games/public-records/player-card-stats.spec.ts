@@ -109,7 +109,7 @@ function fakePrisma(state: Partial<FakeState>) {
 }
 
 /**
- * `ProfileService.buildPlayerCardFor` 와 **같은 배선**으로 카드를 만든다.
+ * `buildPlayerCardForUser` 와 **같은 배선**으로 카드를 만든다.
  * 후기 쪽 입력은 카드의 기록 3항목 잠금과 무관하므로 전부 비운다.
  */
 async function loadCard(state: Partial<FakeState>, consented: boolean) {

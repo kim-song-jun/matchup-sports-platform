@@ -1,4 +1,5 @@
 import { PrismaService } from '../../prisma/prisma.service';
+import { PUBLIC_PLAYER_CARD_USER_WHERE } from '../../profile/player-card-for-user';
 import { ShareCardOverlay } from './share-card.overlay';
 import type { ChatShareCardView, StoredShareCard } from './share-card.types';
 
@@ -26,6 +27,22 @@ const teamRow = (id: string, extra: Record<string, unknown> = {}) => ({
   id, name: '번개 FC', status: 'active', deletedAt: null, joinPolicy: 'open', memberCount: 12, sport: { code: 'futsal' }, region: { name: '송파구' },
   profile: { logoUrl: null, coverImageUrl: null, memberGoalCount: 20 }, recruitment: null, ...extra,
 });
+const tournamentRow = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, title: '송파 컵', kind: 'regular_tournament', status: 'open', scheduledAt: hours(240), venue: '잠실 보조구장', registrationDeadlineAt: null,
+  teamCount: 16, maxTeams: null, listImageUrl: null, coverImageUrl: null, sport: { code: 'futsal' }, _count: { registrations: 4 }, ...extra,
+});
+const fixtureRow = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, leagueId: null, tournamentId: 'cup-1', status: 'scheduled', startAt: hours(30), placeName: '잠실 보조구장',
+  hostTeam: { name: '번개 FC' }, approvedApplicantTeam: { name: '천둥 FC' }, tournamentDetails: { displayTitle: '8강 1경기' },
+  tournament: { title: '송파 컵', status: 'in_progress', kind: 'regular_tournament', listImageUrl: null, coverImageUrl: '/uploads/cover.webp' },
+  game: { state: 'SCHEDULED', visibilityPolicy: { mode: 'OFFICIAL_ONLY' }, currentOfficialRevision: null }, ...extra,
+});
+const INVITE_TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+const inviteRow = (id: string, extra: Record<string, unknown> = {}, team: Record<string, unknown> = {}) => ({
+  id, teamId: 'team-1', expiresAt: hours(72), revokedAt: null,
+  team: { name: '번개 FC', status: 'active', deletedAt: null, profile: { logoUrl: '/uploads/logo.webp' }, region: { name: '송파구' }, ...team }, ...extra,
+});
+const playerRow = (id: string, extra: Record<string, unknown> = {}) => ({ id, profile: { nickname: '번개 010-1234-5678', profileImageUrl: '/uploads/me.webp' }, ...extra });
 const hostTally = (n: number) => [{ matchId: 'm1', status: 'active', role: 'host', _count: { _all: 1 } }, { matchId: 'm1', status: 'active', role: 'participant', _count: { _all: n - 1 } }];
 
 type Fixture = {
@@ -38,6 +55,10 @@ type Fixture = {
   teamMatches?: ReturnType<typeof teamMatchRow>[];
   teams?: ReturnType<typeof teamRow>[];
   teamRoles?: { teamId: string; role: string }[];
+  tournaments?: ReturnType<typeof tournamentRow>[];
+  fixtures?: ReturnType<typeof fixtureRow>[];
+  invites?: ReturnType<typeof inviteRow>[];
+  players?: ReturnType<typeof playerRow>[];
 };
 
 /**
@@ -59,11 +80,26 @@ function build(fixture: Fixture = {}) {
       }),
     },
     v1TeamMatch: {
-      findMany: jest.fn(async (args: { where: { AND?: unknown; id?: { in: string[] } } }) =>
-        args.where.AND
+      findMany: jest.fn(async (args: { where: { AND?: { AND?: unknown }[]; id?: { in: string[] } } }) => {
+        // 공개 경기 조회(AND 의 첫 조건이 다시 AND)와 숨길 팀 매치 조회(AND 의 첫 조건이 OR)는 AND 로, 카드·경로용 조회는 id 로 가른다.
+        if (args.where.AND?.[0]?.AND !== undefined) {
+          const wanted = (args.where.AND.find((part) => 'id' in part) as { id: { in: string[] } }).id.in;
+          return (fixture.fixtures ?? []).filter((row) => wanted.includes(row.id));
+        }
+        return args.where.AND
           ? (fixture.hiddenTeamMatchIds ?? []).map((id) => ({ id }))
-          : (fixture.teamMatches ?? []).filter((row) => args.where.id!.in.includes(row.id))),
+          : (fixture.teamMatches ?? []).filter((row) => args.where.id!.in.includes(row.id));
+      }),
     },
+    // 공개 대회 조회는 호출부 조건을 AND 의 마지막에 붙인다.
+    v1Tournament: {
+      findMany: jest.fn(async ({ where }: { where: { AND: { id?: { in: string[] } }[] } }) => {
+        const wanted = where.AND.find((part) => part.id !== undefined)!.id!.in;
+        return (fixture.tournaments ?? []).filter((row) => wanted.includes(row.id));
+      }),
+    },
+    v1TeamInviteLink: { findMany: jest.fn(byId(fixture.invites)) },
+    v1User: { findMany: jest.fn(byId(fixture.players)) },
     v1TeamMembership: {
       findMany: jest.fn(async (args: { where: { role?: unknown } }) =>
         args.where.role
@@ -96,10 +132,11 @@ describe('ShareCardOverlay', () => {
       expect(calls()).toBe(0);
     });
 
-    it('네 종류가 다 있어도 Prisma 호출은 9번 이하이고, 메시지가 10배가 돼도 같다', async () => {
+    it('여덟 종류가 다 있어도 Prisma 호출은 13번 이하이고, 메시지가 10배가 돼도 같다', async () => {
       const page = (copies: number) => Array.from({ length: copies }, (_, i) => [
         stored('match', `m${i}`), stored('team_schedule', `s${i}`), stored('team_schedule', `sp${i}`, { route: `/team-matches/tm-legacy-${i}` }),
-        stored('team_match', `tm${i}`), stored('team', `t${i}`),
+        stored('team_match', `tm${i}`), stored('team', `t${i}`), stored('tournament', `to${i}`), stored('fixture', `f${i}`),
+        stored('team_invite', `i${i}`, { route: `/invite/${INVITE_TOKEN}` }), stored('player_card', `p${i}`),
       ]).flat().map((card) => ({ card, roomTeamId: 'team-1' }));
       const fixture = (copies: number): Fixture => ({
         matches: Array.from({ length: copies }, (_, i) => matchRow(`m${i}`)),
@@ -108,6 +145,10 @@ describe('ShareCardOverlay', () => {
         ]).flat(),
         teamMatches: Array.from({ length: copies }, (_, i) => teamMatchRow(`tm${i}`)),
         teams: Array.from({ length: copies }, (_, i) => teamRow(`t${i}`)),
+        tournaments: Array.from({ length: copies }, (_, i) => tournamentRow(`to${i}`)),
+        fixtures: Array.from({ length: copies }, (_, i) => fixtureRow(`f${i}`)),
+        invites: Array.from({ length: copies }, (_, i) => inviteRow(`i${i}`)),
+        players: Array.from({ length: copies }, (_, i) => playerRow(`p${i}`)),
       });
 
       const small = build(fixture(3));
@@ -115,10 +156,11 @@ describe('ShareCardOverlay', () => {
       const large = build(fixture(30));
       await large.overlay.present(page(30), { viewerId: VIEWER, now: NOW });
 
-      expect(small.calls()).toBeLessThanOrEqual(9);
+      expect(small.calls()).toBeLessThanOrEqual(13);
       expect(large.calls()).toBe(small.calls());
-      // 팀 매치 카드와 옛 /team-matches/:id 경로는 한 번에 묻는다.
-      expect(large.prisma.v1TeamMatch.findMany).toHaveBeenCalledTimes(2);
+      // 팀 매치 카드와 옛 /team-matches/:id 경로는 한 번에, 숨겨진 팀 매치와 공개 경기는 각각 한 번에 묻는다.
+      expect(large.prisma.v1TeamMatch.findMany).toHaveBeenCalledTimes(3);
+      for (const model of [large.prisma.v1Tournament, large.prisma.v1TeamInviteLink, large.prisma.v1User]) expect(model.findMany).toHaveBeenCalledTimes(1);
     });
 
     it('route 는 어떤 카드에서도 같은 출처 경로 문자열이다 — 현재 웹 번들이 링크로 바로 쓰고 null 이면 렌더가 깨진다', async () => {
@@ -450,6 +492,307 @@ describe('ShareCardOverlay', () => {
       it('미리보기는 싣지 않는다', async () => {
         expect(await guestOf('PUBLIC', 'team-1', true)).toBeNull();
       });
+    });
+  });
+
+  describe('대회·리그', () => {
+    it.each([
+      ['초안', { status: 'draft' }, 'scheduled', false],
+      ['접수 중 · 자리 여유', {}, 'open', false],
+      ['접수 중 · 자리가 2팀 이하', { _count: { registrations: 14 } }, 'closing_soon', false],
+      ['접수 중 · 마감이 하루 안', { registrationDeadlineAt: hours(5) }, 'closing_soon', false],
+      ['접수 중 · 마감이 지남', { registrationDeadlineAt: hours(-1) }, 'closed', true],
+      ['접수 중 · 정원이 참', { _count: { registrations: 16 } }, 'closed', true],
+      ['접수 마감', { status: 'closed' }, 'closed', true],
+      ['진행 중', { status: 'in_progress' }, 'live', false],
+      ['종료', { status: 'completed' }, 'ended', false],
+      ['취소', { status: 'cancelled' }, 'cancelled', true],
+    ])('%s → %s', async (_label, extra, state, collapsed) => {
+      const view = await present({ tournaments: [tournamentRow('to1', extra)] }, stored('tournament', 'to1'));
+
+      expect(view.live).toMatchObject({ state, collapsed });
+    });
+
+    it('제목·일시·장소는 지금 값이고 대회는 정원이 팀 수, 리그는 최대 팀 수이며 확정된 팀만 센다', async () => {
+      const cup = await present({ tournaments: [tournamentRow('to1', { title: '바뀐 이름 010-1234-5678' })] }, stored('tournament', 'to1'));
+      const league = await present({ tournaments: [tournamentRow('to1', { kind: 'regular_league', maxTeams: 12, teamCount: 99, _count: { registrations: 5 } })] }, stored('tournament', 'to1'));
+
+      expect(cup).toMatchObject({ title: '바뀐 이름 ***-****-****', place: '잠실 보조구장', startAt: hours(240).toISOString(), route: '/tournaments/to1', sport: { code: 'futsal' } });
+      expect(cup.live?.capacity).toEqual({ filled: 4, total: 16 });
+      expect(league.live?.capacity).toEqual({ filled: 5, total: 12 });
+      expect(league.route).toBe('/league-matches/to1');
+    });
+
+    it('목록 이미지를 우선하고 같은 출처가 아닌 주소는 싣지 않는다', async () => {
+      const list = await present({ tournaments: [tournamentRow('to1', { listImageUrl: '/uploads/list.webp', coverImageUrl: '/uploads/cover.webp' })] }, stored('tournament', 'to1'));
+      const cover = await present({ tournaments: [tournamentRow('to1', { coverImageUrl: '/uploads/cover.webp' })] }, stored('tournament', 'to1'));
+      const hostile = await present({ tournaments: [tournamentRow('to1', { listImageUrl: 'https://evil.example/x.png' })] }, stored('tournament', 'to1'));
+
+      expect([list.image, cover.image, hostile.image]).toEqual([{ url: '/uploads/list.webp', shape: 'wide' }, { url: '/uploads/cover.webp', shape: 'wide' }, null]);
+    });
+
+    it('미리보기(lite)는 상태 칸 없이 제목만 싣고 팀 수를 세지 않는다', async () => {
+      const { overlay, prisma } = build({ tournaments: [tournamentRow('to1')] });
+
+      const [view] = await overlay.present([{ card: stored('tournament', 'to1'), roomTeamId: null }], { viewerId: VIEWER, now: NOW, lite: true });
+
+      expect(view).toMatchObject({ title: '송파 컵', live: null });
+      expect((prisma.v1Tournament.findMany.mock.calls as unknown as [{ select: Record<string, unknown> }][])[0][0].select).not.toHaveProperty('_count');
+    });
+
+    it('공개 조건을 못 넘은 대회는 접힌 「볼 수 없는 대회」이고 저장된 제목·일시·장소를 내리지 않는다', async () => {
+      const view = await present({ tournaments: [] }, stored('tournament', 'gone'));
+
+      expectUnavailable(view, '볼 수 없는 대회');
+      expect(view).toMatchObject({ route: '/tournaments', sub: null });
+    });
+  });
+
+  describe('대회·리그 경기', () => {
+    it('팀 이름이 든 제목·일시·장소·대회 이름·대회 이미지는 지금 값이다', async () => {
+      const view = await present({ fixtures: [fixtureRow('f1', { placeName: '새 구장 010-1234-5678' })] }, stored('fixture', 'f1', { sub: '옛 대회 이름' }));
+
+      expect(view).toMatchObject({
+        title: '번개 FC vs 천둥 FC', place: '새 구장 ***-****-****', startAt: hours(30).toISOString(), sub: '송파 컵', sport: { code: 'futsal' },
+        image: { url: '/uploads/cover.webp', shape: 'wide' }, route: '/fixture/f1',
+      });
+      expect(view.live).toMatchObject({ state: 'scheduled', collapsed: false, score: null });
+    });
+
+    it.each([
+      ['참가팀을 감추는 대회(접수 중)', { tournament: { title: '송파 컵', status: 'open', kind: 'regular_tournament', listImageUrl: null, coverImageUrl: null } }],
+      ['참가팀을 감추는 리그(준비 중)', { leagueId: 'l1', tournament: { title: '주말 리그', status: 'draft', kind: 'regular_league', listImageUrl: null, coverImageUrl: null } }],
+    ])('팀 이름이 제목에 들어가지 않는다: %s', async (_label, extra) => {
+      const view = await present({ fixtures: [fixtureRow('f1', extra)] }, stored('fixture', 'f1'));
+
+      expect(view.title).toBe('8강 1경기');
+      expect(JSON.stringify(view)).not.toContain('번개');
+    });
+
+    it('대조: 팀을 보여 주는 리그(진행 중)는 팀 이름이 든다', async () => {
+      const view = await present({ fixtures: [fixtureRow('f1', { leagueId: 'l1', tournament: { title: '주말 리그', status: 'in_progress', kind: 'regular_league', listImageUrl: null, coverImageUrl: null } })] }, stored('fixture', 'f1'));
+
+      expect(view.title).toBe('번개 FC vs 천둥 FC');
+    });
+
+    it.each([
+      ['경기 전', 'SCHEDULED', 'scheduled', false],
+      ['경기 중', 'LIVE', 'live', false],
+      ['일시정지도 경기 중', 'PAUSED', 'live', false],
+      ['종료', 'ENDED', 'ended', false],
+      ['취소', 'CANCELLED', 'cancelled', true],
+    ])('경기 상태: %s → %s', async (_label, gameState, state, collapsed) => {
+      const view = await present({ fixtures: [fixtureRow('f1', { game: { state: gameState, visibilityPolicy: { mode: 'LIVE' }, currentOfficialRevision: null } })] }, stored('fixture', 'f1'));
+
+      expect(view.live).toMatchObject({ state, collapsed });
+    });
+
+    it('운영자가 취소한 대진은 게임이 진행 중이어도 취소다', async () => {
+      const view = await present({ fixtures: [fixtureRow('f1', { status: 'cancelled', game: { state: 'LIVE', visibilityPolicy: { mode: 'LIVE' }, currentOfficialRevision: null } })] }, stored('fixture', 'f1'));
+
+      expect(view.live).toMatchObject({ state: 'cancelled', collapsed: true });
+    });
+
+    describe('점수는 공식 결과만, 공개 정책이 허락할 때만', () => {
+      const game = (mode: string, revision: Record<string, unknown> | null) => ({ state: 'ENDED', visibilityPolicy: { mode }, currentOfficialRevision: revision });
+      const official = { state: 'OFFICIAL', score: { home: 3, away: 1 }, officialAt: hours(-1) };
+      const scoreOf = async (mode: string, revision: Record<string, unknown> | null) =>
+        (await present({ fixtures: [fixtureRow('f1', { game: game(mode, revision) })] }, stored('fixture', 'f1'))).live?.score;
+
+      it('확정된 결과가 있으면 점수를 싣는다(중첩 형태로 저장된 옛 결과도)', async () => {
+        expect(await scoreOf('OFFICIAL_ONLY', official)).toEqual({ home: 3, away: 1 });
+        expect(await scoreOf('LIVE', { ...official, score: { regulation: { home: 2, away: 2 }, penalty: { home: 4, away: 3 } } })).toEqual({ home: 2, away: 2 });
+      });
+
+      it.each([
+        ['숨김 정책(조회에서 이미 걸러지지만 점수는 새지 않는다)', 'HIDDEN', official],
+        ['상태만 공개하는 정책', 'STATUS_ONLY', official],
+        ['확정되지 않은 제출본', 'LIVE', { ...official, state: 'SUBMITTED' }],
+        ['확정 시각이 없는 결과', 'OFFICIAL_ONLY', { ...official, officialAt: null }],
+        ['점수를 읽을 수 없는 결과', 'OFFICIAL_ONLY', { ...official, score: { incomplete: true } }],
+        ['결과 없음', 'OFFICIAL_ONLY', null],
+      ])('싣지 않는다: %s', async (_label, mode, revision) => {
+        expect(await scoreOf(mode, revision)).toBeNull();
+      });
+    });
+
+    it('미리보기(lite)는 제목만 싣고 상태 칸이 없다', async () => {
+      const { overlay } = build({ fixtures: [fixtureRow('f1')] });
+
+      const [view] = await overlay.present([{ card: stored('fixture', 'f1'), roomTeamId: null }], { viewerId: VIEWER, now: NOW, lite: true });
+
+      expect(view).toMatchObject({ title: '번개 FC vs 천둥 FC', live: null });
+    });
+
+    it('공개 조건을 못 넘은 경기는 접힌 「볼 수 없는 경기」이고 팀 이름·장소를 내리지 않는다', async () => {
+      const view = await present({ fixtures: [] }, stored('fixture', 'gone', { title: '번개 FC vs 천둥 FC', place: '잠실 보조구장', sub: '송파 컵' }));
+
+      expectUnavailable(view, '볼 수 없는 경기');
+      expect(view).toMatchObject({ route: '/tournaments', sub: null });
+      expect(JSON.stringify(view)).not.toContain('번개');
+    });
+  });
+
+  describe('팀 초대', () => {
+    const inviteCard = (extra: Partial<StoredShareCard> = {}) => stored('team_invite', 'i1', { route: `/invite/${INVITE_TOKEN}`, sub: '저장된 보조', ...extra });
+
+    it('쓸 수 있는 링크는 지금 팀 이름·지역·로고와 만료 시각으로, 토큰이 든 경로로 열린다', async () => {
+      const view = await present({ invites: [inviteRow('i1')] }, inviteCard());
+
+      expect(view).toMatchObject({
+        title: '번개 FC', sub: '송파구', route: `/invite/${INVITE_TOKEN}`, image: { url: '/uploads/logo.webp', shape: 'avatar' }, sport: { code: 'futsal' },
+      });
+      expect(view.live).toEqual(expect.objectContaining({
+        state: 'open', collapsed: false, deadlineAt: hours(72).toISOString(), extra: { overall: null, appearances: 0, tier: null, expiresAt: hours(72).toISOString() },
+      }));
+    });
+
+    it('만료가 하루 안이면 마감 임박이다', async () => {
+      const view = await present({ invites: [inviteRow('i1', { expiresAt: hours(5) })] }, inviteCard());
+
+      expect(view.live?.state).toBe('closing_soon');
+    });
+
+    it.each([
+      ['만료', { expiresAt: hours(-1) }, 'expired'],
+      ['재발급으로 폐기', { revokedAt: hours(-2) }, 'revoked'],
+    ])('죽은 링크(%s)는 팀 이름이 든 접힌 한 줄이고 토큰이 든 경로를 다시 내리지 않는다', async (_label, extra, state) => {
+      const view = await present({ invites: [inviteRow('i1', extra)] }, inviteCard());
+
+      expect(view).toMatchObject({ title: '번개 FC', route: '/teams', live: { state, collapsed: true } });
+      expect(JSON.stringify(view)).not.toContain(INVITE_TOKEN);
+    });
+
+    it.each([
+      ['해체된 팀', { status: 'archived' }],
+      ['삭제된 팀', { deletedAt: hours(-1) }],
+    ])('%s 의 링크는 팀 이름도 내리지 않는 「볼 수 없는 초대」다 — 죽은 링크보다 팀 해체가 먼저다', async (_label, team) => {
+      const view = await present({ invites: [inviteRow('i1', { expiresAt: hours(-1) }, team)] }, inviteCard());
+
+      expectUnavailable(view, '볼 수 없는 초대');
+      expect(view.route).toBe('/teams');
+      expect(JSON.stringify(view)).not.toContain('번개');
+      expect(JSON.stringify(view)).not.toContain(INVITE_TOKEN);
+    });
+
+    it('행이 없는 링크도 「볼 수 없는 초대」다', async () => {
+      const view = await present({ invites: [] }, inviteCard());
+
+      expectUnavailable(view, '볼 수 없는 초대');
+      expect(JSON.stringify(view)).not.toContain(INVITE_TOKEN);
+    });
+
+    it.each([
+      ['팀장', 'owner', 'team_operator'],
+      ['일반 팀원', 'member', 'team_member'],
+    ])('보는 사람이 그 팀의 %s 이면 칩 %s', async (_label, role, code) => {
+      const view = await present({ invites: [inviteRow('i1')], teamRoles: [{ teamId: 'team-1', role }] }, inviteCard());
+
+      expect(view.viewer).toEqual({ code });
+    });
+
+    it('다른 팀의 팀원이거나 팀원이 아니면 칩이 없다', async () => {
+      const other = await present({ invites: [inviteRow('i1')], teamRoles: [{ teamId: 'team-9', role: 'owner' }] }, inviteCard());
+      const outsider = await present({ invites: [inviteRow('i1')], teamRoles: [] }, inviteCard());
+
+      expect([other.viewer, outsider.viewer]).toEqual([null, null]);
+    });
+
+    it('미리보기(lite)는 칩·만료 칸을 묻지 않고 팀 이름만 싣는다', async () => {
+      const { overlay, prisma } = build({ invites: [inviteRow('i1')], teamRoles: [{ teamId: 'team-1', role: 'owner' }] });
+
+      const [view] = await overlay.present([{ card: inviteCard(), roomTeamId: null }], { viewerId: VIEWER, now: NOW, lite: true });
+
+      expect(view).toMatchObject({ title: '번개 FC', live: null, viewer: null });
+      expect(prisma.v1TeamMembership.findMany).not.toHaveBeenCalled();
+    });
+
+    it('초대 카드의 팀 칩은 링크의 팀으로 묻는다(팀 카드와 한 번에)', async () => {
+      const { overlay, prisma } = build({ invites: [inviteRow('i1')], teams: [teamRow('t1')] });
+
+      await overlay.present([{ card: inviteCard(), roomTeamId: null }, { card: stored('team', 't1'), roomTeamId: null }], { viewerId: VIEWER, now: NOW });
+
+      expect(prisma.v1TeamMembership.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.v1TeamMembership.findMany.mock.calls[0][0]).toMatchObject({
+        where: { userId: VIEWER, status: 'active', OR: [{ teamId: { in: ['t1'] } }, { team: { inviteLinks: { some: { id: { in: ['i1'] } } } } }] },
+      });
+    });
+  });
+
+  describe('선수 카드', () => {
+    const playerCard = (extra: Partial<StoredShareCard> = {}) => stored('player_card', 'p1', { route: '/users/p1/card', extra: { overall: 77, appearances: 12, tier: 'silver' }, sportCode: null, ...extra });
+
+    it('활성·미삭제이면서 카드를 숨기지 않은 사용자만 묻는다 — 보낼 때와 같은 조건', async () => {
+      const { overlay, prisma } = build({ players: [playerRow('p1')] });
+
+      await overlay.present([{ card: playerCard(), roomTeamId: null }], { viewerId: VIEWER, now: NOW });
+
+      expect(prisma.v1User.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['p1'] }, ...PUBLIC_PLAYER_CARD_USER_WHERE } }));
+    });
+
+    it('이름·사진은 지금 값이고 점수·출전 수·등급은 보낼 때의 값이다', async () => {
+      const view = await present({ players: [playerRow('p1')] }, playerCard());
+
+      expect(view).toMatchObject({ title: '번개 ***-****-****', route: '/users/p1/card', sport: null, image: { url: '/uploads/me.webp', shape: 'avatar' } });
+      expect(view.live).toMatchObject({ state: 'open', collapsed: false, extra: { overall: 77, appearances: 12, tier: 'silver', expiresAt: null } });
+    });
+
+    it('별명이 없으면 「사용자」, 같은 출처가 아닌 사진은 싣지 않는다', async () => {
+      const view = await present({ players: [playerRow('p1', { profile: { nickname: null, profileImageUrl: 'https://evil.example/x.png' } })] }, playerCard());
+
+      expect(view).toMatchObject({ title: '사용자', image: null });
+    });
+
+    it('옛 행처럼 보낼 때의 수치가 없으면 수치 칸만 비운다', async () => {
+      const view = await present({ players: [playerRow('p1')] }, playerCard({ extra: undefined }));
+
+      expect(view.live).toMatchObject({ state: 'open', extra: null });
+    });
+
+    it('카드를 숨겼거나 탈퇴·정지한 사람은 접힌 「볼 수 없는 선수 카드」이고 수치·사진·이름을 내리지 않는다', async () => {
+      const view = await present({ players: [] }, playerCard({ title: '번개' }));
+
+      expectUnavailable(view, '볼 수 없는 선수 카드');
+      expect(view).toMatchObject({ route: '/home', sub: null });
+      expect(JSON.stringify(view)).not.toContain('77');
+    });
+
+    it('미리보기(lite)는 이름만 싣고 수치 칸이 없다', async () => {
+      const { overlay } = build({ players: [playerRow('p1')] });
+
+      const [view] = await overlay.present([{ card: playerCard(), roomTeamId: null }], { viewerId: VIEWER, now: NOW, lite: true });
+
+      expect(view).toMatchObject({ title: '번개 ***-****-****', live: null });
+    });
+  });
+
+  describe('새 종류의 route', () => {
+    it('열려 있든 가려졌든 같은 출처 경로 문자열이다 — 가려진 초대는 토큰을 싣지 않는다', async () => {
+      const cards = [
+        stored('tournament', 'to-live', { route: '/tournaments/to-live' }), stored('tournament', 'to-gone'),
+        stored('fixture', 'f-live'), stored('fixture', 'f-gone'),
+        stored('team_invite', 'i-live', { route: `/invite/${INVITE_TOKEN}` }), stored('team_invite', 'i-expired', { route: `/invite/${INVITE_TOKEN}` }),
+        stored('team_invite', 'i-gone', { route: `/invite/${INVITE_TOKEN}` }), stored('team_invite', 'i-team-gone', { route: `/invite/${INVITE_TOKEN}` }),
+        stored('player_card', 'p-live'), stored('player_card', 'p-gone'),
+      ];
+      const fixture: Fixture = {
+        tournaments: [tournamentRow('to-live')], fixtures: [fixtureRow('f-live')],
+        invites: [inviteRow('i-live'), inviteRow('i-expired', { expiresAt: hours(-1) }), inviteRow('i-team-gone', {}, { status: 'archived' })],
+        players: [playerRow('p-live')],
+      };
+      for (const lite of [false, true]) {
+        const { overlay } = build(fixture);
+        const views = await overlay.present(cards.map((card) => ({ card, roomTeamId: null })), { viewerId: VIEWER, now: NOW, lite });
+
+        for (const view of views) {
+          expect(typeof view?.route).toBe('string');
+          expect(view?.route).toMatch(/^\/(?!\/)/);
+        }
+        expect(views.map((view) => view?.route.startsWith('/invite/'))).toEqual([false, false, false, false, true, false, false, false, false, false]);
+        expect(views.map((view) => view?.title)).toEqual([
+          '송파 컵', '볼 수 없는 대회', '번개 FC vs 천둥 FC', '볼 수 없는 경기', '번개 FC', '번개 FC', '볼 수 없는 초대', '볼 수 없는 초대', '번개 ***-****-****', '볼 수 없는 선수 카드',
+        ]);
+      }
     });
   });
 });

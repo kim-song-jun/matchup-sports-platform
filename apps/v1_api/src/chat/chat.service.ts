@@ -18,7 +18,7 @@ import {
   matchChatSendBlock, matchChatHistoryParticipantWhere, teamMatchChatEntitlementWhere,
 } from './chat-entitlement';
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
-import { recordChatNotifications } from './chat-notification-delivery';
+import { readChatNotifications, recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import {
@@ -595,7 +595,7 @@ export class ChatService {
         : content.slice(0, 120);
 
     const roomTitle = getRoomTitle(room);
-    const { message, recipientUserIds, createdNotifications } = await this.prisma.$transaction(async (tx) => {
+    const { message, recipientUserIds, notified } = await this.prisma.$transaction(async (tx) => {
       const created = await tx.v1ChatMessage.create({
         data: image
           ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'image', attachmentAssetId: image.id }
@@ -621,7 +621,7 @@ export class ChatService {
         title: roomTitle,
         body: notificationText,
       });
-      return { message: created, recipientUserIds: recipients, createdNotifications: notified };
+      return { message: created, recipientUserIds: recipients, notified };
     });
 
     const chatMessagePayload = {
@@ -637,15 +637,15 @@ export class ChatService {
       senderUserId: user.id,
     };
     // 같은 계정의 다른 탭도 저장된 메시지를 갱신해야 한다. 알림 배지는 이번에 새로 생긴 알림 행에만 알린다 —
-    // 안 읽은 행에 합쳐진 메시지는 안 읽은 알림 수를 바꾸지 않는다. 푸시는 워커가 보낸다(chat-notification-delivery.ts).
+    // 안 읽은 행에 합쳐진 메시지는 안 읽은 알림 수를 바꾸지 않고 그 줄의 문구만 바꾼다(notification:updated).
+    // 푸시는 워커가 보낸다(chat-notification-delivery.ts).
     for (const recipientUserId of [user.id, ...recipientUserIds]) {
       try {
         this.realtimeGateway.emitToUser(recipientUserId, 'chat:message', chatMessagePayload);
-        if (createdNotifications.has(recipientUserId)) {
-          this.realtimeGateway.emitToUser(recipientUserId, 'notification:new', {
-            targetType: 'chat',
-            targetId: room.id,
-          });
+        if (notified.created.has(recipientUserId)) {
+          this.realtimeGateway.emitToUser(recipientUserId, 'notification:new', { targetType: 'chat', targetId: room.id });
+        } else if (notified.merged.has(recipientUserId)) {
+          this.realtimeGateway.emitToUser(recipientUserId, 'notification:updated', { targetType: 'chat', targetId: room.id });
         }
       } catch (err) {
         this.logger.warn({ recipientUserId, roomId: room.id, err }, '실시간 채팅 알림 전송 실패');
@@ -790,6 +790,7 @@ export class ChatService {
 
   async updateMe(user: V1AuthUser, roomId: string, dto: UpdateMyChatRoomDto) {
     const room = await this.ensureEntered(user.id, await this.getActiveParticipantRoom(user.id, roomId, this.findEntryRoom));
+    let readUpTo: Date | null = null;
     if (dto.lastReadMessageId) {
       const visibleFromAt = room.participants[0].visibleFromAt ?? new Date(0);
       const readMessage = await this.prisma.v1ChatMessage.findUnique({
@@ -799,15 +800,30 @@ export class ChatService {
       if (!readMessage || readMessage.chatRoomId !== roomId || readMessage.sentAt < visibleFromAt) {
         throw validationError('lastReadMessageId must reference a visible message in this chat room', 'lastReadMessageId');
       }
+      readUpTo = readMessage.sentAt;
     }
-    const updated = await this.prisma.v1ChatRoomParticipant.update({
+    const participantUpdate = {
       where: { chatRoomId_userId: { chatRoomId: roomId, userId: user.id } },
       data: {
         ...(dto.pinned === undefined ? {} : { pinnedAt: dto.pinned ? new Date() : null }),
         ...(dto.lastReadMessageId === undefined ? {} : { lastReadMessageId: dto.lastReadMessageId }),
         ...(dto.mutedUntil === undefined ? {} : { mutedUntil: dto.mutedUntil ? new Date(dto.mutedUntil) : null }),
       },
-    });
+    };
+    // 읽음 표시와 그 방의 채팅 알림 읽음은 함께 커밋한다 — 한쪽만 남으면 방은 읽었는데 종이 계속 남는다.
+    const { updated, readNotifications } = readUpTo === null
+      ? { updated: await this.prisma.v1ChatRoomParticipant.update(participantUpdate), readNotifications: 0 }
+      : await this.prisma.$transaction(async (tx) => ({
+        updated: await tx.v1ChatRoomParticipant.update(participantUpdate),
+        readNotifications: await readChatNotifications(tx, { roomId, userId: user.id, readUpTo, readAt: new Date() }),
+      }));
+    if (readNotifications > 0) {
+      try {
+        this.realtimeGateway.emitToUser(user.id, 'notification:read', { targetType: 'chat', targetId: roomId, count: readNotifications });
+      } catch (err) {
+        this.logger.warn({ userId: user.id, roomId, err }, '채팅 알림 읽음 실시간 전송 실패');
+      }
+    }
 
     return {
       roomId,

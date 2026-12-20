@@ -30,7 +30,7 @@
 - Query: `status`(`created | read | unread`), `type`, `cursor`, `limit`(기본 20, 최대 50)
 - Response `data`: `{ items, unreadCount, pageInfo: { nextCursor, hasNext } }`
 - `created`와 `unread`는 모두 `readAt IS NULL`을 조회한다.
-- 항목의 `mergedCount` 는 그 행에 합쳐진 건수다. 채팅 알림은 방마다 안 읽은 행 하나에 메시지를 합치므로 그 방의 새 메시지 수이고, 다른 알림은 1 이다(채팅 규칙: `chat.md` "Chat notifications").
+- 항목의 `mergedCount` 는 그 행에 합쳐진 건수다. 채팅 알림은 방마다 안 읽은 행 하나에 메시지를 합치므로 그 방의 새 메시지 수이고, 다른 알림은 1 이다(채팅 규칙: `chat.md` "Chat notifications"). 채팅방을 읽으면(`PATCH /chat/rooms/:roomId/me` 의 `lastReadMessageId`) 그 방의 채팅 알림 행도 함께 읽히고 `notification:read` `{ targetType, targetId, count }` 가 가며, 안 읽은 행에 메시지가 합쳐지면 `notification:updated` 가 간다.
 
 ### PATCH `/notifications/:notificationId/read`
 

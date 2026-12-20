@@ -121,6 +121,30 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     expect((await rows(ids.c)).filter((row) => row.body === '컨택 뒤')).toEqual([expect.objectContaining({ mergedCount: 5 })]);
   });
 
+  it('reading the room (PATCH me) reads its chat rows up to the read message; other rooms and contact rows stay unread', async () => {
+    const readUpTo = (userId: string, messageId: string) => request(app.getHttpServer())
+      .patch(`/api/v1/chat/rooms/${ids.room}/me`).set('x-v1-user-id', userId).send({ lastReadMessageId: messageId }).expect(200);
+    const messages = await prisma.v1ChatMessage.findMany({ where: { chatRoomId: ids.room, body: { in: ['첫 메시지', '컨택 뒤'] } }, orderBy: { sentAt: 'asc' } });
+    const [first, latest] = messages;
+    expect(latest.body).toBe('컨택 뒤');
+    const unreadChatRows = async (userId: string, roomId = ids.room) => (await rows(userId, roomId))
+      .filter((row) => row.readAt === null && row.businessKey?.startsWith('chat-room:'));
+    const contactRow = async () => (await rows(ids.c)).find((row) => row.businessKey === null);
+
+    // The merged row already carries a newer message than the one read: it stays unread.
+    await readUpTo(ids.c, first.id);
+    expect(await unreadChatRows(ids.c)).toEqual([expect.objectContaining({ body: '컨택 뒤', mergedCount: 5 })]);
+
+    await readUpTo(ids.c, latest.id);
+    expect(await unreadChatRows(ids.c)).toEqual([]);
+    expect(await contactRow()).toMatchObject({ body: '컨택을 수락했어요', readAt: null });
+
+    expect(await unreadChatRows(ids.a)).toHaveLength(1);
+    await readUpTo(ids.a, latest.id);
+    expect(await unreadChatRows(ids.a)).toEqual([]);
+    expect(await unreadChatRows(ids.a, otherRoom)).toEqual([expect.objectContaining({ body: '다른 방', readAt: null })]);
+  });
+
   it('a muted recipient and a recipient who blocked the sender get no row change; the others do', async () => {
     await request(app.getHttpServer()).patch(`/api/v1/chat/rooms/${ids.room}/me`).set('x-v1-user-id', ids.c)
       .send({ mutedUntil: new Date(Date.now() + 3_600_000).toISOString() }).expect(200);

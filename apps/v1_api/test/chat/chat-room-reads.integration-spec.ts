@@ -2,7 +2,6 @@ import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
 import { getLoggerToken } from 'nestjs-pino';
 import { ChatService } from '../../src/chat/chat.service';
-import { WebPushService } from '../../src/notifications/web-push.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
 import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
@@ -25,7 +24,6 @@ describe('chat list summaries, read counts and per-request query budget with Pos
       ChatService,
       { provide: PrismaService, useValue: prisma },
       { provide: RealtimeGateway, useValue: { emitToUser: jest.fn() } },
-      { provide: WebPushService, useValue: { sendToUser: jest.fn().mockResolvedValue(undefined) } },
       { provide: getLoggerToken(ChatService.name), useValue: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } },
     ] }).compile();
     service = moduleRef.get(ChatService);
@@ -179,6 +177,8 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     const page = await service.messages(as(ids.c), ids.room, { limit: 50 });
     expect(page.items.length).toBeGreaterThan(0);
     expect(await statementsFor(() => service.messages(as(ids.c), ids.room, { limit: 50 }))).toBeLessThanOrEqual(8);
-    expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message }))).toBeLessThanOrEqual(5);
+    // 7, not 5: the read marker commits together with reading the room's chat notifications (BEGIN, that UPDATE, COMMIT).
+    expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { lastReadMessageId: ids.message }))).toBeLessThanOrEqual(7);
+    expect(await statementsFor(() => service.updateMe(as(ids.c), ids.room, { pinned: false }))).toBeLessThanOrEqual(5);
   });
 });

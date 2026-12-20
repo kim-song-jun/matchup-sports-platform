@@ -1,7 +1,6 @@
 import { Test } from '@nestjs/testing';
 import type { Prisma, V1ChatRoomStatus, V1MatchStatus, V1TeamContact } from '@prisma/client';
 import { getLoggerToken } from 'nestjs-pino';
-import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
@@ -144,7 +143,7 @@ async function world(rooms: Room[], schedules: Row[] = []) {
   };
   const module = await Test.createTestingModule({ providers: [ChatService,
     { provide: PrismaService, useValue: prisma }, { provide: RealtimeGateway, useValue: {} },
-    { provide: WebPushService, useValue: {} }, { provide: getLoggerToken(ChatService.name), useValue: {} },
+    { provide: getLoggerToken(ChatService.name), useValue: {} },
   ] }).compile();
   return { service: module.get(ChatService), findMany, findSchedules, $queryRaw, prisma };
 }

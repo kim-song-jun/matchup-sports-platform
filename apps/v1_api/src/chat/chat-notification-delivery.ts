@@ -43,14 +43,15 @@ export function chatPushEventKey(roomId: string, dueAt: Date): string {
  * A due time already in the future is kept (the burst joins that push); a past one is replaced, so a row whose event
  * ran late or was lost is armed again by the next message instead of staying silent.
  *
- * Returns the ids of rows created by this call — only those change the recipient's unread count.
+ * Returns the rows created by this call (only those change the recipient's unread count) and the recipients whose
+ * unread row took this message instead.
  */
 export async function recordChatNotifications(
   tx: Prisma.TransactionClient,
   input: ChatNotificationInput,
-): Promise<Map<string, string>> {
+): Promise<{ created: Map<string, string>; merged: Set<string> }> {
   const created = new Map<string, string>();
-  if (input.recipientUserIds.length === 0) return created;
+  if (input.recipientUserIds.length === 0) return { created, merged: new Set() };
   const dueAt = new Date(input.sentAt.getTime() + CHAT_PUSH_COALESCE_MS);
   const merged = await tx.$queryRaw<Array<{ recipientUserId: string; pushDueAt: Date | null }>>`
     UPDATE v1_notifications n
@@ -107,7 +108,28 @@ export async function recordChatNotifications(
       skipDuplicates: true,
     });
   }
-  return created;
+  return { created, merged: mergedUserIds };
+}
+
+/**
+ * Marks the reader's merged chat rows for the room read, up to the message the read marker now points at. A row's
+ * `createdAt` is its latest merged message, so a row that already took a newer message stays unread. Team-contact rows
+ * share the target but are never touched. Returns how many rows turned read.
+ */
+export async function readChatNotifications(
+  tx: Prisma.TransactionClient,
+  input: { roomId: string; userId: string; readUpTo: Date; readAt: Date },
+): Promise<number> {
+  return tx.$executeRaw`
+    UPDATE v1_notifications
+    SET read_at = ${input.readAt}, updated_at = ${input.readAt}
+    WHERE recipient_user_id = ${input.userId}
+      AND target_type = 'chat'
+      AND target_id = ${input.roomId}
+      AND read_at IS NULL
+      AND business_key LIKE ${`${CHAT_MESSAGE_KEY_PREFIX}%`}
+      AND created_at <= ${input.readUpTo}
+  `;
 }
 
 type PushRow = { id: string; recipientUserId: string; title: string; body: string | null; deepLink: string | null; mergedCount: number };

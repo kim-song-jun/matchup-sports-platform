@@ -145,6 +145,7 @@ describe('ChatService', () => {
     v1Inquiry: { create: jest.Mock };
     v1OutboxEvent: { create: jest.Mock; createMany: jest.Mock };
     $queryRaw: jest.Mock;
+    $executeRaw: jest.Mock;
     $transaction: jest.Mock;
   };
   const logger = { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() };
@@ -196,6 +197,7 @@ describe('ChatService', () => {
       v1Inquiry: { create: jest.fn() },
       v1OutboxEvent: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
       $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       $transaction: jest.fn(),
     };
     // Default $transaction: pass-through (runs the callback with the same prisma stub)
@@ -1008,6 +1010,61 @@ describe('ChatService', () => {
       }),
     );
     expect(result).toMatchObject({ roomId: 'room-1', mutedUntil: new Date(mutedUntil), status: 'active' });
+    // 읽음 표시가 없으면 알림을 건드리지 않고 트랜잭션도 열지 않는다.
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+  });
+
+  describe('updateMe: 읽음 표시가 그 방의 채팅 알림을 읽는다', () => {
+    const readSentAt = new Date('2026-06-21T10:00:00Z');
+    const participantRow = { id: 'participant-user-a', chatRoomId: 'room-1', userId: userA.id, status: 'active', pinnedAt: null, mutedUntil: null, lastReadMessageId: 'msg-9' };
+    /** The notification UPDATE as `[sql, ...values]`. */
+    const readCalls = () => prisma.$executeRaw.mock.calls.map(([strings, ...values]) => [(strings as string[]).join('?'), ...values]);
+
+    beforeEach(() => {
+      prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoomForParticipant(userA.id));
+      prisma.v1ChatMessage.findUnique.mockResolvedValue({ id: 'msg-9', chatRoomId: 'room-1', sentAt: readSentAt });
+      prisma.v1ChatRoomParticipant.update.mockResolvedValue(participantRow);
+    });
+
+    it('읽음 표시와 알림 읽음을 한 트랜잭션에서 쓰고, 읽힌 행 수를 그 사용자에게 알린다', async () => {
+      const order: string[] = [];
+      let open = false;
+      prisma.$transaction.mockImplementationOnce(async (cb: (tx: typeof prisma) => Promise<unknown>) => {
+        open = true;
+        try { return await cb(prisma); } finally { open = false; }
+      });
+      prisma.v1ChatRoomParticipant.update.mockImplementationOnce(async () => { order.push(open ? 'marker' : 'marker outside'); return participantRow; });
+      prisma.$executeRaw.mockImplementationOnce(async () => { order.push(open ? 'notifications' : 'notifications outside'); return 2; });
+
+      const result = await service.updateMe(userA, 'room-1', { lastReadMessageId: 'msg-9' });
+
+      expect(order).toEqual(['marker', 'notifications']);
+      const [[sql, ...values]] = readCalls();
+      expect(sql).toMatch(/business_key LIKE \?/);
+      expect(sql).toMatch(/created_at <= \?/);
+      expect(sql).toMatch(/read_at IS NULL/);
+      expect(values).toEqual(expect.arrayContaining([userA.id, 'room-1', 'chat-room:%', readSentAt]));
+      expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(userA.id, 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 2 });
+      expect(result).toMatchObject({ roomId: 'room-1', lastReadMessageId: 'msg-9' });
+    });
+
+    it('읽힌 행이 없으면 알리지 않는다', async () => {
+      prisma.$executeRaw.mockResolvedValueOnce(0);
+
+      await service.updateMe(userA, 'room-1', { lastReadMessageId: 'msg-9' });
+
+      expect(readCalls()).toHaveLength(1);
+      expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith(userA.id, 'notification:read', expect.anything());
+    });
+
+    it('알림 읽음이 실패하면 요청이 실패하고 아무것도 알리지 않는다', async () => {
+      prisma.$executeRaw.mockRejectedValueOnce(new Error('notification write failed'));
+
+      await expect(service.updateMe(userA, 'room-1', { lastReadMessageId: 'msg-9' })).rejects.toThrow('notification write failed');
+
+      expect(realtimeGateway.emitToUser).not.toHaveBeenCalled();
+    });
   });
 
   // ─── 6. leave 멱등성: 이미 나간 참가자 재퇴장 → 409 ALREADY_PROCESSED ────────
@@ -1192,7 +1249,9 @@ describe('ChatService', () => {
     expect(prisma.v1Notification.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ recipientUserId: 'user-3' })] });
     expect(realtimeGateway.emitToUser).toHaveBeenCalledWith('user-2', 'chat:message', expect.objectContaining({ content: '두 번째' }));
     expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith('user-2', 'notification:new', expect.anything());
+    expect(realtimeGateway.emitToUser).toHaveBeenCalledWith('user-2', 'notification:updated', { targetType: 'chat', targetId: 'room-1' });
     expect(realtimeGateway.emitToUser).toHaveBeenCalledWith('user-3', 'notification:new', { targetType: 'chat', targetId: 'room-1' });
+    expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith('user-3', 'notification:updated', expect.anything());
   });
 
   it('sendMessage: 모두의 줄에 이미 앞선 푸시 시각이 있으면 그 푸시에 합류해 일감을 더 넣지 않는다', async () => {

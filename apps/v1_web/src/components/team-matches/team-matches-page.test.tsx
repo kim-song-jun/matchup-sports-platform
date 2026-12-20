@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryImageBySrc, resolveNextImageSrc } from '@/test/next-image';
 import { TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { backgroundRequests } from './team-match-images.test-fixture';
@@ -476,6 +476,15 @@ describe('TeamMatchListPageView — 일정표 행', () => {
   });
 
   describe('날짜 머리줄', () => {
+    // The fixtures use fixed December dates; pin "today" well before them so the heads never read 「오늘」·「내일」.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-01T00:00:00+09:00'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     const day = (id: string, startsAt: string | null): TeamMatchModel => ({ ...getTeamMatchListViewModel().matches[0], id, title: `경기 ${id}`, startsAt });
     function listSortedBy(sort: '' | 'recommended' | 'deadline' | 'latest') {
       const base = getTeamMatchListViewModel();

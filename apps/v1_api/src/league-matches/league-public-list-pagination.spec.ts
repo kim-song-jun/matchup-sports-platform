@@ -218,7 +218,7 @@ describe('paginateIdsByStatePriority — id 로 쪽을 정한 뒤 한 번에 읽
     expect(loadByIds).toHaveBeenCalledWith(['live-1', 'open-0', 'open-1', 'open-2']);
     expect(page.items.map((row) => row.id)).toEqual(['live-1', 'open-0', 'open-1', 'open-2']);
 
-    const empty = jest.fn(async () => []);
+    const empty = jest.fn(async (_ids: string[]) => [] as Array<{ id: string; payload: string }>);
     expect(await run(4, 'ended:ended-3', empty)).toEqual({ items: [], hasNext: false, nextCursor: null });
     expect(empty).not.toHaveBeenCalled();
   });

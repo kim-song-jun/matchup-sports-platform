@@ -1031,14 +1031,14 @@ describe('TeamsService', () => {
       it.each(viewers)('%s: 목록·순서 지정 목록 응답이 상세 include 로 읽던 때와 같다', async (_, viewer) => {
         serveTeams();
         const listInclude = jest.spyOn(service as any, 'teamListInclude');
-        const fresh = [await service.list(viewer, {}), await service.listItemsInOrder(viewer, ['team-c', 'team-a', 'team-b'])];
+        const fresh = { list: await service.list(viewer, {}), ordered: await service.listItemsInOrder(viewer, ['team-c', 'team-a', 'team-b']) };
 
         listInclude.mockImplementation((user: any) => (service as any).teamInclude(user));
-        const legacy = [await service.list(viewer, {}), await service.listItemsInOrder(viewer, ['team-c', 'team-a', 'team-b'])];
+        const legacy = { list: await service.list(viewer, {}), ordered: await service.listItemsInOrder(viewer, ['team-c', 'team-a', 'team-b']) };
         listInclude.mockRestore();
 
         expect(fresh).toEqual(legacy);
-        expect(fresh[0].items.map((item: any) => [item.id, item.viewerRole, item.viewerJoinState])).toEqual(
+        expect(fresh.list.items.map((item) => [item.id, item.viewerRole, item.viewerJoinState])).toEqual(
           viewer === null
             ? [['team-a', 'none', 'none'], ['team-b', 'none', 'none'], ['team-c', 'none', 'none']]
             : viewer === owner

@@ -160,6 +160,7 @@ describe('ChatService', () => {
     v1TeamSchedule: { findFirst: jest.Mock; findMany: jest.Mock };
     v1TeamContact: { findFirst: jest.Mock };
     v1Team: { findFirst: jest.Mock; findMany: jest.Mock };
+    v1TeamInviteLink: { findUnique: jest.Mock };
     v1Inquiry: { create: jest.Mock };
     v1OutboxEvent: { create: jest.Mock; createMany: jest.Mock; findMany: jest.Mock };
     $queryRaw: jest.Mock;
@@ -212,6 +213,7 @@ describe('ChatService', () => {
       v1TeamContact: { findFirst: jest.fn() },
       // Every team the page asks about is live unless a case narrows it.
       v1Team: { findFirst: jest.fn(), findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id }))) },
+      v1TeamInviteLink: { findUnique: jest.fn() },
       v1Inquiry: { create: jest.fn() },
       v1OutboxEvent: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
@@ -568,6 +570,166 @@ describe('ChatService', () => {
     it('공유와 텍스트·사진을 함께 보내면 400', async () => {
       await expect(service.sendMessage(userA, 'room-1', { content: '이거 봐', share: { kind: 'match', targetId: 'match-9' } })).rejects.toThrow(BadRequestException);
       expect(prisma.v1ChatMessage.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sendMessage: 붙여넣은 주소가 카드가 된다', () => {
+    const sentAt = new Date('2026-12-21T10:00:00Z');
+    const TEAM_ID = '0b8f0c2e-5d3a-4c1e-9a77-2f1d6b3a4c5d';
+    const OTHER_TEAM_ID = '1c9a1d3f-6e4b-4d2f-8b88-3a2e7c4b5d6e';
+    const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+    const teamUrl = (id = TEAM_ID) => `https://teameet.co.kr/teams/${id}`;
+    const team = (extra: Record<string, unknown> = {}) => ({ id: TEAM_ID, name: '번개 FC', sport: { code: 'futsal' }, region: { name: '송파구' }, profile: null, ...extra });
+    const inviteLink = (extra: Record<string, unknown> = {}) => ({
+      id: 'link-1', expiresAt: new Date(Date.now() + 86_400_000), revokedAt: null,
+      team: { id: 'team-1', name: '번개 FC', status: 'active', deletedAt: null, sport: { name: '풋살', code: 'futsal' }, region: { name: '송파구', parent: null }, profile: null }, ...extra,
+    });
+    const originalFrontendUrl = process.env.FRONTEND_URL;
+    const arrangeSend = () => {
+      prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom());
+      prisma.v1ChatMessage.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'msg-link', sentAt, status: 'sent', messageType: 'text', ...data }));
+      prisma.v1ChatRoom.update.mockResolvedValue({});
+      prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([{ userId: userB.id }]);
+    };
+    const created = () => (prisma.v1ChatMessage.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+    const notified = () => (prisma.v1Notification.createMany.mock.calls[0][0] as { data: { body: string }[] }).data[0].body;
+
+    beforeEach(() => {
+      process.env.FRONTEND_URL = 'https://teameet.co.kr';
+      arrangeSend();
+    });
+    afterEach(() => {
+      if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+      else process.env.FRONTEND_URL = originalFrontendUrl;
+    });
+
+    it('우리 주소를 붙이면 카드를 함께 저장하되 메시지는 글 그대로 둔다 — 알림은 「[팀] 제목」이다', async () => {
+      prisma.v1Team.findFirst.mockResolvedValue(team());
+      const content = `여기 봐요 ${teamUrl()} 어때요`;
+
+      const result = await service.sendMessage(userA, 'room-1', { content });
+
+      expect(created()).toMatchObject({ body: content, shareCard: { kind: 'team', targetId: TEAM_ID, route: `/teams/${TEAM_ID}`, title: '번개 FC', source: 'link' } });
+      expect(created()).not.toHaveProperty('messageType');
+      expect(result).toMatchObject({ messageType: 'text', content, shareCard: { kind: 'team', targetId: TEAM_ID, source: 'link', live: null } });
+      expect(notified()).toBe('[팀] 번개 FC');
+    });
+
+    it('상대 경로도 카드가 되고, 고르는 길의 공유는 그대로 「공유 메시지」로 저장된다 — 두 길이 섞이지 않는다', async () => {
+      prisma.v1Team.findFirst.mockResolvedValue(team());
+
+      await service.sendMessage(userA, 'room-1', { content: `/teams/${TEAM_ID}` });
+      await service.sendMessage(userA, 'room-1', { share: { kind: 'team', targetId: TEAM_ID } });
+
+      const [link, pick] = prisma.v1ChatMessage.create.mock.calls.map(([args]) => (args as { data: Record<string, unknown> }).data);
+      expect(link).toMatchObject({ body: `/teams/${TEAM_ID}`, shareCard: { source: 'link' } });
+      expect(link).not.toHaveProperty('messageType');
+      expect(pick).toMatchObject({ messageType: 'share', body: '[팀] 번개 FC', shareCard: { source: 'pick' } });
+    });
+
+    it('열 수 없는 대상의 주소(없는 팀)는 카드 없이 글로만 남고 보내기는 성공한다 — 알림은 글이다', async () => {
+      prisma.v1Team.findFirst.mockResolvedValue(null);
+      const content = `이 팀 ${teamUrl()}`;
+
+      const result = await service.sendMessage(userA, 'room-1', { content });
+
+      expect(created()).toEqual(expect.objectContaining({ body: content }));
+      expect(created()).not.toHaveProperty('shareCard');
+      expect(result).toMatchObject({ messageType: 'text', content, shareCard: null });
+      expect(notified()).toBe(content);
+    });
+
+    it('못 만든 이유는 주소·대상 id 없이 종류만 디버그 로그에 남긴다', async () => {
+      prisma.v1Team.findFirst.mockResolvedValue(null);
+
+      await service.sendMessage(userA, 'room-1', { content: teamUrl() });
+
+      expect(logger.debug).toHaveBeenCalledTimes(1);
+      const logged = JSON.stringify(logger.debug.mock.calls[0]);
+      expect(logged).toContain('team');
+      expect(logged).not.toContain(TEAM_ID);
+      expect(logged).not.toContain('teameet.co.kr');
+    });
+
+    it.each([
+      ['다른 사이트 주소', `https://evil.example/teams/${TEAM_ID}`],
+      ['우리 주소지만 카드가 없는 화면', 'https://teameet.co.kr/home'],
+      ['주소가 아닌 글', '내일 모두 늦지 마세요'],
+      ['형식이 틀린 id', 'https://teameet.co.kr/teams/not-a-uuid'],
+    ])('%s 는 조회 없이 글이다', async (_label, content) => {
+      await service.sendMessage(userA, 'room-1', { content });
+
+      expect(created()).not.toHaveProperty('shareCard');
+      expect(prisma.v1Team.findFirst).not.toHaveBeenCalled();
+      expect(logger.debug).not.toHaveBeenCalled();
+    });
+
+    it('주소가 둘이어도 첫 번째 하나만 카드가 된다', async () => {
+      prisma.v1Team.findFirst.mockResolvedValue(team());
+
+      await service.sendMessage(userA, 'room-1', { content: `${teamUrl()} 그리고 ${teamUrl(OTHER_TEAM_ID)}` });
+
+      expect(prisma.v1Team.findFirst).toHaveBeenCalledTimes(1);
+      expect(created()).toMatchObject({ shareCard: { targetId: TEAM_ID } });
+    });
+
+    it('첫 주소가 열리지 않아도 뒤 주소를 대신 카드로 만들지 않는다', async () => {
+      prisma.v1Team.findFirst.mockResolvedValue(null);
+
+      await service.sendMessage(userA, 'room-1', { content: `${teamUrl()} 그리고 ${teamUrl(OTHER_TEAM_ID)}` });
+
+      expect(prisma.v1Team.findFirst).toHaveBeenCalledTimes(1);
+      expect(created()).not.toHaveProperty('shareCard');
+    });
+
+    it('조회가 장애로 실패하면 삼키지 않고 보내기도 실패한다 — 카드 없는 글로 조용히 바뀌지 않는다', async () => {
+      prisma.v1Team.findFirst.mockRejectedValue(new Error('connection lost'));
+
+      await expect(service.sendMessage(userA, 'room-1', { content: teamUrl() })).rejects.toThrow('connection lost');
+      expect(prisma.v1ChatMessage.create).not.toHaveBeenCalled();
+    });
+
+    it('글과 고른 공유를 함께 보내면 주소를 읽지 않고 400 이다', async () => {
+      prisma.v1Team.findFirst.mockResolvedValue(team());
+
+      await expect(service.sendMessage(userA, 'room-1', { content: teamUrl(), share: { kind: 'team', targetId: OTHER_TEAM_ID } })).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.v1ChatMessage.create).not.toHaveBeenCalled();
+    });
+
+    describe('팀 초대 주소', () => {
+      const inviteUrl = `https://teameet.co.kr/invite/${TOKEN}`;
+
+      it('쓸 수 있는 링크는 카드가 되고 알림·푸시에는 토큰이 없다', async () => {
+        prisma.v1TeamInviteLink.findUnique.mockResolvedValue(inviteLink());
+
+        const result = await service.sendMessage(userA, 'room-1', { content: `우리 팀 와요 ${inviteUrl}` });
+
+        expect(created()).toMatchObject({ body: `우리 팀 와요 ${inviteUrl}`, shareCard: { kind: 'team_invite', targetId: 'link-1', route: `/invite/${TOKEN}`, source: 'link' } });
+        expect(notified()).toBe('[초대] 번개 FC');
+        expect(JSON.stringify(prisma.v1Notification.createMany.mock.calls)).not.toContain(TOKEN);
+        expect(result).toMatchObject({ shareCard: { kind: 'team_invite', targetId: 'link-1' } });
+      });
+
+      it.each([
+        ['만료', { expiresAt: new Date(Date.now() - 1000) }],
+        ['폐기', { revokedAt: new Date(Date.now() - 1000) }],
+        ['없는 링크', null],
+      ])('죽은 링크(%s)는 카드가 되지 않고 알림 글의 토큰은 가려진다', async (_label, link) => {
+        prisma.v1TeamInviteLink.findUnique.mockResolvedValue(link === null ? null : inviteLink(link));
+
+        await service.sendMessage(userA, 'room-1', { content: `우리 팀 와요 ${inviteUrl}` });
+
+        expect(created()).not.toHaveProperty('shareCard');
+        expect(notified()).toBe('우리 팀 와요 https://teameet.co.kr/invite/[redacted]');
+        expect(JSON.stringify(logger.debug.mock.calls)).not.toContain(TOKEN);
+      });
+
+      it('카드 없는 글의 알림도 토큰을 싣지 않는다 — 형식이 틀린 토큰이나 다른 경로의 초대 주소도 마찬가지', async () => {
+        await service.sendMessage(userA, 'room-1', { content: `https://teameet.co.kr/invite/${TOKEN}/extra` });
+
+        expect(prisma.v1TeamInviteLink.findUnique).not.toHaveBeenCalled();
+        expect(notified()).not.toContain(TOKEN);
+      });
     });
   });
 
@@ -989,6 +1151,30 @@ describe('ChatService', () => {
         expect(matchCard).toContain('내용: [매치] 수요일 풋살\n카드: match match-1');
         expect(text).toContain('내용: 안녕하세요 010-1234-5678\n추가 설명: 광고예요');
         expect(text).not.toContain('카드:');
+      });
+
+      describe('붙여넣은 초대 링크의 토큰은 신고서에 남지 않는다', () => {
+        const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+
+        it.each([
+          ['카드가 없는 글', { messageType: 'text', body: `우리 팀 와요 https://teameet.co.kr/invite/${TOKEN} 오세요`, shareCard: null }, '내용: 우리 팀 와요 https://teameet.co.kr/invite/[redacted] 오세요\n추가 설명'],
+          ['다른 카드가 붙은 글(앞 주소가 카드, 뒤 초대 주소는 글에만)', { messageType: 'text', body: `/matches/match-1 그리고 /invite/${TOKEN}`, shareCard: { ...reportCard('match', 'match-1', '수요일 풋살'), source: 'link' } }, '내용: /matches/match-1 그리고 /invite/[redacted]\n카드: match match-1'],
+        ])('%s', async (_label, message, expected) => {
+          arrangeReport(makeRoom(), message as never, null);
+          prisma.v1Match.findMany.mockResolvedValue([matchRow('match-1', '수요일 풋살', '잠실 풋살장')]);
+
+          const body = await report();
+
+          expect(body).toContain(expected);
+          expect(body).not.toContain(TOKEN);
+          expect(JSON.stringify(prisma.v1OutboxEvent.create.mock.calls)).not.toContain(TOKEN);
+        });
+
+        it('신고자가 쓴 설명은 그대로 두고, 토큰이 없는 글은 바뀌지 않는다', async () => {
+          arrangeReport(makeRoom(), { messageType: 'text', body: '내일 모여요 https://teameet.co.kr/teams/team-1', shareCard: null }, null);
+
+          expect(await report()).toContain('내용: 내일 모여요 https://teameet.co.kr/teams/team-1\n추가 설명: 광고예요');
+        });
       });
     });
   });

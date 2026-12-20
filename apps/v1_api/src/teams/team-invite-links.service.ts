@@ -2,12 +2,12 @@ import { ConflictException, GoneException, Injectable, NotFoundException } from 
 import type { V1TeamInviteLink } from '@prisma/client';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { PrismaService } from '../prisma/prisma.service';
+import { findInviteLinkByToken, inviteLinkState, inviteLinkStatus } from './team-invite-link-state';
 import {
   TEAM_INVITE_LINK_TTL_MS,
   deriveInviteLinkToken,
   displayableInviteLinkToken,
   hashInviteLinkToken,
-  isWellFormedInviteLinkToken,
   newInviteLinkSalt,
 } from './team-invite-link-token';
 import { TeamsService, formatRegionDisplayName } from './teams.service';
@@ -20,12 +20,6 @@ export type TeamInviteLinkView = {
   expiresAt: Date | null;
   createdAt: Date | null;
 };
-
-/** 재발급으로 밀려난 링크(만료 전에 revokedAt)와 시간이 지난 링크를 가른다 — 안내 문구가 다르다. */
-export function inviteLinkStatus(link: Pick<V1TeamInviteLink, 'expiresAt' | 'revokedAt'>, now: Date) {
-  if (link.revokedAt !== null && link.revokedAt < link.expiresAt) return 'revoked' as const;
-  return link.expiresAt <= now ? ('expired' as const) : ('active' as const);
-}
 
 @Injectable()
 export class TeamInviteLinksService {
@@ -117,46 +111,29 @@ export class TeamInviteLinksService {
   }
 
   private async resolve(token: string) {
-    const notFound = new NotFoundException({
-      code: 'TEAM_INVITE_LINK_NOT_FOUND',
-      message: '초대 링크를 찾을 수 없어요. 링크 주소를 다시 확인해 주세요.',
-    });
-    if (!isWellFormedInviteLinkToken(token)) throw notFound;
-    const link = await this.prisma.v1TeamInviteLink.findUnique({
-      where: { tokenHash: hashInviteLinkToken(token) },
-      include: {
-        team: {
-          select: {
-            id: true,
-            name: true,
-            status: true,
-            deletedAt: true,
-            sport: { select: { name: true } },
-            region: { select: { name: true, parent: { select: { name: true } } } },
-            profile: { select: { logoUrl: true } },
-          },
-        },
-      },
-    });
-    if (link === null) throw notFound;
-    // 해체된 팀이 먼저다 — 해체가 링크도 무효로 만들지만 "새 링크가 만들어졌다"는 안내는 틀린 말이다.
-    if (link.team.status !== 'active' || link.team.deletedAt !== null) {
-      throw new GoneException({ code: 'TEAM_NOT_ACTIVE', message: '지금은 가입할 수 없는 팀이에요.' });
-    }
-    const status = inviteLinkStatus(link, new Date());
-    if (status === 'revoked') {
-      throw new GoneException({
-        code: 'TEAM_INVITE_LINK_REVOKED',
-        message: '새 링크가 만들어져서 이 링크는 더 이상 쓸 수 없어요. 팀장·매니저에게 새 링크를 받아 주세요.',
+    const link = await findInviteLinkByToken(this.prisma, token);
+    if (link === null) {
+      throw new NotFoundException({
+        code: 'TEAM_INVITE_LINK_NOT_FOUND',
+        message: '초대 링크를 찾을 수 없어요. 링크 주소를 다시 확인해 주세요.',
       });
     }
-    if (status === 'expired') {
-      throw new GoneException({
-        code: 'TEAM_INVITE_LINK_EXPIRED',
-        message: '초대 링크가 만료됐어요. 팀장·매니저에게 새 링크를 받아 주세요.',
-      });
+    switch (inviteLinkState(link, new Date())) {
+      case 'team_inactive':
+        throw new GoneException({ code: 'TEAM_NOT_ACTIVE', message: '지금은 가입할 수 없는 팀이에요.' });
+      case 'revoked':
+        throw new GoneException({
+          code: 'TEAM_INVITE_LINK_REVOKED',
+          message: '새 링크가 만들어져서 이 링크는 더 이상 쓸 수 없어요. 팀장·매니저에게 새 링크를 받아 주세요.',
+        });
+      case 'expired':
+        throw new GoneException({
+          code: 'TEAM_INVITE_LINK_EXPIRED',
+          message: '초대 링크가 만료됐어요. 팀장·매니저에게 새 링크를 받아 주세요.',
+        });
+      case 'active':
+        return link;
     }
-    return link;
   }
 }
 

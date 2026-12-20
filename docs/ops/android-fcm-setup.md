@@ -109,7 +109,8 @@ a production debug build. On the USB-connected QA workstation:
 
 1. Enable developer options and USB debugging on the device, then launch the installed Teameet Alpha app.
 2. Open `chrome://inspect/#devices` in desktop Chrome and select the Teameet WebView's `inspect` link.
-3. In Network, reload the page and verify `/fonts/PretendardVariable.woff2` returns `200` with a font
+3. In Network, reload the page and verify the `/fonts/pretendard-1.3.9/PretendardVariable.subset.*.woff2` requests
+   (for example `subset.91`, which holds basic Latin and common Hangul) return `200` with a font
    response rather than a CSP, MIME, or cache error.
 4. In Console, run `document.fonts.check('16px "Pretendard Variable"')` and require `true`.
 5. In Elements > Computed, confirm representative Korean text resolves to `Pretendard Variable`.

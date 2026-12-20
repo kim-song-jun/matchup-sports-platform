@@ -115,7 +115,8 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
   );
 }
 
-export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoomViewModel; listModel: ChatListViewModel; roomId: string }) {
+/** `listModel` 이 null 이면 방 목록이 화면에 없는 폭(폰)이다 — 서버 렌더·하이드레이션 전에 데스크톱 칸이 비어 보이지 않게 스켈레톤만 둔다. */
+export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoomViewModel; listModel: ChatListViewModel | null; roomId: string }) {
   /* [P2 마이크로인터랙션] 전송 완료 순간 체크 애니메이션 — sending true→false 전환 감지 */
   const prevSendingRef = useRef(model.sending);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -202,7 +203,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
           <div className="tm-chat-desktop-pane-head">
             <h1 className="tm-text-heading">채팅</h1>
           </div>
-          <ChatListContent model={listModel} selectedRoomId={roomId} />
+          {listModel ? <ChatListContent model={listModel} selectedRoomId={roomId} /> : <PageSkeleton variant="list" />}
         </aside>
         <section className="tm-chat-desktop-thread-pane" aria-label={model.title ? `${model.title} 채팅방` : '채팅방'}>
       {/*

@@ -14,6 +14,8 @@ import { replaceDocument } from '@/lib/navigation-history';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 import { ChatSafetyDialog, type ChatSafetyTarget } from './chat-safety-dialog';
 import { useV1ChatListSocket, useV1ChatRoomSocket } from '@/hooks/use-v1-realtime-socket';
+import { useChatReadReceipt } from '@/hooks/use-chat-read-receipt';
+import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   useV1ChatMessages,
   useV1ChatRoom,
@@ -28,7 +30,6 @@ import {
   useV1UploadImages,
   chatMessageFileUrl,
   useV1UpdateChatRoomMe,
-  useV1UpdateMyChatRoom,
 } from '@/hooks/use-v1-api';
 import type { V1ChatMessage, V1ChatRoom, V1Notification } from '@/types/api';
 import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './community-page';
@@ -49,7 +50,7 @@ const CHAT_AVATARS = {
 } satisfies Record<ChatRoomModel['type'], string>;
 
 export function ChatListPageClient() {
-  const model = useChatListPageModel();
+  const model = useChatListPageModel(true);
 
   return <ChatListPageView model={model} />;
 }
@@ -74,7 +75,11 @@ const CATEGORY_ROOM_TYPE: Record<Exclude<ChatCategory, '전체'>, V1ChatRoom['ro
   팀컨택: 'team_contact',
 };
 
-function useChatListPageModel(): ChatListViewModel {
+/**
+ * `listVisible` 이 false 면 목록이 화면에 없으므로(폰의 채팅방 화면) 목록을 받지 않는다. 소켓은 그대로 붙여 둔다 —
+ * 캐시된 목록을 "오래됨"으로 표시만 해서 다음에 목록을 보여 주는 화면이 다시 받게 한다.
+ */
+function useChatListPageModel(listVisible: boolean): ChatListViewModel {
   useV1ChatListSocket();
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get('category');
@@ -86,15 +91,15 @@ function useChatListPageModel(): ChatListViewModel {
   }, [categoryParam]);
   // 서버 최대 페이지(50)로 받는다. 카테고리를 고르면 서버 roomType 필터로 다시 받는다 — 첫 페이지를
   // 클라이언트에서 거르면 "받은 컨택 3" 배지를 눌렀는데 목록이 비는 일이 생긴다(최종 리뷰 Important 2).
-  const query = useV1ChatRooms({ refetchOnWindowFocus: 'always' }, { limit: CHAT_LIST_PAGE_SIZE });
+  const query = useV1ChatRooms({ enabled: listVisible, refetchOnWindowFocus: 'always' }, { limit: CHAT_LIST_PAGE_SIZE });
   // 비활성 필터는 다른 탭의 변경을 놓칠 수 있어 버튼·URL 재진입 시 다시 조회한다.
   const filteredQuery = useV1ChatRooms(
-    { enabled: selectedCategory !== '전체', refetchOnWindowFocus: 'always', staleTime: 0 },
+    { enabled: listVisible && selectedCategory !== '전체', refetchOnWindowFocus: 'always', staleTime: 0 },
     selectedCategory === '전체' ? undefined : { roomType: CATEGORY_ROOM_TYPE[selectedCategory], limit: CHAT_LIST_PAGE_SIZE },
   );
   // 종료된 컨택(archived 방)은 요청했을 때만 받는다 — 기본 목록은 서버가 이미 치운 상태다.
   const [showEnded, setShowEnded] = useState(false);
-  const endedEnabled = selectedCategory === '팀컨택' && showEnded;
+  const endedEnabled = listVisible && selectedCategory === '팀컨택' && showEnded;
   const endedQuery = useV1ChatRooms(
     { enabled: endedEnabled, refetchOnWindowFocus: 'always', staleTime: 0 },
     endedEnabled ? { roomType: 'team_contact', status: 'archived', limit: CHAT_LIST_PAGE_SIZE } : undefined,
@@ -175,13 +180,14 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   // 갱신됐다. 형제 훅(useV1NotificationSocket)은 notification-socket-bridge 로 마운트돼
   // 있는데 이것만 소비처가 없었다.
   useV1ChatRoomSocket(roomId);
-  const listModel = useChatListPageModel();
+  // 방 목록은 데스크톱 분할 화면에서만 보인다 — 폰에서는 목록을 받지 않는다(CSS 로 숨기는 것과 같은 폭).
+  const listVisible = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
+  const listModel = useChatListPageModel(listVisible);
   const room = useV1ChatRoom(roomId);
   const messages = useV1ChatMessages(roomId, { limit: 50 });
   const send = useV1SendChatMessage(roomId);
   // 채팅 사진은 크기와 무관하게 다시 그려 촬영 위치(EXIF GPS)·기기 정보를 지운다.
   const uploadImages = useV1UploadImages({ stripMetadata: true });
-  const updateMe = useV1UpdateMyChatRoom(roomId);
   const [draft, setDraft] = useState('');
   const [sendingImages, setSendingImages] = useState(false);
   const uploadFile = useV1UploadChatFile();
@@ -196,10 +202,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const items = useMemo(() => [...(messages.data?.items ?? [])].reverse(), [messages.data]);
   const lastMessageId = items.at(-1)?.messageId ?? null;
 
-  useEffect(() => {
-    if (!lastMessageId || updateMe.isPending) return;
-    updateMe.mutate({ lastReadMessageId: lastMessageId, automatic: true });
-  }, [lastMessageId]);
+  useChatReadReceipt(roomId, lastMessageId);
 
   const contact = room.data?.teamContact ?? null;
   // 컨택 방은 수락된 뒤에만 대화할 수 있다(서버 TEAM_CONTACT_NOT_ACCEPTED 게이트와 같은 규칙).
@@ -375,7 +378,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
       : undefined,
   };
 
-  return <><ChatRoomPageView model={model} listModel={listModel} roomId={roomId} />{safety ? <ChatSafetyDialog roomId={roomId} target={safety === 'manage' ? null : safety} onClose={() => setSafety(null)} /> : null}</>;
+  return <><ChatRoomPageView model={model} listModel={listVisible ? listModel : null} roomId={roomId} />{safety ? <ChatSafetyDialog roomId={roomId} target={safety === 'manage' ? null : safety} onClose={() => setSafety(null)} /> : null}</>;
 }
 
 export function NotificationsPageClient() {

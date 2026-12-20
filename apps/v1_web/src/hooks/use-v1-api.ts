@@ -9,7 +9,7 @@ import { trackEvent } from '@/lib/analytics';
 import { compressImagesForUpload, type CompressOptions } from '@/lib/image-compress';
 import { earliestPublicLivePollDelay, leagueFixturesPollDelay } from '@/lib/public-live-polling';
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
-import { v1Keys } from '@/lib/query-keys';
+import { isChatRoomListKey, v1Keys } from '@/lib/query-keys';
 import { invalidateV1ChatMessageQueries } from './use-v1-realtime-socket';
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
@@ -2962,19 +2962,22 @@ export function useV1SendChatMessage(roomId: string) {
 export function useV1UpdateMyChatRoom(roomId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ automatic, ...body }: { pinned?: boolean; lastReadMessageId?: string | null; mutedUntil?: string | null; automatic?: boolean }) =>
+    mutationFn: ({ automatic, ...body }: { lastReadMessageId: string; automatic?: boolean }) =>
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body, { automatic }),
     onSuccess: (updated) => {
-      // 열린 방의 상세·메시지는 이 변경과 무관해 다시 받지 않는다. 상세의 me 는 응답으로 맞추고, 안읽음 수가 걸린 목록만 갱신한다.
+      // 열린 방의 상세·메시지는 이 변경과 무관해 다시 받지 않는다. 상세의 me 는 응답으로 맞춘다.
       queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
         ...detail,
         me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
       });
-      const root = v1Keys.chatRooms();
-      void queryClient.invalidateQueries({
-        queryKey: root,
-        predicate: (query) => query.queryKey.length === root.length || query.queryKey[root.length] === 'list',
-      });
+      // 읽음 처리는 이 방의 안읽음 수만 바꾸므로 캐시된 목록의 그 항목만 0 으로 맞춘다 — 목록을 다시 받지 않는다.
+      queryClient.setQueriesData<CursorPage<V1ChatRoom>>(
+        { queryKey: v1Keys.chatRooms(), predicate: (query) => isChatRoomListKey(query.queryKey) },
+        (page) => page && {
+          ...page,
+          items: page.items.map((room) => (room.roomId === updated.roomId && room.unreadCount !== 0 ? { ...room, unreadCount: 0 } : room)),
+        },
+      );
     },
   });
 }

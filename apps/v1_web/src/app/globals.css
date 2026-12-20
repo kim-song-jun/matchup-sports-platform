@@ -11010,7 +11010,6 @@ button:has(> .tm-toggle):focus-visible {
   padding: 8px 12px; min-height: 36px;
 }
 .tm-bk2-row[data-winner=true] { background: var(--blue50); }
-.tm-bk2-row[data-loser=true]  { opacity: 0.55; }
 
 /* 팀명 — 줄임표 방지를 위해 최대 6자 표시, 넘으면 11px */
 .tm-bk2-name {
@@ -11029,6 +11028,13 @@ button:has(> .tm-toggle):focus-visible {
   min-width: 18px; text-align: right; line-height: 1; flex-shrink: 0;
 }
 .tm-bk2-row[data-winner=true] .tm-bk2-score { color: var(--blue700); }
+/* No opacity on the loser row: it would drag name and score below 4.5:1. The muted text colour carries the de-emphasis. */
+.tm-bk2-row[data-loser=true] .tm-bk2-name,
+.tm-bk2-row[data-loser=true] .tm-bk2-score { color: var(--text-muted); }
+/* The win badge sits right after the name; the score stays on the right edge. */
+.tm-bk2-row[data-won=true] .tm-bk2-name { flex: 0 1 auto; }
+.tm-bk2-row[data-won=true] .tm-bk2-score { margin-left: auto; }
+.tm-bk2-win { flex-shrink: 0; }
 
 /* 구분선 */
 .tm-bk2-divider { height: 1px; background: var(--grey100); }

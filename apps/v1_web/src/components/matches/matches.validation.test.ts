@@ -52,6 +52,18 @@ describe('getMatchMissingFields — 글자 수 한도(서버 DTO 와 같은 값)
     expect(getMatchMissingFields(draftWith({ title: `  ${'가'.repeat(80)}  ` }))).toEqual([]);
   });
 
+  it.each([
+    ['😀'.repeat(80), '이모지(서로게이트 쌍)'],
+    ['❤️'.repeat(80), '기호 + 이모지 표시 선택자'],
+  ])('서버 셈법으로 80자인 제목은 통과한다: %#', (title) => {
+    expect(title.length).toBe(160);
+    expect(getMatchMissingFields(draftWith({ title }))).toEqual([]);
+  });
+
+  it.each(['😀', '❤️'])('서버 셈법으로 81자가 되면 이모지 제목도 막힌다: %s', (emoji) => {
+    expect(getMatchStepErrors(draftWith({ title: emoji.repeat(81) }), 'info').title).toBe('제목은 80자 이내로 적어 주세요');
+  });
+
   it('한도를 넘은 초안은 payload 를 만들지 않고 해당 칸을 지목한다', () => {
     const result = buildMatchPayloadResult(draftWith({ description: '가'.repeat(2001) }).draft, 'sport-futsal', 'region-gangnam');
 

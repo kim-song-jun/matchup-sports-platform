@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangleIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
 import { Card } from '@/components/v1-ui/primitives';
+import { submittedTextLength } from '@/lib/create-form-limits';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 import { GENDER_RULE_OPTIONS, matchGenderRuleLabel } from '@/lib/v1-status-labels';
 
@@ -27,7 +28,7 @@ export function CreateField({
   multiline,
   type = 'text',
   inputMode,
-  maxLength,
+  lengthLimit,
   onChange,
   id,
   error,
@@ -43,8 +44,11 @@ export function CreateField({
   multiline?: boolean;
   type?: string;
   inputMode?: 'numeric' | 'text';
-  /** 설정되면 입력을 이 글자 수에서 막고, 라벨 줄 오른쪽에 `현재/한도`를 센다. 서버 DTO 의 MaxLength 와 같은 값이어야 한다. */
-  maxLength?: number;
+  /**
+   * 설정되면 라벨 줄 오른쪽에 `현재/한도`를 세고 넘으면 입력칸을 오류로 표시한다. 서버 DTO 의 MaxLength 와 같은 값이어야 하며,
+   * 서버는 이모지를 한 글자로 세므로 네이티브 maxLength 로는 막지 않는다(넘은 값은 단계 검증이 막는다).
+   */
+  lengthLimit?: number;
   onChange?: (value: string) => void;
   /** 스텝 게이팅·결측 필드 안내(#1·#2)가 오류 발생 시 이 필드로 focus를 옮기는 데 쓰는 anchor. */
   id?: string;
@@ -71,7 +75,9 @@ export function CreateField({
   const fieldId = id ?? autoId;
   const errorId = error ? `${fieldId}-error` : undefined;
   const descriptionId = description ? `${fieldId}-description` : undefined;
-  const counterId = maxLength !== undefined ? `${fieldId}-counter` : undefined;
+  const counterId = lengthLimit !== undefined ? `${fieldId}-counter` : undefined;
+  const length = lengthLimit !== undefined ? submittedTextLength(value ?? '') : 0;
+  const overLimit = lengthLimit !== undefined && length > lengthLimit;
   const describedBy = [descriptionId, counterId, errorId].filter(Boolean).join(' ') || undefined;
   return (
     // div(label 아님): children(RecentVenueChips 등)에 버튼이 섞여 들어올 수 있는데,
@@ -82,7 +88,7 @@ export function CreateField({
       {counterId ? (
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
           <label htmlFor={fieldId} className="tm-text-label">{label}</label>
-          <span id={counterId} className="tm-text-caption" style={{ marginLeft: 'auto' }}>{(value ?? '').length}/{maxLength}</span>
+          <span id={counterId} className="tm-text-caption" style={{ marginLeft: 'auto', color: overLimit ? 'var(--orange700)' : undefined }}>{length}/{lengthLimit}</span>
         </div>
       ) : (
         <label htmlFor={fieldId} className="tm-text-label">{label}</label>
@@ -95,8 +101,7 @@ export function CreateField({
               className="tm-create-native-input"
               value={value ?? ''}
               placeholder={placeholder}
-              maxLength={maxLength}
-              aria-invalid={error ? true : undefined}
+              aria-invalid={error || overLimit ? true : undefined}
               aria-describedby={describedBy}
               onChange={(event) => onChange(event.target.value)}
               onFocus={onFocus}
@@ -112,8 +117,7 @@ export function CreateField({
               lang={isDateLike ? 'ko' : undefined}
               value={value ?? ''}
               placeholder={placeholder}
-              maxLength={maxLength}
-              aria-invalid={error ? true : undefined}
+              aria-invalid={error || overLimit ? true : undefined}
               aria-describedby={describedBy}
               onChange={(event) => onChange(event.target.value)}
               onFocus={onFocus}

@@ -793,13 +793,13 @@ describe('TeamMatchCreatePageView — 글자 수 한도와 비용 입력', () =>
     return model;
   }
 
-  it('제목·설명 칸이 서버 DTO 한도에서 입력을 막고, 설명이 한도를 넘었다는 오류는 설명 칸에 붙는다', () => {
+  it('제목·설명 칸이 서버 DTO 한도를 기준으로 글자 수를 세고, 설명이 한도를 넘었다는 오류는 설명 칸에 붙는다', () => {
     const model = getTeamMatchCreateViewModel('info');
-    model.draft = { ...model.draft, title: '토요일 풋살', description: '' };
+    model.draft = { ...model.draft, title: '❤️'.repeat(100), description: '' };
     renderPage(<TeamMatchCreatePageView model={formFor(model, { description: '설명은 2000자 이내로 적어 주세요' })} />);
 
-    expect(screen.getByLabelText('매치 제목')).toHaveAttribute('maxlength', '100');
-    expect(screen.getByLabelText('설명')).toHaveAttribute('maxlength', '2000');
+    expect(screen.getByLabelText('매치 제목')).toHaveAccessibleDescription('100/100');
+    expect(screen.getByLabelText('설명')).toHaveAccessibleDescription(expect.stringContaining('0/2000'));
     expect(screen.getByLabelText('설명')).toHaveAccessibleDescription(expect.stringContaining('설명은 2000자 이내로 적어 주세요'));
   });
 

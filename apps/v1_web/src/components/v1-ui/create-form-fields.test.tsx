@@ -86,26 +86,40 @@ describe('CreateField', () => {
     expect(container.querySelector('label')?.tagName).toBe('LABEL');
   });
 
-  it('maxLength 가 있으면 입력을 그 글자 수에서 막고 `현재/한도` 를 입력칸의 설명으로 이어 준다', () => {
+  it('lengthLimit 가 있으면 `현재/한도` 를 세어 입력칸의 설명으로 이어 주고, 네이티브 maxlength 는 걸지 않는다', () => {
     render(
       <>
-        <CreateField id="field-title" label="제목" value="풋살" maxLength={80} onChange={() => {}} />
-        <CreateField id="field-memo" label="설명" value="" maxLength={2000} multiline onChange={() => {}} />
+        <CreateField id="field-title" label="제목" value="풋살" lengthLimit={80} onChange={() => {}} />
+        <CreateField id="field-memo" label="설명" value="" lengthLimit={2000} multiline onChange={() => {}} />
       </>,
     );
 
     const title = screen.getByLabelText('제목');
-    expect(title).toHaveAttribute('maxlength', '80');
+    expect(title).not.toHaveAttribute('maxlength');
     expect(screen.getByText('2/80')).toBeInTheDocument();
     expect(title).toHaveAccessibleDescription('2/80');
-    expect(screen.getByLabelText('설명')).toHaveAttribute('maxlength', '2000');
+    expect(title).not.toBeInvalid();
+    expect(screen.getByLabelText('설명')).not.toHaveAttribute('maxlength');
     expect(screen.getByText('0/2000')).toBeInTheDocument();
   });
 
-  it('maxLength 가 없으면 글자 수 줄도 한도도 붙이지 않는다', () => {
+  it('글자 수는 서버가 세는 대로 센다 — 이모지는 한 글자, 앞뒤 공백은 빼고', () => {
+    render(<CreateField id="field-title" label="제목" value={`  ${'😀'.repeat(80)}  `} lengthLimit={80} onChange={() => {}} />);
+
+    expect(screen.getByText('80/80')).toBeInTheDocument();
+    expect(screen.getByLabelText('제목')).not.toBeInvalid();
+  });
+
+  it('한도를 넘으면 입력칸을 오류로 알린다', () => {
+    render(<CreateField id="field-title" label="제목" value={'가'.repeat(81)} lengthLimit={80} onChange={() => {}} />);
+
+    expect(screen.getByText('81/80')).toBeInTheDocument();
+    expect(screen.getByLabelText('제목')).toBeInvalid();
+  });
+
+  it('lengthLimit 가 없으면 글자 수 줄을 붙이지 않는다', () => {
     render(<CreateField id="field-name" label="이름" value="가나다" onChange={() => {}} />);
 
-    expect(screen.getByLabelText('이름')).not.toHaveAttribute('maxlength');
     expect(screen.queryByText(/\d+\/\d+/)).not.toBeInTheDocument();
   });
 

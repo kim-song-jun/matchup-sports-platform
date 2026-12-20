@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import { CreateField } from '@/components/v1-ui/create-form-fields';
-import { sanitizeWonInput, wonFromInput } from '@/lib/won-amount';
+import { isWonAmount, sanitizeWonInput, wonFromInput } from '@/lib/won-amount';
 
 /**
  * Won amount input over a numeric draft value. The typed text is kept locally so the field can be empty
- * (the draft holds 0) and can't hold a sign or a decimal point; a value that changes from outside
- * (restored draft, edit load) replaces the typed text.
+ * (the draft holds 0) and can't gain a sign or a decimal point; a value that changes from outside
+ * (restored draft, edit load) replaces the typed text. A restored draft may already hold an invalid
+ * amount (e.g. -5000): deleting characters from it is allowed so the user can repair it, and the step
+ * validation keeps blocking until it is valid.
  */
 export function WonAmountField({
   id,
@@ -25,7 +27,7 @@ export function WonAmountField({
   onChange: (value: number) => void;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const shown = typed !== null && wonFromInput(typed) === value ? typed : String(value);
+  const shown = typed !== null && Object.is(wonFromInput(typed), value) ? typed : Number.isFinite(value) ? String(value) : '';
   return (
     <CreateField
       id={id}
@@ -37,9 +39,15 @@ export function WonAmountField({
       description={description}
       onChange={(raw) => {
         const next = sanitizeWonInput(raw);
-        if (next === null) return;
-        setTyped(next);
-        onChange(wonFromInput(next));
+        if (next !== null) {
+          setTyped(next);
+          onChange(wonFromInput(next));
+          return;
+        }
+        if (sanitizeWonInput(shown) !== null || raw.length >= shown.length) return;
+        const repaired = wonFromInput(raw);
+        setTyped(isWonAmount(repaired) ? String(repaired) : raw);
+        onChange(repaired);
       }}
     />
   );

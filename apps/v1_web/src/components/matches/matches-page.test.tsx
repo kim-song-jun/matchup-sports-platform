@@ -612,14 +612,16 @@ describe('MatchCreatePageView — 정보 단계 글자 수 한도', () => {
     return model;
   }
 
-  it('제목·설명·참가비·규칙 칸이 서버 DTO 한도에서 입력을 막고 글자 수를 센다', () => {
-    render(<MatchCreatePageView model={infoModel()} />);
+  it('제목·설명·참가비·규칙 칸이 서버 DTO 한도를 기준으로 글자 수를 센다', () => {
+    const model = infoModel();
+    model.draft = { ...model.draft, title: '😀'.repeat(81), description: '가'.repeat(2001), costNote: '', rules: '' };
+    render(<MatchCreatePageView model={model} />);
 
-    expect(screen.getByLabelText('제목')).toHaveAttribute('maxlength', '80');
-    expect(screen.getByLabelText('설명')).toHaveAttribute('maxlength', '2000');
-    expect(screen.getByLabelText('참가비')).toHaveAttribute('maxlength', '200');
-    expect(screen.getByLabelText('규칙')).toHaveAttribute('maxlength', '2000');
-    expect(screen.getByLabelText('제목')).toHaveAccessibleDescription('5/80');
+    expect(screen.getByLabelText('제목')).toHaveAccessibleDescription('81/80');
+    expect(screen.getByLabelText('제목')).toBeInvalid();
+    expect(screen.getByLabelText('설명')).toHaveAccessibleDescription('2001/2000');
+    expect(screen.getByLabelText('참가비')).toHaveAccessibleDescription('0/200');
+    expect(screen.getByLabelText('규칙')).toHaveAccessibleDescription('0/2000');
   });
 
   it('한도를 넘었다는 단계 오류는 설명·참가비·규칙 칸 아래에 이유로 붙는다', () => {

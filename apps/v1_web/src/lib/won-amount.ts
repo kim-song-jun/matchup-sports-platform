@@ -4,18 +4,18 @@ export function isWonAmount(value: number): boolean {
 }
 
 /**
- * Normalizes what a user typed or pasted into an amount field: thousands commas are dropped and leading
- * zeros trimmed. Returns null when the text is not a non-negative integer, so the caller can ignore the edit.
- * '' is valid (the field may be empty).
+ * Normalizes what a user typed or pasted into an amount field: thousands commas, spaces and the 원 / ₩
+ * marks are dropped and leading zeros trimmed. Returns null when what remains is not a non-negative
+ * integer, so the caller can ignore the edit. '' is valid (the field may be empty).
  */
 export function sanitizeWonInput(raw: string): string | null {
-  const digits = raw.replace(/,/g, '');
+  const digits = raw.replace(/[,\s원₩]/g, '');
   if (!/^\d*$/.test(digits)) return null;
   const trimmed = digits.replace(/^0+(?=\d)/, '');
   return trimmed === '' || isWonAmount(Number(trimmed)) ? trimmed : null;
 }
 
-/** An empty field means 0 won. */
+/** An empty field means 0 won. NaN when the text is not a number (only reachable while repairing an invalid draft). */
 export function wonFromInput(text: string): number {
   return text === '' ? 0 : Number(text);
 }

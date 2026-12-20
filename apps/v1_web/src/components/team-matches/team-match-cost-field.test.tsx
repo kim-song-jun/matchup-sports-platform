@@ -63,14 +63,67 @@ describe('WonAmountField', () => {
     expect(onDraft).not.toHaveBeenCalled();
   });
 
-  it('붙여 넣은 천 단위 쉼표는 정리해서 받는다', () => {
+  it.each([
+    ['120,000', 120000],
+    ['120,000원', 120000],
+    ['₩ 120,000', 120000],
+  ])('붙여 넣은 %s 는 쉼표·원 표시·공백을 정리해서 받는다', (pasted, amount) => {
     const onDraft = vi.fn();
     render(<Harness initial={0} onDraft={onDraft} />);
 
-    fireEvent.change(screen.getByLabelText('총비용'), { target: { value: '120,000' } });
+    fireEvent.change(screen.getByLabelText('총비용'), { target: { value: pasted } });
 
-    expect(screen.getByLabelText('총비용')).toHaveValue('120000');
-    expect(onDraft).toHaveBeenLastCalledWith(120000);
+    expect(screen.getByLabelText('총비용')).toHaveValue(String(amount));
+    expect(onDraft).toHaveBeenLastCalledWith(amount);
+  });
+
+  it('유효한 금액 위에 음수를 붙여 넣어 덮어쓰는 것은 줄어드는 편집이어도 받지 않는다', () => {
+    const onDraft = vi.fn();
+    render(<Harness initial={12345} onDraft={onDraft} />);
+
+    fireEvent.change(screen.getByLabelText('총비용'), { target: { value: '-5' } });
+
+    expect(screen.getByLabelText('총비용')).toHaveValue('12345');
+    expect(onDraft).not.toHaveBeenCalled();
+  });
+
+  describe('예전에 저장된 잘못된 금액이 초안에 있을 때', () => {
+    it('음수는 한 글자씩 지워 고칠 수 있고, 지우는 동안 초안도 따라가 단계 검증이 계속 막는다', () => {
+      const onDraft = vi.fn();
+      render(<Harness initial={-5000} onDraft={onDraft} />);
+      const input = screen.getByLabelText('총비용');
+      expect(input).toHaveValue('-5000');
+
+      fireEvent.change(input, { target: { value: '-500' } });
+      expect(input).toHaveValue('-500');
+      expect(onDraft).toHaveBeenLastCalledWith(-500);
+
+      fireEvent.change(input, { target: { value: '-' } });
+      expect(input).toHaveValue('-');
+      expect(onDraft).toHaveBeenLastCalledWith(Number.NaN);
+
+      fireEvent.change(input, { target: { value: '' } });
+      expect(input).toHaveValue('');
+      expect(onDraft).toHaveBeenLastCalledWith(0);
+
+      fireEvent.change(input, { target: { value: '7' } });
+      expect(input).toHaveValue('7');
+      expect(onDraft).toHaveBeenLastCalledWith(7);
+    });
+
+    it('소수는 점까지 지우면 정수로 돌아오고, 잘못된 값에 글자를 더하는 편집은 받지 않는다', () => {
+      const onDraft = vi.fn();
+      render(<Harness initial={1.5} onDraft={onDraft} />);
+      const input = screen.getByLabelText('총비용');
+
+      fireEvent.change(input, { target: { value: '1.55' } });
+      expect(input).toHaveValue('1.5');
+      expect(onDraft).not.toHaveBeenCalled();
+
+      fireEvent.change(input, { target: { value: '1.' } });
+      expect(input).toHaveValue('1');
+      expect(onDraft).toHaveBeenLastCalledWith(1);
+    });
   });
 
   it('입력칸 밖에서 값이 바뀌면(저장된 초안·수정 불러오기) 비워 둔 칸도 그 값을 보여 준다', () => {

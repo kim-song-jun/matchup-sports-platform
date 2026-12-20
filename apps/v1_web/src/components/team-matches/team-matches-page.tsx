@@ -1179,9 +1179,9 @@ function InfoStep({ model, edit }: { model: TeamMatchCreateViewModel; edit: bool
           캡션은 단계 이름으로 역할을 가른다. */}
       <h1 className="tm-text-heading">어떤 매치인가요?</h1>
       {edit ? <ImmutableMatchContext team={model.selectedTeam} sport={model.selectedSport} /> : null}
-      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="매치 제목" value={d.title} maxLength={TEAM_MATCH_TEXT_LIMITS.title} placeholder="예: 토요일 저녁 풋살 상대팀 구합니다" onChange={(value) => model.form?.onFieldChange('title', value)} />
+      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="매치 제목" value={d.title} lengthLimit={TEAM_MATCH_TEXT_LIMITS.title} placeholder="예: 토요일 저녁 풋살 상대팀 구합니다" onChange={(value) => model.form?.onFieldChange('title', value)} />
       <RequiredHint shown={!model.form?.fieldErrors?.title && !d.title.trim()} />
-      <CreateField id="field-description" error={model.form?.fieldErrors?.description} label="설명" value={d.description} maxLength={TEAM_MATCH_TEXT_LIMITS.description} placeholder="예: 친선 위주로 즐겁게 경기할 팀을 찾고 있어요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
+      <CreateField id="field-description" error={model.form?.fieldErrors?.description} label="설명" value={d.description} lengthLimit={TEAM_MATCH_TEXT_LIMITS.description} placeholder="예: 친선 위주로 즐겁게 경기할 팀을 찾고 있어요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
       <TeamMatchImagesField images={d} sport={model.selectedSport} onChange={(field, value) => model.form?.onFieldChange(field, value)} onUpload={model.form?.uploadImage} disabled={model.form?.submitting} />
       {edit ? (
         <>

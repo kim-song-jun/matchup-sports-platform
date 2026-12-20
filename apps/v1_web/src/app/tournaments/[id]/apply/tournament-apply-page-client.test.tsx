@@ -657,6 +657,30 @@ describe('TournamentApplyPageClient GA events', () => {
       }
     });
 
+    it('하단 고정 줄의 실제 높이를 스크롤 영역에 알려 안내 문장이 두 줄이 되어도 본문을 가리지 않게 한다', async () => {
+      useFeeTournament();
+      const style = document.createElement('style');
+      style.textContent = '.tm-fixed-cta { position: fixed; }';
+      document.head.append(style);
+      const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(144);
+      try {
+        tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({
+          mutateAsync: vi.fn().mockResolvedValue({ id: 'registration-1', status: 'draft' }),
+          isPending: false,
+        });
+        tournamentApplyApiMocks.useV1SubmitRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+        render(<main className="tm-scroll-area"><TournamentApplyPageClient tournamentId="tournament-1" /></main>);
+        fireEvent.click((await screen.findAllByRole('button', { name: /^다음 단계/ }))[0]);
+        await screen.findByLabelText('전체 동의');
+
+        const scroll = document.querySelector<HTMLElement>('.tm-scroll-area')!;
+        expect(scroll.style.getPropertyValue('--tm-create-cta-height')).toBe('144px');
+      } finally {
+        style.remove();
+        offsetHeight.mockRestore();
+      }
+    });
+
     it('제출 중에는 이름이 「신청 중…」으로 바뀌고 바쁨 상태를 알린다', async () => {
       useFeeTournament();
       tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({

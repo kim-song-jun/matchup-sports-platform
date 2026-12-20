@@ -9,11 +9,16 @@ describe('sanitizeWonInput', () => {
     ['000', '0'],
     ['50000', '50000'],
     ['1,000', '1000'],
+    ['1,000원', '1000'],
+    ['₩ 50,000', '50000'],
+    ['1 000', '1000'],
+    ['\u00a05000\u00a0', '5000'],
+    ['원', ''],
   ])('accepts %j as %j', (raw, expected) => {
     expect(sanitizeWonInput(raw)).toBe(expected);
   });
 
-  it.each(['-5000', '+5', '1.5', '1e3', '1 000', '만원', '９９'])('rejects %j so a sign, decimal or letter never lands in the field', (raw) => {
+  it.each(['-5000', '₩-5000', '+5', '1.5', '1e3', '만원', '９９'])('rejects %j so a sign, decimal or letter never lands in the field', (raw) => {
     expect(sanitizeWonInput(raw)).toBeNull();
   });
 

@@ -1,5 +1,5 @@
 import { ruleDraftMatches, validTeamMatchPeriods } from './team-match-rules-draft';
-import { TEAM_MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
+import { submittedTextLength, TEAM_MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
 import { toMatchPlacePayload } from '@/lib/place';
 import { isWonAmount } from '@/lib/won-amount';
 import { teamMatchDateErrors } from '@/lib/team-match-dates';
@@ -66,9 +66,9 @@ const RULES: Array<{
   { field: 'hostTeamId', label: '팀을 선택해 주세요', step: 'team', isSatisfied: (ctx) => Boolean(ctx.hostTeamId) },
   { field: 'sportId', label: '종목을 선택해 주세요', step: 'sport', isSatisfied: (ctx) => Boolean(ctx.sportId) },
   { field: 'title', label: '매치 제목을 입력해 주세요', step: 'info', isSatisfied: (ctx) => Boolean(ctx.draft.title.trim()) },
-  // 입력칸이 글자 수를 막지만 예전 버전이 저장해 둔 초안은 그대로 들어올 수 있다. 서버는 trim 한 값을 잰다.
-  { field: 'title', label: `제목은 ${TEAM_MATCH_TEXT_LIMITS.title}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => ctx.draft.title.trim().length <= TEAM_MATCH_TEXT_LIMITS.title },
-  { field: 'description', label: `설명은 ${TEAM_MATCH_TEXT_LIMITS.description}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => ctx.draft.description.trim().length <= TEAM_MATCH_TEXT_LIMITS.description },
+  // 입력칸은 글자 수를 세어 보여 줄 뿐 막지 않는다(서버 셈법은 네이티브 maxLength 와 달라서) — 넘으면 이 규칙이 이 단계에서 막는다.
+  { field: 'title', label: `제목은 ${TEAM_MATCH_TEXT_LIMITS.title}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.title) <= TEAM_MATCH_TEXT_LIMITS.title },
+  { field: 'description', label: `설명은 ${TEAM_MATCH_TEXT_LIMITS.description}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.description) <= TEAM_MATCH_TEXT_LIMITS.description },
   { field: 'grade', label: '실력등급을 다시 선택해 주세요', step: 'condition', isSatisfied: (ctx) => parseTeamMatchLevelRange(ctx.draft.grade) !== null },
   { field: 'cost', label: '총비용은 0원 이상의 정수로 입력해 주세요', step: 'condition', isSatisfied: (ctx) => isWonAmount(ctx.draft.cost) },
   { field: 'opponentCost', label: '상대팀 부담금은 0원 이상의 정수로 입력해 주세요', step: 'condition', isSatisfied: (ctx) => isWonAmount(ctx.draft.opponentCost) },

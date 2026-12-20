@@ -50,6 +50,15 @@ describe('getTeamMatchMissingFields — 글자 수 한도(서버 DTO 와 같은 
   it('서버는 앞뒤 공백을 떼고 재므로 공백은 한도에 넣지 않는다', () => {
     expect(getTeamMatchMissingFields(draftWith({ title: `  ${'가'.repeat(100)}  ` }))).toEqual([]);
   });
+
+  it.each(['😀', '❤️'])('서버 셈법으로 한도인 이모지 제목·설명은 통과하고 한 글자 넘으면 막힌다: %s', (emoji) => {
+    expect(getTeamMatchMissingFields(draftWith({ title: emoji.repeat(100), description: emoji.repeat(2000) }))).toEqual([]);
+
+    const errors = getTeamMatchStepErrors(draftWith({ title: emoji.repeat(101), description: emoji.repeat(2001) }), 'info');
+
+    expect(errors.title).toBe('제목은 100자 이내로 적어 주세요');
+    expect(errors.description).toBe('설명은 2000자 이내로 적어 주세요');
+  });
 });
 
 describe('getTeamMatchMissingFields — 비용 칸', () => {

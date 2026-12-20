@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
 import { buildPhoneVerifyHref } from '@/components/auth/phone-verification/phone-verify-route';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AlertBanner, Card, EmptyState, ErrorState, InfoRow, SectionTitle } from '@/components/v1-ui/primitives';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
@@ -741,6 +742,8 @@ function AgreementsStep({
   terms: V1CurrentTermsItem[];
 }) {
   const [activeConsentDocument, setActiveConsentDocument] = useState<TournamentConsentDocument | null>(null);
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef);
   const competitionNoun = competitionNounOf(tournament.kind);
   const stateKeyByCode = {
     tournament_rules: 'agreedRules',
@@ -770,7 +773,7 @@ function AgreementsStep({
   };
 
   return (
-    <div style={{ padding: '0 20px 148px' }}>
+    <div style={{ padding: '0 20px max(120px, calc(var(--tm-create-cta-height, 0px) + 16px))' }}>
       {/* Consents */}
       <section aria-labelledby="consent-heading" style={{ marginTop: 20 }}>
         <div style={{ marginLeft: -20, marginRight: -20 }}>
@@ -937,7 +940,7 @@ function AgreementsStep({
       ) : null}
 
       {/* Fixed CTA — hidden on desktop (rail takes over) */}
-      <div className="tm-fixed-cta tm-hide-desktop">
+      <div ref={fixedCtaRef} className="tm-fixed-cta tm-hide-desktop">
         {submitBlockReason ? (
           <p id="apply-submit-block-bar" className="tm-text-caption" style={{ color: 'var(--text-muted)', margin: '0 0 8px', textAlign: 'center' }}>
             {submitBlockReason}

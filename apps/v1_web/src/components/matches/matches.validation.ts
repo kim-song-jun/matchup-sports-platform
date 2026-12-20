@@ -1,4 +1,4 @@
-import { MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
+import { MATCH_TEXT_LIMITS, submittedTextLength } from '@/lib/create-form-limits';
 import { labelToLevelCode } from '@/lib/v1-levels';
 import { toMatchPlacePayload } from '@/lib/place';
 import type { V1MatchEdit, V1MatchMutationPayload } from '@/types/api';
@@ -65,11 +65,11 @@ const RULES: Array<{
 }> = [
   { field: 'sportId', label: '종목을 선택해 주세요', step: 'sport', isSatisfied: (ctx) => Boolean(ctx.sportId) },
   { field: 'title', label: '매치 제목을 입력해 주세요', step: 'info', isSatisfied: (ctx) => Boolean(ctx.draft.title.trim()) },
-  // 입력칸이 글자 수를 막지만 예전 버전이 저장해 둔 초안은 그대로 들어올 수 있다. 서버는 trim 한 값을 잰다.
-  { field: 'title', label: `제목은 ${MATCH_TEXT_LIMITS.title}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => ctx.draft.title.trim().length <= MATCH_TEXT_LIMITS.title },
-  { field: 'description', label: `설명은 ${MATCH_TEXT_LIMITS.description}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => ctx.draft.description.trim().length <= MATCH_TEXT_LIMITS.description },
-  { field: 'costNote', label: `참가비는 ${MATCH_TEXT_LIMITS.costNote}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => ctx.draft.costNote.trim().length <= MATCH_TEXT_LIMITS.costNote },
-  { field: 'rules', label: `규칙은 ${MATCH_TEXT_LIMITS.rulesText}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => ctx.draft.rules.trim().length <= MATCH_TEXT_LIMITS.rulesText },
+  // 입력칸은 글자 수를 세어 보여 줄 뿐 막지 않는다(서버 셈법은 네이티브 maxLength 와 달라서) — 넘으면 이 규칙이 이 단계에서 막는다.
+  { field: 'title', label: `제목은 ${MATCH_TEXT_LIMITS.title}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.title) <= MATCH_TEXT_LIMITS.title },
+  { field: 'description', label: `설명은 ${MATCH_TEXT_LIMITS.description}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.description) <= MATCH_TEXT_LIMITS.description },
+  { field: 'costNote', label: `참가비는 ${MATCH_TEXT_LIMITS.costNote}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.costNote) <= MATCH_TEXT_LIMITS.costNote },
+  { field: 'rules', label: `규칙은 ${MATCH_TEXT_LIMITS.rulesText}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.rules) <= MATCH_TEXT_LIMITS.rulesText },
   { field: 'regionId', label: '지역을 선택해 주세요', step: 'place-time', isSatisfied: (ctx) => Boolean(ctx.regionId) },
   { field: 'place', label: '장소를 골라 주세요', step: 'place-time', isSatisfied: (ctx) => Boolean(ctx.draft.place?.name.trim()) },
   { field: 'date', label: '날짜를 입력해 주세요', step: 'place-time', isSatisfied: (ctx) => Boolean(ctx.draft.date) },

@@ -139,11 +139,14 @@ export type ChatCatchUpParams = { limit: number; cursor: string; direction: 'aft
 /** `direction=after` pages one catch-up reads; a longer gap goes to a full refetch. */
 export const CHAT_CATCH_UP_MAX_PAGES = 3;
 
-/** The oldest of the viewer's messages on the page that someone has not read yet. */
-function oldestUnreadOwnMessage(page: ChatMessagePage): string | undefined {
+/**
+ * The oldest of the viewer's messages on the page. Read ones count too: someone who joins a room that shows its whole
+ * history makes them unread again.
+ */
+function oldestOwnMessage(page: ChatMessagePage): string | undefined {
   for (let index = page.items.length - 1; index >= 0; index -= 1) {
     const item = page.items[index];
-    if (item.mine && (item.unreadCount ?? 0) > 0) return item.messageId;
+    if (item.mine && item.messageType !== 'system') return item.messageId;
   }
   return undefined;
 }
@@ -164,7 +167,7 @@ export async function catchUpNewestChatPage(
   const newest = data.pages[0];
   const newestId = newest?.items[0]?.messageId;
   if (!newestId) return null;
-  const receiptsFrom = oldestUnreadOwnMessage(newest);
+  const receiptsFrom = oldestOwnMessage(newest);
   const arrived: V1ChatMessage[] = [];
   let receipts: V1ChatMessageReceipt[] = [];
   const versions = chatSafetyVersions(newest.safetyVersion);
@@ -204,33 +207,40 @@ function withArrivals(newest: ChatMessagePage, arrived: V1ChatMessage[], receipt
 }
 
 /**
- * Every loaded message read again from the server, as fresh pages (`limit` each, newest first): from the newest page
- * down until the oldest loaded message is reached, the room begins, or as many messages as were loaded plus
- * {@link CHAT_CATCH_UP_MAX_PAGES} pages of new ones are held. Nothing comes from the cache, so moderation, names and
- * photos are current in every page. `'safety-changed'` when the viewer's blocks changed since the cache was read.
+ * Every loaded message read again from the server, as fresh pages (`limit` each, newest first) from the newest page
+ * down to the oldest loaded message, where the last page is cut so the loaded history neither shrinks nor grows. Nothing
+ * comes from the cache, so moderation, names and photos are current in every page. `'safety-changed'` when the viewer's
+ * blocks changed since the cache was read; null when more than {@link CHAT_CATCH_UP_MAX_PAGES} pages of new messages
+ * stand in the way (the caller's usual refetch, which keeps older pages, is cheaper then).
  */
 export async function rereadChatPages(
   data: ChatMessagePages,
   read: (params: { limit: number; cursor?: string; direction?: 'before' }) => Promise<ChatMessagePage>,
   limit: number,
-): Promise<ChatMessagePages | 'safety-changed'> {
+): Promise<ChatMessagePages | 'safety-changed' | null> {
   const loaded = data.pages.reduce((count, page) => count + page.items.length, 0);
   const oldestId = data.pages.at(-1)?.items.at(-1)?.messageId;
   const versions = chatSafetyVersions(data.pages[0]?.safetyVersion);
-  const newest = await read({ limit });
-  if (versions.changed(newest)) return 'safety-changed';
-  const pages = [newest];
-  const pageParams: Array<string | null> = [null];
-  let held = newest.items.length;
+  const pages: ChatMessagePage[] = [];
+  const pageParams: Array<string | null> = [];
+  let cursor: string | undefined;
+  let held = 0;
   for (;;) {
-    const last = pages[pages.length - 1];
-    const cursor = olderChatPageCursor(last);
-    if (!cursor || last.items.some((item) => item.messageId === oldestId) || held >= loaded + limit * CHAT_CATCH_UP_MAX_PAGES) break;
-    const page = await read({ limit, cursor, direction: 'before' });
+    const page = await read(cursor ? { limit, cursor, direction: 'before' } : { limit });
     if (versions.changed(page)) return 'safety-changed';
-    pages.push(page);
-    pageParams.push(cursor);
+    pageParams.push(cursor ?? null);
     held += page.items.length;
+    const at = page.items.findIndex((item) => item.messageId === oldestId);
+    if (at >= 0) {
+      const hasNext = at < page.items.length - 1 || Boolean(olderChatPageCursor(page));
+      const nextCursor = hasNext ? oldestId ?? null : null;
+      pages.push({ ...page, items: page.items.slice(0, at + 1), nextCursor, pageInfo: { hasNext, nextCursor } });
+      return { pages, pageParams };
+    }
+    pages.push(page);
+    cursor = olderChatPageCursor(page);
+    // The room's start: the oldest loaded message is no longer visible, so everything visible is held.
+    if (!cursor) return { pages, pageParams };
+    if (held >= loaded + limit * CHAT_CATCH_UP_MAX_PAGES) return null;
   }
-  return { pages, pageParams };
 }

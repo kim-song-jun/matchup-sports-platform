@@ -142,9 +142,11 @@ export function chatMessagesPage(newestFirst: V1ChatMessage[], params: URLSearch
     const nextCursor = hasNext ? items.at(-1)?.messageId ?? null : null;
     const receiptsFrom = params.get('receiptsFrom');
     if (!cursor || receiptsFrom === null) return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+    // Like the API: [] when either bound is not a message of the room, at most 100.
     const oldest = newestFirst.findIndex((item) => item.messageId === receiptsFrom);
-    const receipts = oldest < 0 ? [] : newestFirst.slice(end, oldest + 1)
+    const receipts = oldest < 0 || end < 0 ? [] : newestFirst.slice(end, oldest + 1)
       .filter((item) => item.mine && item.messageType !== 'system')
+      .slice(0, 100)
       .map((item) => ({ messageId: item.messageId, unreadCount: item.unreadCount ?? 0 }));
     return { items, nextCursor, pageInfo: { hasNext, nextCursor }, receipts };
   }

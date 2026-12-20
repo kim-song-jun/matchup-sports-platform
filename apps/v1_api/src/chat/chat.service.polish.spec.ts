@@ -43,6 +43,17 @@ function makeRoom(visibleFromAt: Date | null = new Date('1970-01-01T00:00:00.000
   };
 }
 
+
+// The page's safetyVersion is keyed with the session secret.
+const savedSessionSecret = process.env.V1_SESSION_SECRET;
+beforeAll(() => {
+  process.env.V1_SESSION_SECRET = 'x'.repeat(48);
+});
+afterAll(() => {
+  if (savedSessionSecret === undefined) delete process.env.V1_SESSION_SECRET;
+  else process.env.V1_SESSION_SECRET = savedSessionSecret;
+});
+
 describe('ChatService room polish', () => {
   let service: ChatService;
   let prisma: {
@@ -53,7 +64,7 @@ describe('ChatService room polish', () => {
     v1ChatRoomParticipant: { findMany: jest.Mock; findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     v1Notification: { createMany: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock };
-    v1ChatUserBlock: { aggregate: jest.Mock };
+    v1ChatUserBlock: { findMany: jest.Mock };
     $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   };
@@ -78,7 +89,7 @@ describe('ChatService room polish', () => {
       v1ChatRoomParticipant: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
       v1Notification: { createMany: jest.fn() },
       v1StatusChangeLog: { create: jest.fn() },
-      v1ChatUserBlock: { aggregate: jest.fn().mockResolvedValue({ _count: { _all: 0 }, _max: { createdAt: null } }) },
+      v1ChatUserBlock: { findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };
@@ -174,6 +185,16 @@ describe('ChatService room polish', () => {
       { where: { id: 'room-1', OR: [{ lastMessageAt: null }, { lastMessageAt: { lt: past.sentAt } }] }, data: { lastMessageAt: past.sentAt } },
     ]);
     expect(prisma.v1ChatRoom.update).not.toHaveBeenCalled();
+  });
+
+  it('reads the block version before the messages, so a block made in between shows on the next page', async () => {
+    prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom(new Date('2026-06-21T09:00:00Z')));
+    prisma.v1ChatMessage.findMany.mockResolvedValue([]);
+    const page = await service.messages(userA, 'room-1', { limit: 30 });
+    expect(page.safetyVersion).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const versionRead = prisma.v1ChatUserBlock.findMany.mock.invocationCallOrder[0];
+    const messagesRead = prisma.v1ChatMessage.findMany.mock.invocationCallOrder.at(-1) ?? 0;
+    expect(versionRead).toBeLessThan(messagesRead);
   });
 
   it('returns visible messages with Kakao-style unread counts', async () => {

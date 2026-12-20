@@ -123,6 +123,17 @@ function matchRow(id: string, title: string, placeName: string | null) {
 
 // ─── test suite ────────────────────────────────────────────────────────────────
 
+
+// The page's safetyVersion is keyed with the session secret.
+const savedSessionSecret = process.env.V1_SESSION_SECRET;
+beforeAll(() => {
+  process.env.V1_SESSION_SECRET = 'x'.repeat(48);
+});
+afterAll(() => {
+  if (savedSessionSecret === undefined) delete process.env.V1_SESSION_SECRET;
+  else process.env.V1_SESSION_SECRET = savedSessionSecret;
+});
+
 describe('ChatService', () => {
   let service: ChatService;
   const realtimeGateway = { emitToUser: jest.fn() };
@@ -163,7 +174,7 @@ describe('ChatService', () => {
     v1TeamInviteLink: { findUnique: jest.Mock };
     v1Inquiry: { create: jest.Mock };
     v1OutboxEvent: { create: jest.Mock; createMany: jest.Mock; findMany: jest.Mock };
-    v1ChatUserBlock: { aggregate: jest.Mock };
+    v1ChatUserBlock: { findMany: jest.Mock };
     $queryRaw: jest.Mock;
     $transaction: jest.Mock;
   };
@@ -217,7 +228,7 @@ describe('ChatService', () => {
       v1TeamInviteLink: { findUnique: jest.fn() },
       v1Inquiry: { create: jest.fn() },
       v1OutboxEvent: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
-      v1ChatUserBlock: { aggregate: jest.fn().mockResolvedValue({ _count: { _all: 0 }, _max: { createdAt: null } }) },
+      v1ChatUserBlock: { findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(),
     };

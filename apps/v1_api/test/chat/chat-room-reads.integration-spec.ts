@@ -139,6 +139,11 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     expect(await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, limit: 50 })).not.toHaveProperty('receipts');
     expect(await service.messages(as(ids.c), room.id, { cursor: unread.id, receiptsFrom: first.id, limit: 50 })).not.toHaveProperty('receipts');
     expect((await service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: foreign.id, limit: 50 })).receipts).toEqual([]);
+
+    // Query budget (a newest page is 9, see below): the bounds and the viewer's messages add 2, and the read-count query
+    // runs once more for the viewer when none of the page's messages is theirs.
+    expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: read.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(9 + 2);
+    expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(9 + 3);
   });
 
   it('a newest or catch-up page carries a block version that changes on every block or unblock involving the viewer', async () => {

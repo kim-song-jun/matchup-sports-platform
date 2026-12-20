@@ -172,7 +172,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     returnToTab();
     await settleResync(client, 1);
 
-    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(200), direction: 'after' }]);
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(200), direction: 'after', receiptsFrom: id(153) }]);
     expect(loadedIds(cached())).toEqual(messages(51, 201).map((item) => item.messageId).reverse());
     expect(cached()?.pages).toHaveLength(3);
     expect(cached()?.pages.slice(1)).toEqual(olderPages);
@@ -224,7 +224,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     emit('connect');
     await settleResync(client, 1);
 
-    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(200), direction: 'after' }]);
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(200), direction: 'after', receiptsFrom: id(153) }]);
     expect(loadedIds(cached()).slice(-3)).toEqual([id(201), id(202), id(203)]);
     expect(room.listRequests).toBe(1);
   });
@@ -239,7 +239,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
 
     const params = room.requests.map((request) => request.params);
     expect(params.slice(0, 4)).toEqual([
-      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50', cursor: id(200), direction: 'after', receiptsFrom: id(153) },
       { limit: '50', cursor: id(250), direction: 'after' },
       { limit: '50', cursor: id(300), direction: 'after' },
       { limit: '50' },
@@ -257,7 +257,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     await settleResync(client, 2);
 
     expect(room.requests.map((request) => request.params)).toEqual([
-      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50', cursor: id(200), direction: 'after', receiptsFrom: id(153) },
       { limit: '50' },
     ]);
     expect(loadedIds(cached()).at(-1)).toBe(id(201));
@@ -294,7 +294,9 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
       { limit: '50', cursor: id(102), direction: 'before' },
       { limit: '50', cursor: id(52), direction: 'before' },
     ]);
-    expect(loadedIds(cached())).toEqual(messages(2, 201).map((item) => item.messageId).reverse());
+    // The loaded history ends where it did (m0051): the last page is cut there, not 49 messages older.
+    expect(loadedIds(cached())).toEqual(messages(51, 201).map((item) => item.messageId).reverse());
+    expect(cached()?.pages.at(-1)?.pageInfo).toEqual({ hasNext: true, nextCursor: id(51) });
     expect(flattenChatPages(cached()).find((item) => item.messageId === id(60))).toMatchObject({ status: 'hidden', content: null });
     room.requests = [];
 
@@ -302,7 +304,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     room.messages = messages(1, 202);
     returnToTab();
     await settleResync(client, 1);
-    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(201), direction: 'after' }]);
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(201), direction: 'after', receiptsFrom: id(153) }]);
   });
 
   it('증분으로 100개 넘게 커진 가장 새 쪽의 오래된 부분에 숨김이 생겨도, 다시 읽으면 사라지고 불러온 이전 대화는 남는다', async () => {
@@ -347,9 +349,44 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     expect(room.requests.map((request) => request.params)).toEqual([
       { limit: '50' },
       { limit: '50', cursor: id(152), direction: 'before' },
-      { limit: '50', cursor: id(201), direction: 'after' },
+      { limit: '50', cursor: id(201), direction: 'after', receiptsFrom: id(153) },
     ]);
     expect(loadedIds(cached()).at(-1)).toBe(id(202));
+  });
+
+  it('다시 읽을 길에 새 메시지가 세 쪽보다 많으면 다시 읽기를 접고 평소처럼 받아, 불러온 이전 대화를 버리지 않는다', async () => {
+    const { client, cached } = await openRoom(1);
+    const openedAt = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(openedAt + CHAT_FULL_READ_MAX_AGE_MS);
+    room.messages = messages(1, 420);
+
+    returnToTab();
+    await settleResync(client, 9);
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50' },
+      { limit: '50', cursor: id(371), direction: 'before' },
+      { limit: '50', cursor: id(321), direction: 'before' },
+      { limit: '50', cursor: id(271), direction: 'before' },
+      { limit: '50' },
+      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50', cursor: id(250), direction: 'after' },
+      { limit: '50', cursor: id(300), direction: 'after' },
+      { limit: '50', cursor: id(350), direction: 'after' },
+    ]);
+    expect(loadedIds(cached())[0]).toBe(id(151));
+    expect(loadedIds(cached()).at(-1)).toBe(id(420));
+  });
+
+  it('누가 늦게 들어와 이미 읽힌 내 메시지가 다시 안 읽음이 되면, 증분이 그 수도 고친다', async () => {
+    const { client, cached } = await openRoom(1);
+    room.messages = messages(1, 201, 1);
+
+    returnToTab();
+    await settleResync(client, 1);
+
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(200), direction: 'after', receiptsFrom: id(153) }]);
+    expect(flattenChatPages(cached()).find((item) => item.messageId === id(153))?.unreadCount).toBe(1);
   });
 
   it('다시 읽기가 실패하면 캐시를 그대로 두고 평소처럼 다시 받으며, 5분 창을 새로 열지 않아 다음 탭 복귀도 처음부터 다시 읽는다', async () => {
@@ -388,7 +425,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     await settleResync(client, 3);
 
     expect(room.requests.map((request) => request.params)).toEqual([
-      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50', cursor: id(200), direction: 'after', receiptsFrom: id(153) },
       { limit: '50', cursor: id(250), direction: 'after' },
       { limit: '50' },
     ]);
@@ -407,7 +444,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     await settleResync(client, 2);
 
     expect(room.requests.map((request) => request.params)).toEqual([
-      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50', cursor: id(200), direction: 'after', receiptsFrom: id(153) },
       { limit: '50' },
     ]);
     expect(cached()?.pages).toHaveLength(1);
@@ -460,6 +497,6 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     room.messages = messages(1, 202);
     returnToTab();
     await settleResync(client, 1);
-    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(201), direction: 'after' }]);
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50', cursor: id(201), direction: 'after', receiptsFrom: id(153) }]);
   });
 });

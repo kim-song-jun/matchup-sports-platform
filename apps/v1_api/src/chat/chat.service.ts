@@ -19,6 +19,7 @@ import {
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
 import { moveReadMarker, recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
+import { chatSafetyVersion } from './chat-safety-version';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
 import { ShareCardResolver, ShareTargetRejected } from './share-cards/share-card.resolve';
@@ -359,6 +360,10 @@ export class ChatService {
     const limit = Math.min(Math.max(query.limit ?? 30, 1), 100);
     const direction = query.direction ?? 'before';
     const order = direction === 'after' ? 'asc' : 'desc';
+    // A newest or catch-up read tells the client whether blocks changed since its cached pages (an event it missed).
+    // Read before the messages: a block landing in between then changes the next page's version, never pairs pre-block
+    // messages with a post-block version.
+    const safetyVersion = !query.cursor || direction === 'after' ? await this.readChatSafetyVersion(user.id) : null;
     const messages = await this.prisma.v1ChatMessage.findMany({
       where: { chatRoomId: roomId, sentAt: { gte: visibleFromAt }, senderUser: chatVisibleUserWhere(user.id) },
       include: {
@@ -382,8 +387,6 @@ export class ChatService {
     const receipts = direction === 'after' && query.cursor && query.receiptsFrom
       ? await this.ownMessageReceipts(user.id, roomId, visibleFromAt, query.receiptsFrom, query.cursor, senderUserIds.includes(user.id) ? readers : null)
       : null;
-    // A newest or catch-up read tells the client whether blocks changed since its cached pages (an event it missed).
-    const safetyVersion = !query.cursor || direction === 'after' ? await this.chatSafetyVersion(user.id) : null;
     const shareCards = await this.shareCardOverlay.present(
       pageItems.map((message) => ({ card: message.status === 'sent' ? parseShareCard(message.shareCard) : null, roomTeamId: room.teamId })),
       { viewerId: user.id, now: new Date() },
@@ -426,17 +429,13 @@ export class ChatService {
     };
   }
 
-  /**
-   * Changes whenever a block involving the viewer is made or removed (either direction hides messages): the number of
-   * such blocks and the newest one's time. A removal lowers the count; any new block is the newest.
-   */
-  private async chatSafetyVersion(userId: string): Promise<string> {
-    const blocks = await this.prisma.v1ChatUserBlock.aggregate({
+  private async readChatSafetyVersion(userId: string): Promise<string> {
+    // A viewer's blocks plus blocks against them: small, and one indexed lookup per side.
+    const blocks = await this.prisma.v1ChatUserBlock.findMany({
       where: { OR: [{ blockerUserId: userId }, { blockedUserId: userId }] },
-      _count: { _all: true },
-      _max: { createdAt: true },
+      select: { blockerUserId: true, blockedUserId: true, createdAt: true },
     });
-    return `${blocks._count._all}.${blocks._max.createdAt?.getTime() ?? 0}`;
+    return chatSafetyVersion(userId, blocks);
   }
 
   /**

@@ -260,7 +260,8 @@ export function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
 /**
  * Starts replacing an open room's pages with a server-only re-read (`rereadChatPages`); false when the key does not name
  * a room and page size. The pages are replaced at once, and only when the re-read succeeded and nothing changed them
- * meanwhile (a live message, older history); otherwise the room is refetched as usual and the window stays closed.
+ * meanwhile (a live message, older history); otherwise (also when too many new messages stand in the way) the room is
+ * refetched as usual and the window stays closed.
  */
 const rereading = new WeakMap<Query, { triggeredAgain: boolean }>();
 
@@ -286,7 +287,7 @@ function rereadChatRoom(queryClient: QueryClient, query: Query): boolean {
       if (queryClient.getQueryCache().get(query.queryHash) !== query) return;
       if (pages === 'safety-changed') {
         refreshChatAfterSafetyChange(queryClient);
-      } else if (query.state.data === before && query.state.fetchStatus === 'idle') {
+      } else if (pages && query.state.data === before && query.state.fetchStatus === 'idle') {
         queryClient.setQueryData<ChatMessagePages>(query.queryKey, pages);
         recordChatFullRead(query, startedAt);
         if (state.triggeredAgain) {

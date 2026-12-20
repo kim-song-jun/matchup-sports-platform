@@ -1,10 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { AlertBanner, Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { ChevronLeftIcon } from '@/components/v1-ui/icons';
+import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
@@ -33,14 +33,16 @@ import {
   toggleCell,
   type TeamRosterDraft,
 } from '@/components/game-roster/game-roster-matrix-draft';
+import { bucketGameIndexes, type GameTimeBucket } from '@/components/game-roster/game-roster-time-buckets';
 import styles from './team-game-rosters.module.css';
 
 type Notice = { tone: 'info' | 'error'; message: string };
 
 /**
- * 경기 명단 관리(Task 179 팀 B) — 선수 × 다가오는 대회·리그 경기.
+ * 경기 명단 관리(Task 179 팀 B) — 선수 × 시작 전 대회·리그 경기.
  * 칩을 누르면 그 경기에서 빠지고(다시 누르면 되돌림), 변경을 모아 팀 일괄 API 한 번으로 저장한다.
  * 결장·출전정지 칸은 계산 결과라 누를 수 없다. 친선은 참석명단 방식이라 여기 없다.
+ * 칩은 선수마다 「다음 2주」만 펼치고 나머지 묶음(날짜 지난 미진행·날짜 미정·2주 뒤)은 접어 둔다.
  */
 export function TeamGameRostersClient({ teamId }: { teamId: string }) {
   const matrix = useV1TeamGameRosters(teamId);
@@ -86,6 +88,7 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
   if (data === undefined) return <>{pageHeader}<PageSkeleton variant="detail" /></>;
 
   const viewerUserId = authMe.data?.user?.id ?? null;
+  const buckets = bucketGameIndexes(data.games, new Date());
   // 팀장·매니저는 경기가 모두 시작됐어도 결장 기간을 등록할 수 있다. 플랫폼 운영자는 표만으로
   // 쓰기 권한(지원 계정은 읽기 전용)을 구분할 수 없어 편집 가능한 경기가 있을 때만 연다.
   const canManageUnavailability = data.viewerRole === 'TEAM_MANAGER' || data.games.some((game) => game.editable);
@@ -120,7 +123,7 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
       }}
     >
       <p className="tm-text-caption" style={{ margin: 0 }}>
-        다가오는 대회·리그 경기 {data.games.length}개 · 칩을 누르면 그 경기에서 빠져요
+        시작 전 대회·리그 경기 {data.games.length}개 · 칩을 누르면 그 경기에서 빠져요
       </p>
       {notice !== null ? <AlertBanner tone={notice.tone} message={notice.message} /> : null}
       {data.games.length === 0 || data.players.length === 0 ? (
@@ -136,6 +139,7 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
                 <PlayerCard
                   player={player}
                   games={data.games}
+                  buckets={buckets}
                   draft={shownDraft}
                   onToggle={(index) => {
                     setNotice(null);
@@ -181,15 +185,24 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
   );
 }
 
+/** 접어 두는 묶음의 순서와 이름. `upcoming`(다음 2주)은 늘 펼쳐 있어 여기 없다. */
+const FOLDED_BUCKETS: readonly { bucket: Exclude<GameTimeBucket, 'upcoming'>; label: string }[] = [
+  { bucket: 'later', label: '2주 뒤 경기' },
+  { bucket: 'overdue', label: '날짜 지난 미진행 경기' },
+  { bucket: 'undated', label: '날짜 미정' },
+];
+
 function PlayerCard({
   player,
   games,
+  buckets,
   draft,
   onToggle,
   onOpenUnavailability,
 }: {
   player: V1TeamRosterMatrixPlayer;
   games: V1TeamRosterMatrixGame[];
+  buckets: Record<GameTimeBucket, number[]>;
   draft: TeamRosterDraft;
   onToggle: (index: number) => void;
   onOpenUnavailability: (() => void) | null;
@@ -197,6 +210,38 @@ function PlayerCard({
   const summary = playerSummary(player, draft);
   const warnings = playerDisciplineWarnings(player, games);
   const labels = gameChipLabels(games);
+  const panelIdBase = useId();
+  const [opened, setOpened] = useState<Partial<Record<GameTimeBucket, boolean>>>({});
+
+  const chipFor = (index: number) => {
+    const game = games[index];
+    const cell = player.cells[index];
+    if (game === undefined || cell === undefined) return null;
+    const status = effectiveStatus(cell, draft, player.userId);
+    const toggleable = isToggleable(game, cell);
+    const changed = cellKey(game.gameId, player.userId) in draft;
+    const label = labels[index];
+    const playing = status === 'PARTICIPATING';
+    return (
+      <button
+        key={game.gameId}
+        type="button"
+        className="tm-chip"
+        aria-pressed={toggleable ? playing : undefined}
+        disabled={!toggleable}
+        onClick={() => onToggle(index)}
+        aria-label={chipAriaLabel(label, status, cell.remainingMatches, toggleable, changed)}
+        style={{
+          ...(playing ? null : offChipStyle),
+          ...(changed ? changedChipStyle : null),
+        }}
+      >
+        {label}
+        {playing ? null : <span aria-hidden="true"> · {gameRosterStatusLabel(status)}</span>}
+      </button>
+    );
+  };
+
   return (
     <Card pad={16} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -216,32 +261,43 @@ function PlayerCard({
           ))}
         </div>
       )}
-      <div role="group" aria-label={`${player.displayName} 경기별 출전`} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {games.map((game, index) => {
-          const cell = player.cells[index];
-          if (cell === undefined) return null;
-          const status = effectiveStatus(cell, draft, player.userId);
-          const toggleable = isToggleable(game, cell);
-          const changed = cellKey(game.gameId, player.userId) in draft;
-          const label = labels[index];
-          const playing = status === 'PARTICIPATING';
+      <div role="group" aria-label={`${player.displayName} 경기별 출전`} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span className="tm-text-caption">다음 2주</span>
+          {buckets.upcoming.length === 0 ? (
+            <span className="tm-text-caption">다음 2주 경기 없음</span>
+          ) : (
+            <div style={chipRowStyle}>{buckets.upcoming.map(chipFor)}</div>
+          )}
+        </div>
+        {FOLDED_BUCKETS.map(({ bucket, label }) => {
+          const indexes = buckets[bucket];
+          if (indexes.length === 0) return null;
+          const expanded = opened[bucket] === true;
+          const panelId = `${panelIdBase}-${bucket}`;
+          const changedCount = indexes.filter((index) => cellKey(games[index].gameId, player.userId) in draft).length;
           return (
-            <button
-              key={game.gameId}
-              type="button"
-              className="tm-chip"
-              aria-pressed={toggleable ? playing : undefined}
-              disabled={!toggleable}
-              onClick={() => onToggle(index)}
-              aria-label={chipAriaLabel(label, status, cell.remainingMatches, toggleable, changed)}
-              style={{
-                ...(playing ? null : offChipStyle),
-                ...(changed ? changedChipStyle : null),
-              }}
-            >
-              {label}
-              {playing ? null : <span aria-hidden="true"> · {gameRosterStatusLabel(status)}</span>}
-            </button>
+            <div key={bucket} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button
+                type="button"
+                className="tm-btn tm-btn-sm tm-btn-neutral"
+                aria-expanded={expanded}
+                aria-controls={expanded ? panelId : undefined}
+                onClick={() => setOpened((current) => ({ ...current, [bucket]: !expanded }))}
+                style={foldButtonStyle}
+              >
+                <span>{label}</span>
+                <span className="tm-text-caption" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 400, color: 'inherit' }}>
+                  {indexes.length}개{changedCount > 0 ? ` · 저장 전 변경 ${changedCount}` : ''}
+                  <ChevronRightIcon size={16} style={expanded ? { transform: 'rotate(90deg)' } : undefined} />
+                </span>
+              </button>
+              {expanded ? (
+                <div id={panelId} style={chipRowStyle}>
+                  {indexes.map(chipFor)}
+                </div>
+              ) : null}
+            </div>
           );
         })}
       </div>
@@ -334,6 +390,8 @@ const playerGridStyle: React.CSSProperties = {
   gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))',
   gap: 12,
 };
+const chipRowStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8 };
+const foldButtonStyle: React.CSSProperties = { width: '100%', justifyContent: 'space-between', textAlign: 'left' };
 // 빠진 칩은 색만이 아니라 "· 빠짐" 글자와 취소선으로도 구분한다. 글자는 grey100 위 AA 를 넘는 grey700.
 const offChipStyle: React.CSSProperties = {
   background: 'var(--grey100)',

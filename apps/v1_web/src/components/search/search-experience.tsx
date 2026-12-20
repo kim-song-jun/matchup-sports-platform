@@ -9,11 +9,20 @@ import type { V1Match, V1Team, V1TeamMatch } from '@/types/api';
 import type { V1PublicLeagueListItem } from '@/types/league-match';
 import { formatTournamentDateRangeShort, formatTournamentDateTimeShort as formatDateTime } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
+import { gaClick } from '@/lib/click-analytics';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { AUTH_NOTICE_STAGE } from '@/components/auth/auth-page';
 import { teamRecruitmentLabel } from '@/lib/v1-status-labels';
 
 type SearchState = 'results' | 'new' | 'empty' | 'error' | 'stale';
+
+type SearchSection = 'match' | 'team_match' | 'team' | 'league';
+type SearchSource = 'typed' | 'recent' | 'url';
+
+// How the user started the search that is about to be reported. Submitting from /search/new replaces the
+// route with /search?q=…, which remounts this component, so the value cannot live in a ref. Only user
+// actions set it; a search that starts from the URL (deep link, reload, back) finds nothing pending.
+let pendingSearch: { query: string; source: Exclude<SearchSource, 'url'> } | null = null;
 
 type SearchExperienceProps = {
   state?: SearchState;
@@ -90,6 +99,8 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     const trimmedQuery = submittedQuery.trim();
     if (!trimmedQuery || trackedSearchRef.current === trimmedQuery) return;
     trackedSearchRef.current = trimmedQuery;
+    const source: SearchSource = pendingSearch?.query === trimmedQuery ? pendingSearch.source : 'url';
+    pendingSearch = null;
     // GA4 는 자유 입력 텍스트를 담을 수 없는 채널이다 — 사용자가 이름/전화번호 등 개인 식별
     // 정보를 검색어로 입력할 수 있으므로(제약 없는 open text), 원문 대신 길이만 전송한다.
     //
@@ -111,6 +122,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
       queryLength: trimmedQuery.length,
       resultCount: apiResults.length,
       domain: respondingDomains.join(','),
+      search_source: source,
     });
   }, [apiResults.length, errored, leagueResultCount, loading, matchResultCount, shouldSearch, submittedQuery, teamMatchResultCount, teamResultCount]);
 
@@ -130,6 +142,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
       router.replace('/search/new');
       return;
     }
+    pendingSearch = { query: nextQuery, source: 'typed' };
     router.replace(`/search?q=${encodeURIComponent(nextQuery)}`);
     recordSearch.mutate({ query: nextQuery });
   }
@@ -143,6 +156,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   function useChip(value: string) {
     setQuery(value);
     setSubmittedQuery(value);
+    pendingSearch = { query: value.trim(), source: 'recent' };
     router.replace(`/search?q=${encodeURIComponent(value)}`);
     recordSearch.mutate({ query: value, filters: { source: 'recent' } });
   }
@@ -227,8 +241,8 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
 
             {effectiveViewState === 'results' ? (
               <div className="tm-search-results-list" style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
-                {results.map((item) => (
-                  <button key={item.title} type="button" onClick={() => router.push(item.href)} className="tm-card tm-card-interactive tm-search-result-card" style={{ width: '100%', textAlign: 'left', border: 0, background: 'var(--bg)', padding: 16 }}>
+                {results.map((item, index) => (
+                  <button key={item.title} type="button" onClick={() => router.push(item.href)} className="tm-card tm-card-interactive tm-search-result-card" style={{ width: '100%', textAlign: 'left', border: 0, background: 'var(--bg)', padding: 16 }} {...gaClick('search_result', { position: index + 1, section: item.section })}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span className="tm-badge tm-badge-blue tm-badge-sm">{item.type}</span>
                       <div className="tm-text-body-lg">{item.title}</div>
@@ -256,6 +270,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
                 sub="검색어를 바꾸거나 전체 매치를 둘러보면 다른 경기가 보여요."
                 cta="전체 매치 둘러보기"
                 onCta={() => router.push('/matches')}
+                ctaTracking={gaClick('empty_cta')}
               />
             ) : null}
 
@@ -289,6 +304,7 @@ function getInitialQuery(state: SearchState) {
 
 function toMatchResult(item: V1Match) {
   return {
+    section: 'match' as const satisfies SearchSection,
     type: '매치',
     title: item.title,
     meta: [item.sport?.name ?? item.sportName, item.place?.name ?? item.placeName, formatDateTime(item.startsAt), item.capacityText].filter(Boolean).join(' · '),
@@ -298,6 +314,7 @@ function toMatchResult(item: V1Match) {
 
 function toTeamMatchResult(item: V1TeamMatch) {
   return {
+    section: 'team_match' as const satisfies SearchSection,
     type: '팀매치',
     title: item.title,
     meta: [item.sport?.name ?? item.sportName, item.hostTeam?.name ?? item.hostTeamName, item.place?.name ?? item.placeName, formatDateTime(item.startsAt)].filter(Boolean).join(' · '),
@@ -308,6 +325,7 @@ function toTeamMatchResult(item: V1TeamMatch) {
 function toLeagueResult(item: V1PublicLeagueListItem) {
   const dateLabel = formatTournamentDateRangeShort(item.startsOn, item.endsOn);
   return {
+    section: 'league' as const satisfies SearchSection,
     type: '정규 리그',
     title: item.title,
     meta: [item.sport.name, item.region.name, item.tierLabel, dateLabel ?? '일정 미정', `${item.teamCount}팀 참가`]
@@ -319,6 +337,7 @@ function toLeagueResult(item: V1PublicLeagueListItem) {
 
 function toTeamResult(item: V1Team) {
   return {
+    section: 'team' as const satisfies SearchSection,
     type: '팀',
     title: item.name,
     meta: [item.sport?.name ?? item.sportName, item.region?.name ?? item.regionName, `${item.memberCount}명`, teamRecruitmentLabel(item)].filter(Boolean).join(' · '),

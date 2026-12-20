@@ -4,12 +4,14 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useV1Notice, useV1Notices } from '@/hooks/use-v1-api';
 import type { V1Notice, V1NoticeResponse, V1NoticesResponse } from '@/types/api';
+import { gaClick } from '@/lib/click-analytics';
 import { toNotice } from './notices.format';
 import { NoticeDetailPageView, NoticeListPageView } from './notices-page';
 import type { NoticeDetailViewModel, NoticeListViewModel } from './notices.types';
 import { getNoticeDetailViewModel, getNoticeListViewModel } from './notices.view-model';
 
 const NOTICE_CATEGORIES = ['전체', '업데이트', '안내'] as const;
+const NOTICE_FILTER_OPTION = { 전체: 'all', 업데이트: 'update', 안내: 'info' } as const satisfies Record<(typeof NOTICE_CATEGORIES)[number], string>;
 
 /** `seed` 는 서버가 받은 전체(무필터) 목록이다 — 분류를 고르면 쓰지 않는다. */
 export function NoticeListPageClient({ seed }: { readonly seed?: V1NoticesResponse } = {}) {
@@ -26,6 +28,7 @@ export function NoticeListPageClient({ seed }: { readonly seed?: V1NoticesRespon
   const categories = NOTICE_CATEGORIES.map((label) => ({
     label,
     active: selectedCategory === label,
+    tracking: gaClick('notice_filter', { option: NOTICE_FILTER_OPTION[label] }),
     onSelect: () => {
       setSelectedCategory(label);
       const nextParams = new URLSearchParams(searchParams.toString());

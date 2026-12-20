@@ -106,6 +106,18 @@ GA4 명명 규칙(snake_case) 준수. 카테고리별 이벤트 카탈로그:
 - `notification_click { type }`
 - `push_subscribe_complete {}`
 
+#### 버튼 클릭 (2026-12-20 사용자 결정: B안 · 이름=C · 값=b)
+
+이름표가 붙은 버튼만 기록한다. 버튼에 `{...gaClick('<control>', { option, position, section })}`(`lib/click-analytics.ts`)를 펼쳐 붙이면, `GoogleAnalytics` 가 등록한 문서 전체 클릭 감시자(capture 단계) 하나가 이벤트를 보낸다. 이름표 목록·허용 값·화면 이름이 모두 `lib/click-analytics.ts` 한 곳에 있다.
+
+- 신청·만들기를 **시작하는** 버튼은 자기 이름으로 보낸다(주요 이벤트 지정용): `match_create_start` · `match_apply_start` · `team_match_create_start` · `team_match_apply_start` · `team_create_start` · `team_join_start { option: signed_in|signed_out }` · `tournament_apply_start { option: first|retry }`. 모두 `screen` 을 함께 보낸다.
+- 나머지는 `ui_click { screen, control, option?, position?, section? }` 하나다. `control` 은 필터·탭·카드·더 보기·공유·채팅 전송 등 등록된 이름, `option` 은 등록된 값(종목 키, 탭 이름, 필터 **종류**)만, `position` 은 목록 카드 순서·신청 단계 번호(1~500 정수), `section` 은 카드가 놓인 곳이다.
+- `screen` 은 주소를 정해진 화면 이름(`team_matches`·`team_detail`…)으로 바꾼 값이고, 주소·ID 는 보내지 않는다. 어드민·대회 운영 콘솔(`/admin`·`/tournament-ops`)은 보내지 않는다.
+- 목록에 없는 이름·값은 버린다. 이름·연락처·입력한 글·채팅 내용·내부 ID 는 보내지 않는다. GA 가 금액용으로 예약한 `value` 는 쓰지 않는다.
+- 등록된 이름이 어느 화면에도 붙어 있지 않으면 `click-analytics.test.ts` 가 실패한다(버튼에서 이름표가 빠진 것을 잡는다).
+- `search` 이벤트에는 `search_source`(`typed` 직접 입력 / `recent` 최근 검색어 칩 / `url` 주소로 들어옴)를 더한다.
+- 검색어 자체는 GA 향상된 측정의 사이트 검색이 `/search?q=` 에서 읽어 `view_search_results { search_term }` 으로 보낸다(2026-12-20 alpha 실측). 인기 검색어는 이 「검색어」 보고서로 본다.
+
 각 이벤트는 클릭/의도(예: `_click`)와 완료(`_complete`)를 구분해 퍼널 분석이 가능하도록 함. 실패 이벤트(`_failed`)는 계정 도메인에만 우선 적용(가장 분석 가치 높음), 나머지 도메인은 필요 시 후속 확장.
 
 ## 워크트리 / Phase 분할 (base: `dev`)

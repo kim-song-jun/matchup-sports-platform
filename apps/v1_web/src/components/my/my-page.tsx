@@ -55,6 +55,7 @@ import type {
   SettingsViewModel,
 } from './my.types';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { gaClick } from '@/lib/click-analytics';
 
 /** Lucide 아이콘 이름 → 컴포넌트 매핑. view-model의 icon 문자열을 참조함. */
 const MENU_ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
@@ -97,10 +98,10 @@ export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
     ),
   });
   const shortcuts = [
-    { label: '채팅', href: '/chat', Icon: MessageCircle, badge: model.chatBadge, badgeLabel: `답장을 기다리는 컨택 ${model.chatBadge}건` },
-    { label: '내 팀', href: '/my/teams', Icon: Users, badge: 0 },
-    { label: '내 활동', href: '/my/activity', Icon: BarChart3, badge: model.invitationBadge, badgeLabel: `받은 초대 ${model.invitationBadge}건` },
-    { label: '선수 카드', href: '/my/player-card', Icon: Award, badge: 0 },
+    { option: 'chat', label: '채팅', href: '/chat', Icon: MessageCircle, badge: model.chatBadge, badgeLabel: `답장을 기다리는 컨택 ${model.chatBadge}건` },
+    { option: 'teams', label: '내 팀', href: '/my/teams', Icon: Users, badge: 0 },
+    { option: 'activity', label: '내 활동', href: '/my/activity', Icon: BarChart3, badge: model.invitationBadge, badgeLabel: `받은 초대 ${model.invitationBadge}건` },
+    { option: 'player_card', label: '선수 카드', href: '/my/player-card', Icon: Award, badge: 0 },
   ];
 
   return (
@@ -123,8 +124,8 @@ export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
               </Link>
             ) : null}
             <nav className="tm-my-shortcuts" aria-label="바로가기">
-              {shortcuts.map(({ label, href, Icon, badge, badgeLabel }) => (
-                <Link key={href} className="tm-my-shortcut tm-pressable" href={href}>
+              {shortcuts.map(({ option, label, href, Icon, badge, badgeLabel }) => (
+                <Link key={href} className="tm-my-shortcut tm-pressable" href={href} {...gaClick('my_shortcut', { option })}>
                   <span className="tm-my-shortcut-icon" aria-hidden="true"><Icon size={20} strokeWidth={1.75} /></span>
                   <span>{label}</span>
                   {badge ? <span className="tm-my-shortcut-badge tab-num" aria-label={badgeLabel}>{badge}</span> : null}

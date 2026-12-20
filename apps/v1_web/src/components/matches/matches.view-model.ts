@@ -218,11 +218,11 @@ export function getMatchListViewModel(): MatchListViewModel {
     query: '',
     filterCount: 0,
     sports: [
-      { label: '전체', count: matches.length, active: true },
-      { label: '풋살', count: 8 },
-      { label: '축구', count: 6 },
-      { label: '러닝', count: 4 },
-      { label: '수영', count: 5 },
+      { key: 'all', label: '전체', count: matches.length, active: true },
+      { key: 'futsal', label: '풋살', count: 8 },
+      { key: 'soccer', label: '축구', count: 6 },
+      { key: 'running', label: '러닝', count: 4 },
+      { key: 'swimming', label: '수영', count: 5 },
     ],
     summary: {
       label: '개인 매치',

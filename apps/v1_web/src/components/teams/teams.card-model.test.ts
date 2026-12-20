@@ -67,6 +67,19 @@ describe('buildTeamSportChips', () => {
     expect(chips[1]).toMatchObject({ label: '풋살', count: 1, href: '/teams?sportId=uuid-futsal' });
   });
 
+  it('클릭 라벨용 종목 키는 전체 칩에 all, 마스터 종목에는 그 코드를 싣고 코드가 없으면 비운다', () => {
+    const sports = [
+      { id: 'uuid-futsal', name: '풋살', code: 'futsal' },
+      { id: 'uuid-new', name: '새 종목' },
+    ];
+
+    const chips = buildTeamSportChips([team('풋살')], base, new URLSearchParams(), undefined, sports);
+
+    expect(chips[0].sportKey).toBe('all');
+    expect(chips[1].sportKey).toBe('futsal');
+    expect(chips[2].sportKey).toBeUndefined();
+  });
+
   it('마스터 종목이 없으면 실제 팀 목록의 종목을 많은 순으로 쓴다', () => {
     const chips = buildTeamSportChips(
       [team('풋살', 'a'), team('풋살', 'b'), team('농구', 'c')],

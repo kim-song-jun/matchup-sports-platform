@@ -7,12 +7,17 @@
  * 두면 서버가 이 함수들을 호출할 수 없어 마크업이 두 벌로 갈라진다.
  */
 import { formatCardDate as formatDate, formatCardTime as formatTime } from '@/lib/date-utils';
-import type { MatchCardModel, MatchListViewModel } from './matches.types';
+import type { MatchCardModel, MatchListViewModel, MatchSportChipKey } from './matches.types';
 import type { ListFacets, V1Match, V1MatchApiStatus, V1Sport, V1ViewerState } from '@/types/api';
 import { matchGenderRuleLabel } from '@/lib/v1-status-labels';
 
 
-const FIXED_MATCH_SPORT_NAMES = ['축구', '풋살', '러닝', '수영'] as const;
+const FIXED_MATCH_SPORTS: ReadonlyArray<{ name: string; key: MatchSportChipKey }> = [
+  { name: '축구', key: 'soccer' },
+  { name: '풋살', key: 'futsal' },
+  { name: '러닝', key: 'running' },
+  { name: '수영', key: 'swimming' },
+];
 
 export function toMatchCard(match: V1Match, fallback: MatchCardModel): MatchCardModel {
   const capacity = getCapacity(match, fallback);
@@ -68,9 +73,10 @@ export function buildSportSummary(params: URLSearchParams, items: V1Match[], fal
   });
   const facetCounts = facets ? new Map(facets.sports.map(({ sportId, count }) => [sportId, count] as const)) : null;
 
-  const fixedSports = FIXED_MATCH_SPORT_NAMES.map((name) => {
+  const fixedSports = FIXED_MATCH_SPORTS.map(({ name, key }) => {
     const sport = masterSports?.find((item) => item.name === name);
     return {
+      key,
       label: name,
       count: facetCounts && sport?.id ? facetCounts.get(sport.id) ?? 0 : counts.get(name) ?? 0,
       active: sport?.id !== undefined && sport.id === selectedSportId,
@@ -81,7 +87,7 @@ export function buildSportSummary(params: URLSearchParams, items: V1Match[], fal
   });
 
   return [
-    { label: fallback.sports[0]?.label ?? '전체', count: facetCounts ? [...facetCounts.values()].reduce((sum, count) => sum + count, 0) : items.length, active: !selectedSportId, href: buildMatchHref(params, { sportId: null, filter: null }) },
+    { key: 'all' as const, label: fallback.sports[0]?.label ?? '전체', count: facetCounts ? [...facetCounts.values()].reduce((sum, count) => sum + count, 0) : items.length, active: !selectedSportId, href: buildMatchHref(params, { sportId: null, filter: null }) },
     ...fixedSports,
   ];
 }

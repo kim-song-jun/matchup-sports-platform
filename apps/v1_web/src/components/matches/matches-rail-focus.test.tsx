@@ -34,7 +34,7 @@ function setup(kind: 'feature' | 'nearby' = 'feature', width = 372.8, cardWidth 
   const view = <MatchListPageView model={{
     ...base, matches: kind === 'feature' ? items : [{ ...items[0], id: 'main', image: null }],
     nearbyMatches: kind === 'nearby' ? items : [],
-    sports: [{ label: '수영', count: 0, active: false, href: '/matches?sportId=swimming' }],
+    sports: [{ key: 'swimming', label: '수영', count: 0, active: false, href: '/matches?sportId=swimming' }],
   }} />;
   render(fabGeometry ? <AppShellFrame>{view}</AppShellFrame> : view);
   const rail = document.querySelector<HTMLDivElement>(kind === 'feature' ? '.tm-match-rail-section .tm-match-rail-h' : '.tm-match-nearby-section .tm-match-rail-h')!;

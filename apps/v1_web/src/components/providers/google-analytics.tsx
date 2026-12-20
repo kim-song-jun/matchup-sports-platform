@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useReportWebVitals } from 'next/web-vitals';
 import { useEffect } from 'react';
 import { getGaMeasurementId, trackEvent, trackRoute } from '@/lib/analytics';
+import { observeClickTracking } from '@/lib/click-analytics';
 
 type WebVitalsMetric = Parameters<Parameters<typeof useReportWebVitals>[0]>[0];
 
@@ -29,6 +30,8 @@ export function GoogleAnalytics() {
     if (!measurementId) return;
     trackRoute(pathname);
   }, [measurementId, pathname]);
+
+  useEffect(() => (measurementId ? observeClickTracking() : undefined), [measurementId]);
 
   useReportWebVitals(reportWebVitals);
 

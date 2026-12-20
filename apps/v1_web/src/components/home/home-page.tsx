@@ -34,6 +34,7 @@ import { toFeaturedLeague, toFeaturedTeamMatch } from './home-client-model';
 import { FeaturedSlotSkeleton } from './featured-slot-skeleton';
 import type { HomeChatRoom, HomeMatchCard, HomeQuickAction, HomeViewModel } from './home.types';
 import { homeCapacity } from './home-capacity';
+import { gaClick } from '@/lib/click-analytics';
 
 /** `.tm-match-card-media` 가 가장 넓어지는 폭 — 데스크톱 2열 그리드 한 칸(주 컬럼 688px). 모바일 레일은 220px. */
 const HOME_MATCH_CARD_MEDIA_PX = 336;
@@ -347,6 +348,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                 disabled={!model.refreshWeather || model.weatherRefreshing || weatherPermission === 'unsupported'}
                 aria-label={model.weatherRefreshing ? '날씨 확인 중' : weatherPermission === 'granted' ? '현재 위치 날씨 다시 확인' : '위치 권한을 확인하고 날씨 보기'}
                 title={model.weatherRefreshing ? '확인 중' : weatherPermission === 'granted' ? '날씨 다시 확인' : '위치로 날씨 보기'}
+                {...gaClick('home_weather_refresh')}
               >
                 <RefreshIcon size={18} strokeWidth={2.1} />
               </button>
@@ -597,6 +599,7 @@ function RecordConsentNudgeBanner({
           className="tm-pressable"
           style={{ flexShrink: 0, padding: 8, minWidth: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           onClick={recordConsentNudge.onDismiss}
+          {...gaClick('home_record_consent', { option: 'dismiss' })}
         >
           <X size={18} aria-hidden="true" />
         </button>
@@ -636,6 +639,7 @@ function RecordConsentNudgeBanner({
           href="/my/settings/record-consent"
           className="tm-btn tm-btn-sm tm-btn-neutral"
           style={{ flex: 1, minHeight: 44 }}
+          {...gaClick('home_record_consent', { option: 'learn' })}
         >
           어떤 기록인지 보기
         </Link>
@@ -645,6 +649,7 @@ function RecordConsentNudgeBanner({
           style={{ flex: 1, minHeight: 44 }}
           disabled={recordConsentNudge.saving}
           onClick={recordConsentNudge.onGrant}
+          {...gaClick('home_record_consent', { option: 'open' })}
         >
           {recordConsentNudge.saving ? '적용 중' : '공개하기'}
         </button>

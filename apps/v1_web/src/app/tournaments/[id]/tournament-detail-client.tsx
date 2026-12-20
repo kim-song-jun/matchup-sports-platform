@@ -22,6 +22,7 @@ import {
   type LeagueStandingsTableData,
 } from '@/components/tournaments/league-standings-table';
 import { trackEvent } from '@/lib/analytics';
+import { gaClick } from '@/lib/click-analytics';
 import { extractErrorMessage } from '@/lib/error-message';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { getSportAccent } from '@/lib/v1-sport-accent';
@@ -406,8 +407,9 @@ function ApplyCTAButtons({
       : ''
   }`;
 
-  const applyLabel = myRegistration?.status === 'cancelled' ? '다시 신청하기' : '참가 신청하기';
-  const applyAriaLabel = myRegistration?.status === 'cancelled' ? '대회 다시 신청하기' : '참가 신청하기';
+  const isRetry = myRegistration?.status === 'cancelled';
+  const applyLabel = isRetry ? '다시 신청하기' : '참가 신청하기';
+  const applyAriaLabel = isRetry ? '대회 다시 신청하기' : '참가 신청하기';
 
   if (blockReason !== null) {
     const description = describeTournamentRegistrationBlock(
@@ -431,6 +433,7 @@ function ApplyCTAButtons({
       className={primaryButtonClass}
       style={{ fontSize: 'var(--font-size-body-lg)' }}
       aria-label={applyAriaLabel}
+      {...gaClick('tournament_apply_start', { option: isRetry ? 'retry' : 'first' })}
     >
       {applyLabel}
     </Link>
@@ -583,6 +586,7 @@ function BracketEntryCtaButton({ tournament, isLive }: { tournament: V1Tournamen
       href={`/tournaments/${tournament.id}/bracket`}
       className="tm-pressable"
       aria-label={label}
+      {...gaClick('detail_bracket')}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -934,7 +938,7 @@ export function TournamentDetailView({
           </div>
         )}
         {tournament.status === 'completed' && (
-          <Link href={`/tournaments/${tournament.id}/awards`} style={{ display: 'inline-flex', minHeight: 44, alignItems: 'center', marginTop: 16, fontWeight: 700, color: 'var(--blue700)' }}>
+          <Link href={`/tournaments/${tournament.id}/awards`} style={{ display: 'inline-flex', minHeight: 44, alignItems: 'center', marginTop: 16, fontWeight: 700, color: 'var(--blue700)' }} {...gaClick('detail_awards')}>
             시상 결과 보기 →
           </Link>
         )}
@@ -1110,7 +1114,7 @@ export function TournamentDetailView({
       </section>
 
       {isOpen && !isLeagueCompetition(tournament) && tournament.fixtures.length > 0 ? (
-        <Link href={`/tournaments/${tournament.id}/bracket`} className="tm-text-label tm-pressable">
+        <Link href={`/tournaments/${tournament.id}/bracket`} className="tm-text-label tm-pressable" {...gaClick('detail_bracket')}>
           대진표 보기
         </Link>
       ) : null}
@@ -1477,6 +1481,7 @@ export function TournamentDetailView({
       <Link
         aria-label={isLeagueMirror ? bracketCtaLabel ?? undefined : undefined}
         href={`/tournaments/${tournament.id}/bracket`}
+        {...gaClick('detail_bracket')}
         style={{
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '16px 16px',
@@ -1531,6 +1536,7 @@ export function TournamentDetailView({
       <Link
         aria-label={isLeagueMirror ? bracketCtaLabel ?? undefined : undefined}
         href={`/tournaments/${tournament.id}/bracket`}
+        {...gaClick('detail_bracket')}
         style={{
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '16px 16px',
@@ -1569,6 +1575,7 @@ export function TournamentDetailView({
     <aside className="tm-tournament-rail tm-show-desktop" role="complementary" aria-label="대회 결과">
       <Link
         href={`/tournaments/${tournament.id}/results`}
+        {...gaClick('detail_results')}
         style={{
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '16px 16px',
@@ -1679,6 +1686,7 @@ function CompletedResultHero({ tournament }: { tournament: V1TournamentDetail })
     <section style={{ marginTop: 16 }}>
       <Link
         href={`/tournaments/${tournament.id}/results`}
+        {...gaClick('detail_results')}
         className="tm-pressable"
         style={{
           display: 'flex',

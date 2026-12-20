@@ -18,6 +18,7 @@ import { ShareIcon } from '@/components/v1-ui/icons';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { optimizedCssUrl } from '@/lib/assets';
+import { gaClick } from '@/lib/click-analytics';
 import { resolveTeamLogoUrl } from '@/lib/team-logo-presets';
 
 export type TeamDetailStat = {
@@ -117,7 +118,7 @@ export function TeamDetailHeader({
           138px만 남아 7글자 이름도 두 줄로 밀렸다(2026-11-30 alpha 실측, 사용자 확정 B안). */}
       <div className="tm-team-profile-corner">
         {action ?? (
-          <button className="tm-btn tm-btn-icon tm-btn-ghost tm-team-profile-share" type="button" aria-label="가입 신청 공유하기" title="가입 신청 공유하기" onClick={onShare}>
+          <button className="tm-btn tm-btn-icon tm-btn-ghost tm-team-profile-share" type="button" aria-label="가입 신청 공유하기" title="가입 신청 공유하기" onClick={onShare} {...gaClick('detail_share')}>
             <ShareIcon size={20} />
           </button>
         )}

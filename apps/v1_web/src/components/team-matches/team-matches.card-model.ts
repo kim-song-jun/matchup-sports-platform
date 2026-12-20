@@ -114,7 +114,7 @@ export function buildSportChips({
 }: {
   base: TeamMatchListViewModel;
   params: URLSearchParams;
-  sports?: Array<{ id: string; name: string }>;
+  sports?: Array<{ id: string; name: string; code?: string }>;
   matches: V1TeamMatch[];
   selectedSportId?: string;
   /** 서버가 센 종목별 건수(종목 필터만 뺀 나머지 필터). 있으면 불러온 목록 대신 이것을 쓴다. */
@@ -124,19 +124,21 @@ export function buildSportChips({
   // 그대로 sportId 쿼리에 넣으면 `?sportId=풋살` 같은 URL 이 HTML 에 나가는데, 실제 API 필터는
   // ID 를 받으므로 아무 것도 걸리지 않는 링크다 — 크롤러가 그런 URL 을 수집하게 두지 않는다.
   const hasMasterSportIds = Boolean(sports?.length);
-  const fixedSports = hasMasterSportIds
+  const fixedSports: Array<{ id: string; name: string; code?: string }> = hasMasterSportIds
     ? sports!.slice(0, 4)
     : base.sports.slice(1, 5).map((sport) => ({ id: sport.label, name: sport.label }));
 
   const facetCounts = facets && hasMasterSportIds ? new Map(facets.sports.map(({ sportId, count }) => [sportId, count] as const)) : null;
   return [
     {
+      key: 'all',
       label: base.sports[0]?.label ?? '전체',
       count: facetCounts ? [...facetCounts.values()].reduce((sum, count) => sum + count, 0) : matches.length,
       active: !selectedSportId,
       href: buildTeamMatchHref(params, { sportId: null, filter: null }),
     },
     ...fixedSports.map((sport) => ({
+      key: sport.code,
       label: sport.name,
       count: facetCounts
         ? facetCounts.get(sport.id) ?? 0

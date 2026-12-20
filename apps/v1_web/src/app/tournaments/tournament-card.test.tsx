@@ -176,6 +176,19 @@ describe('TournamentCard — 화면 체류 중 신청 마감', () => {
   });
 });
 
+describe('TournamentCard — 클릭 라벨', () => {
+  it('목록 카드는 섹션과 순번을 싣고, 미리보기 카드(interactive=false)는 싣지 않는다', () => {
+    const { container, rerender } = render(<TournamentCard item={buildItem()} position={3} />);
+    const card = container.querySelector('[role="listitem"]');
+    expect(card).toHaveAttribute('data-ga', 'list_card');
+    expect(card).toHaveAttribute('data-ga-section', 'list');
+    expect(card).toHaveAttribute('data-ga-position', '3');
+
+    rerender(<TournamentCard item={buildItem()} position={3} interactive={false} />);
+    expect(container.querySelector('[data-ga]')).toBeNull();
+  });
+});
+
 describe('TournamentCard — 커버 이미지 fallback', () => {
   it('renders a sport-glyph SVG fallback (no <img>) when coverImageUrl is missing', () => {
     const { container } = render(<TournamentCard item={buildItem({ coverImageUrl: null })} />);

@@ -428,6 +428,8 @@ type EmptyStateProps = {
    * 이동은 href 로 준다. onCta 와 함께 오면 href 가 우선(링크로 그린다).
    */
   ctaHref?: string;
+  /** Analytics data attributes from `gaClick()`, spread onto the CTA. */
+  ctaTracking?: Record<string, string>;
   /** Lucide icon node rendered inside the blue circle. Defaults to InboxIcon. */
   icon?: ReactNode;
   /**
@@ -444,7 +446,7 @@ type EmptyStateProps = {
   illustration?: { name: string };
 };
 
-export function EmptyState({ title, sub, cta, onCta, ctaHref, icon, fill, illustration }: EmptyStateProps) {
+export function EmptyState({ title, sub, cta, onCta, ctaHref, ctaTracking, icon, fill, illustration }: EmptyStateProps) {
   return (
     <div className={`tm-empty-state${fill ? ' tm-empty-state-fill' : ''}`}>
       {illustration ? (
@@ -467,11 +469,11 @@ export function EmptyState({ title, sub, cta, onCta, ctaHref, icon, fill, illust
         {sub}
       </div>
       {cta && ctaHref ? (
-        <Link className="tm-btn tm-btn-sm tm-btn-primary" href={ctaHref} style={{ marginTop: 24 }}>
+        <Link className="tm-btn tm-btn-sm tm-btn-primary" href={ctaHref} style={{ marginTop: 24 }} {...ctaTracking}>
           {cta}
         </Link>
       ) : cta ? (
-        <button className="tm-btn tm-btn-sm tm-btn-primary" type="button" style={{ marginTop: 24 }} onClick={onCta}>
+        <button className="tm-btn tm-btn-sm tm-btn-primary" type="button" style={{ marginTop: 24 }} onClick={onCta} {...ctaTracking}>
           {cta}
         </button>
       ) : null}

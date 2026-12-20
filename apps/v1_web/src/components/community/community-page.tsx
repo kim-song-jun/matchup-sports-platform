@@ -12,6 +12,7 @@ import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ChatIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/icons';
 import { optimizedCssUrl, optimizedImageSrc } from '@/lib/assets';
+import { gaClick } from '@/lib/click-analytics';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-message-time';
 import { ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
@@ -48,7 +49,7 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
   return (
     // 방이 없을 때만 tm-list-empty — 목록이 있는 평소 레이아웃은 그대로 둔다.
     <div className={`tm-chat-list${!hasRooms ? ' tm-list-empty' : ''}`}>
-          <div className="tm-sport-chip-row" role="group" aria-label="채팅 카테고리 필터">{model.categories.map((category) => <button key={category.label} className={`tm-chip ${category.active ? 'tm-chip-active' : ''}`} type="button" onClick={category.onSelect} aria-pressed={category.active}>{category.label}{category.count === undefined ? '' : ` ${category.count}`}</button>)}</div>
+          <div className="tm-sport-chip-row" role="group" aria-label="채팅 카테고리 필터">{model.categories.map((category) => <button key={category.label} className={`tm-chip ${category.active ? 'tm-chip-active' : ''}`} type="button" onClick={category.onSelect} aria-pressed={category.active} {...category.tracking}>{category.label}{category.count === undefined ? '' : ` ${category.count}`}</button>)}</div>
           {ended ? (
             <div className="tm-chat-ended-toggle">
               <button
@@ -79,6 +80,7 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
               cta={model.emptyHref ? '매치 찾아보기' : undefined}
               /* window.location.href 는 전체 새로고침이라 앱 셸까지 다시 그린다 — 링크로 SPA 이동한다. */
               ctaHref={model.emptyHref}
+              ctaTracking={gaClick('empty_cta')}
             />
           ) : null}
           {hasRooms ? (
@@ -87,17 +89,17 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
                   pinnedRooms.length === 0이면 빈 "고정 0" 헤더가 불필요하게 렌더되므로 가드. */}
               {model.pinnedRooms.length > 0 ? (
                 <ChatSection title={`고정 ${model.pinnedRooms.length}`}>
-                  {model.pinnedRooms.map((room) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} />)}
+                  {model.pinnedRooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="pinned" position={index + 1} />)}
                 </ChatSection>
               ) : null}
               {model.rooms.length > 0 || !endedVisible ? (
                 <ChatSection title={`채팅방 ${model.rooms.length}`}>
-                  {model.rooms.map((room) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} />)}
+                  {model.rooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="list" position={index + 1} />)}
                 </ChatSection>
               ) : null}
               {hasEndedRooms ? (
                 <ChatSection title={`종료된 컨택 ${ended!.rooms.length}`}>
-                  {ended!.rooms.map((room) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} />)}
+                  {ended!.rooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="list" position={index + 1} />)}
                 </ChatSection>
               ) : null}
             </>
@@ -401,6 +403,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             aria-busy={model.sending}
             disabled={!model.onSend || model.sending || model.status !== 'ready' || Boolean(model.inputLockedMessage) || !model.draft?.trim()}
             onClick={model.onSend}
+            {...gaClick('chat_send')}
           >
             {model.sending ? '...' : justSent ? (
               <span className="tm-complete-check" aria-hidden="true"><Check size={20} strokeWidth={2.5} /></span>
@@ -492,6 +495,7 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
         type="button"
         disabled={allRead || !model.onReadAll || model.readAllPending}
         onClick={model.onReadAll}
+        {...gaClick('notification_read_all')}
       >
         {model.readAllPending ? '읽는 중' : '모두 읽기'}
       </button>
@@ -524,6 +528,7 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
               type="button"
               disabled={allRead || !model.onReadAll || model.readAllPending}
               onClick={model.onReadAll}
+              {...gaClick('notification_read_all')}
             >
               {model.readAllPending ? '읽는 중' : '모두 읽기'}
             </button>
@@ -551,6 +556,7 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
               sub="매치, 팀매치, 채팅에 새 소식이 생기면 여기서 바로 알려드려요."
               cta="매치 둘러보기"
               ctaHref="/matches"
+              ctaTracking={gaClick('empty_cta')}
             />
           ) : (
             <>
@@ -584,6 +590,7 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
                 className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block"
                 disabled={model.loadMorePending}
                 onClick={model.onLoadMore}
+                {...gaClick('load_more')}
               >
                 {model.loadMorePending ? '불러오는 중' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
               </button>
@@ -616,7 +623,7 @@ function ChatSection({ title, children }: { title: string; children: ReactNode }
 }
 
 
-function ChatRoomRow({ room, selected = false }: { room: ChatRoomModel; selected?: boolean }) {
+function ChatRoomRow({ room, selected = false, section, position }: { room: ChatRoomModel; selected?: boolean; section: 'pinned' | 'list'; position: number }) {
   const [isOpen, setIsOpen] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
   const startXRef = useRef(0);
@@ -735,7 +742,7 @@ function ChatRoomRow({ room, selected = false }: { room: ChatRoomModel; selected
         onPointerCancel={handlePointerEnd}
         onClickCapture={handleClick}
       >
-        <Link className="tm-chat-row-main" href={`/chat/${room.id}`} aria-current={selected ? 'page' : undefined}>
+        <Link className="tm-chat-row-main" href={`/chat/${room.id}`} aria-current={selected ? 'page' : undefined} {...gaClick('chat_room_open', { section, position })}>
           <div className="tm-chat-avatar" style={room.avatarUrl ? { backgroundImage: optimizedCssUrl(room.avatarUrl, CHAT_AVATAR_SIZE) } : undefined}>{room.avatarUrl ? null : room.initials}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -770,6 +777,7 @@ function ChatRoomRow({ room, selected = false }: { room: ChatRoomModel; selected
             title={room.pinned ? '고정 해제' : '고정'}
             disabled={room.actionPending}
             onClick={handleTogglePin}
+            {...gaClick('chat_pin')}
           >
             <Pin size={18} strokeWidth={2.1} />
             <span>{room.pinned ? '고정 해제' : '고정'}</span>

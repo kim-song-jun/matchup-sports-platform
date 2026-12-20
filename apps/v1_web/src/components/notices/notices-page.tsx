@@ -3,6 +3,7 @@ import { BellIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { RichContentRenderer } from '@/components/content/rich-content-renderer';
+import { gaClick } from '@/lib/click-analytics';
 import type { NoticeDetailViewModel, NoticeListViewModel, NoticeModel } from './notices.types';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 
@@ -34,6 +35,7 @@ export function NoticeListPageView({ model }: { model: NoticeListViewModel }) {
             type="button"
             aria-pressed={Boolean(filter.active)}
             onClick={filter.onSelect}
+            {...filter.tracking}
           >
             {filter.label}
           </button>
@@ -48,7 +50,7 @@ export function NoticeListPageView({ model }: { model: NoticeListViewModel }) {
             onRetry={model.onRetry}
           />
         ) : model.notices.length ? (
-          model.notices.map((notice) => <NoticeRow key={notice.id} notice={notice} />)
+          model.notices.map((notice, index) => <NoticeRow key={notice.id} notice={notice} position={index + 1} />)
         ) : (
           /* [P2 UX 라이팅] 능동형 + 해요체 */
           <EmptyState
@@ -58,6 +60,7 @@ export function NoticeListPageView({ model }: { model: NoticeListViewModel }) {
             sub="새 공지가 올라오면 여기서 바로 확인할 수 있어요."
             cta="홈으로"
             ctaHref="/home"
+            ctaTracking={gaClick('empty_cta')}
           />
         )}
       </div>
@@ -105,9 +108,9 @@ export function NoticeDetailPageView({ model }: { model: NoticeDetailViewModel }
   );
 }
 
-function NoticeRow({ notice }: { notice: NoticeModel }) {
+function NoticeRow({ notice, position }: { notice: NoticeModel; position: number }) {
   return (
-    <Link className="tm-card tm-pressable tm-notice-row" href={`/notices/${notice.id}`}>
+    <Link className="tm-card tm-pressable tm-notice-row" href={`/notices/${notice.id}`} {...gaClick('list_card', { position })}>
       <span className="tm-notice-row-icon" aria-hidden="true">
         <BellIcon size={18} />
       </span>

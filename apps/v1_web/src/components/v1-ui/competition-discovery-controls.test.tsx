@@ -25,6 +25,19 @@ describe('필터 선택·적용', () => {
     fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament', { scroll: false });
   });
+  it('필터 칩은 종류를, 열기·초기화·적용은 각자의 클릭 라벨을 싣는다', () => {
+    render(<CompetitionDiscoveryControls {...props} filters={{ kind: 'tournament', sportId: 'sport-1' }} sheetOpen />);
+    const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
+    const kindOf = (title: string) => [...dialog.getByRole('group', { name: title }).querySelectorAll('button')].map((button) => button.getAttribute('data-ga-option'));
+    expect(kindOf('모집 상태').every((option) => option === 'status')).toBe(true);
+    expect(kindOf('종목').every((option) => option === 'sport')).toBe(true);
+    expect(kindOf('성별 부문').every((option) => option === 'gender')).toBe(true);
+    expect(kindOf('경기 방식').every((option) => option === 'format')).toBe(true);
+    expect(kindOf('참가비').every((option) => option === 'fee')).toBe(true);
+    expect(dialog.getByRole('button', { name: '초기화' })).toHaveAttribute('data-ga', 'filter_reset');
+    expect(dialog.getByRole('button', { name: '결과 보기' })).toHaveAttribute('data-ga', 'filter_apply');
+    expect(screen.getAllByRole('link', { name: /필터 열기/ })[0]).toHaveAttribute('data-ga', 'filter_open');
+  });
   it('닫기·결과 보기 줄은 시트의 직계 자식이라 바닥에 고정되고 폼 밖에서도 제출한다', () => {
     render(<CompetitionDiscoveryControls {...props} sheetOpen />);
     const dialog = screen.getByRole('dialog', { name: '대회·리그 필터' });

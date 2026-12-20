@@ -24,6 +24,7 @@ import { useMediaQuery, DESKTOP_LIST_MEDIA_QUERY } from '@/hooks/use-media-query
 import { useInfiniteScroll } from '@/hooks/use-infinite-scroll';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
 import { PaginationBar } from '@/components/v1-ui/pagination-bar';
+import { gaClick, trackControl } from '@/lib/click-analytics';
 import { extractErrorMessage } from '@/lib/error-message';
 import { TOURNAMENT_LIST_PAGE_SIZE, type TournamentListSeed } from '@/lib/public-list-seed';
 import { v1Keys } from '@/lib/query-keys';
@@ -50,6 +51,7 @@ function TournamentEventHubEntry() {
           textDecoration: 'none',
         }}
         aria-label="팀밋이 여는 대회 바로가기"
+        {...gaClick('events_hub')}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Sparkles size={18} style={{ color: 'var(--blue700)', flexShrink: 0 }} aria-hidden="true" />
@@ -247,6 +249,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
 
   const handlePageChange = (next: number) => {
     if (next < 1 || (totalPages > 0 && next > totalPages)) return;
+    trackControl('page', { position: next });
     setPageDraft({ query: listQuery, page: next });
     router.replace(tournamentPagePath(new URLSearchParams(listQuery), next), { scroll: false });
     // 페이지를 갈아끼우면 목록 머리로 올려준다 — 안 그러면 새 페이지의 중간부터 보인다.
@@ -303,6 +306,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
             sub="필터를 바꾸거나 초기화해서 다시 찾아보세요."
             cta="필터 초기화"
             ctaHref={competitionDiscoveryHref({ kind: activeKind })}
+            ctaTracking={gaClick('filter_reset')}
           />
         ) : (
           <>
@@ -312,8 +316,8 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
               className="tm-tournament-list-grid"
               aria-busy={isFetching || undefined}
             >
-              {displayItems.map((item) => (
-                <TournamentCard key={item.id} item={item} />
+              {displayItems.map((item, index) => (
+                <TournamentCard key={item.id} item={item} position={index + 1} />
               ))}
             </div>
 
@@ -345,6 +349,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
                     type="button"
                     disabled={loadMorePending}
                     onClick={handleLoadMore}
+                    {...gaClick('load_more')}
                   >
                     {loadMoreRequested ? '불러오는 중…' : '더 보기'}
                   </button>

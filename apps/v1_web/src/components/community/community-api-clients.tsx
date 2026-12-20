@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
+import { gaClick } from '@/lib/click-analytics';
 import { normalizeNotificationHref } from '@/lib/notification-route';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
@@ -59,6 +60,13 @@ function initialChatCategory(category: string | null): ChatCategory {
 }
 
 const CHAT_LIST_PAGE_SIZE = 50;
+const CHAT_CATEGORY_OPTION: Record<ChatCategory, 'all' | 'personal_match' | 'team_match' | 'team' | 'team_contact'> = {
+  전체: 'all',
+  개인매치: 'personal_match',
+  팀매치: 'team_match',
+  팀: 'team',
+  팀컨택: 'team_contact',
+};
 const CATEGORY_ROOM_TYPE: Record<Exclude<ChatCategory, '전체'>, V1ChatRoom['roomType']> = {
   개인매치: 'match',
   팀매치: 'team_match',
@@ -132,6 +140,7 @@ function useChatListPageModel(): ChatListViewModel {
             : undefined,
       active: selectedCategory === category,
       onSelect: () => setSelectedCategory(category),
+      tracking: gaClick('chat_category', { option: CHAT_CATEGORY_OPTION[category] }),
     })),
     pinnedRooms: visibleRooms.filter((room) => room.pinned),
     rooms: visibleRooms.filter((room) => !room.pinned),

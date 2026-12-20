@@ -35,6 +35,7 @@ import { teamMatchStepHref } from './team-matches.routes';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { isGloballyHandledError } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
+import { gaClick } from '@/lib/click-analytics';
 import { HostApplicationsCard, HostApplicationsErrorCard, HostWaitingCard, MatchProgressCard, PendingApplicationCard } from './team-match-now-card';
 import { TeamMatchApplyTeamSheet, TeamMatchManageMenuSheet } from './team-match-detail-sheets';
 import { TEAM_MATCH_HERO_WIDTH, TEAM_MATCH_THUMB_WIDTH, TeamMatchImagesField, TeamMatchImagesPreview, teamMatchImage, teamMatchBackgroundImage } from './team-match-images';
@@ -56,7 +57,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
       {/* 데스크톱 전용 인라인 헤더 — FAB가 데스크톱에서 숨겨지므로 대체 CTA 제공 */}
       <div className="tm-team-match-desktop-header tm-show-desktop">
         <h1 className="tm-text-heading tm-team-match-desktop-header-title">팀매치</h1>
-        <Link className="tm-team-match-desktop-create-btn" href="/team-matches/new/team" aria-label="팀매치 만들기">
+        <Link className="tm-team-match-desktop-create-btn" href="/team-matches/new/team" aria-label="팀매치 만들기" {...gaClick('team_match_create_start')}>
           <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
           팀매치 만들기
         </Link>
@@ -65,7 +66,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
       <MatchTypeSegment active="team" />
       {/* 결과가 0건일 때만 tm-list-empty — matches-page.tsx 와 같은 이유. */}
       <div className={`tm-match-list${!model.isLoading && model.matches.length === 0 ? ' tm-list-empty' : ''}`}>
-        <div className="tm-sport-chip-row">{model.sports.map((sport) => sport.href ? <Link key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} href={sport.href} aria-current={sport.active ? 'page' : undefined}>{sport.label} <span className="tab-num">{sport.count}</span></Link> : <button key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={sport.active}>{sport.label} <span className="tab-num">{sport.count}</span></button>)}</div>
+        <div className="tm-sport-chip-row">{model.sports.map((sport) => sport.href ? <Link key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} href={sport.href} aria-current={sport.active ? 'page' : undefined} {...gaClick('sport_chip', { option: sport.key })}>{sport.label} <span className="tab-num">{sport.count}</span></Link> : <button key={sport.label} className={`tm-chip ${sport.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={sport.active}>{sport.label} <span className="tab-num">{sport.count}</span></button>)}</div>
         {/* P1: 통계 숫자 tabular-nums + weight 차등 (2:1 원칙) */}
         <div className="tm-match-summary-row">
           {/* matches-page.tsx 와 같은 이유 — 이 화면도 모바일 헤딩이 0개였다. */}
@@ -77,7 +78,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
         {model.isLoading
           ? <PageSkeleton />
           : model.matches.length
-            ? <div className="tm-match-card-stack">{model.matches.map((match) => <TeamMatchCard key={match.id} match={match} />)}</div>
+            ? <div className="tm-match-card-stack">{model.matches.map((match, index) => <TeamMatchCard key={match.id} match={match} position={index + 1} />)}</div>
             : (
               /* matches-page.tsx MatchListPageView 와 동일한 이유·조건 — 필터/종목이 걸려 있을
                  때만 "전체 팀매치 보기" CTA 를 준다(웨이브4, 2026-09-04). */
@@ -88,6 +89,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
                 sub="다른 종목을 선택하거나 필터를 초기화해 다시 확인해 주세요."
                 cta={model.filterCount > 0 || model.sports.some((sport) => sport.active && sport.label !== '전체') ? '전체 팀매치 보기' : undefined}
                 ctaHref="/team-matches"
+                ctaTracking={gaClick('empty_cta')}
               />
             )
         }
@@ -103,6 +105,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
               className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more"
               disabled={model.loadMorePending || model.loadMoreLocked}
               onClick={model.onLoadMore}
+              {...gaClick('load_more')}
             >
               {model.loadMorePending ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
             </button>
@@ -141,7 +144,7 @@ export function TeamMatchStatePageView({ model }: { model: TeamMatchStateViewMod
 
 function TeamMatchCreateFloatingButton() {
   return (
-    <Link className="tm-floating-fab" href="/team-matches/new/team" aria-label="팀매치 만들기">
+    <Link className="tm-floating-fab" href="/team-matches/new/team" aria-label="팀매치 만들기" {...gaClick('team_match_create_start')}>
       <PlusIcon size={25} strokeWidth={2.2} />
     </Link>
   );
@@ -264,7 +267,7 @@ const LINEUP_ACTION_COPY = {
 function HeroTeamLink({ href, name, align, children }: { href?: string; name: string; align: 'left' | 'right'; children: React.ReactNode }) {
   if (!href) return <div style={{ textAlign: align }}>{children}</div>;
   return (
-    <Link className="tm-pressable" href={href} aria-label={`${name} 팀 보기`} style={{ display: 'block', minHeight: 44, textAlign: align }}>
+    <Link className="tm-pressable" href={href} aria-label={`${name} 팀 보기`} style={{ display: 'block', minHeight: 44, textAlign: align }} {...gaClick('detail_team_link')}>
       {children}
     </Link>
   );
@@ -448,6 +451,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
         disabled={model.chatPending}
         aria-disabled={!chatEnabled || model.chatPending}
         onClick={handleChatClick}
+        {...gaClick('detail_chat')}
       >
         {model.chatPending ? '연결 중' : model.chatLabel ?? '채팅'}
       </button>
@@ -492,6 +496,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
       href={match.hostTeamHref ?? `/teams/${match.hostTeamId}`}
       aria-label={`${match.hostTeam} 팀 보기`}
       style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 16 }}
+      {...gaClick('detail_team_link')}
     >
       {hostTeamCardContent}
     </Link>
@@ -516,6 +521,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
           href={team.href!}
           aria-label={`${team.name} 팀 보기`}
           style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 16 }}
+          {...gaClick('detail_team_link')}
         >
           <TeamAvatar teamId={team.teamId} name={team.name} logoUrl={team.logoUrl} size="md" />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -597,7 +603,7 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
         <button className="tm-btn tm-btn-lg tm-btn-neutral tm-btn-disabled" type="button" disabled>{cta}</button>
       ) : model.applyTeamPicker ? (
         // 신청할 수 있는 팀이 있으면 곧바로 신청하지 않고 시트에서 팀·부담금을 확인하게 한다(N-1).
-        <button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={model.applyPending} onClick={() => setApplyTeamOpen(true)}>
+        <button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={model.applyPending} onClick={() => setApplyTeamOpen(true)} {...gaClick('team_match_apply_start')}>
           {model.applyPending ? '처리 중' : cta}
         </button>
       ) : (
@@ -650,13 +656,13 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
                 </Link>
                 <div style={{ display: 'flex', gap: 4 }}>
                   {manageMenuButton}
-                  <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')}><ShareIcon size={20} /></button>
+                  <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
                 </div>
               </div>
               {/* Desktop-only share action inside hero */}
               <div className="tm-team-match-hero-actions tm-show-desktop">
                 {manageMenuButton}
-                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')}><ShareIcon size={20} /></button>
+                <button className="tm-btn tm-btn-icon tm-btn-ghost tm-hero-button" type="button" aria-label="공유" onClick={() => runHeroAction(model.onShare, '링크를 복사했어요')} {...gaClick('detail_share')}><ShareIcon size={20} /></button>
               </div>
               {awaitingPlatformTeams ? (
                 <div className="tm-team-vs-summary">
@@ -976,7 +982,7 @@ function TeamMatchSearchBar({ filterCount, search, query, filterHref = '/team-ma
           </div>
         ) : null}
       </form>
-      <Link className="tm-list-filter-button" href={filterHref} aria-label="필터">
+      <Link className="tm-list-filter-button" href={filterHref} aria-label="필터" {...gaClick('filter_open')}>
         <FilterIcon size={21} strokeWidth={2} />
         {filterCount > 0 ? <span className="tm-list-filter-count tab-num">{filterCount}</span> : null}
       </Link>
@@ -999,13 +1005,13 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
             <div className="tm-text-subhead">필터</div>
             <div className="tm-text-caption" style={{ marginTop: 2 }}>원하는 조건으로 정렬하거나 필터를 설정할 수 있어요</div>
           </div>
-          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }}>초기화</Link>
+          <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
         </div>
         <div className="tm-filter-section">
           <div className="tm-text-label">구분</div>
           <div className="tm-filter-chip-wrap">
             {sheet.kindOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: 'kind' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -1013,7 +1019,7 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
           <div className="tm-text-label">정렬</div>
           <div className="tm-filter-chip-wrap">
             {sheet.sortOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: 'sort' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -1021,7 +1027,7 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
           <div className="tm-text-label">성별 조건</div>
           <div className="tm-filter-chip-wrap">
             {sheet.genderOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: 'gender' })}>{option.label}</Link>
             ))}
           </div>
         </div>
@@ -1029,20 +1035,20 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
           <div className="tm-text-label">레벨</div>
           <div className="tm-filter-chip-wrap">
             {sheet.levelOptions.map((option) => (
-              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined}>{option.label}</Link>
+              <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: 'level' })}>{option.label}</Link>
             ))}
           </div>
         </div>
         <div className="tm-filter-actions">
           <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={sheet.closeHref}>닫기</Link>
-          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref}>적용하기</Link>
+          <Link className="tm-btn tm-btn-lg tm-btn-primary" href={sheet.applyHref} {...gaClick('filter_apply')}>적용하기</Link>
         </div>
       </BottomSheet>
     </>
   );
 }
 
-function TeamMatchCard({ match }: { match: TeamMatchModel }) {
+function TeamMatchCard({ match, position }: { match: TeamMatchModel; position: number }) {
   const listImage = teamMatchImage(match, 'list');
   /* #20: 상대팀 부담금은 핵심 결정요소 — tm-text-body-lg(17px/700)+blue로 격상.
    *      P1: 숫자:단위 2:1 비율 + tabular-nums. 매너·승 통계는 caption 유지. */
@@ -1083,7 +1089,7 @@ function TeamMatchCard({ match }: { match: TeamMatchModel }) {
     ? (match.platformManaged ? '팀 모집 중' : '상대 모집 중')
     : null;
   return (
-    <Link className={`tm-match-row tm-card-interactive tm-pressable${isClosed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`}>
+    <Link className={`tm-match-row tm-card-interactive tm-pressable${isClosed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`} {...gaClick('list_card', { position, section: 'list' })}>
       {/* 예전엔 카드 위쪽 124px(카드의 44%)이 파란 VS 밴드였다. 그 밴드의 "상대팀" 칸에는
           담을 값이 없다 — 목록 API 응답에 상대팀이 없고, 팀매치는 대부분 상대가 아직 정해지지
           않은 모집 글이라 그 자리를 상태 배지가 차지하고 있었다. 결과적으로 시각 무게가 가장 큰

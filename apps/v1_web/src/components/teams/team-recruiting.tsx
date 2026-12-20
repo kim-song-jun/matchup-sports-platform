@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { UserPlus } from 'lucide-react';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
+import { gaClick } from '@/lib/click-analytics';
 import { toKstDateString } from '@/lib/kst-calendar';
 import type { V1Profile, V1RecruitmentAgeGroup, V1RecruitingTeam, V1Sport, V1TeamDetail } from '@/types/api';
 import { ageGroupFromBirthDate, recruitmentDaysLeft, recruitmentPositionsLabel } from './team-recruitment-sheet';
@@ -114,9 +115,9 @@ export function recruitingSeekingText(positionsLabel: string) {
 }
 
 /** /teams/recruiting 목록 카드. 남은 날은 이름 줄 오른쪽, 끝에 › 가 붙는다. */
-export function RecruitingTeamCard({ card }: { readonly card: RecruitingCardModel }) {
+export function RecruitingTeamCard({ card, position }: { readonly card: RecruitingCardModel; readonly position: number }) {
   return (
-    <Link className="tm-team-card tm-team-card-compact tm-recruit-card tm-recruit-card-list tm-pressable" href={`/teams/${card.id}`}>
+    <Link className="tm-team-card tm-team-card-compact tm-recruit-card tm-recruit-card-list tm-pressable" href={`/teams/${card.id}`} {...gaClick('list_card', { section: 'recruiting', position })}>
       <TeamAvatar teamId={card.id} name={card.name} logoUrl={card.logoUrl} size="lg" />
       <span className="tm-recruit-card-body">
         {/* 남은 날은 이름 줄 오른쪽에 둔다 — 390 폭에서 포지션 줄에 함께 두면 포지션 이름이 잘렸다. */}
@@ -142,10 +143,10 @@ export function RecruitingTeamCard({ card }: { readonly card: RecruitingCardMode
  * 구하는 포지션 줄은 파란 사람+ 아이콘을 앞에 두고 타일 맨 아래에 맞춘다(2026-12-17 사용자 선택).
  * 윗부분에 로고를 흐리게 깔던 방식은 보기에 별로라 걷어냈다(2026-12-17 사용자 피드백).
  */
-export function RecruitingStripTile({ card }: { readonly card: RecruitingCardModel }) {
+export function RecruitingStripTile({ card, position }: { readonly card: RecruitingCardModel; readonly position: number }) {
   const showDday = card.daysLeft <= RECRUITING_STRIP_DDAY_DAYS;
   return (
-    <Link className="tm-recruit-tile tm-pressable" href={`/teams/${card.id}`}>
+    <Link className="tm-recruit-tile tm-pressable" href={`/teams/${card.id}`} {...gaClick('list_card', { section: 'recruiting', position })}>
       <span className="tm-recruit-tile-top">
         <TeamAvatar teamId={card.id} name={card.name} logoUrl={card.logoUrl} size="md" />
         {card.myPosition || showDday ? (
@@ -199,7 +200,7 @@ export function TeamRecruitingStrip({ strip }: { readonly strip: RecruitingStrip
         <p className="tm-text-caption tm-recruit-strip-sub">내 포지션({strip.myPositionLabel})을 구하는 팀부터 보여 줘요</p>
       ) : null}
       <div className="tm-recruit-strip-row">
-        {strip.cards.map((card) => <RecruitingStripTile key={card.id} card={card} />)}
+        {strip.cards.map((card, index) => <RecruitingStripTile key={card.id} card={card} position={index + 1} />)}
       </div>
     </section>
   );

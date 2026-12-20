@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { chatShareCardFixture, chatShareRoomSnapshot, legacyChatShareCardFixture, unavailableChatShareCardFixture } from '@/test/msw/chat-share-cards';
-import type { V1ChatShareCard, V1ChatShareKind, V1ChatShareLiveState } from '@/types/api';
+import type { V1ChatShareCard, V1ChatShareKind, V1ChatShareLiveState, V1ChatShareViewerCode } from '@/types/api';
 import { toChatShareCardModel } from './chat-share-card';
 
 // 2026-12-21 12:00 KST.
 const NOW = new Date('2026-12-21T03:00:00.000Z');
 const KINDS: V1ChatShareKind[] = ['team_schedule', 'match', 'team_match', 'team'];
 const COLLAPSED_STATES: V1ChatShareLiveState[] = ['closed', 'cancelled', 'expired', 'revoked', 'unavailable'];
+const VIEWER_CODES: V1ChatShareViewerCode[] = ['host', 'participant', 'requested', 'approved', 'rejected', 'team_member', 'team_operator'];
 
 const model = (card: V1ChatShareCard) => toChatShareCardModel(card, NOW);
 
@@ -89,6 +90,23 @@ describe('toChatShareCardModel — 펼친 카드', () => {
     expect(member.viewer).toBe('내 팀');
     expect(member.cta).toBe('팀 보기');
     expect(model(chatShareCardFixture('match', 'open')).viewer).toBeNull();
+  });
+
+  describe.each([
+    ['match', '신청하러 가기', '자세히 보기'],
+    ['team_match', '신청하러 가기', '자세히 보기'],
+    ['team', '가입 신청하러 가기', '팀 보기'],
+  ] as const)('%s 의 버튼은 보는 사람의 관계에 따라 갈린다', (kind, applyCta, otherCta) => {
+    it.each(['open', 'closing_soon'] as const)('관계가 없으면 %s 에서 신청 버튼', (state) => {
+      expect(model(chatShareCardFixture(kind, state, { viewer: null })).cta).toBe(applyCta);
+    });
+
+    it.each(VIEWER_CODES.flatMap((code) => (['open', 'closing_soon'] as const).map((state) => [code, state] as const)))(
+      '관계(%s)가 이미 있으면 %s 여도 신청 버튼을 권하지 않는다',
+      (code, state) => {
+        expect(model(chatShareCardFixture(kind, state, { viewer: { code } })).cta).toBe(otherCta);
+      },
+    );
   });
 
   it('신청이 끝난 매치는 모집 중이라도 신청하러 가기를 권하지 않는다', () => {

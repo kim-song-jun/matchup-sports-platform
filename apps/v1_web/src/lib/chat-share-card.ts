@@ -76,14 +76,14 @@ function chipOf(kind: V1ChatShareKind, state: V1ChatShareLiveState, hasRecruitme
 }
 
 function ctaOf(view: V1ChatShareCard, state: V1ChatShareLiveState | null): string {
-  const joinable = state === 'open' || state === 'closing_soon';
+  // Any existing relation (host, applicant, member...) means there is nothing left to apply for, whatever the kind.
+  const canApply = (state === 'open' || state === 'closing_soon') && !view.viewer;
   switch (view.kind) {
     case 'match':
-      return joinable && !view.viewer ? '신청하러 가기' : '자세히 보기';
     case 'team_match':
-      return joinable ? '신청하러 가기' : '자세히 보기';
+      return canApply ? '신청하러 가기' : '자세히 보기';
     case 'team':
-      return joinable && (view.live?.recruitment ?? null) !== null && !view.viewer ? '가입 신청하러 가기' : '팀 보기';
+      return canApply && (view.live?.recruitment ?? null) !== null ? '가입 신청하러 가기' : '팀 보기';
     case 'team_schedule':
       return '일정 보기';
   }

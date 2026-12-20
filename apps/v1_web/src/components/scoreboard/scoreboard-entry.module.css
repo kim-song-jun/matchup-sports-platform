@@ -180,8 +180,8 @@
   color: var(--text-muted);
 }
 
-.actions {
-  display: grid;
+/* Also carries the global `.tm-filter-actions` sticky footer; the sheet-scoped selector wins over its 96px column. */
+:global(.tm-filter-sheet) > .actions {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: var(--spacing-2);
 }

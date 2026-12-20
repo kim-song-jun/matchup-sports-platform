@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { decideBackAction, markAppInitiatedBack, suppressNextPop } from '@/lib/navigation-history';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useModalA11y } from './use-modal-a11y';
 import { useScrollEdges } from './use-scroll-edges';
 
@@ -90,6 +91,7 @@ const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea, label, [role="
 export function BottomSheet(props: BottomSheetProps) {
   const { open, pending = false, hideClose = false, closeHref, onClose, children, title, ariaLabel } = props;
   const router = useRouter();
+  const scopeClass = useOverlayScopeClass();
 
   const navigate = useCallback(
     (href: string) => {
@@ -214,7 +216,7 @@ export function BottomSheet(props: BottomSheetProps) {
     ) : (
       <div className="tm-filter-scrim" aria-hidden="true" onClick={onRequestClose} />
     )}
-    <div className="tm-filter-layer" onClickCapture={closeHref !== undefined ? onLinkClick : undefined}>
+    <div className={withOverlayScope('tm-filter-layer', scopeClass)} onClickCapture={closeHref !== undefined ? onLinkClick : undefined}>
       <section
         ref={sheetRef}
         data-scrolled={scrolled ? 'true' : undefined}

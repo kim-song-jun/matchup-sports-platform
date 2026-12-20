@@ -5,11 +5,15 @@ import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { ReasonModal } from '@/components/tournament-result-review/reason-modal';
 import { ActionMenuPopover } from './action-menu-popover';
 import { ActionSheet } from './action-sheet';
+import { BottomSheet } from './bottom-sheet';
 import { ConfirmModal } from './confirm-modal';
 import { OverlayScopeContext } from './overlay-scope';
 import { SideSheet } from './side-sheet';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/admin/tournaments/t-1' }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/tournaments/t-1',
+  useRouter: () => ({ back: noop, replace: noop, push: noop }),
+}));
 
 afterEach(() => {
   __resetOverlayHistoryForTests();
@@ -39,6 +43,12 @@ const OVERLAYS: ReadonlyArray<{ name: string; element: () => ReactElement; root:
   {
     name: 'ActionSheet',
     element: () => <ActionSheet open title="더보기" actions={actions} onClose={noop} />,
+    root: () => screen.getByRole('dialog').parentElement as HTMLElement,
+  },
+  {
+    // The scoreboard setup sheet opened from an admin header portals this sheet to body.
+    name: 'BottomSheet',
+    element: () => <BottomSheet open title="전광판" onClose={noop}>본문</BottomSheet>,
     root: () => screen.getByRole('dialog').parentElement as HTMLElement,
   },
   {

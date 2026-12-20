@@ -104,6 +104,11 @@ type TeamWithRelations = V1Team & {
   recruitment?: { positions: string[]; ageGroups: string[]; message: string | null; startedAt: Date; endsAt: Date; closedAt: Date | null } | null;
 };
 
+/** Team list rows: the viewer's own membership only (see teamListInclude). */
+type TeamListRow = Omit<TeamWithRelations, 'memberships'> & {
+  memberships?: Array<Pick<V1TeamMembership, 'id' | 'userId' | 'role' | 'status'>>;
+};
+
 /** 여러 명 초대의 항목별 결과. 'ambiguous' 는 같은 닉네임이 여럿이라 고를 수 없을 때(이메일로 다시 적게 한다). */
 export type TeamInvitationBatchResult = {
   recipient: string;
@@ -135,7 +140,7 @@ export class TeamsService {
         ? this.listByActivity(user, where, limit, query.cursor, query.preferRegionId)
         : this.prisma.v1Team.findMany({
             where,
-            include: this.teamInclude(user),
+            include: this.teamListInclude(user),
             orderBy: getTeamOrderBy(query.sort),
             take: limit + 1,
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -183,7 +188,7 @@ export class TeamsService {
     if (teamIds.length === 0) return [];
     const rows = await this.prisma.v1Team.findMany({
       where: { id: { in: [...teamIds] }, status: 'active', deletedAt: null },
-      include: this.teamInclude(user),
+      include: this.teamListInclude(user),
     });
     const [liveTrustByTeam, recentPlayedByTeam] = await Promise.all([
       computeRevealedTeamTrustBatch(this.prisma, rows.map((row) => row.id)),
@@ -228,7 +233,7 @@ export class TeamsService {
       .map((team) => team.id);
     const start = cursor ? ordered.indexOf(cursor) + 1 || ordered.length : 0;
     const pageIds = ordered.slice(start, start + limit + 1);
-    const rows = await this.prisma.v1Team.findMany({ where: { id: { in: pageIds } }, include: this.teamInclude(user) });
+    const rows = await this.prisma.v1Team.findMany({ where: { id: { in: pageIds } }, include: this.teamListInclude(user) });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return pageIds.flatMap((id) => byId.get(id) ?? []);
   }
@@ -2467,6 +2472,15 @@ export class TeamsService {
     } satisfies Prisma.V1TeamInclude;
   }
 
+  /** List cards only read the viewer's own membership; the detail include keeps every active member. */
+  private teamListInclude(user: V1AuthUser | null) {
+    const { memberships: _detailMemberships, ...rest } = this.teamInclude(user);
+    return {
+      ...rest,
+      memberships: user ? { where: { userId: user.id }, select: { id: true, userId: true, role: true, status: true } } : false,
+    } satisfies Prisma.V1TeamInclude;
+  }
+
   private teamListWhere(query: TeamsQueryDto): Prisma.V1TeamWhereInput {
     return {
       status: 'active',
@@ -2492,7 +2506,7 @@ export class TeamsService {
     };
   }
 
-  private toListItem(team: TeamWithRelations, user: V1AuthUser | null, liveTrust: RevealedTeamTrust | undefined, recentMatchCount: number) {
+  private toListItem(team: TeamListRow, user: V1AuthUser | null, liveTrust: RevealedTeamTrust | undefined, recentMatchCount: number) {
     const viewer = this.getViewer(team, user);
     return {
       id: team.id,
@@ -2537,7 +2551,7 @@ export class TeamsService {
     };
   }
 
-  private getViewer(team: TeamWithRelations, user: V1AuthUser | null) {
+  private getViewer(team: TeamListRow, user: V1AuthUser | null) {
     if (!user) {
       return {
         role: 'none',
@@ -2549,7 +2563,7 @@ export class TeamsService {
       };
     }
 
-    const membership = team.memberships.find(
+    const membership = team.memberships?.find(
       (item) => item.userId === user.id && item.status === 'active',
     );
     if (membership) {

@@ -8656,6 +8656,44 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-bottom: 16px;
 }
 
+/* 불러온 메시지가 많으면(CHAT_VIRTUALIZE_AFTER) 보이는 근처 줄만 그린다. 줄마다 따로 놓여 여백이 서로 겹치지 않으므로,
+   앞 줄의 아래 여백(16px)과 겹쳐 보이던 몫만큼 날짜·시스템 줄의 위 여백을 줄여 평소와 같은 간격을 만든다. */
+.tm-chat-virtual-list {
+  position: relative;
+  width: 100%;
+}
+
+.tm-chat-virtual-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  display: flow-root;
+}
+
+.tm-chat-virtual-row > .tm-chat-date-divider {
+  margin-top: 4px;
+}
+
+.tm-chat-virtual-row > .tm-chat-system-message {
+  margin-top: 0;
+}
+
+/* 첫 줄의 위 여백은 목록이 대신 가진다. 목록은 보통 흐름의 블록이라 위 줄(이전 대화 줄·대화 처음 안내)의 아래 여백과
+   겹쳐, 평소 스레드처럼 둘 중 큰 값만큼 띄운다. 값은 .tm-chat-date-divider·.tm-chat-system-message 의 위 여백과 같다. */
+.tm-chat-virtual-list.starts-with-date {
+  margin-top: var(--spacing-5);
+}
+
+.tm-chat-virtual-list.starts-with-system {
+  margin-top: var(--spacing-3);
+}
+
+.tm-chat-virtual-row.is-first > .tm-chat-date-divider,
+.tm-chat-virtual-row.is-first > .tm-chat-system-message {
+  margin-top: 0;
+}
+
 /* 상대방 그룹의 첫 메시지 위에만 이름 노출 — 내 메시지는 정렬·색상으로 이미 구분되므로 라벨 생략 */
 .tm-chat-sender-label {
   margin-bottom: 4px;

@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MESSAGE_MAX_LENGTH } from './chat-message-limit';
 import { ChatRoomPageView } from './community-page';
 import type { ChatListViewModel, ChatRoomViewModel } from './community.types';
+import { CHAT_VIRTUALIZE_AFTER } from './use-chat-thread-virtual';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/chat/room-1',
@@ -13,12 +16,21 @@ vi.mock('next/navigation', () => ({
 
 /*
  * jsdom does no layout. This stacks the thread's direct children — messages 100px, every other row 40px — in a
- * 400px-tall scroll box, so scrollTop, scrollHeight and getBoundingClientRect answer like a browser's.
+ * 400px-tall scroll box, so scrollTop, scrollHeight and getBoundingClientRect answer like a browser's. A virtual list
+ * is as tall as its style says and places each row at its translateY, a message row 100px and a date row 40px.
  */
 const VIEWPORT = 400;
 const scrollTops = new WeakMap<Element, number>();
 const isThread = (element: Element) => element.classList.contains('tm-chat-thread');
-const rowHeight = (row: Element) => (row.hasAttribute('data-chat-item') ? 100 : 40);
+const isVirtualList = (element: Element) => element.classList.contains('tm-chat-virtual-list');
+/** Messages that grew after they were drawn (a photo loaded), by id. */
+const grown = new Map<string, number>();
+const rowHeight = (row: Element) => {
+  if (isVirtualList(row)) return parseFloat((row as HTMLElement).style.height) || 0;
+  const message = row.hasAttribute('data-chat-item') ? row : row.querySelector(':scope > [data-chat-item]');
+  return message ? grown.get(message.getAttribute('data-chat-item') ?? '') ?? 100 : 40;
+};
+const translateY = (row: Element) => Number(/translateY\((-?[\d.]+)px\)/.exec((row as HTMLElement).style.transform)?.[1] ?? 0);
 function contentHeight(thread: Element) {
   return [...thread.children].reduce((sum, row) => sum + rowHeight(row), 0);
 }
@@ -29,13 +41,16 @@ const saved = {
   scrollTop: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop'),
   scrollHeight: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight'),
   clientHeight: Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight'),
+  offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight'),
   rect: Element.prototype.getBoundingClientRect,
+  scrollTo: Element.prototype.scrollTo,
 };
 function installLayout() {
   Object.defineProperty(Element.prototype, 'scrollTop', {
     configurable: true,
     get(this: Element) { return isThread(this) ? scrollTopOf(this) : 0; },
-    set(this: Element, value: number) { if (isThread(this)) scrollTops.set(this, Math.max(0, value)); },
+    // Like a browser, a position past the end is clamped when it is set, not later when the content grows.
+    set(this: Element, value: number) { if (isThread(this)) scrollTops.set(this, Math.min(Math.max(0, value), Math.max(0, contentHeight(this) - VIEWPORT))); },
   });
   Object.defineProperty(Element.prototype, 'scrollHeight', {
     configurable: true,
@@ -58,15 +73,31 @@ function installLayout() {
       }
       top -= scrollTopOf(parent);
       height = rowHeight(this);
+    } else if (parent && isVirtualList(parent)) {
+      top = parent.getBoundingClientRect().top + translateY(this);
+      height = rowHeight(this);
+    } else if (parent?.classList.contains('tm-chat-virtual-row')) {
+      ({ top, height } = parent.getBoundingClientRect());
     }
     return { top, bottom: top + height, left: 0, right: 0, width: 0, height, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
   };
+  // The virtualizer measures rows by offsetHeight.
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get(this: HTMLElement) { return this.getBoundingClientRect().height; },
+  });
+  // The virtualizer scrolls with scrollTo({ top }).
+  Element.prototype.scrollTo = function scrollTo(this: Element, options?: ScrollToOptions | number) {
+    if (typeof options === 'object' && typeof options.top === 'number') this.scrollTop = options.top;
+  } as Element['scrollTo'];
 }
 function removeLayout() {
   for (const [key, descriptor] of [['scrollTop', saved.scrollTop], ['scrollHeight', saved.scrollHeight], ['clientHeight', saved.clientHeight]] as const) {
     if (descriptor) Object.defineProperty(Element.prototype, key, descriptor);
   }
   Element.prototype.getBoundingClientRect = saved.rect;
+  Element.prototype.scrollTo = saved.scrollTo;
+  if (saved.offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', saved.offsetHeight);
 }
 
 beforeEach(() => {
@@ -79,6 +110,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  grown.clear();
   removeLayout();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -267,3 +299,155 @@ describe('채팅 스레드 스크롤', () => {
     expect(chip()).not.toHaveClass('is-visible');
   });
 });
+
+describe('많이 불러온 대화의 가상화', () => {
+  const rendered = () => document.querySelectorAll('.tm-chat-thread [data-chat-item]').length;
+  // jsdom has no ResizeObserver: this one reports a size change of an element when the test says it changed.
+  const observers = new Set<{ targets: Set<Element>; run: (target: Element) => void }>();
+  beforeEach(() => {
+    observers.clear();
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly entry: { targets: Set<Element>; run: (target: Element) => void };
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = {
+          targets: new Set(),
+          run: (target) => {
+            const { height } = target.getBoundingClientRect();
+            const size = [{ blockSize: height, inlineSize: 0 }];
+            callback([{ target, borderBoxSize: size, contentBoxSize: size, devicePixelContentBoxSize: size, contentRect: target.getBoundingClientRect() }], this as unknown as ResizeObserver);
+          },
+        };
+        observers.add(this.entry);
+      }
+      observe(target: Element) { this.entry.targets.add(target); }
+      unobserve(target: Element) { this.entry.targets.delete(target); }
+      disconnect() { observers.delete(this.entry); }
+    });
+  });
+  const resized = (element: Element | null | undefined) => act(() => {
+    for (const observer of observers) if (element && observer.targets.has(element)) observer.run(element);
+  });
+
+  it(`${CHAT_VIRTUALIZE_AFTER}개까지는 전부 그리고, 넘으면 보이는 근처만 그린다`, () => {
+    const room = renderRoom(model(messages(1, CHAT_VIRTUALIZE_AFTER)));
+    expect(rendered()).toBe(CHAT_VIRTUALIZE_AFTER);
+    expect(document.querySelector('.tm-chat-virtual-list')).toBeNull();
+
+    room.update(model(messages(1, CHAT_VIRTUALIZE_AFTER + 1)));
+
+    expect(document.querySelector('.tm-chat-virtual-list')).not.toBeNull();
+    expect(rendered()).toBeGreaterThan(0);
+    expect(rendered()).toBeLessThan(40);
+    // Still at the bottom once the newest rows are measured, with the newest message drawn.
+    act(() => { fireEvent.scroll(room.thread); });
+    // The newest row was drawn at its estimated size; measuring it grew the list (the thread's box did not change).
+    resized(document.querySelector('.tm-chat-virtual-list'));
+    expect(room.thread.scrollTop).toBe(room.bottom());
+    expect(room.topOf(`m${CHAT_VIRTUALIZE_AFTER + 1}`)).toBe(VIEWPORT - 100);
+
+    // The newest message grows (its photo loads): the virtualizer re-measures it and the list grows; the thread's box
+    // keeps its size, and the view stays at the bottom.
+    const newest = `m${CHAT_VIRTUALIZE_AFTER + 1}`;
+    grown.set(newest, 160);
+    resized(document.querySelector(`[data-chat-item="${newest}"]`)?.parentElement);
+    resized(document.querySelector('.tm-chat-virtual-list'));
+    expect(room.thread.scrollTop).toBe(room.bottom());
+    expect(room.topOf(newest)).toBe(VIEWPORT - 160);
+  }, 60_000);
+
+  it('이전 대화가 붙어 가상화로 바뀌어도 보던 말풍선은 같은 자리에 머문다', () => {
+    const room = renderRoom(model(messages(51, 350)));
+    room.scrollTo(250);
+    const before = room.topOf('m052');
+
+    room.update(model(messages(1, 350)));
+    // The browser reports the position this set with a scroll event.
+    act(() => { fireEvent.scroll(room.thread); });
+
+    expect(document.querySelector('.tm-chat-virtual-list')).not.toBeNull();
+    expect(room.topOf('m052')).toBe(before);
+    expect(rendered()).toBeLessThan(40);
+  }, 60_000);
+
+  it('가상화된 뒤에도 이전 대화가 더 붙으면 보던 말풍선을 지킨다', () => {
+    const room = renderRoom(model(messages(101, 450)));
+    room.scrollTo(3000);
+    act(() => { fireEvent.scroll(room.thread); });
+    const anchor = [...document.querySelectorAll<HTMLElement>('.tm-chat-thread [data-chat-item]')]
+      .find((item) => item.getBoundingClientRect().bottom > 0)?.dataset.chatItem ?? '';
+    const before = room.topOf(anchor);
+
+    room.update(model(messages(51, 450)));
+    act(() => { fireEvent.scroll(room.thread); });
+
+    expect(room.topOf(anchor)).toBe(before);
+  }, 60_000);
+  it('다시 불러오기에 실패해 오류를 보여도, 남아 있는 많은 메시지는 가상화된 채로 그린다', () => {
+    renderRoom(model(messages(1, 350), { status: 'error', emptyTitle: '메시지를 불러오지 못했어요' }));
+
+    expect(screen.getByText('메시지를 불러오지 못했어요')).toBeInTheDocument();
+    expect(document.querySelector('.tm-chat-virtual-list')).not.toBeNull();
+    expect(rendered()).toBeLessThan(40);
+  }, 60_000);
+
+  it('가상 목록은 첫 줄의 종류(날짜·시스템)를 클래스로 달아, 위 줄과 여백이 겹치는 규칙을 고른다', () => {
+    const room = renderRoom(model(messages(1, 350)));
+    expect(document.querySelector('.tm-chat-virtual-list')).toHaveClass('starts-with-date');
+
+    // A first message without a usable date has no date row: the system line is the list's first row.
+    const [first, ...rest] = messages(1, 350);
+    room.update(model([{ ...first, who: 'system', sentAt: '' }, ...rest]));
+    expect(document.querySelector('.tm-chat-virtual-list')).toHaveClass('starts-with-system');
+    expect(document.querySelector('.tm-chat-virtual-list')).not.toHaveClass('starts-with-date');
+  }, 60_000);
+
+  it('키보드 초점이 있는 말풍선은 스크롤로 멀어져도 그려 둬 초점을 잃지 않고, 초점이 떠나면 놓는다', () => {
+    const room = renderRoom(model(messages(1, 350), { onMessageSafety: () => {} }));
+    act(() => { fireEvent.scroll(room.thread); });
+    const button = () => document.querySelector<HTMLElement>('[data-chat-item="m350"] button[aria-label="비 메시지 신고·차단"]');
+    act(() => { button()?.focus(); });
+    expect(document.activeElement).toBe(button());
+
+    room.scrollTo(0);
+
+    expect(document.querySelector('[data-chat-item="m001"]')).not.toBeNull();
+    expect(button()).not.toBeNull();
+    expect(document.activeElement).toBe(button());
+    expect(rendered()).toBeLessThan(41);
+
+    act(() => { room.thread.focus(); });
+    room.scrollTo(300);
+    room.scrollTo(0);
+
+    expect(document.querySelector('[data-chat-item="m350"]')).toBeNull();
+  }, 60_000);
+});
+
+describe('가상 목록 첫 줄의 위 간격', () => {
+  // jsdom does not collapse margins: these pin the rule that makes the virtual list collapse like the normal thread.
+  const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokens = readFileSync(resolve(process.cwd(), 'src/app/tokens.css'), 'utf8');
+  const declaration = (selector: string, property: string) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const block = css.match(new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+    return block.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`))?.[1].trim();
+  };
+  const px = (value: string | undefined) => {
+    const token = value?.match(/^var\((--[\w-]+)\)$/)?.[1];
+    const resolved = token ? tokens.match(new RegExp(`${token}:\\s*([^;]+);`))?.[1].trim() : value;
+    return resolved?.endsWith('px') ? Number.parseFloat(resolved) : Number.NaN;
+  };
+  const marginTop = (selector: string) => {
+    const margin = declaration(selector, 'margin')?.split(/\s+/)[0];
+    return px(declaration(selector, 'margin-top') ?? margin);
+  };
+
+  it('목록이 첫 줄(날짜·시스템)의 위 여백을 그대로 갖고, 첫 줄 자신은 위 여백이 없다', () => {
+    expect(marginTop('.tm-chat-virtual-list.starts-with-date')).toBe(marginTop('.tm-chat-date-divider'));
+    expect(marginTop('.tm-chat-virtual-list.starts-with-system')).toBe(marginTop('.tm-chat-system-message'));
+    expect(marginTop('.tm-chat-date-divider')).toBe(20);
+    expect(marginTop('.tm-chat-system-message')).toBe(12);
+    expect(declaration('.tm-chat-virtual-row.is-first > .tm-chat-date-divider,\n.tm-chat-virtual-row.is-first > .tm-chat-system-message', 'margin-top')).toBe('0');
+  });
+});
+

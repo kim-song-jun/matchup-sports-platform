@@ -37,7 +37,7 @@ const UI_CONTROLS = {
   nav_notifications: {},
   // Home
   home_weather_refresh: {},
-  home_record_consent: { options: ['open', 'learn', 'dismiss'] },
+  home_record_consent: { options: ['open', 'learn', 'decline', 'dismiss'] },
   // Lists
   match_type_segment: { options: ['team', 'personal'] },
   competition_kind_segment: { options: ['all', 'tournament', 'league'] },

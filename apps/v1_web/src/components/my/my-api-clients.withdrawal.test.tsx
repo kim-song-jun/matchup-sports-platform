@@ -100,7 +100,7 @@ describe('WithdrawalPageClient session termination', () => {
       if (withdrawStatus >= 400) {
         return HttpResponse.json({
           status: 'error', statusCode: withdrawStatus, code: 'WITHDRAWAL_BLOCKED_ACTIVE_MATCH',
-          message: '진행 중인 매치를 먼저 종료해 주세요.', details: null,
+          message: '진행 중인 매치를 먼저 종료해 주세요.', details: { roles: ['host'] },
         }, { status: withdrawStatus });
       }
       return HttpResponse.json({
@@ -505,6 +505,8 @@ describe('WithdrawalPageClient session termination', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^탈퇴 요청$/ }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('진행 중인 매치를 먼저 종료해 주세요.');
+    expect(screen.getByRole('link', { name: '내가 만든 매치 보기' })).toHaveAttribute('href', '/my/matches/created');
+    expect(screen.queryByRole('link', { name: '참여한 매치 보기' })).not.toBeInTheDocument();
     expect(requestCount).toBe(1);
     expect(localStorage.getItem(V1_SESSION_HINT_KEY)).toBe('active');
     expect(localStorage.getItem(V1_USER_ID_KEY)).toBe('withdrawal-user');

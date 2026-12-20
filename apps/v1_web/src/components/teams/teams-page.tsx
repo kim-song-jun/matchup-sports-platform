@@ -19,6 +19,7 @@ import { FieldErrorText } from '@/components/v1-ui/create-form-fields';
 import { readTopbarHeight } from '@/components/v1-ui/focus-below-topbar';
 import { revealAndFocus } from '@/components/v1-ui/reveal-and-focus';
 import { optimizedCssUrl } from '@/lib/assets';
+import { TeamCoverNudge, TeamCoverPill, TeamCoverSheet } from './team-cover-editor';
 import { gaClick } from '@/lib/click-analytics';
 import { useV1PublicTeamReviewSummary } from '@/hooks/use-v1-api';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
@@ -387,6 +388,15 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   const [activeTab, setActiveTab] = useTeamDetailTab();
   const desktopTabIds = useTeamDetailTabIds();
   const mobileTabIds = useTeamDetailTabIds();
+  // 상단 이미지 — 헤더 알약 버튼과 만든 직후 안내 카드가 같은 시트를 연다(시트는 헤더 밖에 한 번만 그린다).
+  const [coverSheetOpen, setCoverSheetOpen] = useState(false);
+  const [coverNudgeDismissed, setCoverNudgeDismissed] = useState(false);
+  const coverEditor = model.coverEditor;
+  const coverAction = coverEditor ? <TeamCoverPill onClick={() => setCoverSheetOpen(true)} /> : undefined;
+  const coverNudge =
+    model.justCreated && coverEditor && !coverEditor.coverImageUrl && !coverNudgeDismissed ? (
+      <TeamCoverNudge onOpen={() => setCoverSheetOpen(true)} onDismiss={() => setCoverNudgeDismissed(true)} />
+    ) : null;
 
   useEffect(() => {
     heroActionMountedRef.current = true;
@@ -617,7 +627,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         <div className="tm-team-detail-desktop-main">
           {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
           {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-          <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} report={reportMenu} />
+          {coverNudge}
+          <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} report={reportMenu} coverAction={coverAction} />
           <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} />
           <TeamDetailTabPanel tab={activeTab} ids={desktopTabIds}>{renderTab(activeTab, 'desktop')}</TeamDetailTabPanel>
         </div>
@@ -637,7 +648,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       <article ref={mobileBodyRef} className="tm-team-detail-body tm-hide-desktop tm-content-enter">
         {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
         {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} report={reportMenu} />
+          {coverNudge}
+        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} report={reportMenu} coverAction={coverAction} />
         {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
         {/* 이 화면은 데스크톱·모바일 JSX 를 따로 그린다 — 두 블록을 함께 고치는 것이 이 파일의 규약이다. */}
         {mode === 'mine' ? heroStatus : null}
@@ -647,6 +659,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       {/* 소속 회원의 팀 채팅 — 하단 긴 버튼 대신 오른쪽 아래 동그란 버튼(모바일). 데스크톱은 오른쪽 카드 버튼 그대로.
           셸의 floatingSlot 은 화면 전체에 한 칸이고 부모(TeamDetailPageClient)가 자식보다 늦게 게시해 지워진다 —
           그래서 이 화면이 직접 고정 위치로 그린다(PR #2569 alpha 확인에서 처음 연 화면에 버튼이 없었다). */}
+      {coverEditor ? <TeamCoverSheet open={coverSheetOpen} editor={coverEditor} onClose={() => setCoverSheetOpen(false)} /> : null}
       {mode === 'mine' && model.onCta ? <TeamChatFab onClick={onCtaClick} pending={model.ctaPending} /> : null}
       {mode === 'mine' ? null : (
         <div ref={mobileCtaRef} className="tm-fixed-cta tm-hide-desktop">
@@ -1453,7 +1466,7 @@ function TeamLogoField({
  * bound to the form draft so input is reflected instantly. aria-hidden because it
  * is a redundant visual mirror of the form fields; the CTA beside it stays focusable.
  */
-function TeamCoverImageField({
+export function TeamCoverImageField({
   coverImageUrl,
   uploadImage,
   onChange,

@@ -31,7 +31,7 @@ const SPORTS = [
   { id: 'sport-soccer', name: '축구' },
 ];
 
-type Seed = { sportId?: string; regionId?: string; regionPrefilled?: boolean; nameError?: string; error?: string | null; sportsLoading?: boolean };
+type Seed = { uploadImage?: (file: File) => Promise<string>; onTeamChange?: (team: TeamFormViewModel['team']) => void; sportId?: string; regionId?: string; regionPrefilled?: boolean; nameError?: string; error?: string | null; sportsLoading?: boolean };
 
 /** 부모(TeamCreatePageClient)가 하는 일을 흉내 낸다 — 값을 쥐고, 바뀐 모델을 화면에 다시 내려준다. */
 function Harness({ seed = {}, onSubmit }: { seed?: Seed; onSubmit: () => void }) {
@@ -44,6 +44,7 @@ function Harness({ seed = {}, onSubmit }: { seed?: Seed; onSubmit: () => void })
   const [regionId, setRegionId] = useState(seed.regionId ?? '');
   const [prefilled, setPrefilled] = useState(seed.regionPrefilled ?? false);
   const [step, setStep] = useState<WizardStep>(1);
+  seed.onTeamChange?.(team);
   const model: TeamFormViewModel = {
     mode: 'create',
     team: { ...team, sports: SPORTS.filter((sport) => sport.id === sportId).map((sport) => sport.name) },
@@ -60,6 +61,7 @@ function Harness({ seed = {}, onSubmit }: { seed?: Seed; onSubmit: () => void })
       onSportChange: setSportId,
       onRegionChange: (next) => { setPrefilled(false); setRegionId(next); },
       onJoinPolicyChange: () => undefined,
+      uploadImage: seed.uploadImage,
       onSubmit,
     },
   };
@@ -114,6 +116,30 @@ describe('팀 만들기 4단계', () => {
   });
 
   describe('1단계 이름·로고', () => {
+    it('로고 아래에 팀 정보 수정과 같은 상단 이미지 칸이 있고, 안 골라도 다음으로 간다', () => {
+      setup();
+      expect(screen.getByText('상단 이미지')).toBeInTheDocument();
+      expect(screen.getByText('팀 상세 상단에 표시되는 대표 이미지예요.')).toBeInTheDocument();
+      expect(screen.getByText('상단 이미지를 선택해 주세요')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '이미지 선택' })).toBeInTheDocument();
+      typeName('성수 풋살 크루');
+      expect(nextButton()).toBeEnabled();
+    });
+
+    it('상단 이미지를 올리면 팀 값에 담기고, 제거하면 비운다', async () => {
+      const uploadImage = vi.fn(async () => '/uploads/2026/12/team-cover.png');
+      let latest: TeamFormViewModel['team'] | null = null;
+      setup({ uploadImage, onTeamChange: (team) => { latest = team; } });
+      // 로고 칸 아래에 있는 상단 이미지 칸의 파일 입력(문서 순서상 마지막).
+      const input = [...document.querySelectorAll('input[type="file"]')].at(-1) as HTMLInputElement;
+      const file = new File(['x'], 'cover.png', { type: 'image/png' });
+      fireEvent.change(input, { target: { files: [file] } });
+      await waitFor(() => expect(latest?.coverImageUrl).toBe('/uploads/2026/12/team-cover.png'));
+      expect(uploadImage).toHaveBeenCalledWith(file);
+      fireEvent.click(await screen.findByRole('button', { name: '제거' }));
+      await waitFor(() => expect(latest?.coverImageUrl).toBeNull());
+    });
+
     it('1/4단계로 시작하고 이름이 비면 다음이 막힌다', () => {
       setup();
       expect(stepHeading('팀 기본 정보')).toBeInTheDocument();

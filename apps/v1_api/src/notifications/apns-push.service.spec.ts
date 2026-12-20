@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events';
 import { generateKeyPairSync } from 'node:crypto';
-import { connect } from 'node:http2';
+import { connect, constants } from 'node:http2';
 import { ApnsPushService } from './apns-push.service';
 import type { PinoLogger } from 'nestjs-pino';
 import type { PushDeviceService } from './push-device.service';
-import type { PushTarget } from './native-push.types';
+import { PUSH_REQUEST_TIMEOUT_MS, type PushTarget } from './native-push.types';
 
 jest.mock('node:http2', () => {
   const actual = jest.requireActual('node:http2');
@@ -15,6 +15,8 @@ jest.mock('node:http2', () => {
 interface Scripted {
   status: number;
   body?: string;
+  /** The gateway never answers; only the request timeout ends it. */
+  hang?: boolean;
 }
 
 /**
@@ -30,23 +32,34 @@ class FakeSession extends EventEmitter {
   destroyed = false;
   readonly sent: Record<string, unknown>[] = [];
   readonly bodies: string[] = [];
-  private readonly script: Scripted[];
+  readonly cancelled: number[] = [];
+  /** One queue for every request, or one per device token (devices of a send go concurrently, so order across devices is not fixed). */
+  private readonly script: Scripted[] | Record<string, Scripted[]>;
 
-  constructor(script: Scripted[]) {
+  constructor(script: Scripted[] | Record<string, Scripted[]>) {
     super();
-    this.script = [...script];
+    this.script = Array.isArray(script)
+      ? [...script]
+      : Object.fromEntries(Object.entries(script).map(([token, answers]) => [token, [...answers]]));
   }
 
   request(headers: Record<string, unknown>) {
     this.sent.push(headers);
-    const scripted = this.script.shift() ?? { status: 200 };
+    const token = String(headers[':path']).replace('/3/device/', '');
+    const queue = Array.isArray(this.script) ? this.script : this.script[token] ?? [];
+    const scripted = queue.shift() ?? { status: 200 };
     const stream = new EventEmitter() as EventEmitter & {
       setEncoding(encoding: string): void;
+      close(code: number): void;
       end(body: string): void;
     };
     stream.setEncoding = () => {};
+    stream.close = (code) => {
+      this.cancelled.push(code);
+    };
     stream.end = (body: string) => {
       this.bodies.push(body);
+      if (scripted.hang) return;
       setImmediate(() => {
         stream.emit('response', { ':status': scripted.status });
         if (scripted.body) stream.emit('data', scripted.body);
@@ -89,7 +102,7 @@ describe('ApnsPushService', () => {
 
   let nowMs = 1_700_000_000_000;
 
-  function build(script: Scripted[] = []) {
+  function build(script: Scripted[] | Record<string, Scripted[]> = []) {
     const session = new FakeSession(script);
     (connect as jest.Mock).mockReturnValue(session);
     const service = new ApnsPushService(pushDeviceStub, loggerStub, () => nowMs);
@@ -218,19 +231,19 @@ describe('ApnsPushService', () => {
 
   it('revokes a token Apple says is gone and keeps a transient failure registered', async () => {
     configure();
-    const { service } = build([
-      { status: 410, body: JSON.stringify({ reason: 'Unregistered' }) },
-      { status: 400, body: JSON.stringify({ reason: 'BadDeviceToken' }) },
-      // The same rejection again, because `BadDeviceToken` now costs a second request: the
-      // service asks the other gateway before believing a token is dead. This fake serves
-      // every host from one queue, so the probe has to be scripted here or it would eat the
-      // next device's answer. Rejected at both gateways is what makes `bad` permanent —
-      // apns-gateway-selfheal.spec.ts covers the case where the other gateway accepts.
-      { status: 400, body: JSON.stringify({ reason: 'BadDeviceToken' }) },
-      { status: 503, body: JSON.stringify({ reason: 'ServiceUnavailable' }) },
-      { status: 429, body: JSON.stringify({ reason: 'TooManyRequests' }) },
-      { status: 200 },
-    ]);
+    const { service } = build({
+      'token-1': [{ status: 410, body: JSON.stringify({ reason: 'Unregistered' }) }],
+      // Twice, because `BadDeviceToken` costs a second request: the service asks the other
+      // gateway before believing a token is dead. Rejected at both gateways is what makes `bad`
+      // permanent — apns-gateway-selfheal.spec.ts covers the case where the other gateway accepts.
+      'token-2': [
+        { status: 400, body: JSON.stringify({ reason: 'BadDeviceToken' }) },
+        { status: 400, body: JSON.stringify({ reason: 'BadDeviceToken' }) },
+      ],
+      'token-3': [{ status: 503, body: JSON.stringify({ reason: 'ServiceUnavailable' }) }],
+      'token-4': [{ status: 429, body: JSON.stringify({ reason: 'TooManyRequests' }) }],
+      'token-5': [{ status: 200 }],
+    });
 
     const summary = await service.send(
       [
@@ -284,6 +297,22 @@ describe('ApnsPushService', () => {
     expect(session.sent).toHaveLength(3);
   });
 
+  it('devices rejected together for an expired provider token all retry with the one re-signed token', async () => {
+    configure();
+    const expired = { status: 403, body: JSON.stringify({ reason: 'ExpiredProviderToken' }) };
+    const { service, session } = build({ warm: [{ status: 200 }], t1: [expired, { status: 200 }], t2: [expired, { status: 200 }] });
+    await service.send([iosDevice('warm', 'warm')], { notificationId: 'warm', title: 't' });
+    nowMs += 25 * 60_000;
+
+    const summary = await service.send([iosDevice('d1', 't1'), iosDevice('d2', 't2')], { notificationId: 'n', title: 't' });
+
+    expect(summary).toMatchObject({ delivered: 2, failed: 0 });
+    const retries = session.sent.slice(3).map((headers) => headers.authorization);
+    expect(retries).toHaveLength(2);
+    expect(retries[0]).toBe(retries[1]);
+    expect(retries[0]).not.toBe(session.sent[1].authorization);
+  });
+
   it('does not retry a provider-token rejection when re-signing is still rate limited', async () => {
     configure();
     // Two 403s: the first triggers a refresh that the token object refuses (too soon after
@@ -317,6 +346,91 @@ describe('ApnsPushService', () => {
     expect(summary).toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
     expect(pushDevices.revokeTokens).toHaveBeenCalledWith([]);
     expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['d1']);
+  });
+
+  it('gives up on a request the gateway (or the connection) never answers, cancels it, and counts the device as a transient failure', async () => {
+    configure();
+    const { service, session } = build([{ status: 0, hang: true }]);
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      let settled = false;
+      const sending = service.send([iosDevice('d1', 'token')], { notificationId: 'n', title: 't' }).finally(() => { settled = true; });
+      await jest.advanceTimersByTimeAsync(PUSH_REQUEST_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+
+      await expect(sending).resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
+      expect(session.cancelled).toEqual([constants.NGHTTP2_CANCEL]);
+      expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['d1']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('sends to a user\'s devices concurrently: four unresponsive devices take one timeout, not four', async () => {
+    configure();
+    const hang = { status: 0, hang: true };
+    const { service, session } = build([hang, hang, hang, hang]);
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      let settled = false;
+      const devices = ['d1', 'd2', 'd3', 'd4'].map((id) => iosDevice(id, `token-${id}`));
+      const sending = service.send(devices, { notificationId: 'n', title: 't' }).finally(() => { settled = true; });
+      await jest.advanceTimersByTimeAsync(PUSH_REQUEST_TIMEOUT_MS);
+
+      expect(settled).toBe(true);
+      await expect(sending).resolves.toEqual({ devices: 4, delivered: 0, failed: 4, disabled: false });
+      expect(session.sent).toHaveLength(4);
+      expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['d1', 'd2', 'd3', 'd4']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('starts no request once the caller aborted, and leaves the devices\' registration alone', async () => {
+    configure();
+    const { service, session } = build();
+    const abort = new AbortController();
+    abort.abort();
+
+    await expect(service.send([iosDevice('d1', 'token')], { notificationId: 'n', title: 't' }, abort.signal))
+      .resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    expect(session.sent).toEqual([]);
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith([]);
+  });
+
+  it('cancels a request in flight on abort; a device Apple already answered still counts as delivered', async () => {
+    configure();
+    const { service, session } = build({ t1: [{ status: 200 }], t2: [{ status: 0, hang: true }] });
+    const abort = new AbortController();
+
+    const sending = service.send([iosDevice('ok', 't1'), iosDevice('slow', 't2')], { notificationId: 'n', title: 't' }, abort.signal);
+    await new Promise(setImmediate);
+    await new Promise(setImmediate);
+    abort.abort();
+
+    // Cancelled now, not at the request timeout.
+    const promptly = new Promise((resolve) => { setTimeout(() => resolve('still waiting'), 1_000).unref(); });
+    await expect(Promise.race([sending, promptly])).resolves.toEqual({ devices: 2, delivered: 1, failed: 1, disabled: false });
+    expect(session.cancelled).toEqual([constants.NGHTTP2_CANCEL]);
+    expect(pushDevices.recordSuccessfulDeliveries).toHaveBeenCalledWith(['ok']);
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith([]);
+  });
+
+  it('sorts each concurrently sent device into its own result bucket', async () => {
+    configure();
+    const { service } = build({
+      t1: [{ status: 200 }],
+      t2: [{ status: 410, body: JSON.stringify({ reason: 'Unregistered' }) }],
+      t3: [{ status: 429, body: JSON.stringify({ reason: 'TooManyRequests' }) }],
+    });
+
+    const summary = await service.send([iosDevice('ok', 't1'), iosDevice('gone', 't2'), iosDevice('busy', 't3')], { notificationId: 'n', title: 't' });
+
+    expect(summary).toEqual({ devices: 3, delivered: 1, failed: 2, disabled: false });
+    expect(pushDevices.recordSuccessfulDeliveries).toHaveBeenCalledWith(['ok']);
+    expect(pushDevices.revokeTokens).toHaveBeenCalledWith(['gone']);
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['busy']);
   });
 
   // MARK: - Connection reuse

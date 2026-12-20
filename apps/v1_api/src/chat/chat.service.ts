@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { INQUIRY_SLACK_NOTIFICATION_TYPE } from '../inquiries/inquiry-slack-notifier';
 import {
   BadRequestException,
@@ -10,7 +9,6 @@ import {
 import { Prisma, V1ChatMessage, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { V1AuthUser } from '../auth/v1-auth-user';
-import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import {
@@ -18,6 +16,7 @@ import {
   matchChatSendBlock, matchChatHistoryParticipantWhere, teamMatchChatEntitlementWhere,
 } from './chat-entitlement';
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
+import { moveReadMarker, recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
@@ -177,7 +176,6 @@ export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtimeGateway: RealtimeGateway,
-    private readonly webPushService: WebPushService,
     @InjectPinoLogger(ChatService.name) private readonly logger: PinoLogger,
     private readonly shareCardResolver: ShareCardResolver,
     private readonly shareCardOverlay: ShareCardOverlay,
@@ -498,18 +496,25 @@ export class ChatService {
         ? shareNotificationText(shareCard)
         : content.slice(0, 120);
 
+    const roomTitle = getRoomTitle(room);
     const base = { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent' as const, clientMessageId };
-    let sent: { message: V1ChatMessage; recipientUserIds: string[] };
+    let sent: { message: V1ChatMessage; recipientUserIds: string[]; notified: Awaited<ReturnType<typeof recordChatNotifications>> };
     try {
       sent = await this.prisma.$transaction(async (tx) => {
+        // Room row lock first, then the send time: a room's sends commit in strictly increasing sentAt order (never two
+        // in one millisecond), which recordChatNotifications and the read marker's notification cut-off rely on.
+        const [locked] = await tx.$queryRaw<Array<{ lastMessageAt: Date | null }>>`
+          SELECT last_message_at AS "lastMessageAt" FROM v1_chat_rooms WHERE id = ${room.id} FOR UPDATE
+        `;
+        const sentAt = new Date(Math.max(Date.now(), (locked?.lastMessageAt?.getTime() ?? 0) + 1));
         const created = await tx.v1ChatMessage.create({
           data: image
-            ? { ...base, messageType: 'image', attachmentAssetId: image.id }
+            ? { ...base, sentAt, messageType: 'image', attachmentAssetId: image.id }
             : file
-              ? { ...base, messageType: 'file', attachmentAssetId: file.id }
+              ? { ...base, sentAt, messageType: 'file', attachmentAssetId: file.id }
               : shareCard
-              ? { ...base, messageType: 'share', shareCard }
-              : base,
+              ? { ...base, sentAt, messageType: 'share', shareCard }
+              : { ...base, sentAt },
         });
         await tx.v1ChatRoom.update({
           where: { id: room.id },
@@ -517,7 +522,16 @@ export class ChatService {
         });
         // 방을 한쪽만 열어 둔 채 쌓인 기존 방도 첫 메시지부터 상대 팀 운영진에게 알림이 가도록 보낼 때 등록한다.
         if (room.teamMatch) await enrollTeamMatchChatMembers(tx, room, room.teamMatch);
-        return { message: created, recipientUserIds: await this.messageRecipientIds(tx, room, user.id) };
+        const recipients = await this.messageRecipientIds(tx, room, user.id);
+        const notified = await recordChatNotifications(tx, {
+          roomId: room.id,
+          messageId: created.id,
+          sentAt: created.sentAt,
+          recipientUserIds: await this.chatNotificationEnabledRecipientIds(tx, recipients),
+          title: roomTitle,
+          body: notificationText,
+        });
+        return { message: created, recipientUserIds: recipients, notified };
       });
     } catch (err) {
       // A concurrent request with the same id inserted first: answer with its row, not a 500.
@@ -527,7 +541,7 @@ export class ChatService {
       }
       throw err;
     }
-    const { message, recipientUserIds } = sent;
+    const { message, recipientUserIds, notified } = sent;
 
     const chatMessagePayload = {
       messageId: message.id,
@@ -545,70 +559,22 @@ export class ChatService {
       // Same shape as `messages()` items, so a recipient renders the bubble without reading the room again.
       sender,
     };
-    // 메시지는 이미 위 트랜잭션에서 커밋됐다. 선호도 조회나 알림 부가 작업 실패가
-    // 성공한 채팅 전송을 500으로 되돌리면 안 되므로 알림만 건너뛴다.
-    let notificationEnabledRecipientIds: Set<string>;
-    try {
-      notificationEnabledRecipientIds = await this.chatNotificationEnabledRecipientIds(recipientUserIds);
-    } catch (err) {
-      this.logger.warn(
-        { roomId: room.id, err },
-        '채팅 알림 선호도 조회 실패 — 이 메시지는 알림함과 푸시 없이 처리됩니다',
-      );
-      notificationEnabledRecipientIds = new Set();
-    }
-    const roomTitle = getRoomTitle(room);
-    // Set only for rows that were actually stored, so a push link never names a missing row (`nid`).
-    const notificationIdByRecipient = new Map<string, string>();
-    if (notificationEnabledRecipientIds.size > 0) {
-      try {
-        const ids = new Map([...notificationEnabledRecipientIds].map((recipientUserId) => [recipientUserId, randomUUID()]));
-        await this.prisma.v1Notification.createMany({
-          data: [...ids].map(([recipientUserId, id]) => ({
-            id,
-            recipientUserId,
-            targetType: 'chat',
-            targetId: room.id,
-            title: roomTitle,
-            body: notificationText,
-            deepLink: `/chat/${room.id}`,
-          })),
-        });
-        for (const [recipientUserId, id] of ids) notificationIdByRecipient.set(recipientUserId, id);
-      } catch (err) {
-        this.logger.warn({ roomId: room.id, err }, '채팅 알림함 저장 실패');
-      }
-    }
-    // Fire-and-forget, matching NotificationsService's emitNotificationFireAndForget:
-    // the message and any notification rows are settled above, so realtime or push
-    // delivery failures must never surface as an error for a successful send.
-    // 같은 계정의 다른 탭도 저장된 메시지를 갱신해야 한다. 발신자는 메시지 변경만
-    // 받고, 알림함·배지·푸시는 위에서 계산한 다른 수신자 집합으로 제한한다.
+    // 같은 계정의 다른 탭도 저장된 메시지를 갱신해야 한다. 알림 배지는 이번에 새로 생긴 알림 행에만 알린다 —
+    // 안 읽은 행에 합쳐진 메시지는 안 읽은 알림 수를 바꾸지 않고 그 줄의 문구만 바꾼다(notification:updated).
+    // 푸시는 워커가 보낸다(chat-notification-delivery.ts).
     // The id is the sender's own, as in the message list: other participants get the event without it.
     const recipientPayload = { ...chatMessagePayload, clientMessageId: null };
     for (const recipientUserId of [user.id, ...recipientUserIds]) {
       try {
         this.realtimeGateway.emitToUser(recipientUserId, 'chat:message', recipientUserId === user.id ? chatMessagePayload : recipientPayload);
-        if (notificationEnabledRecipientIds.has(recipientUserId)) {
-          this.realtimeGateway.emitToUser(recipientUserId, 'notification:new', {
-            targetType: 'chat',
-            targetId: room.id,
-          });
+        if (notified.created.has(recipientUserId)) {
+          this.realtimeGateway.emitToUser(recipientUserId, 'notification:new', { targetType: 'chat', targetId: room.id });
+        } else if (notified.merged.has(recipientUserId)) {
+          this.realtimeGateway.emitToUser(recipientUserId, 'notification:updated', { targetType: 'chat', targetId: room.id });
         }
       } catch (err) {
         this.logger.warn({ recipientUserId, roomId: room.id, err }, '실시간 채팅 알림 전송 실패');
       }
-      if (!notificationEnabledRecipientIds.has(recipientUserId)) continue;
-      void this.webPushService
-        .sendToUser(recipientUserId, {
-          notificationId: notificationIdByRecipient.get(recipientUserId),
-          title: roomTitle,
-          body: notificationText,
-          url: `/chat/${room.id}`,
-        })
-        .catch((err) => {
-          this.logger.warn({ recipientUserId, roomId: room.id, err }, '채팅 웹 푸시 발송 실패');
-        });
     }
 
     return chatMessagePayload;
@@ -690,6 +656,14 @@ export class ChatService {
       const displayName = input.displayName ?? (await systemLineDisplayName(tx, input.userId));
       body = input.event === 'joined' ? `${displayName}님이 들어왔어요` : `${displayName}님이 나갔어요`;
     }
+    // Same room lock and time rule as sendMessage, so a line never shares a millisecond with the room's last message
+    // or moves last_message_at back. A backdated line keeps its past time (it belongs earlier in the history).
+    const [locked] = await tx.$queryRaw<Array<{ lastMessageAt: Date | null }>>`
+      SELECT last_message_at AS "lastMessageAt" FROM v1_chat_rooms WHERE id = ${input.chatRoomId} FOR UPDATE
+    `;
+    const sentAt = input.backdated
+      ? input.at
+      : new Date(Math.max(input.at.getTime(), (locked?.lastMessageAt?.getTime() ?? 0) + 1));
     const message = await tx.v1ChatMessage.create({
       data: {
         chatRoomId: input.chatRoomId,
@@ -698,19 +672,14 @@ export class ChatService {
         status: 'sent',
         messageType: 'system',
         systemEventType: input.event,
-        sentAt: input.at,
+        sentAt,
       },
       select: { id: true, body: true, sentAt: true },
     });
-    if (input.backdated) {
-      // 지난 시각(참가 승인 시각)에 남기는 줄은 방 목록 정렬을 되돌리지 않게 더 늦을 때만 민다.
-      await tx.v1ChatRoom.updateMany({
-        where: { id: input.chatRoomId, OR: [{ lastMessageAt: null }, { lastMessageAt: { lt: message.sentAt } }] },
-        data: { lastMessageAt: message.sentAt },
-      });
-    } else {
-      await tx.v1ChatRoom.update({ where: { id: input.chatRoomId }, data: { lastMessageAt: message.sentAt } });
-    }
+    await tx.v1ChatRoom.updateMany({
+      where: { id: input.chatRoomId, OR: [{ lastMessageAt: null }, { lastMessageAt: { lt: message.sentAt } }] },
+      data: { lastMessageAt: message.sentAt },
+    });
     return {
       messageId: message.id,
       roomId: input.chatRoomId,
@@ -782,20 +751,21 @@ export class ChatService {
    * and push. The chat message realtime event still reaches them while the room is open.
    * No preference row means enabled, matching NotificationsService.
    */
-  private async chatNotificationEnabledRecipientIds(recipientUserIds: string[]): Promise<Set<string>> {
-    if (recipientUserIds.length === 0) return new Set();
-    const preferences = await this.prisma.v1NotificationPreference.findMany({
+  private async chatNotificationEnabledRecipientIds(db: Prisma.TransactionClient, recipientUserIds: string[]): Promise<string[]> {
+    if (recipientUserIds.length === 0) return [];
+    const preferences = await db.v1NotificationPreference.findMany({
       where: { userId: { in: recipientUserIds } },
       select: { userId: true, chatEnabled: true },
     });
     const disabledUserIds = new Set(
       preferences.filter((preference) => !preference.chatEnabled).map((preference) => preference.userId),
     );
-    return new Set(recipientUserIds.filter((userId) => !disabledUserIds.has(userId)));
+    return recipientUserIds.filter((userId) => !disabledUserIds.has(userId));
   }
 
   async updateMe(user: V1AuthUser, roomId: string, dto: UpdateMyChatRoomDto) {
     const room = await this.ensureEntered(user.id, await this.getActiveParticipantRoom(user.id, roomId, this.findEntryRoom));
+    let read: { messageId: string; sentAt: Date } | null = null;
     if (dto.lastReadMessageId) {
       const visibleFromAt = room.participants[0].visibleFromAt ?? new Date(0);
       const readMessage = await this.prisma.v1ChatMessage.findUnique({
@@ -805,15 +775,35 @@ export class ChatService {
       if (!readMessage || readMessage.chatRoomId !== roomId || readMessage.sentAt < visibleFromAt) {
         throw validationError('lastReadMessageId must reference a visible message in this chat room', 'lastReadMessageId');
       }
+      read = { messageId: readMessage.id, sentAt: readMessage.sentAt };
     }
-    const updated = await this.prisma.v1ChatRoomParticipant.update({
+    const pinnedAt = dto.pinned === undefined ? undefined : dto.pinned ? new Date() : null;
+    const mutedUntil = dto.mutedUntil === undefined ? undefined : dto.mutedUntil ? new Date(dto.mutedUntil) : null;
+    // 읽음 표시는 그 방의 채팅 알림 읽음과 한 문장으로 쓴다 — 한쪽만 남으면 방은 읽었는데 종이 계속 남는다.
+    const moved = read
+      ? await moveReadMarker(this.prisma, {
+        roomId, userId: user.id, lastReadMessageId: read.messageId, readUpTo: read.sentAt, now: new Date(), pinnedAt, mutedUntil,
+      })
+      : null;
+    if (read && !moved) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room participant was not found' });
+    }
+    const updated = moved ?? await this.prisma.v1ChatRoomParticipant.update({
       where: { chatRoomId_userId: { chatRoomId: roomId, userId: user.id } },
       data: {
-        ...(dto.pinned === undefined ? {} : { pinnedAt: dto.pinned ? new Date() : null }),
+        ...(pinnedAt === undefined ? {} : { pinnedAt }),
         ...(dto.lastReadMessageId === undefined ? {} : { lastReadMessageId: dto.lastReadMessageId }),
-        ...(dto.mutedUntil === undefined ? {} : { mutedUntil: dto.mutedUntil ? new Date(dto.mutedUntil) : null }),
+        ...(mutedUntil === undefined ? {} : { mutedUntil }),
       },
     });
+    const readNotifications = moved?.readNotifications ?? 0;
+    if (readNotifications > 0) {
+      try {
+        this.realtimeGateway.emitToUser(user.id, 'notification:read', { targetType: 'chat', targetId: roomId, count: readNotifications });
+      } catch (err) {
+        this.logger.warn({ userId: user.id, roomId, err }, '채팅 알림 읽음 실시간 전송 실패');
+      }
+    }
 
     return {
       roomId,
@@ -1094,10 +1084,12 @@ export class ChatService {
         || (await tx.v1ChatMessage.count({ where: { chatRoomId: room.id, senderUserId: userId, systemEventType: 'joined' } })) === 0
         ? joinedAt
         : enteredAt;
-      return this.recordSystemLine(tx, { chatRoomId: room.id, userId, event: 'joined', at, displayName, backdated: at !== enteredAt });
+      const backdated = at !== enteredAt;
+      const line = await this.recordSystemLine(tx, { chatRoomId: room.id, userId, event: 'joined', at, displayName, backdated });
+      return { line, backdated };
     });
     // 지난 시각에 남긴 줄은 실시간으로 밀어 넣지 않는다 — 열려 있는 방의 맨 아래에 붙어 순서가 어긋난다.
-    if (joinedLine && joinedLine.sentAt.getTime() === enteredAt.getTime()) void this.deliverSystemLine(joinedLine);
+    if (joinedLine && !joinedLine.backdated) void this.deliverSystemLine(joinedLine.line);
 
     const current = await this.prisma.v1ChatRoomParticipant.findUnique({
       where: { id: participant.id },

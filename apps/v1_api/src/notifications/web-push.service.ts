@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { V1PushEnvironment, V1PushPlatform } from '@prisma/client';
 import { ApnsPushService } from './apns-push.service';
 import { FcmPushService } from './fcm-push.service';
-import { NativeDeliverySummary, NativePushPayload, PushTarget } from './native-push.types';
+import { NativeDeliverySummary, NativePushPayload, PUSH_REQUEST_MIN_TIMEOUT_MS, PUSH_REQUEST_TIMEOUT_MS, PushTarget } from './native-push.types';
 import { AlimtalkService } from './alimtalk/alimtalk.service';
 import type { AlimtalkRequest } from './alimtalk/alimtalk-request';
 import { normalizePushEndpoint } from './push-endpoint';
@@ -47,6 +47,8 @@ export interface WebDeliverySummary {
   failed: number;
   /** VAPID 미설정으로 웹 푸시 자체가 꺼져 있으면 true. */
   disabled: boolean;
+  /** 구독을 조회하지 못했으면 true(구독 없음과 다르다 — 다시 보낼 호출부는 실패로 본다). */
+  errored?: true;
 }
 
 @Injectable()
@@ -147,20 +149,33 @@ export class WebPushService implements OnModuleInit {
    * 다만 아무 값도 돌려주지 않으면 호출부가 "성공"과 "구독이 하나도 없음"과
    * "전송 실패"를 구분할 수 없어, 운영 화면이 실제로는 아무에게도 안 간 발송을
    * 성공으로 표시하게 된다. 그래서 상태만 요약해 반환한다.
+   *
+   * `signal` 이 끊기면 그 뒤로는 어느 채널에도 요청을 새로 시작하지 않고(기기 조회가 늦게 끝나도), 진행 중인 앱 푸시 요청은
+   * 취소한다. 웹 푸시 요청은 시작 뒤 취소할 수 없어서 `deadline`(epoch ms)까지 남은 시간을 요청 제한으로 쓰고, 남은 시간이
+   * 너무 짧으면 시작하지 않는다. 그렇게 못 보낸 곳은 실패로 센다.
    */
-  async sendToUser(userId: string, payload: PushPayload): Promise<PushDeliverySummary> {
+  async sendToUser(
+    userId: string,
+    payload: PushPayload,
+    options: { signal?: AbortSignal; deadline?: number } = {},
+  ): Promise<PushDeliverySummary> {
     // 한쪽 채널의 실패가 다른 쪽을 취소하거나 호출부를 되돌리면 안 된다 — 그래서 예외는
     // 여기서 삼키고, 그 사실을 0이 아니라 요약으로 돌려준다.
     const { alimtalk, ...push } = payload;
     const tracked: PushPayload = { ...push, url: withPushOpenId(push.url, push.notificationId) };
-    const nativeDelivery = this.sendNativeToUser(userId, tracked).catch(
+    const nativeDelivery = this.sendNativeToUser(userId, tracked, options.signal).catch(
       (err: unknown): NativeDeliverySummary => {
         this.logger.warn({ userId, err }, 'native push delivery failed');
-        return { devices: 0, delivered: 0, failed: 0, disabled: false };
+        return { devices: 0, delivered: 0, failed: 0, disabled: false, errored: true };
       },
     );
 
-    const webDelivery = this.sendWebPushToUser(userId, tracked);
+    const webDelivery = this.sendWebPushToUser(userId, tracked, options).catch(
+      (err: unknown): WebDeliverySummary => {
+        this.logger.warn({ userId, err }, 'web push delivery failed');
+        return { subscriptions: 0, delivered: 0, failed: 0, disabled: false, errored: true };
+      },
+    );
     const [summary, native] = await Promise.all([webDelivery, nativeDelivery]);
     if (alimtalk !== undefined && push.notificationId !== undefined && this.alimtalk !== undefined) {
       await this.alimtalk.sendIfPushMissed({
@@ -188,6 +203,7 @@ export class WebPushService implements OnModuleInit {
   private async sendNativeToUser(
     userId: string,
     payload: PushPayload,
+    signal?: AbortSignal,
   ): Promise<NativeDeliverySummary> {
     // Configured adapters only. A deployment with push turned off has none, and asking for
     // the environment in that state would throw where the old per-adapter path simply did
@@ -208,11 +224,13 @@ export class WebPushService implements OnModuleInit {
         { userId, platforms: adapters.map((adapter) => adapter.platform) },
         'push adapters are configured but V1_PUSH_ENVIRONMENT is unusable — devices were not notified',
       );
-      return { devices: 0, delivered: 0, failed: 0, disabled: false };
+      return { devices: 0, delivered: 0, failed: 0, disabled: false, errored: true };
     }
 
     const devices = await this.pushDevices.activeTokens(userId, environment);
     if (devices.length === 0) return { devices: 0, delivered: 0, failed: 0, disabled: false };
+    // The lookup can outlive the caller's deadline; nothing may start after it.
+    if (signal?.aborted) return { devices: devices.length, delivered: 0, failed: devices.length, disabled: false };
 
     const byPlatform = new Map<V1PushPlatform, PushTarget[]>();
     for (const device of devices) {
@@ -240,7 +258,7 @@ export class WebPushService implements OnModuleInit {
           return failed;
         }
         try {
-          return await adapter.send(targets, native);
+          return await (signal ? adapter.send(targets, native, signal) : adapter.send(targets, native));
         } catch (err) {
           this.logger.warn({ userId, platform, err }, 'native push adapter failed');
           return failed;
@@ -255,6 +273,7 @@ export class WebPushService implements OnModuleInit {
         failed: total.failed + one.failed,
         // 하나라도 실제로 보냈으면 통로가 꺼진 상태가 아니다.
         disabled: total.disabled && one.disabled,
+        ...(total.errored || one.errored ? { errored: true as const } : {}),
       }),
       { devices: 0, delivered: 0, failed: 0, disabled: true },
     );
@@ -287,6 +306,7 @@ export class WebPushService implements OnModuleInit {
   private async sendWebPushToUser(
     userId: string,
     payload: PushPayload,
+    { signal, deadline }: { signal?: AbortSignal; deadline?: number },
   ): Promise<WebDeliverySummary> {
     if (!this.enabled) return { subscriptions: 0, delivered: 0, failed: 0, disabled: true };
 
@@ -297,60 +317,81 @@ export class WebPushService implements OnModuleInit {
     await Promise.all(
       subscriptions.map((subscription) => {
         // 등록 검사가 생기기 전에 저장된 행도 있다 — 보내기 직전에 다시 보고, 걸리면 그 구독을 지운다.
+        // web-push 는 시작한 요청을 취소할 수 없고, 그 timeout 은 소켓이 그만큼 조용할 때 끊는 값이지 전체 시간 한도가 아니다.
+        // 그래서 시작 직전에 마감을 보고, 시작한 요청은 마감 신호가 오면 기다리지 않고 못 보낸 것으로 센다(늦은 응답은 무시).
+        // 조금씩 계속 응답하는 서버라면 마감 뒤에 기기에 닿을 수는 있다 — 잘못 동작하는 푸시 서버가 필요한 작은 위험이라 받아들인다.
+        const timeout = deadline === undefined ? PUSH_REQUEST_TIMEOUT_MS : Math.min(PUSH_REQUEST_TIMEOUT_MS, deadline - Date.now());
+        if (signal?.aborted || timeout < PUSH_REQUEST_MIN_TIMEOUT_MS) {
+          failed += 1;
+          return undefined;
+        }
         const endpoint = normalizePushEndpoint(subscription.endpoint);
         if (endpoint === null) {
           failed += 1;
           this.logger.warn({ userId, subscriptionId: subscription.id }, '허용되지 않은 웹 푸시 endpoint — 구독 삭제');
           return this.removeSubscription(userId, subscription.id);
         }
-        return webpush
+        const request = webpush
           .sendNotification(
             {
               endpoint,
               keys: { p256dh: subscription.p256dh, auth: subscription.auth },
             },
             JSON.stringify(payload),
+            { timeout },
           )
-          .then(() => {
-            delivered += 1;
-          })
-          .catch(async (error: { statusCode?: number; message?: string }) => {
-            failed += 1;
-            if (error.statusCode === 410 || error.statusCode === 404) {
-              await this.removeSubscription(userId, subscription.id);
-              return;
-            }
-
-            this.logger.warn(
-              {
-                userId,
-                subscriptionId: subscription.id,
-                statusCode: error.statusCode ?? null,
-                message: error.message ?? null,
-              },
-              '웹 푸시 발송 실패',
-            );
-
-            try {
-              await this.prisma.v1WebPushFailureLog.create({
-                data: {
-                  userId,
-                  subscriptionId: subscription.id,
-                  statusCode: error.statusCode ?? null,
-                  endpointSuffix: subscription.endpoint.slice(-6),
-                },
-              });
-            } catch (logError) {
-              this.logger.error(
-                { userId, subscriptionId: subscription.id, err: logError },
-                '웹 푸시 실패 기록(V1WebPushFailureLog) 저장 실패',
-              );
-            }
-          });
+          .then(
+            () => 'delivered' as const,
+            async (error: { statusCode?: number; message?: string }) => {
+              await this.recordWebPushFailure(userId, subscription, error);
+              return 'failed' as const;
+            },
+          );
+        return untilAborted(request, signal).then((outcome) => {
+          if (outcome === 'delivered') delivered += 1;
+          else failed += 1;
+        });
       }),
     );
 
     return { subscriptions: subscriptions.length, delivered, failed, disabled: false };
+  }
+
+  private async recordWebPushFailure(
+    userId: string,
+    subscription: { id: string; endpoint: string },
+    error: { statusCode?: number; message?: string },
+  ): Promise<void> {
+    if (error.statusCode === 410 || error.statusCode === 404) {
+      await this.removeSubscription(userId, subscription.id);
+      return;
+    }
+
+    this.logger.warn(
+      {
+        userId,
+        subscriptionId: subscription.id,
+        statusCode: error.statusCode ?? null,
+        message: error.message ?? null,
+      },
+      '웹 푸시 발송 실패',
+    );
+
+    try {
+      await this.prisma.v1WebPushFailureLog.create({
+        data: {
+          userId,
+          subscriptionId: subscription.id,
+          statusCode: error.statusCode ?? null,
+          endpointSuffix: subscription.endpoint.slice(-6),
+        },
+      });
+    } catch (logError) {
+      this.logger.error(
+        { userId, subscriptionId: subscription.id, err: logError },
+        '웹 푸시 실패 기록(V1WebPushFailureLog) 저장 실패',
+      );
+    }
   }
 
   private async removeSubscription(userId: string, subscriptionId: string): Promise<void> {
@@ -364,4 +405,24 @@ export class WebPushService implements OnModuleInit {
       }
     }
   }
+}
+
+/** `work` 의 결과, 또는 그보다 마감 신호가 먼저 오면 'aborted'(그 뒤의 결과는 버린다). */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T | 'aborted'> {
+  if (!signal) return work;
+  if (signal.aborted) return Promise.resolve('aborted');
+  return new Promise((resolve, reject) => {
+    const onAbort = () => resolve('aborted');
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
 }

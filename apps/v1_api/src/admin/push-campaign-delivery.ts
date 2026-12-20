@@ -242,12 +242,17 @@ export class PushCampaignDeliveryService {
         })));
       for (const summary of results) {
         if (!summary) continue;
+        // A channel whose subscriptions or devices could not be looked up counts this recipient as one failure there,
+        // rather than as a recipient with nothing registered.
+        if (summary.errored || summary.native.errored) {
+          logger.warn(`push campaign ${campaign.id} could not look up a recipient's ${summary.errored ? 'web subscriptions' : 'app devices'}`);
+        }
         tally.webSubscriptions += summary.subscriptions;
         tally.webDelivered += summary.delivered;
-        tally.webFailed += summary.failed;
+        tally.webFailed += summary.failed + (summary.errored ? 1 : 0);
         tally.nativeDevices += summary.native.devices;
         tally.nativeDelivered += summary.native.delivered;
-        tally.nativeFailed += summary.native.failed;
+        tally.nativeFailed += summary.native.failed + (summary.native.errored ? 1 : 0);
       }
     }
     await this.prisma.v1PushCampaign.update({

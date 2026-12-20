@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma, type V1PushCampaign } from '@prisma/client';
 import { AdminContextService, type V1ActiveAdmin } from '../common/admin-context.service';
 import { WebPushService } from '../notifications/web-push.service';
@@ -291,6 +291,10 @@ export class PushCampaignsService {
     // 감사 기록이 먼저다 — 푸시 뒤에 기록이 실패하면 오류를 보고 다시 눌러 두 번 나간다.
     await this.adminContext.logAdminAction(admin, { action: 'push_campaign.test_send', targetType: 'push_campaign', targetId: id });
     const push = await this.webPush.sendToUser(admin.userId, { title: `[시험] ${content.title}`, body: content.body ?? undefined, url: campaign.deepLink ?? undefined });
+    // A failed device lookup is not "no device": say so instead of showing a test send that reached nothing as done.
+    if (push.errored || push.native.errored) {
+      fail(ServiceUnavailableException, 'PUSH_TEST_SEND_LOOKUP_FAILED', '내 기기 목록을 확인하지 못해 일부 기기에 보내지 못했을 수 있어요. 잠시 뒤 다시 시도해 주세요.');
+    }
     return { push };
   }
 

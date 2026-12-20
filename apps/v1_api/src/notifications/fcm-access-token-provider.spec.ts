@@ -26,6 +26,24 @@ describe('FcmAccessTokenProvider', () => {
     };
   }
 
+  it('a stalled token endpoint fails the exchange within the timeout for every waiting caller, and the next call tries again', async () => {
+    // Like a real stalled fetch: only an abort signal ends it.
+    const stalled = jest.fn((_url: string, init: { signal?: AbortSignal }) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    }));
+    const provider = new FcmAccessTokenProvider(pem, clientEmail, () => nowMs, stalled as never, 30);
+    const startedAt = Date.now();
+
+    const results = await Promise.allSettled([provider.current(), provider.current()]);
+
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+    expect(stalled).toHaveBeenCalledTimes(1);
+    stalled.mockImplementationOnce(fetcher);
+    await expect(provider.current()).resolves.toBe('short-lived-access-token');
+    expect(stalled).toHaveBeenCalledTimes(2);
+  });
+
   it('signs and exchanges the Google OAuth assertion', async () => {
     const provider = new FcmAccessTokenProvider(pem, clientEmail, () => nowMs, fetcher);
     await expect(provider.current()).resolves.toBe('short-lived-access-token');

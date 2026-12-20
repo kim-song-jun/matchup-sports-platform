@@ -138,6 +138,8 @@ describe('FcmPushService', () => {
     );
     const request = fetchMock.mock.calls[0][1];
     expect(request.headers.authorization).toBe('Bearer short-lived-access-token');
+    // A hung request is aborted instead of holding the send open.
+    expect(request.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(request.body)).toEqual({
       message: {
         token: 'permanent-fcm-registration-token',
@@ -198,6 +200,65 @@ describe('FcmPushService', () => {
     expect(currentToken).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('sensitive-registration-token');
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('short-lived-access-token');
+  });
+
+  it('a token exchange that times out fails the device as transient without calling FCM, so the caller can retry', async () => {
+    configureCredentials();
+    currentToken.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+    const service = new FcmPushService(pushDevices as never, logger as never);
+    service.onModuleInit();
+
+    await expect(service.send(androidDevices(['token-1']), { notificationId: 'n-1', title: 't' }))
+      .resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith([expect.any(String)]);
+  });
+
+  it('starts no FCM request once the caller aborted, even when the token exchange finishes after it', async () => {
+    configureCredentials();
+    const abort = new AbortController();
+    currentToken.mockImplementationOnce(async () => {
+      abort.abort();
+      return 'short-lived-access-token';
+    });
+    const service = new FcmPushService(pushDevices as never, logger as never);
+    service.onModuleInit();
+
+    await expect(service.send(androidDevices(['token-1']), { notificationId: 'n-1', title: 't' }, abort.signal))
+      .resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    // The device did nothing wrong: its failure counters stay as they were.
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith([]);
+  });
+
+  it('cancels a request in flight on abort; a device FCM already answered still counts as delivered', async () => {
+    configureCredentials();
+    const abort = new AbortController();
+    let answered!: () => void;
+    const firstAnswered = new Promise<void>((resolve) => { answered = resolve; });
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const { message } = JSON.parse(init.body as string) as { message: { token: string } };
+      if (message.token === 'token-1') {
+        answered();
+        return new Response(JSON.stringify({ name: 'message-id' }), { status: 200 });
+      }
+      return new Promise((_resolve, reject) => {
+        init.signal!.addEventListener('abort', () => reject(new DOMException('This operation was aborted', 'AbortError')));
+      });
+    });
+    const service = new FcmPushService(pushDevices as never, logger as never);
+    service.onModuleInit();
+    const devices = androidDevices(['token-1', 'token-2']);
+
+    const sending = service.send(devices, { notificationId: 'n-1', title: 't' }, abort.signal);
+    await firstAnswered;
+    abort.abort();
+
+    // Cancelled now, not at the request timeout.
+    const promptly = new Promise((resolve) => { setTimeout(() => resolve('still waiting'), 1_000).unref(); });
+    await expect(Promise.race([sending, promptly])).resolves.toEqual({ devices: 2, delivered: 1, failed: 1, disabled: false });
+    expect(pushDevices.recordSuccessfulDeliveries).toHaveBeenCalledWith([devices[0]!.id]);
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith([]);
   });
 
   it('serves Android devices only', () => {

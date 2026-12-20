@@ -362,27 +362,36 @@ function isNotificationSummaryQuery(query: Query): boolean {
   return key.every((part, index) => query.queryKey[index] === part);
 }
 
-// A chat notification for the room being read adds exactly one unread row: the bell badge is bumped from cache
-// and every other notification query is only marked stale, so the next screen that shows them refetches.
-async function absorbOpenRoomChatNotification(queryClient: QueryClient): Promise<void> {
-  void queryClient.invalidateQueries({
-    queryKey: v1Keys.notificationsRoot(),
-    predicate: (query) => !isNotificationSummaryQuery(query),
-    refetchType: 'none',
-  });
+// The bell badge is moved from cache by `delta`. A read already in flight may predate the change and would overwrite
+// it: cancel it, and write only after the cancel has settled (TanStack's optimistic-update order).
+async function shiftUnreadSummary(queryClient: QueryClient, delta: number): Promise<void> {
   const summaryKey = v1Keys.notificationUnreadSummary();
-  // A read already in flight predates this notification and would overwrite the increment: cancel it, and write
-  // only after the cancel has settled (TanStack's optimistic-update order).
   await queryClient.cancelQueries({ queryKey: summaryKey, exact: true });
   if (queryClient.getQueryData<V1NotificationsPage>(summaryKey) === undefined) {
-    // No count to increment yet (first read still pending): read it again instead of dropping the event.
+    // No count to move yet (first read still pending): read it again instead of dropping the event.
     void queryClient.invalidateQueries({ queryKey: summaryKey, exact: true });
     return;
   }
   queryClient.setQueryData<V1NotificationsPage>(summaryKey, (page) => page && {
     ...page,
-    unreadCount: page.unreadCount + 1,
+    unreadCount: Math.max(0, page.unreadCount + delta),
   });
+}
+
+// Notification lists other than the bell summary: refetched if on screen ('active'), otherwise only marked stale.
+function refreshNotificationLists(queryClient: QueryClient, refetchType: 'active' | 'none'): void {
+  void queryClient.invalidateQueries({
+    queryKey: v1Keys.notificationsRoot(),
+    predicate: (query) => !isNotificationSummaryQuery(query),
+    refetchType,
+  });
+}
+
+/** `notification:read` count — rows the server read because the user read the room. */
+function readNotificationCount(payload: unknown): number | null {
+  if (typeof payload !== 'object' || payload === null || !('count' in payload)) return null;
+  const { count } = payload;
+  return typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : null;
 }
 
 export function useV1NotificationSocket(): void {
@@ -391,19 +400,39 @@ export function useV1NotificationSocket(): void {
   useEffect(() => {
     if (hasMemberAccessHint()) return;
     const socket = getV1Socket();
-    const handler = (payload: unknown) => {
+    const onNew = (payload: unknown) => {
       const roomId = chatNotificationRoomId(payload);
       if (roomId !== null && openChatRooms.get(queryClient)?.has(roomId) && document.visibilityState === 'visible') {
-        void absorbOpenRoomChatNotification(queryClient);
+        // A chat notification for the room being read adds exactly one unread row; the read receipt that follows
+        // takes it back off through `notification:read`. No list is on screen inside a room, so none is refetched.
+        refreshNotificationLists(queryClient, 'none');
+        void shiftUnreadSummary(queryClient, 1);
         return;
       }
       queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });
       queryClient.invalidateQueries({ queryKey: v1Keys.notificationUnreadSummary() });
     };
-    socket.on('notification:new', handler);
+    // Reading a room reads its chat notification row: the bell drops by the rows read, and a list showing them
+    // picks up their read state.
+    const onRead = (payload: unknown) => {
+      const count = readNotificationCount(payload);
+      refreshNotificationLists(queryClient, 'active');
+      if (count === null) {
+        queryClient.invalidateQueries({ queryKey: v1Keys.notificationUnreadSummary() });
+        return;
+      }
+      void shiftUnreadSummary(queryClient, -count);
+    };
+    // A message merged into an unread chat row changes its text and count but not the bell.
+    const onUpdated = () => refreshNotificationLists(queryClient, 'active');
+    socket.on('notification:new', onNew);
+    socket.on('notification:read', onRead);
+    socket.on('notification:updated', onUpdated);
     const releaseChatSync = retainChatSync(queryClient, socket);
     return () => {
-      socket.off('notification:new', handler);
+      socket.off('notification:new', onNew);
+      socket.off('notification:read', onRead);
+      socket.off('notification:updated', onUpdated);
       releaseChatSync();
     };
   }, [queryClient]);

@@ -194,6 +194,18 @@ describe('PushCampaignsService', () => {
       expect(ctx.notifications).toHaveLength(0);
     });
 
+    it.each([
+      ['웹 구독', { errored: true }, {}],
+      ['앱 기기', {}, { errored: true }],
+    ])('시험 발송에서 %s 조회가 실패하면 보냈다고 하지 않고 오류로 알린다', async (_name, web, native) => {
+      const ctx = setup();
+      const row = await draft(ctx, ad(), ownerA);
+      ctx.webPush.sendToUser.mockResolvedValueOnce({
+        subscriptions: 0, delivered: 0, failed: 0, disabled: false, ...web, native: { devices: 0, delivered: 0, failed: 0, disabled: false, ...native },
+      } as never);
+      expect(await code(ctx.service.testSend(row.id, ownerA))).toBe('PUSH_TEST_SEND_LOOKUP_FAILED');
+    });
+
     it('시험 발송은 감사 기록이 실패하면 푸시를 보내지 않는다', async () => {
       const ctx = setup();
       const row = await draft(ctx, ad(), ownerA);

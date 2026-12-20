@@ -16,8 +16,6 @@ export type ScheduleListItemModel = {
   stateLabel: string;
   /** 취소/완료는 muted, 예정은 default — 배지 색 결정에 사용(가확정 MATCH도 muted로 오버라이드) */
   stateTone: 'default' | 'muted';
-  /** MATCH 타입이 아직 가확정(상대팀 미확정) 상태일 때만 true — 카드 반투명 처리 트리거 */
-  isTentative: boolean;
   /** 캘린더 그루핑용 로컬 날짜 키 (YYYY-MM-DD) */
   dateKey: string;
   dateTimeLabel: string;
@@ -212,7 +210,8 @@ export type ScheduleManageActionsModel = {
   completeDisabledReason: string | null;
   cancelPending: boolean;
   completePending: boolean;
-  reminders: Array<{ kind: 'rsvp_deadline' | 'guest_recruitment_close'; label: string; onTrigger: () => void; pending: boolean; visible: boolean }>;
+  /** 자동 알림이 언제 나가는지 알리는 안내 문장들 — `scheduleAutoReminderNotice`. 없으면 빈 배열. */
+  autoReminderNotice: string[];
 };
 
 export type ScheduleHistoryEntry = {
@@ -317,8 +316,6 @@ export type MyScheduleItemModel = {
   stateLabel: string;
   /** 취소/완료는 muted, 예정은 default — 배지 색 결정에 사용 (ScheduleListItemModel과 동일 관례) */
   stateTone: 'default' | 'muted';
-  /** MATCH 타입이 아직 가확정(상대팀 미확정) 상태일 때만 true — 카드 반투명 처리 트리거 */
-  isTentative: boolean;
   dateTimeLabel: string;
   myAttendanceLabel: string | null;
   href: string;

@@ -257,6 +257,7 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
 | `team_invitation_accepted` | 초대한 사람 — **안 읽은 동안 한 줄** | ○○님이 초대를 수락했어요 → `○○님 외 N명이 초대를 수락했어요` / `"팀명" 멤버가 됐어요.` | 팀 상세 |
 | `team_schedule_created` | 활성 멤버(만든 사람 제외) | 새 일정이 올라왔어요 / `"팀명" · 제목 · 10/6 (화) 19:00. 참석 여부를 알려 주세요.` | 일정 상세 |
 | `team_schedule_cancelled` | '불참' 응답자·취소한 본인을 뺀 활성 멤버 + 승인된 용병(공개 일정일 때만) | 일정이 취소됐어요 / `"팀명" · 제목(10/6 (화) 19:00) · 취소 사유` | 일정 상세 |
+| `team_schedule_changed` | '불참' 응답자·고친 본인을 뺀 활성 멤버(비공개 일정은 팀장·매니저만) + 승인된 용병(공개 일정일 때만). 시작·종료 시각이 바뀌고 새 종료 시각이 아직 안 지났을 때만 | 일정 시간이 바뀌었어요 / `"팀명" · 제목 · 10/6 (화) 19:00 → 21:00. 참석 여부를 다시 확인해 주세요.`(끝 시각만 바뀌면 `종료 10/6 (화) 21:00 → 22:00`) | 일정 상세 |
 | `team_match_application_received` | 호스트 팀 팀장·매니저 | ○○ 팀이 팀매치를 신청했어요 / `"우리 팀명" · 친선 팀매치 · 일시 · 승인하거나 거절해 주세요.` | `/team-matches/:id` |
 | `admin_team_match_application_received` | 플랫폼 모집을 만든 운영자(지금도 활성 owner·ops일 때), 아니면 활성 owner·ops 전원. 신청한 본인은 제외. 리그·대회 연결 매치 제외. `businessKey` `tm-app-admin:{신청 상태 변경 로그 id}:{수신자}` 로 중복 방지 | 새 팀매치 신청이 왔어요 / `신청 팀 → 모집 제목` | `/admin/team-matches/:id` |
 | `team_match_lineup_included` | 제출된 친선 참석명단의 선수(지금도 활성 팀원) | 참석명단에 올랐어요 / `"팀명" · vs 상대팀 · 일시 · 장소` | `/team-matches/:id` |
@@ -269,8 +270,8 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
   보내지 않는다. 킥오프 2시간 안에 제출하면 킥오프 알림 키(`game-kickoff:…`)로 써서 뒤이은 킥오프 알림과 한 건으로 합친다.
   첫 기록 뒤 늦게 추가된 선수(`POST /team-matches/:id/lineup/late-additions`, 게스트 제외)는 추가할 때 **그 사람에게만** 한 번 간다 —
   outbox 키 `team-match-lineup-included:{lineupId}:{userId}`, payload `{ lineupId, userId }`(제출본에 원래 있던 선수는 이때 받지 않는다).
-- **발송 경로**: 일정 생성·취소와 참석명단 포함은 같은 트랜잭션의 outbox 행(`SCHEDULE_CREATED_NOTIFICATION`·
-  `SCHEDULE_CANCELLED_NOTIFICATION`·`TEAM_MATCH_LINEUP_INCLUDED_NOTIFICATION`)을 게임 운영 워커가 받아 쓴다(실시간 소켓 이벤트 없음 — 목록 polling 으로 보인다).
+- **발송 경로**: 일정 생성·취소·시간 변경과 참석명단 포함은 같은 트랜잭션의 outbox 행(`SCHEDULE_CREATED_NOTIFICATION`·
+  `SCHEDULE_CANCELLED_NOTIFICATION`·`SCHEDULE_CHANGED_NOTIFICATION`·`TEAM_MATCH_LINEUP_INCLUDED_NOTIFICATION`)을 게임 운영 워커가 받아 쓴다(실시간 소켓 이벤트 없음 — 목록 polling 으로 보인다).
 - **밤(KST 21~09시)**: `NotificationsService` 를 거치는 팀(`teamEnabled`)·경기(`teamMatchEnabled`) 사건 알림은 알림함 행만 남기고 푸시하지 않는다(아침에 몰아 보내지도 않음).
   그 밤이 끝나기(다음 9시) 전에 시작하는 일정·경기에 관한 알림은 밤에도 푸시한다.
   `WebPushService.sendToUser` 를 직접 부르는 경기 결과 확정(리그·팀매치)·출전정지·경고 임박·기록 연결(승인 요청·승인·거절·만료) 알림은 이 보류를 받지 않고 밤에도 푸시한다.

@@ -150,8 +150,6 @@ import type {
   V1CancelScheduleDto,
   V1CancelScheduleResult,
   V1CompleteScheduleResult,
-  V1TriggerScheduleReminderDto,
-  V1TriggerScheduleReminderResult,
   V1SetScheduleAttendanceDto,
   V1SetScheduleAttendanceResult,
   V1CreateGuestRecruitmentDto,
@@ -1649,17 +1647,6 @@ export function useV1CompleteTeamSchedule(teamId: string, scheduleId: string) {
       queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
     },
-  });
-}
-
-export function useV1TriggerScheduleReminder(teamId: string, scheduleId: string) {
-  return useMutation({
-    mutationFn: (body: V1TriggerScheduleReminderDto) =>
-      v1Post<V1TriggerScheduleReminderResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/reminders`,
-        body,
-        idempotencyInit(),
-      ),
   });
 }
 

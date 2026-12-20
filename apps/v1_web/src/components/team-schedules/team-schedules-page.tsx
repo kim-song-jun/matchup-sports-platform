@@ -133,10 +133,6 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
                   </span>
                 }
                 chev
-                // 매치 ↔ 팀일정 연동: 가확정(상대팀 미확정) MATCH 카드는 반투명 처리 — 캘린더
-                // 그리드의 "이번 달이 아닌 날"과 같은 opacity 값을 재사용한다(위 191행 부근).
-                // 색만으로 정보를 전달하지 않도록 위 trailing 배지 텍스트가 항상 함께 있다.
-                style={item.isTentative ? { opacity: 0.35 } : undefined}
               />
             ))}
           </div>
@@ -452,23 +448,17 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
                         >
                           일정 취소
                         </button>
-                        {manage.reminders.filter((reminder) => reminder.visible).map((reminder) => (
-                          <button
-                            key={reminder.kind}
-                            type="button"
-                            className="tm-btn tm-btn-sm tm-btn-neutral"
-                            disabled={reminder.pending}
-                            onClick={reminder.onTrigger}
-                          >
-                            {reminder.pending ? '전송 중…' : reminder.label}
-                          </button>
-                        ))}
                       </div>
                       {!manage.canComplete && manage.completeDisabledReason ? (
                         <div id={`${detailId}-complete-reason`} className="tm-text-caption" style={{ marginTop: 'var(--spacing-2)' }} role="status">
                           {manage.completeDisabledReason}
                         </div>
                       ) : null}
+                      {manage.autoReminderNotice.map((line) => (
+                        <div key={line} className="tm-text-caption" style={{ marginTop: 'var(--spacing-2)' }}>
+                          {line}
+                        </div>
+                      ))}
                     </Card>
                   </section>
                 ) : null}
@@ -1068,13 +1058,18 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
               error={fieldErrors.startAt}
               onChange={(e) => model.onFieldChange('startAt', e.target.value)}
             />
-            <TextField
-              label="종료 시각"
-              type="datetime-local"
-              value={draft.endAt}
-              error={fieldErrors.endAt}
-              onChange={(e) => model.onFieldChange('endAt', e.target.value)}
-            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-1)' }}>
+              <TextField
+                label="종료 시각"
+                type="datetime-local"
+                value={draft.endAt}
+                error={fieldErrors.endAt}
+                onChange={(e) => model.onFieldChange('endAt', e.target.value)}
+              />
+              {model.mode === 'edit' ? (
+                <div className="tm-text-caption">시작·종료 시각을 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.</div>
+              ) : null}
+            </div>
             <TextField
               label="정원"
               optional
@@ -1166,7 +1161,6 @@ export function MySchedulePageView({ model }: { model: MyScheduleViewModel }) {
                   </span>
                 }
                 chev
-                style={item.isTentative ? { opacity: 0.35 } : undefined}
               />
             ))}
           </div>

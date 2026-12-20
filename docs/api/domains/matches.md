@@ -5,7 +5,6 @@
 | Method | Path | Auth | 설명 |
 |---|---|---|---|
 | GET | `/matches` | No | 목록 조회 |
-| GET | `/home/recommendations` | No | 신청 가능한 추천 매치 |
 | GET | `/me/matches` | Yes | 내가 참가/생성한 매치 목록(`MyMatchesController`, `mode=joined\|created`) |
 | GET | `/matches/me/recent-venues` | Yes | 최근 사용 장소 목록(생성 폼 자동완성용) |
 | POST | `/matches` | Yes | 생성 (`CreatorProfileGuard` — 프로필 미완성 시 `422 PROFILE_COMPLETION_REQUIRED`) |
@@ -61,7 +60,7 @@
 - `pageInfo.nextCursor` 는 `"<묶음>:<id>@<기준 시각 epoch ms>"`(`live:`/`open:`/`scheduled:`/`closed:`/`ended:`) 형태다. 기준 시각은 첫 페이지를 읽은 시각이며, 이후 페이지도 이 시각으로 묶음을 정한다 — 넘기는 도중 1페이지 마지막 매치가 시작하거나 마감돼도 카드가 묶음 사이를 옮기거나 건너뛰지 않는다. 기준 시각은 묶음 판정에만 쓰고 공개 범위(모집 중 여부·최근 7일 등)는 항상 요청 시각으로 판정한다. 요청 시각보다 미래인 기준 시각은 요청 시각으로 내려 읽고, 시각이 깨진 커서와 예전 형식 커서(`upcoming:`/`past:`/`latest:`)는 첫 페이지부터 다시 읽는다. 커서 행이 그사이 목록 조건을 벗어나도 다음 매치는 건너뛰지 않고 이어서 돌려준다. 클라이언트는 받은 순서를 다시 정렬하지 않는다.
 - `status`를 생략한 일반 목록은 시작 전 raw `recruiting`/`closed`와 최근 7일 안에 시작·완료된 매치를 포함한다. raw 상태는 mutation guard를 위해 그대로 두고, 화면 상태는 `displayState`로 구분한다: 시작 전 `recruiting|closed|full`, 진행 조건 충족 시 `startAt <= now < endAt`은 `in_progress`, `endAt <= now`(종료 시각이 없으면 시작 시각부터)는 `completion_pending`, 완료 확정 뒤에는 `completed`다.
 - `completion_pending` 매치는 호스트가 확정 명단에서 참가자별 `completed|no_show`를 지정하고 완료할 수 있다. 완료·미완료 모두 공개 목록에는 최대 7일만 유지되며, `/me/matches` 이력은 이 공개 보존 기간의 영향을 받지 않는다.
-- `sort=recommended` 목록과 `GET /home/recommendations`는 경기 시작 전인 raw `recruiting` 중 신청 마감이 없거나 아직 지나지 않은 항목만 포함한다.
+- `sort=recommended` 목록과 `GET /home` 의 `recommendations`(최대 5개)는 경기 시작 전인 raw `recruiting` 중 신청 마감이 없거나 아직 지나지 않은 항목만 포함한다.
 - Each list item includes `host.userId`, `host.displayName`, `host.profileImageUrl`, and `host.trustState`.
   `host.displayName` resolves the creator profile nickname first, then the profile display name, then the semantic `호스트` fallback.
 - Level response fields: `levelLabel`, `minLevel`, `maxLevel`

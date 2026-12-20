@@ -5796,15 +5796,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   color: var(--text-caption);
 }
 
-/* iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다 — 폰 폭에서만 입력 글자를 16px 로 올린다.
- * .tm-input(위쪽)과 .tm-list-search-field 의 기본 15px 뒤에 와야 이긴다. */
-@media (max-width: 767px) {
-  .tm-input,
-  .tm-list-search-field {
-    font-size: var(--font-size-input);
-  }
-}
-
 .tm-list-search-clear,
 .tm-list-search-submit {
   width: 44px;
@@ -14330,4 +14321,17 @@ a.tm-rank-sheet-name {
 
 .tm-schedule-visibility-text .tm-text-body {
   color: var(--text-caption);
+}
+
+/* iOS zooms the page when a field under 16px takes focus, so phone widths raise field text to 16px.
+ * This block must stay after every rule it overrides (same specificity, later wins). New text fields
+ * with their own font-size must be added here. */
+@media (max-width: 767px) {
+  .tm-input,
+  .tm-list-search-field,
+  .tm-region-sheet-search input,
+  .tm-reviews-searchbar input,
+  textarea.tm-chat-input-placeholder {
+    font-size: var(--font-size-input);
+  }
 }

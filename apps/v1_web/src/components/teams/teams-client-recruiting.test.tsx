@@ -100,6 +100,60 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
     expect(screen.queryByRole('region', { name: /팀원 모집 중/ })).not.toBeInTheDocument();
   });
 
+  // 모집 줄은 인증·내 지역을 기다렸다 도착하는데, 서버가 그려 둔 목록 위로 끼어들면 목록 전체가 밀려 내려간다(alpha /teams CLS 0.16).
+  describe('답이 오기 전의 자리', () => {
+    const stripSlot = (container: HTMLElement) => container.querySelector('.tm-recruit-strip');
+    const listOf = (container: HTMLElement) => container.querySelector('.tm-team-card-stack');
+
+    it('모집 줄 자리에 스켈레톤을 두고, 목록은 그 아래에 그린다', () => {
+      hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true });
+      const { container } = render(<TeamListPageClient />);
+
+      expect(screen.queryByRole('region', { name: /팀원 모집 중/ })).not.toBeInTheDocument();
+      const slot = stripSlot(container)!;
+      expect(slot).toHaveAttribute('aria-hidden', 'true');
+      expect(slot.querySelector('.tm-recruit-strip-head')).not.toBeNull();
+      expect(slot.querySelectorAll('.tm-recruit-strip-row > .tm-recruit-tile-skeleton')).toHaveLength(2);
+      expect(slot.compareDocumentPosition(listOf(container)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('답이 오면 스켈레톤이 같은 자리의 실제 줄로 바뀐다', () => {
+      hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true });
+      const queryClient = new QueryClient();
+      const tree = () => <QueryClientProvider client={queryClient}><TeamListPageClient /></QueryClientProvider>;
+      const { container, rerender } = rtlRender(tree());
+      const before = stripSlot(container)!.previousElementSibling;
+
+      hookMocks.useV1RecruitingTeams.mockReturnValue({
+        data: { pages: [{ items: [{ ...listTeam('t1', '종점FS', true), recruitment }], pageInfo: { nextCursor: null, hasNext: false, totalCount: 1 } }] },
+        isPending: false,
+      });
+      rerender(tree());
+
+      expect(container.querySelector('.tm-recruit-tile-skeleton')).toBeNull();
+      expect(screen.getByRole('region', { name: '팀원 모집 중 1' })).toBe(stripSlot(container));
+      expect(stripSlot(container)!.previousElementSibling).toBe(before);
+    });
+
+    it('모집 중인 팀이 없다는 답이 오면 자리를 걷는다', () => {
+      hookMocks.useV1RecruitingTeams.mockReturnValue({
+        data: { pages: [{ items: [], pageInfo: { nextCursor: null, hasNext: false, totalCount: 0 } }] },
+        isPending: false,
+      });
+      const { container } = render(<TeamListPageClient />);
+
+      expect(stripSlot(container)).toBeNull();
+    });
+
+    it('줄을 싣지 않는 목록(필터 중)에는 자리도 잡지 않는다', () => {
+      searchParamsMock.value = new URLSearchParams(`regionId=${SEOUL.id}`);
+      hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true });
+      const { container } = render(<TeamListPageClient />);
+
+      expect(stripSlot(container)).toBeNull();
+    });
+  });
+
   it('목록 카드는 모집 중인 팀에만 모집 중 배지를 단다', () => {
     hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined });
     render(<TeamListPageClient />);

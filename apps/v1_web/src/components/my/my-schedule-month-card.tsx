@@ -27,7 +27,7 @@ const LIMIT = 100;
 const UPCOMING_COUNT = 2;
 
 /** 넓은 화면(PC 웹)의 마이페이지 월 달력. 왼쪽에서 날짜를 고르면 오른쪽에 그날과 다가오는 일정이 나온다. */
-export function MyScheduleMonthCard({ now: nowProp }: { /** 시험용 — 오늘을 고정한다. */ now?: Date }) {
+export function MyScheduleMonthCard({ now: nowProp, reveal }: { /** 시험용 — 오늘을 고정한다. */ now?: Date; reveal: boolean }) {
   const now = useMemo(() => nowProp ?? new Date(), [nowProp]);
   const today = todayKey(now);
   const [selected, setSelected] = useState(today);
@@ -74,6 +74,7 @@ export function MyScheduleMonthCard({ now: nowProp }: { /** 시험용 — 오늘
   const helpId = useId();
   const [helpOpen, setHelpOpen] = useState(false);
 
+  if (!reveal) return null;
   return (
     <div className="tm-my-month">
       <Card pad={20}>

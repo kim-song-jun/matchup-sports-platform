@@ -291,6 +291,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
       }))
       : undefined,
     recruitingStrip: recruitingStripApplicable ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], selectedSportId) : undefined,
+    recruitingStripLoading: recruitingStripApplicable && recruitingQuery.isPending,
     search: searchModel,
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
     filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),

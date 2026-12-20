@@ -196,6 +196,20 @@ export function TeamRecruitingStrip({ strip }: { readonly strip: RecruitingStrip
   );
 }
 
+/** 모집 줄이 도착하기 전의 자리 — 머리(44px)와 타일 한 줄을 같은 칸으로 잡아, 도착하며 아래 목록을 밀지 않게 한다. */
+export function TeamRecruitingStripSkeleton() {
+  return (
+    <div className="tm-my-team-section tm-recruit-strip" aria-hidden="true">
+      <div className="tm-recruit-strip-head">
+        <div className="tm-skeleton tm-recruit-strip-title-skeleton" />
+      </div>
+      <div className="tm-recruit-strip-row">
+        {[0, 1].map((index) => <div key={index} className="tm-skeleton tm-recruit-tile-skeleton" />)}
+      </div>
+    </div>
+  );
+}
+
 export type TeamRecruitStripModel = {
   /** 구하는 포지션 이름. 빈 배열은 '포지션 무관'. */
   positionLabels: string[];

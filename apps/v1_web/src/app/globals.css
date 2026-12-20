@@ -5570,10 +5570,25 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  /* 「전체 보기」 링크의 44px 가 정한 높이 — 스켈레톤 머리도 같은 높이를 잡는다. */
+  min-height: 44px;
 }
 
 .tm-recruit-strip-count {
   color: var(--blue500);
+}
+
+.tm-recruit-strip-title-skeleton {
+  width: 120px;
+  height: 20px;
+  border-radius: var(--radius-tight);
+}
+
+/* 실제 타일과 같은 폭, 높이는 설명이 한 줄인 타일(148px)이다. */
+.tm-recruit-tile-skeleton {
+  flex: 0 0 160px;
+  height: 148px;
+  border-radius: var(--radius-container);
 }
 
 .tm-recruit-strip-more {
@@ -9841,6 +9856,12 @@ textarea.tm-chat-input-placeholder::placeholder {
   border-top: 8px solid var(--grey100);
 }
 .tm-my-block-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.tm-my-block-title-skeleton { width: 96px; height: 20px; border-radius: var(--radius-tight); }
+.tm-my-rows-skeleton { display: grid; gap: 8px; margin-top: 8px; }
+.tm-my-row-skeleton { height: 56px; border-radius: var(--radius-field); }
+.tm-my-profile-avatar-skeleton { flex-shrink: 0; width: 48px; height: 48px; border-radius: var(--radius-circle); }
+.tm-my-profile-name-skeleton { width: 96px; height: 20px; border-radius: var(--radius-tight); }
+.tm-my-profile-meta-skeleton { width: 144px; height: 14px; border-radius: var(--radius-tight); }
 .tm-my-block-head h2 { margin: 0; }
 .tm-my-block-head .tm-my-cal-help { margin: 0; }
 .tm-my-block-head .tm-team-detail-more-link { margin-left: auto; }

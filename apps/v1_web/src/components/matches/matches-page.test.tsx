@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatchCreatePageView, MatchDetailPageView, MatchListPageView } from './matches-page';
 import { applyLabel, getMatchCreateViewModel, getMatchDetailViewModel, getMatchListViewModel } from './matches.view-model';
 import { getStatus, getViewerState, toMatchCard } from './matches.card-model';
-import { toDetailMode, toEndedNotice } from './matches.mode';
+import { toDetailMode, toEndedNotice, toRejectedNotice } from './matches.mode';
 import type { V1Match } from '@/types/api';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { enterFrom } from '@/test/back-origin';
@@ -199,6 +199,62 @@ describe('MatchDetailPageView — 호스트가 승인을 취소한 신청자', (
     render(<MatchDetailPageView model={removedModel({}, null)} />);
     expect(screen.queryByText(/사유:/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/이제 이 경기의 참가자가 아니에요/).length).toBeGreaterThan(0);
+  });
+});
+
+describe('MatchDetailPageView — 호스트가 신청을 거절한 신청자', () => {
+  function rejectedModel(canReapply: boolean | undefined = true) {
+    const data: V1Match = {
+      id: 'rejected-1', title: '신청이 거절된 매치', sportName: '풋살', placeName: '합성 구장',
+      startsAt: '2099-10-02T09:00:00.000Z', endsAt: '2099-10-02T11:00:00.000Z',
+      capacityText: '1/6명', capacity: 6, participantCount: 1,
+      status: 'recruiting', displayState: 'recruiting', viewerState: 'rejected',
+      viewer: { state: 'rejected', applicationId: 'app-1', participantId: null, canApply: false, rejectedAt: '2026-12-20T03:00:00.000Z' },
+      hostParticipates: true, imageUrl: null, rulesText: null,
+    };
+    const status = getStatus(data);
+    const viewer = getViewerState(data);
+    const fallback = getMatchDetailViewModel(toDetailMode(viewer, status));
+    return {
+      ...fallback,
+      mode: toDetailMode(viewer, status),
+      rejectedNotice: toRejectedNotice(viewer, status, { rejectedAt: data.viewer?.rejectedAt, canReapply }),
+      applyLabel: applyLabel(viewer, status, canReapply),
+      statusLabel: '신청 가능',
+      onApply: vi.fn(),
+      match: { ...toMatchCard(data, fallback.match), description: '', isOnline: false, place: null, rules: [], participants: [] },
+    };
+  }
+
+  it('모바일 하단 바와 데스크톱 신청 카드 모두 신청 버튼 바로 위에서 거절 사실을 말하고, 본문에는 되풀이하지 않는다', () => {
+    const { container } = render(<MatchDetailPageView model={rejectedModel()} />);
+    for (const selector of ['.tm-match-detail-fixed-cta', '.tm-match-detail-desktop-cta']) {
+      const bar = container.querySelector<HTMLElement>(selector)!;
+      const barView = within(bar);
+      const notice = barView.getByText('12월 20일 신청이 거절됐어요');
+      const button = barView.getByRole('button', { name: '다시 신청하기' });
+      expect(button).toBeEnabled();
+      expect(notice.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(barView.getByText('다시 신청할 수 있어요. 호스트가 한 번 더 확인해요.')).toBeInTheDocument();
+      expect(barView.getByText('신청 가능')).toBeInTheDocument();
+    }
+    for (const selector of ['.tm-match-detail-desktop-layout .tm-match-detail-body', '.tm-match-detail-body.tm-hide-desktop']) {
+      expect(within(container.querySelector<HTMLElement>(selector)!).queryByText(/신청이 거절됐어요/)).not.toBeInTheDocument();
+    }
+  });
+
+  it('신청할 수 없는 매치면 거절 사실만 말하고 버튼은 막힌 이유를 그대로 보여 준다', () => {
+    const model = { ...rejectedModel(false), onApply: undefined, applyLabel: '정원이 가득 찼어요.' };
+    render(<MatchDetailPageView model={model} />);
+    expect(screen.getAllByText('12월 20일 신청이 거절됐어요').length).toBe(2);
+    expect(screen.queryByText(/다시 신청할 수 있어요/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('지금은 이 매치에 다시 신청할 수 없어요.').length).toBe(2);
+    for (const button of screen.getAllByRole('button', { name: '정원이 가득 찼어요.' })) expect(button).toBeDisabled();
+  });
+
+  it('거절되지 않은 신청자에게는 거절 안내가 없다', () => {
+    render(<MatchDetailPageView model={{ ...rejectedModel(), rejectedNotice: null }} />);
+    expect(screen.queryByText(/신청이 거절됐어요/)).not.toBeInTheDocument();
   });
 });
 

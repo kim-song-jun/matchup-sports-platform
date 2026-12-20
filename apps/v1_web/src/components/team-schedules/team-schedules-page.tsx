@@ -1128,6 +1128,21 @@ export function MySchedulePageView({ model }: { model: MyScheduleViewModel }) {
             ))}
           </div>
         )}
+        {!model.error && !model.loading && model.hasNextPage ? (
+          <>
+            {model.loadMoreError ? (
+              <p role="alert" className="tm-text-caption tm-load-more-error">다음 목록을 불러오지 못했어요. 다시 시도해 주세요.</p>
+            ) : null}
+            <button
+              type="button"
+              className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more"
+              disabled={model.loadMorePending}
+              onClick={model.onLoadMore}
+            >
+              {model.loadMorePending ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
+            </button>
+          </>
+        ) : null}
       </div>
   );
 }

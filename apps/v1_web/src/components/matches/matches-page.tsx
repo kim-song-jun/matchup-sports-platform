@@ -292,6 +292,8 @@ export function MatchDetailPageSkeleton() {
 export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDetailViewModel; lifecyclePanel?: React.ReactNode }) {
   const { match, mode } = model;
   const [heroMessage, setHeroMessage] = useState('');
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef);
   const locked = mode === 'pending' || mode === 'approved' || mode === 'closed' || match.status === 'full';
   const canRunAction = Boolean(model.onApply);
   const applyTracking = model.startsApply ? gaClick('match_apply_start') : undefined;
@@ -332,6 +334,10 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
       ? <StateCard tone="orange" title={mode === 'mine' ? '종료 확인이 필요해요' : '경기 종료를 확인하고 있어요'} body={mode === 'mine' ? '참여 여부를 확인한 뒤 매치를 완료해 주세요.' : '호스트가 참여 여부를 확인하면 완료 상태로 바뀌어요.'} />
       : null;
   const endedNoticeCard = model.endedNotice ? <StateCard tone="orange" title={model.endedNotice.title} body={model.endedNotice.body} /> : null;
+  // 신청 버튼 바로 위 — 본문이 아니라 버튼 옆에 둬야 거절 알림으로 들어온 사람이 스크롤 없이 이유를 보고 누른다.
+  const rejectedNoticeCard = model.rejectedNotice
+    ? <StateCard tone="orange" title={model.rejectedNotice.title} body={model.rejectedNotice.body} style={{ marginTop: 0, marginBottom: 12 }} />
+    : null;
   const isPostStartLifecycle = match.lifecycleStatus === 'in_progress' || match.lifecycleStatus === 'completion_pending';
   const approvedStateCard = model.noShow
     ? <StateCard tone="grey" title="불참으로 기록됐어요" body="호스트가 불참으로 확인한 경기예요. 개인 경기 기록과 후기 대상에서 빠져요." />
@@ -491,6 +497,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
                 <span className="tm-text-label">{model.statusLabel ?? (model.completed ? '참여 완료' : match.actionLabel)}</span>
               </div>
             )}
+            {rejectedNoticeCard}
             <div className="tm-match-detail-desktop-cta-actions">
               {showChat ? (
                 <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral" {...gaClick('detail_chat')}>
@@ -572,7 +579,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
       </article>
 
       {/* Mobile-only fixed CTA — hidden on desktop (CSS: .tm-match-detail + .tm-fixed-cta) */}
-      <div className="tm-fixed-cta tm-match-detail-fixed-cta tm-hide-desktop">
+      <div ref={fixedCtaRef} className="tm-fixed-cta tm-match-detail-fixed-cta tm-hide-desktop">
         {isDeadlinePassedClosed ? null : (
           <div className="tm-match-detail-fixed-cta-state">
             <span className="tm-text-caption">{mode === 'mine' ? '내가 만든 매치' : '신청 상태'}</span>
@@ -583,6 +590,7 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
             )}
           </div>
         )}
+        {rejectedNoticeCard}
         <div className={showChat || mode === 'mine' ? 'tm-match-detail-fixed-cta-actions tm-match-detail-fixed-cta-actions-split' : 'tm-match-detail-fixed-cta-actions'}>
           {showChat ? (
             <Button loading={model.chatPending} disabled={!model.onChat} onClick={model.onChat} size="lg" type="button" variant="neutral" {...gaClick('detail_chat')}>
@@ -1064,20 +1072,20 @@ function CapacityRow({ current, capacity, settled = false }: { current: number; 
   );
 }
 
-function StateCard({ tone, title, body }: { tone: 'orange' | 'green' | 'grey'; title: string; body: string }) {
+function StateCard({ tone, title, body, style }: { tone: 'orange' | 'green' | 'grey'; title: string; body?: string; style?: React.CSSProperties }) {
   const tint = tone === 'green' ? 'var(--tint-green)' : tone === 'grey' ? 'var(--tint-grey)' : 'var(--tint-orange)';
   const accent = tone === 'green' ? 'var(--green700)' : tone === 'grey' ? 'var(--text-muted)' : 'var(--orange700)';
   return (
     // 세 톤 다 지면에 색을 깐다(--tint-grey/green/orange). 그 위 본문이
     // --text-caption(grey600)이라 tint-grey 에서 4.09:1 로 AA 미달이었다(alpha 실측).
     // 톤이 하나가 아니라 셋이므로 컴포넌트 한 곳에 붙여 함께 닫는다.
-    <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: tint }}>
+    <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: tint, ...style }}>
       {/* [P0/P1 아이콘+컬러] 아이콘을 타이틀과 함께 표시해 색상만으로 상태를 구분하지 않음 (WCAG 1.4.1) */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <StatusIcon tone={tone} />
         <div className="tm-text-label" style={{ color: accent }}>{title}</div>
       </div>
-      <div className="tm-text-caption" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>{body}</div>
+      {body ? <div className="tm-text-caption" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>{body}</div> : null}
     </Card>
   );
 }

@@ -44,8 +44,8 @@ const state = vi.hoisted(() => ({
   chatRooms: [] as Array<{ enabled?: boolean; expectUnauthenticated?: boolean }>,
   /** 채팅방 목록 응답 — undefined 는 응답 전, 배열은 도착한 방 수. */
   chatRoomCount: undefined as number | undefined,
-  /** 「오늘의 추천」 재료(대회·리그·팀매치 조회)의 상태 — pending 은 응답 전, team-matches-pending 은 팀매치만 응답 전, none 은 끝났는데 추천 0건, some 은 끝나고 팀매치 1건. */
-  recommendations: 'pending' as 'pending' | 'team-matches-pending' | 'none' | 'some',
+  /** 「오늘의 추천」 재료(대회·리그·팀매치 조회)의 상태 — pending 은 응답 전, team-matches-pending 은 팀매치만 응답 전, none 은 끝났는데 추천 0건, some 은 끝나고 팀매치 1건, leagues-error·team-matches-error 는 그 조회만 실패. */
+  recommendations: 'pending' as 'pending' | 'team-matches-pending' | 'none' | 'some' | 'leagues-error' | 'team-matches-error',
 }));
 
 const TEAM_MATCH = {
@@ -75,9 +75,10 @@ function chatRoom(index: number) {
 }
 
 /** 추천 재료 조회를 상태 하나로 움직인다 — 훅 구성이 렌더마다 같아야 하므로 실제 훅과 섞지 않고 항상 이 모양으로 돌려준다. */
-function recommendationQuery<T>(settledData: T, pendingStates: Array<typeof state.recommendations> = ['pending']) {
+function recommendationQuery<T>(settledData: T, pendingStates: Array<typeof state.recommendations> = ['pending'], errorState?: typeof state.recommendations) {
   const pending = pendingStates.includes(state.recommendations);
-  return { data: pending ? undefined : settledData, isPending: pending, isLoading: false, isError: false, refetch: vi.fn() };
+  const failed = errorState !== undefined && state.recommendations === errorState;
+  return { data: pending || failed ? undefined : settledData, isPending: pending, isLoading: false, isError: failed, refetch: vi.fn() };
 }
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
@@ -96,8 +97,8 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
       };
     },
     useV1AllTournaments: () => recommendationQuery([]),
-    useV1Tournaments: () => recommendationQuery({ items: [] }),
-    useV1TeamMatches: () => recommendationQuery({ items: state.recommendations === 'some' ? [TEAM_MATCH] : [] }, ['pending', 'team-matches-pending']),
+    useV1Tournaments: () => recommendationQuery({ items: [] }, ['pending'], 'leagues-error'),
+    useV1TeamMatches: () => recommendationQuery({ items: state.recommendations === 'some' ? [TEAM_MATCH] : [] }, ['pending', 'team-matches-pending'], 'team-matches-error'),
     useV1PendingTournamentReviews: () => ({ data: state.tournamentReviews, isPending: state.tournamentReviews === undefined }),
     useV1Reviews: () => ({ data: state.reviews, isPending: state.reviews === undefined }),
   };
@@ -420,6 +421,59 @@ describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에�
 
     expect(container.querySelector('.tm-home-featured-block')).toHaveClass('tm-home-reserve-featured');
     expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: true });
+  });
+
+  it('잡아 둔 블록은 리그·팀매치만 남은 동안 제목만 남지 않고 카드 한 칸 높이의 자리표시를 그린다', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(true);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    settleHome();
+    state.recommendations = 'team-matches-pending';
+    const { container } = render(tree());
+
+    const block = container.querySelector('.tm-home-featured-block');
+    expect(block?.querySelectorAll('.tm-featured-skeleton')).toHaveLength(1);
+    expect(block).toHaveTextContent('추천을 가져오고 있어요');
+  });
+
+  it('자리표시는 한 칸만 — 홈 응답·대회가 아직이면 그 쪽 자리표시가 이미 있어 더하지 않고, 카드가 도착하면 사라진다', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(true);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const { container, rerender } = render(tree());
+
+    // 전부 응답 전: 추천 매치 자리표시 + 추천 대회 자리표시 둘뿐이다.
+    expect(container.querySelectorAll('.tm-home-featured-block .tm-featured-skeleton')).toHaveLength(2);
+
+    settleHome();
+    state.recommendations = 'some';
+    rerender(tree());
+    await screen.findByText('토요일 친선전');
+    expect(container.querySelectorAll('.tm-home-featured-block .tm-featured-skeleton')).toHaveLength(0);
+  });
+
+  it('손님·로그아웃 직후의 응답은 이 기기의 추천 기억을 바꾸지 않는다', async () => {
+    remember(true);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    state.home = { viewer: { authenticated: false }, teamActivity: null };
+    state.recommendations = 'none';
+    const { container } = render(tree());
+
+    await waitFor(() => expect(container.querySelector('.tm-home-featured-block')).toBeNull());
+    expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: true });
+  });
+
+  it.each(['leagues-error', 'team-matches-error'] as const)('%s — 실패한 조회는 「추천 없음」으로 기억하지 않는다', async (failure) => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(true);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    settleHome();
+    state.recommendations = failure;
+    const { container } = render(tree());
+
+    await waitFor(() => expect(container.querySelector('.tm-home-featured-block')).toBeNull());
+    expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: true });
+    expect(document.documentElement.getAttribute('data-home-featured')).toBe('1');
   });
 });
 

@@ -106,11 +106,14 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
     Boolean(featuredLeague) ||
     Boolean(featuredTeamMatch);
   const showFeaturedBlock = hasFeaturedContent || featuredPending;
-  // 네트워크·대회 조회 오류는 "추천이 있었다"가 아니므로 기억하지 않는다.
-  const featuredSettled = !featuredPending && !model.network && !tournaments.isError;
+  // 조회 오류는 "추천이 없었다"가 아니고, 손님·로그아웃 직후의 응답은 이 기기의 다음 로그인 사용자 몫의 기억이 아니다.
+  const featuredSettled =
+    !featuredPending && !model.network && !tournaments.isError && !openLeagues.isError && !teamMatches.isError && !model.signedOut;
   useEffect(() => {
     if (featuredSettled) writeHomeTopCardsMemory({ featured: hasFeaturedContent });
   }, [featuredSettled, hasFeaturedContent]);
+  // 카드가 하나도 없고 홈 응답·대회는 끝났는데 리그·팀매치만 남은 동안 — 잡아 둔 블록이 제목만 남지 않게 한 칸 높이의 자리표시를 그린다.
+  const showTailSlotSkeleton = !hasFeaturedContent && !model.statsLoading && !tournaments.isPending && featuredPending;
   const hasRecommendedMatches = model.network || model.recommendedMatches.length > 0;
   const weatherPermission = model.weatherPermission ?? 'prompt';
   const weatherPermissionCopy = getWeatherPermissionCopy(weatherPermission);
@@ -324,6 +327,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                   href={`/team-matches/${featuredTeamMatch.id}`}
                 />
               ) : null}
+              {showTailSlotSkeleton ? <FeaturedSlotSkeleton eyebrow="모집 중" title="추천을 가져오고 있어요" /> : null}
             </div>
           </div>
           ) : null}

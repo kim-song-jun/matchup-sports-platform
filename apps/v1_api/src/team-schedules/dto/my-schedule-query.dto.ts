@@ -21,7 +21,7 @@ export class MyScheduleQueryDto {
   @IsDateString()
   to?: string;
 
-  // `scheduled` is only what has not ended yet; `past` is what ended but is still SCHEDULED (waiting for the game result).
+  // `scheduled` is only what has not ended yet; `past` is what ended but is still SCHEDULED (a game waiting for its result, or a team-direct schedule before auto-complete).
   @IsOptional()
   @IsIn(['scheduled', 'past', 'cancelled', 'completed'])
   status?: 'scheduled' | 'past' | 'cancelled' | 'completed';

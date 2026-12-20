@@ -43,7 +43,7 @@ const MY_SCHEDULE_GROUPS: ReadonlyArray<{ key: string; state: V1ScheduleState; o
   { key: 'CANCELLED', state: V1ScheduleState.CANCELLED, order: 'desc' },
 ];
 
-/** `status` 필터가 읽는 묶음. 없으면 모든 묶음을 차례로 읽는다. `past` 는 끝났는데 결과가 정해지지 않아 예정으로 남은 일정이다. */
+/** `status` 필터가 읽는 묶음. 없으면 모든 묶음을 차례로 읽는다. `past` 는 끝났는데 아직 예정으로 남은 일정이다(경기는 결과 확정, 팀 직접 일정은 자동 완료를 기다린다). */
 const MY_SCHEDULE_STATUS_GROUP: Record<NonNullable<MyScheduleQueryDto['status']>, string> = {
   scheduled: 'SCHEDULED',
   past: 'SCHEDULED_PAST',

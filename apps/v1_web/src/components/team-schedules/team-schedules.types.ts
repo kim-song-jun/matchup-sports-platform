@@ -318,7 +318,7 @@ export type MyScheduleItemModel = {
   href: string;
 };
 
-/** 「지난」 = 끝났는데 결과가 정해지지 않아 예정으로 남은 일정(서버 `status=past`). */
+/** 「지난」 = 끝났는데 아직 예정으로 남은 일정 — 경기는 결과 확정을, 팀 직접 일정은 자동 완료를 기다린다(서버 `status=past`). */
 export type MyScheduleStatusFilter = 'all' | 'scheduled' | 'past' | 'cancelled' | 'completed';
 
 export type MyScheduleViewModel = {
@@ -329,6 +329,11 @@ export type MyScheduleViewModel = {
   loading: boolean;
   error: boolean;
   onRetry: () => void;
+  hasNextPage: boolean;
+  loadMorePending: boolean;
+  /** 다음 쪽을 못 받았을 때 — 이미 받은 목록은 그대로 두고 버튼 위에서만 알린다. */
+  loadMoreError: boolean;
+  onLoadMore: () => void;
   emptyTitle: string;
   emptySub: string;
 };

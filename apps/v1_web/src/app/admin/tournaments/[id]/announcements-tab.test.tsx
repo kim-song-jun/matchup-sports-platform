@@ -21,7 +21,8 @@ const announcement: V1AdminTournamentAnnouncement = {
   updatedAt: '2026-07-18T00:00:00.000Z',
 };
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminAnnouncements: () => ({
     data: { items: [announcement] },
     isPending: false,

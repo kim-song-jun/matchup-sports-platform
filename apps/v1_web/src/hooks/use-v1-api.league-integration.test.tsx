@@ -13,7 +13,7 @@ import {
   useV1LinkNextSeason,
   useV1NextSeasonCandidates,
   useV1UnlinkNextSeason,
-} from './use-v1-api';
+} from './admin/use-v1-admin-leagues';
 
 const api = 'http://localhost/api/v1';
 const server = setupServer();

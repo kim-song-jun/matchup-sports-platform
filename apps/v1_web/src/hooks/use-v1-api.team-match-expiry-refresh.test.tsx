@@ -95,11 +95,17 @@ describe('team-match deadline refresh', () => {
     expect(detailReads).toBe(2);
   });
 
-  it('polls an open detail after the same 15-second interval as the list', async () => {
+  it('polls the list and an open detail every 15 seconds only where the screen asks for it', async () => {
     const tab = createTab();
-    const { result } = renderHook(() => ({ list: useV1TeamMatches(undefined, { refetchOnWindowFocus: 'always' }), detail: useV1TeamMatch(matchId, { refetchInterval: 15_000, refetchOnWindowFocus: 'always' }) }), { wrapper: tab.wrapper });
+    const { result } = renderHook(() => ({
+      list: useV1TeamMatches({ query: 'list' }, { refetchInterval: 15_000, refetchOnWindowFocus: 'always' }),
+      // Team detail, search and the home card use the hook without options.
+      shared: useV1TeamMatches({ query: 'shared' }),
+      detail: useV1TeamMatch(matchId, { refetchInterval: 15_000, refetchOnWindowFocus: 'always' }),
+    }), { wrapper: tab.wrapper });
     await waitFor(() => {
       expect(result.current.list.data?.items[0]?.status).toBe('recruiting');
+      expect(result.current.shared.data?.items[0]?.status).toBe('recruiting');
       expect(result.current.detail.data?.status).toBe('recruiting');
     });
     status = 'closed';
@@ -108,8 +114,10 @@ describe('team-match deadline refresh', () => {
       expect(result.current.list.data?.items[0]?.status).toBe('closed');
       expect(result.current.detail.data?.status).toBe('closed');
     });
-    expect(listReads).toBeGreaterThanOrEqual(2);
     expect(detailReads).toBeGreaterThanOrEqual(2);
+    expect(listReadQueries.filter((query) => query === 'list').length).toBeGreaterThanOrEqual(2);
+    expect(listReadQueries.filter((query) => query === 'shared')).toHaveLength(1);
+    expect(result.current.shared.data?.items[0]?.status).toBe('recruiting');
   }, 20_000);
 
   it('recommended list drops a deadline-closed item when the refreshed API response no longer includes it', async () => {
@@ -129,7 +137,7 @@ describe('team-match deadline refresh', () => {
   it('keeps shared home, search and team-list queries focus-idle while the team-match list opts in', async () => {
     const tab = createTab();
     const { result } = renderHook(() => ({
-      home: useV1TeamMatches({ query: 'home' }, { refetchInterval: false }),
+      home: useV1TeamMatches({ query: 'home' }),
       search: useV1TeamMatches({ query: 'search' }),
       teamMatches: useV1TeamMatches({ query: 'team-matches' }),
       list: useV1TeamMatches({ query: 'list' }, { refetchOnWindowFocus: 'always' }),

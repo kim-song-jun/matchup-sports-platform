@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   teamsState: { items: [] as Array<{ id: string; teamName: string; status: string }>, isPending: false, isError: false, refetch: vi.fn() },
 }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournament: () => ({ data: { sixTeamDirectFinalOrder: ['goal_difference', 'goals_for', 'fewest_goals_against'] } }),
   useV1AdminTournamentRegistrations: () => ({
     data: mocks.teamsState.isPending || mocks.teamsState.isError ? undefined : { items: mocks.teamsState.items },

@@ -473,7 +473,7 @@ export function buildTeamRecordsDescription(
 
 // A fetch carrying an AbortSignal opts out of Next's per-render request memoization, so the
 // de-duplication generateMetadata and the page body relied on is done here, keyed by primitives.
-const readPublicV1 = cache(async (path: string, noStore: boolean): Promise<unknown> => {
+const readPublicV1 = cache(async (path: string, noStore: boolean): Promise<{ data: unknown; fetchedAt?: number } | null> => {
   const response = await fetch(`${getInternalApiOrigin()}/api/v1${path}`, {
     headers: { accept: 'application/json' },
     signal: serverFetchSignal(),
@@ -484,7 +484,9 @@ const readPublicV1 = cache(async (path: string, noStore: boolean): Promise<unkno
   if (isAbsentStatus(response.status)) return null;
   if (!response.ok) throw new Error(`SEO metadata request failed: ${path} (${response.status})`);
 
-  return ((await response.json()) as ApiEnvelope<unknown>).data;
+  const envelope = (await response.json()) as ApiEnvelope<unknown>;
+  const fetchedAt = Date.parse(envelope.timestamp);
+  return { data: envelope.data, ...(Number.isFinite(fetchedAt) ? { fetchedAt } : {}) };
 });
 
 // 404 와 410(Gone: 만료·회수된 초대 링크 등)은 둘 다 로그아웃 방문자에게 「없음」이다.
@@ -493,7 +495,19 @@ function isAbsentStatus(status: number): boolean {
 }
 
 export async function fetchPublicV1<T>(path: string, options: { cache?: 'no-store' } = {}): Promise<T | null> {
-  return (await readPublicV1(path, options.cache === 'no-store')) as T | null;
+  return ((await readPublicV1(path, options.cache === 'no-store'))?.data ?? null) as T | null;
+}
+
+/**
+ * Same read, plus when the API produced the response (epoch ms). A data-cached response keeps its original
+ * time, so the client can tell how old a seed really is.
+ */
+export async function fetchPublicV1WithTime<T>(
+  path: string,
+  options: { cache?: 'no-store' } = {},
+): Promise<{ data: T; fetchedAt?: number } | null> {
+  const result = await readPublicV1(path, options.cache === 'no-store');
+  return result && result.data != null ? (result as { data: T; fetchedAt?: number }) : null;
 }
 
 function getInternalApiOrigin(): string {

@@ -1,5 +1,5 @@
 import { transferableAbortController } from 'node:util';
-import { useV1AdminTournamentPlayers } from '@/hooks/use-v1-api';
+import { useV1AdminTournamentPlayers } from '@/hooks/admin/use-v1-admin-tournaments';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

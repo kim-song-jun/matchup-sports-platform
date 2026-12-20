@@ -264,6 +264,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1TournamentFields: () => ({ data: { items: [{ id: 'field-a', name: 'A구장', active: true }] }, isPending: false, isError: false }),
   useV1PlaceSearch: () => ({ data: undefined, isFetching: false, isError: false, error: null }),
   useV1PublicKakaoMapsKey: () => ({ data: { kakaoMapsJsKey: null }, isLoading: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: () => ({
     data: { ...bracket, groups: bracketGroups, fixtures: bracketFixtures, slots: bracketSlots },
     isPending: false,

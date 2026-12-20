@@ -13,7 +13,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => {
 });
 
 import { v1Patch, v1Post } from '@/lib/api-client';
-import { useV1CreateLeagueMatch, useV1UpdateLeagueFixture } from './use-v1-api';
+import { useV1CreateLeagueMatch, useV1UpdateLeagueFixture } from './admin/use-v1-admin-leagues';
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

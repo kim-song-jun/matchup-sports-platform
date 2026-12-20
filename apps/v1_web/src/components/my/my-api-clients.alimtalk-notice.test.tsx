@@ -18,6 +18,10 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-v1-api')>();
+  return { ...actual, };
+});
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-v1-app-shell')>();
   return { ...actual, useV1Settings: hooks.settings, useV1UpdateSettings: hooks.updateSettings };
 });
 

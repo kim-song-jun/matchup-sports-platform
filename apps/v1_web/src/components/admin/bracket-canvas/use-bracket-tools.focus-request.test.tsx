@@ -17,7 +17,8 @@ const mocks = vi.hoisted(() => ({
   tools: null as null | { onFixtureCreated: (id: string) => void },
   template: null as null | { onApplied: () => void },
 }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: () => mocks.bracket,
   useV1UpdateFixture: () => ({ mutate: vi.fn(), isPending: false }),
 }));

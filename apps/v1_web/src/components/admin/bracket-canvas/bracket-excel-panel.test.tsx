@@ -9,7 +9,8 @@ import { BracketWorkbookControl } from './bracket-workbook-control';
 import { GroupRankWorkbookControl } from './group-rank-workbook-control';
 import { LeagueWorkbookControl } from './league-workbook-control';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentRegistrations: () => ({ data: { items: [] } }),
 }));
 

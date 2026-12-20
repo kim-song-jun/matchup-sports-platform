@@ -1,10 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-api';
+import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-app-shell';
 import { NotificationBellLink, buildAriaLabel, formatUnreadCount } from './notification-bell';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1NotificationUnreadSummary: vi.fn(),
 }));
 

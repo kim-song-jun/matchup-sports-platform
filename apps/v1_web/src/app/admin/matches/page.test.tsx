@@ -33,8 +33,11 @@ const row: V1AdminMatchRow = {
 const hiddenRow: V1AdminMatchRow = {
   ...row, matchId: 'hidden-match', title: '(테스트) 숨긴 경기', status: 'cancelled', hiddenAt: '2026-11-22T08:05:00Z',
 };
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: state.canWrite ? ['status:write'] : [] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1ChangeMatchStatus: () => ({ mutate: state.mutate, isPending: false }),
   useV1AdminMatches: (filters: { q?: string; status?: string; visibility?: string; page: number }) => {
     state.query(filters);

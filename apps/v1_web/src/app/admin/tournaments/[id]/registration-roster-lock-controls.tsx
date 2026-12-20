@@ -7,7 +7,7 @@ import {
   useV1RosterDeadlineOverrideRevoke,
   useV1RosterLock,
   useV1RosterUnlock,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import { V1ApiError } from '@/lib/api-client';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminTournamentRegistration } from '@/types/api';

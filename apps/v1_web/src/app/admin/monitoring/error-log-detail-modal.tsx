@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { X, Copy } from 'lucide-react';
-import { useAdminErrorLog } from '@/hooks/use-v1-api';
+import { useAdminErrorLog } from '@/hooks/admin/use-v1-admin-console';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { useAdminToast, AdminToasts } from '@/components/admin';

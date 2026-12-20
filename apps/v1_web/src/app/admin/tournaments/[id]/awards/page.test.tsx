@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../tournament-admin-context', () => ({ useTournamentAdmin: () => mocks.admin }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminTournament: () => mocks.tournamentQuery }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({ useV1AdminTournament: () => mocks.tournamentQuery }));
 vi.mock('../awards-tab', () => ({
   AwardsTab: (props: { allowSplitAwards?: boolean }) => <div data-testid="awards-editor" data-split={String(props.allowSplitAwards)} />,
 }));

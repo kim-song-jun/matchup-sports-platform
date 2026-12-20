@@ -23,7 +23,8 @@ vi.mock('@/lib/navigation-history', async (importOriginal) => ({
   markAppInitiatedBack: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1AuthMe: () => ({
     data: mocks.onboardingStatus
       ? {

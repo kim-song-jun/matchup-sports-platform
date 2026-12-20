@@ -9,7 +9,8 @@ const { leagueQuery, periodSettings, patchPeriods } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => true }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatch: () => leagueQuery.value,
   useV1UpdateLeagueDiscipline: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));

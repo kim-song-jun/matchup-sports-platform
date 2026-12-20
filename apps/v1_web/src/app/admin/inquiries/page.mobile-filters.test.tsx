@@ -13,11 +13,14 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/inquiries',
   useSearchParams: () => searchParamsValue,
 }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: undefined }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminInquiries: (filters?: AdminListFilters) => inquiriesMock(filters),
   useV1AdminGuestInquiryPurgeCandidates: () => ({ data: { retentionDays: 365, total: 0, items: [] }, isError: false }),
   useV1PurgeGuestInquiries: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1AdminMe: () => ({ data: undefined }),
 }));
 
 let media: ReturnType<typeof installMatchMedia>;

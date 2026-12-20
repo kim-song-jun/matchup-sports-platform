@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { HomePopupDialog } from '@/components/home/home-notice-popup';
 import { NoticeDetailPageView } from '@/components/notices/notices-page';
-import { useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import { richContentPlainText } from '@/lib/rich-content';
 import type { AdminContentPreviewPayload } from '@/components/admin/admin-content-preview';
 

@@ -34,7 +34,8 @@ const leagueData: {
 
 const canWriteMock = vi.hoisted(() => ({ value: true }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => canWriteMock.value }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatch: () => ({ data: leagueData }),
   useV1UpdateLeagueEntryFee: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
 }));

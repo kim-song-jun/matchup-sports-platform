@@ -10,7 +10,7 @@ import {
   useV1CommitLeaguePromotions,
   useV1PreviewLeaguePromotions,
   useV1SeedLeagueSeason,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-leagues';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import type { V1CommitPromotionEntry, V1PromotionPreviewResponse, V1SeedSeasonPayload } from '@/types/league-series';
 

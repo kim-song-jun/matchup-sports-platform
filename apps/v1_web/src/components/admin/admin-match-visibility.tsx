@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { useV1HideAdminMatch, useV1UnhideAdminMatch } from '@/hooks/use-v1-api';
+import { useV1HideAdminMatch, useV1UnhideAdminMatch } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { ADMIN_MATCH_HIDDEN_BY_LABEL } from '@/lib/admin-labels';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';

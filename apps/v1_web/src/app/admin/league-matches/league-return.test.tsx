@@ -45,6 +45,17 @@ vi.mock('next/link', () => ({
   ),
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1TournamentStaffAssignments: () => ({ data: { items: [] }, isPending: false, isError: false, error: null }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({
+    data: {
+      userId: 'owner-user', adminUserId: 'owner-admin', adminRole: 'owner', status: 'active',
+      capabilities: ['status:write'], lastActiveAt: null,
+    },
+  }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatchList: ({ status }: { status?: string } = {}) => ({
     data: {
       items: LEAGUES.filter((league) => !status || league.lifecycleStatus === status),
@@ -68,17 +79,10 @@ vi.mock('@/hooks/use-v1-api', () => ({
     data: { ...LEAGUES.find((league) => league.leagueId === leagueId), isPublic: true, teamIds: ['team-1', 'team-2'], recentVenues: [], fixtures: [] },
     isPending: false, isError: false, refetch: vi.fn(),
   }),
-  useV1AdminMe: () => ({
-    data: {
-      userId: 'owner-user', adminUserId: 'owner-admin', adminRole: 'owner', status: 'active',
-      capabilities: ['status:write'], lastActiveAt: null,
-    },
-  }),
   useV1UpdateLeagueVisibility: () => ({
     mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false, isError: false, isSuccess: false, error: null,
   }),
   useV1ChangeLeagueState: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1TournamentStaffAssignments: () => ({ data: { items: [] }, isPending: false, isError: false, error: null }),
   // 리그 상세 셸이 접수·참가비 카드에 쓰는 훅.
   useV1OpenLeagueRegistration: () => ({ mutate: vi.fn(), isPending: false }),
   useV1CloseLeagueRegistration: () => ({ mutate: vi.fn(), isPending: false }),

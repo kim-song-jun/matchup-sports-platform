@@ -24,25 +24,30 @@ const tournamentsRefetchMock = vi.fn();
 const leaguesRefetchMock = vi.fn();
 const tournamentsFetchingState = { value: false };
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminOverview: () => overviewHook,
   useV1AdminOpsSummary: () => opsSummaryMock(),
   // B안 통합으로 대시보드가 할 일 인박스도 렌더한다 — 이 파일의 관심사(무신호 금지)가
   // 아니므로 로딩 상태로 고정한다(인박스 계약은 inbox-section.test.tsx 가 커버).
   useV1AdminHubInbox: () => ({ data: undefined, isPending: true, isFetching: false, isError: false, refetch: vi.fn() }),
-  useV1AdminTournaments: () => ({
-    data: { items: [], pageInfo: null, summary: { total: 0, byStatus: {} } },
-    isPending: false,
-    isFetching: tournamentsFetchingState.value,
-    isError: false,
-    refetch: tournamentsRefetchMock,
-  }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatchList: () => ({
     data: { items: [] },
     isPending: false,
     isFetching: false,
     isError: false,
     refetch: leaguesRefetchMock,
+  }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
+  useV1AdminTournaments: () => ({
+    data: { items: [], pageInfo: null, summary: { total: 0, byStatus: {} } },
+    isPending: false,
+    isFetching: tournamentsFetchingState.value,
+    isError: false,
+    refetch: tournamentsRefetchMock,
   }),
 }));
 

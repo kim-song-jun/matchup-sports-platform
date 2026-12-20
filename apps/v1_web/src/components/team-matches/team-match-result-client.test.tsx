@@ -46,6 +46,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1CreateGameResultRevision: () => ({ mutateAsync: createMutateAsync, isPending: false }),
   useV1SubmitGameResultRevision: () => ({ mutateAsync: submitMutateAsync, isPending: false }),
   useV1DecideGameResultRevision: () => ({ mutateAsync: decideMutateAsync, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   // Both clients below render `AppChrome`, whose `NotificationBell` calls this
   // hook. Because this factory replaces the whole module, omitting it makes
   // vitest throw "No export is defined on the mock" before any assertion runs.

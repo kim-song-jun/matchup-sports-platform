@@ -11,7 +11,7 @@ import {
   useMediaQuery,
 } from '@/hooks/use-media-query';
 import { useV1ResetLeagueFixtures } from '@/hooks/use-league-fixture-mutations';
-import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1AssignTournamentSlot, useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { StatusChip } from '@/components/v1-ui/status-chip';

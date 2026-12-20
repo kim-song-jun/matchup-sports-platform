@@ -5,7 +5,7 @@ import { WizardStepper, type WizardStep } from '@/components/admin/wizard-steppe
 import { AlertBanner, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useMultiFinals, type MultiFinalPolicy, type MultiFinalView } from '@/hooks/use-multi-finals';
-import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import { sameGroupPairs } from '@/lib/multi-final-same-group';
 import { choosePick, describeTies, fillTieSeats, initialPicks, initialSeats, keepPicked, pickKey, placeTeam, requireSeats, tiedSeats, tiePicksPayload, tiePositionCaption, TIE_SEAT_REQUIRED, type TiePickMap } from '@/lib/multi-final-ties';

@@ -5,7 +5,8 @@ import { SmsFailureTable } from './sms-failure-table';
 
 const ackMutate = vi.fn();
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1RecentSmsFailures: () => ({
     data: [
       {

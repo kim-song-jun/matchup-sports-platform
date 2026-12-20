@@ -237,6 +237,6 @@ teamContact: {
 ## 10. 범위 밖
 
 - 하단탭에 채팅 추가(IA 변경 — 별도 브레인스토밍)
-- ~~종료된 컨택 방 자동 보관/정리 cron~~ → 2026-09-03 개정: cron 없이 응답·lazy-flip 경로 + 채팅 목록 조회 전 sweep 으로 보관(결정 4). 기존 데이터는 `20260903000000_v1_team_contact_rooms_archive_ended` 가 1회 정리
+- ~~종료된 컨택 방 자동 보관/정리 cron~~ → 2026-09-03 개정: cron 없이 응답·lazy-flip 경로 + 채팅 목록 조회 전 sweep 으로 보관(결정 4). 2026-12-20 개정: 목록 조회 때의 sweep 쓰기는 없애고, 목록·방 상세가 같은 규칙으로 읽을 때 보관 상태를 계산한다(#2814). 기존 데이터는 `20260903000000_v1_team_contact_rooms_archive_ended` 가 1회 정리
 - 컨택 전용 알림 선호도 분리(Phase 4 항목 그대로)
 - `V1ChatSystemEventType` 확장

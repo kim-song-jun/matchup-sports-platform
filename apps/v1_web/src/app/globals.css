@@ -3697,12 +3697,7 @@ label.tm-btn:focus-within {
   font-weight: 600;
 }
 
-/* 팀매치 행의 신원 영역 — 상태 그룹과 팀 신원을 서로 다른 줄에 둔다.
-   상태는 줄바꿈해 모두 읽히고, 신원은 남은 폭에서 한 줄 말줄임한다. */
-.tm-team-match-row-id {
-  min-width: 0;
-}
-
+/* 팀매치 행의 부가 배지 줄 — 줄바꿈해 모두 읽히게 한다. */
 .tm-team-match-row-badges {
   display: flex;
   flex-wrap: wrap;
@@ -3751,6 +3746,147 @@ label.tm-btn:focus-within {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 팀매치 일정표 — 날짜 머리줄 아래에 시작 시각을 앞 열로 둔 행. 개인 매치 행(.tm-match-row)과는 별개다. */
+.tm-team-match-schedule {
+  margin-top: 4px;
+}
+
+.tm-team-match-schedule-head {
+  margin: 0;
+  padding: 20px 0 8px;
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.tm-team-match-schedule-head:first-child {
+  padding-top: 8px;
+}
+
+/* 상태 묶음 이름 — 날짜 머리줄보다 작고 옅게 둬서 묶음이 바뀌어도 날짜 줄의 무게는 그대로다. */
+.tm-team-match-schedule-group {
+  margin: 0;
+  padding: 28px 0 4px;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-caption);
+}
+
+.tm-team-match-schedule-group:first-child {
+  padding-top: 8px;
+}
+
+.tm-team-match-schedule-group + .tm-team-match-schedule-head {
+  padding-top: 4px;
+}
+
+.tm-team-match-sched-row {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--list-row-border);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-team-match-sched-when {
+  flex: none;
+  width: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.tm-team-match-sched-time {
+  font-size: var(--font-size-subhead);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-strong);
+}
+
+.tm-team-match-sched-day {
+  color: var(--text-caption);
+}
+
+.tm-team-match-sched-when .tm-badge {
+  max-width: 100%;
+  gap: 4px;
+  font-size: var(--font-size-micro);
+}
+
+.tm-team-match-sched-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.tm-team-match-sched-main .tm-team-match-row-badges {
+  margin-bottom: 4px;
+}
+
+.tm-team-match-sched-main .tm-match-row-title {
+  margin-top: 0;
+}
+
+.tm-team-match-sched-venue {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-team-match-sched-main .tm-team-match-row-host {
+  margin-top: 2px;
+}
+
+/* 끝난·마감 행은 채도만 낮춘다 — opacity 는 글자 대비까지 깎는다. 행에는 가로 여백이 없어 공용 .tm-card-closed 의
+   회색 면이 글자 바로 옆에서 시작하므로 면은 걷어 낸다. */
+.tm-team-match-sched-row.tm-card-closed {
+  background: transparent;
+  filter: grayscale(0.35);
+}
+
+.tm-team-match-sched-row.tm-card-closed .tm-team-match-sched-time {
+  color: var(--text-muted);
+}
+
+.tm-team-match-skel-head {
+  width: 112px;
+  height: 16px;
+  margin: 20px 0 8px;
+  border-radius: var(--radius-control);
+}
+
+.tm-team-match-skel-time {
+  width: 52px;
+  height: 24px;
+  border-radius: var(--radius-control);
+}
+
+.tm-team-match-skel-badge {
+  width: 64px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+}
+
+.tm-team-match-skel-line {
+  width: 62%;
+  height: 14px;
+  margin-top: 8px;
+  border-radius: var(--radius-control);
+}
+
+.tm-team-match-skel-title {
+  width: 82%;
+  height: 20px;
+  margin-top: 0;
+}
+
+.tm-team-match-skel-foot {
+  width: 44%;
+  margin-top: 12px;
 }
 
 /* 비용은 오른쪽 끝에서 줄어들면 안 된다 — 금액이 잘리면 판단 자체가 불가능해진다. */
@@ -4366,6 +4502,13 @@ label.tm-btn:focus-within {
 /* 하단 고정 줄(.tm-fixed-cta) 위로 스크롤해 보여 줄 대상 — 높이는 useCreateCtaSpace 가 잰 값이다. */
 .tm-scroll-above-fixed-cta {
   scroll-margin-bottom: calc(var(--tm-create-cta-height, 0px) + 12px);
+}
+
+/* 신청이 끝난 팀매치의 하단 바 안내 — 아래 버튼 위에서 가운데 정렬한다. */
+.tm-team-match-closed-note {
+  margin: 0 0 12px;
+  text-align: center;
+  color: var(--text-muted);
 }
 
 .tm-match-detail-fixed-cta-state {

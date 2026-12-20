@@ -125,6 +125,7 @@ vi.mock('./team-matches-page', () => ({
       <span data-testid="team-match-progress">{JSON.stringify(model.progress ?? null)}</span>
       <span data-testid="team-match-my-application-team" data-logo={model.myApplicationTeam?.logoUrl ?? ''}>{model.myApplicationTeam?.name}</span>
       <span data-testid="team-match-viewer-applicant-side">{String(model.viewerOnApplicantSide === true)}</span>
+      <span data-testid="team-match-viewer-participant">{String(model.viewerIsParticipant)}</span>
       {model.applicationsError ? <button onClick={model.applicationsError.retry}>신청 목록 다시 불러오기</button> : null}
       <span data-testid="team-match-applicants">{JSON.stringify(model.match.applicantTeams.map(({ name, applicationStatus, appliedByName, message }) => ({ name, applicationStatus, appliedByName, message })))}</span>
       {model.applyTeamPicker ? (
@@ -962,7 +963,7 @@ describe('toTeamMatch — legacy/unmigrated condition fields never show mock dat
   const mockFallback: TeamMatchModel = {
     id: 'team-match-1', title: 'FC 발빠른놈들 vs 상대팀 구합니다', imageUrl: '/mock/generated/team-huddle.webp',
     sport: '축구', hostTeam: 'FC 발빠른놈들', venue: '상암 월드컵 A구장', region: '서울 마포',
-    date: '5월 11일 일', time: '09:00', endTime: '11:00',
+    date: '5월 11일 일', time: '09:00', startsAt: '2025-05-11T00:00:00.000Z', endTime: '11:00',
     format: '11:11', grade: 'A', style: '친선', cost: 280000, opponentCost: 140000, uniform: '빨강',
     closed: false,
     gender: '성별 무관', manner: 4.8, wins: 23, opponentTeam: null, status: 'open',
@@ -2206,5 +2207,59 @@ describe('TeamMatchDetailPageClient — 여러 팀 팀장의 신청 팀 선택 (
 
     expect(screen.getByTestId('team-match-my-application-team')).toHaveTextContent('A팀');
     expect(screen.queryByTestId('team-match-apply-picker')).not.toBeInTheDocument();
+  });
+});
+
+// The detail drops the "other matches" pitch for the match's own teams, so the client has to say who counts as one.
+describe('TeamMatchDetailPageClient — 경기 당사자 판정(viewerIsParticipant)', () => {
+  function mockViewer(viewer: Record<string, unknown>, viewerState: V1TeamMatchViewerState = 'none', isPlaceholderData = false) {
+    useV1TeamMatchMock.mockReturnValue({
+      data: {
+        id: 'team-match-1',
+        teamMatchId: 'team-match-1',
+        title: '풋살 팀매치',
+        sportName: '풋살',
+        startsAt: '2026-10-01T10:00:00.000Z',
+        status: 'matched',
+        displayState: 'matched',
+        viewerState,
+        viewer: { state: viewerState, manageableHostTeam: false, manageableOpponentTeam: false, participantMember: false, ...viewer },
+        hostTeam: { teamId: 'team-host', name: '호스트 팀' },
+        approvedOpponentTeam: { teamId: 'team-away', name: '상대 팀' },
+      },
+      isError: false,
+      isPlaceholderData,
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useV1TeamMatchEligibilityMock.mockReturnValue({ data: { teamMatchId: 'team-match-1', requiresApproval: true, requiresPayment: false, teams: [] }, isSuccess: true });
+  });
+
+  it.each([
+    ['참가팀 멤버', { participantMember: true }, 'none'],
+    ['호스트 팀 관리자', { manageableHostTeam: true }, 'host_team'],
+    ['상대 팀 관리자', { manageableOpponentTeam: true }, 'approved'],
+    ['승인된 신청자', {}, 'approved'],
+  ] as const)('%s 는 경기 당사자다', (_name, viewer, viewerState) => {
+    mockViewer(viewer, viewerState);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByTestId('team-match-viewer-participant')).toHaveTextContent('true');
+  });
+
+  it.each(['none', 'guest', 'requested', 'rejected', 'withdrawn'] as const)('대조군 — 관계가 %s 인 사람은 당사자가 아니다', (viewerState) => {
+    mockViewer({}, viewerState);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByTestId('team-match-viewer-participant')).toHaveTextContent('false');
+  });
+
+  it('목록에서 가져온 임시 데이터에는 뷰어가 없으므로 당사자인지 모른다고 둔다', () => {
+    mockViewer({ participantMember: true }, 'none', true);
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByTestId('team-match-viewer-participant')).toHaveTextContent('undefined');
   });
 });

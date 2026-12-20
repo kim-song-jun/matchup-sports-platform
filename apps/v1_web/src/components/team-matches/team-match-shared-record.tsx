@@ -708,11 +708,9 @@ export function TeamMatchRecordEntry({
   return (
     <section className={styles.detailBoard} aria-label="경기 현황">
       <div className={styles.detailBoardHead}>
-        <span className={styles.detailPhasePill} data-phase={data.phase}>
-          {data.phase === 'live' ? <span className={styles.detailPhaseDot} aria-hidden="true" /> : null}
-          <strong>{sharedRecordPhaseLabel(data.phase)}</strong>
-        </span>
+        {/* The match state is the badge at the top of the detail; this card only says what the score is. */}
         <span className={styles.detailBoardCaption}>
+          {data.phase === 'live' ? <span className={styles.detailPhaseDot} aria-hidden="true" /> : null}
           {data.phase === 'live' ? '실시간 스코어' : '최종 결과'}
         </span>
       </div>

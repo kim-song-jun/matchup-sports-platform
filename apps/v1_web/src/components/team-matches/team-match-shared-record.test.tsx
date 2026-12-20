@@ -49,6 +49,26 @@ beforeEach(() => {
     subMatches: [], goals: [], confirmations: [], history: [], officialAt: null, officialCorrected: false,
   };
 });
+describe('상세 점수 카드 — 경기 상태는 상세 맨 위 배지의 몫이다', () => {
+  it('진행 중 카드는 "진행 중" 글자 대신 "실시간 스코어"와 라이브 점만 둔다', () => {
+    const { container } = render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
+
+    expect(screen.getByText('실시간 스코어')).toBeInTheDocument();
+    expect(screen.queryByText('진행 중')).not.toBeInTheDocument();
+    // 점은 장식이다 — 상태 글자는 위 배지가 말하므로 스크린리더에는 숨긴다.
+    expect(container.querySelector('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('확정된 카드는 "경기 종료 · 결과 확정" 글자 없이 "최종 결과"만 둔다', () => {
+    state.data = { ...state.data, phase: 'official', officialAt: state.data.serverTime };
+    render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
+
+    expect(screen.getByText('최종 결과')).toBeInTheDocument();
+    expect(screen.queryByText('경기 종료 · 결과 확정')).not.toBeInTheDocument();
+    expect(screen.queryByText('실시간 스코어')).not.toBeInTheDocument();
+  });
+});
+
 describe('확정된 친선 상세의 공동 기록 안내 (#1518)', () => {
   it.each([false, true])('official 비참가자는 operator=%s에서도 확정 안내와 득점 조회를 제공한다', (operator) => {
     state.data = {

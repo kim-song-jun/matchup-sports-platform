@@ -63,7 +63,7 @@ describe('team match list click labels', () => {
     expect(summarize(chips.getByRole('link', { name: /^전체/ }))).toBe('sport_chip:all');
     expect(summarize(chips.getByRole('link', { name: /^풋살/ }))).toBe('sport_chip:futsal');
 
-    const cards = Array.from(container.querySelectorAll('.tm-match-card-stack > a')).map((el) => {
+    const cards = Array.from(container.querySelectorAll('.tm-team-match-schedule > a')).map((el) => {
       const params = eventFor(el)?.params;
       return `${params?.control}:${params?.section}:${params?.position}`;
     });

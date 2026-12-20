@@ -27,6 +27,13 @@ describe('홈 통계', () => {
     expect(model({ summary: { ...summary, pendingLabel: null } }).stats.monthlyActivitySub).toBe('매치·팀 경기·대회 합산');
   });
 
+  it('대기 중인 신청이 있을 때만 그 신청이 모인 개인 매치 목록으로 가는 링크를 준다', () => {
+    const summary = { monthlyMatches: 2, mannerScore: null, trustState: 'none' };
+    expect(model({ summary: { ...summary, pendingLabel: '대기 중인 신청 2건' } }).pendingApplicationsHref).toBe('/my/matches/joined?type=personal');
+    expect(model({ summary: { ...summary, pendingLabel: null } }).pendingApplicationsHref).toBeUndefined();
+    expect(model({}).pendingApplicationsHref).toBeUndefined();
+  });
+
   it('summary 가 오면 일곱 칸을 모두 그 값에서 만든다 — 목업이 섞이지 않는다', () => {
     const stats = model({
       // trustState 는 서버가 'verified' | 'estimated' 만 의미 있게 내려준다(그 외는 '-').

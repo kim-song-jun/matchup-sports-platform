@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { UsersRound } from 'lucide-react';
 import { buildPhoneVerifyHref } from '@/components/auth/phone-verification/phone-verify-route';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AlertBanner, Card, EmptyState, ErrorState, InfoRow, SectionTitle } from '@/components/v1-ui/primitives';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
@@ -32,6 +33,7 @@ import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { competitionNounOf, withCompetitionNoun } from '@/lib/competition-kind';
 import { formatEntryFee } from '@/lib/date-utils';
 import { resolveRegistrationAmount } from '@/lib/tournament-registration-amount';
+import { applySubmitBlockReason } from './apply-submit-block';
 import {
   describeTeamGenderBlock,
   filterTournamentTeamsBySport,
@@ -245,6 +247,7 @@ function DesktopRailSummary({
   depositorName,
   step,
   canSubmit,
+  submitBlockReason,
   isSubmitting,
   onSubmitFromRail,
   selectedTeamId,
@@ -258,6 +261,7 @@ function DesktopRailSummary({
   depositorName: string;
   step: ApplyStep;
   canSubmit: boolean;
+  submitBlockReason: string | null;
   isSubmitting: boolean;
   onSubmitFromRail: () => void;
   selectedTeamId: string;
@@ -290,16 +294,24 @@ function DesktopRailSummary({
       )}
 
       {step === 'agreements' && (
-        <button
-          type="button"
-          className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))] tm-btn-block"
-          disabled={!canSubmit || isSubmitting}
-          onClick={onSubmitFromRail}
-          aria-label="신청 제출하기"
-          {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.agreements })}
-        >
-          {isSubmitting ? '신청 중…' : '신청하기'}
-        </button>
+        <>
+          {submitBlockReason ? (
+            <p id="apply-submit-block-rail" className="tm-text-caption" style={{ color: 'var(--text-muted)', margin: 0 }}>
+              {submitBlockReason}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))] tm-btn-block"
+            disabled={!canSubmit || isSubmitting}
+            onClick={onSubmitFromRail}
+            aria-busy={isSubmitting || undefined}
+            aria-describedby={submitBlockReason ? 'apply-submit-block-rail' : undefined}
+            {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.agreements })}
+          >
+            {isSubmitting ? '신청 중…' : '신청하기'}
+          </button>
+        </>
       )}
 
       {step === 'payment' && tournament && (
@@ -709,6 +721,7 @@ function AgreementsStep({
   onChange,
   onBack,
   onSubmit,
+  submitBlockReason,
   isSubmitting,
   error,
   termsError,
@@ -720,6 +733,7 @@ function AgreementsStep({
   onChange: (patch: Partial<AgreementsState>) => void;
   onBack: () => void;
   onSubmit: () => void;
+  submitBlockReason: string | null;
   isSubmitting: boolean;
   error: string | null;
   /** 약관 조회 실패 — 제출 에러(error)와 원인이 달라(네트워크/설정 문제) 재시도가
@@ -728,6 +742,8 @@ function AgreementsStep({
   terms: V1CurrentTermsItem[];
 }) {
   const [activeConsentDocument, setActiveConsentDocument] = useState<TournamentConsentDocument | null>(null);
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef);
   const competitionNoun = competitionNounOf(tournament.kind);
   const stateKeyByCode = {
     tournament_rules: 'agreedRules',
@@ -757,7 +773,7 @@ function AgreementsStep({
   };
 
   return (
-    <div style={{ padding: '0 20px 120px' }}>
+    <div style={{ padding: '0 20px max(120px, calc(var(--tm-create-cta-height, 0px) + 16px))' }}>
       {/* Consents */}
       <section aria-labelledby="consent-heading" style={{ marginTop: 20 }}>
         <div style={{ marginLeft: -20, marginRight: -20 }}>
@@ -861,6 +877,7 @@ function AgreementsStep({
           <input
             id="depositor-name"
             type="text"
+            autoComplete="name"
             value={state.depositorName}
             onChange={(e) => onChange({ depositorName: e.target.value })}
             placeholder="입금자 이름을 입력해 주세요"
@@ -923,7 +940,12 @@ function AgreementsStep({
       ) : null}
 
       {/* Fixed CTA — hidden on desktop (rail takes over) */}
-      <div className="tm-fixed-cta tm-hide-desktop">
+      <div ref={fixedCtaRef} className="tm-fixed-cta tm-hide-desktop">
+        {submitBlockReason ? (
+          <p id="apply-submit-block-bar" className="tm-text-caption" style={{ color: 'var(--text-muted)', margin: '0 0 8px', textAlign: 'center' }}>
+            {submitBlockReason}
+          </p>
+        ) : null}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
           <button type="button" className="tm-btn tm-btn-lg tm-btn-neutral" onClick={onBack}>
             이전
@@ -933,7 +955,8 @@ function AgreementsStep({
             className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]"
             disabled={!canSubmit || isSubmitting}
             onClick={onSubmit}
-            aria-label="신청 제출하기"
+            aria-busy={isSubmitting || undefined}
+            aria-describedby={submitBlockReason ? 'apply-submit-block-bar' : undefined}
             {...gaClick('tournament_apply_step', { position: APPLY_STEP_NUMBER.agreements })}
           >
             {isSubmitting ? '신청 중…' : '신청하기'}
@@ -1667,6 +1690,10 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
     && bankTransferValid
     && tournamentTerms.data?.ready === true
     && requiredTournamentTerms.length > 0;
+  const submitBlockReason = applySubmitBlockReason({
+    requiredTermsAgreed: allRequiredAgreed,
+    depositorNameMissing: !bankTransferValid,
+  });
 
   const isCreating = createRegistration.isPending;
   const isSubmittingApplication = createRegistration.isPending || submitRegistration.isPending;
@@ -1911,6 +1938,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
                 onChange={(patch) => setAgreements((prev) => ({ ...prev, ...patch }))}
                 onBack={handleAgreementsBack}
                 onSubmit={requestAgreementsSubmit}
+                submitBlockReason={submitBlockReason}
                 isSubmitting={isSubmittingApplication}
                 error={displayedApplyError}
                 termsError={
@@ -1948,6 +1976,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
               depositorName={agreements.depositorName}
               step={step}
               canSubmit={canSubmitAgreements}
+              submitBlockReason={submitBlockReason}
               isSubmitting={isSubmittingApplication}
               onSubmitFromRail={requestAgreementsSubmit}
               selectedTeamId={selectedTeamId}

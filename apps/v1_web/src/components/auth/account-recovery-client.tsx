@@ -438,7 +438,7 @@ export function AccountRecoveryClient({ initialMode, redirectPath }: {
           {step === 'identity' && phoneFlow ? (
             <label className="tm-auth-field" htmlFor={`${fieldId}-phone`}>
               <span className="tm-text-label">휴대폰 번호</span>
-              <input id={`${fieldId}-phone`} className="tm-input tm-auth-input" disabled={!ready} inputMode="numeric" placeholder="010-0000-0000" value={formatPhone(phoneDigits)} onChange={(event) => {
+              <input id={`${fieldId}-phone`} autoComplete="tel-national" className="tm-input tm-auth-input" disabled={!ready} inputMode="numeric" placeholder="010-0000-0000" type="tel" value={formatPhone(phoneDigits)} onChange={(event) => {
                 resetProgress();
                 setPhoneDigits(normalizeSeparatedDigits(event.target.value));
               }} />

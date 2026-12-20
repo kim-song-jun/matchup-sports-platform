@@ -349,6 +349,18 @@ describe('SignupClient required profile contract', () => {
     expect(screen.queryByLabelText(/^이름/)).not.toBeInTheDocument();
   });
 
+  it('번호 칸은 브라우저 자동 채우기와 전화 입력 형식을 받는다', () => {
+    render(<SignupClient />);
+    expect(screen.getByLabelText(/^휴대폰 번호/)).toHaveAttribute('type', 'tel');
+    expect(screen.getByLabelText(/^휴대폰 번호/)).toHaveAttribute('autocomplete', 'tel-national');
+  });
+
+  it('이름 칸은 브라우저 자동 채우기를 받는다', async () => {
+    render(<SignupClient />);
+    await advanceToProfile();
+    expect(screen.getByLabelText(/^이름/)).toHaveAttribute('autocomplete', 'name');
+  });
+
   it('필수 항목은 별표만이 아니라 접근성 이름으로도 필수임을 알린다', async () => {
     // Given — 번호 칸은 첫 화면에, 닉네임·이메일 칸은 인증 뒤 화면에 있다
     render(<SignupClient />);
@@ -720,11 +732,11 @@ describe('SignupClient 가입 정보 단계 자동 완성 표시', () => {
     expect(screen.getByPlaceholderText('비밀번호 다시 입력')).toHaveAttribute('autocomplete', 'new-password');
   });
 
-  it('닉네임 칸에는 자동 완성 표시를 붙이지 않아요 — 닉네임이 로그인 아이디로 저장되지 않게', async () => {
+  it('닉네임 칸은 닉네임으로만 알려요 — 로그인 아이디(username)로 저장되지 않게', async () => {
     render(<SignupClient />);
     await advanceToAccount();
 
-    expect(screen.getByLabelText(/^닉네임/)).not.toHaveAttribute('autocomplete');
+    expect(screen.getByLabelText(/^닉네임/)).toHaveAttribute('autocomplete', 'nickname');
   });
 });
 

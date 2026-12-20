@@ -558,6 +558,8 @@ export function SignupClient() {
                 <input
                   ref={phoneInputRef}
                   className="tm-input tm-auth-input"
+                  type="tel"
+                  autoComplete="tel-national"
                   inputMode="numeric"
                   autoFocus={phoneDigits.length === 0}
                   onChange={(event) => {
@@ -600,6 +602,7 @@ export function SignupClient() {
                   className={`tm-input tm-auth-input ${nicknameError ? 'tm-auth-input-error' : nicknameCheck.verified ? 'tm-auth-input-success' : ''}`}
                   minLength={2}
                   maxLength={40}
+                  autoComplete="nickname"
                   autoFocus
                   onChange={(event) => setNickname(event.target.value)}
                   onBlur={nicknameCheck.onBlur}
@@ -718,6 +721,7 @@ export function SignupClient() {
                 <span className="tm-text-label">이름<RequiredMark /></span>
                 <input
                   className="tm-input tm-auth-input"
+                  autoComplete="name"
                   maxLength={40}
                   onChange={(event) => { setRealName(event.target.value); setProfileError(null); }}
                   placeholder="실명 또는 확인 가능한 이름"

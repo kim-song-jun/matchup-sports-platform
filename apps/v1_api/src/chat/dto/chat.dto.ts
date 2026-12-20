@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { CHAT_SHARE_KINDS, ChatShareKind } from '../share-cards/share-card.types';
 
 export class ChatRoomsQueryDto {
   @IsOptional()
@@ -46,9 +47,6 @@ export class ChatMessagesQueryDto {
   @IsIn(['before', 'after'])
   direction?: 'before' | 'after';
 }
-
-export const CHAT_SHARE_KINDS = ['team_schedule', 'match'] as const;
-export type ChatShareKind = (typeof CHAT_SHARE_KINDS)[number];
 
 /** 공유할 대상 — 서버가 보내는 사람의 열람 권한을 확인하고 제목·일시·장소를 스냅숏한다(Task 181 ②). */
 export class ChatShareTargetDto {

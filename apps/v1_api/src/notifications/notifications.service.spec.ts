@@ -346,6 +346,28 @@ describe('NotificationsService', () => {
     );
   });
 
+  it('match_participant_removed 알림은 매치 알림 설정을 따르고 사유가 담긴 본문으로 매치 상세에 연결된다', async () => {
+    prisma.v1NotificationPreference.findUnique.mockResolvedValue({ matchEnabled: false });
+    await service.emitNotification('user-1', 'match_participant_removed', 'match-1');
+    await new Promise(setImmediate);
+    expect(prisma.v1Notification.create).not.toHaveBeenCalled();
+
+    prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+    prisma.v1Notification.create.mockResolvedValue(makeNotification());
+    await service.emitNotification('user-1', 'match_participant_removed', 'match-1', '"주말 풋살" 매치 승인이 취소됐어요. 사유: 인원 조정');
+    await new Promise(setImmediate);
+    expect(prisma.v1Notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          targetType: 'match',
+          title: '매치 참가 승인이 취소됐어요',
+          body: '"주말 풋살" 매치 승인이 취소됐어요. 사유: 인원 조정',
+          deepLink: '/matches/match-1',
+        }),
+      }),
+    );
+  });
+
   it('알림 DB 쓰기 실패가 호출자에게 에러를 전파하지 않는다 (fire-and-forget)', async () => {
     // Even when create throws, emitNotification itself must resolve cleanly
     prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);

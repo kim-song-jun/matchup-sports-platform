@@ -717,11 +717,13 @@ export function useV1MyMatches(filters?: ListFilters, options?: { enabled?: bool
   });
 }
 
-export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { enabled?: boolean }) {
+/** `includeRemoved` 는 호스트가 승인을 취소한 매치까지 보여 주는 이력 화면만 켠다 — 기록·공유 목록은 참가한 매치만 읽는다. */
+export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { enabled?: boolean; includeRemoved?: boolean }) {
+  const includeRemoved = mode === 'joined' && options?.includeRemoved === true;
   return useInfiniteQuery({
-    queryKey: [...v1Keys.all, 'me', 'matches', 'infinite', mode] as const,
+    queryKey: [...v1Keys.all, 'me', 'matches', 'infinite', mode, ...(includeRemoved ? ['includeRemoved'] : [])] as const,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => v1Get<CursorPage<V1Match>>('/me/matches', { mode, limit: 50, ...(pageParam ? { cursor: pageParam } : {}) }),
+    queryFn: ({ pageParam }) => v1Get<CursorPage<V1Match>>('/me/matches', { mode, limit: 50, ...(includeRemoved ? { includeRemoved: true } : {}), ...(pageParam ? { cursor: pageParam } : {}) }),
     getNextPageParam: (last) => last.pageInfo?.hasNext ? last.pageInfo.nextCursor ?? undefined : undefined,
     enabled: options?.enabled ?? true,
   });

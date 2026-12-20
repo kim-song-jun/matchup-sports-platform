@@ -21,6 +21,7 @@ import { useChatOutbox } from '@/hooks/use-chat-outbox';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   useV1ChatMessages,
+  loadOlderChatMessages,
   useV1ChatRoom,
   useV1ChatRooms,
   useV1NotificationsInfinite,
@@ -309,7 +310,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
           status: messages.isFetchingNextPage ? 'loading' : messages.isFetchNextPageError ? 'error' : messages.hasNextPage ? 'more' : 'start',
           startNotice: room.data?.roomType === 'team' ? '들어오기 전 대화는 보이지 않아요' : '대화의 처음이에요',
           onLoadOlder: () => {
-            if (!messages.isFetchingNextPage) void messages.fetchNextPage();
+            if (!messages.isFetchingNextPage) void loadOlderChatMessages(queryClient, roomId, messages.fetchNextPage);
           },
         }
       : undefined,

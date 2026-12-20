@@ -4,6 +4,8 @@ import {
   compareChatMessages,
   flattenChatPages,
   insertIntoNewestChatPage,
+  joinNewestChatPage,
+  newestChatPageMeetsCache,
   olderChatPageCursor,
   olderChatPageFromCache,
   type ChatMessagePage,
@@ -113,6 +115,28 @@ describe('insertIntoNewestChatPage', () => {
   it('puts an older message at the end when the newest page is the whole room', () => {
     const data = pages(page([msg('m4', 4), msg('m3', 3)], false));
     expect(ids(insertIntoNewestChatPage(data, msg('late', 2))?.data.pages[0].items)).toEqual(['m4', 'm3', 'late']);
+  });
+});
+
+describe('newestChatPageMeetsCache / joinNewestChatPage', () => {
+  const loaded = pages(page([msg('m5', 5), msg('m4', 4)], true), page([msg('m3', 3), msg('m2', 2)], true));
+
+  it('meets the cache when the fresh page reaches the loaded newest message or is the whole room', () => {
+    expect(newestChatPageMeetsCache(loaded, page([msg('m6', 6), msg('m5', 5)], true))).toBe(true);
+    expect(newestChatPageMeetsCache(loaded, page([msg('m7', 7)], false))).toBe(true);
+    expect(newestChatPageMeetsCache(undefined, page([msg('m9', 9)], true))).toBe(true);
+    expect(newestChatPageMeetsCache(loaded, page([msg('m8', 8), msg('m7', 7)], true))).toBe(false);
+  });
+
+  it('joins fresh, gap and the previous newest page in server order, the fresh copy winning, the cursor unchanged', () => {
+    const freshM8 = { ...msg('m8', 8), unreadCount: 0 };
+    const staleM8 = { ...msg('m8', 8), unreadCount: 2 };
+    const joined = joinNewestChatPage(loaded, page([msg('m9', 9), freshM8], true), [msg('m6', 6), msg('m7', 7), staleM8, msg('m9', 9)]);
+
+    expect(ids(joined.items)).toEqual(['m9', 'm8', 'm7', 'm6', 'm5', 'm4']);
+    expect(joined.items[1]).toBe(freshM8);
+    expect(joined.pageInfo).toEqual(loaded.pages[0].pageInfo);
+    expect(olderChatPageCursor(joined)).toBe('m4');
   });
 });
 

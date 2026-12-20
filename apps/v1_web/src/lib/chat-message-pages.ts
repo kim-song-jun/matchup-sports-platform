@@ -66,6 +66,33 @@ export function olderChatPageFromCache(data: ChatMessagePages | undefined, curso
 }
 
 /**
+ * Whether a freshly read newest page meets the loaded messages, so a refetch can cut the older pages from the cache.
+ * It does not when more messages arrived than one page holds: the newest page then needs `joinNewestChatPage`.
+ */
+export function newestChatPageMeetsCache(data: ChatMessagePages | undefined, fresh: ChatMessagePage): boolean {
+  const loadedNewest = data?.pages[0]?.items[0];
+  const freshOldest = fresh.items.at(-1);
+  if (!loadedNewest || !freshOldest || !fresh.pageInfo?.hasNext) return true;
+  return compareChatMessages(freshOldest, loadedNewest) <= 0;
+}
+
+/**
+ * The newest page for a refetch that found more new messages than a page holds: the fresh page, the messages
+ * between it and the loaded ones (`gap`, read with `direction=after`) and the previous newest page, newest first.
+ * The page keeps the previous newest page's cursor, so every older page is served from the cache unchanged.
+ */
+export function joinNewestChatPage(data: ChatMessagePages, fresh: ChatMessagePage, gap: V1ChatMessage[]): ChatMessagePage {
+  const previous = data.pages[0];
+  const byId = new Map<string, V1ChatMessage>();
+  // The fresh page wins: its read counts and statuses are the newest.
+  for (const item of [...fresh.items, ...gap, ...previous.items]) {
+    if (!byId.has(item.messageId)) byId.set(item.messageId, item);
+  }
+  const items = [...byId.values()].sort((a, b) => compareChatMessages(b, a));
+  return { ...previous, items };
+}
+
+/**
  * Adds a live message to the newest page in server order. Returns the data unchanged when the message is already
  * loaded, and null when it sorts before the newest page while older pages exist — the cache cannot place it.
  * The newest page may grow past the page size; the next refetch cuts it back.

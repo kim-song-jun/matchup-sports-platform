@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { READ_RECEIPT_DEBOUNCE_MS } from '@/hooks/use-chat-read-receipt';
 import { V1ApiError, V1_OFFLINE_WRITE_MESSAGE } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import * as clientErrorReporter from '@/lib/client-error-reporter';
@@ -176,7 +177,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRooms.mockReturnValue({ data: { items: [] }, isPending: false, isError: false, refetch: vi.fn() });
     hooks.updateChatRoomMe.mockReturnValue({ isPending: false, variables: undefined, mutate: vi.fn() });
     hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn() });
-    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutate: vi.fn() });
+    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutateAsync: vi.fn().mockResolvedValue(undefined) });
   });
 
   afterEach(() => {
@@ -201,8 +202,9 @@ describe('ChatRoomPageClient', () => {
   // 읽음 처리는 방을 열면 화면이 알아서 보낸다. 휴대폰·활동 정보 게이트에 막혀도 안내 창을 띄우지 않으려면
   // 사용자가 누른 요청과 구분되는 표시가 필요하다.
   it('마지막 메시지를 읽음으로 보낼 때 자동 요청 표시를 단다', () => {
-    const mutate = vi.fn();
-    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutate });
+    vi.useFakeTimers();
+    const mutateAsync = vi.fn().mockResolvedValue(undefined);
+    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutateAsync });
     hooks.chatRoom.mockReturnValue({
       data: {
         roomId: 'room-read',
@@ -236,9 +238,14 @@ describe('ChatRoomPageClient', () => {
       refetch: vi.fn(),
     });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-read" />);
+    try {
+      renderWithClient(<ChatRoomPageClient roomId="room-read" />);
+      act(() => { vi.advanceTimersByTime(READ_RECEIPT_DEBOUNCE_MS); });
 
-    expect(mutate).toHaveBeenCalledWith({ lastReadMessageId: 'message-last', automatic: true });
+      expect(mutateAsync).toHaveBeenCalledWith({ roomId: 'room-read', lastReadMessageId: 'message-last', automatic: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a real error state — never the hardcoded mock room/messages — when the room fetch fails', () => {
@@ -689,7 +696,7 @@ describe('ChatRoomPageClient — 입장 전 대화 안내 (H2)', () => {
     hooks.chatRooms.mockReturnValue({ data: { items: [] }, isPending: false, isError: false, refetch: vi.fn() });
     hooks.updateChatRoomMe.mockReturnValue({ isPending: false, variables: undefined, mutate: vi.fn() });
     hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn() });
-    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutate: vi.fn() });
+    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutateAsync: vi.fn().mockResolvedValue(undefined) });
   });
 
   it('팀 채팅은 대화 맨 위에 입장 전 대화가 안 보인다고 알린다 — 비어 보여도 이유를 안다', () => {
@@ -737,7 +744,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     hooks.chatRooms.mockReturnValue({ data: { items: [] }, isPending: false, isError: false, refetch: vi.fn() });
     hooks.updateChatRoomMe.mockReturnValue({ isPending: false, variables: undefined, mutate: vi.fn() });
     hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn() });
-    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutate: vi.fn() });
+    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutateAsync: vi.fn().mockResolvedValue(undefined) });
     hooks.chatMessages.mockReturnValue({ data: { items: [] }, isPending: false, isError: false, refetch: vi.fn() });
   });
 
@@ -1196,7 +1203,7 @@ describe('ChatListPageClient — 팀컨택 필터·배지', () => {
     expect(allChips[0]).toHaveAttribute('aria-pressed', 'false');
     // 첫 페이지를 클라이언트에서 거르지 않는다 — 서버에 roomType 필터와 최대 페이지를 요청해야 한다.
     expect(hooks.chatRooms).toHaveBeenCalledWith({ enabled: true, refetchOnWindowFocus: 'always', staleTime: 0 }, { roomType: 'team_contact', limit: 50 });
-    expect(hooks.chatRooms).toHaveBeenCalledWith({ refetchOnWindowFocus: 'always' }, { limit: 50 });
+    expect(hooks.chatRooms).toHaveBeenCalledWith({ enabled: true, refetchOnWindowFocus: 'always' }, { limit: 50 });
   });
 });
 
@@ -1217,7 +1224,7 @@ describe('ChatRoomPageClient — 읽기 전용 매치 방', () => {
     navigation.search = '';
     hooks.chatRooms.mockReturnValue({ data: { items: [] }, isPending: false, isError: false, refetch: vi.fn() });
     hooks.updateChatRoomMe.mockReturnValue({ isPending: false, variables: undefined, mutate: vi.fn() });
-    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutate: vi.fn() });
+    hooks.updateMyChatRoom.mockReturnValue({ isPending: false, mutateAsync: vi.fn().mockResolvedValue(undefined) });
     hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: Boolean(sendError), error: sendError, mutate: vi.fn(), reset: vi.fn() });
     hooks.chatRoom.mockReturnValue({ data: matchRoomDetail(composer), dataUpdatedAt: 1, isPending: false, isError: false, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: { items: [], pageInfo: { nextCursor: null } }, isPending: false, isError: false, refetch: vi.fn() });

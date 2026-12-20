@@ -40,6 +40,23 @@ export const state: {
   refreshGate: ReturnType<typeof deferred> | undefined;
 } = { messages: [], listRequests: 0, reads: { detail: 0, messages: 0 }, refreshGate: undefined };
 export const clients: QueryClient[] = [];
+// 방 목록 옆 칸이 보이는 폭(1024px 이상)에 대한 matchMedia 응답만 바꾼다.
+const originalMatchMedia = window.matchMedia;
+export function setDesktopViewport(desktop: boolean): void {
+  window.matchMedia = ((query: string) => ({
+    matches: desktop && query.includes('1024px'),
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
+export function restoreViewport(): void {
+  window.matchMedia = originalMatchMedia;
+}
 export const timestamp = '2026-10-08T10:00:00.000Z';
 export const pageInfo = { nextCursor: null, hasNext: false };
 function roomListItem(): V1ChatRoom {

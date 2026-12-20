@@ -32,6 +32,13 @@ describe('팀 일정 화면 메타데이터', () => {
     expect((await generateMetadata({ params })).robots).toMatchObject({ index: false });
   });
 
+  it('해체된 팀 이름의 전화번호는 제목에서 가린다', async () => {
+    serve({ id: 'team-1', name: '한강 FC 010-1234-5678', dissolution: { dissolvedAt: '2026-10-01T00:00:00Z' } });
+    const meta = await generateMetadata({ params });
+    expect(JSON.stringify(meta)).not.toContain('1234');
+    expect(meta.title).toBe('한강 FC ***-****-**** 일정 (해체된 팀)');
+  });
+
   it('팀이 없으면 색인하지 않는다', async () => {
     serve(null, 404);
     const meta = await generateMetadata({ params });

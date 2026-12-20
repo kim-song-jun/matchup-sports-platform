@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clients, deferred, message, pageInfo, releaseMessageSyncRequests, renderSendConsumer, renderSender, sendResult, server, state, timestamp } from './community-api-clients.message-sync.fixture';
+import { clients, deferred, message, pageInfo, releaseMessageSyncRequests, renderSendConsumer, renderSender, restoreViewport, sendResult, server, setDesktopViewport, state, timestamp } from './community-api-clients.message-sync.fixture';
 import { ChatListPageClient, ChatRoomPageClient } from './community-api-clients';
 
 const socket = vi.hoisted(() => ({ listeners: new Map<string, Set<(payload: unknown) => void>>() }));
@@ -35,6 +35,7 @@ beforeEach(() => {
   state.refreshGate = undefined;
 });
 afterEach(() => {
+  restoreViewport();
   releaseMessageSyncRequests();
   cleanup();
   for (const client of clients) client.clear();
@@ -258,7 +259,8 @@ describe('채팅 메시지 동기화 — 실제 화면·조회 훅·HTTP', () =>
   });
 
   it('발신자 메시지 이벤트만으로 열려 있는 본문과 사이드 목록 미리보기를 함께 갱신한다', async () => {
-    // Given the same account's other tab has loaded the old message and preview.
+    // Given the same account's other tab has loaded the old message and preview, on a desktop-width split view.
+    setDesktopViewport(true);
     renderPage('room');
     await waitFor(() => expect(screen.getAllByText('이전 메시지')).toHaveLength(2));
     state.messages.push(message('msg-new', '다른 탭에서 보낸 메시지'));

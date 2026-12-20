@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { V1PushEnvironment, V1PushPlatform } from '@prisma/client';
 import { ApnsPushService } from './apns-push.service';
 import { FcmPushService } from './fcm-push.service';
-import { NativeDeliverySummary, NativePushPayload, PUSH_REQUEST_TIMEOUT_MS, PushTarget } from './native-push.types';
+import { NativeDeliverySummary, NativePushPayload, PUSH_REQUEST_MIN_TIMEOUT_MS, PUSH_REQUEST_TIMEOUT_MS, PushTarget } from './native-push.types';
 import { AlimtalkService } from './alimtalk/alimtalk.service';
 import type { AlimtalkRequest } from './alimtalk/alimtalk-request';
 import { normalizePushEndpoint } from './push-endpoint';
@@ -47,6 +47,8 @@ export interface WebDeliverySummary {
   failed: number;
   /** VAPID 미설정으로 웹 푸시 자체가 꺼져 있으면 true. */
   disabled: boolean;
+  /** 구독을 조회하지 못했으면 true(구독 없음과 다르다 — 다시 보낼 호출부는 실패로 본다). */
+  errored?: true;
 }
 
 @Injectable()
@@ -149,9 +151,14 @@ export class WebPushService implements OnModuleInit {
    * 성공으로 표시하게 된다. 그래서 상태만 요약해 반환한다.
    *
    * `signal` 이 끊기면 그 뒤로는 어느 채널에도 요청을 새로 시작하지 않고(기기 조회가 늦게 끝나도), 진행 중인 앱 푸시 요청은
-   * 취소한다. 그렇게 못 보낸 곳은 실패로 센다.
+   * 취소한다. 웹 푸시 요청은 시작 뒤 취소할 수 없어서 `deadline`(epoch ms)까지 남은 시간을 요청 제한으로 쓰고, 남은 시간이
+   * 너무 짧으면 시작하지 않는다. 그렇게 못 보낸 곳은 실패로 센다.
    */
-  async sendToUser(userId: string, payload: PushPayload, options: { signal?: AbortSignal } = {}): Promise<PushDeliverySummary> {
+  async sendToUser(
+    userId: string,
+    payload: PushPayload,
+    options: { signal?: AbortSignal; deadline?: number } = {},
+  ): Promise<PushDeliverySummary> {
     // 한쪽 채널의 실패가 다른 쪽을 취소하거나 호출부를 되돌리면 안 된다 — 그래서 예외는
     // 여기서 삼키고, 그 사실을 0이 아니라 요약으로 돌려준다.
     const { alimtalk, ...push } = payload;
@@ -163,7 +170,12 @@ export class WebPushService implements OnModuleInit {
       },
     );
 
-    const webDelivery = this.sendWebPushToUser(userId, tracked, options.signal);
+    const webDelivery = this.sendWebPushToUser(userId, tracked, options).catch(
+      (err: unknown): WebDeliverySummary => {
+        this.logger.warn({ userId, err }, 'web push delivery failed');
+        return { subscriptions: 0, delivered: 0, failed: 0, disabled: false, errored: true };
+      },
+    );
     const [summary, native] = await Promise.all([webDelivery, nativeDelivery]);
     if (alimtalk !== undefined && push.notificationId !== undefined && this.alimtalk !== undefined) {
       await this.alimtalk.sendIfPushMissed({
@@ -294,7 +306,7 @@ export class WebPushService implements OnModuleInit {
   private async sendWebPushToUser(
     userId: string,
     payload: PushPayload,
-    signal?: AbortSignal,
+    { signal, deadline }: { signal?: AbortSignal; deadline?: number },
   ): Promise<WebDeliverySummary> {
     if (!this.enabled) return { subscriptions: 0, delivered: 0, failed: 0, disabled: true };
 
@@ -305,8 +317,9 @@ export class WebPushService implements OnModuleInit {
     await Promise.all(
       subscriptions.map((subscription) => {
         // 등록 검사가 생기기 전에 저장된 행도 있다 — 보내기 직전에 다시 보고, 걸리면 그 구독을 지운다.
-        // web-push 는 요청 취소를 받지 않는다 — 시작 직전에만 본다.
-        if (signal?.aborted) {
+        // web-push 는 시작한 요청을 취소할 수 없다 — 시작 직전에 보고, 마감까지 남은 시간만 기다린다.
+        const timeout = deadline === undefined ? PUSH_REQUEST_TIMEOUT_MS : Math.min(PUSH_REQUEST_TIMEOUT_MS, deadline - Date.now());
+        if (signal?.aborted || timeout < PUSH_REQUEST_MIN_TIMEOUT_MS) {
           failed += 1;
           return undefined;
         }
@@ -323,7 +336,7 @@ export class WebPushService implements OnModuleInit {
               keys: { p256dh: subscription.p256dh, auth: subscription.auth },
             },
             JSON.stringify(payload),
-            { timeout: PUSH_REQUEST_TIMEOUT_MS },
+            { timeout },
           )
           .then(() => {
             delivered += 1;

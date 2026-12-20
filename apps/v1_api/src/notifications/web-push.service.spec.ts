@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebPushService } from './web-push.service';
-import { PUSH_REQUEST_TIMEOUT_MS } from './native-push.types';
+import { PUSH_REQUEST_MIN_TIMEOUT_MS, PUSH_REQUEST_TIMEOUT_MS } from './native-push.types';
 import { FcmPushService } from './fcm-push.service';
 import { ApnsPushService } from './apns-push.service';
 import { PushDeviceService } from './push-device.service';
@@ -395,6 +395,50 @@ describe('WebPushService', () => {
     );
     expect(prisma.v1PushSubscription.delete).toHaveBeenCalledWith({ where: { id: 'sub-legacy' } });
     expect(summary).toMatchObject({ subscriptions: 2, delivered: 1, failed: 1 });
+  });
+
+  // A web push request cannot be cancelled once started, so a caller with a deadline gives it only the time left.
+  it('caps the web push request at the time left to the caller\'s deadline, and starts none with under a second left', async () => {
+    const service = await build({
+      VAPID_PUBLIC_KEY: 'pub-key',
+      VAPID_PRIVATE_KEY: 'priv-key',
+      VAPID_SUBJECT: 'mailto:ops@teameet.co.kr',
+    });
+    prisma.v1PushSubscription.findMany.mockResolvedValue([
+      { id: 'sub-1', endpoint: 'https://fcm.googleapis.com/a', p256dh: 'p1', auth: 'a1' },
+    ]);
+    (webpush.sendNotification as jest.Mock).mockResolvedValue({});
+
+    await service.sendToUser('user-1', { title: 'hi' }, { deadline: Date.now() + 4_000 });
+    const [[, , { timeout }]] = (webpush.sendNotification as jest.Mock).mock.calls as Array<[unknown, unknown, { timeout: number }]>;
+    expect(timeout).toBeGreaterThan(3_000);
+    expect(timeout).toBeLessThanOrEqual(4_000);
+
+    (webpush.sendNotification as jest.Mock).mockClear();
+    const late = await service.sendToUser('user-1', { title: 'hi' }, { deadline: Date.now() + PUSH_REQUEST_MIN_TIMEOUT_MS - 100 });
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
+    expect(late).toMatchObject({ subscriptions: 1, delivered: 0, failed: 1 });
+
+    await service.sendToUser('user-1', { title: 'hi' }, { deadline: Date.now() + 60_000 });
+    expect(webpush.sendNotification).toHaveBeenCalledWith(expect.anything(), expect.any(String), { timeout: PUSH_REQUEST_TIMEOUT_MS });
+  });
+
+  it('a failed subscription lookup is reported as errored without losing what the app devices got', async () => {
+    const service = await build({
+      VAPID_PUBLIC_KEY: 'pub-key',
+      VAPID_PRIVATE_KEY: 'priv-key',
+      VAPID_SUBJECT: 'mailto:ops@teameet.co.kr',
+    });
+    prisma.v1PushSubscription.findMany.mockRejectedValueOnce(new Error('connection reset'));
+    pushDevices.activeTokens.mockResolvedValueOnce([{ id: 'a1', token: 'android-token-1', platform: 'android' }]);
+    fcmPushService.send.mockResolvedValueOnce({ devices: 1, delivered: 1, failed: 0, disabled: false });
+
+    const summary = await service.sendToUser('user-1', { title: 'hi' });
+
+    expect(summary).toEqual({
+      subscriptions: 0, delivered: 0, failed: 0, disabled: false, errored: true,
+      native: { devices: 1, delivered: 1, failed: 0, disabled: false },
+    });
   });
 
   it('subscribe stores the normalized endpoint and refuses one outside the push services', async () => {

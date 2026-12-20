@@ -25,8 +25,10 @@ export const CHAT_PUSH_SEND_DEADLINE_MS = 45_000;
 /**
  * A send holds its row for this long (or until it settles), so a newer merged count's send never overtakes an older one
  * still in flight and leaves the older text on the device (both use the row id as collapse id). The send is aborted at
- * the 45s deadline (no provider request starts after it, those in flight are cancelled), so 50s leaves a 5s margin over
- * the last moment it can land; shorter than the 60s safety net, so a crash's next attempt is not held up by its own lease.
+ * the 45s deadline: no provider request starts after it, FCM/APNs requests in flight are cancelled, and a web push request
+ * (which cannot be cancelled once started) is given only the time left to the deadline as its timeout. Nothing of it can
+ * run past 45s, so 50s leaves a 5s margin; shorter than the 60s safety net, so a crash's next attempt is not held up by
+ * its own lease.
  */
 export const CHAT_PUSH_LEASE_MS = 50_000;
 /** How soon a send that found the row held looks again. */
@@ -251,12 +253,12 @@ function readSendPayload(payload: unknown): SendPayload | null {
 }
 
 /**
- * Nothing reached any device and something failed (or the devices could not be looked up) — worth another try. No device
- * at all is not a failure.
+ * Nothing reached any device and something failed (or the subscriptions or devices could not be looked up) — worth another
+ * try. No device at all is not a failure.
  */
 export function pushNeedsRetry(summary: PushDeliverySummary): boolean {
   return summary.delivered + summary.native.delivered === 0
-    && (summary.failed + summary.native.failed > 0 || summary.native.errored === true);
+    && (summary.failed + summary.native.failed > 0 || summary.errored === true || summary.native.errored === true);
 }
 
 /**
@@ -318,14 +320,26 @@ export class ChatPushDeliveryService {
     if (!wanted) return;
     const now = this.clock();
     const lease = new Date(now.getTime() + CHAT_PUSH_LEASE_MS);
-    // Raw so updated_at (the merge's ordering input) stays as the message set it.
+    // The claim re-checks everything above in the same statement, so a read, mute, leave or preference change committed
+    // since those reads cannot slip through. Raw so updated_at (the merge's ordering input) stays as the message set it.
     const taken = await tx.$executeRaw`
-      UPDATE v1_notifications SET push_in_flight_until = ${lease}
-      WHERE id = ${row.id} AND merged_count = ${row.mergedCount}
-        AND (push_in_flight_until IS NULL OR push_in_flight_until <= ${now})
+      UPDATE v1_notifications n SET push_in_flight_until = ${lease}
+      WHERE n.id = ${row.id} AND n.merged_count = ${row.mergedCount}
+        AND n.read_at IS NULL AND n.push_due_at IS NULL
+        AND (n.pushed_merged_count IS NULL OR n.pushed_merged_count <> n.merged_count)
+        AND (n.push_in_flight_until IS NULL OR n.push_in_flight_until <= ${now})
+        AND EXISTS (
+          SELECT 1 FROM v1_chat_room_participants p
+          WHERE p.chat_room_id = n.target_id AND p.user_id = n.recipient_user_id AND p.status = 'active'
+            AND (p.muted_until IS NULL OR p.muted_until <= ${now})
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM v1_notification_preferences pref WHERE pref.user_id = n.recipient_user_id AND pref.chat_enabled = false
+        )
     `;
     if (taken === 0) {
-      // An earlier send of this row is in flight (or the row moved on, which the re-check finds stale).
+      // An earlier send of this row is in flight, or the row or recipient moved on since the reads above; the re-check
+      // finds the latter stale and does nothing.
       await tx.v1OutboxEvent.createMany({
         data: [{
           businessKey: `${chatPushSendKey(row.id, row.mergedCount, payload.attempt)}:wait:${now.getTime()}`,
@@ -390,7 +404,7 @@ export class ChatPushDeliveryService {
     // Aborted at the deadline: no provider request starts after it (say, behind a hung device lookup) and those in
     // flight are cancelled, so this send cannot land after its lease runs out and a newer send has gone.
     const abort = new AbortController();
-    const sending = this.deliver(roomId, row, abort.signal);
+    const sending = this.deliver(roomId, row, abort.signal, Date.now() + this.sendDeadlineMs);
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<'late'>((resolve) => {
       timer = setTimeout(() => {
@@ -424,14 +438,14 @@ export class ChatPushDeliveryService {
   }
 
   /** Never rejects: a thrown send counts as one to retry. */
-  private async deliver(roomId: string, row: PushRow, signal: AbortSignal): Promise<'done' | 'retry'> {
+  private async deliver(roomId: string, row: PushRow, signal: AbortSignal, deadline: number): Promise<'done' | 'retry'> {
     try {
       const summary = await this.webPush.sendToUser(row.recipientUserId, {
         notificationId: row.id,
         title: row.title,
         body: row.body ?? undefined,
         url: row.deepLink ?? `/chat/${roomId}`,
-      }, { signal });
+      }, { signal, deadline });
       return pushNeedsRetry(summary) ? 'retry' : 'done';
     } catch (error: unknown) {
       logger.warn(`chat push for notification ${row.id} failed; the next attempt will retry: ${String(error)}`);

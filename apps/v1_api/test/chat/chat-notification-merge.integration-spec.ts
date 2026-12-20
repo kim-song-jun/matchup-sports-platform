@@ -49,13 +49,28 @@ describe('chat notifications merge per room and push through the outbox (Postgre
   /**
    * Runs the real worker (claim, lock, handler, complete, then after-commit effects) until nothing is due, and waits
    * for the sends it started. `crash` drops the send jobs' after-commit sends, as if the process died after commit.
+   * `beforeClaim` runs once, just before a send job's lease claim, as another request committing in between.
    */
-  const drainWorker = async (webPush: FakePush, options: { crash?: boolean } = {}) => {
+  const drainWorker = async (webPush: FakePush, options: { crash?: boolean; beforeClaim?: () => Promise<unknown> } = {}) => {
     const service = new ChatPushDeliveryService(prisma, webPush);
     const worker = new V1GameOperationsWorkerService(prisma);
     const started: Array<Promise<unknown>> = [];
+    let beforeClaim = options.beforeClaim;
     const sendJob: GameOperationHandler = async (claim, tx) => {
-      await service.sendHandler(claim, tx);
+      const client = new Proxy(tx, {
+        get(target, prop, receiver) {
+          if (prop !== '$executeRaw') return Reflect.get(target, prop, receiver);
+          return async (sql: TemplateStringsArray, ...values: unknown[]) => {
+            if (beforeClaim && sql.join('?').includes('SET push_in_flight_until')) {
+              const hook = beforeClaim;
+              beforeClaim = undefined;
+              await hook();
+            }
+            return target.$executeRaw(sql, ...values);
+          };
+        },
+      });
+      await service.sendHandler(claim, client);
       const effects = claim.afterCommit?.splice(0) ?? [];
       if (options.crash) return;
       claim.afterCommit?.push(() => {
@@ -323,6 +338,27 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     expect(sentTo(webPush, otherRoom)).toEqual([[ids.a, expect.objectContaining({ notificationId: row.id, body: '잡힌 동안' })]]);
     expect(await prisma.v1Notification.findUniqueOrThrow({ where: { id: row.id } }))
       .toMatchObject({ pushedMergedCount: row.mergedCount, pushInFlightUntil: null });
+  });
+
+  it('a read committed between the send job\'s checks and its claim is seen by the claim: nothing is sent', async () => {
+    const webPush = fakePush();
+    await send(otherRoom, ids.b, '읽기 직전');
+    const [row] = (await rows(ids.a, otherRoom)).filter((r) => r.readAt === null);
+    await windowEnds(otherRoom);
+    await jobsDue(otherRoom);
+
+    await drainWorker(webPush, {
+      beforeClaim: () => request(app.getHttpServer()).patch(`/api/v1/notifications/${row.id}/read`).set('x-v1-user-id', ids.a).expect(200),
+    });
+    expect(sentTo(webPush, otherRoom)).toEqual([]);
+    const after = await prisma.v1Notification.findUniqueOrThrow({ where: { id: row.id } });
+    expect(after.readAt).not.toBeNull();
+    expect(after.pushInFlightUntil).toBeNull();
+
+    // The re-check the failed claim left behind finds the row read and sends nothing either.
+    await jobsDue(otherRoom);
+    await drainWorker(webPush);
+    expect(sentTo(webPush, otherRoom)).toEqual([]);
   });
 
   it('in a team-contact room the keyless rows are left alone: the contact notification and a pre-merge chat row stay unread', async () => {

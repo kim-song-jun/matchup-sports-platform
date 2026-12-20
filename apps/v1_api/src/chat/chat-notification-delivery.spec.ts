@@ -13,6 +13,14 @@ import {
 } from './chat-notification-delivery';
 
 const NOW = new Date('2026-12-20T12:00:00Z');
+const LEASE_CLAIM_SQL = [
+  'UPDATE v1_notifications n SET push_in_flight_until = ? WHERE n.id = ? AND n.merged_count = ?',
+  'AND n.read_at IS NULL AND n.push_due_at IS NULL AND (n.pushed_merged_count IS NULL OR n.pushed_merged_count <> n.merged_count)',
+  'AND (n.push_in_flight_until IS NULL OR n.push_in_flight_until <= ?)',
+  "AND EXISTS ( SELECT 1 FROM v1_chat_room_participants p WHERE p.chat_room_id = n.target_id AND p.user_id = n.recipient_user_id AND p.status = 'active'",
+  'AND (p.muted_until IS NULL OR p.muted_until <= ?) )',
+  'AND NOT EXISTS ( SELECT 1 FROM v1_notification_preferences pref WHERE pref.user_id = n.recipient_user_id AND pref.chat_enabled = false )',
+].join(' ');
 
 function summary(web: { delivered: number; failed: number }, native: { delivered: number; failed: number }): PushDeliverySummary {
   return {
@@ -56,6 +64,10 @@ function setup(options: {
     return { count: 1 };
   });
   const notification: Record<string, unknown> | null = options.stored ? { ...options.stored } : null;
+  const listening = [...(options.listening ?? [])];
+  const disabled = [...(options.disabled ?? [])];
+  /** Runs just before the claim statement, as another transaction committing between the reads and the claim. */
+  const beforeClaim = { run: () => {} };
   const record = jest.fn();
   // The three row writes, run against the in-memory row by their exact SQL.
   const raw = jest.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => {
@@ -67,10 +79,17 @@ function setup(options: {
       notification.pushedMergedCount = count;
       return 1;
     }
-    if (text === 'UPDATE v1_notifications SET push_in_flight_until = ? WHERE id = ? AND merged_count = ? AND (push_in_flight_until IS NULL OR push_in_flight_until <= ?)') {
-      const [lease, id, current, now] = values as [Date, string, number, Date];
+    if (text.startsWith('UPDATE v1_notifications n SET push_in_flight_until = ?')) {
+      beforeClaim.run();
+      // The claim carries every eligibility check itself (one atomic statement); the fake applies the same ones.
+      expect(text).toBe(LEASE_CLAIM_SQL);
+      const [lease, id, current, now] = values as [Date, string, number, Date, Date];
       const held = notification?.pushInFlightUntil as Date | null | undefined;
-      if (!notification || notification.id !== id || notification.mergedCount !== current || (held && held > now)) return 0;
+      const recipient = notification?.recipientUserId as string;
+      const eligible = notification && notification.id === id && notification.mergedCount === current
+        && notification.readAt === null && notification.pushDueAt === null && notification.pushedMergedCount !== current
+        && !(held && held > now) && listening.includes(recipient) && !disabled.includes(recipient);
+      if (!eligible) return 0;
       notification.pushInFlightUntil = lease;
       return 1;
     }
@@ -85,18 +104,18 @@ function setup(options: {
   });
   const tx = {
     $queryRaw: jest.fn(async () => options.due ?? []),
-    v1ChatRoomParticipant: { findMany: jest.fn(async () => (options.listening ?? []).map((userId) => ({ userId }))) },
-    v1NotificationPreference: { findMany: jest.fn(async () => (options.disabled ?? []).map((userId) => ({ userId }))) },
+    v1ChatRoomParticipant: { findMany: jest.fn(async () => listening.map((userId) => ({ userId }))) },
+    v1NotificationPreference: { findMany: jest.fn(async () => disabled.map((userId) => ({ userId }))) },
     v1Notification: { findUnique: jest.fn(async () => (notification ? { ...notification } : null)) },
     v1OutboxEvent: { createMany },
     $executeRaw: raw,
   };
   const prisma = { v1OutboxEvent: { updateMany: pullForward }, $executeRaw: raw };
   const webPush = {
-    sendToUser: jest.fn(async (_userId: string, _payload: unknown, _options?: { signal?: AbortSignal }): Promise<PushDeliverySummary> => reached),
+    sendToUser: jest.fn(async (_userId: string, _payload: unknown, _options?: { signal?: AbortSignal; deadline?: number }): Promise<PushDeliverySummary> => reached),
   };
   const service = new ChatPushDeliveryService(prisma as never, webPush, options.clock ?? (() => NOW), options.sendDeadlineMs);
-  return { tx, outbox, createMany, pullForward, record, notification, webPush, service };
+  return { tx, outbox, createMany, pullForward, record, notification, listening, disabled, beforeClaim, webPush, service };
 }
 
 async function runAfterCommit(event: GameOperationClaim) {
@@ -167,9 +186,12 @@ describe('ChatPushDeliveryService.sendHandler', () => {
     expect(CHAT_PUSH_SAFETY_NET_MS).toBeGreaterThan(CHAT_PUSH_RETRY_DELAYS_MS[0]);
     await runAfterCommit(event);
     expect(webPush.sendToUser).toHaveBeenCalledWith(
-      'user-a', { notificationId: 'n-user-a', title: '심사 준비 QA 풋살팀', body: '최신 메시지', url: '/chat/room-1' }, { signal: expect.any(AbortSignal) },
+      'user-a', { notificationId: 'n-user-a', title: '심사 준비 QA 풋살팀', body: '최신 메시지', url: '/chat/room-1' }, { signal: expect.any(AbortSignal), deadline: expect.any(Number) },
     );
     expect(webPush.sendToUser.mock.calls[0][2]?.signal?.aborted).toBe(false);
+    // The web push request (not cancellable once started) is bounded by this same deadline.
+    expect(webPush.sendToUser.mock.calls[0][2]?.deadline).toBeLessThanOrEqual(Date.now() + CHAT_PUSH_SEND_DEADLINE_MS);
+    expect(webPush.sendToUser.mock.calls[0][2]?.deadline).toBeGreaterThan(Date.now() + CHAT_PUSH_SEND_DEADLINE_MS - 5_000);
     expect(notification?.pushedMergedCount).toBe(3);
   });
 
@@ -353,6 +375,24 @@ describe('ChatPushDeliveryService.sendHandler', () => {
   });
 
   it.each([
+    ['읽음', (s: ReturnType<typeof setup>) => { s.notification!.readAt = NOW; }],
+    ['방 알림 끔', (s: ReturnType<typeof setup>) => { s.listening.splice(0); }],
+    ['채팅 알림 끔', (s: ReturnType<typeof setup>) => { s.disabled.push('user-a'); }],
+    ['새 메시지 합침', (s: ReturnType<typeof setup>) => { s.notification!.mergedCount = 4; }],
+  ])('확인한 뒤 잡기 전에 %s 이 커밋되면 잡지 못해 보내지도 다음 차수를 넣지도 않는다', async (_name, change) => {
+    const s = setup({ stored: stored(), listening: ['user-a'] });
+    s.beforeClaim.run = () => change(s);
+    const event = sendEvent(1);
+
+    await s.service.sendHandler(event, s.tx as never);
+    await runAfterCommit(event);
+
+    expect(s.webPush.sendToUser).not.toHaveBeenCalled();
+    expect(s.notification?.pushInFlightUntil).toBeNull();
+    expect(s.outbox.has('chat-push-send:n-user-a:3:2')).toBe(false);
+  });
+
+  it.each([
     ['읽었으면', { readAt: NOW }, ['user-a']],
     ['새 메시지가 합쳐졌으면', { mergedCount: 4 }, ['user-a']],
     ['새 푸시가 이미 잡혀 있으면', { pushDueAt: NOW }, ['user-a']],
@@ -374,6 +414,12 @@ describe('pushNeedsRetry', () => {
   it('한 채널이라도 닿았으면 다시 보내지 않는다(다른 기기에 같은 알림이 두 번 뜨지 않게)', () => {
     expect(pushNeedsRetry(summary({ delivered: 0, failed: 2 }, { delivered: 1, failed: 0 }))).toBe(false);
     expect(pushNeedsRetry(summary({ delivered: 0, failed: 0 }, { delivered: 0, failed: 1 }))).toBe(true);
+  });
+
+  it('웹 구독 조회가 실패해도 앱 기기에 닿았으면 다시 보내지 않고, 아무 데도 닿지 않았으면 다시 보낸다', () => {
+    const webErrored = { ...noDevice, errored: true as const };
+    expect(pushNeedsRetry({ ...webErrored, native: { devices: 1, delivered: 1, failed: 0, disabled: false } })).toBe(false);
+    expect(pushNeedsRetry(webErrored)).toBe(true);
   });
 
   it('기기 조회가 실패했으면(기기 없음과 달리) 다시 보낸다', () => {

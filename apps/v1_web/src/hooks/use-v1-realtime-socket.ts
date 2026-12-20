@@ -349,15 +349,24 @@ function isNotificationSummaryQuery(query: Query): boolean {
 
 // A chat notification for the room being read adds exactly one unread row: the bell badge is bumped from cache
 // and every other notification query is only marked stale, so the next screen that shows them refetches.
-function absorbOpenRoomChatNotification(queryClient: QueryClient): void {
-  queryClient.setQueryData<V1NotificationsPage>(v1Keys.notificationUnreadSummary(), (page) => page && {
-    ...page,
-    unreadCount: page.unreadCount + 1,
-  });
+async function absorbOpenRoomChatNotification(queryClient: QueryClient): Promise<void> {
   void queryClient.invalidateQueries({
     queryKey: v1Keys.notificationsRoot(),
     predicate: (query) => !isNotificationSummaryQuery(query),
     refetchType: 'none',
+  });
+  const summaryKey = v1Keys.notificationUnreadSummary();
+  // A read already in flight predates this notification and would overwrite the increment: cancel it, and write
+  // only after the cancel has settled (TanStack's optimistic-update order).
+  await queryClient.cancelQueries({ queryKey: summaryKey, exact: true });
+  if (queryClient.getQueryData<V1NotificationsPage>(summaryKey) === undefined) {
+    // No count to increment yet (first read still pending): read it again instead of dropping the event.
+    void queryClient.invalidateQueries({ queryKey: summaryKey, exact: true });
+    return;
+  }
+  queryClient.setQueryData<V1NotificationsPage>(summaryKey, (page) => page && {
+    ...page,
+    unreadCount: page.unreadCount + 1,
   });
 }
 
@@ -370,7 +379,7 @@ export function useV1NotificationSocket(): void {
     const handler = (payload: unknown) => {
       const roomId = chatNotificationRoomId(payload);
       if (roomId !== null && openChatRooms.get(queryClient)?.has(roomId) && document.visibilityState === 'visible') {
-        absorbOpenRoomChatNotification(queryClient);
+        void absorbOpenRoomChatNotification(queryClient);
         return;
       }
       queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });

@@ -47,6 +47,12 @@ function emit(event: string, payload: unknown) {
     for (const listener of socket.listeners.get(event) ?? []) listener(payload);
   });
 }
+// 열려 있는 방의 채팅 알림은 진행 중인 요약 조회를 취소한 뒤에 배지를 쓴다 — 그 이어달리기까지 act 안에서 끝낸다.
+async function emitAndFlush(event: string, payload: unknown) {
+  await act(async () => {
+    for (const listener of socket.listeners.get(event) ?? []) listener(payload);
+  });
+}
 function arrive(messageId: string, roomId = 'room-1') {
   if (roomId === 'room-1') state.messages.push(message(messageId, `새 메시지 ${messageId}`));
   emit('chat:message', { roomId, messageId, senderUserId: 'user-b' });
@@ -337,11 +343,53 @@ describe('열어 둔 채팅방의 알림 이벤트', () => {
   it('보고 있는 방의 채팅 알림은 알림 요청 없이 종 배지만 올린다', async () => {
     const { client } = await openRoomAndReadReceipt();
 
-    for (let n = 0; n < 3; n += 1) emit('notification:new', { targetType: 'chat', targetId: 'room-1' });
+    for (let n = 0; n < 3; n += 1) await emitAndFlush('notification:new', { targetType: 'chat', targetId: 'room-1' });
     await settle(client);
 
     expect(count(GET_NOTIFICATIONS)).toBe(0);
     expect(screen.getByLabelText('bell')).toHaveTextContent('3');
+  });
+
+  it('알림 요약을 받는 중에 채팅 알림이 와도 늦게 도착한 옛 응답이 올려 둔 배지를 되돌리지 않는다', async () => {
+    const { client } = await openRoomAndReadReceipt();
+    const olderResponse = deferred();
+    server.use(http.get('*/api/v1/notifications', async () => {
+      await olderResponse.promise;
+      return HttpResponse.json({ status: 'success', timestamp, data: { items: [], pageInfo, unreadCount: 0 } });
+    }));
+    void client.invalidateQueries({ queryKey: v1Keys.notificationUnreadSummary(), exact: true });
+    await waitFor(() => expect(count(GET_NOTIFICATIONS)).toBe(1));
+
+    emit('notification:new', { targetType: 'chat', targetId: 'room-1' });
+    await waitFor(() => expect(screen.getByLabelText('bell')).toHaveTextContent('1'));
+    olderResponse.resolve();
+    await settle(client);
+
+    expect(screen.getByLabelText('bell')).toHaveTextContent('1');
+    expect(count(GET_NOTIFICATIONS)).toBe(1);
+  });
+
+  it('알림 요약의 첫 응답을 기다리는 중에 채팅 알림이 오면 버리지 않고 요약만 한 번 다시 받는다', async () => {
+    const firstResponse = deferred();
+    let summaryCalls = 0;
+    server.use(http.get('*/api/v1/notifications', async () => {
+      summaryCalls += 1;
+      const first = summaryCalls === 1;
+      if (first) await firstResponse.promise;
+      return HttpResponse.json({ status: 'success', timestamp, data: { items: [], pageInfo, unreadCount: first ? 0 : 5 } });
+    }));
+    const { client } = renderRoom();
+    await waitFor(() => expect(count(GET_NOTIFICATIONS)).toBe(1));
+    await waitFor(() => expect(screen.getAllByText('이전 메시지').length).toBeGreaterThan(0));
+    expect(client.getQueryData(v1Keys.notificationUnreadSummary())).toBeUndefined();
+
+    emit('notification:new', { targetType: 'chat', targetId: 'room-1' });
+    await waitFor(() => expect(screen.getByLabelText('bell')).toHaveTextContent('5'));
+    firstResponse.resolve();
+    await settle(client);
+
+    expect(count(GET_NOTIFICATIONS)).toBe(2);
+    expect(screen.getByLabelText('bell')).toHaveTextContent('5');
   });
 
   it('다른 방·다른 종류의 알림은 평소처럼 다시 받는다', async () => {

@@ -4,7 +4,7 @@ import {
   useV1AdminBracket,
   useV1AdminTournamentPlayerRecords,
   useV1AdminTournamentPlayers,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import {
   TournamentStatisticsTab,
   buildTournamentStatisticsCsv,
@@ -12,7 +12,8 @@ import {
   buildTournamentStatistics,
 } from './tournament-statistics-tab';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: vi.fn(),
   useV1AdminTournamentPlayers: vi.fn(),
   useV1AdminTournamentPlayerRecords: vi.fn(),

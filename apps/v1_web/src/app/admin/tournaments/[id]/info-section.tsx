@@ -2,7 +2,8 @@
 
 import { AdminButton } from '@/components/admin';
 import { useTournamentPeriodSettings } from '@/hooks/use-tournament-period-settings';
-import { useV1AdminTournament, useV1LineupSizeOptions, useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1AdminTournament, useV1LineupSizeOptions } from '@/hooks/admin/use-v1-admin-tournaments';
 import { josa } from '@/lib/korean';
 import { InfoBadge } from './info-forms/form-kit';
 import { INFO_SECTIONS } from './info-forms/registry';

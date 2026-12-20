@@ -6,7 +6,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { BracketTemplateDialog } from './bracket-template-dialog';
 
 const hookMocks = vi.hoisted(() => ({ items: [] as Array<{ id: string; teamName: string; status: string }> }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentRegistrations: () => ({ data: { items: hookMocks.items }, isPending: false }),
   useV1AdminTournament: () => ({ data: undefined }),
 }));

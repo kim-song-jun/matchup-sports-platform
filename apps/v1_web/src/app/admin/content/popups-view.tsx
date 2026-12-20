@@ -20,13 +20,13 @@ import { AdminContentPreview } from '@/components/admin/admin-content-preview';
 import { RichTextEditor } from '@/components/content/rich-text-editor';
 import { RichContentRenderer } from '@/components/content/rich-content-renderer';
 import {
-  useV1AdminTournaments,
   useV1AdminPopupDetail,
   useV1AdminPopups,
   useV1CreateAdminPopup,
   useV1DeleteAdminPopup,
   useV1UpdateAdminPopup,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-console';
+import { useV1AdminTournaments } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useTemporaryContentAssets } from '@/hooks/use-temporary-content-assets';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';

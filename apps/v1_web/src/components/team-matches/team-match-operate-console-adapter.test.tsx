@@ -36,6 +36,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   useV1AuthMe: () => mocks.useV1AuthMe(),
 }));
 vi.mock('@/hooks/use-v1-game-operations', async (importOriginal) => ({

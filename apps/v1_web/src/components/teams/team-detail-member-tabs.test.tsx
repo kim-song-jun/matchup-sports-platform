@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { TeamChatFab, TeamDetailTabPanel, TeamRecordsTab, tabFromQuery } from './team-detail-member-tabs';
+import { TeamChatFab, TeamDetailTabBar, TeamDetailTabPanel, TeamRecordsTab, tabFromQuery, useTeamDetailTabIds } from './team-detail-member-tabs';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -45,6 +47,23 @@ function recordItem(i: number) {
 }
 
 describe('소속 회원 팀 상세 탭 부품', () => {
+  // 탭 제목은 글자 폭(15~29px)만큼만 놓이므로 요소 자체는 좁다 — 44px 는 tm-tap-44 의 ::after 가 만든다.
+  it('팀 상세 탭 세 개는 모두 44px 터치 영역(tm-tap-44)을 쓰고, 그 규칙은 폭·높이 44px 이상을 보장한다', () => {
+    function Bar() {
+      const ids = useTeamDetailTabIds();
+      return <TeamDetailTabBar active="home" onChange={vi.fn()} ids={ids} />;
+    }
+    render(<Bar />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+    for (const tab of tabs) expect(tab).toHaveClass('tm-tap-44');
+
+    const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
+    const rule = css.match(/\.tm-tap-44::after \{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/width:\s*max\(100%, 44px\)/);
+    expect(rule).toMatch(/height:\s*max\(100%, 44px\)/);
+  });
+
   it('팀 채팅 동그란 버튼은 이름으로 읽히고 누르면 채팅을 연다', async () => {
     const onClick = vi.fn();
     render(<TeamChatFab onClick={onClick} />);

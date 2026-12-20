@@ -6,12 +6,15 @@ import {
   useV1CommitLeaguePromotions,
   useV1PreviewLeaguePromotions,
   useV1SeedLeagueSeason,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-leagues';
 import LeagueSeriesDetailClient from './league-series-detail-client';
 
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a> }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueSeries: vi.fn(),
   useV1CommitLeaguePromotions: vi.fn(),
   useV1PreviewLeaguePromotions: vi.fn(),

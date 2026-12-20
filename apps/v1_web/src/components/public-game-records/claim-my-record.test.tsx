@@ -23,11 +23,13 @@ const teamMatchClaimableMock = vi.fn();
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1TeamMatchClaimableParticipants: (...args: unknown[]) => teamMatchClaimableMock(...args),
   useV1TeamMatchRequestIdentityLink: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1AuthMe: () => authMeMock(),
   useV1ClaimableParticipants: (...args: unknown[]) => claimableMock(...args),
   useV1RequestIdentityLink: () => ({ mutate: requestMutateMock, isPending: false }),
   useV1LeagueClaimableParticipants: (...args: unknown[]) => leagueClaimableMock(...args),
   useV1LeagueRequestIdentityLink: () => ({ mutate: leagueRequestMutateMock, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => authMeMock(),
 }));
 vi.mock('@/components/v1-ui/primitives', () => ({
   Card: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,

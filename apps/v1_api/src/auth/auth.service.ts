@@ -1536,6 +1536,8 @@ export class AuthService {
       socialSignupCanDefer: canDeferSocialSignup({ onboardingStatus: user.onboardingStatus, identities: user.authIdentities }),
       // `readOnly` is an operator viewing the member through member access: that browsing is not the member's.
       analyticsUserId: readOnly ? null : analyticsUserId(user.id),
+      // The member-access cookie is httpOnly: this is how the web learns the session is an operator's member view.
+      memberAccess: readOnly,
       user: {
         id: user.id,
         email: user.email,

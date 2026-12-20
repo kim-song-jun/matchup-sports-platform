@@ -18,7 +18,7 @@ import { toTeam } from './teams.card-model';
 import { getTeamListViewModel } from './teams.view-model';
 import type { V1Team } from '@/types/api';
 
-type AuthProbeFixture = Partial<Pick<ReturnType<typeof import('@/hooks/use-v1-api').useV1AuthMe>,
+type AuthProbeFixture = Partial<Pick<ReturnType<typeof import('@/hooks/use-v1-app-shell').useV1AuthMe>,
   'data' | 'error' | 'isPending' | 'isFetching' | 'isError'>> & {
   refetch?: () => Promise<{ data?: V1AuthMe; error?: Error | null }>;
 };
@@ -67,6 +67,10 @@ const navigationMocks = vi.hoisted(() => ({ searchParams: new URLSearchParams() 
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+  ...teamApiMocks,
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   ...teamApiMocks,
 }));
 
@@ -1076,6 +1080,20 @@ describe('TeamDetailPageClient — 내 리그', () => {
     teamApiMocks.useV1ResolveChatRoom.mockReturnValue({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   });
 
+  it('참가 경기는 화면이 열려 있는 동안 1분마다, 창으로 돌아올 때 다시 읽는다', () => {
+    // 행을 시작 전/진행 중·끝남으로 묶어 보여 주므로, 한 번 읽고 끝내면 경기가 시작돼도 묶음이 안 바뀐다.
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: baseTeamDetail(), isError: false });
+    teamApiMocks.useV1TeamMatches.mockReturnValue({ data: { items: [] }, isLoading: false });
+    teamApiMocks.useV1LeagueMatches.mockReturnValue({ data: { items: [], pageInfo: { nextCursor: null, hasNext: false } }, isLoading: false });
+
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(teamApiMocks.useV1TeamMatches).toHaveBeenLastCalledWith(
+      { teamId: 'team-1', limit: 10 },
+      { enabled: true, refetchInterval: 60_000, refetchOnWindowFocus: true },
+    );
+  });
+
   it('대진이 하나도 없는 리그도 "내 리그"에 보여준다', () => {
     // 이게 이 변경의 핵심이다 — 예전 방식(팀매치 역산)에서는 이 케이스가 통째로 비었다.
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: baseTeamDetail(), isError: false });
@@ -1620,7 +1638,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
     expect(resolveChatMutate).not.toHaveBeenCalled();
     expect(teamApiMocks.useV1TeamUpcomingGames).not.toHaveBeenCalled();
     // Recruiting matches are public; only the member-only upcoming-games query is blocked.
-    expect(teamApiMocks.useV1TeamMatches).toHaveBeenLastCalledWith({ teamId: 'team-1', limit: 10 }, { enabled: true });
+    expect(teamApiMocks.useV1TeamMatches).toHaveBeenLastCalledWith({ teamId: 'team-1', limit: 10 }, expect.objectContaining({ enabled: true }));
   });
 
   it('public members remain visible for a guest while private cached members stay hidden', () => {

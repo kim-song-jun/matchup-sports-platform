@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
 import { v1Get } from '@/lib/api-client';
@@ -742,9 +742,46 @@ describe('대회 상세 이미지 표시', () => {
     expect(queryImageBySrc(view.container, '/uploads/detail.webp')).not.toBeInTheDocument();
     expect(view.container.querySelector('.aspect-video')).not.toBeInTheDocument();
   });
-  it('업로드가 없으면 기본 종목 그래픽을 표시한다', () => {
-    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ showDetailImage: true }), isPending: false, isError: false });
+  it.each(['open', 'completed'] as const)('%s 상세는 업로드가 없으면 종목 공통 그림 칸을 만들지 않고 제목 블록이 첫 줄이에요', (status) => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ status, showDetailImage: true }), isPending: false, isError: false });
     const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
-    expect(view.container.querySelector('.tm-campaign-media-fallback')).toBeInTheDocument();
+    expect(view.container.querySelector('.tm-campaign-media-fallback')).not.toBeInTheDocument();
+    expect(view.container.querySelector('.aspect-video')).not.toBeInTheDocument();
+    expect(view.container.querySelector('img[alt$="대표 이미지"]')).not.toBeInTheDocument();
+    const section = screen.getByRole('region', { name: '대회 기본 정보' });
+    expect(within(section.firstElementChild as HTMLElement).getByRole('heading', { level: 1, name: '테스트 대회' })).toBeInTheDocument();
+  });
+  it('저장된 사진이 깨져 못 불러오면 종목 그림으로 바꾸지 않고 사진 칸째 사라진다', () => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ coverImageUrl: '/uploads/broken.webp', showDetailImage: true }), isPending: false, isError: false });
+    const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
+    const photo = queryImageBySrc(view.container, '/uploads/broken.webp');
+    expect(photo).toBeInTheDocument();
+    fireEvent.error(photo as HTMLImageElement);
+    expect(queryImageBySrc(view.container, '/uploads/broken.webp')).not.toBeInTheDocument();
+    expect(view.container.querySelector('.tm-campaign-media-fallback')).not.toBeInTheDocument();
+    expect(view.container.querySelector('.aspect-video')).not.toBeInTheDocument();
+  });
+  it.each([
+    { status: 'in_progress', expected: '0px' },
+    { status: 'open', expected: 'var(--spacing-3)' },
+  ] as const)('$status · 사진이 깨지면 제목 위 여백도 사진이 없을 때($expected)와 같아져요', ({ status, expected }) => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ status, coverImageUrl: '/uploads/broken.webp', showDetailImage: true }), isPending: false, isError: false });
+    const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
+    const section = screen.getByRole('region', { name: '대회 기본 정보' });
+    expect(section.style.marginTop).toBe('20px');
+    fireEvent.error(queryImageBySrc(view.container, '/uploads/broken.webp') as HTMLImageElement);
+    expect(section.style.marginTop).toBe(expected);
+  });
+  // 제목 블록은 위 요소에서 20px 아래에서 시작한다. 진입 줄은 아래 여백(12px)+본문 상단 여백(8px)이 이미 그만큼이라 더하지 않는다.
+  it.each([
+    { status: 'in_progress', cover: null, expected: '0px', entryRow: true },
+    { status: 'open', cover: null, expected: 'var(--spacing-3)', entryRow: false },
+    { status: 'in_progress', cover: '/uploads/detail.webp', expected: '20px', entryRow: true },
+    { status: 'open', cover: '/uploads/detail.webp', expected: '20px', entryRow: false },
+  ] as const)('$status · 사진 $cover 일 때 제목 블록 위 여백은 $expected', ({ status, cover, expected, entryRow }) => {
+    tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ status, coverImageUrl: cover, showDetailImage: true }), isPending: false, isError: false });
+    const view = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
+    expect(Boolean(view.container.querySelector('.tm-tournament-detail-entry'))).toBe(entryRow);
+    expect(screen.getByRole('region', { name: '대회 기본 정보' }).style.marginTop).toBe(expected);
   });
 });

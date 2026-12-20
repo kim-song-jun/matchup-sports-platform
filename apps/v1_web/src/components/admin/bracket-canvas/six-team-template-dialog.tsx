@@ -8,7 +8,7 @@ import { SectionTitle } from '@/components/v1-ui/primitives';
 import { SixTeamBracketLayout, SixTeamBye } from '@/components/tournaments/six-team-bracket-layout';
 import { AdminButton, AdminDialog } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { formatSixTeamDirectFinalRule } from '@/lib/tournament-tie-break';
 import { useV1ApplyBracketTemplate } from '@/hooks/use-v1-bracket-canvas';
 import { v1Get, v1Post, v1Put } from '@/lib/api-client';

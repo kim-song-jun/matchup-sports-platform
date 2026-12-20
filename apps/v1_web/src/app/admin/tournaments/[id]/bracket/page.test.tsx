@@ -33,7 +33,8 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('../tournament-admin-context', () => ({ useTournamentAdmin: () => mocks.admin }));
 vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: (_id: string, options?: { enabled?: boolean }) => (options?.enabled === false ? { data: undefined } : mocks.stageView) }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournament: () => mocks.tournament,
   useV1AdminTournamentRegistrations: () => mocks.registrations,
   useSwitchV1AdminTournamentFormat: () => ({ mutateAsync: vi.fn(), isPending: false }),

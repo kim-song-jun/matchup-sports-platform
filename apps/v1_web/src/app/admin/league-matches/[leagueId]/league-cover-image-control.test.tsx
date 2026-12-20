@@ -11,6 +11,8 @@ const { uploadAsync, saveMutate, canWrite } = vi.hoisted(() => ({
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => canWrite.value }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1UploadImages: () => ({ mutateAsync: uploadAsync, isPending: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1UpdateLeagueCoverImage: () => ({ mutate: saveMutate, isPending: false }),
 }));
 

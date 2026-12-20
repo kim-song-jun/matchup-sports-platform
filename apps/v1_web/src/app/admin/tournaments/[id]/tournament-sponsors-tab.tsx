@@ -2,13 +2,13 @@
 
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useV1UploadImages } from '@/hooks/use-v1-api';
 import {
   useV1AdminTournamentSponsors,
   useV1CreateTournamentSponsor,
   useV1DeactivateTournamentSponsor,
   useV1UpdateTournamentSponsor,
-  useV1UploadImages,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import { AdminButton, AdminCardList, AdminEmpty, AdminRowMenu } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { extractErrorMessage } from '@/lib/error-message';

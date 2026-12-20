@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useV1AdminUpdatePlayerSettings } from '@/hooks/use-v1-api';
+import { useV1AdminUpdatePlayerSettings } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentPlayer } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 

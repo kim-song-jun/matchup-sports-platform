@@ -2,7 +2,7 @@
 
 import { memo, useMemo, useState } from 'react';
 import { Award, Copy, Download, Handshake, ShieldCheck, Trophy } from 'lucide-react';
-import { useV1AdminBracket, useV1AdminTournamentPlayerRecords, useV1AdminTournamentPlayers } from '@/hooks/use-v1-api';
+import { useV1AdminBracket, useV1AdminTournamentPlayerRecords, useV1AdminTournamentPlayers } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminTournamentPlayerRecordRow } from '@/types/api';
 import {
   AdminButton,

@@ -31,7 +31,8 @@ const { playerRecordsHolder, awardsHolder, awardSetsHolder, rosterHolder } = vi.
   },
 }));
 const awardSetsQueryEnabled = vi.hoisted(() => vi.fn());
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentRegistrations: () => ({
     data: { items: [{ id: 'reg-1', status: 'confirmed', teamId: 'team-1', teamName: 'A팀' }] },
   }),

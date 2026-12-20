@@ -8,7 +8,8 @@ const hooks = vi.hoisted(() => ({
   useV1UpdateSettings: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1Settings: hooks.useV1Settings,
   useV1UpdateSettings: hooks.useV1UpdateSettings,
 }));

@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
   useV1AuthMe: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1AuthMe: (...args: unknown[]) => mocks.useV1AuthMe(...args),
 }));
 

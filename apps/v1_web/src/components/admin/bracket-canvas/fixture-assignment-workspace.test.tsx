@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { makeBracket, makeFixture, makeGroup } from '@/test/bracket-canvas-fixtures';
 import { FixtureAssignmentWorkspace } from './fixture-assignment-workspace';
 import { FixtureMetadataEditor } from './fixture-metadata-editor';

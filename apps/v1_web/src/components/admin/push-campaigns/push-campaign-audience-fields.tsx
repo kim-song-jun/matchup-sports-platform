@@ -2,7 +2,10 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { Megaphone, Trophy, User, Users, X } from 'lucide-react';
-import { useV1AdminLeagueMatchList, useV1AdminTournaments, useV1AdminUsers, useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatchList } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1AdminUsers } from '@/hooks/admin/use-v1-admin-moderation';
+import { useV1AdminTournaments } from '@/hooks/admin/use-v1-admin-tournaments';
 import { LAST_LOGIN_PRESETS, type CampaignForm } from '@/lib/push-campaign';
 import type { V1AdminPushSendTarget } from '@/types/api';
 import { AdminSelect } from '../admin-select';

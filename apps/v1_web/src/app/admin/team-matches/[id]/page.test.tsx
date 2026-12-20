@@ -15,9 +15,12 @@ const { hooks, approval, rejection } = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'tm-1' }) }));
-vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminTeamMatch: () => hooks.query,
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  useV1AdminTeamMatch: () => hooks.query,
   useV1ApproveAdminTeamMatchApplication: () => approval,
   useV1RejectAdminTeamMatchApplication: () => rejection,
 }));

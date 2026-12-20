@@ -2453,6 +2453,7 @@ model V1Notification {
   pushCampaign  V1PushCampaign? @relation(fields: [pushCampaignId], references: [id], onDelete: SetNull)
 
   @@index([recipientUserId, readAt, createdAt])
+  @@index([recipientUserId, createdAt(sort: Desc)])
   @@index([targetType, targetId, createdAt])
   @@index([pushCampaignId])
   @@index([createdAt])

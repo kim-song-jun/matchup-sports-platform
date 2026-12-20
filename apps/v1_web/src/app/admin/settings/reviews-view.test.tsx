@@ -8,25 +8,28 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import {
-  useV1ActivePopup,
   useV1AdminMe,
   useV1AdminReviewPolicySettings,
   useV1UpdateReviewPolicySettings,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-console';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import { ReviewPolicyView as AdminReviewPolicySettingsPage } from './reviews-view';
 
 vi.mock('@/components/auth/pending-social-signup-gate', () => ({
   PendingSocialSignupGate: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: vi.fn(),
+  useV1AdminReviewPolicySettings: vi.fn(),
+  useV1UpdateReviewPolicySettings: vi.fn(),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1ActivePopup: vi.fn(),
   // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
   useV1AuthMe: vi.fn(() => ({ data: undefined })),
   useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
-  useV1AdminMe: vi.fn(),
-  useV1AdminReviewPolicySettings: vi.fn(),
-  useV1UpdateReviewPolicySettings: vi.fn(),
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));

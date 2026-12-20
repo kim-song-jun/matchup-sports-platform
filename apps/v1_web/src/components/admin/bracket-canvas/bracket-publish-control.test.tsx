@@ -7,7 +7,8 @@ import { installMatchMedia } from '@/test/match-media';
 import { BracketPublishControl, isRegistrationClosed, summarizeBracket, type BracketPublishControlProps } from './bracket-publish-control';
 
 const hooks = vi.hoisted(() => ({ publish: vi.fn(), unpublish: vi.fn() }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1PublishTournamentBracket: () => ({ mutate: hooks.publish, isPending: false }),
   useV1UnpublishTournamentBracket: () => ({ mutate: hooks.unpublish, isPending: false }),
 }));

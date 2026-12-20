@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-api';
+import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-app-shell';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import Link from 'next/link';
 import { gaClick } from '@/lib/click-analytics';

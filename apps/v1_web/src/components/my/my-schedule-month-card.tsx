@@ -82,7 +82,7 @@ export function MyScheduleMonthCard({ now: nowProp }: { /** 시험용 — 오늘
             <h2 id={titleId} className="tm-text-body-lg">내 일정</h2>
             <button
               type="button"
-              className="tm-my-cal-help"
+              className="tm-my-cal-help tm-tap-44"
               aria-label="내 일정 설명"
               aria-expanded={helpOpen}
               aria-controls={helpId}

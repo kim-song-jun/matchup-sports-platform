@@ -3,7 +3,7 @@
 import { useMultiFinals } from '@/hooks/use-multi-finals';
 import { AwardsTab } from '../awards-tab';
 import { useTournamentAdmin } from '../tournament-admin-context';
-import { useV1AdminTournament } from '@/hooks/use-v1-api';
+import { useV1AdminTournament } from '@/hooks/admin/use-v1-admin-tournaments';
 import { AdminButton, AdminEmpty, AdminTableSkeleton } from '@/components/admin';
 import { extractErrorMessage } from '@/lib/error-message';
 

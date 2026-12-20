@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarDays, Search, Shield, User } from 'lucide-react';
-import { useV1AdminGlobalSearch } from '@/hooks/use-v1-api';
+import { useV1AdminGlobalSearch } from '@/hooks/admin/use-v1-admin-console';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { AdminStatusPill } from './admin-status-pill';

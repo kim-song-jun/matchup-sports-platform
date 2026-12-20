@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { JsonLd } from '@/components/seo/json-ld';
 import { parseCompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import { firstSearchParam, hasListFilter, type TournamentListSeed } from '@/lib/public-list-seed';
-import { fetchSeoMasterSports, fetchSeoSeed } from '@/lib/seo-list';
+import { fetchSeoMasterSports, fetchSeoSeedWithTime } from '@/lib/seo-list';
 import { buildItemListLd } from '@/lib/structured-data';
 import type { V1TournamentListPage } from '@/types/api';
 import { buildTournamentListMetadata, tournamentListCanonical, tournamentListTitle } from './tournament-list-metadata';
@@ -38,10 +38,12 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
   const nonFirstPage = Number.isSafeInteger(parsedPage) && parsedPage > 1;
   const sports = nonFirstPage ? [] : await fetchSeoMasterSports();
   const query = nonFirstPage ? null : competitionDiscoverySeedPath(filters, sports);
-  const page = query
-    ? await fetchSeoSeed<V1TournamentListPage>(query, 'tournaments', { cache: 'no-store' })
+  const seeded = query
+    ? await fetchSeoSeedWithTime<V1TournamentListPage>(query, 'tournaments', { cache: 'no-store' })
     : null;
-  const seed: TournamentListSeed | undefined = page && query ? { kind, page, query, sports } : undefined;
+  const seed: TournamentListSeed | undefined = seeded && query
+    ? { kind, page: seeded.data, query, sports, fetchedAt: seeded.fetchedAt }
+    : undefined;
   const hasFilters = hasListFilter(params, ITEM_LIST_FILTER_PARAMS);
   const itemListAllowed = !hasFilters && seed !== undefined && seed.query === competitionDiscoverySeedPath({ kind }, sports);
 

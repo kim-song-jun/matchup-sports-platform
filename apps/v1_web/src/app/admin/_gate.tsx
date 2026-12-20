@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ShieldOff } from 'lucide-react';
-import { useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import { V1ApiError } from '@/lib/api-client';
 import { AdminShell } from '@/components/admin/admin-shell';
 import { AdminPageSkeleton } from '@/components/admin/admin-skeleton';

@@ -16,7 +16,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/teams/new',
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1NotificationUnreadSummary: vi.fn(() => ({ data: { unreadCount: 0 } })),
 }));
 

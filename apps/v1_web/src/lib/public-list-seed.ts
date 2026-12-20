@@ -26,6 +26,8 @@ export type TournamentListSeed = {
   readonly page: V1TournamentListPage;
   readonly query: string;
   readonly sports: V1Sport[];
+  /** When the API produced `page` (epoch ms). Without it the seed is only ever a placeholder. */
+  readonly fetchedAt?: number;
 };
 
 export type EventCampaignSeed = V1TournamentCampaignList;
@@ -36,6 +38,8 @@ export type CursorListSeed<T> = {
   readonly sports: V1Sport[];
   /** Effective first-page request whose response is in `page`. */
   readonly query?: string;
+  /** When the API produced `page` (epoch ms). Without it the seed is only ever a placeholder. */
+  readonly fetchedAt?: number;
 };
 
 /** 2·3열 그리드 모두 꽉 차도록 24(위 페이지 크기 주석 참고). */

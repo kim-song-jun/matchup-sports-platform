@@ -2,12 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { AdminActionsHost, AdminPageActions } from '@/components/admin';
+import { useV1Teams } from '@/hooks/use-v1-api';
 import {
-  useV1ActivePopup,
   useV1AddLeagueTeam,
   useV1AdminLeagueMatch,
   useV1AdminLeagueTeams,
-  useV1AdminTeam,
   useV1CancelLeagueFixture,
   useV1CreateManualLeagueFixtures,
   useV1GenerateLeagueFixtures,
@@ -16,10 +15,11 @@ import {
   useV1RegenerateLeagueFixtures,
   useV1RemoveLeagueTeam,
   useV1ChangeLeagueState,
-  useV1Teams,
   useV1UpdateLeagueFixture,
   useV1DeleteLeagueFixture,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1AdminTeam } from '@/hooks/admin/use-v1-admin-moderation';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import { installViewport, resizeViewport } from '@/test/viewport';
 import LeagueMatchFixturesClient from './league-match-fixtures-client';
 
@@ -118,22 +118,21 @@ function periodSettingsOf(minutes: number[]) {
 
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1TournamentFields: () => ({ data: { items: [{ id: 'field-a', name: '등록 A구장', active: true }] }, isPending: false, isError: false }),
+  useV1PublicKakaoMapsKey: vi.fn(() => ({ data: { kakaoMapsJsKey: null }, isLoading: false })),
+  useV1PlaceSearch: vi.fn(() => ({ data: undefined, isFetching: false, isError: false, error: null })),
+  useV1UploadImages: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  // 팀 추가 EntityPicker의 검색 후보 — 빈 목록이면 아무것도 렌더하지 않아 무해하다.
+  useV1Teams: vi.fn(() => ({ data: undefined, isFetching: false })),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1UpdateLeagueDiscipline: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
-  useV1ActivePopup: vi.fn(),
-  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
-  useV1AuthMe: vi.fn(() => ({ data: undefined })),
-  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   // 그룹 B 감사 결함 1: 참가팀 추가·제거. 대부분의 테스트는 로스터 조작을 다루지 않으므로
   // 무해한 기본값이면 충분하다.
   useV1AddLeagueTeam: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useV1AdminLeagueMatch: vi.fn(),
   // U1 확장: 득점자 선택 목록 — 기본은 빈 데이터(섹션 숨김). 필요한 테스트만 값을 채운다.
   useV1AdminLeagueTeams: vi.fn(),
-  useV1AdminTournamentRegistrations: vi.fn(() => ({ data: { items: [], truncated: false }, isError: false, refetch: vi.fn() })),
   useV1CreateManualLeagueFixtures: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
-  // R11(C-6): 몰수 모달이 열릴 때만 의미 있는 데이터를 쓴다 — 다른 테스트들은 모달을
-  // 열지 않으므로 data: undefined인 기본값으로 충분하다.
-  useV1AdminTeam: vi.fn(() => ({ data: undefined })),
   useV1CancelLeagueFixture: vi.fn(),
   // U1: 결과 입력·정정. 대부분의 테스트는 결과 처리를 다루지 않으므로 무해한 기본값.
   useV1GenerateLeagueFixtures: vi.fn(),
@@ -149,14 +148,23 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1CloseLeagueRegistration: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useV1UpdateLeagueCoverImage: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useV1UpdateLeagueVenue: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
-  useV1PublicKakaoMapsKey: vi.fn(() => ({ data: { kakaoMapsJsKey: null }, isLoading: false })),
-  useV1PlaceSearch: vi.fn(() => ({ data: undefined, isFetching: false, isError: false, error: null })),
-  useV1UploadImages: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useV1DeleteLeagueFixture: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
-  // 팀 추가 EntityPicker의 검색 후보 — 빈 목록이면 아무것도 렌더하지 않아 무해하다.
-  useV1Teams: vi.fn(() => ({ data: undefined, isFetching: false })),
   useV1UpdateLeagueFixture: vi.fn(),
   useV1UpdateLeagueVisibility: vi.fn(() => ({ mutate: vi.fn(), isError: false, isPending: false, isSuccess: false })),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  // R11(C-6): 몰수 모달이 열릴 때만 의미 있는 데이터를 쓴다 — 다른 테스트들은 모달을
+  // 열지 않으므로 data: undefined인 기본값으로 충분하다.
+  useV1AdminTeam: vi.fn(() => ({ data: undefined })),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
+  useV1AdminTournamentRegistrations: vi.fn(() => ({ data: { items: [], truncated: false }, isError: false, refetch: vi.fn() })),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1ActivePopup: vi.fn(),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   // Providers 안의 ThemeProvider가 전역으로 호출한다 — 이 테스트가 <Providers>로 렌더하는 한 필요.
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),

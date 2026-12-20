@@ -20,7 +20,8 @@ const mocks = vi.hoisted(() => ({
   resetPreview: vi.fn(),
   resetMutate: vi.fn(),
 }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: () => mocks.bracket,
   useV1PublishTournamentBracket: () => ({ mutate: mocks.publish, isPending: false }),
   useV1UnpublishTournamentBracket: () => ({ mutate: mocks.unpublish, isPending: false }),

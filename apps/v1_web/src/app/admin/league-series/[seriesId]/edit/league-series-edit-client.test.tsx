@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import {
-  useV1AdminLeagueSeries,
   useV1MasterRegions,
   useV1MasterSports,
-  useV1UpdateLeagueSeries,
 } from '@/hooks/use-v1-api';
+import {
+  useV1AdminLeagueSeries,
+  useV1UpdateLeagueSeries,
+} from '@/hooks/admin/use-v1-admin-leagues';
 import LeagueSeriesEditClient from './league-series-edit-client';
 
 const routerPush = vi.fn();
@@ -22,11 +24,17 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
-  useV1AdminLeagueSeries: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1AdminLeagueSeries: vi.fn(),
   useV1UpdateLeagueSeries: vi.fn(),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   // Providers 안의 ThemeProvider가 전역으로 호출한다.
   useV1ActivePopup: vi.fn(() => ({ data: undefined, isPending: false })),
   // GlobalPopup in Providers also asks whether the privacy policy change notice is due.

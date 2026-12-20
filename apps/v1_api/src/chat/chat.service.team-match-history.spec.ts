@@ -33,6 +33,7 @@ function matches(row: Row, where: Row): boolean {
         if (operator === 'gte') return value >= argument;
         if (operator === 'gt') return value > argument;
         if (operator === 'not') return value !== argument;
+        if (operator === 'in') return (argument as unknown[]).includes(value);
         throw new Error(`fake prisma: unsupported operator ${key}.${operator}`);
       });
     }
@@ -107,6 +108,13 @@ function chatWorld(kind: RoomKind) {
         return row;
       }),
       count: jest.fn(async ({ where }: { where: Row }) => messages.filter((row) => matches(row, where)).length),
+      // rooms() batches unread counts as one OR of per-room windows; evaluate each window.
+      groupBy: jest.fn(async ({ where }: { where: Row }) => {
+        const { OR: windows = [{}], ...rest } = where;
+        const counted = messages.filter((row) => matches(row, rest) && (windows as Row[]).some((window) => matches(row, window)));
+        const rooms = [...new Set(counted.map((row) => row.chatRoomId as string))];
+        return rooms.map((chatRoomId) => ({ chatRoomId, _count: { _all: counted.filter((row) => row.chatRoomId === chatRoomId).length } }));
+      }),
       findFirst: jest.fn(async ({ where }: { where: Row }) => messages.find((row) => matches(row, where)) ?? null),
       findUnique: jest.fn(async ({ where }: { where: Row }) => messages.find((row) => row.id === where.id) ?? null),
     },

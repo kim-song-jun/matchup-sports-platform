@@ -48,12 +48,16 @@ const signedOutHome: V1Home = {
 let home: V1Home;
 let room: V1ChatRoom;
 let listReads = 0;
+let memberAccessReads = 0;
 const clients: QueryClient[] = [];
 function success(data: unknown) {
   return HttpResponse.json({ status: 'success', data, timestamp });
 }
 const server = setupServer(
-  http.get('*/api/v1/admin/member-access', () => success({ active: false })),
+  http.get('*/api/v1/admin/member-access', () => {
+    memberAccessReads += 1;
+    return success({ active: false });
+  }),
   http.get('*/api/v1/ads/active', () => success([])),
   http.get('*/api/v1/team-matches', () => success({ items: [], pageInfo })),
   http.get('*/api/v1/home', () => success(home)),
@@ -75,6 +79,7 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   home = signedInHome;
   listReads = 0;
+  memberAccessReads = 0;
   room = {
     roomId: 'room-1', roomType: 'team', title: '동기화 팀', status: 'active',
     linkedTarget: { type: 'team', id: 'team-1', title: '동기화 팀', route: '/teams/team-1' },
@@ -123,6 +128,8 @@ describe('HomePageClient 실제 최근 채팅 HTTP 소비자', () => {
     const { client, unmount } = renderHome();
     await screen.findByText('이전 홈 미리보기');
     expect(screen.getByText('읽지 않은 메시지 1개')).toBeInTheDocument();
+    // Without the member-access hint the home screen does not ask for the status at all.
+    expect(memberAccessReads).toBe(0);
     room = { ...room, unreadCount: 2,
       lastMessage: { messageId: 'msg-new', contentPreview: '다른 탭에서 갱신한 홈 메시지', sentAt: timestamp } };
     // When the same-account event arrives, without notification:new or navigation.

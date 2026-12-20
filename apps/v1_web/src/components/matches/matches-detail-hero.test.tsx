@@ -1,13 +1,12 @@
 /**
- * 사진 없는 매치의 그래픽 배치(2026-09-06 B안). 영상 pCc9GspeYfg 02·03 을 따라
- * 그래픽을 흐름 안 블록으로 위에, 카피를 아래로 쌓는다. 예전 구석 절대배치는
- * 자리를 옮겨도 아이콘 버튼·오버레이 텍스트와 같은 면을 계속 나눠 써야 했다.
+ * 매치 상세 히어로의 사진 유무 분기. 사진이 없으면 종목 공통 그림 칸을 그리지 않고 배지·제목이
+ * 첫 줄이며, 사진이 있으면 사진 히어로 그대로다.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render } from '@testing-library/react';
+import { render, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { queryImageBySrc } from '@/test/next-image';
+import { resolveNextImageSrc } from '@/test/next-image';
 import { getMatchDetailViewModel } from './matches.view-model';
 import { MatchDetailPageView } from './matches-page';
 
@@ -20,26 +19,33 @@ function detail(image: string | null) {
   return { ...base, match: { ...base.match, image } };
 }
 
+function illustrationImages(container: HTMLElement) {
+  return Array.from(container.querySelectorAll('img')).filter((img) => resolveNextImageSrc(img)?.startsWith('/illustrations/'));
+}
+
 describe('사진 없는 매치 상세 히어로', () => {
-  it('그래픽을 흐름 안 블록으로 위에 두고, 히어로를 세로 스택으로 그린다', () => {
+  it('종목 공통 그림 칸을 그리지 않고, 히어로는 카피 블록만 가진다', () => {
     const { container } = render(<MatchDetailPageView model={detail(null)} />);
 
-    const hero = container.querySelector('.tm-match-detail-hero');
-    expect(hero).not.toBeNull();
-    expect(hero!.classList.contains('tm-match-detail-hero-stack')).toBe(true);
-    // 그래픽이 히어로 자식이기만 하면 구석 절대배치도 통과한다 — 전용 블록 안에 있어야 한다.
-    const graphic = hero!.querySelector('.tm-match-hero-graphic');
-    expect(graphic).not.toBeNull();
-    expect(graphic!.querySelector('img')).not.toBeNull();
+    const hero = container.querySelector('.tm-match-detail-hero') as HTMLElement;
+    expect(hero.classList.contains('tm-match-detail-hero-plain')).toBe(true);
+    expect(hero.querySelector('.tm-match-hero-graphic')).toBeNull();
+    expect(hero.querySelector('img')).toBeNull();
+    expect(illustrationImages(container)).toHaveLength(0);
+    // 그림을 뺀 자리를 종목 배지가 말해야 한다 — 정보가 같이 사라지면 안 된다.
+    expect(within(hero).getByText(getMatchDetailViewModel().match.sport)).toHaveClass('tm-match-detail-sport-badge');
   });
 
-  it('이 자리는 176px 이상이라 오브젝트 셋짜리 hero 판을 쓴다', () => {
-    // 목록 썸네일(76px)용 둘짜리 판을 여기 쓰면 176/208px 를 오브젝트 둘로 채워 허전하다
-    // (agy-3d-graphic 스킬의 삼각 구도 기준). 자리별 파일 분리는 사용자 확정(2026-09-07 B안).
+  it('뒤로가기·공유는 카피 위 첫 줄에 남는다 — 그림이 없어도 둘 다 눌러서 쓸 수 있다', () => {
     const { container } = render(<MatchDetailPageView model={detail(null)} />);
 
-    expect(queryImageBySrc(container, '/illustrations/sport-futsal-hero-640.webp')).not.toBeNull();
-    expect(queryImageBySrc(container, '/illustrations/sport-futsal-640.webp')).toBeNull();
+    const overlay = container.querySelector('.tm-match-detail-hero .tm-match-detail-overlay') as HTMLElement;
+    const actions = overlay.querySelector('.tm-match-hero-actions') as HTMLElement;
+    expect(overlay.firstElementChild).toBe(actions);
+    expect(within(actions).getByRole('link', { name: '뒤로가기' })).toBeInTheDocument();
+    expect(within(actions).getByRole('button', { name: '공유' })).toBeInTheDocument();
+    // 줄 다음이 배지 줄이다(제목 블록이 그 아래로 이어진다).
+    expect(actions.nextElementSibling?.querySelector('.tm-badge')).not.toBeNull();
   });
 
   it('카피는 인라인 흰 글씨가 아니라 클래스로 색을 받는다 — 밝은 바탕에서 되돌릴 수 있어야 한다', () => {
@@ -49,6 +55,17 @@ describe('사진 없는 매치 상세 히어로', () => {
     expect(meta).not.toBeNull();
     expect(meta.style.color).toBe('');
   });
+
+  it('모바일에서는 버튼 줄이 흐름 안에 있고, 절대배치는 공유 버튼만 남는 데스크톱에서만 쓴다', () => {
+    // 모바일에서 버튼 줄이 절대배치면 그림 칸이 사라진 자리에서 배지와 겹친다.
+    const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const base = css.match(/^\.tm-match-detail-hero-plain \.tm-match-hero-actions\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const desktop = css.match(/^ {2}\.tm-match-detail-hero-plain \.tm-match-hero-actions\s*\{([^}]*)\}/m)?.[1] ?? '';
+
+    expect(base).toBeTruthy();
+    expect(base).not.toMatch(/position:\s*absolute/);
+    expect(desktop).toMatch(/position:\s*absolute/);
+  });
 });
 
 describe('사진 있는 매치 상세 히어로', () => {
@@ -56,9 +73,9 @@ describe('사진 있는 매치 상세 히어로', () => {
     const { container } = render(<MatchDetailPageView model={detail('/uploads/real.webp')} />);
 
     const hero = container.querySelector('.tm-match-detail-hero') as HTMLElement;
-    expect(hero.classList.contains('tm-match-detail-hero-stack')).toBe(false);
+    expect(hero.classList.contains('tm-match-detail-hero-plain')).toBe(false);
     expect(hero.querySelector('.tm-match-hero-graphic')).toBeNull();
-    expect(queryImageBySrc(container, '/illustrations/sport-futsal-640.webp')).toBeNull();
+    expect(illustrationImages(container)).toHaveLength(0);
     // 원본이 아니라 폭에 맞춘 최적화 주소(<1024px 1200, ≥1024px 1920)를 클래스가 골라 받아야 한다.
     expect(hero.classList.contains('tm-responsive-bg')).toBe(true);
     expect(hero.style.backgroundImage).toBe('');

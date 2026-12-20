@@ -1487,6 +1487,38 @@ describe('TeamMatchDetailPageView — 히어로가 두 팀을 요약한다 (#142
     expect(container.querySelector('.tm-team-match-team-cards')).toBeNull();
   });
 
+  // The chevron is an inline icon, so without a no-wrap span it can wrap to a line of its own under the name.
+  // Only the last two characters are glued: more leaves one-character orphans in the narrow hero column.
+  it.each([
+    ['띄어쓴 이름', '마포 레인저스', '저스'],
+    ['띄어쓰기 없는 긴 이름', '서울강남유나이티드풋살클럽', '클럽'],
+    ['두 글자 이름', '레인', '레인'],
+    ['끝 낱말이 한 글자인 이름', '마포 A', 'A'],
+  ])('팀 이름 끝 두 글자와 화살표는 한 덩어리로 줄바꿈된다 — %s', (_label, hostTeam, glued) => {
+    const { container } = renderPage(<TeamMatchDetailPageView model={confirmedModel({ hostTeam })} />);
+    const hostCell = container.querySelectorAll<HTMLElement>('.tm-team-vs-row > .tm-hero-team')[0];
+    const chevron = hostCell.querySelector('.tm-text-subhead svg') as SVGElement;
+
+    const glue = chevron.parentElement as HTMLElement;
+    expect(glue.style.whiteSpace).toBe('nowrap');
+    expect(glue.textContent).toBe(glued);
+    expect(hostCell.querySelector('.tm-text-subhead')).toHaveTextContent(hostTeam);
+  });
+
+  it('두 팀 칸은 라벨·이름·세부 세 줄로 같게 짜여 있어 한쪽 이름이 줄바꿈돼도 평점 줄이 나란하다', () => {
+    const { container } = renderPage(<TeamMatchDetailPageView model={confirmedModel()} />);
+    const row = container.querySelector<HTMLElement>('.tm-team-vs-row')!;
+    const cells = row.querySelectorAll<HTMLElement>(':scope > .tm-hero-team');
+
+    expect(row).toHaveClass('tm-team-vs-row-paired');
+    expect(cells).toHaveLength(2);
+    cells.forEach((cell) => {
+      expect(cell.children).toHaveLength(3);
+      expect(cell.children[1]).toHaveClass('tm-text-subhead');
+    });
+    expect(within(cells[1].children[2] as HTMLElement).getByText('팀 평점 4.0 · 9승')).toBeInTheDocument();
+  });
+
   it('카드가 말하던 수준 라벨과 신뢰 배지를 히어로 팀 칸이 이어받는다', () => {
     const model = confirmedModel({ hostTeamLevelLabel: '중급', hostTeamTrustState: 'verified', applicantTeams: [{ ...opponent, levelLabel: '상급', trustState: 'estimated' }] });
     const { container } = renderPage(<TeamMatchDetailPageView model={model} />);

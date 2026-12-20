@@ -18,7 +18,27 @@ const {
   updateTeamMatchMutate,
   cancelTeamMatchMutate,
   teamMatchEditData,
+  myTeamsMock,
 } = vi.hoisted(() => ({
+  myTeamsMock: {
+    data: [
+      {
+        teamId: 'team-1',
+        membershipId: 'member-1',
+        name: '다이나믹 FS',
+        role: 'owner',
+        status: 'active',
+        logoUrl: null,
+        sport: { sportId: 'sport-futsal', name: '풋살' },
+        region: null,
+        memberCount: 14,
+        canManage: true,
+        canCreateTeamMatch: true,
+        detailRoute: '/teams/team-1',
+        manageRoute: '/teams/team-1',
+      },
+    ] as Array<Record<string, unknown>>,
+  },
   createTeamMatchMutate: vi.fn(),
   routerPush: vi.fn(),
   uploadImagesMutateAsync: vi.fn(),
@@ -56,25 +76,7 @@ vi.mock('@/components/v1-ui/confirm-modal', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1MyTeams: () => ({
-    data: [
-      {
-        teamId: 'team-1',
-        membershipId: 'member-1',
-        name: '다이나믹 FS',
-        role: 'owner',
-        status: 'active',
-        logoUrl: null,
-        sport: { sportId: 'sport-futsal', name: '풋살' },
-        region: null,
-        memberCount: 14,
-        canManage: true,
-        canCreateTeamMatch: true,
-        detailRoute: '/teams/team-1',
-        manageRoute: '/teams/team-1',
-      },
-    ],
-  }),
+  useV1MyTeams: () => ({ data: myTeamsMock.data }),
   useV1MasterSports: () => ({
     data: [{ id: 'sport-futsal', code: 'futsal', name: '풋살', levels: [] }],
   }),
@@ -133,6 +135,11 @@ vi.mock('./team-matches-page', () => ({
             if (file && form.uploadImage) form.onFieldChange('imageUrl', await form.uploadImage(file));
           }}
         />
+        {model.teams.map((team) => (
+          <button key={team.name} type="button" aria-pressed={team.selected} disabled={team.disabled} onClick={() => form.onSelectTeam(team.name)}>
+            {team.name}
+          </button>
+        ))}
         <button type="button" disabled={form.submitting} onClick={form.onSubmit}>
           {form.imageUploading ? '이미지 업로드 중' : '팀매치 만들기'}
         </button>
@@ -238,6 +245,68 @@ describe('TeamMatchCreatePageClient — GA events', () => {
 
     await act(async () => finishUpload({ urls: ['/uploads/slow-cover.webp'] }));
     await waitFor(() => expect(screen.getByRole('button', { name: '팀매치 만들기' })).toBeEnabled());
+  });
+});
+
+describe('TeamMatchCreatePageClient — team preselected by ?teamId=', () => {
+  const teamRow = (teamId: string, name: string, canCreateTeamMatch = true) => ({
+    teamId, membershipId: `member-${teamId}`, name, role: canCreateTeamMatch ? 'owner' : 'member', status: 'active', logoUrl: null,
+    sport: { sportId: 'sport-futsal', name: '풋살' }, region: null, memberCount: 10, canManage: canCreateTeamMatch, canCreateTeamMatch,
+    detailRoute: `/teams/${teamId}`, manageRoute: `/teams/${teamId}`,
+  });
+  const defaultTeams = myTeamsMock.data;
+  const pressed = () => screen.getAllByRole('button', { pressed: true }).map((button) => button.textContent);
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/team-matches/new/team');
+    myTeamsMock.data = [teamRow('team-1', '첫 팀'), teamRow('team-2', '둘째 팀'), teamRow('team-3', '선수 팀', false)];
+  });
+  afterEach(() => {
+    cleanup();
+    myTeamsMock.data = defaultTeams;
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('keeps the first creatable team as the default when no team is requested', async () => {
+    render(<TeamMatchCreatePageClient step="team" />);
+    await waitFor(() => expect(pressed()).toEqual(['첫 팀']));
+  });
+
+  it('selects the requested team instead of the first one, and carries it to the next step', async () => {
+    window.history.replaceState(null, '', '/team-matches/new/team?teamId=team-2');
+    const first = render(<TeamMatchCreatePageClient step="team" />);
+    await waitFor(() => expect(pressed()).toEqual(['둘째 팀']));
+    expect(window.location.search).toBe('');
+
+    first.unmount();
+    render(<TeamMatchCreatePageClient step="sport" />);
+    await waitFor(() => expect(pressed()).toEqual(['둘째 팀']));
+  });
+
+  it('restores a team picked after arriving instead of the requested one on refresh', async () => {
+    window.history.replaceState(null, '', '/team-matches/new/team?teamId=team-2');
+    const first = render(<TeamMatchCreatePageClient step="team" />);
+    await waitFor(() => expect(pressed()).toEqual(['둘째 팀']));
+
+    fireEvent.click(screen.getByRole('button', { name: '첫 팀' }));
+    await waitFor(() => expect(pressed()).toEqual(['첫 팀']));
+
+    first.unmount();
+    render(<TeamMatchCreatePageClient step="team" />);
+    await waitFor(() => expect(pressed()).toEqual(['첫 팀']));
+  });
+
+  it.each([
+    ['a team the user cannot create matches for', 'team-3'],
+    ['a team that is not the user\'s', 'team-unknown'],
+  ])('preselects nothing for %s — never another team', async (_name, teamId) => {
+    window.history.replaceState(null, '', `/team-matches/new/team?teamId=${teamId}`);
+    render(<TeamMatchCreatePageClient step="team" />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '둘째 팀' })).toBeInTheDocument());
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
+    expect(window.location.search).toBe('');
   });
 });
 

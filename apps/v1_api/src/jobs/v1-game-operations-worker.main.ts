@@ -69,7 +69,7 @@ import {
   PushCampaignDeliveryService,
 } from '../admin/push-campaign-delivery';
 import {
-  CHAT_PUSH_RETRY_TYPE,
+  CHAT_PUSH_SEND_TYPE,
   CHAT_PUSH_TYPE,
   ChatPushDeliveryService,
 } from '../chat/chat-notification-delivery';
@@ -199,7 +199,7 @@ async function bootstrap(): Promise<void> {
   // 채팅 푸시: 보내는 요청이 메시지와 같은 트랜잭션에 방·창마다 일감 하나를 넣고, 여기서 모아 보낸다(Task 20261220 P5).
   const chatPushes = new ChatPushDeliveryService(prisma, webPush);
   worker.registerHandler(CHAT_PUSH_TYPE, chatPushes.pushHandler);
-  worker.registerHandler(CHAT_PUSH_RETRY_TYPE, chatPushes.retryHandler);
+  worker.registerHandler(CHAT_PUSH_SEND_TYPE, chatPushes.sendHandler);
 
   // 광고성 정보 수신 동의 2년 확인 안내. 동의할 때 예약된 일감이라 첫 고리를 심지 않는다.
   // 푸시가 한 곳에도 안 닿은 회원은 문자로 보충한다(MARKETING_RECONFIRM_SMS_ENABLED=true 일 때만).

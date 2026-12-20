@@ -1065,6 +1065,8 @@ describe('ChatService', () => {
       expect(sql).toMatch(/created_at <= \?/);
       expect(sql).toMatch(/read_at IS NULL/);
       expect(sql).toMatch(/EXISTS \(SELECT 1 FROM participant\)/);
+      // Pre-merge (keyless) rows are read only outside team-contact rooms, where keyless rows can only be chat messages.
+      expect(sql).toMatch(/business_key IS NULL\s+AND NOT EXISTS \(SELECT 1 FROM v1_chat_rooms r WHERE r\.id = \? AND r\.team_contact_id IS NOT NULL\)/);
       expect(values).toEqual(expect.arrayContaining(['msg-9', userA.id, 'room-1', 'chat-room:%', readSentAt]));
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(prisma.v1ChatRoomParticipant.update).not.toHaveBeenCalled();
@@ -1400,6 +1402,18 @@ describe('ChatService', () => {
     expect(sql).toMatch(/title = CASE WHEN \? >= n\.created_at THEN \? ELSE n\.title END/);
     expect(sql).toMatch(/body = CASE WHEN \? >= n\.created_at THEN \? ELSE n\.body END/);
     expect(sql).toMatch(/created_at = GREATEST\(n\.created_at, \?\)/);
+  });
+
+  it('sendMessage: 보낸 시각은 방의 마지막 메시지보다 항상 1ms 이상 뒤다(같은 밀리초에 두 메시지 없음)', async () => {
+    const last = new Date(Date.now() + 60_000);
+    arrangeTwoRecipients('msg-mono-time', '연속', new Date('2026-06-21T10:00:00Z'));
+    prisma.$queryRaw.mockImplementation(async (strings: string[]) => (
+      /last_message_at AS "lastMessageAt" FROM v1_chat_rooms WHERE id = \? FOR UPDATE/.test(strings.join('?')) ? [{ lastMessageAt: last }] : []
+    ));
+
+    await service.sendMessage(userA, 'room-1', { content: '연속' });
+
+    expect(prisma.v1ChatMessage.create.mock.calls[0][0].data.sentAt).toEqual(new Date(last.getTime() + 1));
   });
 
   it('sendMessage: 방 행을 잠근 뒤에 보낸 시각을 정해 메시지를 만든다(방 안 커밋 순서 = 보낸 시각 순서)', async () => {

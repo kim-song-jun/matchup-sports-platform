@@ -5,12 +5,12 @@ import type { GameOperationClaim, GameOperationHandler } from '../jobs/v1-game-o
 import type { PushDeliverySummary, WebPushService } from '../notifications/web-push.service';
 
 export const CHAT_PUSH_TYPE = 'CHAT_PUSH';
-export const CHAT_PUSH_RETRY_TYPE = 'CHAT_PUSH_RETRY';
+/** One recipient's push for one notification row (and merged count), per attempt. */
+export const CHAT_PUSH_SEND_TYPE = 'CHAT_PUSH_SEND';
 /** A room's messages within this window after the first one go out as one push carrying the latest text. */
 export const CHAT_PUSH_COALESCE_MS = 2_000;
-/** Re-sends for a push that reached no device but failed on at least one. */
+/** Delay before each re-send of a push that reached no device, failed to send, or was cut off by a crash. */
 export const CHAT_PUSH_RETRY_DELAYS_MS = [5_000, 30_000, 120_000] as const;
-const PUSH_CONCURRENCY = 10;
 /** Marks the rows this module merges into; team-contact notifications share targetType 'chat' but are never merged. */
 const CHAT_MESSAGE_KEY_PREFIX = 'chat-room:';
 
@@ -151,8 +151,12 @@ const isoOrNull = (value: Date | null | undefined) => (value ? value.toISOString
 /**
  * Moves the reader's read marker (and any pin/mute change sent with it) and reads their merged chat rows for the room,
  * up to the message read, in one statement — atomic without an explicit transaction. A row's `createdAt` is its latest
- * merged message, so a row that already took a newer message stays unread. Team-contact rows share the target but are
- * never touched. `pinnedAt`/`mutedUntil` left undefined keep the stored value. Returns null if the user has no
+ * merged message, so a row that already took a newer message stays unread.
+ *
+ * Chat-message rows written before merging have no business key and no link to their message; outside team-contact
+ * rooms every keyless chat-target row is one of them, so reading the room reads them all. In a team-contact room the
+ * contact's own notifications (`team_contact_*`) are keyless too and cannot be told apart, so keyless rows there are
+ * left alone. `pinnedAt`/`mutedUntil` left undefined keep the stored value. Returns null if the user has no
  * participant row.
  */
 export async function moveReadMarker(
@@ -184,8 +188,13 @@ export async function moveReadMarker(
         AND target_type = 'chat'
         AND target_id = ${input.roomId}
         AND read_at IS NULL
-        AND business_key LIKE ${`${CHAT_MESSAGE_KEY_PREFIX}%`}
-        AND created_at <= ${input.readUpTo}
+        AND (
+          (business_key LIKE ${`${CHAT_MESSAGE_KEY_PREFIX}%`} AND created_at <= ${input.readUpTo})
+          OR (
+            business_key IS NULL
+            AND NOT EXISTS (SELECT 1 FROM v1_chat_rooms r WHERE r.id = ${input.roomId} AND r.team_contact_id IS NOT NULL)
+          )
+        )
         AND EXISTS (SELECT 1 FROM participant)
       RETURNING id
     )
@@ -200,7 +209,11 @@ export async function moveReadMarker(
 }
 
 type PushRow = { id: string; recipientUserId: string; title: string; body: string | null; deepLink: string | null; mergedCount: number };
-type RetryPayload = { notificationId: string; mergedCount: number; attempt: number };
+type SendPayload = { notificationId: string; mergedCount: number; attempt: number };
+
+export function chatPushSendKey(notificationId: string, mergedCount: number, attempt: number): string {
+  return `chat-push-send:${notificationId}:${mergedCount}:${attempt}`;
+}
 
 function readRoomId(payload: unknown): string | null {
   if (payload === null || typeof payload !== 'object') return null;
@@ -208,7 +221,7 @@ function readRoomId(payload: unknown): string | null {
   return typeof roomId === 'string' ? roomId : null;
 }
 
-function readRetryPayload(payload: unknown): RetryPayload | null {
+function readSendPayload(payload: unknown): SendPayload | null {
   if (payload === null || typeof payload !== 'object') return null;
   const { notificationId, mergedCount, attempt } = payload as Record<string, unknown>;
   if (typeof notificationId !== 'string' || typeof mergedCount !== 'number' || typeof attempt !== 'number') return null;
@@ -221,10 +234,16 @@ export function pushNeedsRetry(summary: PushDeliverySummary): boolean {
 }
 
 /**
- * Worker side of chat push. `pushHandler` claims every due row of the room in one statement (clearing the due time is
- * what makes a duplicate or retried event send nothing twice), re-checks mute, membership and the chat preference at
- * send time, and sends after commit. A send that reached no device is retried with backoff through its own outbox event,
- * keyed by the row and its merged count so the same content is retried at most once per attempt.
+ * Worker side of chat push, at least once and without network IO inside a transaction.
+ *
+ * `pushHandler` (one per room and due time) claims every due row of the room in one statement — clearing the due
+ * time is what makes a duplicate event send nothing twice — and, in the same commit, enqueues one `CHAT_PUSH_SEND`
+ * per recipient still listening. Nothing is sent there, so a crash after that commit loses nothing.
+ *
+ * `sendHandler` re-checks the row (read, or a newer message merged in, makes it stale) and the recipient, commits the
+ * next attempt's job as a safety net, and sends after commit. A send that reached a device removes the safety net; a
+ * crash, a thrown send, or a send that reached no device leaves it to run. Re-sends carry the same notification id,
+ * which devices use as the collapse id, so a duplicate replaces rather than stacks.
  */
 export class ChatPushDeliveryService {
   constructor(
@@ -249,21 +268,30 @@ export class ChatPushDeliveryService {
                 merged_count AS "mergedCount", read_at AS "readAt"
     `;
     const rows = await this.stillWanted(tx, roomId, due.filter((row) => row.readAt === null));
-    await this.afterCommit(claim, () => this.send(roomId, rows, 0));
+    await this.enqueueSends(tx, roomId, rows, 1, this.clock());
   };
 
-  readonly retryHandler: GameOperationHandler = async (claim, tx) => {
-    const payload = readRetryPayload(claim.payload);
+  readonly sendHandler: GameOperationHandler = async (claim, tx) => {
+    const payload = readSendPayload(claim.payload);
     if (!payload) return;
     const row = await tx.v1Notification.findUnique({
       where: { id: payload.notificationId },
       select: { id: true, recipientUserId: true, targetId: true, title: true, body: true, deepLink: true, mergedCount: true, readAt: true, pushDueAt: true },
     });
-    // Read since, or a newer message merged in (its own push carries the newer text): this retry is stale.
+    // Read since, or a newer message merged in (its own push carries the newer text): this send is stale.
     const roomId = row?.targetId;
     if (!row || !roomId || row.readAt || row.pushDueAt || row.mergedCount !== payload.mergedCount) return;
-    const rows = await this.stillWanted(tx, roomId, [row]);
-    await this.afterCommit(claim, () => this.send(roomId, rows, payload.attempt));
+    const [wanted] = await this.stillWanted(tx, roomId, [row]);
+    if (!wanted) return;
+    const nextAttempt = payload.attempt + 1;
+    const safetyNet = nextAttempt <= CHAT_PUSH_RETRY_DELAYS_MS.length + 1
+      ? chatPushSendKey(row.id, row.mergedCount, nextAttempt)
+      : null;
+    if (safetyNet) {
+      const availableAt = new Date(this.clock().getTime() + CHAT_PUSH_RETRY_DELAYS_MS[payload.attempt - 1]);
+      await this.enqueueSends(tx, roomId, [wanted], nextAttempt, availableAt);
+    }
+    await this.afterCommit(claim, () => this.send(roomId, wanted, safetyNet));
   };
 
   /** Recipients who muted the room, left it, or turned chat notifications off since the message are dropped. */
@@ -284,47 +312,45 @@ export class ChatPushDeliveryService {
     return rows.filter((row) => allowed.has(row.recipientUserId));
   }
 
+  private async enqueueSends(tx: Prisma.TransactionClient, roomId: string, rows: PushRow[], attempt: number, availableAt: Date): Promise<void> {
+    if (rows.length === 0) return;
+    await tx.v1OutboxEvent.createMany({
+      data: rows.map((row) => ({
+        businessKey: chatPushSendKey(row.id, row.mergedCount, attempt),
+        aggregateType: 'CHAT_ROOM',
+        aggregateId: roomId,
+        type: CHAT_PUSH_SEND_TYPE,
+        payload: { notificationId: row.id, mergedCount: row.mergedCount, attempt },
+        availableAt,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
   private async afterCommit(claim: GameOperationClaim, effect: () => Promise<void>): Promise<void> {
     if (claim.afterCommit) claim.afterCommit.push(effect);
     else await effect();
   }
 
-  private async send(roomId: string, rows: PushRow[], attempt: number): Promise<void> {
-    for (let start = 0; start < rows.length; start += PUSH_CONCURRENCY) {
-      await Promise.all(rows.slice(start, start + PUSH_CONCURRENCY).map(async (row) => {
-        let summary: PushDeliverySummary;
-        try {
-          summary = await this.webPush.sendToUser(row.recipientUserId, {
-            notificationId: row.id,
-            title: row.title,
-            body: row.body ?? undefined,
-            url: row.deepLink ?? `/chat/${roomId}`,
-          });
-        } catch (error: unknown) {
-          logger.warn(`chat push to one recipient of room ${roomId} failed: ${String(error)}`);
-          return;
-        }
-        if (pushNeedsRetry(summary) && attempt < CHAT_PUSH_RETRY_DELAYS_MS.length) await this.scheduleRetry(roomId, row, attempt + 1);
-      }));
-    }
-  }
-
-  private async scheduleRetry(roomId: string, row: PushRow, attempt: number): Promise<void> {
-    const availableAt = new Date(this.clock().getTime() + CHAT_PUSH_RETRY_DELAYS_MS[attempt - 1]);
+  private async send(roomId: string, row: PushRow, safetyNet: string | null): Promise<void> {
+    let reached = false;
     try {
-      await this.prisma.v1OutboxEvent.createMany({
-        data: [{
-          businessKey: `chat-push-retry:${row.id}:${row.mergedCount}:${attempt}`,
-          aggregateType: 'CHAT_ROOM',
-          aggregateId: roomId,
-          type: CHAT_PUSH_RETRY_TYPE,
-          payload: { notificationId: row.id, mergedCount: row.mergedCount, attempt },
-          availableAt,
-        }],
-        skipDuplicates: true,
+      const summary = await this.webPush.sendToUser(row.recipientUserId, {
+        notificationId: row.id,
+        title: row.title,
+        body: row.body ?? undefined,
+        url: row.deepLink ?? `/chat/${roomId}`,
       });
+      reached = !pushNeedsRetry(summary);
     } catch (error: unknown) {
-      logger.warn(`chat push retry for notification ${row.id} could not be scheduled: ${String(error)}`);
+      logger.warn(`chat push for notification ${row.id} failed; the next attempt will retry: ${String(error)}`);
+    }
+    if (!reached || !safetyNet) return;
+    try {
+      await this.prisma.v1OutboxEvent.deleteMany({ where: { businessKey: safetyNet, status: 'PENDING' } });
+    } catch (error: unknown) {
+      // The re-send still goes out with the same collapse id, so the device replaces the notification.
+      logger.warn(`chat push safety net ${safetyNet} could not be removed: ${String(error)}`);
     }
   }
 }

@@ -7,7 +7,7 @@ import { isOptimizableImagePath, publicAssetPath } from '@/lib/assets';
 import { useV1AdminTournamentReviews, useV1HideReview, useV1UnhideReview } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentReview } from '@/types/api';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { AdminButton, AdminEmpty, AdminListSkeleton, AdminSearchInput, AdminStatusPill } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { PaginationBar } from '@/components/v1-ui/pagination-bar';
@@ -84,7 +84,7 @@ export function ReviewsTab({
           setHideTarget(null);
           setHideReason('');
         },
-        onError: (err) => showToast(extractErrorMessage(err, '처리에 실패했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '처리에 실패했어요.'), 'error'),
       },
     );
   };
@@ -102,7 +102,7 @@ export function ReviewsTab({
         onSuccess: (res) => {
           showToast(res.alreadyVisible ? '이미 공개된 리뷰예요.' : '리뷰를 다시 공개했어요.', 'success');
         },
-        onError: (err) => showToast(extractErrorMessage(err, '처리에 실패했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '처리에 실패했어요.'), 'error'),
       },
     );
   };
@@ -168,7 +168,7 @@ export function ReviewsTab({
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
           <AdminEmpty
             title="리뷰를 불러오지 못했어요"
-            description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+            description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
             action={
               <AdminButton variant="secondary" size="md" onClick={() => void refetch()}>
                 다시 시도

@@ -5,7 +5,7 @@ import { AdminEmpty, AdminListSkeleton, AdminSearchInput } from '@/components/ad
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AdminTournamentRegistrations, useV1ConfirmPayment, useV1ConfirmRegistration, useV1CancelRegistrationAdmin, useV1RejectCancelRequest } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentRegistration } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { rosterShortfallText } from './registration-row-parts';
@@ -134,7 +134,7 @@ export function RegistrationsTab({
       {
         onSuccess: () => showToast(isFreeEntry ? '신청을 확인했어요.' : '입금을 확인했어요.', 'success'),
         onError: (err) =>
-          showToast(extractErrorMessage(err, `${confirmNoun}에 실패했어요.`), 'error'),
+          showToast(extractOperatorErrorMessage(err, `${confirmNoun}에 실패했어요.`), 'error'),
       },
     );
   };
@@ -155,7 +155,7 @@ export function RegistrationsTab({
           }
         },
         onError: (err) =>
-          showToast(extractErrorMessage(err, '처리에 실패했어요.'), 'error'),
+          showToast(extractOperatorErrorMessage(err, '처리에 실패했어요.'), 'error'),
       },
     );
   };
@@ -223,7 +223,7 @@ export function RegistrationsTab({
           showToast(isCancelApproval ? '취소를 승인했어요.' : '거부했어요.', 'success');
         },
         onError: (err) =>
-          setCancelError(extractErrorMessage(err, isCancelApproval ? '취소를 승인하지 못했어요.' : '거부하지 못했어요.')),
+          setCancelError(extractOperatorErrorMessage(err, isCancelApproval ? '취소를 승인하지 못했어요.' : '거부하지 못했어요.')),
       },
     );
   };
@@ -236,7 +236,7 @@ export function RegistrationsTab({
           onDone();
           showToast('참가를 유지했어요.', 'success');
         },
-        onError: (err) => onFailure(extractErrorMessage(err, '참가 유지 처리에 실패했어요.')),
+        onError: (err) => onFailure(extractOperatorErrorMessage(err, '참가 유지 처리에 실패했어요.')),
       },
     );
   };
@@ -303,7 +303,7 @@ export function RegistrationsTab({
     if (failures.length === 1) {
       const { reg, reason } = failures[0];
       const teamLabel = reg.teamName ?? reg.teamId;
-      showToast(extractErrorMessage(reason, `${teamLabel} ${confirmNoun}에 실패했어요.`), 'error');
+      showToast(extractOperatorErrorMessage(reason, `${teamLabel} ${confirmNoun}에 실패했어요.`), 'error');
     } else if (failures.length > 1) {
       showToast(`${failures.length}건 ${confirmNoun}에 실패했어요.`, 'error');
     }
@@ -349,7 +349,7 @@ export function RegistrationsTab({
       )}
 
       {isError ? (
-        <ErrorState message={extractErrorMessage(error, '신청 목록을 불러오지 못했어요.')} onRetry={() => void refetch()} />
+        <ErrorState message={extractOperatorErrorMessage(error, '신청 목록을 불러오지 못했어요.')} onRetry={() => void refetch()} />
       ) : isPending ? (
         <div aria-busy="true" aria-live="polite" className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
           <AdminListSkeleton rows={4} />

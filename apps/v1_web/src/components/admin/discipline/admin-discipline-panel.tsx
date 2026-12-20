@@ -8,7 +8,7 @@ import {
   type V1AdminDisciplinePlayer,
 } from '@/hooks/use-v1-admin-discipline';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { rosterPersonLabel } from '@/lib/roster-presentation';
 
 type Filter = 'SUSPENDED' | 'IMMINENT' | 'ALL';
@@ -73,7 +73,7 @@ export function AdminDisciplinePanel({ competitionId, rulesHref }: { competition
         <AdminEmpty
           role="alert"
           title="징계 현황을 불러오지 못했어요"
-          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           action={
             <AdminButton variant="secondary" size="md" onClick={() => void refetch()}>
               다시 시도

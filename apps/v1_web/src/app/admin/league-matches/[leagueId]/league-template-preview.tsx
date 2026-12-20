@@ -6,7 +6,7 @@ import {
   type V1PreviewLeagueTemplateExtendedPayload,
 } from '@/hooks/use-league-fixture-mutations';
 import { formatKstDateShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { kstMidnightMs } from '@/lib/kst-calendar';
 
 interface LeagueTemplatePreviewProps {
@@ -48,7 +48,7 @@ export function LeagueTemplatePreview({
       <div aria-live="polite">
         {busy ? <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">시간표를 계산하고 있어요.</p> : null}
         {!busy && error !== null && data === undefined ? (
-          <p className="text-[length:var(--font-size-caption)] text-[var(--red700)]">{extractErrorMessage(error, '미리보기를 불러오지 못했어요.')}</p>
+          <p className="text-[length:var(--font-size-caption)] text-[var(--red700)]">{extractOperatorErrorMessage(error, '미리보기를 불러오지 못했어요.')}</p>
         ) : null}
         {!busy && data !== undefined && checks !== null ? (
           <div className="space-y-1">

@@ -21,7 +21,7 @@ import {
   useV1UpdateAdminTermsDraft,
   useV1UpdateAdminTermsPolicy,
 } from '@/hooks/admin/use-v1-admin-console';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { TermsDocumentBody } from '@/components/auth/terms-document-body';
 import type {
   V1AdminTermsDocument,
@@ -243,7 +243,7 @@ export function TermsView() {
       {
         onSuccess: () => showToast('약관 노출 설정을 저장했어요.', 'success'),
         onError: (mutationError) =>
-          showToast(extractErrorMessage(mutationError, '약관 설정 저장에 실패했어요.'), 'error'),
+          showToast(extractOperatorErrorMessage(mutationError, '약관 설정 저장에 실패했어요.'), 'error'),
       },
     );
   }
@@ -278,7 +278,7 @@ export function TermsView() {
             showToast('새 약관 정책과 첫 초안을 만들었어요.', 'success');
           },
           onError: (mutationError) =>
-            showToast(extractErrorMessage(mutationError, '새 약관 생성에 실패했어요.'), 'error'),
+            showToast(extractOperatorErrorMessage(mutationError, '새 약관 생성에 실패했어요.'), 'error'),
         },
       );
       return;
@@ -297,7 +297,7 @@ export function TermsView() {
         showToast(form.documentId ? '약관 초안을 저장했어요.' : '새 약관 버전을 만들었어요.', 'success');
       },
       onError: (mutationError) =>
-        showToast(extractErrorMessage(mutationError, '약관 버전 저장에 실패했어요.'), 'error'),
+        showToast(extractOperatorErrorMessage(mutationError, '약관 버전 저장에 실패했어요.'), 'error'),
     });
   }
 
@@ -320,13 +320,13 @@ export function TermsView() {
           showToast(status === 'published' ? '새 버전을 발행했어요.' : '약관 버전을 보관했어요.', 'success');
         },
         onError: (mutationError) =>
-          showToast(extractErrorMessage(mutationError, '상태 변경에 실패했어요.'), 'error'),
+          showToast(extractOperatorErrorMessage(mutationError, '상태 변경에 실패했어요.'), 'error'),
       },
     );
   }
 
   const editable = canWrite && (creatingPolicy || form.status === 'draft');
-  const errorMessage = isError ? extractErrorMessage(error, '약관 목록을 불러오지 못했어요.') : null;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '약관 목록을 불러오지 못했어요.') : null;
 
   return (
     <>

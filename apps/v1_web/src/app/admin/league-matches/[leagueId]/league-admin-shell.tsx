@@ -22,7 +22,7 @@ import { useAdminListReturnHref } from '@/app/admin/use-admin-url-list-query';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1AdminLeagueMatch, useV1UpdateLeagueVisibility } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { LeagueAdminProvider } from './league-admin-context';
 import { buildLeagueActionItems } from './league-admin-actions';
 import { LeagueRegistrationActions } from './league-registration-actions';
@@ -99,7 +99,7 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
   if (isError || !series) {
     return (
       <ErrorState
-        message={extractErrorMessage(error, '리그 정보를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(error, '리그 정보를 불러오지 못했어요.')}
         onRetry={() => void refetch()}
       />
     );
@@ -152,7 +152,7 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
       { isPublic: nextPublic },
       {
         onSuccess: () => showToast(nextPublic ? '리그를 공개했어요.' : '리그를 비공개로 바꿨어요.', 'success'),
-        onError: (err) => showToast(extractErrorMessage(err, '공개 설정을 변경하지 못했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '공개 설정을 변경하지 못했어요.'), 'error'),
       },
     );
   };

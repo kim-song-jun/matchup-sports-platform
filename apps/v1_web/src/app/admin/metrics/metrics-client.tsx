@@ -12,7 +12,7 @@ import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { useAdminMetrics } from '@/hooks/use-admin-metrics';
 import { V1ApiError } from '@/lib/api-client';
 import { formatAdminKstDateTime, formatKstMonthDaySlash, formatKstWeekday, formatMonthDay } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { ADMIN_METRICS_PERIODS, type AdminMetricsDay, type AdminMetricsPeriod, type AdminMetricsResponse } from '@/types/admin-metrics';
 import {
   biggestDropOff,
@@ -389,7 +389,7 @@ export function MetricsClient() {
       ) : isError || !data ? (
         <ErrorState
           title="지표를 불러오지 못했어요"
-          message={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          message={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           onRetry={() => void refetch()}
         />
       ) : !records ? (

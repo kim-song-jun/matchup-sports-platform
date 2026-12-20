@@ -19,7 +19,7 @@ import { AdminVisibilityBadge } from '@/components/admin/competition-visibility-
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminMatch } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useAdminListReturnHref } from '../../use-admin-url-list-query';
 
 /**
@@ -63,7 +63,7 @@ export default function AdminMatchDetailPage() {
         <AdminPageHeader eyebrow="플랫폼 · 매치" title="매치 상세" action={<BackLink />} />
         <AdminEmpty
           title="매치 정보를 불러오지 못했어요"
-          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           action={
             <AdminButton
               variant="primary"

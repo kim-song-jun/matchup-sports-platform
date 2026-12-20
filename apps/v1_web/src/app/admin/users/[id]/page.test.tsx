@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
   releaseCalls: [] as Array<{ reason: string }>,
   deleteCalls: [] as Array<{ reason: string }>,
   releaseOutcome: { kind: 'success' } as { kind: 'success' } | { kind: 'error'; error: unknown },
+  deleteOutcome: { kind: 'success' } as { kind: 'success' } | { kind: 'error'; error: unknown },
 }));
 
 vi.mock('@/components/admin/member-access', () => ({ MemberAccessStartButton: () => null }));
@@ -40,9 +41,10 @@ vi.mock('@/hooks/use-v1-api', () => ({}));
 vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1DeleteAdminUser: () => ({
     isPending: false,
-    mutate: (vars: { reason: string }, options: { onSuccess?: () => void }) => {
+    mutate: (vars: { reason: string }, options: { onSuccess?: () => void; onError?: (error: unknown) => void }) => {
       state.deleteCalls.push(vars);
-      options.onSuccess?.();
+      if (state.deleteOutcome.kind === 'success') options.onSuccess?.();
+      else options.onError?.(state.deleteOutcome.error);
     },
   }),
   // TanStack 의 mutate 처럼 호출마다 옵션 콜백으로 결과를 알린다.
@@ -288,6 +290,26 @@ describe('AdminUserDetailPage — 휴대폰 번호 해제', () => {
 describe('AdminUserDetailPage — 회원 삭제 모달', () => {
   afterEach(() => {
     state.deleteCalls = [];
+    state.deleteOutcome = { kind: 'success' };
+  });
+
+  it.each([
+    ['SELF_LOCKOUT', 'Active admins cannot delete their own user account', '운영자 본인 계정은 직접 중지하거나 삭제할 수 없어요.'],
+    ['ADMIN_ACCESS_ACTIVE', 'Revoke admin access before deleting the user account', '운영자 권한이 있는 계정이에요. 운영자 목록에서 권한을 먼저 회수해 주세요.'],
+  ])('삭제가 %s 로 거절되면 영어 서버 문장 대신 한국어 사유를 알린다', async (code, serverSentence, reason) => {
+    state.deleteOutcome = {
+      kind: 'error',
+      error: new V1ApiError({ status: 'error', statusCode: 409, code, message: serverSentence, timestamp: '2026-12-21T00:00:00.000Z' }),
+    };
+    const user = userEvent.setup();
+    render(<AdminUserDetailPage />);
+    await user.click(screen.getByRole('button', { name: '회원 삭제' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('삭제 사유'), '이용약관 위반');
+    await user.click(within(dialog).getByRole('button', { name: '삭제 처리' }));
+
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText(serverSentence)).not.toBeInTheDocument();
   });
 
   it('삭제 카드 설명은 되돌릴 수 없다는 점과 로그인 정보가 가려진다는 점만 말한다', () => {

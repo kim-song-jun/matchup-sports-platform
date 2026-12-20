@@ -13,7 +13,7 @@ import {
   useAdminPushCampaignTestSend,
 } from '@/hooks/use-admin-push-campaigns';
 import { adminActionLabel } from '@/lib/admin-labels';
-import { extractErrorCode, extractErrorDetails, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorDetails, extractOperatorErrorMessage } from '@/lib/error-message';
 import {
   describeAudience,
   formatCampaignTime,
@@ -97,7 +97,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
     setRecounting(false);
     // A failed refetch keeps the previous count in `data`, so the status is what says the count is fresh.
     if (!recount.isError && recount.data) setPending('approve');
-    else setError(extractErrorMessage(recount.error, '받는 사람 수를 다시 세지 못했어요. 잠시 후 다시 시도해 주세요.'));
+    else setError(extractOperatorErrorMessage(recount.error, '받는 사람 수를 다시 세지 못했어요. 잠시 후 다시 시도해 주세요.'));
   }
 
   /** Runs one write; a failure keeps the dialog open with the server's words so the operator can retry or back out. */
@@ -108,7 +108,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
       close();
       onToast(message, 'success');
     } catch (err) {
-      setError(extractErrorMessage(err, fallback));
+      setError(extractOperatorErrorMessage(err, fallback));
     }
   }
 
@@ -126,7 +126,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
         setLate({ scheduledAt });
         return;
       }
-      setError(extractErrorMessage(err, '승인하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      setError(extractOperatorErrorMessage(err, '승인하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 
@@ -135,7 +135,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
     return (
       <>
         <PushCampaignPanelHeader title="발송" onClose={onClose} />
-        <AdminInlineError message={extractErrorMessage(query.error, '발송을 불러오지 못했어요.')} onRetry={() => void query.refetch()} />
+        <AdminInlineError message={extractOperatorErrorMessage(query.error, '발송을 불러오지 못했어요.')} onRetry={() => void query.refetch()} />
       </>
     );
   }

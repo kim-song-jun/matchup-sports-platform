@@ -6,7 +6,7 @@ import { GameResultCorrectionPanel } from '@/components/tournament-result-review
 import { GameResultReviewPanel } from '@/components/tournament-result-review/game-result-review-panel';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useGameResultRevisions } from '@/hooks/use-tournament-result-review';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 interface ResultPanelProps {
   gameId: string;
@@ -43,7 +43,7 @@ export function ResultPanel({ gameId, tournamentId, isRegularLeague, autoOpenFix
 
   if (revisions.isPending) return <AdminListSkeleton rows={4} />;
   if (revisions.isError) {
-    return <ErrorState message={extractErrorMessage(revisions.error, '결과 정보를 불러오지 못했어요.')} onRetry={() => void revisions.refetch()} />;
+    return <ErrorState message={extractOperatorErrorMessage(revisions.error, '결과 정보를 불러오지 못했어요.')} onRetry={() => void revisions.refetch()} />;
   }
   if (mode === null) return <AdminListSkeleton rows={4} />;
   return mode === 'review' ? (

@@ -12,7 +12,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import { stageOriginRankLabel, stagePlanCounts } from '@/lib/stage-plan';
 import { poolNeedsTieDecision } from '@/lib/stage-ties';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { StagePlanView, StagePoolView } from '@/types/stage-plan';
 import { stageControl } from './stage-plan-editor';
 import { StagePeriodSettings } from './stage-period-settings';
@@ -77,7 +77,7 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
     setFocusPoolKey(initialPoolKey);
     setPanel('teams');
   }, [initialPoolKey, initialPoolRequestId]);
-  if (!view) return api.view.isError ? <ErrorState message={extractErrorMessage(api.view.error, '단계 구성을 불러오지 못했어요.')} onRetry={() => void api.view.refetch()} /> : <p role="status">단계 구성을 불러오고 있어요.</p>;
+  if (!view) return api.view.isError ? <ErrorState message={extractOperatorErrorMessage(api.view.error, '단계 구성을 불러오지 못했어요.')} onRetry={() => void api.view.refetch()} /> : <p role="status">단계 구성을 불러오고 있어요.</p>;
   const pool = view.pools.find(p => p.key === key) ?? view.pools[0];
   const counts = stagePlanCounts(view.config);
   const hasGenerated = view.pools.some(p => p.generated);
@@ -94,7 +94,7 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
   }
   async function generate() {
     if (!view || !await confirm({ title: '단계별 대진을 생성할까요?', message: `${counts.fixtures}경기를 참가팀 미정 상태로 만들어요. 참가팀과 경기 일정은 별도로 설정하고, 시작 전 편성은 구성 수정에서 변경할 수 있어요.`, confirmLabel: '대진 생성' })) return;
-    try { setError(''); await api.generate.mutateAsync({ expectedRevision: view.revision }); onNotify?.('단계별 대진을 생성했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractErrorMessage(e, '대진을 생성하지 못했어요.')); }
+    try { setError(''); await api.generate.mutateAsync({ expectedRevision: view.revision }); onNotify?.('단계별 대진을 생성했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractOperatorErrorMessage(e, '대진을 생성하지 못했어요.')); }
   }
   async function randomize() {
     const partial = view && view.registrations.length < counts.teams;
@@ -102,11 +102,11 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
       ? `현재 확정된 ${view.registrations.length}팀을 첫 단계 조·편성에 균형 있게 나눠 넣고 나머지 자리는 미정 초안으로 남겨요. 시작한 경기가 있으면 변경할 수 없어요.`
       : '확정된 전체 참가팀을 첫 단계의 각 편성에 나눠 넣어요. 시작한 경기가 있으면 변경할 수 없어요.';
     if (!view || !await confirm({ title: '첫 단계 참가팀을 무작위로 배정할까요?', message, confirmLabel: '무작위 배정' })) return;
-    try { setError(''); await api.randomize.mutateAsync({ expectedRevision: view.revision }); onNotify?.('첫 단계 참가팀을 무작위로 배정했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractErrorMessage(e, '무작위 배정에 실패했어요.')); }
+    try { setError(''); await api.randomize.mutateAsync({ expectedRevision: view.revision }); onNotify?.('첫 단계 참가팀을 무작위로 배정했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractOperatorErrorMessage(e, '무작위 배정에 실패했어요.')); }
   }
   async function setAutomation(enabled: boolean) {
     if (!view || !await confirm({ title: enabled ? '공식 순위 자동 진출을 켤까요?' : '자동 진출을 끌까요?', message: '공식 순위가 한 팀으로 결정되고 미배정인 다음 편성만 자동 확정해요. 기존 배정과 초안·시작한 경기는 보존해요.', confirmLabel: enabled ? '자동 진출 켜기' : '자동 진출 끄기' })) return;
-    try { setError(''); await api.automation.mutateAsync({ expectedRevision: view.revision, enabled }); onNotify?.(enabled ? '공식 순위 자동 진출을 켰어요.' : '공식 순위 자동 진출을 껐어요.', 'success'); onSaved?.(); } catch (e) { setError(extractErrorMessage(e, '자동 진출 설정에 실패했어요.')); }
+    try { setError(''); await api.automation.mutateAsync({ expectedRevision: view.revision, enabled }); onNotify?.(enabled ? '공식 순위 자동 진출을 켰어요.' : '공식 순위 자동 진출을 껐어요.', 'success'); onSaved?.(); } catch (e) { setError(extractOperatorErrorMessage(e, '자동 진출 설정에 실패했어요.')); }
   }
   return <div className="space-y-5">
     {!compactNavigation && <SectionTitle title="단계별 대진 관리" />}
@@ -232,17 +232,17 @@ function StagePoolAssignment({ pool, view, ownPool, focusDecision, onDecisionFoc
   const ready = ids.every(Boolean) && new Set(ids).size === pool.capacity;
   async function save() {
     if (!ready || !await confirm({ title: `${pool.name} 참가팀을 확정할까요?`, message: ids.map((id, i) => `${i + 1}번: ${teamName(id)}`).join('\n'), confirmLabel: '참가팀 확정' })) return;
-    try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: ids, reason, ...(override ? { overrideCandidates: true } : {}) })); setConfirmed({ reason, override }); setSaved(true); setDraftSaved(false); onNotify?.(`${pool.name} 참가팀을 확정했어요.`, 'success'); onSaved?.(); } catch (e) { setError(extractErrorMessage(e, '참가팀을 확정하지 못했어요.')); } finally { setBusy(false); }
+    try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: ids, reason, ...(override ? { overrideCandidates: true } : {}) })); setConfirmed({ reason, override }); setSaved(true); setDraftSaved(false); onNotify?.(`${pool.name} 참가팀을 확정했어요.`, 'success'); onSaved?.(); } catch (e) { setError(extractOperatorErrorMessage(e, '참가팀을 확정하지 못했어요.')); } finally { setBusy(false); }
   }
   async function saveDraft() {
-    try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: ids.map(id => id || null), reason, draft: true, ...(override ? { overrideCandidates: true } : {}) })); setSaved(false); setDraftSaved(true); onNotify?.('배정 초안을 저장했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractErrorMessage(e, '배정 초안을 저장하지 못했어요.')); } finally { setBusy(false); }
+    try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: ids.map(id => id || null), reason, draft: true, ...(override ? { overrideCandidates: true } : {}) })); setSaved(false); setDraftSaved(true); onNotify?.('배정 초안을 저장했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractOperatorErrorMessage(e, '배정 초안을 저장하지 못했어요.')); } finally { setBusy(false); }
   }
   async function saveNames() {
-    try { setBusy(true); setError(''); await onRename({ name, stageName, ...(finalStage ? { overallRankStart: rankStart === '' ? null : Number(rankStart) } : {}) }); setNamesSaved(true); onNotify?.('표시 설정을 저장했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractErrorMessage(e, '표시 설정을 저장하지 못했어요.')); } finally { setBusy(false); }
+    try { setBusy(true); setError(''); await onRename({ name, stageName, ...(finalStage ? { overallRankStart: rankStart === '' ? null : Number(rankStart) } : {}) }); setNamesSaved(true); onNotify?.('표시 설정을 저장했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractOperatorErrorMessage(e, '표시 설정을 저장하지 못했어요.')); } finally { setBusy(false); }
   }
   async function acknowledgeCorrection() {
     if (!reason.trim() || !await confirm({ title: '현재 참가팀을 유지하고 바뀐 결과의 영향을 확인할까요?', message: '이미 시작한 편성의 참가팀과 경기 기록을 유지해요. 이전 단계의 변경된 공식 결과를 확인한 사유를 감사 기록에 남겨요.', confirmLabel: '참가팀 유지 확인' })) return;
-    try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: pool.registrationIds as string[], reason, acknowledgeStartedCorrection: true })); setSaved(true); setDraftSaved(false); onNotify?.('현재 참가팀 유지를 확인했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractErrorMessage(e, '바뀐 결과의 영향을 확인하지 못했어요.')); } finally { setBusy(false); }
+    try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: pool.registrationIds as string[], reason, acknowledgeStartedCorrection: true })); setSaved(true); setDraftSaved(false); onNotify?.('현재 참가팀 유지를 확인했어요.', 'success'); onSaved?.(); } catch (e) { setError(extractOperatorErrorMessage(e, '바뀐 결과의 영향을 확인하지 못했어요.')); } finally { setBusy(false); }
   }
   const assignedCount = ids.filter(Boolean).length;
   return <section className="space-y-4">

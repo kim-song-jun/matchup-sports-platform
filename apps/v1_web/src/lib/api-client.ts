@@ -38,7 +38,7 @@ export class V1ApiError extends Error {
   readonly statusCode: number;
   readonly code: string;
   readonly details: unknown;
-  /** 사람에게 보여 줄 문장인가 — 아니면 `message` 는 로그용 자리표시(`Request failed`·statusText)이거나 서버의 영어 기본 문구(`Internal server error`)라 화면은 해요체 fallback 을 쓴다. */
+  /** 서버가 준 문장인가 — 아니면 `message` 는 로그용 자리표시(`Request failed`·statusText)이거나 서버의 영어 기본 문구(`Internal server error`)라 화면은 해요체 fallback 을 쓴다. 4xx 의 영어 문장도 true 다 — 일반 화면에 보일지는 `extractErrorMessage` 가 한글 여부로, 운영자 화면은 `extractOperatorErrorMessage` 가 정한다. */
   readonly displayableMessage: boolean;
 
   constructor(body: ApiErrorBody, options: { displayableMessage?: boolean; cause?: unknown } = {}) {

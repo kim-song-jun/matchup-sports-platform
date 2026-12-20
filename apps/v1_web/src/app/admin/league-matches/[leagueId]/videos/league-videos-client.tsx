@@ -10,7 +10,7 @@ import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { FixtureVideoAddForm } from '@/components/fixture-videos/fixture-video-add-form';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import {
   useCreateLeagueFixtureVideoLink,
   useDeleteLeagueFixtureVideo,
@@ -197,7 +197,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
       { fixtureId: fixture.fixtureId, videoId: video.id },
       {
         onSuccess: () => showToast('영상을 삭제했어요.'),
-        onError: (error) => showToast(extractErrorMessage(error, '영상을 삭제하지 못했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '영상을 삭제하지 못했어요.'), 'error'),
       },
     );
   }
@@ -218,7 +218,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
       ) : videos.isError ? (
         <AdminEmpty
           title="영상 정보를 불러오지 못했어요"
-          description={extractErrorMessage(videos.error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(videos.error, '잠시 후 다시 시도해 주세요.')}
           action={
             <AdminButton variant="primary" size="sm" onClick={() => void videos.refetch()}>
               다시 시도

@@ -23,6 +23,15 @@ const PREVIOUSLY_UNMAPPED_CODES = [
   'INVALID_ACTOR_SCOPE',
   'COMMAND_CONCURRENCY_CONFLICT',
   'INTERNAL_ERROR',
+  'ASSIST_INVALID',
+  'EVENT_ALREADY_REVERSED',
+  'GAME_EVENT_NOT_FOUND',
+  'GAME_PARTICIPANT_NOT_FOUND',
+  'GAME_SIDE_NOT_FOUND',
+  'GAME_NOT_FOUND',
+  'GAME_OUTCOME_REASON_INVALID',
+  'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN',
+  'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN',
 ];
 
 const NON_RETRYABLE_CODES = [
@@ -37,6 +46,15 @@ const NON_RETRYABLE_CODES = [
   'SCORER_REQUIRED',
   'COMMAND_IDEMPOTENCY_KEY_MISMATCH',
   'IDEMPOTENCY_PAYLOAD_CONFLICT',
+  'ASSIST_INVALID',
+  'EVENT_ALREADY_REVERSED',
+  'GAME_EVENT_NOT_FOUND',
+  'GAME_PARTICIPANT_NOT_FOUND',
+  'GAME_SIDE_NOT_FOUND',
+  'GAME_NOT_FOUND',
+  'GAME_OUTCOME_REASON_INVALID',
+  'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN',
+  'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN',
 ];
 
 describe('gameOperationsErrorMessage — 미매핑 코드', () => {
@@ -64,6 +82,23 @@ describe('gameOperationsErrorMessage — 미매핑 코드', () => {
     const genericDefault = gameOperationsErrorMessage('__NOT_A_REAL_CODE__');
     expect(gameOperationsErrorMessage('VALIDATION_ERROR')).not.toBe(genericDefault);
     expect(isRetryableGameOperationsErrorCode('VALIDATION_ERROR')).toBe(true);
+  });
+});
+
+// 서버(games.service.ts)가 영어 문장으로 거절하는 코드 — 팀매치 콘솔의 일반 사용자도 만난다.
+describe('영어로 거절되는 게임 커맨드 코드', () => {
+  const ENGLISH_SERVER_CODES = [
+    'ASSIST_INVALID', 'EVENT_ALREADY_REVERSED', 'GAME_EVENT_NOT_FOUND', 'GAME_PARTICIPANT_NOT_FOUND', 'GAME_SIDE_NOT_FOUND',
+    'GAME_NOT_FOUND', 'GAME_OUTCOME_REASON_INVALID', 'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN', 'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN',
+  ];
+
+  it.each(ENGLISH_SERVER_CODES)('%s 는 영어가 없는 해요체 안내를 갖고 재시도 불가로 분류된다', (code) => {
+    const message = gameOperationsErrorMessage(code);
+    expect(message).toMatch(/[가-힣]/);
+    expect(message).not.toMatch(/[A-Za-z]{2,}/);
+    expect(message).not.toBe(gameOperationsErrorMessage('__NOT_A_REAL_CODE__'));
+    expect(message).not.toContain('다시 시도');
+    expect(isRetryableGameOperationsErrorCode(code)).toBe(false);
   });
 });
 
@@ -161,6 +196,8 @@ describe('콘솔에 보이는 안내는 용어표의 말을 쓴다 — 「기록
     'SUBSTITUTION_OUT_NOT_ON_PITCH', 'SUBSTITUTION_IN_ALREADY_ON_PITCH', 'SUBSTITUTION_LIMIT_REACHED',
     'SUBSTITUTION_NOT_TRACKED', 'COMMAND_IDEMPOTENCY_KEY_MISMATCH', 'IDEMPOTENCY_PAYLOAD_CONFLICT', 'INVALID_ACTOR_SCOPE',
     'COMMAND_CONCURRENCY_CONFLICT', 'INTERNAL_ERROR', 'SOME_UNKNOWN_CODE',
+    'ASSIST_INVALID', 'EVENT_ALREADY_REVERSED', 'GAME_EVENT_NOT_FOUND', 'GAME_PARTICIPANT_NOT_FOUND', 'GAME_SIDE_NOT_FOUND',
+    'GAME_NOT_FOUND', 'GAME_OUTCOME_REASON_INVALID', 'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN', 'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN',
   ])('%s 안내에 「피리어드」·「운영 권한」·「정정」이 없다', (code) => {
     expect(gameOperationsErrorMessage(code)).not.toMatch(/피리어드|운영 권한|정정/);
   });

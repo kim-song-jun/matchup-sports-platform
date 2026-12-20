@@ -17,7 +17,7 @@ import {
 } from '@/hooks/use-media-query';
 import { buildSideLabelContext, directPlacedRegistrationIds, fixtureSideLabel } from '@/lib/bracket-canvas-layout';
 import { buildLeagueStandings } from '@/lib/bracket-league-standings-model';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminTournamentRegistration, V1TournamentFormat, V1SixTeamBracket } from '@/types/api';
 import { BracketCanvas, fixtureTitle } from './bracket-canvas';
 import { BracketInspectorDrawer } from './bracket-inspector-drawer';
@@ -155,7 +155,7 @@ export function BracketCanvasWorkspace({
     return (
       <ErrorState
         title="대진을 불러오지 못했어요"
-        message={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+        message={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
         onRetry={() => void refetch()}
       />
     );

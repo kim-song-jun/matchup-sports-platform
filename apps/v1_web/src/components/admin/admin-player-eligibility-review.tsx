@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type {
   V1AdminTournamentPlayer,
   V1PlayerEligibilityMethod,
@@ -247,7 +247,7 @@ export function EligibilityRulingPanel({
         ...(note !== originalNote ? { note } : {}),
       });
     } catch (err) {
-      setError(extractErrorMessage(err, '판정을 저장하지 못했어요.'));
+      setError(extractOperatorErrorMessage(err, '판정을 저장하지 못했어요.'));
     }
   }
 

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useV1UpdateLeagueDiscipline } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { TeamFoulPublicSwitch } from '@/components/admin/team-foul-public-switch';
 import {
   DEFAULT_TEAM_FOUL_THRESHOLD,
@@ -50,7 +50,7 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
       setEditing(false);
       showToast('팀 파울 기준을 저장했어요.', 'success');
     } catch (cause) {
-      setError(extractErrorMessage(cause, '팀 파울 기준을 저장하지 못했어요.'));
+      setError(extractOperatorErrorMessage(cause, '팀 파울 기준을 저장하지 못했어요.'));
     }
   };
 
@@ -62,7 +62,7 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
       await update.mutateAsync({ showTeamFouls: next });
       showToast(next ? '관전 화면에 팀 파울을 보여줘요.' : '관전 화면에서 팀 파울을 숨겼어요.', 'success');
     } catch (cause) {
-      showToast(extractErrorMessage(cause, '팀 파울 표시 설정을 저장하지 못했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(cause, '팀 파울 표시 설정을 저장하지 못했어요.'), 'error');
     }
   };
 

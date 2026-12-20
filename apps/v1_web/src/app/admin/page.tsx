@@ -32,7 +32,7 @@ import {
 } from '@/components/admin';
 import { adminActionLabel, adminTargetTypeLabel } from '@/lib/admin-labels';
 import { formatAdminKstDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 import { tournamentStatusLabel } from '@/lib/v1-status-labels';
 import type { V1AdminHubTournamentCount, V1Tournament, V1TournamentStatus } from '@/types/api';
@@ -324,7 +324,7 @@ function InboxSection({
       ) : isError ? (
         <div className="p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-2xl flex items-center gap-3">
           <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] flex-1">
-            {extractErrorMessage(error, '할 일 목록을 불러오지 못했어요.')}
+            {extractOperatorErrorMessage(error, '할 일 목록을 불러오지 못했어요.')}
           </p>
           <AdminButton variant="secondary" size="sm" onClick={() => void refetch()}>
             다시 시도

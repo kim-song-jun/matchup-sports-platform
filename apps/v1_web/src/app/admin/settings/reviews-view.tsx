@@ -8,7 +8,7 @@ import {
   useV1AdminReviewPolicySettings,
   useV1UpdateReviewPolicySettings,
 } from '@/hooks/admin/use-v1-admin-console';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 /** 자주 쓰는 기간을 한 번에 고르는 프리셋. 그 외 값은 직접 입력한다. */
 const PRESETS = [
@@ -68,13 +68,13 @@ export function ReviewPolicyView() {
           showToast(`후기 작성 가능 기간을 ${data.reviewWindowLabel}로 저장했어요.`, 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '후기 정책 저장에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '후기 정책 저장에 실패했어요.'), 'error');
         },
       },
     );
   }
 
-  const errorMessage = isError ? extractErrorMessage(error, '후기 정책을 불러오지 못했어요.') : undefined;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '후기 정책을 불러오지 못했어요.') : undefined;
   const busy = isPending || updateSettings.isPending;
 
   return (

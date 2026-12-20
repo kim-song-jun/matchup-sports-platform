@@ -11,7 +11,7 @@ import {
   useV1PreviewLeaguePromotions,
   useV1SeedLeagueSeason,
 } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1CommitPromotionEntry, V1PromotionPreviewResponse, V1SeedSeasonPayload } from '@/types/league-series';
 
 export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: string }) {
@@ -36,7 +36,7 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
           void refetch();
           showToast(`${result.seasonNo}시즌 리그 ${result.leagues.length}개를 만들었어요.`, 'success');
         },
-        onError: (error) => showToast(extractErrorMessage(error, '시즌을 만들지 못했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '시즌을 만들지 못했어요.'), 'error'),
       },
     );
   };
@@ -53,7 +53,7 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
         setPreview(result);
         setPreviewNonce((n) => n + 1);
       },
-      onError: (error) => showToast(extractErrorMessage(error, '승강 후보를 계산하지 못했어요.'), 'error'),
+      onError: (error) => showToast(extractOperatorErrorMessage(error, '승강 후보를 계산하지 못했어요.'), 'error'),
     });
   };
 
@@ -82,7 +82,7 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
             showToast('이미 승강이 확정된 시즌이에요.', 'error');
             return;
           }
-          showToast(extractErrorMessage(error, '승강을 확정하지 못했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(error, '승강을 확정하지 못했어요.'), 'error');
         },
       },
     );

@@ -5,7 +5,7 @@ import { AdminButton } from '@/components/admin';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useV1ChangeLeagueState } from '@/hooks/admin/use-v1-admin-leagues';
 import { leagueStateLabel } from '@/lib/v1-status-labels';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail, V1LeagueStateValue } from '@/types/league-match';
 
 // "지금은 ○○" 문장 — 라벨에 조사를 붙이면 '보류이에요'·'종료이에요'가 된다.
@@ -100,7 +100,7 @@ export function LeagueStateModal({
           showToast(result.alreadyProcessed ? `이미 ${targetLabel(result.state)} 상태예요.` : `리그를 ${targetLabel(result.state)} 상태로 바꿨어요.`, 'success');
           onClose();
         },
-        onError: (err) => setError(extractErrorMessage(err, '리그 상태를 바꾸지 못했어요.')),
+        onError: (err) => setError(extractOperatorErrorMessage(err, '리그 상태를 바꾸지 못했어요.')),
       },
     );
   };

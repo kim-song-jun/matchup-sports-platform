@@ -9,7 +9,7 @@ import { SideSheet } from '@/components/v1-ui/side-sheet';
 import { useV1PublishTournamentBracket, useV1UnpublishTournamentBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { KNOCKOUT_PHASES, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1TournamentStatus } from '@/types/api';
@@ -80,7 +80,7 @@ export function BracketPublishControl({
           : result.bracketPublishScheduledAt ? `${formatAdminKstDateTime(result.bracketPublishScheduledAt)}에 공개되도록 예약했어요.` : '대진표를 공개했어요.', 'success');
         setOpen(false);
       },
-      onError: (err) => setError(extractErrorMessage(err, '대진표 공개에 실패했어요.')),
+      onError: (err) => setError(extractOperatorErrorMessage(err, '대진표 공개에 실패했어요.')),
     });
   };
 
@@ -114,7 +114,7 @@ export function BracketPublishControl({
         showToast(result.alreadyUnpublished ? '이미 비공개 상태예요.' : '대진표를 비공개로 되돌렸어요.', 'success');
         setOpen(false);
       },
-      onError: (err) => setError(extractErrorMessage(err, '공개 취소에 실패했어요.')),
+      onError: (err) => setError(extractOperatorErrorMessage(err, '공개 취소에 실패했어요.')),
     });
   };
 

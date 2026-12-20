@@ -5,7 +5,7 @@ import { Lock } from 'lucide-react';
 import { TieBreakCustomSheet } from '@/components/admin/tournaments/tie-break-custom-sheet';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { useV1SetStageTieBreakOrder } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import {
   CUSTOM_TIE_BREAK_NAME,
   TOURNAMENT_TIE_BREAK_PRESETS,
@@ -42,7 +42,7 @@ export function StageTieBreakSettings({ tournamentId, stageTieBreak, stagePlanRe
       { stageKey: stage.stageKey, expectedRevision: stagePlanRevision, order },
       {
         onSuccess: () => showToast?.('단계의 순위 정하는 순서를 저장했어요.', 'success'),
-        onError: (err) => setError(extractErrorMessage(err, '단계의 순위 정하는 순서를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setError(extractOperatorErrorMessage(err, '단계의 순위 정하는 순서를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   };

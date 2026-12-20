@@ -4,7 +4,7 @@ import { AdminButton, AdminDialog } from '@/components/admin';
 import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useApplyCrossGroupRound12, useCrossGroupRound12Preview } from '@/hooks/use-cross-group-round12';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { compareCrossGroupTeams, crossGroupRecommendation, formatCrossGroupRule, swapRound12Assignment } from '@/lib/cross-group-round12';
 import type { CrossGroupPreview } from '@/types/cross-group-round12';
 
@@ -16,7 +16,7 @@ export function CrossGroupRound12Dialog({ tournamentId, onClose, showToast }: {
     <Round12Frame onClose={onClose} pending={false}><p role="status">공식 순위와 대진을 확인하고 있어요…</p></Round12Frame>
   ) : preview.isError ? (
     <Round12Frame onClose={onClose} pending={false}>
-      <ErrorState message={extractErrorMessage(preview.error, '순위를 불러오지 못했어요.')} onRetry={() => void preview.refetch()} />
+      <ErrorState message={extractOperatorErrorMessage(preview.error, '순위를 불러오지 못했어요.')} onRetry={() => void preview.refetch()} />
     </Round12Frame>
   ) : <Round12Editor key={preview.data.version} preview={preview.data} tournamentId={tournamentId}
     onClose={onClose} showToast={showToast} onRefresh={() => void preview.refetch()} />;
@@ -77,7 +77,7 @@ function Round12Editor({ preview, tournamentId, onClose, showToast, onRefresh }:
     try {
       await apply.mutateAsync({ version: preview.version, rankPicks: picks, rankingOrder: ranked, assignments, reason: reason.trim() });
       showToast('진출 12팀과 부전승·8강 직행 자리를 저장했어요.', 'success'); onClose();
-    } catch (err) { setError(extractErrorMessage(err, '배정 저장에 실패했어요.')); }
+    } catch (err) { setError(extractOperatorErrorMessage(err, '배정 저장에 실패했어요.')); }
   };
   const footer = <div className="flex w-full flex-wrap gap-2">
       <AdminButton variant="secondary" size="md" disabled={apply.isPending} onClick={onClose}>취소</AdminButton>

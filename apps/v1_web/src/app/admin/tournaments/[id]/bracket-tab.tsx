@@ -13,7 +13,7 @@ import type {
   V1AdminBracketFixture,
   V1GenerateLeagueFixturesResponse,
 } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { V1ApiError, v1Post, v1Patch } from '@/lib/api-client';
 // 조별리그 라운드로빈은 서버(POST /admin/tournaments/:id/league/fixtures/generate)로 이관했다.
 // 여기 남는 knockoutSeedPairs 는 녹아웃 시드 페어링 전용이다.
@@ -274,7 +274,7 @@ export function BracketTab({
       if (!fixture) throw new Error('생성한 경기를 최신 대진에서 찾지 못했어요.');
       openFixtureEditor(fixture);
     } catch (error) {
-      showToast(`경기는 생성됐지만 수정 정보를 불러오지 못했어요. ${extractErrorMessage(error, '목록을 다시 불러온 뒤 수정해 주세요.')}`, 'error');
+      showToast(`경기는 생성됐지만 수정 정보를 불러오지 못했어요. ${extractOperatorErrorMessage(error, '목록을 다시 불러온 뒤 수정해 주세요.')}`, 'error');
     }
   }
 
@@ -339,7 +339,7 @@ export function BracketTab({
             await fixturePeriods.save();
           } catch (err) {
             // 경기 정보는 이미 저장됐다 — 창을 닫지 않고 경기 방식만 다시 저장하게 한다.
-            const errorMessage = `경기 정보는 저장됐어요. 경기 방식은 저장하지 못했어요: ${extractErrorMessage(err, '다시 시도해 주세요.')}`;
+            const errorMessage = `경기 정보는 저장됐어요. 경기 방식은 저장하지 못했어요: ${extractOperatorErrorMessage(err, '다시 시도해 주세요.')}`;
             setEditFxError(errorMessage);
             showToast(errorMessage, 'error');
             setSavingFixtureEdit(false);
@@ -357,7 +357,7 @@ export function BracketTab({
       };
       const reportFailure = (err: unknown) => {
         void refetch().finally(() => {
-          const errorMessage = extractErrorMessage(err, '경기 수정에 실패했어요.');
+          const errorMessage = extractOperatorErrorMessage(err, '경기 수정에 실패했어요.');
           setEditFxError(assignedSides.length ? `${assignedSides.join('·')} 자리 배정은 저장됐어요. 나머지 수정은 실패했어요: ${errorMessage}` : errorMessage);
           showToast(
             assignedSides.length > 0
@@ -388,7 +388,7 @@ export function BracketTab({
     } catch (err) {
       setSavingFixtureEdit(false);
       await refetch();
-      const errorMessage = extractErrorMessage(err, '경기 수정에 실패했어요.');
+      const errorMessage = extractOperatorErrorMessage(err, '경기 수정에 실패했어요.');
           setEditFxError(assignedSides.length ? `${assignedSides.join('·')} 자리 배정은 저장됐어요. 나머지 수정은 실패했어요: ${errorMessage}` : errorMessage);
       showToast(
         assignedSides.length > 0
@@ -457,7 +457,7 @@ export function BracketTab({
     if (!ok) return;
     deleteFixture.mutate(f.id, {
       onSuccess: () => showToast('경기를 삭제했어요.', 'success'),
-      onError: (err) => showToast(extractErrorMessage(err, '경기 삭제에 실패했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '경기 삭제에 실패했어요.'), 'error'),
     });
   };
 
@@ -478,14 +478,14 @@ export function BracketTab({
             try {
               await groupPeriods.save();
             } catch (err) {
-              showToast(`조 정보는 저장됐어요. 경기 방식은 저장하지 못했어요: ${extractErrorMessage(err, '다시 시도해 주세요.')}`, 'error');
+              showToast(`조 정보는 저장됐어요. 경기 방식은 저장하지 못했어요: ${extractOperatorErrorMessage(err, '다시 시도해 주세요.')}`, 'error');
               return;
             }
           }
           setEditGroup(null);
           showToast('조 정보를 수정했어요.', 'success');
         },
-        onError: (err) => showToast(extractErrorMessage(err, '조 수정에 실패했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '조 수정에 실패했어요.'), 'error'),
       },
     );
   };
@@ -500,7 +500,7 @@ export function BracketTab({
     if (!ok) return;
     deleteGroup.mutate(g.id, {
       onSuccess: () => showToast('조를 삭제했어요.', 'success'),
-      onError: (err) => showToast(extractErrorMessage(err, '조 삭제에 실패했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '조 삭제에 실패했어요.'), 'error'),
     });
   };
 
@@ -515,7 +515,7 @@ export function BracketTab({
     if (!ok) return;
     removeGroupTeam.mutate(groupTeamId, {
       onSuccess: () => showToast(isBye ? '부전승 자리를 삭제했어요.' : '팀 배정을 해제했어요.', 'success'),
-      onError: (err) => showToast(extractErrorMessage(err, '배정 해제에 실패했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '배정 해제에 실패했어요.'), 'error'),
     });
   };
 
@@ -611,7 +611,7 @@ export function BracketTab({
         showToast(`${roundLabel} 경기 일정 ${payloads.length}개를 자동으로 만들었어요.`, 'success');
       }
     } catch (err) {
-      showToast(extractErrorMessage(err, '자동 생성에 실패했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(err, '자동 생성에 실패했어요.'), 'error');
     } finally {
       setIsAutoGenerating(false);
     }
@@ -658,7 +658,7 @@ export function BracketTab({
       // LEAGUE_FIXTURES_GENERATION_TIMEOUT·LEAGUE_REGISTRATION_NOT_CONFIRMED 등 그 외 코드는
       // 서버 message 를 그대로 노출한다 — 필요한 회전 수·막힌 대진 번호·문제 팀 이름이 이미
       // message 에 들어 있고, 여기서 다시 조립하면 두 문구가 갈라진다.
-      showToast(extractErrorMessage(err, '자동 생성에 실패했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(err, '자동 생성에 실패했어요.'), 'error');
     } finally {
       setIsGeneratingLeague(false);
     }
@@ -667,7 +667,7 @@ export function BracketTab({
   const handleRecalculate = () => {
     recalculate.mutate(undefined, {
       onSuccess: () => showToast('순위를 재계산했어요.', 'success'),
-      onError: (err) => showToast(extractErrorMessage(err, '순위 재계산에 실패했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '순위 재계산에 실패했어요.'), 'error'),
     });
   };
 
@@ -678,7 +678,7 @@ export function BracketTab({
         rows={[]}
         keyExtractor={() => ''}
         loading={isPending}
-        error={isError ? extractErrorMessage(error, '대진 정보를 불러오지 못했어요.') : undefined}
+        error={isError ? extractOperatorErrorMessage(error, '대진 정보를 불러오지 못했어요.') : undefined}
         onRetry={() => void refetch()}
       />
     );
@@ -972,7 +972,7 @@ export function BracketTab({
             await refetch();
             setSourceFixture(null);
             showToast('진출 연결을 저장했어요.', 'success');
-          } catch (err) { showToast(extractErrorMessage(err, '진출 연결 저장에 실패했어요.'), 'error'); }
+          } catch (err) { showToast(extractOperatorErrorMessage(err, '진출 연결 저장에 실패했어요.'), 'error'); }
           finally { setSavingSources(false); }
         }}>
           <p className="tm-text-caption">미정 자리에 이전 경기 승자를 이어요. 결과가 확정되면 팀이 저절로 들어가요.</p>

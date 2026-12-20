@@ -12,7 +12,7 @@ import {
 } from '@/hooks/use-league-series-conversion';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { leagueInputClass, leagueLabelClass } from '../../league-basic-fields';
 
 function balancedTierSizes(teamCount: number, tierCount: number): string[] {
@@ -103,7 +103,7 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
       setAssignments(Object.fromEntries(result.entries.map((e) => [e.teamId, e.suggestedTier])));
       setReasons({});
     } catch (err) {
-      setError(extractErrorMessage(err, '배정 미리보기를 불러오지 못했어요.'));
+      setError(extractOperatorErrorMessage(err, '배정 미리보기를 불러오지 못했어요.'));
     }
   };
   const submit = async () => {
@@ -131,7 +131,7 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
       });
       router.push(`/admin/league-series/${result.seriesId}`);
     } catch (err) {
-      setError(extractErrorMessage(err, '리그 체계를 만들지 못했어요.'));
+      setError(extractOperatorErrorMessage(err, '리그 체계를 만들지 못했어요.'));
     } finally {
       lock.current = false;
     }
@@ -140,7 +140,7 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
   if (!league.data)
     return (
       <ErrorState
-        message={extractErrorMessage(league.error, '리그 정보를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(league.error, '리그 정보를 불러오지 못했어요.')}
         onRetry={() => void league.refetch()}
       />
     );
@@ -148,7 +148,7 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
   if (status.isError)
     return (
       <ErrorState
-        message={extractErrorMessage(status.error, '전환 이력을 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(status.error, '전환 이력을 불러오지 못했어요.')}
         onRetry={() => void status.refetch()}
       />
     );

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { V1ApiError } from '@/lib/api-client';
 import AdminUsersPage from './page';
 
 const usersQueryMock = vi.fn();
@@ -208,5 +209,42 @@ describe('AdminUsersPage — 소개·필터 설명 정리', () => {
     expect(usersQueryMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
     listItems.rows = [];
     changeUserStatusMutateMock.mockReset();
+  });
+});
+
+describe('AdminUsersPage — 상태 변경이 거절되면 한국어 사유를 알린다', () => {
+  beforeEach(() => {
+    search.query = 'status=active';
+    listItems.rows = [
+      {
+        userId: 'u-admin', nickname: '운영자A', displayName: null, realName: null, email: 'admin@example.test',
+        accountStatus: 'active', onboardingStatus: 'completed', authProviders: ['email'], gender: 'male',
+        lastLoginAt: null, createdAt: '2026-11-16T00:00:00.000Z', hostedMatchCount: 0, ownedTeamCount: 0, membershipCount: 0, adminRole: 'ops',
+      },
+    ];
+  });
+
+  afterEach(() => {
+    listItems.rows = [];
+    changeUserStatusMutateMock.mockReset();
+  });
+
+  it.each([
+    ['SELF_LOCKOUT', 'Active admins cannot disable their own user account', '운영자 본인 계정은 직접 중지하거나 삭제할 수 없어요.'],
+    ['ADMIN_ACCESS_ACTIVE', 'Revoke admin access before disabling the user account', '운영자 권한이 있는 계정이에요. 운영자 목록에서 권한을 먼저 회수해 주세요.'],
+  ])('%s 로 거절되면 영어 서버 문장 대신 한국어 사유를 알린다', (code, serverSentence, reason) => {
+    changeUserStatusMutateMock.mockImplementation((_vars, options: { onError: (error: unknown) => void }) => {
+      options.onError(new V1ApiError({ status: 'error', statusCode: 409, code, message: serverSentence, timestamp: '2026-12-21T00:00:00.000Z' }));
+    });
+
+    render(<AdminUsersPage />);
+    fireEvent.click(screen.getAllByRole('button', { name: '상태 변경' })[0]);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(dialog.querySelector('select')!, { target: { value: 'suspended' } });
+    fireEvent.change(dialog.querySelector('textarea')!, { target: { value: '운영 정지' } });
+    fireEvent.click(screen.getByRole('button', { name: '확인' }));
+
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(screen.queryByText(serverSentence)).toBeNull();
   });
 });

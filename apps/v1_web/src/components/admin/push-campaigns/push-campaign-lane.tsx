@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { useAdminPushCampaignList, type PushCampaignScope } from '@/hooks/use-admin-push-campaigns';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { SENT_WINDOW_MS, type AudienceNames } from '@/lib/push-campaign';
 import type { PushCampaignListItem, PushCampaignStatus } from '@/types/admin-push-campaign';
 import { AdminButton } from '../admin-button';
@@ -69,7 +69,7 @@ function LaneSection({ status, scope, hideWhenEmpty = false, approvalIds, select
   if (query.isPending) {
     body = <p role="status" className="py-4 text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]">불러오고 있어요…</p>;
   } else if (query.isError && !query.data) {
-    body = <AdminInlineError message={extractErrorMessage(query.error, '발송 목록을 불러오지 못했어요.')} onRetry={() => void query.refetch()} />;
+    body = <AdminInlineError message={extractOperatorErrorMessage(query.error, '발송 목록을 불러오지 못했어요.')} onRetry={() => void query.refetch()} />;
   } else if (items.length === 0) {
     body = <p className="py-4 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">{EMPTY_COPY[status]}</p>;
   } else {

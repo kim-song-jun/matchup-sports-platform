@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { AdminButton } from '@/components/admin';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { v1Keys } from '@/lib/query-keys';
 import type { V1AdminBracketFixture, V1AdminBracketGroup } from '@/types/api';
 
@@ -71,14 +71,14 @@ export function GroupFixtureTeamSwap({ tournamentId, groups, fixtures, teamNames
       swapped = true;
       showToast('두 경기의 팀 조합을 교환했어요.', 'success');
     } catch (error) {
-      showToast(extractErrorMessage(error, '팀 조합을 교환하지 못했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(error, '팀 조합을 교환하지 못했어요.'), 'error');
     } finally {
       setFirst(null);
       try {
         await Promise.all([v1Keys.adminTournamentBracket(tournamentId), v1Keys.tournament(tournamentId),
           v1Keys.adminTournament(tournamentId)].map(queryKey => client.invalidateQueries({ queryKey }, { throwOnError: true })));
       } catch (error) {
-        showToast(extractErrorMessage(error, '최신 대진 정보를 불러오지 못했어요. 다시 불러와 주세요.'), 'error');
+        showToast(extractOperatorErrorMessage(error, '최신 대진 정보를 불러오지 못했어요. 다시 불러와 주세요.'), 'error');
       } finally {
         setSaving(false);
         choosing.current = false;

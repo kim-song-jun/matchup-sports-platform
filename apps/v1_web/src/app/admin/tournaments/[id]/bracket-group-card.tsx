@@ -5,7 +5,7 @@ import { ArrowLeftRight, Check, ChevronRight, Pencil, Plus, RefreshCw, Trash2, X
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { AdminButton, AdminDataTable, AdminEmpty, type AdminTableColumn } from '@/components/admin';
 import { byeRound } from '@/lib/tournament-bracket-rounds';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { registrationIdsBlockedForGroup, registrationIdsInOppositeFinalStage } from '@/lib/bracket-group-enrollment';
 import type { useV1AssignGroupTeam, useV1CreateFixture, useV1CreateBracketBye } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketStanding, V1AdminBracketSlot } from '@/types/api';
@@ -253,7 +253,7 @@ export function BracketGroupCard({
         }
         showToast(registrationIds.length === 1 ? '팀을 배정했어요.' : `${registrationIds.length}팀을 배정했어요.`, 'success');
       } catch (err) {
-        showToast(extractErrorMessage(err, '팀 배정에 실패했어요.'), 'error');
+        showToast(extractOperatorErrorMessage(err, '팀 배정에 실패했어요.'), 'error');
       } finally {
         setIsBatchAssigning(false);
       }
@@ -301,7 +301,7 @@ export function BracketGroupCard({
       if (!createBye || !byeGroup || !validByePosition) return;
       createBye.mutate({ groupId: byeGroup.id, ...(editingByeId ? { byeId: editingByeId } : {}), registrationId: fixtureHomeRegId || null, sortOrder: Number(byePosition) - 1 }, {
         onSuccess: () => { setEditingByeId(undefined); setFixtureHomeRegId(''); setByePosition(suggestedByePosition(byeGroup, Number(byePosition))); showToast('부전승을 저장했어요.', 'success'); },
-        onError: (err) => showToast(extractErrorMessage(err, '부전승 저장에 실패했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '부전승 저장에 실패했어요.'), 'error'),
       });
       return;
     }
@@ -327,7 +327,7 @@ export function BracketGroupCard({
           onFixtureCreated?.(fixture.id);
           showToast('경기 일정을 추가했어요.', 'success');
         },
-        onError: (err) => showToast(extractErrorMessage(err, '경기 일정 추가에 실패했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '경기 일정 추가에 실패했어요.'), 'error'),
       },
     );
   }

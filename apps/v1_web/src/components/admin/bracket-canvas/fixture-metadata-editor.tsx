@@ -16,7 +16,7 @@ import { useV1TournamentFields } from '@/hooks/use-v1-api';
 import { useV1UpdateFixture } from '@/hooks/admin/use-v1-admin-tournaments';
 import { automaticFixtureSideLabel, buildSideLabelContext } from '@/lib/bracket-canvas-layout';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketSlot, V1UpdateFixturePayload } from '@/types/api';
 
 export type LabelDraft = { displayTitle: string; homeDisplayLabel: string; awayDisplayLabel: string };
@@ -143,12 +143,12 @@ export function FixtureMetadataEditor(props: {
     if (!fixtureChanged && !periods.payload) { setMessage('변경한 항목이 없어요.'); return; }
     try {
       if (fixtureChanged) await mutation.mutateAsync({ fixtureId: fixture.id, ...body });
-    } catch (err) { setError(extractErrorMessage(err, '경기 정보를 저장하지 못했어요. 다시 시도해 주세요.')); return; }
+    } catch (err) { setError(extractOperatorErrorMessage(err, '경기 정보를 저장하지 못했어요. 다시 시도해 주세요.')); return; }
     try {
       await periods.save();
       dirty.current = false; timeDirty.current = false; placeDirty.current = false; setMessage('경기 정보를 저장했어요.');
     } catch (err) {
-      const reason = extractErrorMessage(err, '경기 방식을 저장하지 못했어요. 다시 시도해 주세요.');
+      const reason = extractOperatorErrorMessage(err, '경기 방식을 저장하지 못했어요. 다시 시도해 주세요.');
       setError(fixtureChanged ? `경기 정보는 저장됐어요. 경기 방식은 저장하지 못했어요: ${reason}` : reason);
     }
   }

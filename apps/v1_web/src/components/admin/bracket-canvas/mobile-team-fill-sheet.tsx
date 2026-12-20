@@ -5,7 +5,7 @@ import { ChevronLeft } from 'lucide-react';
 import { AdminButton, type AdminToastVariant } from '@/components/admin';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { directPlacedRegistrationIds } from '@/lib/bracket-canvas-layout';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminTournamentBracket, V1AdminTournamentRegistration } from '@/types/api';
 import type { RegistrationsLoadState } from './bracket-team-tray';
 import { teamFillTargets } from './team-fill-targets';
@@ -45,7 +45,7 @@ export function MobileTeamFillSheet({ open, onClose, tournamentId, bracket, regi
   } else if (registrationsState.status === 'error') {
     body = (
       <div role="alert" className="flex flex-col items-start gap-2">
-        <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{extractErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}</p>
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{extractOperatorErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}</p>
         <AdminButton type="button" variant="secondary" size="sm" onClick={registrationsState.onRetry}>다시 시도</AdminButton>
       </div>
     );

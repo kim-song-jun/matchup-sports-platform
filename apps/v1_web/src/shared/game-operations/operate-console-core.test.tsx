@@ -14,6 +14,8 @@ import { liveV1DataSource, V1DataSourceProvider, type V1DataSource } from '@/com
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { postV1GameCommand } from '@/hooks/use-v1-game-operations';
+import { gameOperationsErrorMessage, isRetryableGameOperationsErrorCode } from '@/hooks/use-v1-game-operations-console';
+import { extractErrorMessage, extractOperatorErrorMessage } from '@/lib/error-message';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import * as overlayHistory from '@/lib/overlay-history';
@@ -289,6 +291,11 @@ function consoleState(overrides: Partial<MockedOperations> = {}): MockedOperatio
   };
 }
 
+/** Which host's error-message policy the harness passes: the staff console by default, the team-match console when a test switches it. */
+const hostErrorPolicy: { errorMessage: OperateConsoleRuntime['errorMessage'] } = { errorMessage: extractOperatorErrorMessage };
+const teamMatchHostPolicy = () => { hostErrorPolicy.errorMessage = extractErrorMessage; };
+afterEach(() => { hostErrorPolicy.errorMessage = extractOperatorErrorMessage; });
+
 function CoreHarness({
   fixtureId = 'f-1',
   takeoverEnabled = true,
@@ -332,8 +339,9 @@ function CoreHarness({
         confirm,
         confirmModal: ConfirmModal,
         postGameCommand: testFixtures.sendCommand,
-        gameOperationsErrorMessage: (code) => code === 'STAFF_SCOPE_DENIED' ? '이 경기를 운영할 권한이 없어요.' : code,
-        isRetryableGameOperationsErrorCode: (code) => code !== 'STAFF_SCOPE_DENIED',
+        gameOperationsErrorMessage,
+        errorMessage: hostErrorPolicy.errorMessage,
+        isRetryableGameOperationsErrorCode,
         operations,
       }}
       gameDetail={gameDetail}
@@ -1882,15 +1890,66 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
         expect(Date.parse(String(resent.occurredAt)) - Date.parse(String(original.occurredAt))).toBeGreaterThanOrEqual(40_000);
       });
 
-      it('토큰이 그대로인데 거절되면 권한을 잃은 것이라 다시 보내지 않고, 거절 사유를 보여 준다', async () => {
-        testFixtures.sendCommand.mockRejectedValueOnce(
-          rejected(403, 'TAKEOVER_TOKEN_EXPIRED', 'A valid exclusive takeover token is required'),
-        );
+      it.each([
+        ['TAKEOVER_TOKEN_EXPIRED', 'A valid exclusive takeover token is required'],
+        ['TAKEOVER_SUPERSEDED', 'Another console took over this game'],
+        ['TAKEOVER_HELD', 'The game is held by another operator'],
+        ['STAFF_SCOPE_DENIED', 'Staff scope is not active for this game'],
+      ])('토큰이 그대로인데 %s 로 거절되면 권한을 잃은 것이라 다시 보내지 않고, 영어 서버 문장 대신 코드별 안내를 보여 준다 (재시도 안내 없음)', async (code, serverSentence) => {
+        testFixtures.sendCommand.mockRejectedValueOnce(rejected(403, code, serverSentence));
         await retryAfterTimeout({});
 
         expect(testFixtures.sendCommand).toHaveBeenCalledTimes(2);
-        expect(within(openStatusSheet()).getByText('A valid exclusive takeover token is required')).toBeInTheDocument();
+        const sheet = within(openStatusSheet());
+        const copy = gameOperationsErrorMessage(code);
+        expect(copy).not.toContain('다시 시도');
+        expect(sheet.getByText(copy)).toBeInTheDocument();
+        expect(sheet.queryByText(serverSentence)).toBeNull();
+        expect(sheet.queryByText('명령을 처리하지 못했어요. 다시 시도해 주세요.')).toBeNull();
         expect(screen.queryByRole('button', { name: '같은 요청 재시도' })).toBeNull();
+      });
+
+      it('팀매치 콘솔(일반 사용자 정책)은 권한 코드가 아닌 영어 4xx 사유 대신 해요체 fallback 을 보여 준다', async () => {
+        teamMatchHostPolicy();
+        testFixtures.sendCommand.mockRejectedValueOnce(rejected(409, 'PERIOD_STATE_INVALID', 'The period has already been ended'));
+        await retryAfterTimeout({});
+
+        const sheet = within(openStatusSheet());
+        expect(sheet.getByText('명령을 처리하지 못했어요. 다시 시도해 주세요.')).toBeInTheDocument();
+        expect(sheet.queryByText('The period has already been ended')).toBeNull();
+      });
+
+      it('팀매치 콘솔도 기록 권한을 잃으면 코드별 안내를 보여 준다', async () => {
+        teamMatchHostPolicy();
+        testFixtures.sendCommand.mockRejectedValueOnce(rejected(403, 'TAKEOVER_SUPERSEDED', 'Another console took over this game'));
+        await retryAfterTimeout({});
+
+        const sheet = within(openStatusSheet());
+        expect(sheet.getByText(gameOperationsErrorMessage('TAKEOVER_SUPERSEDED'))).toBeInTheDocument();
+        expect(sheet.queryByText('Another console took over this game')).toBeNull();
+      });
+
+      it.each([
+        ['TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN', 'Team matches end only through validated result submission'],
+        ['GAME_NOT_FOUND', 'Game resource was not found'],
+        ['GAME_OUTCOME_REASON_INVALID', "outcomeReason must be one of 'NORMAL', 'FORFEIT', 'ABANDONED'"],
+      ])('팀매치 콘솔에서 %s 로 거절되면 영어 서버 문장 대신 해요체 안내를 보여 준다', async (code, serverSentence) => {
+        teamMatchHostPolicy();
+        testFixtures.sendCommand.mockRejectedValueOnce(rejected(409, code, serverSentence));
+        await retryAfterTimeout({});
+
+        const sheet = within(openStatusSheet());
+        expect(sheet.getByText(gameOperationsErrorMessage(code))).toBeInTheDocument();
+        expect(sheet.queryByText(serverSentence)).toBeNull();
+        expect(screen.queryByRole('button', { name: '같은 요청 재시도' })).toBeNull();
+      });
+
+      it('권한 코드가 아닌 영어 4xx 거절 사유는 운영자에게 그대로 보인다', async () => {
+        testFixtures.sendCommand.mockRejectedValueOnce(rejected(409, 'PERIOD_STATE_INVALID', 'The period has already been ended'));
+        await retryAfterTimeout({});
+
+        const sheet = within(openStatusSheet());
+        expect(sheet.getByText('The period has already been ended')).toBeInTheDocument();
       });
     });
   });
@@ -4340,6 +4399,43 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
       expect(within(newest).queryByRole('button', { name: /^기록 고치기/ })).toBeNull();
       expect(within(older).queryByRole('button', { name: '이 골에 어시스트 추가' })).toBeNull();
       expect(within(older).getByRole('button', { name: /^기록 고치기/ })).toBeInTheDocument();
+    });
+
+    it('어시스트를 달다가 기록 권한을 잃어 거절되면 영어 서버 문장 대신 코드별 안내를 시트 안에 보여 준다', async () => {
+      restoreViewport = installViewport(390);
+      const noAssist = six.map((event) => ({ ...event, assistParticipantId: null }) as GameEventRecord);
+      setup({ ops: { liveEvents: noAssist } });
+      testFixtures.operations().assignAssist.mockRejectedValueOnce(
+        new V1ApiError({ status: 'error', statusCode: 403, code: 'TAKEOVER_SUPERSEDED', message: 'Another console took over this game', timestamp: '' }),
+      );
+      render(<CoreHarness />);
+
+      fireEvent.click(within(visibleRows()[0]).getByRole('button', { name: '이 골에 어시스트 추가' }));
+      const picker = await screen.findByRole('dialog');
+      fireEvent.click(within(picker).getByRole('button', { name: /홈선수1/ }));
+
+      const alert = await within(picker).findByRole('alert');
+      expect(alert).toHaveTextContent(gameOperationsErrorMessage('TAKEOVER_SUPERSEDED'));
+      expect(alert).not.toHaveTextContent('Another console took over this game');
+    });
+
+    it('팀매치 콘솔에서 어시스트가 ASSIST_INVALID 로 거절되면 영어 서버 문장 대신 해요체 안내를 시트 안에 보여 준다', async () => {
+      restoreViewport = installViewport(390);
+      teamMatchHostPolicy();
+      const noAssist = six.map((event) => ({ ...event, assistParticipantId: null }) as GameEventRecord);
+      setup({ ops: { liveEvents: noAssist } });
+      testFixtures.operations().assignAssist.mockRejectedValueOnce(
+        new V1ApiError({ status: 'error', statusCode: 422, code: 'ASSIST_INVALID', message: 'Assist participant must belong to the scoring side', timestamp: '' }),
+      );
+      render(<CoreHarness />);
+
+      fireEvent.click(within(visibleRows()[0]).getByRole('button', { name: '이 골에 어시스트 추가' }));
+      const picker = await screen.findByRole('dialog');
+      fireEvent.click(within(picker).getByRole('button', { name: /홈선수1/ }));
+
+      const alert = await within(picker).findByRole('alert');
+      expect(alert).toHaveTextContent(gameOperationsErrorMessage('ASSIST_INVALID'));
+      expect(alert).not.toHaveTextContent('Assist participant must belong');
     });
 
     it('끝난 경기는 폰에서도 기록을 전부 보여 준다', () => {

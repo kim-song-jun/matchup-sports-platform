@@ -468,7 +468,7 @@ export class TeamsService {
     const { team, membership } = await this.getManageableTeam(user, teamId);
 
     if (team.updatedAt.toISOString() !== dto.version) {
-      throw stateConflict('Team version is stale', 'VERSION_CONFLICT');
+      throw stateConflict('다른 곳에서 팀 정보를 먼저 수정했어요. 새로고침한 뒤 다시 시도해 주세요.', 'VERSION_CONFLICT');
     }
 
     await this.validateMasterRefs(dto.sportId, dto.regionId);
@@ -612,7 +612,7 @@ export class TeamsService {
     if (!this.canViewMembers(team, viewer)) {
       throw new ForbiddenException({
         code: 'MEMBERS_VISIBILITY_DISABLED',
-        message: 'Team member list is visible only to active team members',
+        message: '팀 멤버만 멤버 목록을 볼 수 있어요.',
       });
     }
 
@@ -816,7 +816,7 @@ export class TeamsService {
     await this.getManageableTeam(user, target.teamId);
 
     if (target.status !== 'active') {
-      throw stateConflict('Only active memberships can have a jersey number');
+      throw stateConflict('팀에 속한 멤버에게만 등번호를 정할 수 있어요.');
     }
     if (target.jerseyNumber === dto.jerseyNumber) {
       return { membershipId: target.id, teamId: target.teamId, jerseyNumber: target.jerseyNumber };
@@ -851,7 +851,7 @@ export class TeamsService {
     const actorRole = await this.getManagementActor(user, target.teamId);
 
     if (target.status !== 'active') {
-      throw stateConflict('Only active memberships can change role');
+      throw stateConflict('팀에 속한 멤버만 역할을 바꿀 수 있어요.');
     }
     if (target.role === dto.role) {
       return {
@@ -863,7 +863,7 @@ export class TeamsService {
     }
     if (dto.role === 'owner') {
       if (target.role !== 'manager') {
-        throw stateConflict('Owner can only be delegated to a manager', 'OWNER_DELEGATION_TARGET_MUST_BE_MANAGER');
+        throw stateConflict('팀장은 매니저에게만 넘길 수 있어요.', 'OWNER_DELEGATION_TARGET_MUST_BE_MANAGER');
       }
       const currentOwner = await this.prisma.v1TeamMembership.findFirst({
         where: { teamId: target.teamId, userId: user.id, role: 'owner', status: 'active' },
@@ -871,7 +871,7 @@ export class TeamsService {
       if (!currentOwner) {
         throw new ForbiddenException({
           code: 'PERMISSION_DENIED',
-          message: 'Only the current team owner can delegate ownership',
+          message: '팀장만 팀장을 넘길 수 있어요.',
         });
       }
 
@@ -883,7 +883,7 @@ export class TeamsService {
           data: { role: 'manager' },
         });
         if (ownerCheck.count !== 1) {
-          throw stateConflict('Ownership has already been transferred', 'CONCURRENT_UPDATE');
+          throw stateConflict('이미 팀장이 바뀌었어요. 새로고침해서 확인해 주세요.', 'CONCURRENT_UPDATE');
         }
         const delegatedOwner = await tx.v1TeamMembership.update({
           where: { id: target.id },
@@ -938,13 +938,13 @@ export class TeamsService {
       };
     }
     if (target.role === 'owner') {
-      throw stateConflict('Owner role cannot be changed by this API');
+      throw stateConflict('팀장의 역할은 바꿀 수 없어요.');
     }
     // manager 는 member 대상만 역할 변경 가능 (다른 manager·owner 변경은 owner 전용)
     if (actorRole === 'manager' && target.role !== 'member') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Managers can only change member roles',
+        message: '매니저는 멤버의 역할만 바꿀 수 있어요.',
       });
     }
     if (dto.role === 'manager' && target.team.managerCount >= 5) {
@@ -1064,19 +1064,19 @@ export class TeamsService {
     const actorRole = await this.getManagementActor(user, target.teamId);
 
     if (target.role === 'owner') {
-      throw stateConflict('Owner cannot be removed by this API');
+      throw stateConflict('팀장은 내보낼 수 없어요.');
     }
     // manager 는 member 대상만 추방 가능 (다른 manager·owner 추방은 owner 전용)
     if (actorRole === 'manager' && target.role !== 'member') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Managers can only remove members',
+        message: '매니저는 멤버만 내보낼 수 있어요.',
       });
     }
     if (target.status !== 'active') {
       throw new ConflictException({
         code: 'ALREADY_PROCESSED',
-        message: 'Membership is already inactive',
+        message: '이미 팀에서 나간 멤버예요.',
       });
     }
 
@@ -1182,7 +1182,7 @@ export class TeamsService {
         data: { status: 'left', leftAt },
       });
       if (updateGuard.count !== 1) {
-        throw stateConflict('Membership has already changed', 'CONCURRENT_UPDATE');
+        throw stateConflict('그 사이 멤버 정보가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.', 'CONCURRENT_UPDATE');
       }
       const updated = await tx.v1TeamMembership.findUniqueOrThrow({
         where: { id: membership.id },
@@ -1381,13 +1381,13 @@ export class TeamsService {
     if (application.applicantUserId !== user.id) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only the applicant can withdraw this team join application',
+        message: '신청한 본인만 가입 신청을 철회할 수 있어요.',
       });
     }
     if (application.status !== 'requested') {
       throw new ConflictException({
         code: 'ALREADY_PROCESSED',
-        message: 'Only requested join applications can be withdrawn',
+        message: '이미 처리된 가입 신청이에요. 팀장·매니저가 먼저 승인하거나 거절했을 수 있어요.',
       });
     }
 
@@ -1434,10 +1434,10 @@ export class TeamsService {
     await this.assertManagerOrOwner(user, application.teamId);
 
     if (application.status !== 'requested') {
-      throw stateConflict('Only requested join applications can be approved');
+      throw stateConflict('이미 처리되거나 철회된 가입 신청이라 승인할 수 없어요. 새로고침해서 확인해 주세요.');
     }
     if (application.team.status !== 'active' || application.team.joinPolicy === 'closed') {
-      throw stateConflict('Team is not accepting join applications');
+      throw stateConflict('지금은 가입 신청을 받지 않는 팀이에요.');
     }
     this.assertTeamHasCapacity(application.team);
 
@@ -1555,7 +1555,7 @@ export class TeamsService {
     await this.assertManagerOrOwner(user, application.teamId);
 
     if (application.status !== 'requested') {
-      throw stateConflict('Only requested join applications can be rejected');
+      throw stateConflict('이미 처리되거나 철회된 가입 신청이라 거절할 수 없어요. 새로고침해서 확인해 주세요.');
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -1611,12 +1611,12 @@ export class TeamsService {
       select: { id: true },
     });
     if (!invitedUser) {
-      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User with this email was not found' });
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: '이 이메일로 가입한 사용자를 찾지 못했어요.' });
     }
 
     const result = await this.inviteUser(user.id, team, invitedUser.id, dto.message ?? null);
     if (result.outcome === 'already_member') {
-      throw new ConflictException({ code: 'ALREADY_MEMBER', message: 'User is already an active team member' });
+      throw new ConflictException({ code: 'ALREADY_MEMBER', message: '이미 이 팀의 멤버예요.' });
     }
     return {
       invitationId: result.invitationId,
@@ -1701,10 +1701,10 @@ export class TeamsService {
       },
     });
     if (!team) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
     if (team.status !== 'active') {
-      throw stateConflict('Team is not active', 'STATE_CONFLICT');
+      throw stateConflict('지금은 활동 중이 아닌 팀이에요.', 'STATE_CONFLICT');
     }
     this.assertTeamHasCapacity(team);
     return team;
@@ -1816,10 +1816,10 @@ export class TeamsService {
       select: { id: true, teamId: true, invitedUserId: true, status: true, updatedAt: true, team: { select: { name: true } } },
     });
     if (!invitation) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Invitation was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '삭제됐거나 볼 수 없는 초대예요.' });
     }
     if (invitation.teamId !== teamId) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Invitation does not belong to this team' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '이 팀에서 보낸 초대가 아니에요.' });
     }
 
     if (invitation.status === 'cancelled') {
@@ -1827,7 +1827,7 @@ export class TeamsService {
     }
     if (invitation.status !== 'pending') {
       throw stateConflict(
-        `Invitation in status '${invitation.status}' cannot be cancelled`,
+        '이미 처리된 초대라 취소할 수 없어요.',
         'STATE_CONFLICT',
       );
     }
@@ -1971,10 +1971,10 @@ export class TeamsService {
       },
     });
     if (!invitation) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Invitation was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '삭제됐거나 볼 수 없는 초대예요.' });
     }
     if (invitation.invitedUserId !== user.id) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only the invited user can accept this invitation' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '초대받은 본인만 수락할 수 있어요.' });
     }
 
     if (invitation.status === 'accepted') {
@@ -1992,12 +1992,12 @@ export class TeamsService {
     }
     if (invitation.status !== 'pending') {
       throw stateConflict(
-        `Invitation in status '${invitation.status}' cannot be accepted`,
+        '이미 처리된 초대라 수락할 수 없어요.',
         'STATE_CONFLICT',
       );
     }
     if (invitation.team.status !== 'active') {
-      throw stateConflict('Team is not active', 'TEAM_NOT_ACTIVE');
+      throw stateConflict('지금은 활동 중이 아닌 팀이에요.', 'TEAM_NOT_ACTIVE');
     }
     this.assertTeamHasCapacity(invitation.team);
 
@@ -2011,7 +2011,7 @@ export class TeamsService {
       });
       if (acceptCount.count !== 1) {
         throw stateConflict(
-          'Invitation was cancelled or already processed before acceptance could be recorded',
+          '수락하는 사이 초대가 취소됐거나 이미 처리됐어요. 새로고침해서 확인해 주세요.',
           'STATE_CONFLICT',
         );
       }
@@ -2116,10 +2116,10 @@ export class TeamsService {
       },
     });
     if (!invitation) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Invitation was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '삭제됐거나 볼 수 없는 초대예요.' });
     }
     if (invitation.invitedUserId !== user.id) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only the invited user can decline this invitation' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '초대받은 본인만 거절할 수 있어요.' });
     }
 
     if (invitation.status === 'declined') {
@@ -2127,7 +2127,7 @@ export class TeamsService {
     }
     if (invitation.status !== 'pending') {
       throw stateConflict(
-        `Invitation in status '${invitation.status}' cannot be declined`,
+        '이미 처리된 초대라 거절할 수 없어요.',
         'STATE_CONFLICT',
       );
     }
@@ -2162,7 +2162,7 @@ export class TeamsService {
     if (!team) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Team was not found',
+        message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.',
       });
     }
 
@@ -2289,7 +2289,7 @@ export class TeamsService {
     if (!team) {
       throw new NotFoundException({
         code: 'NOT_FOUND_OR_ARCHIVED',
-        message: 'Team was not found',
+        message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.',
       });
     }
 
@@ -2297,7 +2297,7 @@ export class TeamsService {
     if (!membership) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only active team members can access this team surface',
+        message: '팀 멤버만 볼 수 있는 화면이에요.',
       });
     }
 
@@ -2328,7 +2328,7 @@ export class TeamsService {
     if (!membership) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'Team membership was not found',
+        message: '이 팀의 멤버를 찾지 못했어요.',
       });
     }
 
@@ -2347,7 +2347,7 @@ export class TeamsService {
     if (!application) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'Team join application was not found',
+        message: '삭제됐거나 볼 수 없는 가입 신청이에요. 새로고침해서 확인해 주세요.',
       });
     }
 
@@ -2382,7 +2382,7 @@ export class TeamsService {
     if (user.accountStatus !== 'active') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Account cannot mutate teams',
+        message: '지금 계정 상태에서는 팀을 바꿀 수 없어요.',
       });
     }
   }
@@ -2405,7 +2405,7 @@ export class TeamsService {
       select: { id: true },
     });
     if (!sport) {
-      throw validationError('sportId is invalid or inactive', 'sportId');
+      throw validationError('선택한 종목을 사용할 수 없어요. 다른 종목을 골라 주세요.', 'sportId');
     }
 
     if (regionId) {
@@ -2414,7 +2414,7 @@ export class TeamsService {
         select: { id: true },
       });
       if (!region) {
-        throw validationError('regionId must be an active city or district region', 'regionId');
+        throw validationError('선택한 지역을 사용할 수 없어요. 시·도 또는 시·군·구 단위 지역을 골라 주세요.', 'regionId');
       }
     }
   }

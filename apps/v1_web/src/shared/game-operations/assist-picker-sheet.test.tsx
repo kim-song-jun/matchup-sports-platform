@@ -5,9 +5,14 @@ import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
-import { v1Post } from '@/lib/api-client';
-import { AssistPickerSheet } from './assist-picker-sheet';
+import { V1ApiError, v1Post } from '@/lib/api-client';
+import { AssistPickerSheet, type AssistPickerSheetProps } from './assist-picker-sheet';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import type { GameEventRecord, GameLineupParticipant } from '@/types/game-operations';
+
+function Sheet(props: Omit<AssistPickerSheetProps, 'failureMessage'> & Partial<Pick<AssistPickerSheetProps, 'failureMessage'>>) {
+  return <AssistPickerSheet failureMessage={extractErrorMessageUnlessGated} {...props} />;
+}
 
 const EVENT: GameEventRecord = {
   id: 'event-1',
@@ -50,7 +55,7 @@ describe('AssistPickerSheet', () => {
     const onAttach = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
     render(
-      <AssistPickerSheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={onAttach} onClose={onClose} />,
+      <Sheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={onAttach} onClose={onClose} />,
     );
 
     await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
@@ -63,13 +68,30 @@ describe('AssistPickerSheet', () => {
     const onAttach = vi.fn().mockRejectedValue(new Error('network down'));
     const onClose = vi.fn();
     render(
-      <AssistPickerSheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={onAttach} onClose={onClose} />,
+      <Sheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={onAttach} onClose={onClose} />,
     );
 
     await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('network down');
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('호스트의 failureMessage 가 돌려준 문장을 시트 안에 보이고, null 이면 아무것도 그리지 않는다', async () => {
+    const failure = new V1ApiError({ status: 'error', statusCode: 422, code: 'ASSIST_INVALID', message: 'An assist can only be attached to a GOAL event', timestamp: '' });
+    const failureMessage = vi.fn<NonNullable<AssistPickerSheetProps['failureMessage']>>().mockReturnValueOnce('어시스트로 올릴 수 없는 선수예요.').mockReturnValueOnce(null);
+    render(
+      <Sheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={vi.fn().mockRejectedValue(failure)} failureMessage={failureMessage} onClose={vi.fn()} />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('어시스트로 올릴 수 없는 선수예요.');
+    expect(alert).not.toHaveTextContent('An assist can only be attached');
+    expect(failureMessage).toHaveBeenCalledWith(failure, expect.stringContaining('어시스트를 추가하지 못했어요'));
+
+    await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });
 
@@ -84,7 +106,7 @@ describe('AssistPickerSheet — 어시스트 없음·맥락·잘림 (2026-08-18 
   it('"어시스트 없이 두기"를 눌러 닫을 수 있다 — 골은 이미 기록돼 있으므로 붙이지 않고 끝낸다', async () => {
     const onClose = vi.fn();
     const onAttach = vi.fn();
-    render(<AssistPickerSheet {...base} onAttach={onAttach} teammates={[TEAMMATE]} onClose={onClose} />);
+    render(<Sheet {...base} onAttach={onAttach} teammates={[TEAMMATE]} onClose={onClose} />);
 
     await userEvent.click(screen.getByRole('button', { name: '어시스트 없이 두기' }));
 
@@ -95,7 +117,7 @@ describe('AssistPickerSheet — 어시스트 없음·맥락·잘림 (2026-08-18 
 
   it('팀·시각 맥락을 헤더에 보여준다 — 엉뚱한 골에 어시스트를 다는 사고를 막는다', () => {
     render(
-      <AssistPickerSheet
+      <Sheet
         {...base}
         teamName="송파 풋살 모임"
         whenLabel="전반 01:00"
@@ -133,7 +155,7 @@ describe('AssistPickerSheet — 어시스트 없음·맥락·잘림 (2026-08-18 
   it('목록이 실제로 넘칠 때만 더 있다는 신호를 준다', () => {
     const restore = stubListMetrics({ scrollHeight: 600, clientHeight: 200 });
     try {
-      render(<AssistPickerSheet {...base} teammates={manyTeammates} onClose={vi.fn()} />);
+      render(<Sheet {...base} teammates={manyTeammates} onClose={vi.fn()} />);
       expect(screen.getByText('아래로 더 있어요')).toBeInTheDocument();
       // 등번호 없는 선수 앞에 "-" 가 붙지 않는다.
       expect(screen.getByRole('button', { name: /선수0/ })).not.toHaveTextContent('-');
@@ -146,7 +168,7 @@ describe('AssistPickerSheet — 어시스트 없음·맥락·잘림 (2026-08-18 
     const restore = stubListMetrics({ scrollHeight: 200, clientHeight: 200 });
     try {
       const { container } = render(
-        <AssistPickerSheet {...base} teammates={manyTeammates.slice(0, 4)} onClose={vi.fn()} />,
+        <Sheet {...base} teammates={manyTeammates.slice(0, 4)} onClose={vi.fn()} />,
       );
       expect(screen.queryByText('아래로 더 있어요')).not.toBeInTheDocument();
       const list = container.querySelector('[role="list"]');
@@ -162,7 +184,7 @@ describe('AssistPickerSheet — 운영진 실명', () => {
     ['운영진(실명 있음)', { ...TEAMMATE, identity: { realName: '김실명', phone: null } }, '9 김실명 (조현우)'],
     ['권한 없음(identity 키 없음)', TEAMMATE, '9 조현우'],
   ])('%s', (_, teammate, name) => {
-    render(<AssistPickerSheet open event={EVENT} scorerName="정우진" teammates={[teammate]} onAttach={vi.fn()} onClose={vi.fn()} />);
+    render(<Sheet open event={EVENT} scorerName="정우진" teammates={[teammate]} onAttach={vi.fn()} onClose={vi.fn()} />);
 
     expect(screen.getByRole('button', { name })).toBeInTheDocument();
   });
@@ -176,7 +198,7 @@ describe('AssistPickerSheet — 골 시점에 이미 퇴장한 선수는 어시�
 
   it('골보다 먼저 퇴장한 선수를 고르면 바로 붙이지 않고 퇴장 사실·시각을 보여 주는 확인을 먼저 띄운다', async () => {
     const onAttach = vi.fn().mockResolvedValue(undefined);
-    render(<AssistPickerSheet {...base} sentOffRedCards={sentOffBefore} onAttach={onAttach} onClose={vi.fn()} />);
+    render(<Sheet {...base} sentOffRedCards={sentOffBefore} onAttach={onAttach} onClose={vi.fn()} />);
 
     await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
 
@@ -190,7 +212,7 @@ describe('AssistPickerSheet — 골 시점에 이미 퇴장한 선수는 어시�
   it('"그래도 계속"을 누르면 그 선수로 어시스트를 붙이고 닫는다', async () => {
     const onAttach = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<AssistPickerSheet {...base} sentOffRedCards={sentOffBefore} onAttach={onAttach} onClose={onClose} />);
+    render(<Sheet {...base} sentOffRedCards={sentOffBefore} onAttach={onAttach} onClose={onClose} />);
 
     await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
     await userEvent.click(screen.getByRole('button', { name: '그래도 계속' }));
@@ -201,7 +223,7 @@ describe('AssistPickerSheet — 골 시점에 이미 퇴장한 선수는 어시�
 
   it('"다른 선수 고르기"를 누르면 아무것도 붙이지 않고 목록으로 돌아온다', async () => {
     const onAttach = vi.fn();
-    render(<AssistPickerSheet {...base} sentOffRedCards={sentOffBefore} onAttach={onAttach} onClose={vi.fn()} />);
+    render(<Sheet {...base} sentOffRedCards={sentOffBefore} onAttach={onAttach} onClose={vi.fn()} />);
 
     await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
     await userEvent.click(screen.getByRole('button', { name: '다른 선수 고르기' }));
@@ -212,7 +234,7 @@ describe('AssistPickerSheet — 골 시점에 이미 퇴장한 선수는 어시�
   });
 
   it('"다른 선수 고르기"로 돌아오면 포커스가 body 로 떨어지지 않고 시트를 처음 열었을 때와 같은 첫 컨트롤에 있다', async () => {
-    render(<AssistPickerSheet {...base} sentOffRedCards={sentOffBefore} onAttach={vi.fn()} onClose={vi.fn()} />);
+    render(<Sheet {...base} sentOffRedCards={sentOffBefore} onAttach={vi.fn()} onClose={vi.fn()} />);
     const dialog = screen.getByRole('dialog');
     // 열릴 때 공용 훅이 60ms 뒤에 잡는 처음 포커스가 끝난 뒤에 시작한다. 그 전에 돌려놓으면 훅이 대신 채워 줘서
     // 이 확인이 고침 없이도 통과한다.
@@ -228,7 +250,7 @@ describe('AssistPickerSheet — 골 시점에 이미 퇴장한 선수는 어시�
 
   it('골을 넣은 뒤에 퇴장한 선수는 정상이므로 확인 없이 바로 붙인다', async () => {
     const onAttach = vi.fn().mockResolvedValue(undefined);
-    render(<AssistPickerSheet {...base} sentOffRedCards={sentOffAfter} onAttach={onAttach} onClose={vi.fn()} />);
+    render(<Sheet {...base} sentOffRedCards={sentOffAfter} onAttach={onAttach} onClose={vi.fn()} />);
 
     await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
 
@@ -261,7 +283,7 @@ describe('AssistPickerSheet — 어시스트 저장이 활동 정보·휴대폰 
   const renderSheet = (onClose = vi.fn()) =>
     render(
       <>
-        <AssistPickerSheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={onAttach} onClose={onClose} />
+        <Sheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={onAttach} onClose={onClose} />
         <ActivityProfileRequiredModal />
         <PhoneVerificationRequiredModal />
       </>,

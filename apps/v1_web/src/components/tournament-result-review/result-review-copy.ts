@@ -1,12 +1,12 @@
-import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import type { GameActorRole, GameResultRevisionState } from '@/hooks/use-tournament-result-review';
 
 /**
  * Domain error codes named in the frozen REST contract
  * (`docs/api/global-contract.md`, `docs/api/domains/tournament-operations.md`)
  * that this screen's actions can receive, mapped to 해요체 안내.
- * Unknown codes fall back to the server's own message via
- * `extractErrorMessage` -- never a raw stack/technical string.
+ * Unknown codes fall back to the server's own 4xx sentence (any language, operator screen) via
+ * `extractOperatorErrorMessage`; a 5xx/INTERNAL_ERROR default is replaced by the screen's fallback.
  */
 export const KNOWN_ERROR_MESSAGES: Record<string, string> = {
   RESULT_CARD_TIMELINE_INVALID: '카드 기록의 선수·전후반과 중복 여부를 확인해 주세요.',
@@ -43,11 +43,11 @@ export const KNOWN_ERROR_MESSAGES: Record<string, string> = {
 };
 
 /** Extracts a domain error code and maps it to a 해요체 안내 문구, falling
- * back to `extractErrorMessage`'s own fallback chain for anything unmapped. */
+ * back to `extractOperatorErrorMessage`'s own fallback chain for anything unmapped. */
 export function describeResultReviewError(err: unknown): string {
   const code = extractErrorCode(err);
   if (code && KNOWN_ERROR_MESSAGES[code]) return KNOWN_ERROR_MESSAGES[code];
-  return extractErrorMessage(err, '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  return extractOperatorErrorMessage(err, '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
 }
 
 /** 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알리니 null — 화면 안 오류 자리에 같은 뜻을 겹쳐 그리지 않는다. */

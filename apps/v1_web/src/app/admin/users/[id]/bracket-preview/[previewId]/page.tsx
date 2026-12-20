@@ -4,7 +4,7 @@ import { useParams } from 'next/navigation';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { AdminEmpty, AdminLinkButton, AdminPageHeader, AdminTableSkeleton } from '@/components/admin';
 import { v1Get } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { BracketPageClient } from '@/app/tournaments/[id]/bracket/bracket-page-client';
 import { MemberBracketIdentityProvider, type MemberBracketIdentity } from '@/components/tournaments/member-bracket-identity';
@@ -36,7 +36,7 @@ function PreviewContent({ userId, previewId }: { userId: string; previewId: stri
   if (expired || query.isError || !query.data) return <>
     <AdminPageHeader eyebrow="플랫폼 · 회원" title="회원 대진표 조회" action={back} />
     <AdminEmpty title={expired ? '조회 시간이 끝났어요' : '대진표를 확인할 수 없어요'}
-      description={expired ? '회원 상세에서 다시 열어 주세요.' : extractErrorMessage(query.error, '회원 상세에서 다시 시도해 주세요.')} />
+      description={expired ? '회원 상세에서 다시 열어 주세요.' : extractOperatorErrorMessage(query.error, '회원 상세에서 다시 시도해 주세요.')} />
   </>;
   const data = query.data;
   return <>

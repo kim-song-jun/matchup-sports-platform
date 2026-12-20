@@ -5,7 +5,7 @@ import { AwardsTab } from '../awards-tab';
 import { useTournamentAdmin } from '../tournament-admin-context';
 import { useV1AdminTournament } from '@/hooks/admin/use-v1-admin-tournaments';
 import { AdminButton, AdminEmpty, AdminTableSkeleton } from '@/components/admin';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 export default function AdminTournamentAwardsPage() {
   const { tournamentId, canWrite, showToast } = useTournamentAdmin();
@@ -18,7 +18,7 @@ export default function AdminTournamentAwardsPage() {
       <div className="p-4">
         <AdminEmpty
           role="alert"
-          title={extractErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
+          title={extractOperatorErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
           action={
             <AdminButton variant="secondary" size="md" onClick={() => void refetch()}>
               다시 시도

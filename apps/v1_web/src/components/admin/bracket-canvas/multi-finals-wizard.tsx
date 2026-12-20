@@ -7,7 +7,7 @@ import { WizardStepper, type WizardStep } from '@/components/admin/wizard-steppe
 import { AlertBanner, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useMultiFinals, type MultiFinalDefinition, type MultiFinalGroup, type MultiFinalView } from '@/hooks/use-multi-finals';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { v1Keys } from '@/lib/query-keys';
 import { randomUuid } from '@/lib/uuid';
 import { randomIndex } from '@/lib/random-index';
@@ -101,7 +101,7 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
     try {
       const result = await api.reset.mutateAsync({ expectedRevision: server.revision });
       hydrate(result); setDirty(false); setError(''); setNotice('대진을 초기화했어요. 예선 편성과 팀 선택을 수정한 뒤 별도로 저장해 주세요.'); api.preview.reset(); requestId.current = null; setStep(0);
-    } catch (e) { setError(extractErrorMessage(e, '대진을 초기화하지 못했어요.')); }
+    } catch (e) { setError(extractOperatorErrorMessage(e, '대진을 초기화하지 못했어요.')); }
   }
   function autoAssign() {
     const ids = registrations.map(reg => reg.id);
@@ -175,7 +175,7 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
       if (!api.preview.data) throw new Error('미리보기를 다시 확인해 주세요.');
       await api.generate.mutateAsync({ expectedRevision: api.preview.data.revision, previewHash: api.preview.data.previewHash, requestId: requestId.current ?? (requestId.current = randomUuid()) });
       setDirty(false); onApplied(); onClose();
-    } catch (e) { setError(extractErrorMessage(e, '설정을 저장하지 못했어요.')); }
+    } catch (e) { setError(extractOperatorErrorMessage(e, '설정을 저장하지 못했어요.')); }
   }
   const currentStepperIndex = rulesOnly ? 0 : step === 3 ? 2 : step;
   return (

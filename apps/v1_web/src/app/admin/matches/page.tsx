@@ -7,7 +7,7 @@ import {
   useV1ChangeMatchStatus,
 } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import { useAdminVisibilityParam } from '../use-admin-visibility-param';
@@ -114,14 +114,14 @@ function AdminMatchesPageContent() {
           showToast('매치 상태를 변경했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '상태 변경에 실패했어요.'), 'error');
         },
       },
     );
   }
 
   const errorMessage = isError
-    ? extractErrorMessage(error, '매치 목록을 불러오지 못했어요.')
+    ? extractOperatorErrorMessage(error, '매치 목록을 불러오지 못했어요.')
     : undefined;
 
   return (

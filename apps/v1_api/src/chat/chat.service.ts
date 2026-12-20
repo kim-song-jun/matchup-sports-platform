@@ -603,7 +603,7 @@ export class ChatService {
       status: message.status,
       sentAt: message.sentAt,
       senderUserId: user.id,
-      // Echoed so the sending client pairs this event with its own request.
+      // Echoed so the sending client pairs this event with its own request; recipients get null (see below).
       clientMessageId,
       // Same shape as `messages()` items, so a recipient renders the bubble without reading the room again.
       sender,
@@ -647,9 +647,11 @@ export class ChatService {
     // delivery failures must never surface as an error for a successful send.
     // 같은 계정의 다른 탭도 저장된 메시지를 갱신해야 한다. 발신자는 메시지 변경만
     // 받고, 알림함·배지·푸시는 위에서 계산한 다른 수신자 집합으로 제한한다.
+    // The id is the sender's own, as in the message list: other participants get the event without it.
+    const recipientPayload = { ...chatMessagePayload, clientMessageId: null };
     for (const recipientUserId of [user.id, ...recipientUserIds]) {
       try {
-        this.realtimeGateway.emitToUser(recipientUserId, 'chat:message', chatMessagePayload);
+        this.realtimeGateway.emitToUser(recipientUserId, 'chat:message', recipientUserId === user.id ? chatMessagePayload : recipientPayload);
         if (notificationEnabledRecipientIds.has(recipientUserId)) {
           this.realtimeGateway.emitToUser(recipientUserId, 'notification:new', {
             targetType: 'chat',

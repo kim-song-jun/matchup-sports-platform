@@ -646,7 +646,7 @@ describe('ChatService', () => {
     expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(userA.id, 'chat:message', expect.objectContaining({ sender }));
   });
 
-  it('sendMessage: the client message id is echoed in the response and every chat:message, and is null when omitted', async () => {
+  it('sendMessage: the client message id is echoed in the response and the sender\'s chat:message only, and is null when omitted', async () => {
     const sentAt = new Date('2026-12-20T10:00:00Z');
     const created = { id: 'msg-cid', chatRoomId: 'room-1', senderUserId: userA.id, body: '안녕', messageType: 'text', status: 'sent', sentAt };
     prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom({ matchId: null, match: null, teamId: 'team-1', team: { id: 'team-1', name: '팀' } }));
@@ -663,7 +663,7 @@ describe('ChatService', () => {
     const emitted = realtimeGateway.emitToUser.mock.calls.filter(([, event]) => event === 'chat:message');
     expect(emitted.map(([userId, , payload]) => [userId, payload.clientMessageId])).toEqual([
       [userA.id, 'c1d2e3f4-0000-4000-8000-000000000001'],
-      ['user-2', 'c1d2e3f4-0000-4000-8000-000000000001'],
+      ['user-2', null],
       [userA.id, null],
       ['user-2', null],
     ]);

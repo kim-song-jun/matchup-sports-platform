@@ -2427,7 +2427,6 @@ model V1ChatMessage {
   @@unique([senderUserId, clientMessageId])
   @@index([chatRoomId, sentAt, id])
   @@index([attachmentAssetId])
-  @@index([senderUserId])
   @@index([status])
   @@map("v1_chat_messages")
 }

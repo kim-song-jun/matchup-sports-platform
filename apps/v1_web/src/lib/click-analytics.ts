@@ -76,6 +76,8 @@ const UI_CONTROLS = {
   my_schedule: { options: ['prev', 'next', 'this_week', 'all'] },
   notification_go: {},
   notification_read_all: {},
+  notification_settings: {},
+  app_install_guide: {},
   // Public pages
   notice_filter: { options: ['all', 'update', 'info'] },
 } as const satisfies Record<string, ControlSpec>;

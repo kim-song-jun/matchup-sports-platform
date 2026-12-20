@@ -179,4 +179,6 @@ export type NotificationsViewModel = {
   onOpen?: (notification: NotificationModel) => void;
   /** 상세 시트의 CTA — 알림 대상 화면으로 이동한다. */
   onNavigate?: (notification: NotificationModel) => void;
+  /** 시트가 카드보다 더 보여 줄 글이 없는 카드 탭 — 시트 없이 읽음 처리 → 분석 → 이동까지 한 번에 맡는다(onOpen·onNavigate 는 부르지 않는다). */
+  onGo?: (notification: NotificationModel) => void;
 };

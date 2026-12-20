@@ -17,6 +17,7 @@ import { disconnectV1Socket } from '@/lib/v1-socket';
 import { ChatSafetyDialog, type ChatSafetyTarget } from './chat-safety-dialog';
 import { useV1ChatListSocket, useV1ChatRoomSocket } from '@/hooks/use-v1-realtime-socket';
 import { useChatReadReceipt } from '@/hooks/use-chat-read-receipt';
+import { useChatOutbox } from '@/hooks/use-chat-outbox';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   useV1ChatMessages,
@@ -34,6 +35,7 @@ import {
   useV1UpdateChatRoomMe,
 } from '@/hooks/use-v1-api';
 import type { V1ChatMessage, V1ChatRoom, V1Notification } from '@/types/api';
+import type { ChatOutboxEntry } from '@/lib/chat-outbox-store';
 import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './community-page';
 import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
@@ -202,6 +204,10 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const joinedMatches = useV1MyMatches({ mode: 'joined', limit: 30 }, { enabled: shareOpen });
   const createdMatches = useV1MyMatches({ mode: 'created', limit: 30 }, { enabled: shareOpen });
   const items = useMemo(() => [...(messages.data?.items ?? [])].reverse(), [messages.data]);
+  const serverMessageIds = useMemo(() => new Set(items.map((item) => item.messageId)), [items]);
+  // Text goes out through the outbox: the bubble shows at once and the POST settles it afterwards.
+  const outbox = useChatOutbox(roomId, serverMessageIds);
+  // Read receipts name server messages only; an unconfirmed bubble has no id the server knows.
   const lastMessageId = items.at(-1)?.messageId ?? null;
 
   useChatReadReceipt(roomId, lastMessageId);
@@ -216,14 +222,20 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
         : undefined
     : undefined;
   // 상세는 옛 매치 쓰기 제한만 대체한다. 네트워크/서버 전송 오류는 해결되지 않았으므로 유지한다.
+  const failedTexts = outbox.entries.filter((entry) => entry.status === 'failed');
+  const textComposerBlock = failedTexts.reduce<ReturnType<typeof composerBlockFromSendError>>(
+    (found, entry) => found ?? composerBlockFromSendError(entry.error), null);
   const sendComposerBlockedRef = useRef(false);
-  sendComposerBlockedRef.current = Boolean(composerBlockFromSendError(send.error));
+  sendComposerBlockedRef.current = Boolean(composerBlockFromSendError(send.error)) || textComposerBlock !== null;
   const resetSend = send.reset;
+  const clearOutboxErrors = outbox.clearErrors;
   useEffect(() => {
-    if (sendComposerBlockedRef.current) resetSend();
-  }, [room.dataUpdatedAt, resetSend]);
+    if (!sendComposerBlockedRef.current) return;
+    resetSend();
+    clearOutboxErrors((error) => composerBlockFromSendError(error) !== null);
+  }, [room.dataUpdatedAt, resetSend, clearOutboxErrors]);
   // 서버가 알려 준 막힘, 또는 방금 보내다 409 로 확인된 막힘 — 방은 열어 둔 채 입력창만 안내로 바꾼다.
-  const composerBlock = room.data?.composer.blockedReason ?? composerBlockFromSendError(send.error);
+  const composerBlock = room.data?.composer.blockedReason ?? composerBlockFromSendError(send.error) ?? textComposerBlock;
   const readOnlyNotice = composerBlock ? describeChatComposerBlock(composerBlock) : undefined;
   const isError = room.isError || messages.isError;
   // 4xx 는 다시 불러와도 같은 답이라 재시도 대신 나갈 길을 준다.
@@ -251,13 +263,18 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   }, [queryClient, roomId, room.isPending]);
   // 말풍선은 실제 메시지를 받아온 뒤에만 그린다 — 불러오는 동안은 스켈레톤만 보인다(예시 대화를 깔면
   // 다른 채팅방의 대화처럼 잠깐 보였다).
-  const messageItems = messages.data ? items.map((message) => toChatMessageModel(message, roomId)) : [];
+  const messageItems = messages.data
+    ? [...items.map((message) => toChatMessageModel(message, roomId)), ...outbox.entries.map(toOutboxMessageModel)]
+    : [];
   const shareQueries = [mySchedules, joinedMatches, createdMatches];
   // 보내기 실패 안내. 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 그리지 않는다.
+  const textFailure = failedTexts.findLast((entry) => !composerBlockFromSendError(entry.error));
   const sendError =
-    send.isError && !composerBlockFromSendError(send.error)
-      ? (extractErrorMessageUnlessGated(send.error, '메시지를 전송하지 못했어요. 다시 시도해 주세요.') ?? undefined)
-      : undefined;
+    textFailure
+      ? (extractErrorMessageUnlessGated(textFailure.error, SEND_FAILURE_FALLBACK) ?? undefined)
+      : send.isError && !composerBlockFromSendError(send.error)
+        ? (extractErrorMessageUnlessGated(send.error, SEND_FAILURE_FALLBACK) ?? undefined)
+        : undefined;
   const model: ChatRoomViewModel = {
     onMessageSafety: setSafety,
     onManageBlocked: () => setSafety('manage'),
@@ -293,20 +310,17 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
     sending: send.isPending,
     sendError,
     sendGated: send.isError && isGloballyHandledError(send.error),
+    sentSignal: outbox.confirmedCount,
     onDraftChange: setDraft,
     onSend: () => {
       const content = draft.trim();
-      // 로딩 중 재클릭/재입력 시 중복 제출 방지 — isPending 은 disabled 속성과 동일하게 리렌더
-      // 이후에나 반영되는 값이라 동시 클릭까지 막지는 못하지만, 스피너가 보이는 동안의
-      // 재클릭/재입력은 막는다(동시 클릭 방지가 필요하면 ref 락을 따로 둔다).
-      if (!content || send.isPending) return;
-      send.mutate(
-        { content },
-        {
-          onSuccess: () => setDraft(''),
-        },
-      );
+      if (!content) return;
+      // 말풍선이 바로 뜨므로 입력칸도 바로 비운다. 실패하면 그 말풍선에서 다시 보내거나 지운다.
+      outbox.send(content);
+      setDraft('');
     },
+    onRetryMessage: outbox.retry,
+    onDiscardMessage: outbox.discard,
     // 사진마다 "올리기 → 보내기"를 차례로 한다 — 말풍선이 사진별로 올라가고(카카오톡처럼), 중간에 실패해도
     // 몇 장이 갔는지 정확히 알려 다시 고를 때 앞 사진이 중복되지 않으며, 올리기만 되고 안 보내진 사진이 쌓이지 않는다.
     onPickImages: async (files) => {
@@ -497,7 +511,21 @@ function upcomingMatches(matches: Array<{ id: string; title: string; startsAt: s
     }));
 }
 
+const SEND_FAILURE_FALLBACK = '메시지를 전송하지 못했어요. 다시 시도해 주세요.';
 const SHARE_LABEL = { team_schedule: '일정', match: '매치' } as const;
+
+/** An unconfirmed bubble reads as the viewer's own; a confirmed one waits for the list to take its place. */
+function toOutboxMessageModel(entry: ChatOutboxEntry): ChatRoomViewModel['messages'][number] {
+  return {
+    id: entry.clientId,
+    who: 'me',
+    senderId: entry.senderUserId ?? 'me',
+    label: '나',
+    body: entry.content,
+    sentAt: entry.sentAt,
+    delivery: entry.status === 'sent' ? undefined : entry.status,
+  };
+}
 /** 서버 채팅 파일 한도(CHAT_FILE_MAX_BYTES)와 같게. */
 const CHAT_FILE_MAX_BYTES = 10 * 1024 * 1024;
 

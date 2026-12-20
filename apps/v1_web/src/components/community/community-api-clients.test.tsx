@@ -786,22 +786,22 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     expect(screen.queryByRole('button', { name: '컨택 철회' })).not.toBeInTheDocument();
   });
 
-  // Enter 경로는 버튼의 disabled 가 없어 onSend 가드(공백·전송 중)만이 빈/중복 전송을 막는다 — 여기서 고정한다.
+  // Enter 경로는 버튼의 disabled 가 없어 onSend 가드(공백)만이 빈 전송을 막는다 — 여기서 고정한다.
   it('Enter 는 앞뒤 공백을 뺀 내용을 보내고, 공백뿐이면 보내지 않는다', () => {
-    const mutate = vi.fn();
-    hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate });
+    const mutateAsync = vi.fn().mockResolvedValue({ messageId: 'msg-1', sentAt: '2026-12-20T10:00:00.000Z' });
+    hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn(), mutateAsync });
     hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
     renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
     const input = screen.getByLabelText('메시지 입력');
 
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(mutate).not.toHaveBeenCalled();
+    expect(mutateAsync).not.toHaveBeenCalled();
 
     fireEvent.change(input, { target: { value: ' 안녕\n반가워요 ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenCalledWith({ content: '안녕\n반가워요' }, expect.anything());
+    expect(mutateAsync).toHaveBeenCalledTimes(1);
+    expect(mutateAsync).toHaveBeenCalledWith({ content: '안녕\n반가워요' });
   });
 
   describe('사진 보내기 (Task 181)', () => {
@@ -1005,16 +1005,19 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     });
   });
 
-  it('전송 중에는 Enter 를 다시 눌러도 보내지 않는다', () => {
-    const mutate = vi.fn();
-    hooks.sendChatMessage.mockReturnValue({ isPending: true, isError: false, mutate });
+  it('Enter 를 연달아 눌러도 같은 글은 한 번만 간다 — 보내는 순간 입력칸이 비워진다', () => {
+    const mutateAsync = vi.fn(() => new Promise(() => {}));
+    hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn(), mutateAsync });
     hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
     renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
     const input = screen.getByLabelText('메시지 입력');
 
     fireEvent.change(input, { target: { value: '안녕' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(mutate).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(input).toHaveValue('');
+    expect(mutateAsync).toHaveBeenCalledTimes(1);
   });
 
   // W6-V1: 쓰기 실패는 화면마다 같은 이유를 보여야 한다 — 채팅만 고정 문구로 이유를 버리고 있었다.
@@ -1038,13 +1041,15 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       return { input, view };
     }
 
-    it('오프라인이면 연결 문구를 보여 주고, 쓴 글은 그대로 남긴다', async () => {
+    it('오프라인이면 연결 문구를 보여 주고, 쓴 글은 실패한 말풍선으로 남긴다', async () => {
       vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
-      const { input } = await sendAndFail(() => Promise.reject(new TypeError('Failed to fetch')));
+      await sendAndFail(() => Promise.reject(new TypeError('Failed to fetch')));
 
       expect(await screen.findByText(V1_OFFLINE_WRITE_MESSAGE)).toBeInTheDocument();
       expect(screen.queryByText(FALLBACK)).not.toBeInTheDocument();
-      expect(input).toHaveValue('안녕');
+      const failed = await screen.findByRole('group', { name: '전송하지 못한 메시지' });
+      expect(within(failed).getByRole('button', { name: '다시 보내기' })).toBeInTheDocument();
+      expect(screen.getAllByText('안녕').length).toBeGreaterThan(0);
     });
 
     it('대조군 — 이유를 모르는 실패(본문 없는 502)는 종전 문구다', async () => {
@@ -1053,8 +1058,8 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       expect(await screen.findByText(FALLBACK)).toBeInTheDocument();
     });
 
-    it('방 상세가 갱신돼도 해결되지 않은 502 전송 오류와 초안을 유지한다', async () => {
-      const { input, view } = await sendAndFail(() => Promise.resolve({ ok: false, status: 502, statusText: 'Bad Gateway', json: async () => { throw new SyntaxError('Unexpected token <'); } }));
+    it('방 상세가 갱신돼도 해결되지 않은 502 전송 오류와 실패한 말풍선을 유지한다', async () => {
+      const { view } = await sendAndFail(() => Promise.resolve({ ok: false, status: 502, statusText: 'Bad Gateway', json: async () => { throw new SyntaxError('Unexpected token <'); } }));
       expect(await screen.findByText(FALLBACK)).toBeInTheDocument();
       hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), dataUpdatedAt: 2, isPending: false, isError: false, refetch: vi.fn() });
 
@@ -1065,7 +1070,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       });
 
       expect(screen.queryByText(FALLBACK)).toBeInTheDocument();
-      expect(input).toHaveValue('안녕');
+      expect(screen.getByRole('group', { name: '전송하지 못한 메시지' })).toBeInTheDocument();
     });
   });
 });

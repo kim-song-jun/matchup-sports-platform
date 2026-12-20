@@ -126,8 +126,9 @@ export async function renderSender() {
   expect({ list: state.listRequests, ...state.reads }).toEqual({ list: 2, detail: 1, messages: 1 });
   return client;
 }
-export function sendResult(messageId = 'msg-new') {
+export function sendResult(messageId = 'msg-new', content = '보낸 메시지') {
   return HttpResponse.json({ status: 'success', data: {
-    messageId, roomId: 'room-1', content: '보낸 메시지', status: 'sent', sentAt: timestamp,
+    messageId, roomId: 'room-1', messageType: 'text', content, status: 'sent', sentAt: timestamp,
+    senderUserId: 'user-a', sender: { userId: 'user-a', displayName: '나', profileImageUrl: null },
   }, timestamp });
 }

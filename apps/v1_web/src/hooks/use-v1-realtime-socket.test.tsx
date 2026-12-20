@@ -378,9 +378,12 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     };
   }
   function event(messageId: string, sentAt: string, extra: Record<string, unknown> = {}) {
+    const senderUserId = typeof extra.senderUserId === 'string' ? extra.senderUserId : other.userId;
+    const sender = [me, other].find((candidate) => candidate.userId === senderUserId)
+      ?? { userId: senderUserId, displayName: '새 사람', profileImageUrl: null };
     return {
       messageId, roomId: 'room-1', messageType: 'text', content: messageId, imageUrl: null, shareCard: null, file: null,
-      status: 'sent', sentAt, senderUserId: other.userId, ...extra,
+      status: 'sent', sentAt, senderUserId, sender, ...extra,
     };
   }
   const messagesKey = [...v1Keys.chatMessages('room-1'), { limit: 3 }];
@@ -480,8 +483,34 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     cleanup();
   });
 
+  it('이 방에서 처음 말한 사람의 메시지도 이벤트의 발신자 정보로 붙이고 다시 받지 않는다', async () => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const { page, settle, cleanup } = await mountRoom(server);
+    const newcomer = { userId: 'user-c', displayName: '새내기', profileImageUrl: '/uploads/c.png' };
+
+    listeners['chat:message'](event('c-1', '2026-12-20T10:01:00.000Z', { senderUserId: newcomer.userId, sender: newcomer }));
+    await settle();
+
+    expect(page()?.items[0]).toMatchObject({ messageId: 'c-1', sender: newcomer, mine: false });
+    expect(server.reads).toEqual({ detail: 1, messages: 1 });
+    cleanup();
+  });
+
+  it('로그인한 사람을 아직 모르면 발신자가 누구든 붙이지 않고 다시 받는다', async () => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const { page, settle, cleanup } = await mountRoom(server, { viewer: false });
+
+    listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z'));
+    await settle();
+
+    expect(server.reads).toEqual({ detail: 2, messages: 2 });
+    expect(page()?.items.map((item) => item.messageId)).toEqual(['b-0']);
+    cleanup();
+  });
+
   it.each([
-    ['처음 말한 사람(프로필 없음)', event('c-1', '2026-12-20T10:01:00.000Z', { senderUserId: 'user-c' })],
+    ['발신자 정보가 없는 이벤트', { ...event('c-1', '2026-12-20T10:01:00.000Z'), sender: undefined }],
+    ['발신자 정보가 보낸 사람과 다른 이벤트', event('c-2', '2026-12-20T10:01:00.000Z', { sender: me })],
     ['입장·퇴장 줄', event('s-1', '2026-12-20T10:01:00.000Z', { messageType: 'system', systemEventType: 'joined' })],
     ['본문 없는 이벤트', { roomId: 'room-1', messageId: 'x-1', senderUserId: other.userId }],
     ['주소 없는 사진', event('i-1', '2026-12-20T10:01:00.000Z', { messageType: 'image' })],

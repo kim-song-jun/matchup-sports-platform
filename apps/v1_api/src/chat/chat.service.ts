@@ -566,6 +566,8 @@ export class ChatService {
       return { message: created, recipientUserIds: await this.messageRecipientIds(tx, room, user.id) };
     });
 
+    // fullRoomSelect loaded only the sender's own participant row, profile included.
+    const senderProfile = room.participants[0].user.profile;
     const chatMessagePayload = {
       messageId: message.id,
       roomId: room.id,
@@ -577,6 +579,12 @@ export class ChatService {
       status: message.status,
       sentAt: message.sentAt,
       senderUserId: user.id,
+      // Same shape as `messages()` items, so a recipient renders the bubble without reading the room again.
+      sender: {
+        userId: user.id,
+        displayName: senderProfile?.nickname ?? senderProfile?.displayName ?? '사용자',
+        profileImageUrl: senderProfile?.profileImageUrl ?? null,
+      },
     };
     // 메시지는 이미 위 트랜잭션에서 커밋됐다. 선호도 조회나 알림 부가 작업 실패가
     // 성공한 채팅 전송을 500으로 되돌리면 안 되므로 알림만 건너뛴다.

@@ -1159,7 +1159,7 @@ export const v1MswHandlers = [
       room.lastMessage = { messageId: message.messageId, contentPreview: `나: ${message.content}`, sentAt };
       room.unreadCount = 0;
     }
-    return ok({ messageId: message.messageId, roomId: params.roomId, messageType: message.messageType, content: message.content, imageUrl: message.imageUrl, shareCard: message.shareCard, file: message.file, status: 'sent', sentAt });
+    return ok({ messageId: message.messageId, roomId: params.roomId, senderUserId: message.sender.userId, sender: message.sender, messageType: message.messageType, content: message.content, imageUrl: message.imageUrl, shareCard: message.shareCard, file: message.file, status: 'sent', sentAt });
   }),
   // 채팅 파일 업로드(Task 181 ③) — 공개 URL 없이 fileId 만 돌려준다.
   http.post(`${api}/uploads/files`, () => ok({ fileId: 'chat-file-1', name: '첨부 파일', size: 0, mimeType: 'application/octet-stream' })),

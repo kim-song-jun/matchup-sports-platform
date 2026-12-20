@@ -2724,6 +2724,9 @@ export type V1ChatShareCard = {
 export type V1ChatMessageSendResult = {
   messageId: string;
   roomId: string;
+  senderUserId: string;
+  /** Same shape as the message list's `sender`, so a recipient can draw the bubble without reading the room. */
+  sender: V1ChatMessage['sender'];
   messageType?: 'text' | 'image' | 'share' | 'file';
   content: string;
   imageUrl?: string | null;

@@ -145,7 +145,7 @@ describe('채팅방 보내기의 게이트 안내', () => {
     });
   });
 
-  it('보낸 글은 막혀도 지우지 않아 창을 닫은 뒤 그대로 다시 보낼 수 있다', async () => {
+  it('보낸 글은 막혀도 실패한 말풍선으로 남아 창을 닫은 뒤 그대로 다시 보낼 수 있다', async () => {
     const user = userEvent.setup();
     server.use(http.post(SEND, gated(GATES[0])));
     await renderReadyRoom();
@@ -153,10 +153,13 @@ describe('채팅방 보내기의 게이트 안내', () => {
     await SCENARIOS[0].press(user);
     await dismissGateModal(user, GATES[0]);
 
-    expect(screen.getByLabelText('메시지 입력')).toHaveValue('안녕하세요');
+    expect(screen.getByLabelText('메시지 입력')).toHaveValue('');
+    const failed = await screen.findByRole('group', { name: '전송하지 못한 메시지' });
+    expect(screen.getAllByText('안녕하세요').length).toBeGreaterThan(0);
     server.use(http.post(SEND, () => sendResult()));
-    await user.click(screen.getByRole('button', { name: '전송' }));
-    await waitFor(() => expect(screen.getByLabelText('메시지 입력')).toHaveValue(''));
+    await user.click(within(failed).getByRole('button', { name: '다시 보내기' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: '전송하지 못한 메시지' })).not.toBeInTheDocument());
+    expect(screen.getAllByText('안녕하세요').length).toBeGreaterThan(0);
   });
 
   it('게이트에 막힌 글은 「전송 완료」 표시를 띄우지 않는다', async () => {

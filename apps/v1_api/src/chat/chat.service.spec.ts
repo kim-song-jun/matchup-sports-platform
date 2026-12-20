@@ -29,6 +29,8 @@ const userA = { id: 'user-a', email: 'a@teameet.v1', accountStatus: 'active' as 
 const userB = { id: 'user-b', email: 'b@teameet.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 
 /** Minimal V1ChatRoom row as the single-room selects load it. */
+type SenderProfile = { nickname: string | null; displayName: string | null; profileImageUrl: string | null };
+
 function makeRoom(overrides: Record<string, unknown> = {}) {
   return {
     id: 'room-1',
@@ -55,7 +57,7 @@ function makeRoom(overrides: Record<string, unknown> = {}) {
         visibleFromAt: new Date('1970-01-01T00:00:00.000Z'),
         createdAt: new Date(),
         updatedAt: new Date(),
-        user: { id: userA.id, profile: { nickname: 'A닉', displayName: null, profileImageUrl: null } },
+        user: { id: userA.id, profile: { nickname: 'A닉', displayName: null, profileImageUrl: null } as SenderProfile },
       },
     ],
     messages: [],
@@ -619,6 +621,28 @@ describe('ChatService', () => {
     expect(prisma.v1Notification.createMany).not.toHaveBeenCalled();
     expect(prisma.v1NotificationPreference.findMany).not.toHaveBeenCalled();
     expect(webPushService.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('sendMessage: chat:message and the response carry the sender profile in the message-list shape', async () => {
+    const sentAt = new Date('2026-12-20T10:00:00Z');
+    const room = makeRoom({
+      matchId: null, match: null, teamId: 'team-1', team: { id: 'team-1', name: '동기화 테스트 팀' },
+    });
+    room.participants[0].user.profile = { nickname: null, displayName: '표시 이름', profileImageUrl: '/uploads/a.png' };
+    prisma.v1ChatRoom.findFirst.mockResolvedValue(room);
+    prisma.v1TeamMembership.findFirst.mockResolvedValue({ id: 'membership-a' });
+    prisma.v1ChatMessage.create.mockResolvedValue({
+      id: 'msg-profile', chatRoomId: 'room-1', senderUserId: userA.id, body: '안녕', messageType: 'text', status: 'sent', sentAt,
+    });
+    prisma.v1ChatRoom.update.mockResolvedValue({});
+    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([{ userId: 'user-2' }]);
+
+    const result = await service.sendMessage(userA, 'room-1', { content: '안녕' });
+
+    const sender = { userId: userA.id, displayName: '표시 이름', profileImageUrl: '/uploads/a.png' };
+    expect(result.sender).toEqual(sender);
+    expect(realtimeGateway.emitToUser).toHaveBeenCalledWith('user-2', 'chat:message', expect.objectContaining({ sender }));
+    expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(userA.id, 'chat:message', expect.objectContaining({ sender }));
   });
 
   it('sendMessage: a failed transaction broadcasts no sender message', async () => {

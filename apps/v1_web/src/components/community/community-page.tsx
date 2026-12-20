@@ -183,6 +183,14 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
     return undefined;
   }, [model.sending, model.sendError, model.sendGated]);
 
+  // 텍스트는 서버가 받는 순간(말풍선이 확정될 때) 한 번씩 「전송 완료」를 띄운다.
+  useEffect(() => {
+    if (!model.sentSignal) return undefined;
+    setJustSent(true);
+    const t = window.setTimeout(() => setJustSent(false), 400);
+    return () => window.clearTimeout(t);
+  }, [model.sentSignal]);
+
   // 셸 승격(U34): 채팅방 제목은 fetch 의존(§1.9 "fetch된 제목" 유형) — 테이블(community.ts)엔
   // 로딩 중 기본값만 있고, 실제 값(model.title — room.data.title 또는 로딩 placeholder)은
   // 여기서 override로 밀어넣는다.
@@ -311,13 +319,17 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                   <div className={`tm-chat-message-group ${isLastInGroup ? 'tm-chat-message-group-end' : 'tm-chat-message-group-mid'}`}>
                     {message.who === 'other' && isFirstInGroup ? <div className="tm-text-micro tm-chat-sender-label">{message.label}</div> : null}
                     <div className={`tm-chat-message-row tm-chat-message-row-${message.who} tm-chat-message-line tm-chat-message-line-${message.who}`}>
-                      {message.who === 'me' && (message.unreadCount || showTime) ? (
+                      {message.delivery === 'sending' ? (
+                        <div className="tm-chat-message-meta">
+                          <span className="tm-chat-delivery-state">보내는 중</span>
+                        </div>
+                      ) : message.who === 'me' && !message.delivery && (message.unreadCount || showTime) ? (
                         <div className="tm-chat-message-meta">
                           {message.unreadCount ? <span className="tm-chat-read-count">{message.unreadCount}</span> : null}
                           {showTime ? <time dateTime={message.sentAt}>{timeLabel}</time> : null}
                         </div>
                       ) : null}
-                      <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
+                      <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
                         {message.kind === 'file' && message.file ? (
                           // 참여자 인증 경로로 내려받는다(서버가 attachment 로 보낸다). 공개 URL 은 없다.
                           <a className="tm-chat-file-card" href={message.file.href} download={message.file.name} aria-label={`${message.file.name} 파일 받기, ${message.file.sizeLabel}`}>
@@ -351,6 +363,13 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                       {message.who === 'other' && showTime ? <time className="tm-chat-message-time" dateTime={message.sentAt}>{timeLabel}</time> : null}
                       {message.who === 'other' && model.onMessageSafety ? <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost shrink-0" style={{ minWidth: 44, minHeight: 44 }} aria-label={`${message.label} 메시지 신고·차단`} onClick={() => model.onMessageSafety?.({ id: message.id, label: message.label })}>⋯</button> : null}
                     </div>
+                    {message.delivery === 'failed' ? (
+                      <div className="tm-chat-failed-actions" role="group" aria-label="전송하지 못한 메시지">
+                        <span className="tm-text-caption tm-chat-failed-label">전송 실패</span>
+                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => model.onRetryMessage?.(message.id)}>다시 보내기</button>
+                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => model.onDiscardMessage?.(message.id)}>삭제</button>
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </Fragment>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
+import { matchPhaseLabel } from '@/lib/v1-status-labels';
 import type { V1TeamScheduleSummary } from '@/types/api';
 import {
   attendanceLockedReason,
@@ -305,9 +306,9 @@ describe('team-schedules view-model — match schedule confirmation display', ()
     expect(display.isTentative).toBe(false);
   });
 
-  it('끝났는데 예정으로 남은 일정은 팀 일정 목록에서도 「지난」(흐리게 하지 않는다)', () => {
+  it('끝났는데 예정으로 남은 일정은 팀 일정 목록에서도 「종료」(흐리게 하지 않는다)', () => {
     const item = toScheduleListItemModel(schedule(), 'team-1', new Date('2026-08-20T00:00:00.000Z'));
-    expect(item.stateLabel).toBe('지난');
+    expect(item.stateLabel).toBe('종료');
     expect(item.stateTone).toBe('muted');
     expect(item.isTentative).toBe(false);
   });
@@ -460,19 +461,32 @@ describe('scheduleCancelNoticeLine — 서버 취소 알림 수신자와 같은 
   });
 });
 
-describe('myScheduleStateDisplay — 끝났는데 예정으로 남은 일정은 「지난」', () => {
+describe('myScheduleStateDisplay — 끝났는데 예정으로 남은 일정', () => {
   const NOW = new Date('2026-11-24T00:00:00.000Z');
-  const base = { type: 'TRAINING' as const, state: 'SCHEDULED' as const, matchConfirmed: null, endAt: '2026-11-25T02:00:00.000Z' };
+  const base = { type: 'TRAINING' as const, state: 'SCHEDULED' as const, matchConfirmed: null, teamMatchId: null, endAt: '2026-11-25T02:00:00.000Z' };
+  const past = { ...base, endAt: '2026-11-20T02:00:00.000Z' };
 
   it('아직 안 끝난 예정은 그대로 「예정」', () => {
     expect(myScheduleStateDisplay(base, NOW)).toEqual({ stateLabel: '예정', stateTone: 'default', isTentative: false });
   });
 
-  it('끝났는데 예정이면 종류·상대 확정 여부와 상관없이 「지난」으로 흐리게', () => {
-    const past = { ...base, endAt: '2026-11-20T02:00:00.000Z' };
-    expect(myScheduleStateDisplay(past, NOW)).toEqual({ stateLabel: '지난', stateTone: 'muted', isTentative: false });
-    expect(myScheduleStateDisplay({ ...past, type: 'MATCH', matchConfirmed: true }, NOW).stateLabel).toBe('지난');
-    expect(myScheduleStateDisplay({ ...past, type: 'MATCH', matchConfirmed: false }, NOW).stateLabel).toBe('지난');
+  it('경기와 묶인 일정은 결과를 기다리므로 「결과 대기」(상대 확정 여부를 모르는 null 도 포함)', () => {
+    const linked = { ...past, type: 'MATCH' as const, teamMatchId: 'tm-1' };
+    expect(myScheduleStateDisplay({ ...linked, matchConfirmed: true }, NOW)).toEqual({ stateLabel: matchPhaseLabel('awaiting_result'), stateTone: 'muted', isTentative: false });
+    expect(myScheduleStateDisplay(linked, NOW).stateLabel).toBe('결과 대기');
+  });
+
+  it('팀이 직접 만든 훈련·모임·연결 없는 경기는 기록할 결과가 없어서 중립 「종료」', () => {
+    expect(myScheduleStateDisplay(past, NOW)).toEqual({ stateLabel: matchPhaseLabel('ended'), stateTone: 'muted', isTentative: false });
+    expect(myScheduleStateDisplay({ ...past, type: 'EVENT' }, NOW).stateLabel).toBe('종료');
+    expect(myScheduleStateDisplay({ ...past, type: 'MATCH' }, NOW).stateLabel).toBe('종료');
+  });
+
+  it('상대팀이 확정되지 않은 채 끝난 경기는 「결과 대기」가 아니라 상대팀 모집 글자를 따르되 흐리게 하지 않는다', () => {
+    const open = { ...past, type: 'MATCH' as const, teamMatchId: 'tm-1', matchConfirmed: false };
+    expect(myScheduleStateDisplay(open, NOW)).toEqual({ stateLabel: '상대팀 모집 중', stateTone: 'muted', isTentative: false });
+    // 아직 안 끝난 같은 경기는 기존대로 흐리게 보인다.
+    expect(myScheduleStateDisplay({ ...open, endAt: base.endAt }, NOW).isTentative).toBe(true);
   });
 
   it('완료·취소는 지난 일정이어도 원래 라벨', () => {

@@ -1,6 +1,7 @@
 import { extractErrorCode, extractErrorDetails, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { submittedTextLength } from '@/lib/create-form-limits';
 import { kstDatetimeLocalToIso, toKstDateString } from '@/lib/kst-calendar';
+import { matchPhaseLabel } from '@/lib/v1-status-labels';
 import { formatTournamentDateRangeWithTime, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import type {
   V1AttendanceStatus,
@@ -98,18 +99,27 @@ export function matchScheduleDisplay(
 }
 
 /**
- * 내 일정 목록의 상태 배지. 끝났는데도 「예정」으로 남은 일정(팀 매치·리그·대회 경기는 결과가 확정돼야 완료가 된다)은
- * 「예정」이라 하면 앞으로 올 일정과 헷갈려서 「지난」으로 보여 준다 — 서버가 이런 일정을 예정 맨 아래로 내려 준다.
- * 색만으로 구분하지 않게 글자도 바꾸고(회색 배지), 카드 전체를 흐리게(`isTentative` → opacity)는 하지 않는다 — 지난 일정도
+ * 내 일정 목록의 상태 배지. 끝났는데도 「예정」으로 남은 일정은 「예정」이라 하면 앞으로 올 일정과 헷갈리므로 글자를 바꾼다
+ * (서버 `status=past`, 화면 「지난」 칩과 같은 묶음). 무엇을 기다리는지에 따라 문구가 갈린다.
+ * - 경기와 묶인 일정(`teamMatchId`)은 결과가 확정돼야 완료가 된다 → 「결과 대기」.
+ * - 팀이 직접 만든 일정(훈련·모임)은 기록할 결과가 없고 끝난 지 24시간 뒤 자동 완료된다 → 중립 「종료」.
+ * - 상대팀이 확정되지 않은 채 끝난 경기(`matchConfirmed === false`)는 「상대팀 모집 중」 글자를 그대로 따른다.
+ * 색만으로 구분하지 않게 글자도 바꾸고(회색 배지), 끝난 일정은 카드를 흐리게(`isTentative` → opacity) 하지 않는다 — 지난 일정도
  * 읽어야 하는 기록이라 글자 대비를 유지한다.
  */
 export function myScheduleStateDisplay(
-  schedule: { type: V1ScheduleType; state: V1ScheduleState; matchConfirmed: boolean | null; endAt: string },
+  schedule: { type: V1ScheduleType; state: V1ScheduleState; matchConfirmed: boolean | null; endAt: string; teamMatchId: string | null },
   now: Date,
 ): { stateLabel: string; stateTone: 'default' | 'muted'; isTentative: boolean } {
   const ended = Date.parse(schedule.endAt) <= now.getTime();
-  if (schedule.state === 'SCHEDULED' && ended) return { stateLabel: '지난', stateTone: 'muted', isTentative: false };
-  return matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
+  const display = matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
+  if (schedule.state !== 'SCHEDULED' || !ended) return display;
+  if (schedule.matchConfirmed === false) return { ...display, isTentative: false };
+  return {
+    stateLabel: matchPhaseLabel(schedule.teamMatchId !== null ? 'awaiting_result' : 'ended'),
+    stateTone: 'muted',
+    isTentative: false,
+  };
 }
 
 /** 공개 범위 이름 — 공개 / 팀 내 공개 / 비공개(2026-12-18 팀 상세 개편). 옛 MEMBERS 값은 팀 내 공개와 같다. */

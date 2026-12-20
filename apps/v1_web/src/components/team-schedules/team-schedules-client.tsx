@@ -9,7 +9,7 @@ import {
   useV1CompleteTeamSchedule,
   useV1CreateGuestRecruitment,
   useV1CreateTeamSchedule,
-  useV1MySchedule,
+  useV1MyScheduleInfinite,
   useV1SetMyScheduleAttendance,
   useV1SetScheduleAttendanceOnBehalf,
   useV1TeamDetail,
@@ -41,6 +41,7 @@ import type {
   V1CreateScheduleDto,
   V1GuestApplicationListItem,
   V1GuestRecruitmentVisibility,
+  V1MyScheduleItem,
   V1ReviewGuestApplicationDto,
   V1ReviewGuestApplicationResult,
   V1TeamScheduleDetail,
@@ -53,6 +54,7 @@ import {
   MySchedulePageView,
 } from './team-schedules-page';
 import type {
+  MyScheduleStatusFilter,
   MyScheduleViewModel,
   ScheduleDetailViewModel,
   ScheduleFormDraft,
@@ -926,21 +928,34 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
 
 // ── 내 일정 (GET /me/schedule) ────────────────────────────────────────────────
 
+const MY_SCHEDULE_STATUS_OPTIONS: MyScheduleViewModel['statusOptions'] = [
+  { value: 'all', label: '전체' },
+  { value: 'scheduled', label: '예정' },
+  { value: 'past', label: '지난' },
+  { value: 'cancelled', label: '취소됨' },
+  { value: 'completed', label: '완료' },
+];
+
+const MY_SCHEDULE_EMPTY_COPY: Record<MyScheduleStatusFilter, { title: string; sub: string }> = {
+  all: { title: '예정된 일정이 없어요', sub: '소속 팀에서 일정을 등록하면 여기서 한 번에 확인할 수 있어요.' },
+  scheduled: { title: '예정된 일정이 없어요', sub: '소속 팀에서 일정을 등록하면 여기서 한 번에 확인할 수 있어요.' },
+  past: { title: '끝났지만 아직 정리되지 않은 일정이 없어요', sub: '경기 결과가 정리되거나 완료 처리되면 여기서 빠져요.' },
+  cancelled: { title: '취소된 일정이 없어요', sub: '취소된 일정이 생기면 여기에 모여요.' },
+  completed: { title: '완료된 일정이 없어요', sub: '일정이 끝나고 결과가 정리되면 여기에 모여요.' },
+};
+
 export function MySchedulePageClient() {
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
-  const requestedStatus = searchParams.get('status');
-  const urlStatus = requestedStatus === 'scheduled' || requestedStatus === 'cancelled' || requestedStatus === 'completed'
-    ? requestedStatus
-    : 'all';
-  const [statusFilter, setStatusFilter] = useState<MyScheduleViewModel['statusFilter']>(urlStatus);
+  const urlStatus = MY_SCHEDULE_STATUS_OPTIONS.find((option) => option.value === searchParams.get('status'))?.value ?? 'all';
+  const [statusFilter, setStatusFilter] = useState<MyScheduleStatusFilter>(urlStatus);
   useEffect(() => {
     // 이전 Next query가 늦게 도착해도 실제 URL의 마지막 선택을 덮지 않는다.
     if (window.location.pathname === '/my/schedule' && new URLSearchParams(window.location.search).toString() !== queryString) return;
     setStatusFilter(urlStatus);
   }, [urlStatus, queryString]);
 
-  function schedulePathForStatus(status: MyScheduleViewModel['statusFilter']) {
+  function schedulePathForStatus(status: MyScheduleStatusFilter) {
     const currentLocation = typeof window !== 'undefined' && window.location.pathname === '/my/schedule' ? window.location : null;
     const params = new URLSearchParams(currentLocation?.search ?? queryString);
     if (status === 'all') params.delete('status');
@@ -953,7 +968,13 @@ export function MySchedulePageClient() {
     () => (statusFilter === 'all' ? { limit: 50 } : { limit: 50, status: statusFilter }),
     [statusFilter],
   );
-  const query = useV1MySchedule(filters);
+  const query = useV1MyScheduleInfinite(filters);
+  // 쪽 사이에 시각이 흘러 경계의 일정이 묶음을 옮기면 두 쪽에 다 실릴 수 있다 — 한 번만 보인다.
+  const scheduleItems = useMemo(() => {
+    const byId = new Map<string, V1MyScheduleItem>();
+    for (const item of (query.data?.pages ?? []).flatMap((page) => page.items)) if (!byId.has(item.id)) byId.set(item.id, item);
+    return [...byId.values()];
+  }, [query.data]);
 
   const model: MyScheduleViewModel = {
     statusFilter,
@@ -962,13 +983,8 @@ export function MySchedulePageClient() {
       // Next native-history 연동으로 query와 앱 history stamp를 함께 갱신한다.
       window.history.replaceState(null, '', schedulePathForStatus(value));
     },
-    statusOptions: [
-      { value: 'all', label: '전체' },
-      { value: 'scheduled', label: '예정' },
-      { value: 'cancelled', label: '취소됨' },
-      { value: 'completed', label: '완료' },
-    ],
-    items: (query.data?.items ?? []).map((item) => {
+    statusOptions: MY_SCHEDULE_STATUS_OPTIONS,
+    items: scheduleItems.map((item) => {
       const display = myScheduleStateDisplay(item, new Date());
       return {
         id: item.id,
@@ -985,10 +1001,14 @@ export function MySchedulePageClient() {
       };
     }),
     loading: query.isLoading,
-    error: query.isError,
+    error: query.isError && !query.isFetchNextPageError,
     onRetry: () => void query.refetch(),
-    emptyTitle: '예정된 일정이 없어요',
-    emptySub: '소속 팀에서 일정을 등록하면 여기서 한 번에 확인할 수 있어요.',
+    hasNextPage: query.hasNextPage,
+    loadMorePending: query.isFetchingNextPage,
+    loadMoreError: query.isFetchNextPageError,
+    onLoadMore: () => void query.fetchNextPage(),
+    emptyTitle: MY_SCHEDULE_EMPTY_COPY[statusFilter].title,
+    emptySub: MY_SCHEDULE_EMPTY_COPY[statusFilter].sub,
   };
 
   return <MySchedulePageView model={model} />;

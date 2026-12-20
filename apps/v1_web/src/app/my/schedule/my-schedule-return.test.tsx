@@ -15,7 +15,7 @@ const navigation = vi.hoisted(() => ({
   back: vi.fn(),
 }));
 const api = vi.hoisted(() => ({
-  useV1MySchedule: vi.fn(),
+  useV1MyScheduleInfinite: vi.fn(),
   useV1TeamDetail: vi.fn(),
   useV1TeamSchedule: vi.fn(),
   useV1AuthMe: vi.fn(),
@@ -76,6 +76,13 @@ function mount(ui: ReactElement) {
   return { ...page, rerenderPage: (nextPage: ReactElement) => page.rerender(wrap(nextPage)) };
 }
 
+function infiniteResult(items: V1MyScheduleItem[]) {
+  return {
+    data: { pages: [{ items, nextCursor: null }] }, isLoading: false, isError: false, isFetchNextPageError: false,
+    hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn(), refetch: vi.fn(),
+  };
+}
+
 function navigate(href: string) {
   navigation.url = href;
   window.history.replaceState(null, '', href);
@@ -86,9 +93,7 @@ beforeEach(() => {
   navigation.replace.mockReset();
   openColdTab('/my/schedule');
   navigate('/my/schedule');
-  api.useV1MySchedule.mockReturnValue({
-    data: { items: [schedule], nextCursor: null }, isLoading: false, isError: false, refetch: vi.fn(),
-  });
+  api.useV1MyScheduleInfinite.mockReturnValue(infiniteResult([schedule]));
   api.useV1TeamDetail.mockReturnValue({ data: team, isError: false });
   api.useV1TeamSchedule.mockReturnValue({ data: detail, isLoading: false, isError: false, refetch: vi.fn() });
   api.useV1AuthMe.mockReturnValue({ data: undefined });
@@ -131,23 +136,21 @@ describe('MD-QA #26 — 내 일정 상세 복귀', () => {
     expect(screen.getByRole('button', { name: '예정' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('link', { name: /정기 훈련/ })).toHaveTextContent('참석');
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status: 'scheduled' });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50, status: 'scheduled' });
   });
 
   it.each([
     { status: 'scheduled', label: '예정', state: 'SCHEDULED' },
+    { status: 'past', label: '지난', state: 'SCHEDULED' },
     { status: 'cancelled', label: '취소됨', state: 'CANCELLED' },
     { status: 'completed', label: '완료', state: 'COMPLETED' },
   ] as const)('status=$status로 직접 돌아오면 해당 선택과 조회 조건을 복원하고 상세 링크는 꼬리가 없다', ({ status, label, state }) => {
     navigate(`/my/schedule?status=${status}`);
-    api.useV1MySchedule.mockReturnValue({
-      data: { items: [{ ...schedule, state }], nextCursor: null },
-      isLoading: false, isError: false, refetch: vi.fn(),
-    });
+    api.useV1MyScheduleInfinite.mockReturnValue(infiniteResult([{ ...schedule, state }]));
     mount(MySchedulePage());
 
     expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50, status });
     expect(screen.getByRole('link', { name: /정기 훈련/ })).toHaveAttribute('href', DETAIL_HREF);
   });
 
@@ -156,7 +159,7 @@ describe('MD-QA #26 — 내 일정 상세 복귀', () => {
     mount(MySchedulePage());
 
     expect(screen.getByRole('button', { name: '전체' })).toHaveAttribute('aria-pressed', 'true');
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50 });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50 });
   });
 
   it('주소에 남은 옛 from 꼬리는 뒤로가기 목적지로 쓰지 않는다(들어온 화면이 없으면 내 정보로)', () => {
@@ -180,13 +183,13 @@ describe('MD-QA #26 — 내 일정 상세 복귀', () => {
     fireEvent.click(screen.getByRole('button', { name: '예정' }));
     fireEvent.click(screen.getByRole('button', { name: '완료' }));
     expect(screen.getByRole('button', { name: '완료' })).toHaveAttribute('aria-pressed', 'true');
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status: 'completed' });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50, status: 'completed' });
     expect(`${window.location.pathname}${window.location.search}`).toBe('/my/schedule?view=calendar&status=completed');
     expect(window.history.length).toBe(historyLength);
     expect(screen.getByRole('link', { name: /정기 훈련/ })).toHaveAttribute('href', DETAIL_HREF);
 
     fireEvent.click(screen.getByRole('button', { name: '전체' }));
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50 });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50 });
     expect(`${window.location.pathname}${window.location.search}`).toBe('/my/schedule?view=calendar');
     expect(window.history.length).toBe(historyLength);
   });
@@ -200,20 +203,20 @@ describe('MD-QA #26 — 내 일정 상세 복귀', () => {
     fireEvent.click(screen.getByRole('button', { name: '완료' }));
     expect(new URLSearchParams(window.location.search).get('status')).toBe('completed');
 
-    api.useV1MySchedule.mockClear();
+    api.useV1MyScheduleInfinite.mockClear();
     navigation.url = '/my/schedule?view=calendar&status=scheduled';
     page.rerenderPage(MySchedulePage());
 
     expect(screen.getByRole('button', { name: '완료' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '예정' })).toHaveAttribute('aria-pressed', 'false');
-    expect(api.useV1MySchedule).not.toHaveBeenCalledWith({ limit: 50, status: 'scheduled' });
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status: 'completed' });
+    expect(api.useV1MyScheduleInfinite).not.toHaveBeenCalledWith({ limit: 50, status: 'scheduled' });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50, status: 'completed' });
     expect(`${window.location.pathname}${window.location.search}`).toBe('/my/schedule?view=calendar&status=completed');
 
     navigation.url = `${window.location.pathname}${window.location.search}`;
     page.rerenderPage(MySchedulePage());
     expect(screen.getByRole('button', { name: '완료' })).toHaveAttribute('aria-pressed', 'true');
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status: 'completed' });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50, status: 'completed' });
   });
 
   it('native Back과 Forward의 현재 query snapshot은 선택을 복원한다', async () => {
@@ -234,11 +237,11 @@ describe('MD-QA #26 — 내 일정 상세 복귀', () => {
     };
     await traverse('back');
     expect(screen.getByRole('button', { name: '예정' })).toHaveAttribute('aria-pressed', 'true');
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status: 'scheduled' });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50, status: 'scheduled' });
     expect(window.location.search).toBe('?status=scheduled');
     await traverse('forward');
     expect(screen.getByRole('button', { name: '취소됨' })).toHaveAttribute('aria-pressed', 'true');
-    expect(api.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status: 'cancelled' });
+    expect(api.useV1MyScheduleInfinite).toHaveBeenLastCalledWith({ limit: 50, status: 'cancelled' });
     expect(window.location.hash).toBe('#schedule');
   });
 });

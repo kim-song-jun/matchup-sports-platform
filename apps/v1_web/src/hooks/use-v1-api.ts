@@ -728,20 +728,28 @@ export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { e
   });
 }
 
-/** `from` (ISO instant) keeps matches starting at or after it — the list is oldest first, so an unfiltered first page can be all past matches. */
+/**
+ * The list is oldest first, so an unfiltered first page can be full of rows the caller discards. The server-side filters keep
+ * them off the page: `from` (ISO instant) for matches starting then or later, `kind` for friendly matches only, and
+ * `status: 'approved'` (with `scope: 'applied'`) for applications the host approved.
+ */
 export function useV1MyTeamMatchesInfinite(
-  scope: 'applied' | 'created' | 'all',
-  options?: { enabled?: boolean; from?: string },
+  scope: 'hosted' | 'applied' | 'created' | 'all',
+  options?: { enabled?: boolean; from?: string; kind?: 'friendly'; status?: 'approved' },
 ) {
-  const from = options?.from;
+  const filters = {
+    ...(options?.from ? { from: options.from } : {}),
+    ...(options?.kind ? { kind: options.kind } : {}),
+    ...(options?.status ? { status: options.status } : {}),
+  };
   return useInfiniteQuery({
-    queryKey: [...v1Keys.all, 'me', 'team-matches', 'infinite', scope, ...(from ? [from] : [])] as const,
+    queryKey: [...v1Keys.all, 'me', 'team-matches', 'infinite', scope, ...(Object.keys(filters).length > 0 ? [filters] : [])] as const,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       v1Get<CursorPage<V1MyTeamMatch>>('/me/team-matches', {
         scope,
         limit: 50,
-        ...(from ? { from } : {}),
+        ...filters,
         ...(pageParam ? { cursor: pageParam } : {}),
       }),
     getNextPageParam: (last) =>

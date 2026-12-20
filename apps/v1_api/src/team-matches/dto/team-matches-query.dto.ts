@@ -106,6 +106,11 @@ export class MyTeamMatchesQueryDto {
   @IsIn(['recruiting', 'closed', 'matched', 'cancelled', 'completed', 'expired', 'requested', 'approved', 'rejected', 'withdrawn'])
   status?: 'recruiting' | 'closed' | 'matched' | 'cancelled' | 'completed' | 'expired' | 'requested' | 'approved' | 'rejected' | 'withdrawn';
 
+  /** `friendly` keeps friendly matches only (no league or tournament) — the ones the chat share resolver accepts. */
+  @IsOptional()
+  @IsIn(['friendly'])
+  kind?: 'friendly';
+
   /** Keeps only matches starting at or after this instant. The list is oldest first, so without it past rows fill the first pages. */
   @IsOptional()
   @IsDateString()

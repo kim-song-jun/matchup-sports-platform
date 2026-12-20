@@ -19,6 +19,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { formatKstMonthDayTime } from '../common/kst-datetime';
 import { GamesService } from '../games/games.service';
 import { FUTSAL_V1_CONFIG } from '../tournaments/competition-config/competition-config.presets';
+import { friendlyTeamMatchWhere } from './team-match-public-where';
 import { TeamMatchesService } from './team-matches.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
 
@@ -764,6 +765,29 @@ describe('TeamMatchesService', () => {
     const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
     expect(args.where.status).toBeUndefined();
     expect(args.where.startAt.lt).toBeInstanceOf(Date);
+  });
+
+  it('myTeamMatches: kind=friendly 는 공유 해석과 같은 조건(리그·대회 제외, 상세가 열리는 것)을 AND 로 건다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { scope: 'hosted', kind: 'friendly' });
+    expect(prisma.v1TeamMatch.findMany.mock.calls[0][0].where.AND).toEqual(expect.arrayContaining([friendlyTeamMatchWhere()]));
+
+    prisma.v1TeamMatch.findMany.mockClear();
+    await service.myTeamMatches(manager, { scope: 'hosted' });
+    expect(prisma.v1TeamMatch.findMany.mock.calls[0][0].where.AND).not.toEqual(expect.arrayContaining([friendlyTeamMatchWhere()]));
+  });
+
+  it('myTeamMatches: scope=applied 에 status=approved 를 주면 승인된 신청만 조회·노출한다', async () => {
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-applicant', role: 'owner' }]);
+    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
+
+    await service.myTeamMatches(manager, { scope: 'applied', status: 'approved', kind: 'friendly', from: '2026-12-21T00:00:00.000Z' });
+
+    const args = prisma.v1TeamMatch.findMany.mock.calls[0][0];
+    expect(args.where.OR).toEqual([{ applications: { some: { applicantTeamId: { in: ['team-applicant'] }, status: 'approved' } } }]);
+    expect(args.include.applications.where).toEqual({ applicantTeamId: { in: ['team-applicant'] }, status: 'approved' });
   });
 
   it('myTeamMatches: from 은 startAt 하한으로 걸리고 커서·정렬은 그대로다', async () => {

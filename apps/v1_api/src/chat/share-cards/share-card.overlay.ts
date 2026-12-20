@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { maskContactNumbers } from '../../common/public-text';
 import { MatchParticipantTally, tallyParticipantsByMatch } from '../../matches/match-list-group';
 import { PrismaService } from '../../prisma/prisma.service';
-import { teamMatchPublicWhere } from '../../team-matches/team-match-public-where';
+import { friendlyTeamMatchWhere } from '../../team-matches/team-match-public-where';
 import { hiddenTeamMatchIds, operatorTeamIds, SCHEDULE_OPERATOR_ROLES } from '../../team-schedules/schedule-visibility';
 import { recruitmentSummary } from '../../teams/team-recruitment';
 import { publicTeamWhere } from '../../teams/team-public-where';
@@ -152,7 +152,7 @@ export class ShareCardOverlay {
   }
 
   /**
-   * 친선 팀 매치는 상세가 열리는 것만(`teamMatchPublicWhere`), 대회·리그 경기는 옛 일정 카드의 경로를 경기 상세로 바꾸는 데만 쓴다.
+   * 친선 팀 매치는 상세가 열리는 것만(`friendlyTeamMatchWhere`), 대회·리그 경기는 옛 일정 카드의 경로를 경기 상세로 바꾸는 데만 쓴다.
    * 한 쿼리에 담아 가려 읽으므로, 친선 행이 돌아왔다면 공개 조건을 통과한 것이다.
    */
   private async teamMatches(ids: string[]): Promise<Lookups['teamMatches']> {
@@ -160,7 +160,7 @@ export class ShareCardOverlay {
     const rows = await this.prisma.v1TeamMatch.findMany({
       where: {
         id: { in: ids },
-        OR: [{ ...teamMatchPublicWhere(), leagueId: null, tournamentId: null }, { leagueId: { not: null } }, { tournamentId: { not: null } }],
+        OR: [friendlyTeamMatchWhere(), { leagueId: { not: null } }, { tournamentId: { not: null } }],
       },
       select: TEAM_MATCH_SELECT,
     });

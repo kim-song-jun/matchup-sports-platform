@@ -34,14 +34,12 @@ function scheduleBlockedReason(item: Pick<V1MyScheduleItem, 'visibility' | 'team
 
 /**
  * Friendly team matches my team hosts or was approved into, whatever their recruitment state (a closed one is sent as a
- * one-line card). The request carries `from`, so the server already returns only upcoming, non-cancelled rows; league
- * matches are not shareable.
+ * one-line card). The two requests are filtered by the server, so every row is shareable and upcoming; this only merges them.
  */
-function upcomingTeamMatches(items: V1MyTeamMatch[]): ChatShareCandidate[] {
+function mergeTeamMatches(items: V1MyTeamMatch[]): ChatShareCandidate[] {
   const seen = new Set<string>();
   return items
-    .filter((match) => (match.relation === 'host_team' || match.relation === 'approved')
-      && !match.league && !seen.has(match.teamMatchId) && seen.add(match.teamMatchId))
+    .filter((match) => !seen.has(match.teamMatchId) && seen.add(match.teamMatchId))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .map((match) => ({
       kind: 'team_match' as const,
@@ -74,9 +72,10 @@ export function useChatShareCandidates(roomTeamId: string | null) {
   const schedules = useV1MySchedule({ status: 'scheduled', from, limit: 30 }, { enabled: open });
   const joinedMatches = useV1MyMatches({ mode: 'joined', limit: 30 }, { enabled: open });
   const createdMatches = useV1MyMatches({ mode: 'created', limit: 30 }, { enabled: open });
-  const teamMatches = useV1MyTeamMatchesInfinite('all', { enabled: open, from });
+  const hostedTeamMatches = useV1MyTeamMatchesInfinite('hosted', { enabled: open, from, kind: 'friendly' });
+  const approvedTeamMatches = useV1MyTeamMatchesInfinite('applied', { enabled: open, from, kind: 'friendly', status: 'approved' });
   const teams = useV1MyTeams(undefined, { enabled: open });
-  const queries = [schedules, joinedMatches, createdMatches, teamMatches, teams];
+  const queries = [schedules, joinedMatches, createdMatches, hostedTeamMatches, approvedTeamMatches, teams];
 
   return {
     open,
@@ -91,7 +90,7 @@ export function useChatShareCandidates(roomTeamId: string | null) {
       blockedReason: scheduleBlockedReason(item, roomTeamId),
     })),
     matches: upcomingMatches([...(joinedMatches.data?.items ?? []), ...(createdMatches.data?.items ?? [])], from),
-    teamMatches: upcomingTeamMatches(teamMatches.data?.pages.flatMap((page) => page.items) ?? []),
+    teamMatches: mergeTeamMatches([hostedTeamMatches, approvedTeamMatches].flatMap((query) => query.data?.pages.flatMap((page) => page.items) ?? [])),
     teams: activeTeams(teams.data?.items ?? []),
     retry: () => queries.forEach((query) => void query.refetch()),
   };

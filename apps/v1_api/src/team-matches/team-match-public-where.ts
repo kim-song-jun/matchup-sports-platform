@@ -26,3 +26,11 @@ export function teamMatchPublicWhere(options: { includeCancelledLeague?: boolean
     }, excludeUnfilledSlotFixturesWhere()],
   };
 }
+
+/**
+ * Friendly team matches whose detail opens: no league, no tournament. The chat share resolver and card overlay accept exactly
+ * these, and `GET /me/team-matches?kind=friendly` lists exactly these, so the share sheet never offers a match that is refused.
+ */
+export function friendlyTeamMatchWhere(): Prisma.V1TeamMatchWhereInput {
+  return { ...teamMatchPublicWhere(), leagueId: null, tournamentId: null };
+}

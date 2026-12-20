@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { maskContactNumbers } from '../../common/public-text';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hiddenTeamMatchIds } from '../../team-schedules/schedule-visibility';
-import { teamMatchPublicWhere } from '../../team-matches/team-match-public-where';
+import { friendlyTeamMatchWhere } from '../../team-matches/team-match-public-where';
 import { publicTeamWhere } from '../../teams/team-public-where';
 import { ChatShareTargetDto } from '../dto/chat.dto';
 import { internalImageUrl, teamMatchShareRoute } from './share-card.snapshot';
@@ -119,10 +119,10 @@ export class ShareCardResolver {
     };
   }
 
-  /** 친선 팀 매치: 팀 매치 상세가 열리는 조건(`teamMatchPublicWhere`)에 리그·대회 경기가 아닌 것만. 대회·리그 경기는 이 PR 의 공유 종류가 아니다. */
+  /** 친선 팀 매치: 상세가 열리고 리그·대회 경기가 아닌 것만(`friendlyTeamMatchWhere`). 대회·리그 경기는 공유 종류가 아니다. */
   private async teamMatch(targetId: string): Promise<StoredShareCard> {
     const teamMatch = await this.prisma.v1TeamMatch.findFirst({
-      where: { id: targetId, ...teamMatchPublicWhere(), leagueId: null, tournamentId: null },
+      where: { id: targetId, ...friendlyTeamMatchWhere() },
       select: {
         id: true, title: true, startAt: true, placeName: true, imageUrl: true, listImageUrl: true,
         sport: { select: { code: true } }, hostTeam: { select: { name: true } },

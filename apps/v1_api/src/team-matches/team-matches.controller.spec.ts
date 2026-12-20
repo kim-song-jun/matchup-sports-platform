@@ -418,23 +418,23 @@ describe('TeamMatchesController rule-options HTTP boundary', () => {
     expect(teamMatchesService.ruleOptions).toHaveBeenCalledWith(expect.objectContaining(owner), hostTeamId);
   });
 
-  it('passes the typed from/limit/scope of my team matches through the global validation pipe', async () => {
+  it('passes the typed from/kind/limit/scope of my team matches through the global validation pipe', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/me/team-matches')
-      .query({ scope: 'all', from: '2026-12-21T03:00:00.000Z', limit: '50' })
+      .query({ scope: 'all', from: '2026-12-21T03:00:00.000Z', kind: 'friendly', limit: '50' })
       .set('x-v1-user-id', owner.id)
       .expect(200);
 
     expect(teamMatchesService.myTeamMatches).toHaveBeenCalledWith(
       expect.objectContaining(owner),
-      expect.objectContaining({ scope: 'all', from: '2026-12-21T03:00:00.000Z', limit: 50 }),
+      expect.objectContaining({ scope: 'all', from: '2026-12-21T03:00:00.000Z', kind: 'friendly', limit: 50 }),
     );
   });
 
-  it('rejects a from that is not a date before reaching the service', async () => {
+  it.each([{ from: 'tomorrow' }, { kind: 'league' }])('rejects %j before reaching the service', async (query) => {
     const response = await request(app.getHttpServer())
       .get('/api/v1/me/team-matches')
-      .query({ from: 'tomorrow' })
+      .query(query)
       .set('x-v1-user-id', owner.id)
       .expect(400);
 

@@ -1040,9 +1040,18 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
         data: options?.enabled ? { items: filters.mode === 'joined' ? rows.joined ?? [] : rows.matches ?? [] } : undefined,
         isPending: !options?.enabled, isError: false, refetch: vi.fn(),
       })) as never);
-      // Like the server, the request returns only matches starting at or after `from`.
-      hooks.myTeamMatches.mockImplementation(((_scope: string, options?: { enabled?: boolean; from?: string }) => ({
-        data: options?.enabled ? { pages: [{ items: (rows.teamMatches ?? []).filter((item) => !options.from || Date.parse((item as { startsAt: string }).startsAt) >= Date.parse(options.from)) }] } : undefined,
+      // Like the server: the scope, `kind`, `status` and `from` of the request decide which rows come back.
+      hooks.myTeamMatches.mockImplementation(((scope: string, options?: { enabled?: boolean; from?: string; kind?: string; status?: string }) => ({
+        data: options?.enabled ? {
+          pages: [{
+            items: (rows.teamMatches ?? []).map((item) => item as { startsAt: string; relation: string; league: unknown }).filter((item) => (
+              (scope === 'hosted' ? item.relation === 'host_team' : item.relation !== 'host_team')
+              && (!options.status || item.relation === options.status)
+              && (options.kind !== 'friendly' || !item.league)
+              && (!options.from || Date.parse(item.startsAt) >= Date.parse(options.from))
+            )),
+          }],
+        } : undefined,
         isPending: !options?.enabled, isError: false, refetch: vi.fn(),
       })) as never);
       hooks.myTeams.mockImplementation(((_filters: unknown, options?: { enabled?: boolean }) => ({
@@ -1067,13 +1076,14 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       // 닫혀 있는 동안은 아무것도 부르지 않는다.
       expect(hooks.mySchedule).toHaveBeenLastCalledWith(expect.anything(), { enabled: false });
       expect(hooks.myTeams).toHaveBeenLastCalledWith(undefined, { enabled: false });
-      expect(hooks.myTeamMatches).toHaveBeenLastCalledWith('all', { enabled: false, from: expect.any(String) });
+      expect(hooks.myTeamMatches).toHaveBeenLastCalledWith('applied', { enabled: false, from: expect.any(String), kind: 'friendly', status: 'approved' });
 
       fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
       fireEvent.click(screen.getByRole('button', { name: '공유' }));
       const sheet = await screen.findByRole('dialog', { name: '공유하기' });
       expect(hooks.mySchedule).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'scheduled' }), { enabled: true });
-      expect(hooks.myTeamMatches).toHaveBeenCalledWith('all', { enabled: true, from: expect.any(String) });
+      expect(hooks.myTeamMatches).toHaveBeenCalledWith('hosted', { enabled: true, from: expect.any(String), kind: 'friendly' });
+      expect(hooks.myTeamMatches).toHaveBeenCalledWith('applied', { enabled: true, from: expect.any(String), kind: 'friendly', status: 'approved' });
 
       fireEvent.click(screen.getByRole('tab', { name: '매치' }));
       const titles = Array.from(sheet.querySelectorAll('.tm-chat-share-row-title')).map((node) => node.textContent);

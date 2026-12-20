@@ -1,4 +1,5 @@
 import { PrismaService } from '../../prisma/prisma.service';
+import { friendlyTeamMatchWhere } from '../../team-matches/team-match-public-where';
 import { ShareCardResolver, ShareTargetRejected } from './share-card.resolve';
 
 const ROOM = { teamId: null };
@@ -21,6 +22,14 @@ describe('ShareCardResolver', () => {
     const { resolver } = build();
 
     await expect(resolver.resolve('u', { kind: 'team_match', targetId: 'tm1' }, ROOM)).rejects.toEqual(new ShareTargetRejected('공유할 팀 매치를 찾을 수 없어요.'));
+  });
+
+  it('팀 매치: 내 팀 매치 목록의 kind=friendly 와 같은 조건으로만 찾는다', async () => {
+    const { prisma, resolver } = build();
+
+    await expect(resolver.resolve('u', { kind: 'team_match', targetId: 'tm1' }, ROOM)).rejects.toBeInstanceOf(ShareTargetRejected);
+
+    expect(prisma.v1TeamMatch.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'tm1', ...friendlyTeamMatchWhere() } }));
   });
 
   it('팀 매치: 상세와 같은 경로·호스트 팀 이름·목록 이미지로 카드를 만들고 연락처를 가린다', async () => {

@@ -114,6 +114,7 @@ GA4 명명 규칙(snake_case) 준수. 카테고리별 이벤트 카탈로그:
 - 나머지는 `ui_click { screen, control, option?, position?, section? }` 하나다. `control` 은 필터·탭·카드·더 보기·공유·채팅 전송 등 등록된 이름, `option` 은 등록된 값(종목 키, 탭 이름, 필터 **종류**)만, `position` 은 목록 카드 순서·신청 단계 번호(1~500 정수), `section` 은 카드가 놓인 곳이다.
 - `screen` 은 주소를 정해진 화면 이름(`team_matches`·`team_detail`…)으로 바꾼 값이고, 주소·ID 는 보내지 않는다. 어드민·대회 운영 콘솔(`/admin`·`/tournament-ops`)은 보내지 않는다.
 - 목록에 없는 이름·값은 버린다. 이름·연락처·입력한 글·채팅 내용·내부 ID 는 보내지 않는다. GA 가 금액용으로 예약한 `value` 는 쓰지 않는다.
+- 값이 바뀔 때만 의미가 있는 것(정렬 `<select>`, 쪽 번호, 대회 필터의 「결과 보기」처럼 검증을 통과해야 적용되는 것)은 클릭이 아니라 `trackControl()` 로 그 순간에 보낸다. 입력칸(날짜·금액)은 기록하지 않는다.
 - 등록된 이름이 어느 화면에도 붙어 있지 않으면 `click-analytics.test.ts` 가 실패한다(버튼에서 이름표가 빠진 것을 잡는다).
 - `search` 이벤트에는 `search_source`(`typed` 직접 입력 / `recent` 최근 검색어 칩 / `url` 주소로 들어옴)를 더한다.
 - 검색어 자체는 GA 향상된 측정의 사이트 검색이 `/search?q=` 에서 읽어 `view_search_results { search_term }` 으로 보낸다(2026-12-20 alpha 실측). 인기 검색어는 이 「검색어」 보고서로 본다.

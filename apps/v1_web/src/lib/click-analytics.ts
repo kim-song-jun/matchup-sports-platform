@@ -67,7 +67,7 @@ const UI_CONTROLS = {
   search_result: { sections: ['match', 'team_match', 'team', 'league'] },
   // Chat
   chat_category: { options: ['all', 'personal_match', 'team_match', 'team', 'team_contact'] },
-  chat_room_open: { sections: ['pinned', 'list'] },
+  chat_room_open: { sections: ['pinned', 'list', 'ended'] },
   chat_pin: {},
   chat_send: {},
   // My and notifications
@@ -148,8 +148,8 @@ function buildControlEvent(
   detail: { option?: string | null; position?: number; section?: string | null },
   pathname: string,
 ): { name: string; params: Record<string, string | number> } | null {
+  if (!Object.hasOwn(CONTROLS, control)) return null;
   const spec = CONTROLS[control];
-  if (!spec) return null;
   const screen = resolveClickScreen(pathname);
   if (!screen) return null;
 
@@ -159,7 +159,7 @@ function buildControlEvent(
   const { position } = detail;
   if (position !== undefined && Number.isInteger(position) && position >= 1 && position <= MAX_POSITION) params.position = position;
 
-  if (control in START_CONTROLS) return { name: control, params };
+  if (Object.hasOwn(START_CONTROLS, control)) return { name: control, params };
   return { name: 'ui_click', params: { ...params, control } };
 }
 

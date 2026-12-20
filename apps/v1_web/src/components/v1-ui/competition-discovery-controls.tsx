@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BottomSheet } from './bottom-sheet';
-import { gaClick } from '@/lib/click-analytics';
+import { gaClick, trackControl } from '@/lib/click-analytics';
 import { FilterIcon } from './icons';
 import {
   competitionDiscoveryHref,
@@ -69,6 +69,7 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
       event.preventDefault();
       const rangeError = discoveryRangeError(draft);
       if (rangeError) { setError(rangeError); return; }
+      trackControl('filter_apply');
       router.replace(competitionDiscoveryHref(draft), { scroll: false });
     }}>
       <div className="tm-filter-sheet-head">
@@ -90,8 +91,8 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
           <legend className="tm-text-label">{filters.kind === 'league' ? '시즌 기간' : tournament ? '개최 기간' : '개최·시즌 기간'}</legend>
           <p className="tm-text-caption">선택한 기간과 겹치는 일정을 찾아요. 날짜 미정은 제외해요.</p>
           <div className={styles.range}>
-            <label htmlFor={`${id}-from`}>시작 날짜<input id={`${id}-from`} type="date" value={draft.dateFrom ?? ''} onChange={(event) => set('dateFrom', event.target.value || undefined)} {...gaClick('filter_chip', { option: 'period' })} /></label>
-            <label htmlFor={`${id}-to`}>종료 날짜<input id={`${id}-to`} type="date" value={draft.dateTo ?? ''} onChange={(event) => set('dateTo', event.target.value || undefined)} {...gaClick('filter_chip', { option: 'period' })} /></label>
+            <label htmlFor={`${id}-from`}>시작 날짜<input id={`${id}-from`} type="date" value={draft.dateFrom ?? ''} onChange={(event) => set('dateFrom', event.target.value || undefined)} /></label>
+            <label htmlFor={`${id}-to`}>종료 날짜<input id={`${id}-to`} type="date" value={draft.dateTo ?? ''} onChange={(event) => set('dateTo', event.target.value || undefined)} /></label>
           </div>
           {error?.field === 'date' && <RangeError message={error.message} />}
         </fieldset>
@@ -104,8 +105,8 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
               <button type="button" className={`tm-chip ${draft.feeMax === 0 ? 'tm-chip-active' : ''}`} aria-pressed={draft.feeMax === 0} onClick={() => setDraft((previous) => ({ ...previous, feeMin: 0, feeMax: 0 }))} {...gaClick('filter_chip', { option: 'fee' })}>무료</button>
             </div>
             <div className={styles.range}>
-              <label htmlFor={`${id}-min`}>최소 금액(원)<input id={`${id}-min`} type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={draft.feeMin ?? ''} onChange={(event) => set('feeMin', event.target.value === '' ? undefined : Number(event.target.value))} {...gaClick('filter_chip', { option: 'fee' })} /></label>
-              <label htmlFor={`${id}-max`}>최대 금액(원)<input id={`${id}-max`} type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={draft.feeMax ?? ''} onChange={(event) => set('feeMax', event.target.value === '' ? undefined : Number(event.target.value))} {...gaClick('filter_chip', { option: 'fee' })} /></label>
+              <label htmlFor={`${id}-min`}>최소 금액(원)<input id={`${id}-min`} type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={draft.feeMin ?? ''} onChange={(event) => set('feeMin', event.target.value === '' ? undefined : Number(event.target.value))} /></label>
+              <label htmlFor={`${id}-max`}>최대 금액(원)<input id={`${id}-max`} type="number" min="0" max="2147483647" step="1" inputMode="numeric" value={draft.feeMax ?? ''} onChange={(event) => set('feeMax', event.target.value === '' ? undefined : Number(event.target.value))} /></label>
             </div>
             {error?.field === 'fee' && <RangeError message={error.message} />}
           </fieldset>
@@ -115,7 +116,7 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
     {/* 시트 바닥 고정은 `.tm-filter-sheet > .tm-filter-actions` 직계 자식에만 걸린다 — 폼 안에 두면 스크롤 끝에서 시트 패딩만큼 뜬다. 제출은 form 속성으로 잇는다. */}
     <div className={`tm-filter-actions ${styles.actions}`}>
       <Link className="tm-btn tm-btn-lg tm-btn-neutral" href={competitionDiscoveryHref(filters, { page })}>닫기</Link>
-      <button className="tm-btn tm-btn-lg tm-btn-primary" type="submit" form={`${id}-form`} {...gaClick('filter_apply')}>결과 보기</button>
+      <button className="tm-btn tm-btn-lg tm-btn-primary" type="submit" form={`${id}-form`}>결과 보기</button>
     </div>
   </BottomSheet>;
 }

@@ -263,6 +263,7 @@ export function MyMatchesPageView({ model }: { model: MyMatchesViewModel }) {
               sub={model.emptyState.sub}
               cta={model.emptyState.cta}
               ctaHref={model.emptyState.ctaHref}
+              ctaTracking={model.emptyState.ctaTracking}
             />
           ) : (
             model.matches.map((match) => <MyMatchCard key={`${match.kind}:${match.id}`} match={match} manage={model.mode === 'created'} />)

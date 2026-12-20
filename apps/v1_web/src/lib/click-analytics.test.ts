@@ -68,6 +68,8 @@ describe('buildClickEvent', () => {
 
   it('sends nothing for unknown controls, disabled controls or console screens', () => {
     expect(buildClickEvent(element('<button data-ga="made_up">x</button>'), '/home')).toBeNull();
+    expect(buildClickEvent(element('<button data-ga="constructor">x</button>'), '/home')).toBeNull();
+    expect(buildClickEvent(element('<button data-ga="__proto__">x</button>'), '/home')).toBeNull();
     expect(buildClickEvent(element(`<button disabled ${attrs(gaClick('load_more'))}>x</button>`), '/teams')).toBeNull();
     expect(buildClickEvent(element(`<a aria-disabled="true" ${attrs(gaClick('load_more'))}>x</a>`), '/teams')).toBeNull();
     expect(buildClickEvent(element(`<button ${attrs(gaClick('load_more'))}>x</button>`), '/admin/teams')).toBeNull();

@@ -101,8 +101,8 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     trackedSearchRef.current = trimmedQuery;
     const source: SearchSource = pendingSearch?.query === trimmedQuery ? pendingSearch.source : 'url';
     pendingSearch = null;
-    // GA4 는 자유 입력 텍스트를 담을 수 없는 채널이다 — 사용자가 이름/전화번호 등 개인 식별
-    // 정보를 검색어로 입력할 수 있으므로(제약 없는 open text), 원문 대신 길이만 전송한다.
+    // 이 이벤트에는 검색어 원문 대신 길이만 싣는다. 원문은 GA 향상된 측정의 사이트 검색이
+    // /search?q= 에서 view_search_results 의 search_term 으로 따로 받는다(2026-12-20 결정: 인기 검색어는 그 보고서로 본다).
     //
     // domain: 설계 문서(docs/superpowers/specs/2026-07-18-logging-ga-analytics-design.md)의
     // domain enum(match|team_match|team, tournament는 제외 명시)은 이제 이 통합검색 구현과
@@ -134,6 +134,11 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     router.push('/home');
   }
 
+  // Re-running the query already reported fires no new search event, so nothing may stay pending for it.
+  function markPendingSearch(nextQuery: string, source: Exclude<SearchSource, 'url'>) {
+    pendingSearch = trackedSearchRef.current === nextQuery ? null : { query: nextQuery, source };
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextQuery = query.trim();
@@ -142,7 +147,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
       router.replace('/search/new');
       return;
     }
-    pendingSearch = { query: nextQuery, source: 'typed' };
+    markPendingSearch(nextQuery, 'typed');
     router.replace(`/search?q=${encodeURIComponent(nextQuery)}`);
     recordSearch.mutate({ query: nextQuery });
   }
@@ -156,7 +161,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   function useChip(value: string) {
     setQuery(value);
     setSubmittedQuery(value);
-    pendingSearch = { query: value.trim(), source: 'recent' };
+    markPendingSearch(value.trim(), 'recent');
     router.replace(`/search?q=${encodeURIComponent(value)}`);
     recordSearch.mutate({ query: value, filters: { source: 'recent' } });
   }

@@ -228,6 +228,7 @@ describe('MyMatchesPageView', () => {
         sub: '개인 또는 팀 매치를 만들면 여기에 표시돼요.',
         cta: '개인 매치 만들기',
         ctaHref: '/matches/new/sport',
+        ctaTracking: {},
       },
       loading: false,
       error: false,

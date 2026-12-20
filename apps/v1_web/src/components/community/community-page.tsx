@@ -99,7 +99,7 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
               ) : null}
               {hasEndedRooms ? (
                 <ChatSection title={`종료된 컨택 ${ended!.rooms.length}`}>
-                  {ended!.rooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="list" position={index + 1} />)}
+                  {ended!.rooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="ended" position={index + 1} />)}
                 </ChatSection>
               ) : null}
             </>
@@ -623,7 +623,7 @@ function ChatSection({ title, children }: { title: string; children: ReactNode }
 }
 
 
-function ChatRoomRow({ room, selected = false, section, position }: { room: ChatRoomModel; selected?: boolean; section: 'pinned' | 'list'; position: number }) {
+function ChatRoomRow({ room, selected = false, section, position }: { room: ChatRoomModel; selected?: boolean; section: 'pinned' | 'list' | 'ended'; position: number }) {
   const [isOpen, setIsOpen] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
   const startXRef = useRef(0);

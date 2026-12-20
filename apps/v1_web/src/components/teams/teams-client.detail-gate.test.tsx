@@ -169,3 +169,26 @@ describe.each(SCENARIOS)('팀 상세 — $name 이 막힐 때', (scenario) => {
     expect(screen.queryByRole('dialog', { name: '휴대폰 본인인증이 필요해요' })).not.toBeInTheDocument();
   });
 });
+
+// The join funnel's start event must only sit on the button while it actually starts a join.
+describe('팀 상세 — 히어로 버튼의 클릭 이름표', () => {
+  it.each([
+    { scenario: SCENARIOS[0], ga: 'team_join_start', option: 'signed_in' },
+    { scenario: SCENARIOS[1], ga: null, option: null },
+    { scenario: SCENARIOS[2], ga: 'detail_chat', option: null },
+  ])('$scenario.name 버튼은 data-ga=$ga', async ({ scenario, ga, option }) => {
+    start(scenario, () => ok({}));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamDetailPageClient teamId="team-1" />
+      </QueryClientProvider>,
+    );
+    const buttons = await screen.findAllByRole('button', { name: scenario.button });
+    await waitFor(() => expect(buttons[0]).toBeEnabled());
+    for (const button of buttons) {
+      expect(button.getAttribute('data-ga')).toBe(ga);
+      expect(button.getAttribute('data-ga-option')).toBe(option);
+    }
+  });
+});

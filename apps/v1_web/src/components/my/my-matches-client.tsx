@@ -241,9 +241,9 @@ function getViewerState(match: V1Match) {
 function toPersonalStatus(match: V1Match): MyMatchStatus {
   const state = getViewerState(match);
   const display = match.displayState ?? match.status;
+  if (state === 'cancelled_by_host') return 'ended';
   if (display === 'on_hold') return 'on_hold';
   if (state === 'requested') return 'pending';
-  if (state === 'cancelled_by_host') return 'ended';
   if (display === 'scheduled' || display === 'in_progress') return display;
   if (display === 'completed' || display === 'expired' || display === 'closed' || display === 'cancelled') return 'ended';
   if (state === 'approved' || state === 'participant') return 'approved';
@@ -260,7 +260,10 @@ function toTeamStatus(match: V1MyTeamMatch): MyMatchStatus {
 }
 
 function isReviewablePersonalMatch(match: V1Match) {
-  return (match.displayState ?? match.status) === 'completed' && match.viewer?.participantStatus !== 'no_show';
+  // 호스트가 승인을 취소한 신청자는 참가자로 기록되지 않아 후기 대상이 아니다.
+  return (match.displayState ?? match.status) === 'completed'
+    && match.viewer?.participantStatus !== 'no_show'
+    && getViewerState(match) !== 'cancelled_by_host';
 }
 
 function personalStatusLabel(status: MyMatchStatus, match: V1Match) {

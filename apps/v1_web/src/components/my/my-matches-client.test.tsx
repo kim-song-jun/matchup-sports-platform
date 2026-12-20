@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MyMatchesPageClient } from './my-matches-client';
 const mock = vi.hoisted(() => ({
@@ -114,9 +114,42 @@ describe('내 개인·팀 매치 이력', () => {
     const head = screen.getByText('승인이 취소된 매치').closest('.tm-my-card-head');
     expect(head?.querySelector('.tm-my-card-status')?.textContent).toBe('승인 취소');
     expect(screen.getByText('호스트가 참가 승인을 취소했어요. 이 경기에는 참가하지 않아요.')).toBeInTheDocument();
-    // 후기·확정 안내가 붙지 않는다.
     expect(screen.queryByText('참가가 확정됐어요. 장소와 시간을 확인해 보세요.')).toBeNull();
-    expect(screen.queryByRole('link', { name: '후기 남기기' })).toBeNull();
+  });
+
+  it('매치가 끝난 뒤에도 승인이 취소된 신청자에게는 리뷰 링크를 주지 않는다', () => {
+    const base = { startsAt: '2026-09-18T01:00:00Z', status: 'completed', displayState: 'completed' };
+    const items = [
+      { ...base, id: 'm-joined', title: '참여 완료 매치', viewerState: 'participant' },
+      { ...base, id: 'm-removed', title: '승인이 취소된 매치', viewerState: 'cancelled_by_host' },
+    ];
+    mock.personalQuery.mockReturnValue({ ...emptyQuery(), data: { pages: [{ items }] } });
+    render(<MyMatchesPageClient mode="joined" />);
+
+    const cardOf = (title: string) => screen.getByText(title).closest('.tm-my-card-head')!.parentElement!;
+    // 대조군: 실제 참가자는 리뷰 링크가 있다.
+    expect(within(cardOf('참여 완료 매치')).getByRole('link', { name: '리뷰' })).toHaveAttribute('href', '/my/reviews/match/m-joined');
+    const removed = within(cardOf('승인이 취소된 매치'));
+    expect(removed.queryByRole('link', { name: '리뷰' })).toBeNull();
+    expect(removed.getByRole('button', { name: '리뷰 불가' })).toBeDisabled();
+    expect(removed.getByText('승인 취소')).toBeInTheDocument();
+    expect(removed.getByText('호스트가 참가 승인을 취소했어요. 이 경기에는 참가하지 않아요.')).toBeInTheDocument();
+  });
+
+  it('보류 중인 매치에서도 승인이 취소된 신청자는 종료 항목으로 보이고 진행 항목 뒤에 놓인다', () => {
+    const items = [
+      { id: 'm-removed', title: '보류된 승인 취소 매치', startsAt: '2099-09-01T01:00:00Z', status: 'recruiting', displayState: 'on_hold', viewerState: 'cancelled_by_host' },
+      { id: 'm-active', title: '진행 중인 참가 매치', startsAt: '2099-10-01T01:00:00Z', status: 'recruiting', displayState: 'recruiting', viewerState: 'approved' },
+    ];
+    mock.personalQuery.mockReturnValue({ ...emptyQuery(), data: { pages: [{ items }] } });
+    render(<MyMatchesPageClient mode="joined" />);
+
+    const head = screen.getByText('보류된 승인 취소 매치').closest('.tm-my-card-head')!;
+    const badge = head.querySelector('.tm-my-card-status')!;
+    expect(badge.textContent).toBe('승인 취소');
+    expect(badge).toHaveClass('tm-badge-grey');
+    const titles = Array.from(document.querySelectorAll('.tm-my-card-title')).map((node) => node.textContent);
+    expect(titles).toEqual(['진행 중인 참가 매치', '보류된 승인 취소 매치']);
   });
 
   it('승인되지 않은 신청자에게는 시작 후에도 승인 대기로 보인다', () => {

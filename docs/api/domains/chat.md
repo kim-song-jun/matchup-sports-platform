@@ -154,6 +154,20 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   target page enforces the recipient's own access. `shareCard` is `null` when hidden/deleted or when
   the stored JSON is malformed (`route` must be a same-origin path). Notification body "일정을 공유했어요 · 제목" /
   "매치를 공유했어요 · 제목".
+  **Audience of a team-schedule card** (the readers of a card must be a subset of who may see the schedule). Schedule
+  `visibility` values: `PUBLIC` — any room; `TEAM` / `MEMBERS` (team members) — only the chat room of that same team
+  (`room.teamId = schedule.teamId`), any other room (match, team match, contact, another team) gets 400
+  `VALIDATION_FAILED` field `share` ("이 일정은 팀 채팅방에서만 공유할 수 있어요."), checked after the sender's own view check so
+  a non-member never learns the schedule exists; `PRIVATE` (owner/manager only) — never shareable, not even into the
+  team's own room (it has ordinary members), rejected with the same 400 as an unreadable schedule ("공유할 일정을 찾을 수
+  없어요."). Match shares go to any room. The same rule applies when reading stored cards (`GET .../messages`, and the
+  room-list `lastMessage.contentPreview`): a card whose schedule is not `PUBLIC` is returned with `title = "팀 일정"`,
+  `startAt = null`, `place = null` and `content = "[일정] 팀 일정"` unless the room is that schedule's team room — and for
+  `PRIVATE` unless the viewer is also an active owner/manager of that team; a schedule that no longer exists is treated
+  the same. `kind`/`targetId`/`route` stay so a team member can still open it (the schedule page checks access). The
+  schedule audience is read with one `findMany` per page (plus one team-role lookup when the page holds a `PRIVATE`
+  card). Phone-number shapes in a card's `title`/`place` are masked (`***-****-****`, same pattern as the web's
+  `maskContactNumbers`) both in the stored snapshot and on read.
 - File messages (Task 181 ③): `messageType = "file"`, `content = "[파일] 이름"`, `file = { name, size, mimeType }` (never
   the storage path; `null` when hidden/deleted or the upload was deleted). Notification body "파일을 보냈어요 · 이름".
   Files live outside the public `/uploads` path and are readable only through the download route above. Reports append

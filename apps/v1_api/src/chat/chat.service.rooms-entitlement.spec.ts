@@ -89,7 +89,7 @@ function firstRelation(row: Row, key: string): Row {
   return value[0];
 }
 
-async function world(rooms: Room[], afterKeys: () => void = () => {}) {
+async function world(rooms: Room[], afterKeys: () => void = () => {}, schedules: Row[] = []) {
   let keyRead = false;
   const findMany = jest.fn(async (args: Prisma.V1ChatRoomFindManyArgs) => {
     const selected = rooms.filter((room) => matches(room, args.where ?? {}));
@@ -101,8 +101,10 @@ async function world(rooms: Room[], afterKeys: () => void = () => {}) {
     const messageWhere = isRow(args.include?.messages) ? args.include.messages.where : {};
     return selected.map((room) => ({ ...room, messages: room.messages.filter((message) => matches(message, messageWhere ?? {})).slice(0, 1) }));
   });
+  const findSchedules = jest.fn(async () => schedules);
   const prisma = {
     v1ChatRoom: { findMany, updateMany: jest.fn(async () => ({ count: 0 })) },
+    v1TeamSchedule: { findMany: findSchedules },
     v1TeamContact: { updateMany: jest.fn(async () => ({ count: 0 })) },
     v1ChatMessage: { count: jest.fn(async () => 1), findUnique: jest.fn(async () => null) },
   };
@@ -110,7 +112,7 @@ async function world(rooms: Room[], afterKeys: () => void = () => {}) {
     { provide: PrismaService, useValue: prisma }, { provide: RealtimeGateway, useValue: {} },
     { provide: WebPushService, useValue: {} }, { provide: getLoggerToken(ChatService.name), useValue: {} },
   ] }).compile();
-  return { service: module.get(ChatService), findMany };
+  return { service: module.get(ChatService), findMany, findSchedules };
 }
 
 describe('ChatService.rooms current content access', () => {
@@ -191,6 +193,23 @@ describe('ChatService.rooms current content access', () => {
   it('keeps disappeared cursors at the end instead of restarting the list', async () => {
     const { service } = await world([fixture('team')]);
     expect(await service.rooms(viewer, { roomType: 'team', cursor: 'missing' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
+  });
+
+  it('공유 카드가 마지막 메시지인 방의 미리보기는 읽는 방 기준으로 낸다 — 공개가 아닌 팀 일정 제목은 그 팀의 방에서만', async () => {
+    const card = { kind: 'team_schedule', targetId: 'sch-1', title: '비공개 훈련 010-1234-5678', startAt: null, place: null, sub: null, route: '/teams/team-a/schedules/sch-1' };
+    const withShare = (room: Room) => {
+      room.messages = [{ ...room.messages[0], messageType: 'share', body: `[일정] ${card.title}`, shareCard: card }];
+      return room;
+    };
+    const own = withShare(fixture('team', 'a'));
+    const foreign = withShare(fixture('match', 'm'));
+    const { service, findSchedules } = await world([own, foreign], () => {}, [{ id: 'sch-1', teamId: 'team-a', visibility: 'TEAM' }]);
+
+    const result = await service.rooms(viewer, {});
+
+    const previews = Object.fromEntries(result.items.map((item) => [item.roomId, item.lastMessage?.contentPreview]));
+    expect(previews).toEqual({ a: '[일정] 비공개 훈련 ***-****-****', m: '[일정] 팀 일정' });
+    expect(findSchedules).toHaveBeenCalledTimes(1);
   });
 
   it('does not expose a preview older than the participant visibility boundary', async () => {

@@ -596,16 +596,19 @@ export class ChatService {
 
     const roomTitle = getRoomTitle(room);
     const { message, recipientUserIds, notified } = await this.prisma.$transaction(async (tx) => {
+      // Room row lock first, then the send time: a room's sends commit in sentAt order, which recordChatNotifications
+      // relies on (a later message never lands before an earlier one).
+      await tx.$queryRaw`SELECT id FROM v1_chat_rooms WHERE id = ${room.id} FOR UPDATE`;
+      const sentAt = new Date();
       const created = await tx.v1ChatMessage.create({
         data: image
-          ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'image', attachmentAssetId: image.id }
+          ? { chatRoomId: room.id, senderUserId: user.id, body, sentAt, status: 'sent', messageType: 'image', attachmentAssetId: image.id }
           : file
-            ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'file', attachmentAssetId: file.id }
+            ? { chatRoomId: room.id, senderUserId: user.id, body, sentAt, status: 'sent', messageType: 'file', attachmentAssetId: file.id }
             : shareCard
-            ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'share', shareCard }
-            : { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent' },
+            ? { chatRoomId: room.id, senderUserId: user.id, body, sentAt, status: 'sent', messageType: 'share', shareCard }
+            : { chatRoomId: room.id, senderUserId: user.id, body, sentAt, status: 'sent' },
       });
-      // Also the room row lock that serializes this room's sends, which recordChatNotifications relies on.
       await tx.v1ChatRoom.update({
         where: { id: room.id },
         data: { lastMessageAt: created.sentAt },

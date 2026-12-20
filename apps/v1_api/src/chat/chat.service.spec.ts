@@ -1194,6 +1194,10 @@ describe('ChatService', () => {
 
   /** `$queryRaw` is called as a tagged template: (strings, ...values). The merge UPDATE is the one that names merged_count. */
   const mergeCalls = () => prisma.$queryRaw.mock.calls.filter(([strings]) => (strings as string[]).join('?').includes('merged_count'));
+  /** What the merge UPDATE returns; the room lock and other raw reads return no rows. */
+  const mergeReturns = (rows: Array<{ recipientUserId: string; pushDueAt: Date }>) => {
+    prisma.$queryRaw.mockImplementation(async (strings: string[]) => (strings.join('?').includes('merged_count') ? rows : []));
+  };
 
   const arrangeTwoRecipients = (messageId: string, body: string, sentAt: Date) => {
     prisma.v1ChatRoom.findFirst.mockResolvedValue(roomWithTwoRecipients());
@@ -1240,7 +1244,7 @@ describe('ChatService', () => {
     const sentAt = new Date('2026-06-21T10:00:00Z');
     const dueAt = new Date(sentAt.getTime() + CHAT_PUSH_COALESCE_MS);
     arrangeTwoRecipients('msg-2', '두 번째', sentAt);
-    prisma.$queryRaw.mockResolvedValueOnce([{ recipientUserId: 'user-2', pushDueAt: dueAt }]);
+    mergeReturns([{ recipientUserId: 'user-2', pushDueAt: dueAt }]);
 
     await service.sendMessage(userA, 'room-1', { content: '두 번째' });
 
@@ -1258,7 +1262,7 @@ describe('ChatService', () => {
     const sentAt = new Date('2026-06-21T10:00:01Z');
     const earlierDue = new Date('2026-06-21T10:00:02Z');
     arrangeTwoRecipients('msg-3', '세 번째', sentAt);
-    prisma.$queryRaw.mockResolvedValueOnce([
+    mergeReturns([
       { recipientUserId: 'user-2', pushDueAt: earlierDue },
       { recipientUserId: 'user-3', pushDueAt: earlierDue },
     ]);
@@ -1274,7 +1278,7 @@ describe('ChatService', () => {
     const sentAt = new Date('2026-06-21T10:00:05Z');
     const dueAt = new Date(sentAt.getTime() + CHAT_PUSH_COALESCE_MS);
     arrangeTwoRecipients('msg-4', '네 번째', sentAt);
-    prisma.$queryRaw.mockResolvedValueOnce([
+    mergeReturns([
       { recipientUserId: 'user-2', pushDueAt: dueAt },
       { recipientUserId: 'user-3', pushDueAt: new Date('2026-06-21T10:00:06Z') },
     ]);
@@ -1285,6 +1289,57 @@ describe('ChatService', () => {
     expect(prisma.v1OutboxEvent.createMany).toHaveBeenCalledWith(expect.objectContaining({
       data: [expect.objectContaining({ businessKey: `chat-push:room-1:${dueAt.getTime()}`, availableAt: dueAt })],
     }));
+  });
+
+  it('sendMessage: 이미 지난 푸시 시각은 미루지 않고 그 시각의 일감을 같은 키로 다시 넣는다(워커가 늦을 때)', async () => {
+    const sentAt = new Date('2026-06-21T10:00:10Z');
+    const dueAt = new Date(sentAt.getTime() + CHAT_PUSH_COALESCE_MS);
+    const lateDue = new Date('2026-06-21T10:00:04Z');
+    arrangeTwoRecipients('msg-late', '늦은 워커', sentAt);
+    mergeReturns([{ recipientUserId: 'user-2', pushDueAt: lateDue }]);
+
+    await service.sendMessage(userA, 'room-1', { content: '늦은 워커' });
+
+    const [merge] = mergeCalls();
+    expect((merge[0] as string[]).join('?')).toMatch(/push_due_at = COALESCE\(n\.push_due_at, \?\)/);
+    // user-2 keeps the passed due (re-enqueued under its own key); user-3's new row opens this send's window.
+    expect(prisma.v1OutboxEvent.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({ businessKey: `chat-push:room-1:${lateDue.getTime()}`, availableAt: lateDue }),
+        expect.objectContaining({ businessKey: `chat-push:room-1:${dueAt.getTime()}`, availableAt: dueAt }),
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it('sendMessage: 합치기는 앞선 메시지로 줄의 문구·시각을 되돌리지 않는다(단조)', async () => {
+    arrangeTwoRecipients('msg-mono', '단조', new Date('2026-06-21T10:00:00Z'));
+
+    await service.sendMessage(userA, 'room-1', { content: '단조' });
+
+    const sql = (mergeCalls()[0][0] as string[]).join('?');
+    expect(sql).toMatch(/title = CASE WHEN \? >= n\.created_at THEN \? ELSE n\.title END/);
+    expect(sql).toMatch(/body = CASE WHEN \? >= n\.created_at THEN \? ELSE n\.body END/);
+    expect(sql).toMatch(/created_at = GREATEST\(n\.created_at, \?\)/);
+  });
+
+  it('sendMessage: 방 행을 잠근 뒤에 보낸 시각을 정해 메시지를 만든다(방 안 커밋 순서 = 보낸 시각 순서)', async () => {
+    arrangeTwoRecipients('msg-lock', '잠금', new Date('2026-06-21T10:00:00Z'));
+    const order: string[] = [];
+    let lockedAt = 0;
+    prisma.$queryRaw.mockImplementation(async (strings: string[]) => {
+      if (/FROM v1_chat_rooms WHERE id = \? FOR UPDATE/.test(strings.join('?'))) { order.push('lock'); lockedAt = Date.now(); }
+      return [];
+    });
+    prisma.v1ChatMessage.create.mockImplementationOnce(async ({ data }: { data: { sentAt: Date } }) => {
+      order.push('create');
+      expect(data.sentAt.getTime()).toBeGreaterThanOrEqual(lockedAt);
+      return { id: 'msg-lock', chatRoomId: 'room-1', senderUserId: userA.id, body: '잠금', status: 'sent', sentAt: data.sentAt };
+    });
+
+    await service.sendMessage(userA, 'room-1', { content: '잠금' });
+
+    expect(order).toEqual(['lock', 'create']);
   });
 
   it('sendMessage: 알림 저장이 실패하면 메시지도 남지 않고 아무에게도 알리지 않는다(한 트랜잭션)', async () => {

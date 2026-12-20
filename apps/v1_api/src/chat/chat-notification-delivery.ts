@@ -36,12 +36,14 @@ export function chatPushEventKey(roomId: string, dueAt: Date): string {
 /**
  * Stores a message's inbox notifications inside the sender's transaction: a recipient whose latest chat row for the room
  * is still unread gets that row updated (latest text, count + 1, sorted to the top); everyone else gets a new row.
- * Callers must already hold the room row lock (sendMessage updates `lastMessageAt` first) so two sends in one room
- * cannot both decide "no unread row" for the same recipient.
+ * Callers must hold the room row lock taken before the message's sentAt (sendMessage does), so a room's sends arrive
+ * here in sentAt order and two sends cannot both decide "no unread row" for the same recipient. The merge is still
+ * monotonic: an older message never rewinds a row's text or time.
  *
- * Push is not sent here. Each row gets a due time, and one outbox event per room and window wakes the worker.
- * A due time already in the future is kept (the burst joins that push); a past one is replaced, so a row whose event
- * ran late or was lost is armed again by the next message instead of staying silent.
+ * Push is not sent here. A row without a pending push gets a due time, and one outbox event per room and due time
+ * wakes the worker. A pending due time is kept, so a burst joins that push. If it has already passed (the worker is
+ * late, or its event was lost) its event is enqueued again under the same key — a no-op while that run is queued —
+ * rather than pushing the push further out.
  *
  * Returns the rows created by this call (only those change the recipient's unread count) and the recipients whose
  * unread row took this message instead.
@@ -55,12 +57,12 @@ export async function recordChatNotifications(
   const dueAt = new Date(input.sentAt.getTime() + CHAT_PUSH_COALESCE_MS);
   const merged = await tx.$queryRaw<Array<{ recipientUserId: string; pushDueAt: Date | null }>>`
     UPDATE v1_notifications n
-    SET title = ${input.title},
-        body = ${input.body},
+    SET title = CASE WHEN ${input.sentAt} >= n.created_at THEN ${input.title} ELSE n.title END,
+        body = CASE WHEN ${input.sentAt} >= n.created_at THEN ${input.body} ELSE n.body END,
         merged_count = n.merged_count + 1,
-        created_at = ${input.sentAt},
-        updated_at = ${input.sentAt},
-        push_due_at = CASE WHEN n.push_due_at > ${input.sentAt} THEN n.push_due_at ELSE ${dueAt} END
+        created_at = GREATEST(n.created_at, ${input.sentAt}),
+        updated_at = GREATEST(n.updated_at, ${input.sentAt}),
+        push_due_at = COALESCE(n.push_due_at, ${dueAt})
     FROM (
       SELECT DISTINCT ON (recipient_user_id) id
       FROM v1_notifications
@@ -76,7 +78,10 @@ export async function recordChatNotifications(
     RETURNING n.recipient_user_id AS "recipientUserId", n.push_due_at AS "pushDueAt"
   `;
   const mergedUserIds = new Set(merged.map((row) => row.recipientUserId));
-  let armed = merged.some((row) => row.pushDueAt?.getTime() === dueAt.getTime());
+  const dues = new Map<number, Date>();
+  for (const { pushDueAt } of merged) {
+    if (pushDueAt && (pushDueAt.getTime() === dueAt.getTime() || pushDueAt <= input.sentAt)) dues.set(pushDueAt.getTime(), pushDueAt);
+  }
   const fresh = input.recipientUserIds.filter((userId) => !mergedUserIds.has(userId));
   if (fresh.length > 0) {
     const rows = fresh.map((recipientUserId) => ({
@@ -93,18 +98,18 @@ export async function recordChatNotifications(
     }));
     await tx.v1Notification.createMany({ data: rows });
     for (const row of rows) created.set(row.recipientUserId, row.id);
-    armed = true;
+    dues.set(dueAt.getTime(), dueAt);
   }
-  if (armed) {
+  if (dues.size > 0) {
     await tx.v1OutboxEvent.createMany({
-      data: [{
-        businessKey: chatPushEventKey(input.roomId, dueAt),
+      data: [...dues.values()].map((due) => ({
+        businessKey: chatPushEventKey(input.roomId, due),
         aggregateType: 'CHAT_ROOM',
         aggregateId: input.roomId,
         type: CHAT_PUSH_TYPE,
         payload: { roomId: input.roomId },
-        availableAt: dueAt,
-      }],
+        availableAt: due,
+      })),
       skipDuplicates: true,
     });
   }

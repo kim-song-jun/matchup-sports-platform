@@ -1,6 +1,9 @@
+import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { RequireActivityProfile } from '@/components/auth/require-activity-profile';
 import { RequireAuth } from '@/components/auth/require-auth';
+
+export const metadata: Metadata = { title: '매치 만들기' };
 
 export default function MatchCreateLayout({ children }: { children: ReactNode }) {
   return (

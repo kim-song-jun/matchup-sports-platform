@@ -1,4 +1,7 @@
+import type { Metadata } from 'next';
 import { OperateConsole } from '@/components/tournament-live/operate/operate-console';
+
+export const metadata: Metadata = { title: '경기 운영' };
 
 interface Props {
   params: Promise<{ id: string; fixtureId: string }>;

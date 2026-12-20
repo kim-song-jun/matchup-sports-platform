@@ -329,8 +329,13 @@ describe('채팅방 공유 시트 (Task 181 ②, 20261220)', () => {
 });
 
 describe('채팅방 연달아 보낸 공유 카드', () => {
-  const card = (id: string, title: string, sender: { who: 'me' | 'other'; senderId: string } = { who: 'me', senderId: 'u1' }): ChatRoomViewModel['messages'][number] => ({
-    id, ...sender, label: '나', body: '[매치]', sentAt: '2026-10-01T01:00:00Z', kind: 'share',
+  const card = (
+    id: string,
+    title: string,
+    sender: { who: 'me' | 'other'; senderId: string } = { who: 'me', senderId: 'u1' },
+    sentAt = '2026-10-01T01:00:00Z',
+  ): ChatRoomViewModel['messages'][number] => ({
+    id, ...sender, label: '나', body: '[매치]', sentAt, kind: 'share',
     share: toChatShareCardModel(chatShareCardFixture('match', 'open', { targetId: id, title, route: `/matches/${id}` }), NOW),
   });
 
@@ -342,6 +347,26 @@ describe('채팅방 연달아 보낸 공유 카드', () => {
     expect(screen.getByRole('article', { name: '첫째 매치' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /둘째 매치/ })).toHaveAttribute('href', '/matches/b');
     expect(screen.getByRole('link', { name: /셋째 매치/ })).toHaveAttribute('href', '/matches/c');
+  });
+
+  it('날짜가 바뀌면(KST 자정을 4분 사이에 넘겨도) 같은 사람의 카드여도 다시 큰 카드로 시작한다', () => {
+    const messages = [card('a', '첫째 매치', undefined, '2026-10-01T14:58:00Z'), card('b', '둘째 매치', undefined, '2026-10-01T15:02:00Z')];
+    renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, messages }} roomId="room-1" />);
+
+    expect(screen.getAllByRole('separator')).toHaveLength(2);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+
+  it('5분 안에 이어 보낸 카드만 작은 행이 되고, 그보다 뜸하면 다시 큰 카드다', () => {
+    const messages = [
+      card('a', '첫째 매치', undefined, '2026-10-01T01:00:00Z'),
+      card('b', '둘째 매치', undefined, '2026-10-01T01:05:00Z'),
+      card('c', '셋째 매치', undefined, '2026-10-01T01:10:01Z'),
+    ];
+    renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, messages }} roomId="room-1" />);
+
+    expect(screen.getAllByRole('article').map((article) => article.textContent?.includes('첫째 매치') ? '첫째' : article.textContent?.includes('셋째 매치') ? '셋째' : '?')).toEqual(['첫째', '셋째']);
+    expect(screen.getByRole('link', { name: /둘째 매치/ })).toHaveAttribute('href', '/matches/b');
   });
 
   it('다른 사람의 말이 끼면 다시 큰 카드로 시작한다', () => {

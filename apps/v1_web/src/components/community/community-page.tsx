@@ -28,6 +28,8 @@ import { TeamContactStatusCard, contactStatusLabel } from './team-contact-status
 
 /** `.tm-chat-image` 의 200×200 과 `.tm-chat-avatar` 의 46×46(모바일 42) — globals.css 와 같아야 한다. */
 const CHAT_IMAGE_SIZE = 200;
+/** Cards from one sender within this window stack as small rows. */
+const STACKED_CARD_WINDOW_MS = 5 * 60 * 1000;
 const CHAT_AVATAR_SIZE = 46;
 
 export function ChatListPageView({ model }: { model: ChatListViewModel }) {
@@ -318,11 +320,13 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
     const next = model.messages[index + 1];
     const isFirstInGroup = !prev || prev.who !== message.who || prev.senderId !== message.senderId;
     const isLastInGroup = !next || next.who !== message.who || next.senderId !== message.senderId;
-    // A card right after the same sender's card is drawn as a small row, so a few cards in a row do not fill the screen.
-    const stackedAfterCard = !isFirstInGroup && prev?.kind === 'share' && Boolean(prev.share);
     // A date line below ends the block's spacing too (it collapses into the line's margin in normal flow; virtual rows do not collapse).
     const endsBlock = isLastInGroup || Boolean(next && shouldShowChatDate(next.sentAt, message.sentAt));
     const showDate = shouldShowChatDate(message.sentAt, model.messages[index - 1]?.sentAt);
+    // A card sent right after the same sender's card is drawn as a small row, so a few cards in a row do not fill the
+    // screen. A date line or a pause longer than STACKED_CARD_WINDOW_MS starts a fresh full card.
+    const stackedAfterCard = !isFirstInGroup && !showDate && prev?.kind === 'share' && Boolean(prev.share)
+      && Date.parse(message.sentAt) - Date.parse(prev.sentAt) <= STACKED_CARD_WINDOW_MS;
     const dateLabel = showDate ? formatChatDate(message.sentAt) : '';
     const day = messageDays[index];
     const timeLabel = formatChatTime(message.sentAt);

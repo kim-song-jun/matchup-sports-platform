@@ -731,7 +731,7 @@ export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { e
 /** `status` narrows to matches still ahead of us — the list is oldest first, so an unfiltered first page can be all past matches. */
 export function useV1MyTeamMatchesInfinite(
   scope: 'applied' | 'created' | 'all',
-  options?: { enabled?: boolean; status?: 'recruiting' | 'matched' },
+  options?: { enabled?: boolean; status?: 'recruiting' | 'closed' | 'matched' },
 ) {
   const status = options?.status;
   return useInfiniteQuery({

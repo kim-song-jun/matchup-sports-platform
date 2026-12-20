@@ -4,7 +4,7 @@ import { formatKstMonthDaySlash, formatTournamentDateTimeShort } from '@/lib/dat
 import { DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
 import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { getSportAccent } from '@/lib/v1-sport-accent';
-import { chatShareCollapsedLabel, chatShareKindLabel, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
+import { chatShareCollapsedLabel, chatShareGuestLabel, chatShareKindLabel, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
 
 export type ChatShareFactIcon = 'when' | 'place' | 'sub' | 'people' | 'guest';
 
@@ -55,12 +55,6 @@ const DEADLINE_LEAD: Record<V1ChatShareKind, string> = {
 const DEADLINE_DAYS_AS_COUNTDOWN = 14;
 const MAX_TAGS = 6;
 
-const GUEST_FACT: Record<'OPEN' | 'CLOSED' | 'FILLED', (slots: number, closes: string | null) => string> = {
-  OPEN: (slots, closes) => `용병 ${slots}자리${closes ? ` · ${closes} 마감` : ''}`,
-  FILLED: () => '용병 모집이 찼어요',
-  CLOSED: () => '용병 모집이 닫혔어요',
-};
-
 function deadlineText(kind: V1ChatShareKind, deadlineAt: string | null, now: Date): string | null {
   if (!deadlineAt) return null;
   const at = Date.parse(deadlineAt);
@@ -110,7 +104,7 @@ function factsOf(view: V1ChatShareCard): ChatShareFact[] {
   const guest = view.live?.guest ?? null;
   if (guest) {
     const closes = guest.state === 'OPEN' ? formatKstMonthDaySlash(guest.closesAt) : null;
-    facts.push({ icon: 'guest', text: GUEST_FACT[guest.state](guest.slots, closes) });
+    facts.push({ icon: 'guest', text: chatShareGuestLabel(guest.state, guest.slots, closes) });
   }
   return facts;
 }

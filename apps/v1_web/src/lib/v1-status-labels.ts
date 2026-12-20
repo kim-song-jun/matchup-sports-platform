@@ -665,3 +665,14 @@ const CHAT_SHARE_VIEWER_LABEL: Record<V1ChatShareViewerCode, string> = {
 export function chatShareViewerLabel(code: V1ChatShareViewerCode): string {
   return CHAT_SHARE_VIEWER_LABEL[code];
 }
+
+const CHAT_SHARE_GUEST_LABEL: Record<'OPEN' | 'CLOSED' | 'FILLED', (slots: number, closes: string | null) => string> = {
+  OPEN: (slots, closes) => `용병 ${slots}자리${closes ? ` · ${closes} 마감` : ''}`,
+  FILLED: () => '용병 모집이 찼어요',
+  CLOSED: () => '용병 모집이 닫혔어요',
+};
+
+/** Guest recruitment line of a team schedule card; `closes` is the formatted close date, shown only while open. */
+export function chatShareGuestLabel(state: 'OPEN' | 'CLOSED' | 'FILLED', slots: number, closes: string | null): string {
+  return CHAT_SHARE_GUEST_LABEL[state](slots, closes);
+}

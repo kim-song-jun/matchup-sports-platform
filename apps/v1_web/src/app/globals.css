@@ -9089,11 +9089,23 @@ textarea.tm-chat-input-placeholder::placeholder {
   inset: 0;
 }
 
-.tm-chat-share-card-link:focus-visible,
+/* .tm-btn:active scales the link, and a transformed element becomes the containing block of its ::after — the cover would
+   shrink to the button while pressed and a release over the card body would miss the link. */
+.tm-chat-share-card-link:active:not(:disabled) {
+  transform: none;
+  background: var(--surface-soft);
+}
+
+.tm-chat-share-card-link:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+/* These fill the bubble, whose overflow:hidden would clip an outside ring. */
 .tm-chat-share-compact:focus-visible,
 .tm-chat-share-line:focus-visible {
   outline: 2px solid var(--blue500);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 /* Second and later cards sent in a row by the same person: one row without the photo head. */

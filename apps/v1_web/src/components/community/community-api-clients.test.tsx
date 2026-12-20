@@ -1040,8 +1040,9 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
         data: options?.enabled ? { items: filters.mode === 'joined' ? rows.joined ?? [] : rows.matches ?? [] } : undefined,
         isPending: !options?.enabled, isError: false, refetch: vi.fn(),
       })) as never);
-      hooks.myTeamMatches.mockImplementation(((_scope: string, options?: { enabled?: boolean }) => ({
-        data: options?.enabled ? { pages: [{ items: rows.teamMatches ?? [] }] } : undefined,
+      // Like the server, each request returns only the matches of the status it asked for.
+      hooks.myTeamMatches.mockImplementation(((_scope: string, options?: { enabled?: boolean; status?: string }) => ({
+        data: options?.enabled ? { pages: [{ items: (rows.teamMatches ?? []).filter((item) => (item as { status: string }).status === options.status) }] } : undefined,
         isPending: !options?.enabled, isError: false, refetch: vi.fn(),
       })) as never);
       hooks.myTeams.mockImplementation(((_filters: unknown, options?: { enabled?: boolean }) => ({
@@ -1072,8 +1073,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       fireEvent.click(screen.getByRole('button', { name: '공유' }));
       const sheet = await screen.findByRole('dialog', { name: '공유하기' });
       expect(hooks.mySchedule).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'scheduled' }), { enabled: true });
-      expect(hooks.myTeamMatches).toHaveBeenCalledWith('all', { enabled: true, status: 'recruiting' });
-      expect(hooks.myTeamMatches).toHaveBeenCalledWith('all', { enabled: true, status: 'matched' });
+      for (const status of ['recruiting', 'closed', 'matched']) expect(hooks.myTeamMatches).toHaveBeenCalledWith('all', { enabled: true, status });
 
       fireEvent.click(screen.getByRole('tab', { name: '매치' }));
       const titles = Array.from(sheet.querySelectorAll('.tm-chat-share-row-title')).map((node) => node.textContent);
@@ -1084,7 +1084,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       expect(screen.queryByRole('dialog', { name: '공유하기' })).not.toBeInTheDocument();
     });
 
-    it('팀 매치 탭은 우리 팀의 친선 경기만(리그·지난·취소·신청 중·거절 제외), 팀 탭은 활동 중인 팀만 · 고르면 그 종류로 보낸다', async () => {
+    it('팀 매치 탭은 우리 팀의 다가오는 친선 경기만(마감된 것도 포함, 리그·지난·신청 중·거절 제외), 팀 탭은 활동 중인 팀만 · 고르면 그 종류로 보낸다', async () => {
       const mutate = vi.fn();
       hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate, mutateAsync: vi.fn() });
       hooks.uploadImages.mockReturnValue({ mutateAsync: vi.fn() });
@@ -1095,12 +1095,13 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       readySheet({
         teamMatches: [
           teamMatch('hosted'),
+          teamMatch('closed', { status: 'closed', startsAt: '2099-10-11T10:00:00.000Z' }),
+          teamMatch('matched', { status: 'matched', startsAt: '2099-10-08T10:00:00.000Z' }),
           teamMatch('approved', { relation: 'approved', startsAt: '2099-10-09T10:00:00.000Z' }),
           teamMatch('requested', { relation: 'requested' }),
           teamMatch('rejected', { relation: 'rejected' }),
           teamMatch('league', { league: { leagueId: 'l-1' } }),
           teamMatch('past', { startsAt: '2000-01-01T00:00:00.000Z' }),
-          teamMatch('cancelled', { status: 'cancelled' }),
         ],
         teams: [
           { teamId: 'team-a', name: '가팀', status: 'active', sport: { sportId: 's', name: '풋살' }, region: { name: '서울 강남구' } },
@@ -1113,7 +1114,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       const sheet = await screen.findByRole('dialog', { name: '공유하기' });
 
       fireEvent.click(screen.getByRole('tab', { name: '팀 매치' }));
-      expect(Array.from(sheet.querySelectorAll('.tm-chat-share-row-title')).map((node) => node.textContent)).toEqual(['팀 매치 approved', '팀 매치 hosted']);
+      expect(Array.from(sheet.querySelectorAll('.tm-chat-share-row-title')).map((node) => node.textContent)).toEqual(['팀 매치 matched', '팀 매치 approved', '팀 매치 hosted', '팀 매치 closed']);
       fireEvent.click(screen.getByRole('button', { name: /팀 매치 hosted/ }));
       expect(mutate).toHaveBeenLastCalledWith({ share: { kind: 'team_match', targetId: 'hosted' } }, expect.anything());
 

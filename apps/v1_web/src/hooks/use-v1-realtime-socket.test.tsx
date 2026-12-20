@@ -622,6 +622,25 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     cleanup();
   });
 
+  it('상태 없는 공유 카드도 방 목록 미리보기는 캐시에서 바꾸고, 방의 메시지만 다시 받는다', async () => {
+    const server: Server = {
+      messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')],
+      rooms: [roomItem('room-1', 0, 'b-0', '2026-12-20T10:00:00.000Z')],
+      reads: {},
+    };
+    const { queryClient, settle, cleanup } = await mountRoom(server, { list: true });
+    const list = () => queryClient.getQueryData<CursorPage<V1ChatRoom>>([...v1Keys.chatRooms(), 'list', { limit: 50 }]);
+
+    // `listeners` keeps only the last handler; the room hook and the list hook both receive the socket event.
+    const deliver = (payload: unknown) => mockSocket.on.mock.calls.filter(([name]) => name === 'chat:message').forEach(([, handler]) => handler(payload));
+    deliver(event('sh-4', '2026-12-20T10:01:00.000Z', { messageType: 'share', content: '[매치] 일요 풋살', shareCard: chatShareRoomSnapshot(chatShareCardFixture('match')) }));
+    await settle();
+
+    expect(list()?.items[0]).toMatchObject({ unreadCount: 1, lastMessage: { messageId: 'sh-4', contentPreview: '[매치] 일요 풋살' } });
+    expect(server.reads).toEqual({ detail: 2, messages: 2, list: 1 });
+    cleanup();
+  });
+
   it('메시지를 다시 받는 중에 온 메시지는 캐시에 넣지 않고 다시 받아, 늦게 온 옛 응답에 덮이지 않는다', async () => {
     const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
     const { queryClient, page, settle, cleanup } = await mountRoom(server);

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOME_LAYOUT_MEMORY_KEY, writeHomeTopCardsMemory } from './home-layout-hint';
 import { HOME_LAYOUT_INIT_SCRIPT } from './home-layout-init-script';
-import { clearStoredV1Session, saveStoredV1Session, V1_USER_ID_KEY } from './session-storage';
+import { clearStoredV1Session, saveStoredV1Session, V1_SESSION_HINT_KEY, V1_USER_ID_KEY } from './session-storage';
 
 const html = document.documentElement;
 
@@ -38,8 +38,32 @@ describe('HOME_LAYOUT_INIT_SCRIPT', () => {
     window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({ nextGame: 'yes', pendingReviews: 'triple' }));
     expect(runInitScript()).toMatchObject({ next: '1', reviews: 'double' });
 
+  });
+
+  it('모양 기억이 깨져도 로그인한 사람은 로그인으로 두고 모양만 기본값', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
     window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, '{not json');
-    expect(runInitScript()).toMatchObject({ session: 'guest' });
+    expect(runInitScript()).toEqual({ session: 'member', next: '1', reviews: 'double' });
+  });
+
+  it('운영 빌드는 로그인 힌트(teameet.v1.session=active)만 보고, 깨진 모양 기억에도 로그인을 유지한다', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+    const { HOME_LAYOUT_INIT_SCRIPT: productionScript } = await import('./home-layout-init-script');
+    vi.unstubAllEnvs();
+    const run = () => {
+      new Function(productionScript)();
+      return html.getAttribute('data-v1-session');
+    };
+
+    window.localStorage.setItem(V1_SESSION_HINT_KEY, 'active');
+    window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, '{not json');
+    expect(run()).toBe('member');
+    expect(html.getAttribute('data-home-reviews')).toBe('double');
+
+    window.localStorage.removeItem(V1_SESSION_HINT_KEY);
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    expect(run()).toBe('guest');
   });
 
   it('저장소를 읽을 수 없으면 손님 화면으로 둔다', () => {

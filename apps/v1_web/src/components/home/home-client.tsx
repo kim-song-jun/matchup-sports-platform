@@ -17,7 +17,7 @@ import { EMPTY_WEATHER, getIdleWeather, toHomeChatRooms, toHomeModel, withoutHom
 import type { HomeViewModel } from './home.types';
 import { getHomeViewModel } from './home.view-model';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
-import { writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
+import { SESSION_ATTRIBUTE, writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { decideHomeBanners } from '@/lib/home-banner-policy';
 import { usePendingReviewsSummary } from '@/components/tournaments/pending-review-card';
@@ -35,7 +35,12 @@ export function HomePageClient() {
   const onboardingCompleted = query.data?.viewer?.onboardingStatus === 'completed';
   // 요청을 켤지는 마운트 뒤 읽은 세션 힌트로 정한다(서버 렌더에는 저장소가 없다). 화면 모양은 <html> 속성 CSS 가 정한다.
   const [sessionHint, setSessionHint] = useState<boolean | null>(null);
-  useEffect(() => { setSessionHint(hasStoredV1Session()); }, []);
+  useEffect(() => {
+    const hint = hasStoredV1Session();
+    setSessionHint(hint);
+    // 첫 페인트 스크립트는 문서를 처음 열 때만 돈다 — 다른 탭에서 로그인·로그아웃한 뒤 이 탭에서 홈으로 넘어오면 속성이 낡아 있다.
+    document.documentElement.setAttribute(SESSION_ATTRIBUTE, hint ? 'member' : 'guest');
+  }, []);
   // 로그인만 알면 되는 요청은 홈 응답을 기다리지 않고 세션 힌트로 바로 출발한다. 응답이 오면 응답이 이긴다.
   const signedIn = query.data ? isAuthenticated : sessionHint === true;
   const authPending = !query.data;

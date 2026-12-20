@@ -245,6 +245,17 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     expect(state.chatRooms.every((call) => call.enabled === false)).toBe(true);
   });
 
+  it('다른 탭에서 로그인해 속성이 낡았어도(손님) 홈에 들어오면 로그인으로 다시 맞춘다', async () => {
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    expect(document.documentElement.getAttribute('data-v1-session')).toBe('guest');
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+
+    const { container } = render(tree());
+
+    await waitFor(() => expect(document.documentElement.getAttribute('data-v1-session')).toBe('member'));
+    expect(shownByText(container, GUEST_CHAT_COPY)).toHaveLength(0);
+  });
+
   it('완성 화면을 본 뒤 그 모양을 기억하고 <html> 속성도 바로 고친다', async () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
     state.home = memberHome(false);

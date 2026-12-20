@@ -23,9 +23,9 @@ const useV1AllTournamentsMock = vi.hoisted(() =>
 const useV1TournamentsMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false })),
 );
-// 옆 "진행 중인 대회" 위젯은 열린 대회 목록 앞 4개를 따로 받는다(리그 추천의 kind=league 조회와 다른 요청).
+// 옆 "진행 중인 대회" 위젯은 진행 중(in_progress) 대회 앞 4개를 따로 받는다(리그 추천의 kind=league 조회와 다른 요청).
 const sidebarTournamentsMock = vi.hoisted(() =>
-  vi.fn(() => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false, isLoading: false })),
+  vi.fn((_params?: { status?: string; limit?: number }) => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false, isLoading: false })),
 );
 const useV1TeamMatchesMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TeamMatch[] }, isPending: false, isError: false })),
@@ -49,7 +49,8 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1PendingTournamentReviews: reviewMocks.tournamentPending,
     useV1Reviews: reviewMocks.eventPending,
     useV1AllTournaments: useV1AllTournamentsMock,
-    useV1Tournaments: (params?: { kind?: string }) => (params?.kind === 'league' ? useV1TournamentsMock() : sidebarTournamentsMock()),
+    useV1Tournaments: (params?: { kind?: string; status?: string; limit?: number }) =>
+      (params?.kind === 'league' ? useV1TournamentsMock() : sidebarTournamentsMock(params)),
     useV1TeamMatches: useV1TeamMatchesMock,
     useV1LeagueMatches: () => ({
       data: {
@@ -254,6 +255,43 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
 
     const link = screen.getByRole('link', { name: /테스트 대회/ });
     expect(link).toHaveAttribute('href', '/tournaments/tour-1');
+  });
+
+  it('"진행 중인 대회" 위젯은 접수 중이 아니라 진행 중 상태의 대회만 요청한다', () => {
+    sidebarTournamentsMock.mockClear();
+    render(<HomePageView model={buildModel()} />);
+
+    expect(screen.getByText('진행 중인 대회')).toBeInTheDocument();
+    expect(sidebarTournamentsMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'in_progress' }));
+    expect(sidebarTournamentsMock).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'open' }));
+    // 비어 있을 때 문구도 제목과 같은 말이다 — 접수 중 대회가 없다는 안내가 아니다.
+    expect(screen.getByText('지금 진행 중인 대회가 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText('현재 모집 중인 대회가 없어요.')).not.toBeInTheDocument();
+  });
+});
+
+describe('HomePageView — 대기 중인 신청 부제', () => {
+  const pendingStats = {
+    monthlyActivity: 0,
+    monthlyActivitySub: '대기 중인 신청 2건',
+    mannerScore: '90',
+    mannerScoreSub: '상위 10%',
+    joined: 0,
+    trustState: 'ok',
+    pending: '대기 중인 신청 2건',
+  };
+
+  it('링크가 있으면 부제를 눌러 신청·참여 매치(개인 매치)로 간다', () => {
+    render(<HomePageView model={buildModel({ stats: pendingStats, pendingApplicationsHref: '/my/matches/joined?type=personal' })} />);
+
+    expect(screen.getByRole('link', { name: '대기 중인 신청 2건' })).toHaveAttribute('href', '/my/matches/joined?type=personal');
+  });
+
+  it('대기 중인 신청이 없을 때의 부제는 링크가 아니라 글자만이다', () => {
+    render(<HomePageView model={buildModel({ stats: { ...pendingStats, monthlyActivitySub: '매치·팀 경기·대회 합산' } })} />);
+
+    expect(screen.getByText('매치·팀 경기·대회 합산')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '매치·팀 경기·대회 합산' })).not.toBeInTheDocument();
   });
 });
 

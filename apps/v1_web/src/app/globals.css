@@ -3061,6 +3061,23 @@ label.tm-btn:focus-within {
   align-items: flex-start;
 }
 
+/* 이번 달 경기 부제의 「대기 중인 신청 N건」 링크 — 글자 줄(16px)은 그대로 두고 누르는 영역만 44px 로 넓힌다. */
+.tm-home-pending-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--spacing-11);
+  margin: calc((16px - var(--spacing-11)) / 2) 0;
+  color: var(--blue700);
+  font-weight: 600;
+}
+
+.tm-home-pending-link:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
 .tm-featured-media {
   /* 고정 height 대신 비율 고정 — 카드 폭이 breakpoint별로 달라져도 동일한 crop 유지 */
   aspect-ratio: var(--tm-featured-media-ratio);

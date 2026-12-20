@@ -238,6 +238,14 @@ describe('patchChatScheduleRsvp', () => {
     expect(after.pageParams).toBe(before.pageParams);
   });
 
+  it('null 을 돌려주면 그 일정의 카드에서 응답 칸이 모든 쪽에서 사라진다', () => {
+    const after = patchChatScheduleRsvp(data(), 'schedule-1', () => null);
+
+    expect(after.pages.flatMap((p) => p.items).map((item) => [item.messageId, Boolean(item.shareCard?.rsvp)])).toEqual([
+      ['c', false], ['b', true], ['a', false], ['z', false],
+    ]);
+  });
+
   it('응답 칸이 없는 카드(팀 방이 아닌 곳)는 건드리지 않는다', () => {
     const before: ChatMessagePages = { pageParams: [null], pages: [page([withCard('c', 'schedule-1', null)], false)] };
 

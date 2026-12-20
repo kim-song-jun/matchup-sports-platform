@@ -253,7 +253,7 @@ export async function rereadChatPages(
 export function patchChatScheduleRsvp(
   data: ChatMessagePages,
   scheduleId: string,
-  update: (rsvp: V1ChatShareRsvp) => V1ChatShareRsvp,
+  update: (rsvp: V1ChatShareRsvp) => V1ChatShareRsvp | null,
 ): ChatMessagePages {
   let changed = false;
   const pages = data.pages.map((page) => {

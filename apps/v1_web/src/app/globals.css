@@ -9326,10 +9326,6 @@ textarea.tm-chat-input-placeholder::placeholder {
   color: var(--blue700);
 }
 
-.tm-chat-share-card-rsvp-choice[aria-disabled='true'] {
-  cursor: progress;
-}
-
 /* The bubble clips what sticks out of it, so the ring is drawn inside the button. */
 .tm-chat-share-card-rsvp-choice:focus-visible {
   outline: 2px solid var(--blue500);

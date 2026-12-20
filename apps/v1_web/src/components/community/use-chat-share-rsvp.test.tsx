@@ -17,21 +17,27 @@ const PAGES_KEY = v1Keys.chatMessagePages('room-1', 30);
 
 /** What the "server" does with the next PUT and the schedule read after a refused one. */
 const server$ = {
-  put: { status: 200 as number, body: {} as JsonBodyType, hold: null as Promise<void> | null },
+  put: { status: 200 as number, body: {} as JsonBodyType, hold: null as Promise<void> | null, queue: [] as Array<{ status: number; body: JsonBodyType }> },
   puts: [] as Array<{ body: { status: string; expectedVersion: number }; idempotencyKey: string | null }>,
   detail: { status: 200 as number, body: {} as JsonBodyType },
   detailReads: 0,
 };
 const ok = (data: unknown) => ({ status: 200, body: { status: 'success', data, timestamp } });
 const failure = (statusCode: number, code: string) => ({ status: statusCode, body: { status: 'error', statusCode, code, message: code, timestamp } });
+const queuePut = (...responses: Array<{ status: number; body: JsonBodyType }>) => { server$.put.queue.push(...responses); };
+const answerOk = (status: string, version: number, waitlistPosition: number | null = null) => ok({ status, version, waitlistPosition, counts: {}, replayed: false });
 const setPut = (response: { status: number; body: JsonBodyType }) => { server$.put.status = response.status; server$.put.body = response.body; };
 const setDetail = (response: { status: number; body: JsonBodyType }) => { server$.detail.status = response.status; server$.detail.body = response.body; };
 
 const server = setupServer(
   http.put('*/api/v1/teams/team-1/schedules/:scheduleId/attendance/me', async ({ request }) => {
     server$.puts.push({ body: await request.json() as { status: string; expectedVersion: number }, idempotencyKey: request.headers.get('Idempotency-Key') });
-    if (server$.put.hold) await server$.put.hold;
-    return HttpResponse.json(server$.put.body, { status: server$.put.status });
+    // Only the first answer waits: the answers queued behind it are what the test is about.
+    const hold = server$.put.hold;
+    server$.put.hold = null;
+    if (hold) await hold;
+    const next = server$.put.queue.shift();
+    return HttpResponse.json(next?.body ?? server$.put.body, { status: next?.status ?? server$.put.status });
   }),
   http.get('*/api/v1/teams/team-1/schedules/:scheduleId', () => {
     server$.detailReads += 1;
@@ -46,6 +52,7 @@ afterEach(() => {
   server.resetHandlers();
   Object.assign(server$, { puts: [], detailReads: 0 });
   server$.put.hold = null;
+  server$.put.queue = [];
 });
 
 function message(id: string, scheduleId: string, rsvp: V1ChatShareRsvp | null): V1ChatMessage {
@@ -236,20 +243,202 @@ describe('useChatShareRsvp', () => {
     expect(client.getQueryState(PAGES_KEY)?.isInvalidated).toBe(true);
   });
 
-  it('같은 일정의 답이 나가는 중이면 두 번째 답은 보내지 않는다', async () => {
-    const { answer, target } = setup();
-    let release: () => void = () => undefined;
-    server$.put.hold = new Promise((resolve) => { release = resolve; });
-    setPut(ok({ status: 'GOING', version: 1, waitlistPosition: null, counts: {}, replayed: false }));
+  describe('나가는 중에 이어서 누르면', () => {
+    const hold = () => {
+      let release: () => void = () => undefined;
+      server$.put.hold = new Promise((resolve) => { release = resolve; });
+      return () => release();
+    };
+    const SHOWN = (status: string, version: number) => ({ status, version, waitlistPosition: null });
 
-    let first: Promise<string | null> = Promise.resolve(null);
-    act(() => { first = answer(target(), 'GOING'); });
-    await waitFor(() => expect(server$.puts).toHaveLength(1));
-    const second = await answer(target(), 'NOT_GOING');
-    release();
-    await act(async () => { await first; });
+    it('참석을 누른 뒤 곧바로 불참을 누르면 마지막 선택이 첫 응답의 새 버전으로 이어서 나간다 — 정확히 두 번', async () => {
+      const { answer, cards, target } = setup();
+      const release = hold();
+      queuePut(answerOk('GOING', 1), answerOk('NOT_GOING', 2));
 
-    expect(second).toBeNull();
-    expect(server$.puts).toHaveLength(1);
+      let first: Promise<string | null> = Promise.resolve(null);
+      let second: Promise<string | null> = Promise.resolve(null);
+      act(() => { first = answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      act(() => { second = answer(target(), 'NOT_GOING'); });
+      // The card already shows the last choice while the first answer is still on its way.
+      for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]?.response).toEqual(SHOWN('NOT_GOING', 0));
+
+      release();
+      await act(async () => { await Promise.all([first, second]); });
+
+      expect(server$.puts.map((put) => put.body)).toEqual([
+        { status: 'GOING', expectedVersion: 0 },
+        { status: 'NOT_GOING', expectedVersion: 1 },
+      ]);
+      for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]?.response).toEqual(SHOWN('NOT_GOING', 2));
+      await expect(first).resolves.toBeNull();
+      await expect(second).resolves.toBeNull();
+    });
+
+    it('여러 번 눌러도 마지막 하나만 나가고, 가운데 선택은 보내지 않는다', async () => {
+      const { answer, cards, target } = setup();
+      const release = hold();
+      queuePut(answerOk('GOING', 1), answerOk('NOT_GOING', 2));
+
+      act(() => { void answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      let last: Promise<string | null> = Promise.resolve(null);
+      act(() => {
+        void answer(target(), 'MAYBE');
+        last = answer(target(), 'NOT_GOING');
+      });
+      release();
+      await act(async () => { await last; });
+
+      expect(server$.puts.map((put) => put.body.status)).toEqual(['GOING', 'NOT_GOING']);
+      expect(cards().m4?.response).toEqual(SHOWN('NOT_GOING', 2));
+    });
+
+    it('마지막 선택이 첫 응답의 결과와 같으면 더 보내지 않는다', async () => {
+      const { answer, cards, target } = setup();
+      const release = hold();
+      queuePut(answerOk('GOING', 1));
+
+      act(() => { void answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      let last: Promise<string | null> = Promise.resolve(null);
+      act(() => {
+        void answer(target(), 'NOT_GOING');
+        last = answer(target(), 'GOING');
+      });
+      release();
+      await act(async () => { await last; });
+
+      expect(server$.puts).toHaveLength(1);
+      expect(cards().m4?.response).toEqual(SHOWN('GOING', 1));
+    });
+
+    it('첫 응답이 실패해도 마지막 선택은 보내 본다 — 같은 버전으로', async () => {
+      const { answer, cards, target } = setup();
+      const release = hold();
+      queuePut(failure(400, 'VALIDATION_FAILED'), answerOk('NOT_GOING', 1));
+
+      act(() => { void answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      let last: Promise<string | null> = Promise.resolve(null);
+      act(() => { last = answer(target(), 'NOT_GOING'); });
+      release();
+      const message = await act(async () => last);
+
+      expect(message).toBeNull();
+      expect(server$.puts.map((put) => put.body)).toEqual([
+        { status: 'GOING', expectedVersion: 0 },
+        { status: 'NOT_GOING', expectedVersion: 0 },
+      ]);
+      expect(cards().m4?.response).toEqual(SHOWN('NOT_GOING', 1));
+    });
+
+    it('마지막 선택이 실패하면 첫 응답이 확정한 값으로 돌아가고 이유를 돌려준다', async () => {
+      const { answer, cards, target } = setup();
+      const release = hold();
+      queuePut(answerOk('GOING', 1), failure(400, 'VALIDATION_FAILED'));
+
+      act(() => { void answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      let last: Promise<string | null> = Promise.resolve(null);
+      act(() => { last = answer(target(), 'NOT_GOING'); });
+      release();
+      const message = await act(async () => last);
+
+      expect(message).toEqual(expect.any(String));
+      for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]?.response).toEqual(SHOWN('GOING', 1));
+    });
+
+    it('첫 응답이 낡은 버전이라 거절되면 서버의 지금 버전으로 마지막 선택을 보낸다', async () => {
+      const { answer, cards, target } = setup();
+      const release = hold();
+      queuePut(failure(409, 'VERSION_CONFLICT'), answerOk('MAYBE', 4));
+      setDetail(ok({ id: 'schedule-1', state: 'SCHEDULED', rsvpDeadlineAt: '2099-01-01T00:00:00.000Z', myAttendance: { status: 'NOT_GOING', version: 3, waitlistPosition: null } }));
+
+      act(() => { void answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      let last: Promise<string | null> = Promise.resolve(null);
+      act(() => { last = answer(target(), 'MAYBE'); });
+      release();
+      await act(async () => { await last; });
+
+      expect(server$.puts.map((put) => put.body)).toEqual([
+        { status: 'GOING', expectedVersion: 0 },
+        { status: 'MAYBE', expectedVersion: 3 },
+      ]);
+      expect(cards().m4?.response).toEqual(SHOWN('MAYBE', 4));
+    });
+
+    it('안내 창이 따로 뜨는 거절이면 이어서 누른 선택도 보내지 않고 카드를 되돌린다', async () => {
+      const { answer, cards, target } = setup(answered('MAYBE', 2));
+      const release = hold();
+      queuePut(failure(403, 'ACTIVITY_PROFILE_REQUIRED'));
+
+      act(() => { void answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      let last: Promise<string | null> = Promise.resolve(null);
+      act(() => { last = answer(target(), 'NOT_GOING'); });
+      release();
+      const message = await act(async () => last);
+
+      expect(message).toBeNull();
+      expect(server$.puts).toHaveLength(1);
+      for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]?.response).toEqual(SHOWN('MAYBE', 2));
+    });
+
+    it('거절된 사이 마감이 지난 것으로 확인되면 마지막 선택은 보내지 않는다', async () => {
+      const { answer, cards, target } = setup();
+      const release = hold();
+      queuePut(failure(409, 'RSVP_DEADLINE_PASSED'));
+      setDetail(ok({ id: 'schedule-1', state: 'SCHEDULED', rsvpDeadlineAt: '2026-12-20T00:00:00.000Z', myAttendance: null }));
+
+      act(() => { void answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      let last: Promise<string | null> = Promise.resolve(null);
+      act(() => { last = answer(target(), 'MAYBE'); });
+      release();
+      await act(async () => { await last; });
+
+      expect(server$.puts).toHaveLength(1);
+      expect(cards().m4).toMatchObject({ open: false, response: null });
+    });
+  });
+
+  describe('팀을 떠났거나 일정이 사라져 더는 답할 수 없을 때', () => {
+    it.each([
+      ['PERMISSION_DENIED', 403],
+      ['NOT_FOUND_OR_ARCHIVED', 404],
+    ] as const)('%s: 그 일정의 모든 카드(오래된 쪽 포함)에서 응답 칸이 사라지고, 방 메시지를 다시 읽게 한다', async (code, statusCode) => {
+      const { client, answer, cards, target } = setup(answered('MAYBE', 2));
+      setPut(failure(statusCode, code));
+
+      const message = await act(async () => answer(target(), 'GOING'));
+
+      expect(message).toEqual(expect.any(String));
+      for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]).toBeNull();
+      // Another schedule's card in the same room keeps its buttons.
+      expect(cards().m3).toMatchObject({ open: true });
+      expect(client.getQueryState(PAGES_KEY)?.isInvalidated).toBe(true);
+      // Nothing to re-read: the answer is not coming back.
+      expect(server$.detailReads).toBe(0);
+    });
+
+    it('나가는 중에 이어서 누른 선택도 보내지 않는다', async () => {
+      const { answer, cards, target } = setup();
+      let release: () => void = () => undefined;
+      server$.put.hold = new Promise((resolve) => { release = resolve; });
+      setPut(failure(403, 'PERMISSION_DENIED'));
+
+      act(() => { void answer(target(), 'GOING'); });
+      await waitFor(() => expect(server$.puts).toHaveLength(1));
+      let last: Promise<string | null> = Promise.resolve(null);
+      act(() => { last = answer(target(), 'NOT_GOING'); });
+      release();
+      await act(async () => { await last; });
+
+      expect(server$.puts).toHaveLength(1);
+      expect(cards().m4).toBeNull();
+    });
   });
 });

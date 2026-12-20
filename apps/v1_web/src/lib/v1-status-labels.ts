@@ -701,6 +701,9 @@ const CHAT_SHARE_RSVP_LABEL: Record<V1ClientSettableAttendanceStatus, string> = 
 /** The three answer buttons of a team schedule card, in the order they are drawn. */
 export const CHAT_SHARE_RSVP_CHOICES: readonly V1ClientSettableAttendanceStatus[] = ['GOING', 'MAYBE', 'NOT_GOING'];
 
+/** Shown in place of the note while an answer is on its way. */
+export const CHAT_SHARE_RSVP_PENDING_NOTE = '응답을 보내고 있어요';
+
 export function chatShareRsvpChoiceLabel(status: V1ClientSettableAttendanceStatus): string {
   return CHAT_SHARE_RSVP_LABEL[status];
 }

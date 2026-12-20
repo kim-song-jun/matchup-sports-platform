@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { toChatShareCardModel } from '@/lib/chat-share-card';
 import { chatShareCardFixture, chatShareRoomSnapshot, chatShareRsvpFixture, unavailableChatShareCardFixture } from '@/test/msw/chat-share-cards';
@@ -288,20 +288,62 @@ describe('ChatShareCard — 팀 방 참석 응답', () => {
     expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ teamId: 'team-1', scheduleId: 'schedule-1', version: 4 }), 'NOT_GOING');
   });
 
-  it('보내는 동안은 다른 버튼을 눌러도 한 번만 나가고(aria-disabled), 끝나면 다시 누를 수 있다', async () => {
+  it('보내는 동안 누른 버튼에 돌아가는 표시와 안내가 보이고, 이어서 누른 선택도 그대로 넘어간다', async () => {
     let finish: (message: string | null) => void = () => undefined;
-    const onAnswer = vi.fn<ChatShareRsvpAnswer>(() => new Promise((resolve) => { finish = resolve; }));
+    const run = new Promise<string | null>((resolve) => { finish = resolve; });
+    // Taps made meanwhile share the run's result, as the real answer function does.
+    const onAnswer = vi.fn<ChatShareRsvpAnswer>(() => run);
+    const { container } = renderRsvp(schedule(chatShareRsvpFixture()), onAnswer);
+
+    fireEvent.click(choice('참석'));
+    await waitFor(() => expect(choice('참석').querySelector('.tm-spinner')).not.toBeNull());
+    expect(screen.getByText('응답을 보내고 있어요')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '토요 정기 훈련 참석 응답' })).toHaveAttribute('aria-busy', 'true');
+
+    fireEvent.click(choice('불참'));
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenLastCalledWith(expect.anything(), 'NOT_GOING');
+    // Only the latest tap shows the pending mark.
+    await waitFor(() => expect(choice('불참').querySelector('.tm-spinner')).not.toBeNull());
+    expect(choice('참석').querySelector('.tm-spinner')).toBeNull();
+    expect(container.querySelectorAll('.tm-spinner')).toHaveLength(1);
+
+    finish(null);
+    await waitFor(() => expect(container.querySelector('.tm-spinner')).toBeNull());
+    expect(screen.getByRole('group', { name: '토요 정기 훈련 참석 응답' })).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByText('내 응답: 아직 안 했어요')).toBeInTheDocument();
+  });
+
+  it('이어서 누른 선택이 있으면 그 결과만 알림으로 보인다', async () => {
+    let finish: (message: string | null) => void = () => undefined;
+    const run = new Promise<string | null>((resolve) => { finish = resolve; });
+    const onAnswer = vi.fn<ChatShareRsvpAnswer>(() => run);
     renderRsvp(schedule(chatShareRsvpFixture()), onAnswer);
 
     fireEvent.click(choice('참석'));
-    await waitFor(() => expect(choice('미정')).toHaveAttribute('aria-disabled', 'true'));
-    fireEvent.click(choice('미정'));
-    expect(onAnswer).toHaveBeenCalledTimes(1);
+    fireEvent.click(choice('불참'));
+    finish('이미 마감됐어요');
 
-    finish(null);
-    await waitFor(() => expect(choice('미정')).toHaveAttribute('aria-disabled', 'false'));
-    fireEvent.click(choice('미정'));
-    expect(onAnswer).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('alert')).toHaveTextContent('이미 마감됐어요');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('먼저 누른 답의 늦은 결과가 나중에 누른 선택의 표시를 덮지 않는다', async () => {
+    const settle: Array<(message: string | null) => void> = [];
+    const onAnswer = vi.fn<ChatShareRsvpAnswer>(() => new Promise((resolve) => { settle.push(resolve); }));
+    const { container } = renderRsvp(schedule(chatShareRsvpFixture()), onAnswer);
+
+    fireEvent.click(choice('참석'));
+    fireEvent.click(choice('불참'));
+    await waitFor(() => expect(settle).toHaveLength(2));
+    await act(async () => { settle[0]('옛 실패'); });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(choice('불참').querySelector('.tm-spinner')).not.toBeNull();
+    expect(container.querySelectorAll('.tm-spinner')).toHaveLength(1);
+
+    settle[1](null);
+    await waitFor(() => expect(container.querySelector('.tm-spinner')).toBeNull());
   });
 
   it('실패 이유는 카드 안에 알림으로 뜨고, 다음에 누르면 사라진다', async () => {

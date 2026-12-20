@@ -51,6 +51,7 @@ import {
   MySchedulePageView,
 } from './team-schedules-page';
 import type {
+  MyScheduleStatusFilter,
   MyScheduleViewModel,
   ScheduleDetailViewModel,
   ScheduleFormDraft,
@@ -852,21 +853,34 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
 
 // ── 내 일정 (GET /me/schedule) ────────────────────────────────────────────────
 
+const MY_SCHEDULE_STATUS_OPTIONS: MyScheduleViewModel['statusOptions'] = [
+  { value: 'all', label: '전체' },
+  { value: 'scheduled', label: '예정' },
+  { value: 'past', label: '지난' },
+  { value: 'cancelled', label: '취소됨' },
+  { value: 'completed', label: '완료' },
+];
+
+const MY_SCHEDULE_EMPTY_COPY: Record<MyScheduleStatusFilter, { title: string; sub: string }> = {
+  all: { title: '예정된 일정이 없어요', sub: '소속 팀에서 일정을 등록하면 여기서 한 번에 확인할 수 있어요.' },
+  scheduled: { title: '예정된 일정이 없어요', sub: '소속 팀에서 일정을 등록하면 여기서 한 번에 확인할 수 있어요.' },
+  past: { title: '결과를 기다리는 지난 일정이 없어요', sub: '끝났는데 결과가 아직 정리되지 않은 일정이 여기에 모여요.' },
+  cancelled: { title: '취소된 일정이 없어요', sub: '취소된 일정이 생기면 여기에 모여요.' },
+  completed: { title: '완료된 일정이 없어요', sub: '일정이 끝나고 결과가 정리되면 여기에 모여요.' },
+};
+
 export function MySchedulePageClient() {
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
-  const requestedStatus = searchParams.get('status');
-  const urlStatus = requestedStatus === 'scheduled' || requestedStatus === 'cancelled' || requestedStatus === 'completed'
-    ? requestedStatus
-    : 'all';
-  const [statusFilter, setStatusFilter] = useState<MyScheduleViewModel['statusFilter']>(urlStatus);
+  const urlStatus = MY_SCHEDULE_STATUS_OPTIONS.find((option) => option.value === searchParams.get('status'))?.value ?? 'all';
+  const [statusFilter, setStatusFilter] = useState<MyScheduleStatusFilter>(urlStatus);
   useEffect(() => {
     // 이전 Next query가 늦게 도착해도 실제 URL의 마지막 선택을 덮지 않는다.
     if (window.location.pathname === '/my/schedule' && new URLSearchParams(window.location.search).toString() !== queryString) return;
     setStatusFilter(urlStatus);
   }, [urlStatus, queryString]);
 
-  function schedulePathForStatus(status: MyScheduleViewModel['statusFilter']) {
+  function schedulePathForStatus(status: MyScheduleStatusFilter) {
     const currentLocation = typeof window !== 'undefined' && window.location.pathname === '/my/schedule' ? window.location : null;
     const params = new URLSearchParams(currentLocation?.search ?? queryString);
     if (status === 'all') params.delete('status');
@@ -888,12 +902,7 @@ export function MySchedulePageClient() {
       // Next native-history 연동으로 query와 앱 history stamp를 함께 갱신한다.
       window.history.replaceState(null, '', schedulePathForStatus(value));
     },
-    statusOptions: [
-      { value: 'all', label: '전체' },
-      { value: 'scheduled', label: '예정' },
-      { value: 'cancelled', label: '취소됨' },
-      { value: 'completed', label: '완료' },
-    ],
+    statusOptions: MY_SCHEDULE_STATUS_OPTIONS,
     items: (query.data?.items ?? []).map((item) => {
       const display = myScheduleStateDisplay(item, new Date());
       return {
@@ -913,8 +922,8 @@ export function MySchedulePageClient() {
     loading: query.isLoading,
     error: query.isError,
     onRetry: () => void query.refetch(),
-    emptyTitle: '예정된 일정이 없어요',
-    emptySub: '소속 팀에서 일정을 등록하면 여기서 한 번에 확인할 수 있어요.',
+    emptyTitle: MY_SCHEDULE_EMPTY_COPY[statusFilter].title,
+    emptySub: MY_SCHEDULE_EMPTY_COPY[statusFilter].sub,
   };
 
   return <MySchedulePageView model={model} />;

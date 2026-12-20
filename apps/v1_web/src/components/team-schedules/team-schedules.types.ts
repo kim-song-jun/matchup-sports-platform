@@ -318,10 +318,13 @@ export type MyScheduleItemModel = {
   href: string;
 };
 
+/** 「지난」 = 끝났는데 결과가 정해지지 않아 예정으로 남은 일정(서버 `status=past`). */
+export type MyScheduleStatusFilter = 'all' | 'scheduled' | 'past' | 'cancelled' | 'completed';
+
 export type MyScheduleViewModel = {
-  statusFilter: 'all' | 'scheduled' | 'cancelled' | 'completed';
-  onStatusFilterChange: (value: 'all' | 'scheduled' | 'cancelled' | 'completed') => void;
-  statusOptions: Array<{ value: 'all' | 'scheduled' | 'cancelled' | 'completed'; label: string }>;
+  statusFilter: MyScheduleStatusFilter;
+  onStatusFilterChange: (value: MyScheduleStatusFilter) => void;
+  statusOptions: Array<{ value: MyScheduleStatusFilter; label: string }>;
   items: MyScheduleItemModel[];
   loading: boolean;
   error: boolean;

@@ -92,7 +92,7 @@ describe('MySchedulePage — 빈 상태 / 데이터 렌더링', () => {
     expect(link).toHaveTextContent('참석');
   });
 
-  it('끝났는데 예정으로 남은 일정은 「지난」, 앞으로 올 일정은 「예정」 배지로 보여준다', () => {
+  it('끝났는데 예정으로 남은 일정은 「기록 대기」, 앞으로 올 일정은 「예정」 배지로 보여준다', () => {
     const DAY = 24 * 60 * 60 * 1_000;
     const at = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY).toISOString();
     myScheduleApiMocks.useV1MySchedule.mockReturnValue({
@@ -111,7 +111,7 @@ describe('MySchedulePage — 빈 상태 / 데이터 렌더링', () => {
     render(MySchedulePage());
 
     expect(screen.getByRole('link', { name: /다음 훈련/ })).toHaveTextContent('예정');
-    expect(screen.getByRole('link', { name: /지난 경기/ })).toHaveTextContent('지난');
+    expect(screen.getByRole('link', { name: /지난 경기/ })).toHaveTextContent('기록 대기');
     expect(screen.getByRole('link', { name: /지난 경기/ })).not.toHaveTextContent('예정');
   });
 
@@ -183,6 +183,46 @@ describe('MySchedulePage — 상태 필터 상호작용', () => {
     fireEvent.click(screen.getByRole('button', { name: '완료' }));
 
     expect(myScheduleApiMocks.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status: 'completed' });
+  });
+
+  it('상태 칩은 전체·예정·지난·취소됨·완료 순이고, 지난을 누르면 status=past 로 조회한다', () => {
+    myScheduleApiMocks.useV1MySchedule.mockReturnValue({
+      data: { items: [], nextCursor: null },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(MySchedulePage());
+
+    const chips = screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-pressed'));
+    expect(chips.map((chip) => chip.textContent)).toEqual(['전체', '예정', '지난', '취소됨', '완료']);
+
+    fireEvent.click(screen.getByRole('button', { name: '지난' }));
+
+    expect(myScheduleApiMocks.useV1MySchedule).toHaveBeenLastCalledWith({ limit: 50, status: 'past' });
+    expect(screen.getByRole('button', { name: '지난' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '예정' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('칩마다 빈 상태 문구가 그 칩의 말로 나온다(지난·완료·취소됨이 「예정된 일정이 없어요」라고 하지 않는다)', () => {
+    myScheduleApiMocks.useV1MySchedule.mockReturnValue({
+      data: { items: [], nextCursor: null },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(MySchedulePage());
+
+    fireEvent.click(screen.getByRole('button', { name: '지난' }));
+    expect(screen.getByText('결과를 기다리는 지난 일정이 없어요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '완료' }));
+    expect(screen.getByText('완료된 일정이 없어요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '취소됨' }));
+    expect(screen.getByText('취소된 일정이 없어요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '예정' }));
+    expect(screen.getByText('예정된 일정이 없어요')).toBeInTheDocument();
   });
 
   it('전체로 되돌리면 status 파라미터가 다시 사라진다', () => {

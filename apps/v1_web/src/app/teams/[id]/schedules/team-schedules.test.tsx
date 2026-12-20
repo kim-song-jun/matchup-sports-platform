@@ -230,13 +230,13 @@ describe('TeamSchedulesPage — 목록 라우트 권한 게이팅', () => {
     expect(badge).toHaveTextContent('예정');
   });
 
-  it('끝났는데 예정으로 남은 일정은 목록에서 「지난」 텍스트 배지이고 카드는 흐려지지 않는다', async () => {
+  it('끝났는데 예정으로 남은 일정은 목록에서 「기록 대기」 텍스트 배지이고 카드는 흐려지지 않는다', async () => {
     // 기본 fixture 는 이미 지난 일정(2026-08-10 종료)이다.
     const page = await TeamSchedulesPage({ params: Promise.resolve({ id: 'team-1' }) });
     const { container } = render(page);
 
     const badge = listStateBadge(container);
-    expect(badge).toHaveTextContent('지난');
+    expect(badge).toHaveTextContent('기록 대기');
     expect(badge).not.toHaveTextContent('예정');
     expect(container.querySelector('.tm-team-open-match-list [style*="opacity"]')).toBeNull();
   });

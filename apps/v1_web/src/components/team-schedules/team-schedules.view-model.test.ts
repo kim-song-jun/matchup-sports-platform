@@ -227,9 +227,9 @@ describe('team-schedules view-model — match schedule confirmation display', ()
     expect(display.isTentative).toBe(false);
   });
 
-  it('끝났는데 예정으로 남은 일정은 팀 일정 목록에서도 「지난」(흐리게 하지 않는다)', () => {
+  it('끝났는데 예정으로 남은 일정은 팀 일정 목록에서도 「기록 대기」(흐리게 하지 않는다)', () => {
     const item = toScheduleListItemModel(schedule(), 'team-1', new Date('2026-08-20T00:00:00.000Z'));
-    expect(item.stateLabel).toBe('지난');
+    expect(item.stateLabel).toBe('기록 대기');
     expect(item.stateTone).toBe('muted');
     expect(item.isTentative).toBe(false);
   });
@@ -382,7 +382,7 @@ describe('scheduleCancelNoticeLine — 서버 취소 알림 수신자와 같은 
   });
 });
 
-describe('myScheduleStateDisplay — 끝났는데 예정으로 남은 일정은 「지난」', () => {
+describe('myScheduleStateDisplay — 끝났는데 예정으로 남은 일정은 「기록 대기」', () => {
   const NOW = new Date('2026-11-24T00:00:00.000Z');
   const base = { type: 'TRAINING' as const, state: 'SCHEDULED' as const, matchConfirmed: null, endAt: '2026-11-25T02:00:00.000Z' };
 
@@ -390,11 +390,11 @@ describe('myScheduleStateDisplay — 끝났는데 예정으로 남은 일정은 
     expect(myScheduleStateDisplay(base, NOW)).toEqual({ stateLabel: '예정', stateTone: 'default', isTentative: false });
   });
 
-  it('끝났는데 예정이면 종류·상대 확정 여부와 상관없이 「지난」으로 흐리게', () => {
+  it('끝났는데 예정이면 종류·상대 확정 여부와 상관없이 「기록 대기」로 흐리게', () => {
     const past = { ...base, endAt: '2026-11-20T02:00:00.000Z' };
-    expect(myScheduleStateDisplay(past, NOW)).toEqual({ stateLabel: '지난', stateTone: 'muted', isTentative: false });
-    expect(myScheduleStateDisplay({ ...past, type: 'MATCH', matchConfirmed: true }, NOW).stateLabel).toBe('지난');
-    expect(myScheduleStateDisplay({ ...past, type: 'MATCH', matchConfirmed: false }, NOW).stateLabel).toBe('지난');
+    expect(myScheduleStateDisplay(past, NOW)).toEqual({ stateLabel: '기록 대기', stateTone: 'muted', isTentative: false });
+    expect(myScheduleStateDisplay({ ...past, type: 'MATCH', matchConfirmed: true }, NOW).stateLabel).toBe('기록 대기');
+    expect(myScheduleStateDisplay({ ...past, type: 'MATCH', matchConfirmed: false }, NOW).stateLabel).toBe('기록 대기');
   });
 
   it('완료·취소는 지난 일정이어도 원래 라벨', () => {

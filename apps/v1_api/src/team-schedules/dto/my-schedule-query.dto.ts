@@ -21,10 +21,8 @@ export class MyScheduleQueryDto {
   @IsDateString()
   to?: string;
 
-  // W10 fix: 'completed' is now reachable — TeamSchedulesService.complete() (see its docblock)
-  // is the versioned mutation that transitions a schedule from SCHEDULED to COMPLETED, so this
-  // filter is a live query path, not forward-compat-only as it was before.
+  // `scheduled` is only what has not ended yet; `past` is what ended but is still SCHEDULED (waiting for the game result).
   @IsOptional()
-  @IsIn(['scheduled', 'cancelled', 'completed'])
-  status?: 'scheduled' | 'cancelled' | 'completed';
+  @IsIn(['scheduled', 'past', 'cancelled', 'completed'])
+  status?: 'scheduled' | 'past' | 'cancelled' | 'completed';
 }

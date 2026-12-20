@@ -136,6 +136,7 @@ describe('MD-QA #26 — 내 일정 상세 복귀', () => {
 
   it.each([
     { status: 'scheduled', label: '예정', state: 'SCHEDULED' },
+    { status: 'past', label: '지난', state: 'SCHEDULED' },
     { status: 'cancelled', label: '취소됨', state: 'CANCELLED' },
     { status: 'completed', label: '완료', state: 'COMPLETED' },
   ] as const)('status=$status로 직접 돌아오면 해당 선택과 조회 조건을 복원하고 상세 링크는 꼬리가 없다', ({ status, label, state }) => {

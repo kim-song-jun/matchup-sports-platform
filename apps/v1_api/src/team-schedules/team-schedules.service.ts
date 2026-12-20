@@ -43,6 +43,14 @@ const MY_SCHEDULE_GROUPS: ReadonlyArray<{ key: string; state: V1ScheduleState; o
   { key: 'CANCELLED', state: V1ScheduleState.CANCELLED, order: 'desc' },
 ];
 
+/** `status` 필터가 읽는 묶음. 없으면 모든 묶음을 차례로 읽는다. `past` 는 끝났는데 결과가 정해지지 않아 예정으로 남은 일정이다. */
+const MY_SCHEDULE_STATUS_GROUP: Record<NonNullable<MyScheduleQueryDto['status']>, string> = {
+  scheduled: 'SCHEDULED',
+  past: 'SCHEDULED_PAST',
+  completed: 'COMPLETED',
+  cancelled: 'CANCELLED',
+};
+
 /** 이 행이 속한 묶음. 쪽 사이에 시각이 흘러 경계의 행이 묶음을 옮기면 한 건이 다시 보일 수 있다(드물고 해가 없다). */
 function myScheduleGroupKey(row: { state: V1ScheduleState; endAt: Date }, now: Date): string {
   if (row.state !== V1ScheduleState.SCHEDULED) return row.state;
@@ -495,15 +503,6 @@ export class TeamSchedulesService {
 
   async mySchedule(user: V1AuthUser, query: MyScheduleQueryDto) {
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 100);
-    const state: V1ScheduleState | undefined =
-      query.status === 'scheduled'
-        ? V1ScheduleState.SCHEDULED
-        : query.status === 'cancelled'
-          ? V1ScheduleState.CANCELLED
-          : query.status === 'completed'
-            ? V1ScheduleState.COMPLETED
-            : undefined;
-
     // P1-7 fix: previously filtered only on the membership row's own status, with no check on
     // the team itself — an archived/soft-deleted team's schedules stayed included in `/me/
     // schedule` for anyone whose (now-stale) membership row was still `active`. Scope to teams
@@ -533,11 +532,12 @@ export class TeamSchedulesService {
         : {}),
     };
 
-    // 예정(안 끝난 것, 가까운 순) → 예정인데 끝난 것(최근 순) → 완료(최근 순) → 취소됨(최근 순)(2026-11-23).
+    // 예정(안 끝난 것, 가까운 순) → 예정인데 끝난 것(최근 순) → 완료(최근 순) → 취소됨(최근 순). `status` 는 그중 한 묶음만 읽는다.
     // 한 줄 orderBy 로는 묶음을 못 만들어, 묶음마다 따로 읽어 limit 까지 채운다.
     // 커서는 `<묶음>:<id>` — 어느 묶음의 어디까지 읽었는지를 담는다(옛 커서 `<id>` 도 받는다).
     const now = new Date();
-    const groups = MY_SCHEDULE_GROUPS.filter((group) => state === undefined || group.state === state);
+    const statusGroup = query.status === undefined ? undefined : MY_SCHEDULE_STATUS_GROUP[query.status];
+    const groups = MY_SCHEDULE_GROUPS.filter((group) => statusGroup === undefined || group.key === statusGroup);
     const [cursorKey, cursorId] = parseMyScheduleCursor(query.cursor, groups);
     const firstGroup = Math.max(0, groups.findIndex((group) => group.key === cursorKey));
     const rows: Array<Prisma.V1TeamScheduleGetPayload<{ include: { attendance: { select: { userId: true; status: true } } } }>> = [];

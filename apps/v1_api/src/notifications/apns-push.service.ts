@@ -3,7 +3,7 @@ import { V1ApnsEnvironment, V1PushPlatform } from '@prisma/client';
 import { connect, constants, ClientHttp2Session } from 'node:http2';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { ApnsProviderToken } from './apns-provider-token';
-import { NativePushAdapter, NativePushPayload, NativeDeliverySummary, PushTarget } from './native-push.types';
+import { NativePushAdapter, NativePushPayload, NativeDeliverySummary, PUSH_REQUEST_TIMEOUT_MS, PushTarget } from './native-push.types';
 import { PushDeviceService } from './push-device.service';
 import { resolvePushEnvironment } from './push-environment';
 
@@ -20,6 +20,12 @@ import { resolvePushEnvironment } from './push-environment';
  * turning Apple's status codes into the permanent/transient buckets the device store
  * already understands.
  */
+/** Devices of one send in flight at once over the shared connection (same group size as the FCM adapter). */
+const APNS_HTTP_CONCURRENCY = 50;
+
+/** Thrown instead of starting (or finishing) a request once the caller's signal is aborted. */
+class PushAbortedError extends Error {}
+
 /** What one request to one gateway came back as. */
 type AttemptResult =
   | { kind: 'delivered' }
@@ -120,7 +126,7 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
     return this.providerToken !== null && this.defaultHost !== null;
   }
 
-  async send(devices: PushTarget[], payload: NativePushPayload): Promise<NativeDeliverySummary> {
+  async send(devices: PushTarget[], payload: NativePushPayload, signal?: AbortSignal): Promise<NativeDeliverySummary> {
     if (!this.isConfigured) return { devices: 0, delivered: 0, failed: 0, disabled: true };
     if (devices.length === 0) return { devices: 0, delivered: 0, failed: 0, disabled: false };
 
@@ -129,11 +135,25 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
     const transientFailureIds: string[] = [];
     /** Devices whose token answered at a gateway other than the one they reported. */
     const correctedIds = new Map<V1ApnsEnvironment, string[]>();
+    let abortedCount = 0;
 
     // APNs has no multicast endpoint, so each device is its own request — but they share one
-    // HTTP/2 connection, which is the whole point of the protocol here.
-    for (const device of devices) {
-      const outcome = await this.deliver(device, payload);
+    // HTTP/2 connection, which is the whole point of the protocol here. Devices in a group go
+    // concurrently, so a user's send takes about one device's worst case (bounded by the request
+    // timeout), not one per device.
+    const outcomes: Array<DeliveryOutcome | { result: 'aborted' }> = [];
+    for (let offset = 0; offset < devices.length; offset += APNS_HTTP_CONCURRENCY) {
+      const group = devices.slice(offset, offset + APNS_HTTP_CONCURRENCY);
+      const settled = await Promise.allSettled(group.map((device) => this.deliver(device, payload, signal)));
+      settled.forEach((result, index) => {
+        if (result.status === 'fulfilled') return outcomes.push(result.value);
+        if (result.reason instanceof PushAbortedError) return outcomes.push({ result: 'aborted' });
+        this.logger.warn({ deviceId: group[index]!.id, err: result.reason }, 'APNs delivery failed unexpectedly');
+        return outcomes.push({ result: 'transient' });
+      });
+    }
+    devices.forEach((device, index) => {
+      const outcome = outcomes[index]!;
       switch (outcome.result) {
         case 'delivered':
           successIds.push(device.id);
@@ -149,8 +169,11 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
         case 'transient':
           transientFailureIds.push(device.id);
           break;
+        case 'aborted':
+          abortedCount += 1;
+          break;
       }
-    }
+    });
 
     // Same three buckets, same writers the Firebase adapter already uses — the device store
     // never needed to know which service reported the failure.
@@ -171,7 +194,7 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
     return {
       devices: devices.length,
       delivered: successIds.length,
-      failed: permanentFailureIds.length + transientFailureIds.length,
+      failed: permanentFailureIds.length + transientFailureIds.length + abortedCount,
       disabled: false,
     };
   }
@@ -220,9 +243,9 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
    * Returns the gateway that actually answered when it is not the one the device reported,
    * so the caller can write the correction back.
    */
-  private async deliver(device: PushTarget, payload: NativePushPayload): Promise<DeliveryOutcome> {
+  private async deliver(device: PushTarget, payload: NativePushPayload, signal?: AbortSignal): Promise<DeliveryOutcome> {
     const host = this.hostFor(device);
-    const first = await this.attempt(device, payload, host);
+    const first = await this.attempt(device, payload, host, signal);
     if (first.kind === 'delivered') return { result: 'delivered' };
     if (first.kind === 'error') return { result: 'transient' };
 
@@ -243,7 +266,7 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
         host === ApnsPushService.PRODUCTION_HOST
           ? ApnsPushService.SANDBOX_HOST
           : ApnsPushService.PRODUCTION_HOST;
-      const second = await this.attempt(device, payload, otherHost);
+      const second = await this.attempt(device, payload, otherHost, signal);
       if (second.kind === 'delivered') {
         const corrected =
           otherHost === ApnsPushService.PRODUCTION_HOST
@@ -312,19 +335,25 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
     device: PushTarget,
     payload: NativePushPayload,
     host: string,
+    signal: AbortSignal | undefined,
     isProviderRetry = false,
   ): Promise<AttemptResult> {
+    if (signal?.aborted) throw new PushAbortedError();
     try {
-      const response = await this.request(host, device.token, payload, this.providerToken!.current());
+      const providerToken = this.providerToken!.current();
+      const response = await this.request(host, device.token, payload, providerToken, signal);
       if (response.status === 200) return { kind: 'delivered' };
 
       const reason = this.reasonOf(response.body);
       if (!isProviderRetry && ApnsPushService.PROVIDER_TOKEN_REASONS.has(reason)) {
-        const { reissued } = this.providerToken!.refresh();
-        if (reissued) return this.attempt(device, payload, host, true);
+        // Concurrent devices share one token: if another device's rejection already re-signed it,
+        // retry with that one instead of giving up because this refresh came too soon.
+        const refreshed = this.providerToken!.refresh();
+        if (refreshed.reissued || refreshed.token !== providerToken) return this.attempt(device, payload, host, signal, true);
       }
       return { kind: 'rejected', status: response.status, reason };
     } catch (err) {
+      if (signal?.aborted) throw new PushAbortedError();
       this.logger.warn({ deviceId: device.id, host, err }, 'APNs request failed');
       return { kind: 'error' };
     }
@@ -343,6 +372,7 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
     deviceToken: string,
     payload: NativePushPayload,
     providerToken: string,
+    signal?: AbortSignal,
   ): Promise<{ status: number; body: string }> {
     const session = this.openSession(host);
     const live = payload.liveActivity;
@@ -387,8 +417,28 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
       request.on('data', (chunk: string) => {
         received += chunk;
       });
-      request.on('end', () => resolve({ status, body: received }));
-      request.on('error', reject);
+      // A plain timer, not the stream's idle timeout: it also covers a connection that never finishes setting up.
+      const cancel = (error: Error) => {
+        settle();
+        request.close(constants.NGHTTP2_CANCEL);
+        reject(error);
+      };
+      const timer = setTimeout(() => cancel(new Error('APNs request timed out')), PUSH_REQUEST_TIMEOUT_MS);
+      timer.unref();
+      const onAbort = () => cancel(new PushAbortedError());
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const settle = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      request.on('end', () => {
+        settle();
+        resolve({ status, body: received });
+      });
+      request.on('error', (error: Error) => {
+        settle();
+        reject(error);
+      });
       request.end(body);
     });
   }

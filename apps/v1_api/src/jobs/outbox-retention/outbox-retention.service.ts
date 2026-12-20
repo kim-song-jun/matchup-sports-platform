@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PUSH_CAMPAIGN_DELIVER_TYPE, PUSH_CAMPAIGN_EXPIRE_TYPE } from '../../admin/push-campaign-delivery';
 import { SECURITY_LOGIN_ANOMALY_TYPE } from '../../auth/login-security/login-security.policy';
+import { CHAT_PUSH_SEND_TYPE, CHAT_PUSH_TYPE } from '../../chat/chat-notification-delivery';
 import { COMPETITION_ROSTER_RESYNC_TYPE } from '../../games/roster/roster-resync-events';
 import { INQUIRY_SLACK_NOTIFICATION_TYPE } from '../../inquiries/inquiry-slack-notifier';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -69,6 +70,9 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   // 키에 판 번호·청크가 들어가고, 다시 들어와도 핸들러가 캠페인 행의 판 번호·청크·상태를 보고 아무것도 하지 않는다.
   PUSH_CAMPAIGN_DELIVER_TYPE,
   PUSH_CAMPAIGN_EXPIRE_TYPE,
+  // 키에 방과 창 시각(발송은 알림 행·합친 수·차수)이 들어가고, 다시 들어와도 보낼 행의 시각이 이미 비워져 있거나 합친 수가 달라 낡은 일감이다.
+  CHAT_PUSH_TYPE,
+  CHAT_PUSH_SEND_TYPE,
 ];
 
 /** 보존 기간이 지난 COMPLETED 행을 지우는 자기 예약 스캔(한 시간마다). */

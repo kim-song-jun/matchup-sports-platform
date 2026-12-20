@@ -351,6 +351,43 @@ describe('열어 둔 채팅방의 알림 이벤트', () => {
     expect(screen.getByLabelText('bell')).toHaveTextContent('3');
   });
 
+  it('보고 있는 방의 새 알림은 읽음 처리 뒤 서버가 보낸 notification:read 로 종에서 다시 빠지고, 알림을 다시 받지 않는다', async () => {
+    const { client } = await openRoomAndReadReceipt();
+    // 서버처럼: 읽음 표시가 그 방의 안 읽은 채팅 알림 행을 읽으면, 응답 전에 같은 사용자에게 읽은 행 수를 알린다.
+    let unreadRows = 0;
+    server.use(http.patch('*/api/v1/chat/rooms/room-1/me', async ({ request }) => {
+      const body = await request.json() as { lastReadMessageId?: string };
+      const read = unreadRows;
+      unreadRows = 0;
+      if (read > 0) emit('notification:read', { targetType: 'chat', targetId: 'room-1', count: read });
+      return HttpResponse.json({ status: 'success', timestamp, data: {
+        roomId: 'room-1', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: body.lastReadMessageId ?? null,
+      } });
+    }));
+
+    state.messages.push(message('msg-1', '새 메시지'));
+    emit('chat:message', { roomId: 'room-1', messageId: 'msg-1', senderUserId: 'user-b' });
+    unreadRows = 1;
+    await emitAndFlush('notification:new', { targetType: 'chat', targetId: 'room-1' });
+    await waitFor(() => expect(screen.getByLabelText('bell')).toHaveTextContent('1'));
+    expect(count(PATCH_ME)).toBe(0);
+    await waitFor(() => expect(count(PATCH_ME)).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByLabelText('bell')).toHaveTextContent('0'));
+    await settle(client);
+
+    expect(count(GET_NOTIFICATIONS)).toBe(0);
+  });
+
+  it('보고 있는 방에서 합쳐진 알림의 갱신(notification:updated)은 알림을 다시 받지 않고 배지도 그대로다', async () => {
+    const { client } = await openRoomAndReadReceipt();
+
+    await emitAndFlush('notification:updated', { targetType: 'chat', targetId: 'room-1' });
+    await settle(client);
+
+    expect(count(GET_NOTIFICATIONS)).toBe(0);
+    expect(screen.getByLabelText('bell')).toHaveTextContent('0');
+  });
+
   it('알림 요약을 받는 중에 채팅 알림이 와도 늦게 도착한 옛 응답이 올려 둔 배지를 되돌리지 않는다', async () => {
     const { client } = await openRoomAndReadReceipt();
     const olderResponse = deferred();

@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import request = require('supertest');
+import { CHAT_PUSH_SEND_TYPE, CHAT_PUSH_TYPE } from '../../src/chat/chat-notification-delivery';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { createV1IntegrationApp } from '../integration/integration-app';
 import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
@@ -28,26 +29,47 @@ describe('chat client message ids with PostgreSQL', () => {
     return (cid === null ? req : req.set('X-Client-Message-Id', cid)).send({ content });
   };
   const rowsWith = (cid: string) => prisma.v1ChatMessage.count({ where: { clientMessageId: cid } });
+  /** The room's notification rows and push jobs: what a send writes besides the message. */
+  const sideEffects = async () => ({
+    notifications: await prisma.v1Notification.findMany({
+      where: { targetId: ids.room },
+      select: { id: true, recipientUserId: true, mergedCount: true, body: true, createdAt: true, pushDueAt: true, readAt: true },
+      orderBy: { id: 'asc' },
+    }),
+    pushJobs: await prisma.v1OutboxEvent.count({ where: { aggregateId: ids.room, type: CHAT_PUSH_TYPE } }),
+    sendJobs: await prisma.v1OutboxEvent.count({ where: { aggregateId: ids.room, type: CHAT_PUSH_SEND_TYPE } }),
+  });
+  /** Starts the room's notifications afresh, so the next send's rows count only that send. */
+  const readAllNotifications = () =>
+    prisma.v1Notification.updateMany({ where: { targetId: ids.room, readAt: null }, data: { readAt: new Date() } });
 
   it('a resend with the same id returns the stored message and adds no row or notification', async () => {
     const cid = 'cid-resend-0001';
     const first = await send(cid, '토요일 7시에 봐요').expect(201);
-    const notificationsAfterFirst = await prisma.v1Notification.count({ where: { targetId: ids.room } });
+    const afterFirst = await sideEffects();
+    expect(afterFirst.notifications.some((n) => n.readAt === null)).toBe(true);
+    expect(afterFirst.pushJobs).toBeGreaterThan(0);
 
     const again = await send(cid, '토요일 7시에 봐요').expect(201);
 
     expect(again.body.data).toMatchObject({ messageId: first.body.data.messageId, content: '토요일 7시에 봐요', clientMessageId: cid });
     expect(await rowsWith(cid)).toBe(1);
-    expect(await prisma.v1Notification.count({ where: { targetId: ids.room } })).toBe(notificationsAfterFirst);
+    // Not merged in again (mergedCount, body), no new or moved push (pushDueAt, CHAT_PUSH / CHAT_PUSH_SEND jobs).
+    expect(await sideEffects()).toEqual(afterFirst);
   });
 
   it('concurrent sends with the same id store one row and both answer with it', async () => {
     const cid = 'cid-race-0001';
+    await readAllNotifications();
     const [a, b] = await Promise.all([send(cid, '동시에'), send(cid, '동시에')]);
 
     expect([a.status, b.status]).toEqual([201, 201]);
     expect(a.body.data.messageId).toBe(b.body.data.messageId);
     expect(await rowsWith(cid)).toBe(1);
+    // The losing request's transaction rolled back whole: its message was never merged into the recipients' rows.
+    const unread = (await sideEffects()).notifications.filter((n) => n.readAt === null);
+    expect(unread.length).toBeGreaterThan(0);
+    expect(unread.map((n) => n.mergedCount)).toEqual(unread.map(() => 1));
   });
 
   it('the same id is independent per sender, and sends without an id never collide', async () => {

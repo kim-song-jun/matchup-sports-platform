@@ -30,6 +30,7 @@
 - Query: `status`(`created | read | unread`), `type`, `cursor`, `limit`(기본 20, 최대 50)
 - Response `data`: `{ items, unreadCount, pageInfo: { nextCursor, hasNext } }`
 - `created`와 `unread`는 모두 `readAt IS NULL`을 조회한다.
+- 항목의 `mergedCount` 는 그 행에 합쳐진 건수다. 채팅 알림은 방마다 안 읽은 행 하나에 메시지를 합치므로 그 방의 새 메시지 수이고, 다른 알림은 1 이다(채팅 규칙: `chat.md` "Chat notifications"). 채팅방을 읽으면(`PATCH /chat/rooms/:roomId/me` 의 `lastReadMessageId`) 그 방의 채팅 알림 행도 함께 읽히고 `notification:read` `{ targetType, targetId, count }` 가 가며, 안 읽은 행에 메시지가 합쳐지면 `notification:updated` 가 간다.
 
 ### PATCH `/notifications/:notificationId/read`
 
@@ -149,7 +150,7 @@ iOS 예시:
 붙여 보낸다(웹 `url`·네이티브 `route` 모두, 같은 origin 상대 경로일 때만, 링크에 이미 `nid` 가 있으면 바꾼다). 행이 없는 푸시(Live Activity·위젯 갱신 등)와
 링크가 없는 푸시에는 붙이지 않는다. 웹은 로그인 상태에서 `nid` 를 보면 `POST /notifications/:id/opened` 를 한 번 부르고 주소창에서
 `nid` 를 지운 뒤(로그인 전이면 로그인 뒤 돌아온 화면에서) GA 에 `notification_open`(`type` 만)을 보낸다. 여러 행을 한 번에 만드는 경로(리마인더·결과·출전정지·기록 연결 등)는
-`createManyAndReturn({ skipDuplicates })` 가 돌려준 행, 즉 이번 insert 가 실제로 만든 행에만 그 id 로 푸시한다(이미 있던 키나 다른 워커가 먼저 만든 키는 푸시하지 않는다). 채팅처럼 행 저장 실패를 삼키는 경로는 저장에 성공한 행의 id 만 싣는다.
+`createManyAndReturn({ skipDuplicates })` 가 돌려준 행, 즉 이번 insert 가 실제로 만든 행에만 그 id 로 푸시한다(이미 있던 키나 다른 워커가 먼저 만든 키는 푸시하지 않는다). 채팅 알림은 메시지와 같은 트랜잭션에 저장되고 푸시는 워커가 그 행의 id 로 보낸다(`chat.md` "Chat notifications").
 
 모든 알림은 인앱 DB row다. 같은 emit 경로가 독립적으로 브라우저 Web Push·Android FCM·iOS APNs로
 fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른 채널 발송을 취소하지 않는다.

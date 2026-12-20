@@ -1,4 +1,5 @@
 import { createPrivateKey, KeyObject, sign as signPayload } from 'node:crypto';
+import { PUSH_REQUEST_TIMEOUT_MS } from './native-push.types';
 
 type FetchLike = typeof fetch;
 
@@ -23,6 +24,7 @@ export class FcmAccessTokenProvider {
     private readonly clientEmail: string,
     private readonly now: () => number = () => Date.now(),
     private readonly fetcher: FetchLike = fetch,
+    private readonly timeoutMs: number = PUSH_REQUEST_TIMEOUT_MS,
   ) {
     this.privateKey = createPrivateKey(privateKeyPem.replace(/\\n/g, '\n'));
   }
@@ -49,8 +51,10 @@ export class FcmAccessTokenProvider {
   }
 
   private async exchange(nowMs: number): Promise<string> {
+    // Bounded like every provider request: a stalled token endpoint fails the exchange (not cached, next caller retries).
     const response = await this.fetcher(FcmAccessTokenProvider.TOKEN_ENDPOINT, {
       method: 'POST',
+      signal: AbortSignal.timeout(this.timeoutMs),
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',

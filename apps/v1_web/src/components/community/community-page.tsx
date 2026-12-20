@@ -1077,7 +1077,10 @@ function NotificationCard({ notification, onOpen }: { notification: Notification
           {notification.unread ? <span className="tm-notification-dot" aria-hidden="true" /> : null}
         </div>
         <div data-notification-body className="tm-text-caption line-clamp-2" style={{ marginTop: 3 }}>{notification.body}</div>
-        <div className="tm-notification-meta">{notification.time}</div>
+        <div className="tm-notification-meta">
+          {notification.time}
+          {notification.mergedLabel ? ` · ${notification.mergedLabel}` : null}
+        </div>
       </div>
     </button>
   );

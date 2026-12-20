@@ -141,7 +141,7 @@ describe('TeamsService', () => {
     $executeRaw: jest.Mock;
     v1Sport: { findFirst: jest.Mock };
     v1Region: { findFirst: jest.Mock };
-    v1ChatRoom: { findUnique: jest.Mock; update: jest.Mock; create: jest.Mock; upsert: jest.Mock };
+    v1ChatRoom: { findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock; create: jest.Mock; upsert: jest.Mock };
     v1ChatRoomParticipant: { findUnique: jest.Mock; findMany: jest.Mock; update: jest.Mock; updateMany: jest.Mock; create: jest.Mock; upsert: jest.Mock };
     v1ChatMessage: { create: jest.Mock };
     v1PostEventReview: { findMany: jest.Mock };
@@ -199,7 +199,7 @@ describe('TeamsService', () => {
       $executeRaw: jest.fn().mockResolvedValue(1),
       v1Sport: { findFirst: jest.fn() },
       v1Region: { findFirst: jest.fn() },
-      v1ChatRoom: { findUnique: jest.fn(), update: jest.fn(), create: jest.fn(), upsert: jest.fn() },
+      v1ChatRoom: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }), create: jest.fn(), upsert: jest.fn() },
       v1ChatRoomParticipant: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn(), updateMany: jest.fn(), create: jest.fn(), upsert: jest.fn() },
       v1ChatMessage: { create: jest.fn() },
       v1PostEventReview: { findMany: jest.fn().mockResolvedValue([]) },
@@ -2014,7 +2014,7 @@ describe('TeamsService', () => {
         data: expect.objectContaining({ chatRoomId: 'room-1', body: '새멤버님이 나갔어요', messageType: 'system', systemEventType: 'left' }),
       }),
     );
-    expect(prisma.v1ChatRoom.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'room-1' } }));
+    expect(prisma.v1ChatRoom.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'room-1' }) }));
     // 커밋 뒤에 그 방에 남은 참여자에게만 실시간으로 뜬다 — 다른 팀 방·나간 본인은 받지 않는다.
     expect(order).toEqual(['commit', `chat:message:${owner.id}`, `chat:message:${manager.id}`]);
     expect(chatMessageEmits()[0][2]).toEqual({
@@ -2037,7 +2037,9 @@ describe('TeamsService', () => {
 
     // owner-only 확인 경로(count/row lock)는 member에게는 호출되지 않는다
     expect(prisma.v1TeamMembership.count).not.toHaveBeenCalled();
-    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    // The only raw statement is the chat room lock the '나갔어요' line takes.
+    expect((prisma.$queryRaw.mock.calls as Array<[string[]]>).map(([sql]) => sql.join('?').trim()))
+      .toEqual([expect.stringContaining('FROM v1_chat_rooms WHERE id = ? FOR UPDATE')]);
     expect(prisma.v1Team.update).toHaveBeenCalledWith({
       where: { id: 'team-1' },
       data: { memberCount: { decrement: 1 } },

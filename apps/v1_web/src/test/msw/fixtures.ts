@@ -846,6 +846,7 @@ export const v1NotificationsFixture = {
       target: { type: 'match', id: 'match-1', route: '/matches/match-1' },
       status: 'created',
       readAt: null,
+      mergedCount: 1,
       createdAt: '2026-05-24T08:05:00.000Z',
     },
     {
@@ -856,6 +857,7 @@ export const v1NotificationsFixture = {
       target: { type: 'team_match', id: 'team-match-1', route: '/team-matches/team-match-1' },
       status: 'created',
       readAt: null,
+      mergedCount: 1,
       createdAt: '2026-05-24T07:50:00.000Z',
     },
     {
@@ -866,6 +868,7 @@ export const v1NotificationsFixture = {
       target: { type: 'chat', id: 'chat-1', route: '/chat/rooms/chat-1' },
       status: 'read',
       readAt: '2026-05-24T08:10:00.000Z',
+      mergedCount: 3,
       createdAt: '2026-05-23T10:00:00.000Z',
     },
     {
@@ -876,6 +879,7 @@ export const v1NotificationsFixture = {
       target: { type: 'notice', id: 'notice-1', route: '/notices/notice-1' },
       status: 'read',
       readAt: '2026-05-24T08:12:00.000Z',
+      mergedCount: 1,
       createdAt: '2026-05-21T08:30:00.000Z',
     },
   ],

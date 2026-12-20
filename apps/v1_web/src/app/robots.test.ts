@@ -83,7 +83,7 @@ const EDITOR_PATHS = [
 const LOGIN_ONLY_PATHS = [
   '/tournament-management', '/tournament-ops/tournaments/1/operations', '/admin-content-preview',
   '/team-matches/1/edit/rules', '/team-matches/1/lineup/opponent', '/team-matches/1/result/approval', '/team-matches/1/operate',
-  '/teams/1/games/2/roster', '/teams/1/tactics/2', '/teams/1/invite', '/teams/1/dissolve', '/teams/1/game-rosters',
+  '/teams/1/games/2/roster', '/teams/1/tactics/2', '/teams/1/invite', '/teams/1/dissolve', '/teams/1/game-rosters', '/teams/1/competition-entries',
   '/teams/1/contact/settings', '/teams/1/schedules/new', '/teams/1/schedules/2/edit', '/teams/1/contact/new',
   '/teams/1/internal-matches/new', '/teams/1/internal-matches/2',
 ];

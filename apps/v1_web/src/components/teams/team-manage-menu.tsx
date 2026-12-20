@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type ComponentType, type ReactNode } from 'react';
-import { ClipboardList, Inbox, MoreHorizontal, SlidersHorizontal, SquarePen, Users } from 'lucide-react';
+import { ClipboardList, Inbox, MoreHorizontal, SlidersHorizontal, SquarePen, Trophy, Users } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { TeamRecruitmentMenuRow, TeamRecruitmentSheetHost } from './team-recruitment-sheet';
@@ -89,6 +89,9 @@ export function TeamManageMenu({ menu }: { menu: TeamManageMenuModel }) {
           <div className="tm-team-ops-list">
             <Link className="tm-team-ops-row tm-pressable" href={menu.gameRostersHref} data-sheet-exit onClick={close}>
               <MenuRowBody Icon={ClipboardList} label="경기 명단 관리" sub="빠질 선수·결장 기간을 한 번에" />
+            </Link>
+            <Link className="tm-team-ops-row tm-pressable" href={menu.competitionEntriesHref} data-sheet-exit onClick={close}>
+              <MenuRowBody Icon={Trophy} label="참가 선수 관리" sub="신청한 대회·리그의 참가 선수 명단" />
             </Link>
           </div>
           <div className="tm-text-caption tm-team-manage-group">컨택</div>

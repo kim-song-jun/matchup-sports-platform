@@ -42,6 +42,7 @@ const noIndexRoutes = [
   '/team-matches/:id/operate',
   '/team-matches/:id/result/:path*',
   '/teams/new',
+  '/teams/:id/competition-entries',
   '/teams/:id/contact/:path*',
   '/teams/:id/dissolve',
   '/teams/:id/edit',

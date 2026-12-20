@@ -2446,6 +2446,10 @@ model V1Notification {
   alimtalkAttemptedAt DateTime?            @map("alimtalk_attempted_at")
   /// 알림톡 발송 요청 결과 코드(HTTP 상태:솔라피 코드). 번호·본문은 남기지 않는다.
   alimtalkResultCode  String?              @map("alimtalk_result_code")
+  /// 채팅 알림은 방마다 안 읽은 행 하나에 합친다. 이 행에 합쳐진 메시지 수다(다른 알림은 1).
+  mergedCount     Int                      @default(1) @map("merged_count")
+  /// 이 행의 채팅 푸시를 보낼 시각. 같은 방 메시지를 한 푸시로 모으는 동안만 차 있고, 워커가 보내며 비운다.
+  pushDueAt       DateTime?                @map("push_due_at")
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
 
@@ -2457,6 +2461,7 @@ model V1Notification {
   @@index([targetType, targetId, createdAt])
   @@index([pushCampaignId])
   @@index([createdAt])
+  @@index([pushDueAt])
   @@map("v1_notifications")
 }
 

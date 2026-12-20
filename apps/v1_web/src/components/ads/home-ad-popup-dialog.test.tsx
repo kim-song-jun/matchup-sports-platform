@@ -134,13 +134,13 @@ describe('HomeAdPopupDialog closing', () => {
     expect(clickMock).not.toHaveBeenCalled();
   });
 
-  it('closes from "오늘 하루 안 보기" without counting a click', async () => {
-    const { onClose } = renderDialog();
+  it('offers a single close button and tells the reader that closing keeps the ad away for the day', () => {
+    renderDialog();
 
-    await userEvent.setup().click(screen.getByRole('button', { name: '오늘 하루 안 보기' }));
-
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(clickMock).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual(['닫기']);
+    expect(within(dialog).queryByText('오늘 하루 안 보기')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '닫기' })).toHaveAccessibleDescription('오늘은 다시 나오지 않아요');
   });
 
   it('closes on Escape without counting a click', async () => {

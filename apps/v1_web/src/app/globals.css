@@ -8819,6 +8819,29 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   overflow-wrap: anywhere;
 }
 
+/* 글 속 주소 링크. 밑줄이 링크라는 표시를 맡고(색만으로 전하지 않는다), 줄 높이·간격은 건드리지 않아 레이아웃이 안 움직인다.
+   내 말풍선은 파란 바탕이라 파란 글씨가 묻힌다 — 둘레 글자색을 그대로 쓰고 포커스 링도 같은 색을 따른다. */
+.tm-chat-link {
+  color: var(--blue700);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.tm-chat-link:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+  border-radius: var(--radius-tight);
+}
+
+.tm-chat-bubble-me .tm-chat-link {
+  color: inherit;
+}
+
+.tm-chat-bubble-me .tm-chat-link:focus-visible {
+  outline-color: currentColor;
+}
+
 /* ── 메시지 그룹핑(카카오톡/토스 관례) ──────────────────────────────────────
  * 같은 발신자가 연달아 보낸 메시지는 좁은 간격(-mid)으로 붙이고, 발신자가
  * 바뀌거나 그룹이 끝나면 넓은 간격(-end)으로 시각적으로 분리한다. */

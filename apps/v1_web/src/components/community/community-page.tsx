@@ -12,7 +12,7 @@ import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ChatIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/icons';
 import { optimizedCssUrl, optimizedImageSrc } from '@/lib/assets';
-import { gaClick } from '@/lib/click-analytics';
+import { gaClick, trackControl } from '@/lib/click-analytics';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-message-time';
 import { ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
@@ -742,7 +742,8 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
         onPointerCancel={handlePointerEnd}
         onClickCapture={handleClick}
       >
-        <Link className="tm-chat-row-main" href={`/chat/${room.id}`} aria-current={selected ? 'page' : undefined} {...gaClick('chat_room_open', { section, position })}>
+        {/* Tracked in onClick, not by label: the swipe's onClickCapture cancels drag clicks after the document listener already ran. */}
+        <Link className="tm-chat-row-main" href={`/chat/${room.id}`} aria-current={selected ? 'page' : undefined} onClick={() => trackControl('chat_room_open', { section, position })}>
           <div className="tm-chat-avatar" style={room.avatarUrl ? { backgroundImage: optimizedCssUrl(room.avatarUrl, CHAT_AVATAR_SIZE) } : undefined}>{room.avatarUrl ? null : room.initials}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>

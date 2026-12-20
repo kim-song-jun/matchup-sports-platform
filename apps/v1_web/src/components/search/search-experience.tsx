@@ -22,7 +22,9 @@ type SearchSource = 'typed' | 'recent' | 'url';
 // How the user started the search that is about to be reported. Submitting from /search/new replaces the
 // route with /search?q=…, which remounts this component, so the value cannot live in a ref. Only user
 // actions set it; a search that starts from the URL (deep link, reload, back) finds nothing pending.
-let pendingSearch: { query: string; source: Exclude<SearchSource, 'url'> } | null = null;
+// It expires so a search the user left before it reported cannot label a later deep link to the same query.
+const PENDING_SEARCH_TTL_MS = 30_000;
+let pendingSearch: { query: string; source: Exclude<SearchSource, 'url'>; at: number } | null = null;
 
 type SearchExperienceProps = {
   state?: SearchState;
@@ -99,7 +101,9 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     const trimmedQuery = submittedQuery.trim();
     if (!trimmedQuery || trackedSearchRef.current === trimmedQuery) return;
     trackedSearchRef.current = trimmedQuery;
-    const source: SearchSource = pendingSearch?.query === trimmedQuery ? pendingSearch.source : 'url';
+    const source: SearchSource = pendingSearch?.query === trimmedQuery && Date.now() - pendingSearch.at < PENDING_SEARCH_TTL_MS
+      ? pendingSearch.source
+      : 'url';
     pendingSearch = null;
     // 이 이벤트에는 검색어 원문 대신 길이만 싣는다. 원문은 GA 향상된 측정의 사이트 검색이
     // /search?q= 에서 view_search_results 의 search_term 으로 따로 받는다(2026-12-20 결정: 인기 검색어는 그 보고서로 본다).
@@ -136,7 +140,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
 
   // Re-running the query already reported fires no new search event, so nothing may stay pending for it.
   function markPendingSearch(nextQuery: string, source: Exclude<SearchSource, 'url'>) {
-    pendingSearch = trackedSearchRef.current === nextQuery ? null : { query: nextQuery, source };
+    pendingSearch = trackedSearchRef.current === nextQuery ? null : { query: nextQuery, source, at: Date.now() };
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {

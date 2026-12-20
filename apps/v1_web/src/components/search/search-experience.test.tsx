@@ -204,6 +204,39 @@ describe('SearchExperience GA events', () => {
     );
   });
 
+  it('falls back to url when the pending typed search was left unreported and reopened later', async () => {
+    window.history.pushState({}, '', '/search/new');
+    const newScreen = render(<SearchExperience state="new" />);
+    fireEvent.change(screen.getByLabelText('검색어'), { target: { value: 'futsal' } });
+    fireEvent.submit(screen.getByLabelText('검색어').closest('form')!);
+    newScreen.unmount();
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    window.history.pushState({}, '', '/search?q=futsal');
+    render(<SearchExperience state="results" />);
+
+    await waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'url' })),
+    );
+    clock.mockRestore();
+  });
+
+  it('does not keep a typed source for re-submitting the query already reported', async () => {
+    window.history.pushState({}, '', '/search?q=futsal');
+    const first = render(<SearchExperience state="results" />);
+    await waitFor(() => expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'url' })));
+    fireEvent.change(screen.getByLabelText('검색어'), { target: { value: 'futsal' } });
+    fireEvent.submit(screen.getByLabelText('검색어').closest('form')!);
+    first.unmount();
+    vi.mocked(analytics.trackEvent).mockClear();
+
+    render(<SearchExperience state="results" />);
+    await waitFor(() =>
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ search_source: 'url' })),
+    );
+  });
+
   it('labels each result card with its 1-based position and domain', async () => {
     apiMocks.teams = { items: [{ id: 'team-1', name: '성수 FC' }] };
     render(<SearchExperience state="results" />);

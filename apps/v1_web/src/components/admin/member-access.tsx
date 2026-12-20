@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AdminReasonConfirmDialog } from './admin-reason-confirm-dialog';
 import { useMemberAccessStatus, useMemberAccessTransition, MEMBER_ACCESS_HINT, hasMemberAccessHint } from '@/hooks/use-member-access';
-import { V1ApiError } from '@/lib/api-client';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { clearV1IdentityCache } from '@/lib/query-keys';
@@ -34,11 +33,6 @@ export function MemberAccessStartButton({ userId, enabled }: { userId: string; e
   );
 }
 
-/** The status call itself was refused as unauthenticated/forbidden: the admin session behind the member view is gone. */
-function isSessionRefused(error: unknown) {
-  return error instanceof V1ApiError && (error.statusCode === 401 || error.statusCode === 403);
-}
-
 export function MemberAccessBanner() {
   const status = useMemberAccessStatus();
   const transition = useMemberAccessTransition();
@@ -60,8 +54,9 @@ export function MemberAccessBanner() {
     return () => window.removeEventListener('storage', onStorage);
   }, [client, transition.isPending, transition.isSuccess]);
   const access = status.data;
-  // Network and 5xx errors keep the hint: the session may still be live and the next poll can answer.
-  const ended = access?.active === false || isSessionRefused(status.error);
+  // `unavailable` is the server's answer when the grant or the admin session behind it is gone. A failed
+  // status call (network, 5xx, or a 403 from the CDN/WAF in front of the API) says nothing, so the hint stays.
+  const ended = access?.active === false || (access?.active === true && access.unavailable === true);
   useEffect(() => {
     // A local stop owns its server returnPath; the watcher only recovers changes from elsewhere.
     if (returning.current || transition.isPending || transition.isSuccess) return;

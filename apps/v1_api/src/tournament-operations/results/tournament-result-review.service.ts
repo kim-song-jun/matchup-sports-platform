@@ -1109,7 +1109,7 @@ export class TournamentResultReviewService {
     if (pendingResync > 0) {
       throw quickResultConflict(
         'QUICK_RESULT_ROSTER_SYNCING',
-        '명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.',
+        '명단을 맞추는 중이에요. 잠시 후 다시 눌러 주세요.',
       );
     }
     // 재계산이 끝났는데도 출전자가 없으면 기다려도 달라지지 않는다 — 팀에 등록된 선수가 없는 경우다.

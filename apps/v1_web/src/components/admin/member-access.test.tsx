@@ -135,12 +135,12 @@ it('starts a member view, clears the previous identity, and navigates only to ho
   } finally { mounted.unmount(); client.clear(); }
 });
 
-describe('when the member-access status call itself fails', () => {
+describe('stored member-access hint vs. what the status endpoint answers', () => {
   const refusal = (statusCode: number, code: string) => new Response(JSON.stringify({
     status: 'error', statusCode, code, message: '확인하지 못했어요.', timestamp: new Date().toISOString(),
   }), { status: statusCode });
 
-  async function mountWithHint(respond: () => Response | Promise<Response>) {
+  async function mountWithHint(respond: () => Response | Promise<Response>, settled: 'success' | 'error') {
     const navigation = captureNavigation();
     window.localStorage.setItem('teameet.member-access', 'active');
     const fetchMock = vi.fn(async () => respond());
@@ -148,33 +148,36 @@ describe('when the member-access status call itself fails', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const mounted = render(<QueryClientProvider client={client}><MemberAccessBanner /></QueryClientProvider>);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    await waitFor(() => expect(client.getQueryState(['v1', 'admin', 'member-access'])?.status).toBe('error'));
+    await waitFor(() => expect(client.getQueryState(['v1', 'admin', 'member-access'])?.status).toBe(settled));
     return { ...navigation, unmount: () => { mounted.unmount(); client.clear(); } };
   }
 
-  it.each([[401, 'UNAUTHENTICATED'], [403, 'PERMISSION_DENIED']])(
-    'drops the stored hint and leaves the stale banner once the admin session answers %i',
+  it('drops the stored hint once the server says the member view can no longer be served', async () => {
+    const { assign, unmount } = await mountWithHint(
+      () => ok({ active: true, unavailable: true, message: '관리자 세션이 변경됐어요. 관리자 복귀를 눌러 주세요.' }),
+      'success',
+    );
+    try {
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/users'));
+      expect(assign).toHaveBeenCalledTimes(1);
+      expect(window.localStorage.getItem('teameet.member-access')).toBeNull();
+    } finally { unmount(); }
+  });
+
+  it.each([[403, 'FORBIDDEN'], [401, 'UNAUTHENTICATED'], [503, 'UNAVAILABLE']])(
+    'keeps the hint and the banner when the status call is refused with %i by something in front of the API',
     async (statusCode, code) => {
-      const { assign, unmount } = await mountWithHint(() => refusal(statusCode, code));
+      const { assign, unmount } = await mountWithHint(() => refusal(statusCode, code), 'error');
       try {
-        await waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/users'));
-        expect(assign).toHaveBeenCalledTimes(1);
-        expect(window.localStorage.getItem('teameet.member-access')).toBeNull();
+        expect(await screen.findByText(/세션 상태를 확인하지 못했어요/)).toBeInTheDocument();
+        expect(assign).not.toHaveBeenCalled();
+        expect(window.localStorage.getItem('teameet.member-access')).toBe('active');
       } finally { unmount(); }
     },
   );
 
-  it('keeps the hint and the banner on a 5xx so a later poll can still find the live session', async () => {
-    const { assign, unmount } = await mountWithHint(() => refusal(503, 'UNAVAILABLE'));
-    try {
-      expect(await screen.findByText(/세션 상태를 확인하지 못했어요/)).toBeInTheDocument();
-      expect(assign).not.toHaveBeenCalled();
-      expect(window.localStorage.getItem('teameet.member-access')).toBe('active');
-    } finally { unmount(); }
-  });
-
   it('keeps the hint and the banner when the network drops', async () => {
-    const { assign, unmount } = await mountWithHint(() => { throw new TypeError('Failed to fetch'); });
+    const { assign, unmount } = await mountWithHint(() => { throw new TypeError('Failed to fetch'); }, 'error');
     try {
       expect(await screen.findByText(/세션 상태를 확인하지 못했어요/)).toBeInTheDocument();
       expect(assign).not.toHaveBeenCalled();

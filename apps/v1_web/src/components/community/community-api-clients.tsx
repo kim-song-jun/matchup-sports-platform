@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
-import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { normalizeNotificationHref } from '@/lib/notification-route';
@@ -27,8 +26,6 @@ import {
   useV1NotificationsInfinite,
   useV1ReadAllNotifications,
   useV1ReadNotification,
-  useV1MyMatches,
-  useV1MySchedule,
   useV1SendChatMessage,
   useV1UploadChatFile,
   useV1UploadImages,
@@ -41,6 +38,8 @@ import { flattenChatPages } from '@/lib/chat-message-pages';
 import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './community-page';
 import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
+import { useChatShareCandidates } from './use-chat-share-sheet';
+import { toChatShareCardModel } from '@/lib/chat-share-card';
 import { chatRoomContextSub, chatRoomDestinationLabel, chatRoomTypeLabel } from '@/lib/chat-route';
 import { displayInitials } from '@/lib/display-initials';
 import { MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
@@ -202,12 +201,8 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const uploadFile = useV1UploadChatFile();
   const [sendingFile, setSendingFile] = useState(false);
   const [imageNotice, setImageNotice] = useState<string | undefined>();
-  // 일정·매치 공유 시트 — 열 때만 내 팀 일정·내 매치를 불러온다(채팅방을 열 때마다 부르지 않게).
-  const [shareOpen, setShareOpen] = useState(false);
-  const shareFrom = useMemo(() => new Date().toISOString(), [shareOpen]);
-  const mySchedules = useV1MySchedule({ status: 'scheduled', from: shareFrom, limit: 30 }, { enabled: shareOpen });
-  const joinedMatches = useV1MyMatches({ mode: 'joined', limit: 30 }, { enabled: shareOpen });
-  const createdMatches = useV1MyMatches({ mode: 'created', limit: 30 }, { enabled: shareOpen });
+  // Candidates load only while the share sheet is open, not on every room visit.
+  const shareCandidates = useChatShareCandidates(room.data?.roomType === 'team' ? room.data.linkedTarget.id : null);
   // Oldest first across every loaded page; the oldest is also the outbox's history boundary.
   const items = useMemo(() => flattenChatPages(messages.data), [messages.data]);
   const serverIds = useMemo(() => ({
@@ -279,7 +274,6 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const messageItems = messages.data
     ? [...items.map((message) => toChatMessageModel(message, roomId)), ...outbox.entries.map(toOutboxMessageModel)]
     : [];
-  const shareQueries = [mySchedules, joinedMatches, createdMatches];
   // 보내기 실패 안내. 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 그리지 않는다.
   const textFailure = failedTexts.findLast((entry) => !composerBlockFromSendError(entry.error));
   const sendError =
@@ -409,20 +403,16 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
     sendingFile,
     imageNotice,
     share: {
-      open: shareOpen,
-      onOpen: () => setShareOpen(true),
-      onClose: () => setShareOpen(false),
-      status: shareQueries.some((query) => query.isError) ? 'error' : shareQueries.some((query) => query.isPending) ? 'loading' : 'ready',
-      schedules: (mySchedules.data?.items ?? []).map((item) => ({
-        kind: 'team_schedule' as const,
-        targetId: item.id,
-        title: item.title,
-        when: formatTournamentDateTimeShort(item.startAt),
-        sub: item.teamName,
-      })),
-      matches: upcomingMatches([...(joinedMatches.data?.items ?? []), ...(createdMatches.data?.items ?? [])], shareFrom),
+      open: shareCandidates.open,
+      onOpen: () => shareCandidates.setOpen(true),
+      onClose: () => shareCandidates.setOpen(false),
+      status: shareCandidates.status,
+      schedules: shareCandidates.schedules,
+      matches: shareCandidates.matches,
+      teamMatches: shareCandidates.teamMatches,
+      teams: shareCandidates.teams,
       onPick: (candidate: ChatShareCandidate) => {
-        setShareOpen(false);
+        shareCandidates.setOpen(false);
         setImageNotice(undefined);
         send.mutate(
           { share: { kind: candidate.kind, targetId: candidate.targetId } },
@@ -434,7 +424,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
           },
         );
       },
-      onRetry: () => shareQueries.forEach((query) => void query.refetch()),
+      onRetry: shareCandidates.retry,
     },
     errorBack: loadError && !loadError.retryable ? { href: '/chat', label: '채팅 목록으로' } : undefined,
     onRetry: loadError?.retryable
@@ -596,23 +586,7 @@ function toChatRoomModel(room: V1ChatRoom): ChatRoomModel {
 //   return '9999-12-31T23:59:59.999Z';
 // }
 
-/** 내가 참여·개설한 매치 중 다가오고 취소되지 않은 것만, 중복 없이 빠른 순(서버도 취소 매치 공유를 400 으로 막는다). */
-function upcomingMatches(matches: Array<{ id: string; title: string; startsAt: string; placeName: string; status: string }>, fromIso: string): ChatShareCandidate[] {
-  const seen = new Set<string>();
-  return matches
-    .filter((match) => match.status !== 'cancelled' && match.startsAt >= fromIso && !seen.has(match.id) && seen.add(match.id))
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-    .map((match) => ({
-      kind: 'match' as const,
-      targetId: match.id,
-      title: match.title,
-      when: formatTournamentDateTimeShort(match.startsAt),
-      sub: match.placeName,
-    }));
-}
-
 const SEND_FAILURE_FALLBACK = '메시지를 전송하지 못했어요. 다시 시도해 주세요.';
-const SHARE_LABEL = { team_schedule: '일정', match: '매치' } as const;
 
 /** An unconfirmed bubble reads as the viewer's own; a confirmed one waits for the list to take its place. */
 function toOutboxMessageModel(entry: ChatOutboxEntry): ChatRoomViewModel['messages'][number] {
@@ -672,16 +646,7 @@ function toChatMessageModel(message: V1ChatMessage, roomId: string): ChatRoomVie
       : message.messageType === 'share'
         ? {
             kind: 'share' as const,
-            share: message.shareCard
-              ? {
-                  label: SHARE_LABEL[message.shareCard.kind],
-                  title: message.shareCard.title,
-                  when: formatTournamentDateTimeShort(message.shareCard.startAt),
-                  place: message.shareCard.place,
-                  sub: message.shareCard.sub,
-                  href: message.shareCard.route,
-                }
-              : null,
+            share: message.shareCard ? toChatShareCardModel(message.shareCard) : null,
           }
         : {}),
   };

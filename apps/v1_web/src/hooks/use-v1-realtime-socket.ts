@@ -50,6 +50,12 @@ function isChatSender(value: unknown): value is V1ChatMessage['sender'] {
     && 'profileImageUrl' in value && (value.profileImageUrl === null || typeof value.profileImageUrl === 'string');
 }
 
+/** The room-level snapshot of a share card has `live`/`viewer` null — the overlaid card is per viewer, so it must be read. */
+function lacksLiveOverlay(event: ChatMessageEvent): boolean {
+  const card = event.shareCard;
+  return event.messageType === 'share' && !(card !== null && 'live' in card && typeof card.live === 'object' && card.live !== null);
+}
+
 // System lines and partial payloads return null: they change participants/contact state or lack rendered fields.
 function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
   const identity = chatMessageIdentity(payload);
@@ -158,6 +164,8 @@ function applyChatMessageToRoomCache(queryClient: QueryClient, event: ChatMessag
   // Own messages need the server's read count, and without a known viewer nothing tells own from other.
   const viewerId = queryClient.getQueryData<V1AuthMe>(v1Keys.authMe())?.user?.id;
   if (!viewerId || event.senderUserId === viewerId) return false;
+  // The room's messages carry the card as this viewer sees it; the list preview needs only id, text and time.
+  if (lacksLiveOverlay(event)) return false;
   const queries = queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatMessages(event.roomId) });
   if (queries.length === 0) return false;
 

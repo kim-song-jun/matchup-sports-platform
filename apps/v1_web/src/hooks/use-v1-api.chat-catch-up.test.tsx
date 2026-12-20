@@ -9,6 +9,7 @@ import { flattenChatPages, type ChatMessagePages } from '@/lib/chat-message-page
 import { createV1QueryClient } from '@/lib/query-client';
 import { v1Keys } from '@/lib/query-keys';
 import { chatMessagesPage } from '@/test/msw/handlers';
+import { chatShareCardFixture, chatShareRoomSnapshot } from '@/test/msw/chat-share-cards';
 import type { V1ChatMessage } from '@/types/api';
 import { CHAT_MESSAGES_PAGE_SIZE, useV1ChatMessages, useV1ChatRooms } from './use-v1-api';
 import { useV1ChatRoomSocket } from './use-v1-realtime-socket';
@@ -421,6 +422,26 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     ]);
     expect(cached()?.pages).toHaveLength(1);
     expect(cached()?.pages[0].safetyVersion).toBe('1.1766275200000');
+  });
+
+  it('상태가 덧입혀지지 않은 공유 카드가 소켓으로 오면 가장 새 쪽만 다시 읽어 이 사람 기준 상태를 받고, 이전 쪽은 그대로 둔다', async () => {
+    const { client, cached } = await openRoom(3);
+    client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } });
+    const card = chatShareCardFixture('match', 'closing_soon');
+    // From the other member (every third message is the viewer's).
+    const [latest] = messages(202, 202);
+    const shared: V1ChatMessage = { ...latest, messageType: 'share', content: '[공유]', shareCard: card };
+    room.messages = [shared, ...messages(1, 200)];
+
+    emit('chat:message', { ...shared, roomId: 'room-1', senderUserId: shared.sender.userId, shareCard: chatShareRoomSnapshot(card) });
+    await waitFor(() => expect(room.requests).toHaveLength(1));
+    await idle(client);
+
+    // An ordinary refetch: the newest page from the server (its safetyVersion compared), older pages from the cache.
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }]);
+    expect(cached()?.pages[0].items[0]).toMatchObject({ messageId: id(202), shareCard: { live: card.live, viewer: card.viewer } });
+    expect(cached()?.pages).toHaveLength(3);
+    expect(loadedIds(cached())).toEqual([...messages(51, 200).map((item) => item.messageId).reverse(), id(202)]);
   });
 
   it('다시 읽기가 실패하면 캐시를 그대로 두고 평소처럼 다시 받으며, 5분 창을 새로 열지 않아 다음 탭 복귀도 처음부터 다시 읽는다', async () => {

@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
 
 export class MyScheduleQueryDto {
   @IsOptional()
@@ -14,11 +15,11 @@ export class MyScheduleQueryDto {
   limit?: number;
 
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   from?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   to?: string;
 
   // `scheduled` is only what has not ended yet; `past` is what ended but is still SCHEDULED (a game waiting for its result, or a team-direct schedule before auto-complete).

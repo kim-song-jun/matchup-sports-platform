@@ -10,7 +10,8 @@ import isISO8601 from 'validator/lib/isISO8601';
 import isEmail from 'validator/lib/isEmail';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { randomUuid } from '@/lib/uuid';
-import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt, V1TournamentField, V1PlaceView } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt, V1ChatShareKind, V1TournamentField, V1PlaceView } from '@/types/api';
+import { chatShareCardFixture, chatShareRoomSnapshot } from './chat-share-cards';
 import type { SharedRecord } from '@/hooks/use-team-match-record';
 import type { GameLineup } from '@/types/game-operations';
 import {
@@ -1158,7 +1159,7 @@ export const v1MswHandlers = [
   http.get(`${api}/chat/rooms/:roomId/messages`, ({ params, request }) =>
     ok(chatMessagesPage((v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture).items, new URL(request.url).searchParams))),
   http.post(`${api}/chat/rooms/:roomId/messages`, async ({ params, request }) => {
-    const body = await request.json() as { content?: string; imageUrl?: string; share?: { kind: 'team_schedule' | 'match'; targetId: string }; fileId?: string };
+    const body = await request.json() as { content?: string; imageUrl?: string; share?: { kind: V1ChatShareKind; targetId: string }; fileId?: string };
     const clientMessageId = request.headers.get('x-client-message-id');
     const roomMessages = v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture;
     // Like the server: a resend of a stored attempt answers with that message instead of adding another.
@@ -1176,18 +1177,8 @@ export const v1MswHandlers = [
       // 파일(Task 181 ③)은 서버처럼 이름·크기만 싣는다(목 서버는 업로드 내용을 모르니 고정값).
       file: body.fileId ? { name: '첨부 파일', size: 0, mimeType: 'application/octet-stream' } : null,
       imageUrl: body.imageUrl ?? null,
-      // 일정·매치 공유(Task 181 ②)는 서버처럼 스냅숏 카드를 싣는다(목 서버는 제목을 모르니 고정 문구).
-      shareCard: body.share
-        ? {
-            kind: body.share.kind,
-            targetId: body.share.targetId,
-            title: '공유한 항목',
-            startAt: null,
-            place: null,
-            sub: null,
-            route: body.share.kind === 'match' ? `/matches/${body.share.targetId}` : `/team-matches/${body.share.targetId}`,
-          }
-        : null,
+      // Like the server: reads return the overlaid card, the send response carries the room-level snapshot (live and viewer null).
+      shareCard: body.share ? chatShareCardFixture(body.share.kind, 'open', { targetId: body.share.targetId, title: '공유한 항목' }) : null,
       status: 'sent',
       sentAt,
       mine: true,
@@ -1199,7 +1190,7 @@ export const v1MswHandlers = [
       room.lastMessage = { messageId: message.messageId, contentPreview: `나: ${message.content}`, sentAt };
       room.unreadCount = 0;
     }
-    return ok({ messageId: message.messageId, roomId: params.roomId, senderUserId: message.sender.userId, sender: message.sender, messageType: message.messageType, content: message.content, imageUrl: message.imageUrl, shareCard: message.shareCard, file: message.file, status: 'sent', sentAt, clientMessageId });
+    return ok({ messageId: message.messageId, roomId: params.roomId, senderUserId: message.sender.userId, sender: message.sender, messageType: message.messageType, content: message.content, imageUrl: message.imageUrl, shareCard: message.shareCard ? chatShareRoomSnapshot(message.shareCard) : null, file: message.file, status: 'sent', sentAt, clientMessageId });
   }),
   // 채팅 파일 업로드(Task 181 ③) — 공개 URL 없이 fileId 만 돌려준다.
   http.post(`${api}/uploads/files`, () => ok({ fileId: 'chat-file-1', name: '첨부 파일', size: 0, mimeType: 'application/octet-stream' })),

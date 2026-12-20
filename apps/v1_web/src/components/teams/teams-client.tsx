@@ -31,6 +31,8 @@ import {
   useV1TeamMembers,
   useV1TeamPages,
   useV1Tournaments,
+  useV1UpdateTeam,
+  useV1UploadImages,
   useV1WithdrawTeamJoinApplication,
 } from '@/hooks/use-v1-api';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
@@ -62,6 +64,7 @@ import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unava
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
 import { buildTeamRecruitStrip, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
+import { buildCoverOnlyUpdatePayload } from './teams-form-client';
 import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel, TeamShareResult } from './teams.types';
 import { getTeamDetailViewModel, getTeamListViewModel, getTeamMembersViewModel, getTeamStateViewModel } from './teams.view-model';
@@ -452,6 +455,37 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   useShellOverride(stateTitle ? { title: stateTitle } : {});
   const eligibility = useV1TeamJoinEligibility(teamId, { enabled: Boolean(query.data) && authVerified });
   const join = useV1CreateTeamJoinApplication(teamId);
+  // 팀장·매니저가 팀 상세에서 상단 이미지만 바로 바꾼다 — 수정 API 가 프로필 전체를 받으므로 지금 값을 싣고 이미지만 바꾼다.
+  const updateTeam = useV1UpdateTeam(teamId);
+  const uploadCoverImages = useV1UploadImages();
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const saveCover = async (coverImageUrl: string | null) => {
+    const payload = query.data ? buildCoverOnlyUpdatePayload(query.data, coverImageUrl) : null;
+    if (!payload) {
+      setCoverError('팀 정보를 다시 불러온 뒤 시도해 주세요. 활동 지역이 비어 있다면 팀 정보 수정에서 먼저 골라 주세요.');
+      return false;
+    }
+    setCoverError(null);
+    try {
+      await updateTeam.mutateAsync(payload);
+      return true;
+    } catch (err) {
+      if (!isGloballyHandledError(err)) setCoverError(teamErrorMessage(err, '상단 이미지를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      return false;
+    }
+  };
+  const uploadCover = async (file: File) => {
+    setCoverError(null);
+    try {
+      const result = await uploadCoverImages.mutateAsync([file]);
+      const url = result.urls[0];
+      if (!url) throw new Error('이미지를 올리지 못했어요. 다시 시도해 주세요.');
+      return saveCover(url);
+    } catch (err) {
+      if (!isGloballyHandledError(err)) setCoverError(extractErrorMessage(err, '이미지를 올리지 못했어요. 다시 시도해 주세요.'));
+      return false;
+    }
+  };
   const withdraw = useV1WithdrawTeamJoinApplication(teamId, eligibility.data?.applicationId);
   const resolveChat = useV1ResolveChatRoom();
   const autoResolvedChatRef = useRef<string | null>(null);
@@ -700,6 +734,16 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
             membersHref: `/teams/${teamId}/members`,
             editHref: `/teams/${teamId}/edit`,
             inviteHref: `/teams/${teamId}/invite`,
+          }
+        : undefined,
+    coverEditor:
+      authVerified && isTeamOperatorRole(query.data.viewer.role)
+        ? {
+            coverImageUrl: query.data.profile.coverImageUrl ?? null,
+            pending: updateTeam.isPending || uploadCoverImages.isPending,
+            error: coverError,
+            onUpload: uploadCover,
+            onRemove: () => saveCover(null),
           }
         : undefined,
     onShare: () => shareTeam(query.data),

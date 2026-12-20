@@ -52,7 +52,7 @@ function detailModel(): ScheduleDetailViewModel {
       onCancel: () => undefined, onComplete: () => undefined, canComplete: false,
       completeDisabledReason: '훈련이 끝난 뒤에 완료 처리할 수 있어요.',
       cancelPending: false, completePending: false,
-      reminders: [{ kind: 'rsvp_deadline', label: '미응답 알림 보내기', visible: true, pending: false, onTrigger: () => undefined }],
+      autoReminderNotice: ['응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.'],
     },
     cancelModal: {
       open: false, noticeLine: '팀원에게 알림이 가요.', reason: '', onReasonChange: () => undefined,
@@ -95,7 +95,8 @@ describe('일정 상세 정보 구조 — 실제 상세 뷰 소비자', () => {
     expect(within(row).getByRole('button', { name: /참석으로 대신 표시/ })).toBeEnabled();
     expect(within(management).getByRole('region', { name: '용병 모집' })).toBeInTheDocument();
     expect(within(management).getByRole('button', { name: '완료 처리' })).toBeDisabled();
-    expect(within(management).getByRole('button', { name: '미응답 알림 보내기' })).toBeEnabled();
+    expect(within(management).getByText('응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.')).toBeInTheDocument();
+    expect(within(management).queryByRole('button', { name: /알림 보내기/ })).not.toBeInTheDocument();
   });
 
   it('멤버가 내 응답을 바꿀 때 현황의 조회 선택과 관리 권한을 유지한다', () => {

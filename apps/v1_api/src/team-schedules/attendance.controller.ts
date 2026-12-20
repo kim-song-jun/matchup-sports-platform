@@ -9,7 +9,7 @@ import { SetAttendanceDto } from './dto/attendance.dto';
  * Owns exactly the "attendance" lane route (PUT .../attendance/me) of the frozen contract
  * (docs/api/global-contract.md). Registered as a standalone controller (not folded into a
  * shared team-schedules.controller.ts) so this lane never collides with the schedule
- * CRUD/reminders/guest-recruitment lanes editing the same module concurrently — see
+ * CRUD/guest-recruitment lanes editing the same module concurrently — see
  * team-schedules.module.ts for wiring.
  */
 @Controller()

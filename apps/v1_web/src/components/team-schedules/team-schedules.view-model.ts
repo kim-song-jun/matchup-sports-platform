@@ -82,20 +82,19 @@ export function scheduleStateTone(state: V1ScheduleState): 'default' | 'muted' {
  * CANCELLED/COMPLETED나 MATCH가 아닌 스케줄은 제네릭 라벨을 그대로 쓴다 — 그 두 상태는 확정
  * 여부와 무관하게 이미 명확하기 때문. 톤도 기존 관례를 그대로 따른다: 가확정은 '덜 중요한 상태'
  * 톤(muted→tm-badge-grey), 확정은 SCHEDULED와 동일한 톤(default→tm-badge-blue).
- * isTentative는 카드 반투명(opacity) 처리 트리거 — 색만으로 정보를 전달하지 않도록 항상
- * stateLabel 텍스트와 함께 쓴다(호출부 책임).
+ * 색만으로 정보를 전달하지 않도록 호출부는 항상 stateLabel 텍스트와 함께 쓴다.
  */
 export function matchScheduleDisplay(
   type: V1ScheduleType,
   state: V1ScheduleState,
   matchConfirmed: boolean | null,
-): { stateLabel: string; stateTone: 'default' | 'muted'; isTentative: boolean } {
+): { stateLabel: string; stateTone: 'default' | 'muted' } {
   if (type === 'MATCH' && state === 'SCHEDULED' && matchConfirmed !== null) {
     return matchConfirmed
-      ? { stateLabel: '상대팀 확정', stateTone: 'default', isTentative: false }
-      : { stateLabel: '상대팀 모집 중', stateTone: 'muted', isTentative: true };
+      ? { stateLabel: '상대팀 확정', stateTone: 'default' }
+      : { stateLabel: '상대팀 모집 중', stateTone: 'muted' };
   }
-  return { stateLabel: scheduleStateLabel(state), stateTone: scheduleStateTone(state), isTentative: false };
+  return { stateLabel: scheduleStateLabel(state), stateTone: scheduleStateTone(state) };
 }
 
 /**
@@ -104,21 +103,18 @@ export function matchScheduleDisplay(
  * - 경기와 묶인 일정(`teamMatchId`)은 결과가 확정돼야 완료가 된다 → 「결과 대기」.
  * - 팀이 직접 만든 일정(훈련·모임)은 기록할 결과가 없고 끝난 지 24시간 뒤 자동 완료된다 → 중립 「종료」.
  * - 상대팀이 확정되지 않은 채 끝난 경기(`matchConfirmed === false`)는 「상대팀 모집 중」 글자를 그대로 따른다.
- * 색만으로 구분하지 않게 글자도 바꾸고(회색 배지), 끝난 일정은 카드를 흐리게(`isTentative` → opacity) 하지 않는다 — 지난 일정도
- * 읽어야 하는 기록이라 글자 대비를 유지한다.
+ * 색만으로 구분하지 않게 글자도 바꾼다(회색 배지).
  */
 export function myScheduleStateDisplay(
   schedule: { type: V1ScheduleType; state: V1ScheduleState; matchConfirmed: boolean | null; endAt: string; teamMatchId: string | null },
   now: Date,
-): { stateLabel: string; stateTone: 'default' | 'muted'; isTentative: boolean } {
+): { stateLabel: string; stateTone: 'default' | 'muted' } {
   const ended = Date.parse(schedule.endAt) <= now.getTime();
   const display = matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
-  if (schedule.state !== 'SCHEDULED' || !ended) return display;
-  if (schedule.matchConfirmed === false) return { ...display, isTentative: false };
+  if (schedule.state !== 'SCHEDULED' || !ended || schedule.matchConfirmed === false) return display;
   return {
     stateLabel: matchPhaseLabel(schedule.teamMatchId !== null ? 'awaiting_result' : 'ended'),
     stateTone: 'muted',
-    isTentative: false,
   };
 }
 
@@ -313,7 +309,6 @@ export function toScheduleListItemModel(schedule: V1TeamScheduleSummary, teamId:
     state: schedule.state,
     stateLabel: display.stateLabel,
     stateTone: display.stateTone,
-    isTentative: display.isTentative,
     dateKey: dateKeyOf(schedule.startAt),
     dateTimeLabel: formatTournamentDateRangeWithTime(schedule.startAt, schedule.endAt) ?? '일정 미정',
     attendanceSummary: attendanceSummaryText(schedule.goingCount, schedule.waitlistedCount, schedule.capacity),
@@ -362,6 +357,39 @@ export function scheduleTournamentOpponentTeamName(
 export function scheduleRsvpDeadlineLabel(rsvpDeadlineAt: string | null): string | null {
   if (!rsvpDeadlineAt) return null;
   return `${formatTournamentDateTimeLong(rsvpDeadlineAt)} 마감`;
+}
+
+/** 서버(`schedule-auto-reminders.ts`)가 마감 이 시간 전에 자동 알림을 예약한다. 같은 값이어야 한다. */
+const AUTO_REMINDER_LEAD_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * 운영 관리 카드에 붙이는 자동 알림 안내. 서버는 마감 3시간 전에 예약하되 밤이면 앞 저녁으로 당기므로
+ * 정확한 시각은 말하지 않는다. 마감이 3시간 안이면 예약이 없으니 그대로 알려서 기다리게 만들지 않는다.
+ * 이미 지난 마감과 닫힌 모집은 말할 게 없다.
+ */
+export function scheduleAutoReminderNotice(
+  input: { rsvpDeadlineAt: string | null; guestRecruitment: { state: V1GuestRecruitmentState; closesAt: string } | null },
+  now: number = Date.now(),
+): string[] {
+  const lines: string[] = [];
+  const rsvp = input.rsvpDeadlineAt ? Date.parse(input.rsvpDeadlineAt) : Number.NaN;
+  if (rsvp > now) {
+    lines.push(
+      rsvp - AUTO_REMINDER_LEAD_MS > now
+        ? '응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.'
+        : '투표 마감이 3시간 안이라 더 보낼 자동 알림은 없어요.',
+    );
+  }
+  const recruitment = input.guestRecruitment;
+  const closes = recruitment && recruitment.state === 'OPEN' ? Date.parse(recruitment.closesAt) : Number.NaN;
+  if (closes > now) {
+    lines.push(
+      closes - AUTO_REMINDER_LEAD_MS > now
+        ? '용병 모집도 마감 3시간 전쯤 팀원에게 자동으로 알려 드려요.'
+        : '용병 모집 마감이 3시간 안이라 더 보낼 자동 알림은 없어요.',
+    );
+  }
+  return lines;
 }
 
 /** 참석 응답을 바꿀 수 없는 이유. 취소와 종료는 다른 사실이라 문구를 따로 둔다. */

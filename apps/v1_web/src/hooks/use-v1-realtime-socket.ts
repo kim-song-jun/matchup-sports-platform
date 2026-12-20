@@ -262,10 +262,15 @@ export function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
  * a room and page size. The pages are replaced at once, and only when the re-read succeeded and nothing changed them
  * meanwhile (a live message, older history); otherwise the room is refetched as usual and the window stays closed.
  */
-const rereading = new WeakSet<Query>();
+const rereading = new WeakMap<Query, { triggeredAgain: boolean }>();
 
 function rereadChatRoom(queryClient: QueryClient, query: Query): boolean {
-  if (rereading.has(query)) return true;
+  const running = rereading.get(query);
+  if (running) {
+    // Its newest read may predate this trigger: catch up once it settles.
+    running.triggeredAgain = true;
+    return true;
+  }
   const roomId = query.queryKey[v1Keys.chatRooms().length];
   const settings = query.queryKey.at(-1);
   const before = query.state.data;
@@ -274,7 +279,8 @@ function rereadChatRoom(queryClient: QueryClient, query: Query): boolean {
   const limit = settings.limit;
   const startedAt = Date.now();
   const path = `/chat/rooms/${roomId}/messages`;
-  rereading.add(query);
+  const state = { triggeredAgain: false };
+  rereading.set(query, state);
   void rereadChatPages(before, (params) => v1Get<ChatMessagePage>(path, params), limit).then(
     (pages) => {
       if (queryClient.getQueryCache().get(query.queryHash) !== query) return;
@@ -283,11 +289,15 @@ function rereadChatRoom(queryClient: QueryClient, query: Query): boolean {
       } else if (query.state.data === before && query.state.fetchStatus === 'idle') {
         queryClient.setQueryData<ChatMessagePages>(query.queryKey, pages);
         recordChatFullRead(query, startedAt);
+        if (state.triggeredAgain) {
+          requestChatCatchUp(query);
+          void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+        }
       } else {
         void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
       }
     },
-    // The usual refetch reports a failure that persists.
+    // The usual refetch, also the follow-up of a trigger that arrived meanwhile, reports a failure that persists.
     () => { void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true }); },
   ).finally(() => rereading.delete(query));
   return true;

@@ -36,11 +36,13 @@ const room: {
   safetyVersion: string;
   /** Changes `safetyVersion` when the `afterRequest`-th `direction=after` request arrives (1-based). */
   versionChange: { afterRequest: number; version: string } | null;
-} = { messages: [], requests: [], listRequests: 0, failAfter: false, failOlder: false, safetyVersion: '0.0', versionChange: null };
+  /** Holds `direction=before` responses (already read) until it resolves. */
+  holdOlder: Promise<void> | null;
+} = { messages: [], requests: [], listRequests: 0, failAfter: false, failOlder: false, safetyVersion: '0.0', versionChange: null, holdOlder: null };
 
 const timestamp = '2026-12-21T00:00:00.000Z';
 const server = setupServer(
-  http.get('*/api/v1/chat/rooms/room-1/messages', ({ request }) => {
+  http.get('*/api/v1/chat/rooms/room-1/messages', async ({ request }) => {
     const params = new URL(request.url).searchParams;
     if (room.failOlder && params.get('direction') === 'before') {
       room.requests.push({ params: Object.fromEntries(params.entries()), bytes: 0 });
@@ -59,6 +61,7 @@ const server = setupServer(
     const versioned = !params.has('cursor') || params.get('direction') === 'after' ? { ...page, safetyVersion: room.safetyVersion } : page;
     const body = JSON.stringify({ status: 'success', data: versioned, timestamp });
     room.requests.push({ params: Object.fromEntries(params.entries()), bytes: new TextEncoder().encode(body).length });
+    if (params.get('direction') === 'before' && room.holdOlder) await room.holdOlder;
     return new HttpResponse(body, { headers: { 'content-type': 'application/json' } });
   }),
   http.get('*/api/v1/chat/rooms/room-1', () => HttpResponse.json({ status: 'success', data: { roomId: 'room-1' }, timestamp })),
@@ -151,6 +154,7 @@ beforeEach(() => {
   room.failOlder = false;
   room.safetyVersion = '0.0';
   room.versionChange = null;
+  room.holdOlder = null;
 });
 afterEach(() => {
   for (const client of clients) client.clear();
@@ -319,6 +323,33 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     expect(flattenChatPages(cached()).find((item) => item.messageId === id(160))).toMatchObject({ status: 'hidden', content: null });
     expect(loadedIds(cached())).toContain(id(101));
     expect(loadedIds(cached()).at(-1)).toBe(id(310));
+  });
+
+  it('다시 읽는 중에 탭 복귀가 또 오면 버리지 않고, 끝난 뒤 증분을 한 번 더 받아 그 사이 온 메시지를 붙인다', async () => {
+    const { client, cached } = await openRoom(1);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CHAT_FULL_READ_MAX_AGE_MS);
+    room.messages = messages(1, 201);
+    let release = () => {};
+    room.holdOlder = new Promise((resolve) => { release = resolve; });
+
+    returnToTab();
+    await waitFor(() => expect(room.requests).toHaveLength(2), { timeout: 3000 });
+    // Committed after the re-read's newest page was read; the socket that would have carried it was down.
+    room.messages = messages(1, 202);
+    returnToTab();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1200)); });
+    expect(room.requests).toHaveLength(2);
+    room.holdOlder = null;
+    release();
+    await settleResync(client, 3);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1200)); });
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50' },
+      { limit: '50', cursor: id(152), direction: 'before' },
+      { limit: '50', cursor: id(201), direction: 'after' },
+    ]);
+    expect(loadedIds(cached()).at(-1)).toBe(id(202));
   });
 
   it('다시 읽기가 실패하면 캐시를 그대로 두고 평소처럼 다시 받으며, 5분 창을 새로 열지 않아 다음 탭 복귀도 처음부터 다시 읽는다', async () => {

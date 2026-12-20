@@ -217,6 +217,7 @@ describe('Task 12 guest-recruitment lane — race regressions (W2/W3/W4)', () =>
         service.updateRecruitment(authUser(ids.owner), ids.team, schedule.id, { expectedVersion: 0, slots: 1 }, 'p1-10-slots-below-key'),
       );
       expectHttpCode(error, 409, 'GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT');
+      expect((error as HttpException).getResponse()).toMatchObject({ details: { slots: 1, approvedCount: 2 } });
 
       const after = await prisma.v1ScheduleGuestRecruitment.findUniqueOrThrow({ where: { id: recruitment.id } });
       expect(after.slots).toBe(recruitment.slots);

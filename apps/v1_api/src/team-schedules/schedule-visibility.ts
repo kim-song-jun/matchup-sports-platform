@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import type { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -35,4 +36,24 @@ export async function privateScheduleHiddenWhere(
   return operatorTeams.length === 0
     ? { visibility: { not: 'PRIVATE' } }
     : { OR: [{ visibility: { not: 'PRIVATE' } }, { teamId: { in: operatorTeams } }] };
+}
+
+/**
+ * 일정에서 숨기는 팀 매치 id — 취소·보관·삭제된 팀 매치와 삭제·보류된 대회·리그 경기. `matchIds` 를 주면 그 안에서만 찾는다.
+ * `teamMatchId` 에는 Prisma relation 이 없어 일정 쿼리에 조건으로 걸 수 없으므로 숨길 매치 id 를 따로 조회한다.
+ */
+export async function hiddenTeamMatchIds(
+  prisma: Pick<PrismaService, 'v1TeamMatch'>,
+  teamIds: readonly string[],
+  matchIds?: readonly string[],
+): Promise<string[]> {
+  const hidden = await prisma.v1TeamMatch.findMany({
+    where: { AND: [
+      { OR: [{ status: { in: ['cancelled', 'archived'] } }, { deletedAt: { not: null } }, { NOT: LIVE_COMPETITION_TEAM_MATCH_WHERE }] },
+      { OR: [{ hostTeamId: { in: [...teamIds] } }, { approvedApplicantTeamId: { in: [...teamIds] } }] },
+      ...(matchIds ? [{ id: { in: [...matchIds] } }] : []),
+    ] },
+    select: { id: true },
+  });
+  return hidden.map((match) => match.id);
 }

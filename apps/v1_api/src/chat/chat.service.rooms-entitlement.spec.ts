@@ -5,6 +5,8 @@ import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver } from './share-cards/share-card.resolve';
 import { ChatRoomsQueryDto } from './dto/chat.dto';
 
 type Row = Record<string, unknown>;
@@ -110,7 +112,7 @@ function compareBy(orderBy: Array<Record<string, OrderSpec>>) {
   };
 }
 
-async function world(rooms: Room[]) {
+async function world(rooms: Room[], schedules: Row[] = []) {
   const findMany = jest.fn(async (args: Prisma.V1ChatRoomFindManyArgs) => rooms
     .filter((room) => matches(room, args.where ?? {}))
     .sort(compareBy(args.orderBy as Array<Record<string, OrderSpec>>))
@@ -120,7 +122,10 @@ async function world(rooms: Room[]) {
   // newest message so the row mapping is observable.
   const $queryRaw = jest.fn(async (_sql: TemplateStringsArray, _viewer: string, roomIds: string[]) => rooms
     .filter((room) => roomIds.includes(room.id) && room.messages[0])
-    .map((room) => ({ chatRoomId: room.id, id: room.messages[0].id, body: room.messages[0].body, sentAt: room.messages[0].sentAt })));
+    .map((room) => ({
+      chatRoomId: room.id, id: room.messages[0].id, body: room.messages[0].body, sentAt: room.messages[0].sentAt,
+      messageType: room.messages[0].messageType, shareCard: room.messages[0].shareCard ?? null,
+    })));
   // Unread counts evaluate the real groupBy predicate over the fixture messages.
   const groupBy = jest.fn(async (args: { where: Prisma.V1ChatMessageWhereInput }) => {
     const counts = new Map<string, number>();
@@ -130,17 +135,20 @@ async function world(rooms: Room[]) {
     }
     return [...counts].map(([chatRoomId, count]) => ({ chatRoomId, _count: { _all: count } }));
   });
+  const findSchedules = jest.fn(async () => schedules);
   const prisma = {
     v1ChatRoom: { findMany, findFirst, updateMany: jest.fn(async () => ({ count: 0 })) },
+    v1TeamSchedule: { findMany: findSchedules },
+    v1Team: { findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id }))) },
     v1TeamContact: { updateMany: jest.fn(async () => ({ count: 0 })) },
     v1ChatMessage: { groupBy, findMany: jest.fn(async () => []) },
     $queryRaw,
   };
-  const module = await Test.createTestingModule({ providers: [ChatService,
+  const module = await Test.createTestingModule({ providers: [ChatService, ShareCardResolver, ShareCardOverlay,
     { provide: PrismaService, useValue: prisma }, { provide: RealtimeGateway, useValue: {} },
     { provide: WebPushService, useValue: {} }, { provide: getLoggerToken(ChatService.name), useValue: {} },
   ] }).compile();
-  return { service: module.get(ChatService), findMany, $queryRaw, prisma };
+  return { service: module.get(ChatService), findMany, findSchedules, $queryRaw, prisma };
 }
 
 describe('ChatService.rooms current content access', () => {
@@ -219,6 +227,33 @@ describe('ChatService.rooms current content access', () => {
     const { service } = await world([fixture('team'), lost]);
     expect(await service.rooms(viewer, { roomType: 'team', cursor: 'missing' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
     expect(await service.rooms(viewer, { roomType: 'team', cursor: 'lost' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
+  });
+
+  it('공유 카드가 마지막 메시지인 방의 미리보기는 읽는 방 기준으로 낸다 — 공개가 아닌 팀 일정 제목은 그 팀의 방에서만', async () => {
+    const card = { kind: 'team_schedule', targetId: 'sch-1', title: '비공개 훈련 010-1234-5678', startAt: null, place: null, sub: null, route: '/teams/team-a/schedules/sch-1' };
+    const withShare = (room: Room) => {
+      room.messages = [{ ...room.messages[0], messageType: 'share', body: `[일정] ${card.title}`, shareCard: card }];
+      return room;
+    };
+    const own = withShare(fixture('team', 'a'));
+    const foreign = withShare(fixture('match', 'm'));
+    const { service, findSchedules } = await world([own, foreign], [{ id: 'sch-1', teamId: 'team-a', teamMatchId: null, visibility: 'TEAM' }]);
+
+    const result = await service.rooms(viewer, {});
+
+    const previews = Object.fromEntries(result.items.map((item) => [item.roomId, item.lastMessage?.contentPreview]));
+    expect(previews).toEqual({ a: '[일정] 비공개 훈련 ***-****-****', m: '[일정] 팀 일정' });
+    expect(findSchedules).toHaveBeenCalledTimes(1);
+  });
+
+  it('스냅숏이 손상된 공유 메시지가 마지막이면 미리보기는 저장된 원문 본문 대신 일반 문구다', async () => {
+    const room = fixture('match', 'm');
+    room.messages = [{ ...room.messages[0], messageType: 'share', body: '[일정] 비공개 훈련 010-1234-5678', shareCard: { kind: 'team_schedule' } }];
+    const { service } = await world([room]);
+
+    const result = await service.rooms(viewer, {});
+
+    expect(result.items[0].lastMessage?.contentPreview).toBe('[공유] 볼 수 없는 항목이에요');
   });
 
   it.each(['room list', 'summary'])('propagates a failure from the %s query', async (query) => {

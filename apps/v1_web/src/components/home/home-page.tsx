@@ -47,7 +47,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   // 홈 홍보를 켠 대회만 서버가 거른다 — 열린 대회 전체를 쪽마다 받지 않는다. 옆 위젯은 목록 앞 4개면 된다.
   const tournaments = useV1AllTournaments({ status: 'open', promo: 'home' });
   const tournamentItems = tournaments.data ?? [];
-  const sidebarTournaments = useV1Tournaments({ status: 'open', limit: SIDEBAR_TOURNAMENT_COUNT });
+  const sidebarTournaments = useV1Tournaments({ status: 'in_progress', limit: SIDEBAR_TOURNAMENT_COUNT });
   // 그룹 C 리그 발견성 감사(Task 153 Wave 3): 홈에는 관리자가 홍보를 켠 대회만 노출되고
   // 리그는 동급 프로모션이 전혀 없었다. 대회의 "오늘의 추천"은 V1Tournament의
   // promoHomeEnabled/promoHomeTitle 등 관리자 토글 필드(V1Tournament 모델)를 그대로
@@ -216,7 +216,16 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                     value={dash ? '-' : model.stats.monthlyActivity}
                     unit={dash ? '' : '경기'}
                     size={24}
-                    sub={dash ? undefined : model.stats.monthlyActivitySub}
+                    sub={
+                      dash ? undefined : model.pendingApplicationsHref ? (
+                        <Link className="tm-home-pending-link" href={model.pendingApplicationsHref}>
+                          {model.stats.monthlyActivitySub}
+                          <ChevronRightIcon size={12} strokeWidth={2} aria-hidden="true" />
+                        </Link>
+                      ) : (
+                        model.stats.monthlyActivitySub
+                      )
+                    }
                   />
                 )}
               </div>
@@ -904,7 +913,7 @@ function FeaturedMatchCard({
 }
 
 /**
- * 사이드바 대회 위젯 — open/in_progress 대회 목록(최대 4개).
+ * 사이드바 대회 위젯 — 지금 진행 중(in_progress)인 대회 목록(최대 4개). 제목의 "진행 중"과 상태 이름이 같은 말이어야 한다.
  * 우측 사이드바 하단의 빈 공간(~830px)을 채워 레이아웃 균형을 맞춘다.
  * 모바일(<1024px)에서는 display:contents인 .tm-home-sidebar 덕분에 DOM 순서상 notices 아래에 자연스럽게 흐른다.
  */
@@ -939,7 +948,7 @@ function SidebarTournamentsWidget({ items, loading }: { items: V1TournamentListI
           className="tm-text-caption"
           style={{ color: 'var(--text-muted)', paddingTop: 8 }}
         >
-          현재 모집 중인 대회가 없어요.
+          지금 진행 중인 대회가 없어요.
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>

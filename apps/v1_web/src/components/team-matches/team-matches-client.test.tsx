@@ -3,11 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
+import { V1ApiError } from '@/lib/api-client';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { v1Keys } from '@/lib/query-keys';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1TeamMatch, V1TeamMatchViewerState } from '@/types/api';
-import type { TeamMatchDetailViewModel, TeamMatchListViewModel, TeamMatchModel } from './team-matches.types';
+import type { TeamMatchDetailViewModel, TeamMatchListViewModel, TeamMatchModel, TeamMatchStateViewModel } from './team-matches.types';
 import { TeamMatchDetailPageClient, TeamMatchListPageClient } from './team-matches-client';
 import { toTeamMatch } from './team-matches.card-model';
 
@@ -161,7 +162,13 @@ vi.mock('./team-matches-page', () => ({
       {model.hasNext && model.onLoadMore ? <button onClick={model.onLoadMore}>더 보기</button> : null}
     </div>
   ),
-  TeamMatchStatePageView: () => null,
+  TeamMatchStatePageView: ({ model }: { model: TeamMatchStateViewModel }) => (
+    <div data-testid="state-view">
+      <h1>{model.title}</h1>
+      <p>{model.description}</p>
+      {model.retry ? <button onClick={model.retry}>다시 불러오기</button> : null}
+    </div>
+  ),
 }));
 
 describe('TeamMatchDetailPageClient — GA events', () => {
@@ -2261,5 +2268,42 @@ describe('TeamMatchDetailPageClient — 경기 당사자 판정(viewerIsParticip
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
 
     expect(screen.getByTestId('team-match-viewer-participant')).toHaveTextContent('undefined');
+  });
+});
+
+describe('TeamMatchDetailPageClient — 상세를 못 불러왔을 때 안내', () => {
+  function apiError(statusCode: number, code: string) {
+    return new V1ApiError({ status: 'error', statusCode, code, message: 'x', timestamp: '2026-12-20T00:00:00.000Z' });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    openColdTab('/team-matches/team-match-1');
+    useV1TeamMatchEligibilityMock.mockReturnValue({ data: undefined });
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+  });
+
+  it('서버가 잠깐 실패하면 목록이 아니라 이 팀매치를 못 불렀다고 말하고 재시도를 준다', () => {
+    const refetch = vi.fn();
+    useV1TeamMatchMock.mockReturnValue({ data: undefined, isError: true, error: apiError(503, 'SERVICE_UNAVAILABLE'), refetch });
+
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByRole('heading')).toHaveTextContent('팀매치 정보를 불러오지 못했어요');
+    expect(screen.queryByText(/목록/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('404 면 삭제·비공개 안내를 하고 재시도 버튼을 주지 않는다', () => {
+    useV1TeamMatchMock.mockReturnValue({ data: undefined, isError: true, error: apiError(404, 'NOT_FOUND'), refetch: vi.fn() });
+
+    render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
+
+    expect(screen.getByRole('heading')).toHaveTextContent('삭제됐거나 볼 수 없는 팀매치예요');
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
   });
 });

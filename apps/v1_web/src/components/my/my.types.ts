@@ -175,11 +175,15 @@ export type MyInvitationItem = {
   dateLabel: string;
   /** 이 초대건의 수락/거절 처리 중 여부 — 아이템별 상태(팀초대 목록의 cancelPending 패턴과 동일) */
   actionPending: boolean;
+  /** 이 초대건의 마지막 수락/거절 실패 안내. 카드 아래에 보인다. */
+  actionError: string | null;
 };
 
 export type MyInvitationsViewModel = {
   invitations: MyInvitationItem[];
   error: boolean;
+  /** 이미 처리돼 카드가 사라진 초대의 안내. 목록 위에 보인다. */
+  notice?: string | null;
   onAccept: (invitationId: string) => void;
   onDecline: (invitationId: string) => void;
   onRetry: () => void;

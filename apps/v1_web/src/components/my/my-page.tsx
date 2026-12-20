@@ -30,7 +30,7 @@ import { EmailVerifyBanner } from './email-verify-banner';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
-import { Card, EmptyState, ErrorState, KPIStat, ListItem } from '@/components/v1-ui/primitives';
+import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, ListItem } from '@/components/v1-ui/primitives';
 import { MyPlayerCardSection, useMyPlayerCardAbsent } from './my-player-card-section';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
@@ -311,6 +311,7 @@ export function MyInvitationsPageView({ model }: { model: MyInvitationsViewModel
           </AppBackLink>
           <h1 className="tm-text-heading">받은 초대</h1>
         </div>
+        {model.notice ? <div style={{ marginBottom: 12 }}><AlertBanner message={model.notice} tone="warning" /></div> : null}
         {/* 오류는 EmptyState 가 아니라 ErrorState 로 — 회색 인박스 아이콘은 "없음"으로 읽힌다(2026-09-04 감사). */}
         {model.error ? (
           <ErrorState
@@ -368,6 +369,9 @@ export function MyInvitationsPageView({ model }: { model: MyInvitationsViewModel
                   <div className="tm-text-caption" role="status" aria-live="polite" style={{ marginTop: 8 }}>
                     처리 중…
                   </div>
+                ) : null}
+                {invitation.actionError ? (
+                  <div style={{ marginTop: 8 }}><AlertBanner message={invitation.actionError} /></div>
                 ) : null}
               </div>
             ))}

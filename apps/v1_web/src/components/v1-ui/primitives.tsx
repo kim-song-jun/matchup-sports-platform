@@ -292,7 +292,7 @@ type NumberDisplayProps = {
   value: number | string;
   unit?: string;
   size?: number;
-  sub?: string;
+  sub?: ReactNode;
 };
 
 export function NumberDisplay({ value, unit = '원', size = 32, sub }: NumberDisplayProps) {

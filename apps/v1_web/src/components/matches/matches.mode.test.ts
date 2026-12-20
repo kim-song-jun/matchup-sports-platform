@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toDetailMode } from './matches.mode';
+import { toDetailMode, toEndedNotice } from './matches.mode';
 
 /**
  * 회귀 가드: 참가한 적 없는 뷰어('none')가 마감류 매치를 보면 과거엔 'approved'를
@@ -33,5 +33,25 @@ describe('toDetailMode', () => {
   it('비참가자가 모집 중인 매치를 보면 default를 반환한다', () => {
     expect(toDetailMode('none', 'recruiting')).toBe('default');
     expect(toDetailMode('guest', 'open')).toBe('default');
+  });
+});
+
+describe('toEndedNotice', () => {
+  it('호스트가 승인을 취소한 신청자에게만 안내를 만든다', () => {
+    expect(toEndedNotice('cancelled_by_host', 'recruiting')?.title).toBe('호스트가 참가 승인을 취소했어요');
+    for (const state of ['none', 'host', 'requested', 'approved', 'participant', 'rejected', 'withdrawn', 'expired'] as const) {
+      expect(toEndedNotice(state, 'recruiting')).toBeNull();
+    }
+  });
+
+  it('매치 자체가 취소됐을 때의 cancelled_by_host 는 안내하지 않는다 (매치 취소 안내가 이미 말한다)', () => {
+    expect(toEndedNotice('cancelled_by_host', 'cancelled')).toBeNull();
+  });
+
+  it('사유와 재신청 안내는 있을 때만 붙고 공백뿐인 사유는 버린다', () => {
+    expect(toEndedNotice('cancelled_by_host', 'recruiting', { reason: ' 인원 조정 ', canReapply: true })?.body)
+      .toBe('이제 이 경기의 참가자가 아니에요. 사유: 인원 조정 다시 참가하고 싶다면 다시 신청해 주세요.');
+    expect(toEndedNotice('cancelled_by_host', 'closed', { reason: '   ', canReapply: false })?.body)
+      .toBe('이제 이 경기의 참가자가 아니에요.');
   });
 });

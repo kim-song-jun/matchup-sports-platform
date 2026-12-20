@@ -21,6 +21,7 @@ import { formatMissingProfileFields, getMissingRequiredProfileFields, hasBlockin
 import { formatBirthDate, isValidBirthDateDigits, normalizeSeparatedDigits, normalizeSignupDisplayName } from '@/components/auth/signup-profile-validation';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
 import { emailVerifyNudgeTarget } from './email-verify-nudge';
+import { describeInvitationActionError } from './invitation-action-error';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
@@ -284,9 +285,29 @@ export function MyInvitationsPageClient() {
   // 아이템별 pending — 전역 boolean이면 무관한 카드까지 잠기고, 단일 id면 두 건을
   // 연달아 처리할 때 뒤엣것이 앞엣것의 pending을 덮어쓴다(usePendingIds 주석 참조).
   const pendingInvitations = usePendingIds();
+  // 실패 안내: 카드가 남는 오류는 그 카드 아래에, 이미 처리돼 카드가 사라질 오류는 목록 위 한 줄에 둔다.
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const startAction = (invitationId: string) => {
+    setCardErrors(({ [invitationId]: _cleared, ...rest }) => rest);
+    setNotice(null);
+    pendingInvitations.start(invitationId);
+  };
+
+  const onActionError = (invitationId: string, action: 'accept' | 'decline', error: unknown) => {
+    const described = describeInvitationActionError(error, action);
+    if (!described) return;
+    if (described.settled) {
+      setNotice(described.message);
+      void query.refetch();
+    } else {
+      setCardErrors((current) => ({ ...current, [invitationId]: described.message }));
+    }
+  };
 
   const onAccept = (invitationId: string) => {
-    pendingInvitations.start(invitationId);
+    startAction(invitationId);
     accept.mutate({ invitationId }, {
       onSuccess: (result) => {
         if (result.teamId) {
@@ -295,6 +316,7 @@ export function MyInvitationsPageClient() {
           void query.refetch();
         }
       },
+      onError: (error) => onActionError(invitationId, 'accept', error),
       onSettled: () => pendingInvitations.finish(invitationId),
     });
   };
@@ -309,15 +331,19 @@ export function MyInvitationsPageClient() {
       tone: 'danger',
     }).then((ok) => {
       if (ok) {
-        pendingInvitations.start(invitationId);
-        decline.mutate({ invitationId }, { onSettled: () => pendingInvitations.finish(invitationId) });
+        startAction(invitationId);
+        decline.mutate({ invitationId }, {
+          onError: (error) => onActionError(invitationId, 'decline', error),
+          onSettled: () => pendingInvitations.finish(invitationId),
+        });
       }
     });
   };
 
   const model = {
-    invitations: (query.data?.items ?? []).map((item) => toMyInvitationItem(item, pendingInvitations.has(item.invitationId))),
+    invitations: (query.data?.items ?? []).map((item) => toMyInvitationItem(item, pendingInvitations.has(item.invitationId), cardErrors[item.invitationId] ?? null)),
     error: query.isError,
+    notice,
     onAccept,
     onDecline,
     onRetry: () => void query.refetch(),
@@ -680,6 +706,7 @@ export function ProfileEditPageClient() {
         <label className="tm-create-field">
           <span className="tm-text-label">이름</span>
           <input
+            autoComplete="name"
             className={`tm-input ${fieldErrors.realName ? 'tm-auth-input-error' : ''}`}
             value={realName}
             onChange={(event) => {
@@ -726,6 +753,7 @@ export function ProfileEditPageClient() {
                 setNicknameCheck({ status: 'idle', value: '' });
                 setFieldErrors((current) => ({ ...current, nickname: undefined }));
               }}
+              autoComplete="nickname"
               maxLength={40}
               required
               aria-invalid={fieldErrors.nickname ? true : undefined}
@@ -769,10 +797,12 @@ export function ProfileEditPageClient() {
         <label className="tm-create-field">
           <span className="tm-text-label">휴대폰 번호</span>
           <input
+            autoComplete="tel-national"
             className={`tm-input ${fieldErrors.phone ? 'tm-auth-input-error' : ''}`}
             inputMode="numeric"
             maxLength={13}
             placeholder="010-0000-0000"
+            type="tel"
             value={formatPhone(phoneDigits)}
             onChange={(event) => {
               setPhoneDigits(toDigits(event.target.value, 11));
@@ -2648,7 +2678,7 @@ function confirmAction(
   });
 }
 
-function toMyInvitationItem(invitation: V1ReceivedInvitation, actionPending: boolean): MyInvitationItem {
+function toMyInvitationItem(invitation: V1ReceivedInvitation, actionPending: boolean, actionError: string | null): MyInvitationItem {
   return {
     invitationId: invitation.invitationId,
     teamId: invitation.team.teamId,
@@ -2658,6 +2688,7 @@ function toMyInvitationItem(invitation: V1ReceivedInvitation, actionPending: boo
     message: invitation.message,
     dateLabel: formatMonthDay(invitation.createdAt) ?? '',
     actionPending,
+    actionError,
   };
 }
 

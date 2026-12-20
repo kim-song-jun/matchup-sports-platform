@@ -275,6 +275,33 @@ describe('개인 매치 참여 이력 HTTP/DB 계약', () => {
     expect(await db.v1MatchParticipant.findUnique({ where: { id: participant.id } })).toMatchObject({ status: 'active', cancelledAt: null });
   });
 
+  it('승인이 취소된 참가자는 알림·상세 사유·내 매치 이력으로 취소 사실을 알 수 있다', async () => {
+    const id = await createMatch();
+    const applicationId = await join(id);
+    const participant = await db.v1MatchParticipant.findUniqueOrThrow({ where: { applicationId } });
+    const notifications = jest.spyOn(app.get(NotificationsService), 'emitNotification');
+    try {
+      await post(host, `/match-participants/${participant.id}/cancel-approval`, { reason: '  인원 조정  ' }).expect(201);
+      const sent = notifications.mock.calls.filter(([recipient, type, target]) => recipient === member && type === 'match_participant_removed' && target === id);
+      expect(sent).toHaveLength(1);
+      expect(sent[0][3]).toContain('사유: 인원 조정');
+    } finally { notifications.mockRestore(); }
+
+    expect((await get(member, `/matches/${id}`)).body.data.viewer).toMatchObject({ state: 'cancelled_by_host', endedReason: '인원 조정' });
+    // 기본 목록은 그대로이고, 이력 화면이 includeRemoved 를 켜야 보인다.
+    const plain = (await get(member, '/me/matches?mode=joined&limit=50')).body.data.items.map((item: { matchId: string }) => item.matchId);
+    expect(plain).not.toContain(id);
+    const history = (await get(member, '/me/matches?mode=joined&limit=50&includeRemoved=true')).body.data.items;
+    expect(history.find((item: { matchId: string }) => item.matchId === id)).toMatchObject({ viewerState: 'cancelled_by_host' });
+    // 다른 사람의 이력에는 섞이지 않는다.
+    const others = (await get(outsider, '/me/matches?mode=joined&limit=50&includeRemoved=true')).body.data.items.map((item: { matchId: string }) => item.matchId);
+    expect(others).not.toContain(id);
+    // 30일이 지난 취소는 이력에서 빠진다.
+    await db.v1MatchApplication.update({ where: { id: applicationId }, data: { reviewedAt: new Date(Date.now() - 31 * 86400000) } });
+    const stale = (await get(member, '/me/matches?mode=joined&limit=50&includeRemoved=true')).body.data.items.map((item: { matchId: string }) => item.matchId);
+    expect(stale).not.toContain(id);
+  });
+
   it('불참 처리 후 완료해도 불참자는 후기·활동 횟수에서 제외된다', async () => {
     const id = await createMatch();
     const applicationId = await join(id);

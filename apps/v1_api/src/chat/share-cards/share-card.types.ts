@@ -1,0 +1,72 @@
+/** Every kind a stored share card can have — also what the + panel can send. */
+export const CHAT_SHARE_KINDS = ['team_schedule', 'match', 'team_match', 'team'] as const;
+export type ChatShareKind = (typeof CHAT_SHARE_KINDS)[number];
+
+/**
+ * 공유 카드 스냅숏 v2(`V1ChatMessage.shareCard` JSONB). 보낼 때의 값만 담고 상태는 담지 않는다 — 상태·인원·마감은
+ * 읽을 때 `ShareCardOverlay` 가 덧입힌다. `v` 가 없는 옛 행은 `parseShareCard` 가 이 모양으로 끌어올린다.
+ */
+export type StoredShareCard = {
+  v: 2;
+  kind: ChatShareKind;
+  targetId: string;
+  route: string;
+  title: string;
+  startAt: string | null;
+  place: string | null;
+  /** 팀 이름 같은 보조 한 줄. */
+  sub: string | null;
+  /** `V1Sport.code` — 글리프·색. */
+  sportCode: string | null;
+  /** 대상 고유 이미지(같은 출처 `/uploads/` 아래의 안전한 경로만). */
+  imageUrl: string | null;
+  /** true 면 정사각 로고라 2:1 대신 아바타형 머리로 그린다. */
+  avatar: boolean;
+  source: 'pick';
+};
+
+export type ChatShareLiveState =
+  | 'open' | 'closing_soon' | 'closed' | 'matched' | 'live' | 'ended' | 'scheduled'
+  | 'cancelled' | 'expired' | 'revoked' | 'dissolved' | 'unavailable';
+
+/** 한 줄로 접어 그리는 상태. 마감도 접는다(2026-12-20 결정). */
+export const COLLAPSED_SHARE_STATES: ReadonlySet<ChatShareLiveState> = new Set(['closed', 'expired', 'cancelled', 'revoked', 'unavailable']);
+
+export type ChatShareCardLive = {
+  state: ChatShareLiveState;
+  collapsed: boolean;
+  /** match 는 참가 인원, team 은 팀원 수(`total` 은 목표 인원이 있을 때만). */
+  capacity: { filled: number; total: number | null } | null;
+  /** 모집·접수·응답 마감. */
+  deadlineAt: string | null;
+  /** 대회·리그 경기의 공식 결과만. 이 PR 의 kind 에는 없다. */
+  score: { home: number; away: number } | null;
+  recruitment: { positions: string[]; ageGroups: string[]; message: string | null; endsAt: string } | null;
+  guest: { state: 'OPEN' | 'CLOSED' | 'FILLED'; slots: number; closesAt: string } | null;
+  extra: null;
+};
+
+export type ChatShareViewerCode = 'host' | 'participant' | 'requested' | 'approved' | 'rejected' | 'team_member' | 'team_operator';
+
+/**
+ * 응답 모양(`GET .../messages` 항목·`POST .../messages` 응답·`chat:message` 소켓 페이로드).
+ * 앞 일곱 칸은 옛 웹 번들이 읽는 이름·뜻 그대로다.
+ */
+export type ChatShareCardView = {
+  kind: ChatShareKind;
+  targetId: string;
+  title: string;
+  startAt: string | null;
+  place: string | null;
+  sub: string | null;
+  /** 늘 같은 출처 경로 문자열이다 — 웹이 링크로 바로 쓴다. 볼 수 없는 카드는 대상이 아니라 종류별 목록(`/matches`·`/team-matches`·`/teams`). */
+  route: string;
+  source: 'pick';
+  sport: { code: string } | null;
+  image: { url: string; shape: 'wide' | 'avatar' } | null;
+  /** 소켓·POST 응답의 방 기준 스냅숏에서만 null — 이 값이 null 이면 목록을 다시 받아 덧입힌 카드로 바꾼다. */
+  live: ChatShareCardLive | null;
+  viewer: { code: ChatShareViewerCode } | null;
+  /** 2단계(팀 방 참석 응답)에서 채운다. 지금은 항상 null. */
+  rsvp: null;
+};

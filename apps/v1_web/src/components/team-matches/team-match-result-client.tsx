@@ -1234,7 +1234,7 @@ export function TeamMatchResultApprovalPageClient({ teamMatchId }: { teamMatchId
                   value={changeReason}
                   onChange={(event) => setChangeReason(event.target.value)}
                   fieldId="result-change-reason"
-                  placeholder="어떤 부분이 다른지 알려주세요"
+                  placeholder="어떤 부분이 다른지 알려 주세요"
                 />
                 <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                   <Button

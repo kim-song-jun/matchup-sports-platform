@@ -113,7 +113,7 @@ export function clockCheckConfirmCopy(
   const target = eventTargetDescription(input, sides, lineups);
   const when = `${periodPrefix(input.period, periodCount)}${formatMatchClock(input.clockMs)}`;
   return {
-    title: '기록 시각을 확인해주세요',
+    title: '기록 시각을 확인해 주세요',
     message: `${target} · ${when}에 ${josa(noun, ['을', '를'])} 기록해요. 이 경기 시간은 보통 ${clockWarningPeriodMinutes}분이에요 — 경기 종료를 누르지 않은 채 시간이 흘렀을 수 있어요. 그대로 기록할까요?`,
     confirmLabel: '그대로 기록',
     tone: 'danger',
@@ -254,7 +254,7 @@ export function commandConfirmCopy(
     case 'end':
       return {
         title: '경기를 종료할까요?',
-        message: `${josa(scoreText ?? '지금 스코어', ['으로', '로'])} 경기를 종료해요. 종료하면 되돌릴 수 없어요 — 기록한 ${ctx.substitutionTracked ? '골·카드·교체' : '골·카드'}를 먼저 확인해주세요.`,
+        message: `${josa(scoreText ?? '지금 스코어', ['으로', '로'])} 경기를 종료해요. 종료하면 되돌릴 수 없어요 — 기록한 ${ctx.substitutionTracked ? '골·카드·교체' : '골·카드'}를 먼저 확인해 주세요.`,
         confirmLabel: label,
         tone: 'danger',
       };

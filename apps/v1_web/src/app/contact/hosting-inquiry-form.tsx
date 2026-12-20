@@ -32,12 +32,12 @@ const LAST_STEP = HOSTING_STEPS.length - 1;
 
 function failureMessage(err: unknown, contactEmail: string): string {
   if (err instanceof V1ApiError && err.statusCode === 429) {
-    return '짧은 시간에 여러 번 보내서 잠시 막혔어요. 잠시 뒤에 다시 보내 주세요.';
+    return '짧은 시간에 여러 번 보내서 잠시 막혔어요. 잠시 후에 다시 보내 주세요.';
   }
   if (extractErrorCode(err) === 'INQUIRY_DUPLICATE') {
     return '같은 내용의 문의가 이미 접수됐어요. 답변을 기다려 주세요.';
   }
-  return `문의를 보내지 못했어요. 잠시 뒤 다시 보내거나 ${contactEmail} 로 이메일을 보내 주세요.`;
+  return `문의를 보내지 못했어요. 잠시 후 다시 보내거나 ${contactEmail} 로 이메일을 보내 주세요.`;
 }
 
 /**

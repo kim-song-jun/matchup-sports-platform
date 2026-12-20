@@ -10,7 +10,11 @@ import { createV1IntegrationApp } from '../integration/integration-app';
 const DAY = 24 * 60 * 60 * 1_000;
 const HOUR = 60 * 60 * 1_000;
 
-/** 내 일정: 예정(안 끝난 것, 가까운 순) → 예정인데 끝난 것(최근 순) → 완료(최근 순) → 취소됨(최근 순). 끝난 지 24시간 지난 「예정」 중 팀 매치와 연결되지 않은 일정은 알림 없이 완료로 바뀐다. */
+/**
+ * 내 일정: 예정(안 끝난 것, 가까운 순) → 예정인데 끝난 것(최근 순) → 완료(최근 순) → 취소됨(최근 순).
+ * `status=scheduled` 는 안 끝난 것만, `status=past` 는 끝났는데 예정으로 남은 것만 돌려준다.
+ * 끝난 지 24시간 지난 「예정」 중 팀 매치와 연결되지 않은 일정은 알림 없이 완료로 바뀐다.
+ */
 describe('내 일정 정렬과 지난 예정 자동 완료', () => {
   let app: INestApplication;
   let cleanup: (() => Promise<void>) | undefined;
@@ -24,7 +28,7 @@ describe('내 일정 정렬과 지난 예정 자동 완료', () => {
   let sportId: string;
   let regionId: string;
   const ids: Record<string, string> = {};
-  let linkedTeamMatchId: string;
+  const linkedTeamMatchIds: string[] = [];
 
   const as = (userId: string) => ({ get: (url: string) => request(app.getHttpServer()).get(`/api/v1${url}`).set('x-v1-user-id', userId) });
   const make = async (key: string, teamId: string, offsetMs: number, state: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED', extra: Partial<Prisma.V1TeamScheduleUncheckedCreateInput> = {}) => {
@@ -64,10 +68,13 @@ describe('내 일정 정렬과 지난 예정 자동 완료', () => {
     await make('done-new', teamOrder, -2 * DAY, 'COMPLETED');
     await make('up-2d', teamOrder, 2 * DAY, 'SCHEDULED');
     // 팀 매치와 연결된 일정은 경기 결과가 상태를 정해서 자동 완료되지 않는다 — 오래 「예정」으로 남아도 안 끝난 일정 뒤로 간다.
-    linkedTeamMatchId = (await db.v1TeamMatch.create({
-      data: { hostTeamId: teamOrder, createdByUserId: userOrder, sportId, regionId, title: `연결 매치-${tag}`, placeName: '구장', startAt: new Date(Date.now() - 3 * DAY) },
-    })).id;
-    await make('stale-match', teamOrder, -3 * DAY, 'SCHEDULED', { type: 'MATCH', teamMatchId: linkedTeamMatchId });
+    for (const [key, offset] of [['stale-match', -3 * DAY], ['stale-match-2', -5 * DAY]] as const) {
+      const teamMatch = await db.v1TeamMatch.create({
+        data: { hostTeamId: teamOrder, createdByUserId: userOrder, sportId, regionId, title: `연결 매치 ${key}-${tag}`, placeName: '구장', startAt: new Date(Date.now() + offset) },
+      });
+      linkedTeamMatchIds.push(teamMatch.id);
+      await make(key, teamOrder, offset, 'SCHEDULED', { type: 'MATCH', teamMatchId: teamMatch.id });
+    }
     // 자동 완료: 오래전에 끝난 훈련·모임 / 끝난 지 24시간이 안 된 훈련 / 오래전 팀 매치형 일정 / 이미 취소된 것.
     await make('old-training', teamAuto, -5 * DAY, 'SCHEDULED');
     await make('old-event', teamAuto, -4 * DAY, 'SCHEDULED', { type: 'EVENT' });
@@ -79,7 +86,7 @@ describe('내 일정 정렬과 지난 예정 자동 완료', () => {
 
   afterAll(async () => {
     await db.v1TeamSchedule.deleteMany({ where: { teamId: { in: [teamOrder, teamAuto] } } });
-    await db.v1TeamMatch.deleteMany({ where: { id: linkedTeamMatchId } });
+    await db.v1TeamMatch.deleteMany({ where: { id: { in: linkedTeamMatchIds } } });
     await db.v1Team.deleteMany({ where: { id: { in: [teamOrder, teamAuto] } } });
     await db.v1UserProfile.deleteMany({ where: { userId: { in: users } } });
     await db.v1User.deleteMany({ where: { id: { in: users } } });
@@ -89,7 +96,7 @@ describe('내 일정 정렬과 지난 예정 자동 완료', () => {
 
   it('전체: 안 끝난 예정은 가까운 순 → 끝났는데 예정인 것 → 완료는 최근 순 → 취소됨은 최근 순', async () => {
     const res = await as(userOrder).get('/me/schedule?limit=50').expect(200);
-    expect(titles(res.body.data.items)).toEqual(['up-1d', 'up-2d', 'up-3d', 'stale-match', 'done-new', 'done-old', 'cancel-new', 'cancel-old']);
+    expect(titles(res.body.data.items)).toEqual(['up-1d', 'up-2d', 'up-3d', 'stale-match', 'stale-match-2', 'done-new', 'done-old', 'cancel-new', 'cancel-old']);
     expect(res.body.data.nextCursor).toBeNull();
   });
 
@@ -102,17 +109,50 @@ describe('내 일정 정렬과 지난 예정 자동 완료', () => {
       cursor = res.body.data.nextCursor;
       if (cursor === null) break;
     }
-    expect(seen).toEqual(['up-1d', 'up-2d', 'up-3d', 'stale-match', 'done-new', 'done-old', 'cancel-new', 'cancel-old']);
+    expect(seen).toEqual(['up-1d', 'up-2d', 'up-3d', 'stale-match', 'stale-match-2', 'done-new', 'done-old', 'cancel-new', 'cancel-old']);
   });
 
-  it('상태 탭: 예정은 가까운 순, 완료·취소됨은 최근 순, 옛 커서(id 만)도 받는다', async () => {
-    expect(titles((await as(userOrder).get('/me/schedule?status=scheduled').expect(200)).body.data.items)).toEqual(['up-1d', 'up-2d', 'up-3d', 'stale-match']);
+  it('상태 탭: 예정은 안 끝난 것만 가까운 순, 지난은 끝났는데 예정인 것만 최근 순, 완료·취소됨은 최근 순, 옛 커서(id 만)도 받는다', async () => {
+    expect(titles((await as(userOrder).get('/me/schedule?status=scheduled').expect(200)).body.data.items)).toEqual(['up-1d', 'up-2d', 'up-3d']);
+    expect(titles((await as(userOrder).get('/me/schedule?status=past').expect(200)).body.data.items)).toEqual(['stale-match', 'stale-match-2']);
     expect(titles((await as(userOrder).get('/me/schedule?status=completed').expect(200)).body.data.items)).toEqual(['done-new', 'done-old']);
     expect(titles((await as(userOrder).get('/me/schedule?status=cancelled').expect(200)).body.data.items)).toEqual(['cancel-new', 'cancel-old']);
     const first = await as(userOrder).get('/me/schedule?status=scheduled&limit=1').expect(200);
     const legacy = await as(userOrder).get(`/me/schedule?status=scheduled&limit=5&cursor=${ids['up-1d']}`).expect(200);
     expect(titles(first.body.data.items)).toEqual(['up-1d']);
-    expect(titles(legacy.body.data.items)).toEqual(['up-2d', 'up-3d', 'stale-match']);
+    expect(titles(legacy.body.data.items)).toEqual(['up-2d', 'up-3d']);
+  });
+
+  it('예정·지난은 쪽을 넘겨도 서로 섞이지 않고, 예정을 다 읽으면 지난 일정이 이어 붙지 않는다', async () => {
+    const readAll = async (status: string) => {
+      const pages: string[][] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 10; page += 1) {
+        const res: request.Response = await as(userOrder).get(`/me/schedule?status=${status}&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`).expect(200);
+        pages.push(titles(res.body.data.items));
+        cursor = res.body.data.nextCursor;
+        if (cursor === null) break;
+      }
+      return pages;
+    };
+    expect(await readAll('scheduled')).toEqual([['up-1d', 'up-2d'], ['up-3d']]);
+    expect(await readAll('past')).toEqual([['stale-match', 'stale-match-2']]);
+  });
+
+  it('지난 일정은 결과가 확정돼 완료가 되면 「지난」에서 빠지고 「완료」에 생긴다', async () => {
+    await make('settling', teamOrder, -2 * DAY, 'SCHEDULED');
+    try {
+      expect(titles((await as(userOrder).get('/me/schedule?status=past').expect(200)).body.data.items)).toContain('settling');
+      await db.v1TeamSchedule.update({ where: { id: ids['settling'] }, data: { state: 'COMPLETED' } });
+      expect(titles((await as(userOrder).get('/me/schedule?status=past').expect(200)).body.data.items)).not.toContain('settling');
+      expect(titles((await as(userOrder).get('/me/schedule?status=completed').expect(200)).body.data.items)).toContain('settling');
+    } finally {
+      await db.v1TeamSchedule.delete({ where: { id: ids['settling'] } });
+    }
+  });
+
+  it('모르는 status 값은 400 으로 거절한다', async () => {
+    await as(userOrder).get('/me/schedule?status=ended').expect(400);
   });
 
   it('끝난 지 24시간이 지난 팀 직접 일정(훈련·모임·연결 없는 경기)만 알림 없이 완료로 바꾸고, 팀 매치와 연결된 일정·최근 일정·취소는 그대로 둔다', async () => {

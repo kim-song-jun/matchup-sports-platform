@@ -97,7 +97,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
     setRecounting(false);
     // A failed refetch keeps the previous count in `data`, so the status is what says the count is fresh.
     if (!recount.isError && recount.data) setPending('approve');
-    else setError(extractErrorMessage(recount.error, '받는 사람 수를 다시 세지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+    else setError(extractErrorMessage(recount.error, '받는 사람 수를 다시 세지 못했어요. 잠시 후 다시 시도해 주세요.'));
   }
 
   /** Runs one write; a failure keeps the dialog open with the server's words so the operator can retry or back out. */
@@ -126,7 +126,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
         setLate({ scheduledAt });
         return;
       }
-      setError(extractErrorMessage(err, '승인하지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      setError(extractErrorMessage(err, '승인하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 

@@ -40,7 +40,7 @@ describe('clockCheckConfirmCopy — 수상한 시계일 때만 묻는 확인', (
   it('무엇이 언제 기록되는지와 이 경기 시간의 보통 길이를 말한다', () => {
     const copy = clockCheckConfirmCopy(input({ type: 'GOAL' }), sides, [], 40);
 
-    expect(copy.title).toBe('기록 시각을 확인해주세요');
+    expect(copy.title).toBe('기록 시각을 확인해 주세요');
     expect(copy.confirmLabel).toBe('그대로 기록');
     expect(copy.tone).toBe('danger');
     expect(copy.message).toContain('전반 1:00에 골을 기록해요.');
@@ -149,13 +149,13 @@ describe('commandConfirmCopy — 경기 종류에 맞는 종료 문구', () => {
     const { message } = commandConfirmCopy('end', '경기 종료', { ...ctx, substitutionTracked: false });
 
     expect(message).not.toContain('교체');
-    expect(message).toContain('기록한 골·카드를 먼저 확인해주세요.');
+    expect(message).toContain('기록한 골·카드를 먼저 확인해 주세요.');
   });
 
   it('경기 종료: 교체를 기록하는 경기는 기존 문구를 그대로 쓴다', () => {
     const { message } = commandConfirmCopy('end', '경기 종료', { ...ctx, substitutionTracked: true });
 
-    expect(message).toContain('기록한 골·카드·교체를 먼저 확인해주세요.');
+    expect(message).toContain('기록한 골·카드·교체를 먼저 확인해 주세요.');
   });
 });
 

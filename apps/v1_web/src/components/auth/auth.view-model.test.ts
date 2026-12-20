@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getEmailLoginViewModel, getLoginViewModel, getSignupCompleteViewModel } from './auth.view-model';
+import { getEmailLoginViewModel, getLoginViewModel, getSignupCompleteViewModel, getTermsViewModel } from './auth.view-model';
 
 describe('auth view models', () => {
   beforeEach(() => {
@@ -52,6 +52,20 @@ describe('auth view models', () => {
     expect(getEmailLoginViewModel(null).backHref).toBe('/login');
   });
 
+  it('carries the redirect into the signup entry from both login screens', () => {
+    const redirect = '/tournaments/t1/my';
+    const encoded = '%2Ftournaments%2Ft1%2Fmy';
+
+    expect(getLoginViewModel(redirect).signupHref).toBe(`/terms?mode=signup&redirect=${encoded}`);
+    expect(getEmailLoginViewModel(redirect).signupHref).toBe(`/terms?mode=signup&redirect=${encoded}`);
+    expect(getEmailLoginViewModel(null).signupHref).toBe('/terms?mode=signup');
+  });
+
+  it('keeps the redirect on the terms back target so going back to login does not lose it', () => {
+    expect(getTermsViewModel('/tournaments/t1/my').backHref).toBe('/login?redirect=%2Ftournaments%2Ft1%2Fmy');
+    expect(getTermsViewModel(null).backHref).toBe('/login');
+  });
+
   it('marks signup completion as a real post-registration state', () => {
     const model = getSignupCompleteViewModel();
 
@@ -59,5 +73,6 @@ describe('auth view models', () => {
     expect(model.steps.every((step) => step.done === true)).toBe(true);
     expect(model.primary.href).toBe('/onboarding/sport');
     expect(model.secondary?.href).toBe('/home');
+    expect(model.secondary?.resumeDestination).toBe(true);
   });
 });

@@ -776,6 +776,8 @@ export type V1Match = {
     participantStatus?: 'active' | 'completed' | 'no_show' | 'cancelled' | 'removed' | null;
     /** 호스트가 승인을 취소했을 때(`state: 'cancelled_by_host'`) 호스트가 남긴 사유. 상세 응답에만 있다. */
     endedReason?: string | null;
+    /** 호스트가 신청을 거절했을 때(`state: 'rejected'`) 거절한 시각(ISO). 상세 응답에만 있다. */
+    rejectedAt?: string | null;
     canApply: boolean;
     ctaLabel?: string;
     disabledReason?: string | null;

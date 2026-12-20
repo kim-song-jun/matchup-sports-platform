@@ -182,9 +182,16 @@ describe('splitChatTextLinks — 눌러서는 안 되는 것', () => {
     ['대문자 업로드·번들러 경로', 'https://teameet.co.kr/Uploads/a.png https://teameet.co.kr/_NEXT/static/a.js'],
     ['글자를 %로 쓴 API 경로', 'https://teameet.co.kr/%61pi/v1/me'],
     ['슬래시를 %로 쓴 API 경로', 'https://teameet.co.kr/api%2Fv1/me'],
+    ['두 번 인코딩한 API 경로', 'https://teameet.co.kr/%2561pi/v1/me'],
+    ['세 번 인코딩한 번들러 경로', 'https://teameet.co.kr/%25255Fnext/static/a.js'],
+    ['끝없이 겹친 인코딩', 'https://teameet.co.kr/matches/%252525252525'],
     ['디코딩이 안 되는 %', 'https://teameet.co.kr/matches/%E0%A4%A'],
   ])('우리 주소여도 앱 안 이동으로 만들지 않는다: %s', (_label, value) => {
     expect(split(value)).toEqual([text(value)]);
+  });
+
+  it('퍼센트로 쓴 한글 경로와 쿼리의 %25 는 막지 않는다', () => {
+    expect(split('https://teameet.co.kr/teams/%ED%8C%80?q=100%25')[0]).toMatchObject({ kind: 'link', internal: true, href: '/teams/%ED%8C%80?q=100%25' });
   });
 
   it('API 로 시작하는 이름의 페이지는 막지 않는다', () => {

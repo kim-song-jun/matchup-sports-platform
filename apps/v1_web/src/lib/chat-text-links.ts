@@ -74,14 +74,21 @@ function resolveLink(candidate: string, bare: boolean, origins: readonly string[
   if (url === null || url.username || url.password) return null;
   if (!origins.includes(url.origin)) return { href: url.href, internal: false };
   const path = sanitizeRedirectPath(`${url.pathname}${url.search}${url.hash}`);
-  return path === null || !isPagePath(path) ? null : { href: path, internal: true };
+  return path === null || !isPagePath(path.split(/[?#]/, 1)[0]) ? null : { href: path, internal: true };
 }
 
-/** A tap must never run an API route, so escapes are decoded before the check; text that does not decode is refused. */
+/** A tap must never run an API route: the pathname's escapes are decoded until it is stable; endless or malformed ones are refused. */
 function isPagePath(path: string): boolean {
+  let current = path;
   try {
-    return !NON_PAGE_PATH.test(decodeURIComponent(path));
+    for (let depth = 0; depth < 4; depth++) {
+      if (NON_PAGE_PATH.test(current)) return false;
+      const decoded = decodeURIComponent(current);
+      if (decoded === current) return true;
+      current = decoded;
+    }
   } catch {
     return false;
   }
+  return false;
 }

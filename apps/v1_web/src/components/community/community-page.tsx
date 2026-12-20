@@ -18,6 +18,7 @@ import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-messa
 import { CHAT_MESSAGE_COUNTER_FROM, CHAT_MESSAGE_MAX_LENGTH, chatMessageLength } from './chat-message-limit';
 import { ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
 import { ChatShareCard } from './chat-share-card';
+import { ChatTextWithLinks } from './chat-text-with-links';
 import { NotificationDetailSheet } from './notification-detail-sheet';
 import { NotificationTypeIcon, notificationTypeLabel, notificationVisualType } from './notification-visual';
 import type { ChatListViewModel, ChatOlderHistoryModel, ChatRoomModel, ChatRoomViewModel, NotificationModel, NotificationsViewModel } from './community.types';
@@ -364,7 +365,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
               <div className={`tm-chat-bubble-stack tm-chat-bubble-stack-${message.who}`}>
                 {message.textIsAddress ? null : (
                   <div className={bubbleClass(isFirstInGroup)}>
-                    <div className="tm-text-body">{message.body}</div>
+                    <div className="tm-text-body"><ChatTextWithLinks text={message.body} /></div>
                   </div>
                 )}
                 <div className={bubbleClass(isFirstInGroup && Boolean(message.textIsAddress), ' tm-chat-bubble-share tm-chat-bubble-card')}>
@@ -391,7 +392,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                   <img src={optimizedImageSrc(message.imageUrl, CHAT_IMAGE_SIZE)} alt="" className="tm-chat-image" loading="lazy" />
                 </button>
       ) : (
-                <div className="tm-text-body">{message.body}</div>
+                <div className="tm-text-body"><ChatTextWithLinks text={message.body} /></div>
               )}
             </div>
             )}

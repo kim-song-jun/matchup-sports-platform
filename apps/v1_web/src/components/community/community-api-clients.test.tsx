@@ -1045,7 +1045,10 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       it('글과 주소가 함께 있으면 글 말풍선 아래에 카드가 붙는다', () => {
         showMessages([textWithCard('link-1', '이번 대회 같이 나가요 https://teameet.co.kr/tournaments/tournament-1', chatShareCardFixture('tournament', 'open'))]);
 
-        expect(screen.getByText('이번 대회 같이 나가요 https://teameet.co.kr/tournaments/tournament-1')).toBeInTheDocument();
+        // The page origin here is jsdom's, so the typed teameet address is another origin and opens outside.
+        const address = screen.getByRole('link', { name: 'https://teameet.co.kr/tournaments/tournament-1' });
+        expect(address.closest('.tm-chat-bubble')).toHaveTextContent('이번 대회 같이 나가요 https://teameet.co.kr/tournaments/tournament-1');
+        expect(address).toHaveAttribute('target', '_blank');
         expect(screen.getByRole('link', { name: '참가 신청하러 가기, 제3회 팀밋컵 풋살 대회' })).toHaveAttribute('href', '/tournaments/tournament-1');
       });
 

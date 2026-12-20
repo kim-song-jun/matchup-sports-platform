@@ -128,6 +128,7 @@ describe('MatchesService', () => {
     };
     v1MatchParticipant: {
       findMany: jest.Mock;
+      groupBy: jest.Mock;
       count: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
@@ -164,6 +165,7 @@ describe('MatchesService', () => {
       },
       v1MatchParticipant: {
         findMany: jest.fn(),
+        groupBy: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
         create: jest.fn(),
         update: jest.fn(),
@@ -835,20 +837,92 @@ describe('MatchesService', () => {
   });
 
   // 2026-10-21: 서버가 상태 묶음 순서(진행 중 → 신청 가능 → 경기 예정 → 신청 마감 → 끝난 경기)로 페이지를 채운다.
-  // 첫 조회(select)는 공개 범위 전체로 묶음을 정하고, 묶음마다 id 목록으로 읽는다 — 이 mock 은 Prisma 처럼 커서 행을
-  // where 와 무관하게 찾아 그 자리부터 읽고 take 만큼 돌려준다(정렬은 넘긴 행 순서를 그대로 쓴다).
+  // 첫 조회(select)는 공개 범위 전체로 묶음을 정하고(참가 인원은 groupBy), 묶음마다 id 만 읽어 쪽을 정한 뒤 그 id 로 한 번 include 해 읽는다.
+  // 이 mock 은 Prisma 처럼 커서 행을 where 와 무관하게 찾아 그 자리부터 읽고 take 만큼 돌려준다(정렬은 넘긴 행 순서를 그대로 쓴다).
   function serveList(rows: Array<Record<string, any>>) {
     prisma.v1Match.findMany.mockImplementation(async (args: any) => {
-      if (args.select) return rows;
+      if (!args.where?.id?.in) return rows;
       const ids: string[] = args.where.id.in;
       const group = rows.filter((row) => ids.includes(row.id));
+      if (args.include) return group;
       const from = args.cursor ? Math.max(0, group.findIndex((row) => row.id === args.cursor.id)) : 0;
-      return group.slice(from, from + args.take);
+      return group.slice(from, from + args.take).map((row) => ({ id: row.id }));
+    });
+    prisma.v1MatchParticipant.groupBy.mockImplementation(async (args: any) => {
+      const counts = new Map<string, { matchId: string; status: string; role: string; _count: { _all: number } }>();
+      for (const row of rows) {
+        for (const participant of row.participants ?? []) {
+          if (!args.where.status.in.includes(participant.status)) continue;
+          const key = `${row.id}|${participant.status}|${participant.role}`;
+          const entry = counts.get(key) ?? { matchId: row.id, status: participant.status, role: participant.role, _count: { _all: 0 } };
+          entry._count._all += 1;
+          counts.set(key, entry);
+        }
+      }
+      return [...counts.values()];
     });
   }
   const listRow = (id: string, overrides: Record<string, unknown> = {}) =>
     matchRow({ id, sport: { id: 'sport-1', name: '풋살' }, region: null, participants: [], hostUser: { id: host.id, profile: null, reputationSummary: null }, ...overrides });
-  const groupCalls = () => prisma.v1Match.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => !args.select);
+  const groupCalls = () => prisma.v1Match.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => args.orderBy && args.where?.id?.in);
+  const loadCalls = () => prisma.v1Match.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => args.include);
+
+  describe('list: 쪽을 id 로 정한 뒤 무거운 include 는 그 쪽 id 로 한 번만 읽는다', () => {
+    const now = Date.now();
+    const HOUR = 60 * 60 * 1000;
+    const player = { role: 'participant', status: 'active' };
+    const rows = [
+      listRow('ended', { status: 'completed', startAt: new Date(now - 48 * HOUR) }),
+      listRow('closed', { deadlineAt: new Date(now - HOUR) }),
+      listRow('scheduled', { participants: [player], proceedConfirmedAt: new Date(now - HOUR) }),
+      listRow('open-a'),
+      listRow('open-b'),
+      listRow('live', { startAt: new Date(now - HOUR), endAt: new Date(now + HOUR), participants: [player], proceedConfirmedAt: new Date(now - 2 * HOUR) }),
+    ];
+
+    it('여러 묶음에 걸친 쪽도 include 조회는 1번이고, 쪽에 든 id 만 담는다', async () => {
+      serveList(rows);
+
+      const first = await service.list(null, { limit: 3 });
+
+      expect(first.items.map((item: { matchId: string }) => item.matchId)).toEqual(['live', 'open-a', 'open-b']);
+      expect(loadCalls()).toHaveLength(1);
+      expect(loadCalls()[0].where).toEqual({ id: { in: ['live', 'open-a', 'open-b'] } });
+      expect(groupCalls().length).toBeGreaterThan(1);
+      for (const args of groupCalls()) {
+        expect(args.include).toBeUndefined();
+        expect(args.select).toEqual({ id: true });
+      }
+
+      prisma.v1Match.findMany.mockClear();
+      const second = await service.list(null, { limit: 3, cursor: first.pageInfo.nextCursor! });
+      expect(second.items.map((item: { matchId: string }) => item.matchId)).toEqual(['scheduled', 'closed', 'ended']);
+      expect(loadCalls()).toHaveLength(1);
+      expect(loadCalls()[0].where).toEqual({ id: { in: ['scheduled', 'closed', 'ended'] } });
+    });
+
+    it('빈 결과면 include 조회를 하지 않는다', async () => {
+      serveList([]);
+
+      await service.list(null, {});
+
+      expect(loadCalls()).toHaveLength(0);
+    });
+
+    it('묶음 판정용 첫 조회는 참가자 행을 싣지 않고, 참가 인원은 같은 where 로 상태·역할별로 센다', async () => {
+      serveList(rows);
+
+      await service.list(null, { sportId: 'sport-1' });
+
+      const candidateArgs = prisma.v1Match.findMany.mock.calls[0][0];
+      expect(candidateArgs.select.participants).toBeUndefined();
+      expect(prisma.v1MatchParticipant.groupBy).toHaveBeenCalledWith({
+        by: ['matchId', 'status', 'role'],
+        where: { status: { in: ['active', 'completed', 'no_show'] }, match: candidateArgs.where },
+        _count: { _all: true },
+      });
+    });
+  });
 
   describe('list: 사이트맵 갱신 시각', () => {
     it('완료된 매치는 completedAt 과 updatedAt 을 각각 내고, 완료 전이면 completedAt 은 null 이다', async () => {

@@ -945,6 +945,124 @@ describe('TeamsService', () => {
       });
     });
 
+    // 목록 카드는 팀원 중 "나" 의 멤버십만 쓴다. 상세용 include(활성 팀원 전원 + 프로필)로 읽던 때와 응답이 같아야 한다.
+    describe('목록 전용 include — 내 멤버십만 읽어도 응답이 같다', () => {
+      const profileOf = (nickname: string) => ({ profile: { nickname, displayName: null, profileImageUrl: null } });
+      const stored = [
+        {
+          ...teamRow({ id: 'team-a', memberCount: 3 }),
+          sport: { id: 'sport-1', name: 'Futsal', code: 'futsal' },
+          region: null,
+          profile: { memberGoalCount: 3, description: '소개', activityDays: [], activityTimeSlots: [], activityTypes: [] },
+          trustScore: null,
+          ownerUser: { id: owner.id, ...profileOf('owner-nick') },
+          recruitment: null,
+          allMemberships: [
+            membershipRow({ id: 'a-owner', teamId: 'team-a', userId: owner.id, role: 'owner' }),
+            membershipRow({ id: 'a-manager', teamId: 'team-a', userId: manager.id, role: 'manager' }),
+            membershipRow({ id: 'a-left', teamId: 'team-a', userId: member.id, role: 'member', status: 'left' }),
+          ],
+          allJoinApplications: [{ id: 'a-app', teamId: 'team-a', applicantUserId: member.id, status: 'requested', createdAt: new Date('2026-06-02T00:00:00.000Z') }],
+        },
+        {
+          ...teamRow({ id: 'team-b', memberCount: 2, joinPolicy: 'approval_required' }),
+          sport: { id: 'sport-1', name: 'Futsal', code: 'futsal' },
+          region: null,
+          profile: null,
+          trustScore: null,
+          ownerUser: { id: manager.id, ...profileOf('manager-nick') },
+          recruitment: null,
+          allMemberships: [
+            membershipRow({ id: 'b-owner', teamId: 'team-b', userId: manager.id, role: 'owner' }),
+            membershipRow({ id: 'b-removed', teamId: 'team-b', userId: owner.id, role: 'member', status: 'removed' }),
+          ],
+          allJoinApplications: [
+            { id: 'b-old', teamId: 'team-b', applicantUserId: owner.id, status: 'approved', createdAt: new Date('2026-05-01T00:00:00.000Z') },
+            { id: 'b-new', teamId: 'team-b', applicantUserId: owner.id, status: 'rejected', createdAt: new Date('2026-06-01T00:00:00.000Z') },
+          ],
+        },
+        {
+          ...teamRow({ id: 'team-c', memberCount: 1, joinPolicy: 'closed' }),
+          sport: { id: 'sport-1', name: 'Futsal', code: 'futsal' },
+          region: null,
+          profile: null,
+          trustScore: null,
+          ownerUser: { id: member.id, ...profileOf('member-nick') },
+          recruitment: null,
+          allMemberships: [membershipRow({ id: 'c-owner', teamId: 'team-c', userId: member.id, role: 'owner' })],
+          allJoinApplications: [],
+        },
+      ];
+
+      // Applies the include's memberships/joinApplications filters the way Prisma would.
+      const matches = (row: Record<string, any>, where: Record<string, any>): boolean =>
+        where.OR ? where.OR.some((clause: Record<string, any>) => matches(row, clause)) : Object.entries(where).every(([key, value]) => row[key] === value);
+      function serveTeams() {
+        prisma.v1Team.findMany.mockImplementation(async (args: any) => {
+          const ids: string[] | undefined = args.where?.id?.in;
+          return stored
+            .filter((team) => !ids || ids.includes(team.id))
+            .map(({ allMemberships, allJoinApplications, ...team }) => {
+              const row: Record<string, unknown> = { ...team };
+              const memberships = args.include.memberships;
+              if (memberships) {
+                row.memberships = allMemberships
+                  .filter((membership) => matches(membership, memberships.where))
+                  .map((membership) => {
+                    if (memberships.select) return Object.fromEntries(Object.keys(memberships.select).map((key) => [key, (membership as any)[key]]));
+                    const user = stored.find((t) => t.ownerUser.id === membership.userId)?.ownerUser;
+                    return { ...membership, user: { profile: user?.profile ?? null } };
+                  });
+              }
+              const applications = args.include.joinApplications;
+              if (applications) {
+                row.joinApplications = allJoinApplications
+                  .filter((application) => matches(application, applications.where))
+                  .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())
+                  .slice(0, applications.take);
+              }
+              return row;
+            });
+        });
+      }
+
+      const viewers = [['비로그인', null], ['팀장', owner], ['매니저', manager], ['나간 팀원·신청자', member]] as const;
+
+      it.each(viewers)('%s: 목록·순서 지정 목록 응답이 상세 include 로 읽던 때와 같다', async (_, viewer) => {
+        serveTeams();
+        const listInclude = jest.spyOn(service as any, 'teamListInclude');
+        const fresh = [await service.list(viewer, {}), await service.listItemsInOrder(viewer, ['team-c', 'team-a', 'team-b'])];
+
+        listInclude.mockImplementation((user: any) => (service as any).teamInclude(user));
+        const legacy = [await service.list(viewer, {}), await service.listItemsInOrder(viewer, ['team-c', 'team-a', 'team-b'])];
+        listInclude.mockRestore();
+
+        expect(fresh).toEqual(legacy);
+        expect(fresh[0].items.map((item: any) => [item.id, item.viewerRole, item.viewerJoinState])).toEqual(
+          viewer === null
+            ? [['team-a', 'none', 'none'], ['team-b', 'none', 'none'], ['team-c', 'none', 'none']]
+            : viewer === owner
+              ? [['team-a', 'owner', 'member'], ['team-b', 'none', 'rejected'], ['team-c', 'none', 'none']]
+              : viewer === manager
+                ? [['team-a', 'manager', 'member'], ['team-b', 'owner', 'member'], ['team-c', 'none', 'none']]
+                : [['team-a', 'none', 'requested'], ['team-b', 'none', 'none'], ['team-c', 'owner', 'member']],
+        );
+      });
+
+      it('로그인하면 내 멤버십 행만, 비로그인이면 멤버십을 아예 읽지 않는다 — 팀원 프로필은 싣지 않는다', async () => {
+        serveTeams();
+
+        await service.list(member, {});
+        expect(prisma.v1Team.findMany.mock.calls.at(-1)[0].include.memberships).toEqual({
+          where: { userId: member.id },
+          select: { id: true, userId: true, role: true, status: true },
+        });
+
+        await service.list(null, {});
+        expect(prisma.v1Team.findMany.mock.calls.at(-1)[0].include.memberships).toBe(false);
+      });
+    });
+
     it('includes the owner in each list item', async () => {
       prisma.v1Team.findMany.mockResolvedValueOnce([
         {

@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
 import { AlertBanner, Card } from '@/components/v1-ui/primitives';
 import { sanitizeRedirectPath } from '@/lib/session-storage';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { PhoneConflictNotice } from '@/components/auth/otp/phone-conflict-notice';
 import { useSignOutAndLeave } from '@/components/auth/use-sign-out-and-leave';
 import { formatPhone, normalizeSeparatedDigits } from '@/components/auth/signup-profile-validation';

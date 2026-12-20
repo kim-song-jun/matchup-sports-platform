@@ -421,6 +421,10 @@ arbitrary regions.
 `createdAt DESC, id DESC`다. `nextCursor`는 `<state>:<id>` 복합값이므로 그대로 다음 요청에
 보낸다. `/tournaments` 목록의 불투명 정렬 cursor와 서로 바꾸지 않는다.
 
+`GET /api/v1/league-matches?query=`는 리그 이름과 소속 체계 이름을 대소문자 구분 없이 부분 일치로 거른다
+(앞뒤 공백은 무시하고 공백뿐이면 필터 없음, 최대 50자 — 넘으면 `400`). 비공개·삭제 리그를 숨기는 기준과 상태 순서·커서는
+`query`가 없을 때와 같고 `sportId`·`regionId`·`teamId`·`state`와 함께 쓸 수 있다. 통합 검색 화면이 이 값으로 리그를 찾는다.
+
 점유 수는 `confirmedCount + pendingPaymentCount`다. `confirmed`와 `awaiting_payment`·
 `payment_checking`·`paid`가 자리를 점유하며 `applied`·`seeded`·`promoted` 등 유입 출처를
 가리지 않는다. `draft`·`submitted`·`waitlisted`·`cancel_requested`·`cancelled`는 점유하지

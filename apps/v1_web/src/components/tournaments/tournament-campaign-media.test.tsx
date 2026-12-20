@@ -1,5 +1,5 @@
-import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { TournamentCampaignMedia } from './tournament-campaign-media';
 
 function widths(img: HTMLImageElement) {
@@ -42,5 +42,51 @@ describe('TournamentCampaignMedia sizes', () => {
     expect(img.getAttribute('sizes')).toBe('160px');
     // 160px 의 2x 에 맞는 256 후보가 있어야 640 원본(또는 그 2배)만 받지 않는다.
     expect(widths(img)).toContain(256);
+  });
+});
+
+describe('TournamentCampaignMedia hideFallback', () => {
+  const frame = 'hero-frame';
+
+  it('사진이 있으면 지정한 틀 안에 사진을 그린다', () => {
+    const { container } = render(
+      <TournamentCampaignMedia src="/uploads/2026/11/hero.png" sportCode="futsal" alt="대표" frameClassName={frame} hideFallback />,
+    );
+
+    expect(container.querySelector(`.${frame} > img`)).not.toBeNull();
+  });
+
+  it.each([null, '', '   '])('사진 주소가 %j 면 틀째로 아무것도 그리지 않는다', (src) => {
+    const { container } = render(
+      <TournamentCampaignMedia src={src} sportCode="futsal" alt="대표" frameClassName={frame} hideFallback />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('불러오기에 실패하면 종목 그래픽으로 바꾸지 않고 틀째로 사라진다', () => {
+    const { container } = render(
+      <TournamentCampaignMedia src="/uploads/2026/11/broken.png" sportCode="futsal" alt="대표" frameClassName={frame} hideFallback />,
+    );
+    fireEvent.error(container.querySelector('img')!);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('불러오기에 실패하면 onLoadError 를 한 번 부른다', () => {
+    const onLoadError = vi.fn();
+    const { container } = render(
+      <TournamentCampaignMedia src="/uploads/2026/11/broken.png" sportCode="futsal" alt="대표" onLoadError={onLoadError} />,
+    );
+    expect(onLoadError).not.toHaveBeenCalled();
+    fireEvent.error(container.querySelector('img')!);
+
+    expect(onLoadError).toHaveBeenCalledTimes(1);
+  });
+
+  it('hideFallback 이 없으면 기존처럼 종목 그래픽을 그린다(목록 카드·캠페인 페이지)', () => {
+    const { container } = render(<TournamentCampaignMedia src={null} sportCode="futsal" alt="" />);
+
+    expect(container.querySelector('.tm-campaign-media-fallback img')).not.toBeNull();
   });
 });

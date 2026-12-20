@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { Megaphone, Send, Pencil, Ellipsis } from 'lucide-react';
 import { ActionMenu } from '@/components/v1-ui/action-menu';
-import { useV1AdminAnnouncements, useV1CreateAnnouncement, useV1DeleteAnnouncement, useV1PublishAnnouncement, useV1UpdateAnnouncement } from '@/hooks/use-v1-api';
+import { useV1AdminAnnouncements, useV1CreateAnnouncement, useV1DeleteAnnouncement, useV1PublishAnnouncement, useV1UpdateAnnouncement } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentAnnouncement, V1AnnouncementAudience, V1AnnouncementCategory } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';

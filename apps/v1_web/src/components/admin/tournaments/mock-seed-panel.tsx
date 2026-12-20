@@ -8,7 +8,7 @@ import {
   useV1MockSeedAvailability,
   type CreateMockTournamentInput,
   type CreateMockTournamentResult,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { extractErrorMessage } from '@/lib/error-message';
 import { AdminButton } from '../admin-button';

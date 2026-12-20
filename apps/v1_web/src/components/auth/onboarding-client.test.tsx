@@ -42,8 +42,6 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  // 초안을 계정별로 나누려면 누구인지 알아야 한다 — 이게 없으면 초안을 읽지도 쓰지도 않는다.
-  useV1AuthMe: () => ({ data: { user: { id: 'user-1' } } }),
   useV1Onboarding: () => ({ data: { sports: [], regions: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
   useV1MasterSports: () => ({ data: sportsFixture, isLoading: false, isError: false, refetch: vi.fn() }),
   useV1MasterRegions: () => ({ data: fixtures.regions, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -51,6 +49,10 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1CompleteOnboarding: () => ({ mutate: hooks.completeOnboardingMutate, isPending: false }),
   useV1DeferOnboarding: () => ({ mutate: hooks.deferOnboardingMutate, isPending: false }),
   useV1ResolveLocation: () => ({ mutate: hooks.resolveLocationMutate, isPending: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  // 초안을 계정별로 나누려면 누구인지 알아야 한다 — 이게 없으면 초안을 읽지도 쓰지도 않는다.
+  useV1AuthMe: () => ({ data: { user: { id: 'user-1' } } }),
 }));
 
 vi.mock('@/lib/analytics', () => ({

@@ -1,13 +1,14 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useV1ExportRosterCsv } from '@/hooks/use-v1-api';
+import { useV1ExportRosterCsv } from '@/hooks/admin/use-v1-admin-tournaments';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { handlersFixture, registrationFixture as reg, viewContextFixture } from '@/test/registration-fixtures';
 import { installViewport } from '@/test/viewport';
 import type { V1AdminTournamentRegistration } from '@/types/api';
 import { RegistrationsTodoSection } from './registrations-todo-section';
 
-vi.mock('@/hooks/use-v1-api', () => ({ useV1ExportRosterCsv: vi.fn() }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({ useV1ExportRosterCsv: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/admin/tournaments/t-1' }));
 
 let restoreViewport: () => void;

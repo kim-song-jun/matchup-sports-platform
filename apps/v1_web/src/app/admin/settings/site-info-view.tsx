@@ -4,7 +4,7 @@ import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminSiteInfo, useV1UpdateSiteInfo } from '@/hooks/use-v1-api';
+import { useV1AdminSiteInfo, useV1UpdateSiteInfo } from '@/hooks/admin/use-v1-admin-console';
 import { extractErrorMessage } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import {

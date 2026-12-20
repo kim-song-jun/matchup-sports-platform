@@ -123,6 +123,8 @@ export type V1LeagueMatchesFilters = {
   sportId?: string;
   regionId?: string;
   state?: 'draft' | 'active' | 'completed' | 'on_hold';
+  /** 리그 이름·소속 체계 이름 부분 일치(대소문자 무시). */
+  query?: string;
   cursor?: string;
   limit?: number;
 };

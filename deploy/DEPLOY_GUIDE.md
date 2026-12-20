@@ -13,7 +13,7 @@ Nginx는 v1 Web을 별도 브라우저 prefix 없이 루트에 제공한다.
 | `/` 및 페이지 경로 | `v1_web:3013` | Next.js Web. `Cache-Control: no-cache, no-store, must-revalidate`. 단 `/robots.txt`·`/sitemap.xml`·`/llms.txt`·`/llms-full.txt` 는 `public, max-age=300`, `/favicon.ico`·`/apple-touch-icon.png` 는 `public, max-age=86400` (`nginx.conf` 의 `$teameet_page_cache_control`) |
 | `/_next/static/*` | `v1_web:3013` | 정적 빌드 자산 |
 | `/_next/image` | `v1_web:3013` | 표시 폭에 맞춘 WebP 변환(Next 의 `Cache-Control` 을 그대로 통과). 변환 결과는 `v1_web_image_cache` 볼륨에 남아 배포 뒤에도 다시 변환하지 않는다(상한 256MB) |
-| `/brand/*`·`/fonts/*`·`/illustrations/*`·`/images/*`·`/map-apps/*`·`/mock/*`·`/apple/*`·`/favicon.png` | `v1_web:3013` | `public/` 고정 파일. `Cache-Control: no-cache` — 보관하되 쓸 때마다 ETag 로 확인(304)하므로 같은 이름으로 바꿔도 바로 반영된다. 단 `/_next/image` 로 변환해 쓰는 그림은 변환본이 최대 7일 남으므로 파일 이름을 바꾼다 |
+| `/brand/*`·`/fonts/*`·`/illustrations/*`·`/images/*`·`/map-apps/*`·`/mock/*`·`/apple/*`·`/favicon.png` | `v1_web:3013` | `public/` 고정 파일. 버전 디렉터리 글꼴(`/fonts/<이름>-<버전>/`)만 200·304 에 `public, max-age=31536000, immutable`(새 버전은 새 디렉터리로), 그 밖은 `Cache-Control: no-cache` — 보관하되 쓸 때마다 ETag 로 확인(304)하므로 같은 이름으로 바꿔도 바로 반영된다. 단 `/_next/image` 로 변환해 쓰는 그림은 변환본이 최대 7일 남으므로 파일 이름을 바꾼다 |
 | `/api/v1/*` | `v1_api:8121` | canonical backend API |
 | `/uploads/*` | `v1_api:8121/uploads/*` | 업로드 자산 |
 

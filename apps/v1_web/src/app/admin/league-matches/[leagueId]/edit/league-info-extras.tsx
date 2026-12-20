@@ -1,6 +1,6 @@
 'use client';
 
-import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { LeagueCoverImageControl } from '../league-cover-image-control';
 import { LeagueVenueControl } from '../league-venue-control';
 

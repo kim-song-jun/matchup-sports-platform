@@ -1,6 +1,6 @@
 'use client';
 
-import { useV1AckSmsFailures, useV1RecentSmsFailures } from '@/hooks/use-v1-api';
+import { useV1AckSmsFailures, useV1RecentSmsFailures } from '@/hooks/admin/use-v1-admin-console';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { FailureLogTable } from './failure-log-table';
 import type { AdminTableColumn } from '@/components/admin';

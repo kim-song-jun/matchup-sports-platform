@@ -14,7 +14,8 @@ const { hooks } = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => hooks.pathname }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminMe: () => hooks.adminMe }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({ useV1AdminMe: () => hooks.adminMe }));
 vi.mock('@/components/admin/admin-shell', () => ({
   AdminShell: ({ children, canViewMetrics }: { children: React.ReactNode; canViewMetrics?: boolean }) => (
     <div data-testid="admin-shell" data-can-view-metrics={String(canViewMetrics)}>

@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
   tools: null as null | { onFixtureCreated: (id: string) => void; open: boolean; mode: string },
   multi: null as null | { onApplied: () => void; mode: string; open: boolean },
 }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminBracket: () => mocks.bracket }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({ useV1AdminBracket: () => mocks.bracket }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({ useV1RandomFillSlots: () => ({ mutate: mocks.randomFill, isPending: false }) }));
 vi.mock('@/hooks/use-bracket-reset', () => ({ useBracketReset: () => ({ preview: vi.fn(), reset: { mutateAsync: vi.fn() } }) }));
 vi.mock('./bracket-fixture-tools-dialog', () => ({ BracketFixtureToolsDialog: (props: NonNullable<typeof mocks.tools>) => { mocks.tools = props; return null; } }));

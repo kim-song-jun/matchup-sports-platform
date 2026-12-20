@@ -18,7 +18,7 @@ import {
   useAdminToast,
 } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminTeam, useV1RenameArchivedTeam } from '@/hooks/use-v1-api';
+import { useV1AdminTeam, useV1RenameArchivedTeam } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { teamRoleLabel } from '@/lib/v1-status-labels';

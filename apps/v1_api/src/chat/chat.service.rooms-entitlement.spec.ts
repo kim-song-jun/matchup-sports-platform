@@ -36,6 +36,7 @@ function matches(value: unknown, condition: unknown): boolean {
       case 'not': return !matches(value, expected);
       case 'gte': return value instanceof Date && expected instanceof Date && value >= expected;
       case 'gt': return value instanceof Date && expected instanceof Date && value > expected;
+      case 'lt': return value instanceof Date && expected instanceof Date && value < expected;
       default:
         if (!isRow(value)) return false;
         if (!(key in value)) throw new Error(`Unsupported fake predicate field: ${key}`);
@@ -104,13 +105,13 @@ async function world(rooms: Room[], afterKeys: () => void = () => {}) {
   const prisma = {
     v1ChatRoom: { findMany, updateMany: jest.fn(async () => ({ count: 0 })) },
     v1TeamContact: { updateMany: jest.fn(async () => ({ count: 0 })) },
-    v1ChatMessage: { count: jest.fn(async () => 1), findUnique: jest.fn(async () => null) },
+    v1ChatMessage: { groupBy: jest.fn(async () => []), findMany: jest.fn(async () => []) },
   };
   const module = await Test.createTestingModule({ providers: [ChatService,
     { provide: PrismaService, useValue: prisma }, { provide: RealtimeGateway, useValue: {} },
     { provide: WebPushService, useValue: {} }, { provide: getLoggerToken(ChatService.name), useValue: {} },
   ] }).compile();
-  return { service: module.get(ChatService), findMany };
+  return { service: module.get(ChatService), findMany, prisma };
 }
 
 describe('ChatService.rooms current content access', () => {
@@ -204,5 +205,33 @@ describe('ChatService.rooms current content access', () => {
     if (queryNumber === 1) findMany.mockRejectedValueOnce(new Error('Database unavailable'));
     else findMany.mockImplementationOnce(async () => [{ id: 'room-1', createdAt, lastMessageAt: sentAt }]).mockRejectedValueOnce(new Error('Database unavailable'));
     await expect(service.rooms(viewer, { roomType: 'team' })).rejects.toThrow('Database unavailable');
+  });
+
+  // Contact expiry has no cron and GET /chat/rooms does not write, so an ended contact whose room row is
+  // still active must already read as archived.
+  it.each([
+    ['declined', '2026-10-03T00:00:00Z', 'archived'],
+    ['withdrawn', '2026-10-03T00:00:00Z', 'archived'],
+    ['expired', '2026-10-03T00:00:00Z', 'archived'],
+    ['requested', '2000-01-01T00:00:00Z', 'archived'],
+    ['requested', '2999-01-01T00:00:00Z', 'active'],
+    ['accepted', '2000-01-01T00:00:00Z', 'active'],
+  ])('lists an active-row room of a %s contact (expires %s) under %s, without writing', async (contactStatus, expiresAt, listedUnder) => {
+    const room = fixture('team_contact');
+    Object.assign(relation(room, 'teamContact'), { status: contactStatus, expiresAt: new Date(expiresAt) });
+    const { service, prisma } = await world([room, fixture('team', 'plain')]);
+
+    const active = await service.rooms(viewer, {});
+    const archived = await service.rooms(viewer, { status: 'archived' });
+
+    const listed = listedUnder === 'active' ? active : archived;
+    const other = listedUnder === 'active' ? archived : active;
+    expect(listed.items.find((item) => item.roomId === room.id)).toMatchObject({ status: listedUnder });
+    expect(other.items.map((item) => item.roomId)).not.toContain(room.id);
+    // Rooms without a contact are unaffected by the contact branch.
+    expect(active.items.map((item) => item.roomId)).toContain('plain');
+    expect(archived.items.map((item) => item.roomId)).not.toContain('plain');
+    expect(prisma.v1ChatRoom.updateMany).not.toHaveBeenCalled();
+    expect(prisma.v1TeamContact.updateMany).not.toHaveBeenCalled();
   });
 });

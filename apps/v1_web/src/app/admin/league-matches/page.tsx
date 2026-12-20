@@ -21,7 +21,7 @@ import { ADMIN_VISIBILITY_OPTIONS, AdminVisibilityFilter, adminVisibilityTags } 
 import { AdminVisibilityBadge, useLeagueVisibilityMenuAction } from '@/components/admin/competition-visibility-row-action';
 import { pickAllowedParam } from '../pick-allowed-param';
 import { rememberListUrl } from '../use-admin-url-list-query';
-import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatchList } from '@/hooks/admin/use-v1-admin-leagues';
 import type { V1AdminLeagueListItem, V1AdminLeagueStatusFilter } from '@/types/league-match';
 import { leagueLifecycleLabel } from '@/lib/v1-status-labels';
 import { LeagueSeriesView } from './league-series-view';

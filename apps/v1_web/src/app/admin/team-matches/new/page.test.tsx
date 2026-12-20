@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  useV1AdminMe,
-  useV1CreateAdminTeamMatchRecruitment,
   useV1MasterRegions,
   useV1MasterSports,
   useV1UploadImages,
 } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
+import { useV1CreateAdminTeamMatchRecruitment } from '@/hooks/admin/use-v1-admin-moderation';
 import AdminTeamMatchNewPage from './page';
 
 const push = vi.fn();
@@ -18,11 +18,15 @@ vi.mock('@/lib/uuid', () => ({ randomUuid: () => '00000000-0000-4000-8000-000000
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1PlaceSearch: () => ({ data: undefined, error: null, isFetching: false, isError: false, refetch: vi.fn() }),
   useV1PublicKakaoMapsKey: () => ({ data: undefined }),
-  useV1AdminMe: vi.fn(),
-  useV1CreateAdminTeamMatchRecruitment: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
   useV1UploadImages: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  useV1CreateAdminTeamMatchRecruitment: vi.fn(),
 }));
 
 const useAdminMe = vi.mocked(useV1AdminMe, { partial: true });

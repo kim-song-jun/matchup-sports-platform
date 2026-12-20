@@ -5,7 +5,8 @@ import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 import LeagueFixtureNotFound from './not-found';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1NotificationUnreadSummary: vi.fn(() => ({ data: { unreadCount: 0 } })),
 }));
 

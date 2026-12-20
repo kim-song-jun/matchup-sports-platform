@@ -8,7 +8,8 @@ import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
-import { useV1AuthMe, useV1TeamDetail } from '@/hooks/use-v1-api';
+import { useV1TeamDetail } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import {
   useV1ApplyGameRosterBatch,
   useV1TeamGameRosters,

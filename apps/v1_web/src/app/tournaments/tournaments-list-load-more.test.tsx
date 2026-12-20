@@ -25,8 +25,10 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1AllTournaments: () => ({ data: [], isPending: false, isError: false, refetch: vi.fn() }),
   useV1MasterSports: () => ({ data: [] }),
   useV1MasterRegions: () => ({ data: [], isPending: false }),
-  useV1AuthMe: () => ({ data: undefined, isPending: false }),
   useV1Profile: () => ({ data: undefined, isPending: false, isError: false }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => ({ data: undefined, isPending: false }),
 }));
 vi.mock('@/hooks/use-media-query', () => ({ useMediaQuery: () => false, DESKTOP_LIST_MEDIA_QUERY: '' }));
 vi.mock('@/hooks/use-infinite-scroll', () => ({ useInfiniteScroll: () => ({ current: null }) }));
@@ -43,7 +45,7 @@ describe('/tournaments 더 보기 — 배경 재검증과 분리', () => {
     expect(button).toBeEnabled();
     fireEvent.click(button);
 
-    expect(useV1TournamentsMock).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'cursor-2' }), undefined);
+    expect(useV1TournamentsMock).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'cursor-2' }), undefined, undefined);
   });
 
   it('서버 seed(placeholder)가 떠 있는 동안에는 cursor 가 없어도 더 보기를 잠근다', () => {

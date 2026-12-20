@@ -17,7 +17,7 @@ import {
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
-import { useV1AdminInquiries } from '@/hooks/use-v1-api';
+import { useV1AdminInquiries } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';

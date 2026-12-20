@@ -5,7 +5,8 @@ import { AppShellFrame } from './app-shell-frame';
 import { AppChrome } from './shell';
 import { useShellOverride } from './shell-override';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1NotificationUnreadSummary: vi.fn(() => ({ data: { unreadCount: 0 } })),
 }));
 

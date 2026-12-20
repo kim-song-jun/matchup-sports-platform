@@ -6,7 +6,7 @@ import { AdminButton } from '@/components/admin';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1UpdateLeagueVenue } from '@/hooks/use-v1-api';
+import { useV1UpdateLeagueVenue } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractErrorMessage } from '@/lib/error-message';
 import { placeFromView, toVenuePayload, type PlaceValue, PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1PlaceView } from '@/types/api';

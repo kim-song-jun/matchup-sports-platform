@@ -1,6 +1,6 @@
 'use client';
 
-import { useV1AdminTournament } from '@/hooks/use-v1-api';
+import { useV1AdminTournament } from '@/hooks/admin/use-v1-admin-tournaments';
 import { RegistrationsTab } from '../registrations-tab';
 import { useTournamentAdmin } from '../tournament-admin-context';
 

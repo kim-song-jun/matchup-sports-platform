@@ -21,7 +21,7 @@ import { useTournamentOpsAccess } from '@/app/admin/tournaments/[id]/tournament-
 import { useAdminListReturnHref } from '@/app/admin/use-admin-url-list-query';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
-import { useV1AdminLeagueMatch, useV1UpdateLeagueVisibility } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatch, useV1UpdateLeagueVisibility } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractErrorMessage } from '@/lib/error-message';
 import { LeagueAdminProvider } from './league-admin-context';
 import { buildLeagueActionItems } from './league-admin-actions';

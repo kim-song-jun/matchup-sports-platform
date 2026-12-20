@@ -5,6 +5,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ManagedTermsRuntimeService } from '../terms/managed-terms-runtime.service';
 import { AuthController } from './auth.controller';
 import { AppleIdentityService } from './apple-identity.service';
+import { setMemberAccessIdentity } from './request-identity-override';
+import type { V1AuthUser } from './v1-auth-user';
 import { createV1SessionToken, V1_SESSION_COOKIE_NAME } from './v1-session';
 
 /**
@@ -59,6 +61,30 @@ describe('AuthController', () => {
     ).resolves.toEqual({
       user: { id: 'user-1', email: 'host@teameet.v1' },
     });
+  });
+
+  it('reads the member view of /auth/me only for a request the member-access guard authorized', async () => {
+    const me = jest.fn().mockResolvedValue({});
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: AuthService, useValue: { me } },
+        { provide: PrismaService, useValue: {} },
+        { provide: AppleIdentityService, useValue: appleIdentityDouble() },
+        { provide: AccountLinkService, useValue: accountLinkDouble() },
+      ],
+    }).compile();
+    const controller = moduleRef.get(AuthController);
+    const user: V1AuthUser = { id: 'user-1', email: 'member@teameet.v1', accountStatus: 'active', onboardingStatus: 'completed' };
+
+    const plain = { headers: { cookie: 'teameet_member_access=forged' } };
+    await controller.me(user, plain as never);
+    expect(me).toHaveBeenLastCalledWith('user-1');
+
+    const authorized = { headers: {} };
+    setMemberAccessIdentity(authorized, { kind: 'user_id', userId: 'user-1', sessionEpoch: 0 });
+    await controller.me(user, authorized as never);
+    expect(me).toHaveBeenLastCalledWith('user-1', true);
   });
 
   it('starts a v1 email login session', async () => {

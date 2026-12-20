@@ -7,7 +7,7 @@ import { V1ApiError } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import { ADMIN_MATCH_VISIBILITY_MSW, adminMatchVisibilityResult } from '@/test/msw/admin-match-visibility-handlers';
 import { server } from '@/test/msw/server';
-import { useV1HideAdminMatch, useV1UnhideAdminMatch } from './use-v1-api';
+import { useV1HideAdminMatch, useV1UnhideAdminMatch } from './admin/use-v1-admin-moderation';
 
 let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;

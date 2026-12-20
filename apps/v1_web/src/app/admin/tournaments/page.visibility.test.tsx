@@ -20,8 +20,11 @@ vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: canWrite ? ['status:write'] : [] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1MockSeedAvailability: () => ({ data: { enabled: false } }),
   useV1CreateMockTournament: () => ({ mutate: vi.fn(), isPending: false }),
   useV1UpdateTournamentVisibility: (id: string) => ({

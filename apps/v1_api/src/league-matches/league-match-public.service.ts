@@ -102,6 +102,7 @@ export class LeagueMatchPublicService {
   // 한 번에 집계한다(N+1 없음) -- admin list()의 동일 패턴 재사용.
   async list(query: ListLeagueMatchesQueryDto) {
     const limit = Math.min(Math.max(query.limit ?? LEAGUE_LIST_DEFAULT_LIMIT, 1), LEAGUE_LIST_MAX_LIMIT);
+    const text = query.query?.trim();
 
     const baseWhere: Prisma.V1TournamentWhereInput = {
       kind: 'regular_league',
@@ -109,6 +110,15 @@ export class LeagueMatchPublicService {
       isPublic: true,
       ...(query.sportId ? { sportId: query.sportId } : {}),
       ...(query.regionId ? { regionId: query.regionId } : {}),
+      // Same fields the admin list searches. `OR` stays clear of the `AND` the team filter sets below.
+      ...(text
+        ? {
+            OR: [
+              { title: { contains: text, mode: 'insensitive' as const } },
+              { series: { title: { contains: text, mode: 'insensitive' as const } } },
+            ],
+          }
+        : {}),
       // 팀으로 거르면 "이 팀이 어느 리그에 들어 있나"를 묻는 셈이라, 참가팀을 감추는 상태(초안·접수 중)의 리그는 뺀다.
       // 팀원은 `listMine`·팀 참가 목록으로 본다.
       // 팀 상세 "참가 중인 경기": 취소된 리그만 뺀다. 끝난 리그는 남겨 상태 묶음 순서(진행 중 → 시작 전 → 종료)로

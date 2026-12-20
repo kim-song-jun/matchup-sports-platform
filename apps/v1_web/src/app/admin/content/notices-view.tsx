@@ -19,7 +19,7 @@ import {
   useV1AdminNotices,
   useV1CreateAdminNotice,
   useV1UpdateAdminNotice,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-console';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useTemporaryContentAssets } from '@/hooks/use-temporary-content-assets';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';

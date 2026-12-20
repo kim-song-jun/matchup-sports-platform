@@ -7,7 +7,7 @@ import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { AdminButton } from '@/components/admin';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { useV1AssignStageTeams } from '@/hooks/use-v1-bracket-canvas';
 import {

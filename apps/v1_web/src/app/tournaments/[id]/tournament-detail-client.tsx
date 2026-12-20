@@ -1586,6 +1586,12 @@ export function TournamentDetailView({
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>{showsCapacity ? '정원' : '참가팀'}</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{showsCapacity ? `${reservedTeamCount}/${teamCapacity}팀` : `${tournament.confirmedCount}팀`}</span>
         </div>
+        {showsEntryFee ? (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>참가비</span>
+            <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{formatEntryFee(tournament.entryFee)}</span>
+          </div>
+        ) : null}
       </div>
     </aside>
   ) : tournament.status === 'completed' ? (

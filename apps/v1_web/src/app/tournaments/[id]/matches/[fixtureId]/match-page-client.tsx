@@ -76,7 +76,7 @@ export function MatchPageClient({
             가져오는 입구. [P1-d] 예전에는 라인업 관리 CTA 아래에 뒀는데 그 CTA 가
             사라졌다(경기별 라인업 화면 제거) -- 이제는 경기 기록 바로 아래이고,
             "명단을 보고 내가 없네를 깨달은 직후"라는 자리 자체는 그대로다. */}
-        {data.status === 'ended' ? <ClaimMyRecordSection tournamentId={tournamentId} fixtureId={fixtureId} /> : null}
+        {data.status === 'live' || data.status === 'ended' ? <ClaimMyRecordSection tournamentId={tournamentId} fixtureId={fixtureId} /> : null}
         <TournamentInquirySection
           tournamentId={tournamentId}
           tournamentTitle={data.tournamentTitle}

@@ -289,6 +289,18 @@ describe('대회 LIVE — 뛰는 대진이 있거나 한국 시간 경기 당일
     expect(screen.queryAllByText('LIVE')).toHaveLength(live ? 2 : 0);
     expect(screen.getAllByText('진행 중인 대회 보기')).toHaveLength(2);
   });
+
+  // 본문의 참가비 줄은 데스크톱에서 숨겨져 레일이 유일한 자리다 — LIVE 가 아니어도 레일에 남아야 한다.
+  it.each([
+    { name: '오늘 경기 없음(중립 레일)', fixtures: [] as V1TournamentFixture[] },
+    { name: '오늘 경기 있음(LIVE 레일)', fixtures: [fixture('2026-10-19T05:00:00.000Z')] },
+  ])('$name: 데스크톱 레일에 참가비가 있다', ({ fixtures }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-19T03:00:00Z') });
+    render(<TournamentDetailView tournament={{ ...tournament(...fixtures), entryFee: 30000 }} myRegistration={null} />);
+    const rail = screen.getByRole('complementary', { name: '대회 진행 상태' });
+    expect(within(rail).getByText('참가비')).toBeInTheDocument();
+    expect(within(rail).getByText('30,000원')).toBeInTheDocument();
+  });
 });
 
 describe('TournamentDetailView — 통합 CTA가 실제 화면에 상태별로 반영된다', () => {

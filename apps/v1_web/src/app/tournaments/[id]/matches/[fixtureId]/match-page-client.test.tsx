@@ -52,11 +52,11 @@ describe('MatchPageClient', () => {
     match.unassigned = false;
   });
 
-  // 뛰지도 않은 경기에 "뛰었는데 내 기록이 없나요?"를 묻지 않는다 — 기록이 생기는 끝난 경기에서만 입구가 있다.
+  // 뛰지도 않은 경기에 "뛰었는데 내 기록이 없나요?"를 묻지 않는다 — 기록이 쓰이기 시작하는 뒤(진행 중·종료)에만 입구가 있다(리그 `shouldOfferRecordClaim` 과 같은 기준).
   it.each([
     ['scheduled', false],
-    ['live', false],
     ['cancelled', false],
+    ['live', true],
     ['ended', true],
   ])('경기 상태 %s 에서 「내 기록 연결」 입구 노출: %s', (status, shown) => {
     match.status = status;

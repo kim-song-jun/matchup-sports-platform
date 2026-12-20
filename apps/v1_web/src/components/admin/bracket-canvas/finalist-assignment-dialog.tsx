@@ -4,7 +4,7 @@ import { AdminButton, AdminDialog } from '@/components/admin';
 import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useFinalistPreview, useApplyFinalists } from '@/hooks/use-finalist-assignment';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { finalistTargetKey, initialFinalistOrder, recommendFinalists } from '@/lib/finalist-assignment';
 import type { FinalistPreview } from '@/types/finalist-assignment';
 import { CrossGroupRound12Dialog } from './cross-group-round12-dialog';
@@ -41,7 +41,7 @@ function GeneralFinalistDialog(props: Props) {
   const preview = useFinalistPreview(props.tournamentId);
   const [refreshKey, setRefreshKey] = useState(0);
   return preview.isPending ? <FinalistFrame onClose={props.onClose} pending={false}><p role="status">조별 순위와 결선 자리를 불러오고 있어요…</p></FinalistFrame>
-    : preview.isError ? <FinalistFrame onClose={props.onClose} pending={false}><ErrorState message={extractErrorMessage(preview.error, '결선 배정 정보를 불러오지 못했어요.')} onRetry={() => void preview.refetch()} /></FinalistFrame>
+    : preview.isError ? <FinalistFrame onClose={props.onClose} pending={false}><ErrorState message={extractOperatorErrorMessage(preview.error, '결선 배정 정보를 불러오지 못했어요.')} onRetry={() => void preview.refetch()} /></FinalistFrame>
     : <FinalistEditor key={`${preview.data.version}:${refreshKey}`} {...props} preview={preview.data} onRefresh={() => { void preview.refetch().then((result) => { if (result.isSuccess) setRefreshKey((value) => value + 1); }); }} />;
 }
 function FinalistEditor({ tournamentId, preview, onClose, showToast, onRefresh }: Props & { preview: FinalistPreview; onRefresh: () => void }) {
@@ -89,7 +89,7 @@ function FinalistEditor({ tournamentId, preview, onClose, showToast, onRefresh }
     try {
       await apply.mutateAsync({ version: preview.version, reason: reason.trim(), assignments: preview.targets.map((target) => ({ fixtureId: target.fixtureId, side: target.side, registrationId: assignments[finalistTargetKey(target)] })) });
       showToast(`결선 ${changedCount}자리의 팀을 배정했어요.`, 'success'); onClose();
-    } catch (err) { setError(extractErrorMessage(err, '결선 배정을 저장하지 못했어요.')); }
+    } catch (err) { setError(extractOperatorErrorMessage(err, '결선 배정을 저장하지 못했어요.')); }
   }
   return <FinalistFrame onClose={onClose} pending={apply.isPending} footer={<div className="flex w-full flex-col gap-2">
     {blocked ? <p role="status" className="tm-text-caption text-[var(--text-muted)]">{blocked}</p> : null}

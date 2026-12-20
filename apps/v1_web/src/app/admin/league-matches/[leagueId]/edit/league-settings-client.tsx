@@ -9,7 +9,7 @@ import { useLeagueSettings, useUpdateLeagueSettings } from '@/hooks/use-league-s
 import { GenderCategoryField } from '@/components/admin/gender-category-field';
 import { ScoreboardDisplayOptionsField, toScoreboardDisplayOptionsDraft } from '@/components/admin/scoreboard-display-options-field';
 import { useV1MasterRegions } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso, toKstDateString } from '@/lib/kst-calendar';
 import { toDistrictRegionOptions } from '@/lib/v1-regions';
 import type { LeagueSettings } from '@/types/league-settings';
@@ -49,7 +49,7 @@ export default function LeagueSettingsClient({ leagueId }: { leagueId: string })
   const { hasShellToast, toasts, showToast } = useLeagueToast();
   if (query.isPending) return <AdminPageSkeleton />;
   if (!query.data) return <AdminEmpty title="리그 정보를 불러오지 못했어요"
-    description={extractErrorMessage(query.error, '잠시 후 다시 시도해 주세요.')}
+    description={extractOperatorErrorMessage(query.error, '잠시 후 다시 시도해 주세요.')}
     action={<AdminButton variant="secondary" onClick={() => query.refetch()}>다시 시도</AdminButton>} />;
   return <>
     <SettingsForm key={`${leagueId}:${revision}`} leagueId={leagueId} initial={query.data}
@@ -121,7 +121,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
       });
       // 저장 응답이 캐시에 들어가 있어 다시 그리면 새 updatedAt 으로 이어서 고칠 수 있다.
       onSaved();
-    } catch (cause) { setError(extractErrorMessage(cause, '리그 정보를 저장하지 못했어요.')); }
+    } catch (cause) { setError(extractOperatorErrorMessage(cause, '리그 정보를 저장하지 못했어요.')); }
     finally { lock.current = false; }
   };
   return <div className="tm-content-enter max-w-5xl">
@@ -196,7 +196,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
           onClick={async () => {
             if (!(await discard())) return;
             setReloading(true); setError(null);
-            try { await reload(); } catch (cause) { setError(extractErrorMessage(cause, '최신 정보를 불러오지 못했어요.')); }
+            try { await reload(); } catch (cause) { setError(extractOperatorErrorMessage(cause, '최신 정보를 불러오지 못했어요.')); }
             finally { setReloading(false); }
           }}
         >

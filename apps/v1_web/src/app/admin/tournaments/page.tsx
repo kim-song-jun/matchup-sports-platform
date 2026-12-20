@@ -6,7 +6,7 @@ import { Plus, Calendar, Clock, Users, Coins } from 'lucide-react';
 import { useV1AdminTournaments } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1Tournament } from '@/types/api';
 import { formatAdminKstDateTimeShort, formatEntryFee } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { tournamentStatusLabel } from '@/lib/v1-status-labels';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
@@ -96,7 +96,7 @@ function AdminTournamentsPageContent() {
 
   const errorMessage =
     isError && rows.length === 0
-      ? extractErrorMessage(error, '대회 목록을 불러오지 못했어요.')
+      ? extractOperatorErrorMessage(error, '대회 목록을 불러오지 못했어요.')
       : undefined;
 
   return (
@@ -299,7 +299,7 @@ function AdminTournamentsPageContent() {
         {isError && rows.length > 0 && (
           <div className="flex flex-col items-center gap-2">
             <p className="text-[length:var(--font-size-label)] text-[var(--red700)]" role="alert">
-              {extractErrorMessage(error, '목록을 불러오지 못했어요.')}
+              {extractOperatorErrorMessage(error, '목록을 불러오지 못했어요.')}
             </p>
             <AdminButton
               variant="secondary"

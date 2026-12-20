@@ -9,13 +9,13 @@ import { AdminStatusPill } from './admin-status-pill';
 import { useAdminOperations, useAdminOperationsContext, type AdminOperationSection } from '@/hooks/use-admin-entity-operations';
 import { adminMissingItemLabel, adminOperationStatusLabel } from '@/lib/admin-labels';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 function OperationsList({ entity, id, section }: { entity: 'users' | 'teams'; id: string; section: AdminOperationSection }) {
   const [page, setPage] = useState(1);
   const query = useAdminOperations(entity, id, section, page);
   if (query.isPending) return <p role="status" className="py-4 text-[var(--text-muted)]">정보를 불러오는 중이에요.</p>;
-  if (query.isError) return <AdminInlineError message={extractErrorMessage(query.error, '운영 정보를 불러오지 못했어요.')} onRetry={() => void query.refetch()} />;
+  if (query.isError) return <AdminInlineError message={extractOperatorErrorMessage(query.error, '운영 정보를 불러오지 못했어요.')} onRetry={() => void query.refetch()} />;
   const { items, pageInfo } = query.data;
   return <>
     <p className="mt-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">전체 {pageInfo.total}건</p>
@@ -76,7 +76,7 @@ export function AdminEntityOperations({ entity, id }: { entity: 'users' | 'teams
         {entity === 'users' ? '가입·계정 확인' : '팀 운영 확인'}
       </h2>
       {context.isPending ? <p className="mt-3" role="status">운영 요약을 불러오는 중이에요.</p> : null}
-      {context.isError ? <AdminInlineError message={extractErrorMessage(context.error, '운영 요약을 불러오지 못했어요.')} onRetry={() => void context.refetch()} /> : null}
+      {context.isError ? <AdminInlineError message={extractOperatorErrorMessage(context.error, '운영 요약을 불러오지 못했어요.')} onRetry={() => void context.refetch()} /> : null}
       {data?.kind === 'user' ? <div className="mt-3 flex flex-col gap-2 text-[length:var(--font-size-body-sm)]">
         <p>보완할 항목: {data.missingItems.length ? data.missingItems.map(adminMissingItemLabel).join(' · ') : '없음'}</p>
         <p>삭제 처리: {data.deletionFinalized ? '최종 삭제 완료 · 복구 불가' : '최종 삭제 전'}</p>

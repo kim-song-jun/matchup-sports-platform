@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAdminErrorLogs } from '@/hooks/admin/use-v1-admin-console';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 import {
@@ -243,7 +243,7 @@ export function ErrorLogsClient() {
   ];
 
   const errorMessage =
-    isError && rows.length === 0 ? extractErrorMessage(error, '에러 로그를 불러오지 못했어요.') : undefined;
+    isError && rows.length === 0 ? extractOperatorErrorMessage(error, '에러 로그를 불러오지 못했어요.') : undefined;
 
   return (
     <div className="flex flex-col gap-3">
@@ -366,7 +366,7 @@ export function ErrorLogsClient() {
 
       {pageChangeFailed && (
         <AdminInlineError
-          message={extractErrorMessage(error, '목록을 불러오지 못했어요.')}
+          message={extractOperatorErrorMessage(error, '목록을 불러오지 못했어요.')}
           onRetry={() => void refetch()}
         />
       )}

@@ -4,7 +4,7 @@ import { AdminPageSkeleton } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useLeagueSettings } from '@/hooks/use-league-settings';
 import { useTournamentPeriodSettings } from '@/hooks/use-tournament-period-settings';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 import type { LeagueSettings } from '@/types/league-settings';
 import { LeagueCreateWizard, type LeagueCreatePrefill } from '../../league-create-wizard';
@@ -55,7 +55,7 @@ export function LeagueNextSeasonCreate({ league }: { league: V1AdminLeagueDetail
   if (!settings.data || periods.isError || !periods.data) {
     return (
       <ErrorState
-        message={extractErrorMessage(settings.error ?? periods.error, '지난 시즌 정보를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(settings.error ?? periods.error, '지난 시즌 정보를 불러오지 못했어요.')}
         onRetry={() => {
           void settings.refetch();
           void periods.refetch();

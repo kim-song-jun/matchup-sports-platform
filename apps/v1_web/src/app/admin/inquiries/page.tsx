@@ -19,7 +19,7 @@ import {
 } from '@/components/admin';
 import { useV1AdminInquiries } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';
 import type {
   AdminListFilters,
@@ -126,7 +126,7 @@ function AdminInquiriesPageContent() {
 
   const rows = firstPage?.items ?? [];
   const pageInfo = firstPage?.pageInfo;
-  const errorMessage = isError ? extractErrorMessage(error, '문의 목록을 불러오지 못했어요.') : undefined;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '문의 목록을 불러오지 못했어요.') : undefined;
   const statusOptions = STATUS_OPTIONS.map((option) => ({
     ...option,
     count: option.value ? firstPage?.summary.byStatus[option.value] : firstPage?.summary.total,

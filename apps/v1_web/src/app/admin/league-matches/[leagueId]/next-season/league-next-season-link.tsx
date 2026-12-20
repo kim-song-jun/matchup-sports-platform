@@ -7,7 +7,7 @@ import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner, ErrorState } from '@/components/v1-ui/primitives';
 import { useV1LinkNextSeason, useV1NextSeasonCandidates, useV1UnlinkNextSeason } from '@/hooks/admin/use-v1-admin-leagues';
 import { formatTournamentDateMedium, formatTournamentDateRangeMedium } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import { leagueStateLabel } from '@/lib/v1-status-labels';
 import type { V1AdminLeagueDetail, V1NextSeasonCandidate } from '@/types/league-match';
@@ -91,7 +91,7 @@ export function LeagueNextSeasonLink({ league, showToast }: { league: V1AdminLea
         setPickedId('');
         showToast(nextSeasonLinkedToast(result.nextSeason.title), 'success');
       },
-      onError: (err) => setError(extractErrorMessage(err, '다음 시즌으로 잇지 못했어요.')),
+      onError: (err) => setError(extractOperatorErrorMessage(err, '다음 시즌으로 잇지 못했어요.')),
     });
   };
 
@@ -109,7 +109,7 @@ export function LeagueNextSeasonLink({ league, showToast }: { league: V1AdminLea
           <p role="status" className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이을 수 있는 리그를 불러오는 중이에요.</p>
         ) : candidates.isError || !candidates.data ? (
           <ErrorState
-            message={extractErrorMessage(candidates.error, '이을 수 있는 리그를 불러오지 못했어요.')}
+            message={extractOperatorErrorMessage(candidates.error, '이을 수 있는 리그를 불러오지 못했어요.')}
             onRetry={() => void candidates.refetch()}
           />
         ) : candidates.data.candidates.length === 0 ? (
@@ -220,7 +220,7 @@ export function LeagueNextSeasonLinked({
         setConfirming(false);
         showToast('다음 시즌 연결을 풀었어요.', 'success');
       },
-      onError: (err) => setError(extractErrorMessage(err, '다음 시즌 연결을 풀지 못했어요.')),
+      onError: (err) => setError(extractOperatorErrorMessage(err, '다음 시즌 연결을 풀지 못했어요.')),
     });
   };
 

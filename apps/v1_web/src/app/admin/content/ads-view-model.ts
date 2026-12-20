@@ -1,5 +1,5 @@
 import { adChannelLabel, adChannelPhaseLabel, adPublishFieldLabel, isAdPublishMissingField } from '@/lib/admin-labels';
-import { extractErrorCode, extractErrorDetails, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorDetails, extractOperatorErrorMessage } from '@/lib/error-message';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso, toKstDateString } from '@/lib/kst-calendar';
 import type {
   V1AdCampaign,
@@ -235,7 +235,7 @@ export function adErrorMessage(error: unknown, fallback: string): string {
     case 'PERMISSION_DENIED':
       return '광고는 owner 운영자만 관리할 수 있어요.';
     default:
-      return extractErrorMessage(error, fallback);
+      return extractOperatorErrorMessage(error, fallback);
   }
 }
 

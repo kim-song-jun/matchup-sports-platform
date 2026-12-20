@@ -57,12 +57,13 @@ describe('match lifecycle actions', () => {
     expect(screen.getByRole('heading', { name: '보류 · 진행 결정 대기' })).toBeInTheDocument();
   });
 
-  it('explains an English state conflict without hiding its server code', async () => {
+  it('shows the shared Korean copy for an English state conflict instead of the server sentence or its code', async () => {
     server.use(http.post(`${api}/matches/test/confirm-proceed`, () => HttpResponse.json({ status: 'error', statusCode: 409, code: 'STATE_CONFLICT', message: 'Match state changed' }, { status: 409 })));
     mount();
     fireEvent.click(await screen.findByRole('button', { name: '현재 인원으로 진행' }));
     fireEvent.click(screen.getByRole('button', { name: '확인' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('매치 상태가 변경됐어요 (STATE_CONFLICT).');
+    expect(await screen.findByRole('alert')).toHaveTextContent('지금 상태에서는 할 수 없는 작업이에요. 새로고침해서 확인해 주세요.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('STATE_CONFLICT');
   });
 
   it('no-participant and guest surfaces never expose proceeding', () => {

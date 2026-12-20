@@ -2,7 +2,7 @@
 
 import { useAdminPushCampaignLegacyDetail } from '@/hooks/use-admin-push-campaigns';
 import { adminPushGenderLabel, adminPushTargetLabel } from '@/lib/admin-labels';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatCampaignTime } from '@/lib/push-campaign';
 import { AdminButton } from '../admin-button';
 import { AdminDetailRow } from '../admin-detail-row';
@@ -19,7 +19,7 @@ export function PushCampaignLegacyDetail({ id, onClose }: { id: string; onClose:
     <>
       <PushCampaignPanelHeader title="이전 방식으로 보낸 발송" onClose={onClose} />
       {query.isPending && <p role="status" className="py-6 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">불러오고 있어요…</p>}
-      {query.isError && <AdminInlineError message={extractErrorMessage(query.error, '발송 기록을 불러오지 못했어요.')} onRetry={() => void query.refetch()} />}
+      {query.isError && <AdminInlineError message={extractOperatorErrorMessage(query.error, '발송 기록을 불러오지 못했어요.')} onRetry={() => void query.refetch()} />}
       {item && (
         <div className="flex flex-col gap-4">
           {item.content.source === 'unavailable' || item.content.source === 'ambiguous' ? (

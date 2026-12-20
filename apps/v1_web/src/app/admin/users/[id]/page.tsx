@@ -25,7 +25,7 @@ import {
 } from '@/hooks/admin/use-v1-admin-moderation';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { adminErrorMessage } from '@/lib/admin-error-messages';
 import { formatAuthProviders, formatGender, formatOnboardingStatus, formatUserTitle, maskPhoneNumber } from '@/lib/format-user';
 import { mergeUserTeams } from '@/lib/admin-user-teams';
 import type { V1AdminUserDetail } from '@/types/api';
@@ -76,7 +76,7 @@ export default function AdminUserDetailPage() {
           showToast('회원을 삭제 처리했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '회원 삭제에 실패했어요.'), 'error');
+          showToast(adminErrorMessage(err, '회원 삭제에 실패했어요.'), 'error');
         },
       },
     );
@@ -91,7 +91,7 @@ export default function AdminUserDetailPage() {
           showToast('휴대폰 번호를 해제했어요.', 'success');
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '휴대폰 번호 해제에 실패했어요.'), 'error');
+          showToast(adminErrorMessage(err, '휴대폰 번호 해제에 실패했어요.'), 'error');
         },
       },
     );
@@ -111,7 +111,7 @@ export default function AdminUserDetailPage() {
         />
         <AdminEmpty
           title="회원 정보를 불러오지 못했어요"
-          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          description={adminErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           action={
             <AdminButton
               variant="primary"

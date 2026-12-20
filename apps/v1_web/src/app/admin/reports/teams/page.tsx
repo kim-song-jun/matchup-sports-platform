@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AdminDataTable, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminStatusPill } from '@/components/admin';
 import type { AdminTableColumn } from '@/components/admin';
 import { useV1AdminReportedTeams } from '@/hooks/admin/use-v1-admin-moderation';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { inquiryReportReasonLabel } from '@/lib/v1-status-labels';
 import type { V1AdminReportedTeamRow } from '@/types/api';
@@ -33,7 +33,7 @@ export default function AdminReportedTeamsPage() {
   const rows = data?.items ?? [];
   const windowDays = data?.windowDays ?? 30;
   const errorMessage = isError
-    ? extractErrorMessage(error, '신고 누적 팀 목록을 불러오지 못했어요.')
+    ? extractOperatorErrorMessage(error, '신고 누적 팀 목록을 불러오지 못했어요.')
     : undefined;
 
   const columns: AdminTableColumn<V1AdminReportedTeamRow>[] = [

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useV1UpdateLeagueDiscipline } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 
 export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
@@ -39,7 +39,7 @@ export function LeagueDisciplineSettings({ league, canWrite, showToast }: {
       setEditing(false);
       showToast('출전정지 규정을 저장했어요.', 'success');
     } catch (cause) {
-      setError(extractErrorMessage(cause, '출전정지 규정을 저장하지 못했어요.'));
+      setError(extractOperatorErrorMessage(cause, '출전정지 규정을 저장하지 못했어요.'));
     }
   };
 

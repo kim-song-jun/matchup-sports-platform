@@ -12,7 +12,7 @@ import { AdminButton, AdminEmpty, AdminSelect, AdminTableSkeleton } from '@/comp
 import { AwardRecommendationChips, type AwardRecommendation } from '@/components/admin/award-recommendation-chips';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import type { V1TournamentAwardIconKey, V1TournamentAwardSetInput } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { legacyAwardIconKey, TOURNAMENT_AWARD_ICON_OPTIONS, TournamentAwardIcon } from '@/components/tournaments/tournament-award-icon';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { randomUuid } from '@/lib/uuid';
@@ -209,7 +209,7 @@ export function AwardsTab({
         setSavedRowsSnapshot(JSON.stringify(rows));
         showToast('개인 어워드가 저장됐어요.', 'success');
       },
-      onError: (err) => showToast(extractErrorMessage(err, '개인 어워드를 저장하지 못했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '개인 어워드를 저장하지 못했어요.'), 'error'),
     });
   };
 
@@ -237,7 +237,7 @@ export function AwardsTab({
         setSavedAwardSetsSnapshot(serializeAwardSetDrafts(awardSetDrafts, finalTracks));
         showToast('토너먼트 시상을 저장했어요.', 'success');
       },
-      onError: (error) => showToast(extractErrorMessage(error, '결선 시상을 저장하지 못했어요.'), 'error'),
+      onError: (error) => showToast(extractOperatorErrorMessage(error, '결선 시상을 저장하지 못했어요.'), 'error'),
     });
   };
 

@@ -7,7 +7,7 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 import { useLeagueSettings } from '@/hooks/use-league-settings';
 import { useV1AdminLeagueMatch, useV1AdminLeagueTeams } from '@/hooks/admin/use-v1-admin-leagues';
 import { formatDate, formatDateRange } from '@/app/admin/tournaments/[id]/tournament-admin-shared';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { leagueFixtureMatchupLabel } from '@/lib/league-fixture-meta';
 import { pickLeagueNextAction } from '@/lib/league-next-action';
 import { leagueLifecycleLabel } from '@/lib/v1-status-labels';
@@ -36,7 +36,7 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
   if (league.isError || !league.data || settings.isError || !settings.data) {
     return (
       <ErrorState
-        message={extractErrorMessage(league.error ?? settings.error, '리그 정보를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(league.error ?? settings.error, '리그 정보를 불러오지 못했어요.')}
         onRetry={() => {
           if (league.isError || !league.data) void league.refetch();
           if (settings.isError || !settings.data) void settings.refetch();

@@ -6,7 +6,7 @@ import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminGuestInquiryPurgeCandidates, useV1PurgeGuestInquiries } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDate } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatGuestInquiryRetention } from '@/lib/public-site/site-info';
 import type { V1InquiryCategory } from '@/types/api';
 
@@ -30,7 +30,7 @@ export function GuestInquiryPurgePanel({ categoryLabel, showToast }: GuestInquir
   if (isError) {
     return (
       <AdminInlineError
-        message={extractErrorMessage(error, '보관 기간이 지난 비회원 문의를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(error, '보관 기간이 지난 비회원 문의를 불러오지 못했어요.')}
         onRetry={() => void refetch()}
       />
     );
@@ -54,7 +54,7 @@ export function GuestInquiryPurgePanel({ categoryLabel, showToast }: GuestInquir
           const skipped = result.skippedCount > 0 ? ` 대상에서 빠진 ${result.skippedCount}건은 건너뛰었어요.` : '';
           showToast(`비회원 문의 ${result.purgedCount}건의 개인정보를 파기했어요.${skipped}`, 'success');
         },
-        onError: (err) => showToast(extractErrorMessage(err, '개인정보를 파기하지 못했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '개인정보를 파기하지 못했어요.'), 'error'),
       },
     );
   }

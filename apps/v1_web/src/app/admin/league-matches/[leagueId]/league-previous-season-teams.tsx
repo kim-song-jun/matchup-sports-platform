@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { useV1AddPreviousSeasonTeams, useV1AdminLeagueTeams } from '@/hooks/admin/use-v1-admin-leagues';
 import { useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1LeagueSeasonLink } from '@/types/league-match';
 
 /**
@@ -58,7 +58,7 @@ export function LeaguePreviousSeasonTeams({
         const fixtures = result.hasExistingFixtures ? ' 대진에 반영하려면 표 아래 "대진 관리"에서 "대진 재생성"을 눌러 주세요.' : '';
         showToast(`${result.teamIds.length}팀을 넣었어요.${carried}${fixtures}`, 'success');
       },
-      onError: (error) => showToast(extractErrorMessage(error, '지난 시즌 팀을 넣지 못했어요.'), 'error'),
+      onError: (error) => showToast(extractOperatorErrorMessage(error, '지난 시즌 팀을 넣지 못했어요.'), 'error'),
     });
   };
 
@@ -72,7 +72,7 @@ export function LeaguePreviousSeasonTeams({
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">지난 시즌 팀을 불러오는 중이에요.</p>
       ) : previousTeams.isError ? (
         <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">
-          {extractErrorMessage(previousTeams.error, '지난 시즌 팀을 불러오지 못했어요.')}
+          {extractOperatorErrorMessage(previousTeams.error, '지난 시즌 팀을 불러오지 못했어요.')}
         </p>
       ) : candidates.length === 0 ? (
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">지난 시즌 팀이 모두 이 리그에 있어요.</p>

@@ -25,7 +25,7 @@ export class EmailChangeService {
   /** `sessionAgeSeconds` is null when the request has no cookie session (non-production header identity). */
   async requestCode(user: V1AuthUser, dto: EmailChangeRequestDto, sessionAgeSeconds: number | null) {
     if (user.accountStatus !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot be modified' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 정보를 바꿀 수 없어요.' });
     }
     // Every account, not only a password account whose login ID this is: a verified email also lets Kakao/Apple attach
     // themselves to the account, so a stolen old session must not be able to point it at the thief's mailbox.
@@ -33,7 +33,7 @@ export class EmailChangeService {
     const email = normalizeEmail(dto.email);
 
     const caller = await this.prisma.v1User.findUnique({ where: { id: user.id }, select: { email: true } });
-    if (!caller) throw new NotFoundException({ code: 'NOT_FOUND', message: 'V1 user was not found' });
+    if (!caller) throw new NotFoundException({ code: 'NOT_FOUND', message: '계정을 찾지 못했어요. 다시 로그인해 주세요.' });
     if (caller.email !== null && normalizeEmail(caller.email) === email) {
       throw new BadRequestException({ code: 'EMAIL_UNCHANGED', message: '지금 쓰는 이메일과 같아요.' });
     }

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { AdminButton, AdminDataTable, AdminEmpty } from '@/components/admin';
 import type { AdminTableColumn } from '@/components/admin';
 
@@ -75,7 +75,7 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
       rows={rows}
       keyExtractor={(row) => row.id}
       loading={isLoading}
-      error={isError ? extractErrorMessage(error, '실패 기록을 불러오지 못했어요.') : undefined}
+      error={isError ? extractOperatorErrorMessage(error, '실패 기록을 불러오지 못했어요.') : undefined}
       onRetry={onRetry}
       empty={<AdminEmpty title={emptyTitle} description={emptyDescription} />}
       tableMaxWidth="max-w-none"

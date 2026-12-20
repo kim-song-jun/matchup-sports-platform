@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AdminButton, AdminToolDisclosure } from '@/components/admin';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { invalidateStagePlanRelatedQueries } from '@/hooks/use-stage-plan';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import type { StagePlanView } from '@/types/stage-plan';
 import type { readStageWorkbook } from '@/lib/stage-workbook';
@@ -28,7 +28,7 @@ export function BracketStructureWorkbook({ id, stage, format, canWrite }: {
   const base = '/admin/tournaments/' + encodeURIComponent(id);
   async function run(action: () => Promise<void>) {
     setBusy(true); setMessage('');
-    try { await action(); } catch (err) { setMessage(extractErrorMessage(err, '엑셀 작업을 완료하지 못했어요.')); }
+    try { await action(); } catch (err) { setMessage(extractOperatorErrorMessage(err, '엑셀 작업을 완료하지 못했어요.')); }
     finally { setBusy(false); }
   }
   async function download() {

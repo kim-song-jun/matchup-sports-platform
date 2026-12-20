@@ -24,7 +24,7 @@ export async function assertCreatorProfileComplete(prisma: PrismaService, userId
   if (missingFields.length > 0) {
     throw new UnprocessableEntityException({
       code: 'PROFILE_COMPLETION_REQUIRED',
-      message: 'Complete your profile before creating this resource',
+      message: '프로필을 먼저 완성한 뒤 만들 수 있어요.',
       details: {
         missingFields,
         next: { route: '/my/profile/edit' },

@@ -6,7 +6,7 @@ import { AlertBanner, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useMultiFinals, type MultiFinalPolicy, type MultiFinalView } from '@/hooks/use-multi-finals';
 import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { sameGroupPairs } from '@/lib/multi-final-same-group';
 import { choosePick, describeTies, fillTieSeats, initialPicks, initialSeats, keepPicked, pickKey, placeTeam, requireSeats, tiedSeats, tiePicksPayload, tiePositionCaption, TIE_SEAT_REQUIRED, type TiePickMap } from '@/lib/multi-final-ties';
 import { BracketLeagueStandings } from './bracket-league-standings';
@@ -105,7 +105,7 @@ export function MultiFinalAssignmentDialog({ initialFinal, tournamentId, open, o
       const result = await api.assignmentPreview.mutateAsync({ expectedRevision: view.revision, finalName: name, assignmentPolicy: policy, tiePicks: tiePicksPayload(seats, picks) });
       setIds(crossPolicy ? result.registrationIds : fillTieSeats(result.registrationIds, seats, picks));
       setSourceVersion(result.sourceVersion); setNeedsRecommendation(false); setDirty(true);
-    } catch (err) { setError(extractErrorMessage(err, '추천 배치를 만들지 못했어요.')); }
+    } catch (err) { setError(extractOperatorErrorMessage(err, '추천 배치를 만들지 못했어요.')); }
   }
   async function review() {
     if (!view) return;
@@ -121,7 +121,7 @@ export function MultiFinalAssignmentDialog({ initialFinal, tournamentId, open, o
         setSourceVersion(result.sourceVersion);
       }
       setReviewing(true);
-    } catch (err) { setError(extractErrorMessage(err, '배치를 확인하지 못했어요.')); }
+    } catch (err) { setError(extractOperatorErrorMessage(err, '배치를 확인하지 못했어요.')); }
   }
   async function save() {
     if (!view) return;
@@ -129,7 +129,7 @@ export function MultiFinalAssignmentDialog({ initialFinal, tournamentId, open, o
       setError('');
       const result = await api.assign.mutateAsync({ expectedRevision: view.revision, finalName: name, assignmentPolicy: policy, registrationIds: requireSeats(ids), sourceVersion, tiePicks: tiePicksPayload(seats, picks) });
       loadFinal(result, name); onApplied();
-    } catch (err) { setError(extractErrorMessage(err, '진출팀을 배정하지 못했어요.')); }
+    } catch (err) { setError(extractOperatorErrorMessage(err, '진출팀을 배정하지 못했어요.')); }
   }
   const matesOf = (key: string, candidates: readonly string[]) => candidates.filter(id => !takenByOtherSeat(key, id));
   function edit(next: Array<string | null>, nextPicks: TiePickMap = picks) {

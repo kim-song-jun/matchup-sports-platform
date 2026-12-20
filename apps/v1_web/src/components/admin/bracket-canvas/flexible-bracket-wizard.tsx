@@ -13,7 +13,7 @@ import { useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-to
 import { useV1ApplyBracketTemplate } from '@/hooks/use-v1-bracket-canvas';
 import { V1ApiError } from '@/lib/api-client';
 import { FLEXIBLE_KNOCKOUT_MAX_TEAMS, flexibleKnockoutCounts } from '@/lib/bracket-template-counts';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { randomIndex } from '@/lib/random-index';
 import { distributeGroupSeeds } from '@/lib/seeded-group-assignment';
@@ -90,7 +90,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const preview = useMutation({ mutationFn: (payload: FlexibleBracketInput) => v1Post<FlexibleBracketPreview>(`${base}/preview`, payload) });
   const save = useMutation({ mutationFn: () => v1Put<Draft>(`${base}/draft`, { ...input, expectedRevision: revision }),
     onSuccess: (saved) => { setRevision(saved.revision); setDirty(false); void draft.refetch(); showToast('설정 초안을 저장했어요.', 'success'); },
-    onError: (e) => setError(extractErrorMessage(e, '초안을 저장하지 못했어요.')) });
+    onError: (e) => setError(extractOperatorErrorMessage(e, '초안을 저장하지 못했어요.')) });
   const busy = apply.isPending || preview.isPending || save.isPending || recovering;
   async function close() {
     if (busy) return;
@@ -173,7 +173,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
         await preview.mutateAsync({ ...input, drawSeed: nextSeed });
         setAcknowledgeRematches(false);
       } catch (e) {
-        setError(extractErrorMessage(e, '미리보기를 불러오지 못했어요.'));
+        setError(extractOperatorErrorMessage(e, '미리보기를 불러오지 못했어요.'));
       }
     }
   }
@@ -211,12 +211,12 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
       return;
     }
     try { setAssignments(distributeGroupSeeds(groups.map(group => group.capacity), seeded ? activeSeeds : [], pool)); mark(); }
-    catch (e) { setError(extractErrorMessage(e, '시드 배정을 확인해 주세요.')); }
+    catch (e) { setError(extractOperatorErrorMessage(e, '시드 배정을 확인해 주세요.')); }
   }
   async function next() {
     if (step === 2) {
       if (!valid) return;
-      try { await preview.mutateAsync(input); setAcknowledgeRematches(false); setStep(3); setError(''); } catch (e) { setError(extractErrorMessage(e, '미리보기를 불러오지 못했어요.')); }
+      try { await preview.mutateAsync(input); setAcknowledgeRematches(false); setStep(3); setError(''); } catch (e) { setError(extractOperatorErrorMessage(e, '미리보기를 불러오지 못했어요.')); }
     } else setStep(step + 1);
   }
   async function generate() {
@@ -234,10 +234,10 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
           const status = await v1Get<{ completed: boolean }>(`${base}/requests/${encodeURIComponent(payload.requestId)}`);
           if (status.completed) { finish(await apply.mutateAsync(payload)); return; }
         } catch (recoveryError) {
-          setError(extractErrorMessage(recoveryError, '생성 결과를 확인하지 못했어요. 같은 설정으로 다시 시도해 주세요.')); return;
+          setError(extractOperatorErrorMessage(recoveryError, '생성 결과를 확인하지 못했어요. 같은 설정으로 다시 시도해 주세요.')); return;
         } finally { setRecovering(false); }
       }
-      setError(extractErrorMessage(e, '생성 결과를 확인하지 못했어요. 같은 설정으로 다시 시도해 주세요.'));
+      setError(extractOperatorErrorMessage(e, '생성 결과를 확인하지 못했어요. 같은 설정으로 다시 시도해 주세요.'));
     }
   }
   const normalizedTeamQuery = teamQuery.trim().toLowerCase();

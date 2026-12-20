@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { AdminButton, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { AMENITY_OPTIONS, type RentalCourtInput, type RentalVenue } from '@/types/rental';
 
 const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)]';
@@ -71,14 +71,14 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
           try {
             await update.mutateAsync({ id: created.id, body: { status: 'published' } });
           } catch (error) {
-            showToast(`구장은 저장했어요. ${extractErrorMessage(error, '공개하지 못했어요.')}`, 'error');
+            showToast(`구장은 저장했어요. ${extractOperatorErrorMessage(error, '공개하지 못했어요.')}`, 'error');
             return;
           }
         }
         router.replace(`/admin/venues/${created.id}`);
       }
     } catch (error) {
-      showToast(extractErrorMessage(error, '저장하지 못했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(error, '저장하지 못했어요.'), 'error');
     }
   }
 
@@ -170,7 +170,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
         <AdminButton variant="secondary" disabled={!canWrite || pending} onClick={() => void save(false)}>{existingId ? '저장' : '준비 중으로 저장'}</AdminButton>
         {venue?.status !== 'published' && <AdminButton variant="primary" disabled={!canWrite || pending} onClick={() => void save(true)}>구장 공개하기</AdminButton>}
         {venue?.status === 'published' && (
-          <AdminButton variant="subtle" disabled={!canWrite || pending} onClick={() => void update.mutateAsync({ id: venue.id, body: { status: 'draft' } }).then(() => showToast('준비 중으로 돌렸어요.')).catch((e) => showToast(extractErrorMessage(e, '바꾸지 못했어요.'), 'error'))}>공개 멈추기</AdminButton>
+          <AdminButton variant="subtle" disabled={!canWrite || pending} onClick={() => void update.mutateAsync({ id: venue.id, body: { status: 'draft' } }).then(() => showToast('준비 중으로 돌렸어요.')).catch((e) => showToast(extractOperatorErrorMessage(e, '바꾸지 못했어요.'), 'error'))}>공개 멈추기</AdminButton>
         )}
         {!canWrite && <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">조회만 가능한 계정이에요.</span>}
       </div>

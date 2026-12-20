@@ -10,7 +10,7 @@ import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/stage-tie-notice';
 import { pendingStageTieDecisions } from '@/lib/stage-ties';
 import { isBracketPublished } from '@/lib/bracket-visibility';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatDate, formatDateRange } from './tournament-admin-shared';
 import { useTournamentAdmin } from './tournament-admin-context';
 import { INFO_NEED_TIER_LABEL } from './info-sections';
@@ -55,7 +55,7 @@ export function TournamentOverviewSection() {
     return (
       <div className="p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-xl flex items-center gap-3">
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] flex-1">
-          {extractErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
+          {extractOperatorErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
         </p>
         <AdminButton
           variant="secondary"

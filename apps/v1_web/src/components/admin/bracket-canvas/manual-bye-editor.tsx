@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { AdminButton } from '@/components/admin';
 import { useV1CreateBracketBye } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { byeRound } from '@/lib/tournament-bracket-rounds';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketGroupTeam } from '@/types/api';
 
@@ -52,7 +52,7 @@ export function ManualByeEditor({ tournamentId, group, bye, teams, fixtures, gro
         </option>)}
       </select></label>
       <AdminButton type="submit" variant="primary" size="md" disabled={!canWrite || save.isPending}>부전승 저장</AdminButton>
-      {save.isError && <p role="alert">{extractErrorMessage(save.error, '부전승을 저장하지 못했어요.')}</p>}
+      {save.isError && <p role="alert">{extractOperatorErrorMessage(save.error, '부전승을 저장하지 못했어요.')}</p>}
     </form>
   </div>;
 }

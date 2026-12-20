@@ -27,7 +27,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { resolveRichContent } from '@/lib/rich-content';
 import { publicAssetPath } from '@/lib/assets';
 import type { V1AdminContentAsset, V1RichContentDocument } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 const ManagedImage = ImageExtension.extend({
   addAttributes() {
@@ -95,7 +95,7 @@ export function RichTextEditor({
       const chain = position === undefined ? editor.chain().focus() : editor.chain().focus().setTextSelection(position);
       chain.insertContent(images).run();
     } catch (error) {
-      setUploadError(extractErrorMessage(error, '이미지를 업로드하지 못했어요.'));
+      setUploadError(extractOperatorErrorMessage(error, '이미지를 업로드하지 못했어요.'));
     } finally {
       setUploading(false);
     }

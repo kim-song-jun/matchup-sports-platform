@@ -28,7 +28,7 @@ import {
   serverAlignedNowMs,
   type FrozenEventCapture,
 } from '@/lib/game-operations-clock';
-import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
+import { extractErrorCode, isGloballyHandledError } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
@@ -135,6 +135,11 @@ export interface OperateConsoleRuntime {
     options: { signal?: AbortSignal },
   ) => Promise<GameMutationResult | GameRevisionMutationResult>;
   readonly gameOperationsErrorMessage: (code: string) => string;
+  /**
+   * Text for an error the console has no per-code copy for. A host whose users are ordinary team owners passes
+   * `extractErrorMessage` (English server sentences are hidden); a staff host passes `extractOperatorErrorMessage`.
+   */
+  readonly errorMessage: (err: unknown, fallback: string) => string;
   readonly isRetryableGameOperationsErrorCode: (code: string, reason?: string | null) => boolean;
   readonly operations: {
     readonly canOperate: boolean;
@@ -368,10 +373,11 @@ const UNDO_CONFLICT = '그사이 경기 기록이 바뀌어 되돌리지 못했�
 const UNDO_FAILURE_BY_CODE: Readonly<Record<string, string>> = {
   VERSION_CONFLICT: UNDO_CONFLICT,
   COMMAND_CONCURRENCY_CONFLICT: UNDO_CONFLICT,
+  GAME_EVENT_NOT_FOUND: UNDO_FAILED,
   RESULT_ALREADY_OFFICIAL: '결과가 이미 확정돼 되돌릴 수 없어요. 결과 고치기에서 고쳐 주세요.',
 };
-/** 기록 권한을 잃어 거절된 코드 — 호스트의 코드별 안내가 이유를 그대로 말한다. */
-const UNDO_PERMISSION_CODES: ReadonlySet<string> = new Set([
+/** 기록 권한을 잃어 거절된 코드 — 호스트의 코드별 안내가 이유를 그대로 말하고, 다시 보내도 같은 이유로 거절되므로 재시도 안내를 붙이지 않는다. */
+const RECORDING_RIGHTS_LOST_CODES: ReadonlySet<string> = new Set([
   'TAKEOVER_TOKEN_EXPIRED',
   'TAKEOVER_SUPERSEDED',
   'TAKEOVER_HELD',
@@ -379,12 +385,39 @@ const UNDO_PERMISSION_CODES: ReadonlySet<string> = new Set([
   'INVALID_ACTOR_SCOPE',
 ]);
 
-/** 되돌리기 실패 안내. 서버 메시지는 영어 원문일 수 있어 한글 안내만 그대로 쓰고, 아니면 코드별 문구나 기본 문구로 바꾼다. */
-function undoFailureMessage(err: unknown, permissionMessage: (code: string) => string): string {
+/**
+ * Rejections the game service words in English; the console shows the host's per-code copy for them (the
+ * `NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES` pairing keeps that copy free of a retry hint).
+ */
+const COMMAND_REJECTION_CODES: ReadonlySet<string> = new Set([
+  'ASSIST_INVALID',
+  'EVENT_ALREADY_REVERSED',
+  'GAME_EVENT_NOT_FOUND',
+  'GAME_PARTICIPANT_NOT_FOUND',
+  'GAME_SIDE_NOT_FOUND',
+  'GAME_NOT_FOUND',
+  'GAME_OUTCOME_REASON_INVALID',
+  'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN',
+  'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN',
+]);
+
+/** Error text inside the console: the host's per-code copy for known rejections, otherwise the host's error-message policy. */
+function consoleErrorMessage(
+  err: unknown,
+  fallback: string,
+  copyForCode: (code: string) => string,
+  policy: (err: unknown, fallback: string) => string,
+): string {
+  const code = extractErrorCode(err);
+  if (code !== null && (RECORDING_RIGHTS_LOST_CODES.has(code) || COMMAND_REJECTION_CODES.has(code))) return copyForCode(code);
+  return policy(err, fallback);
+}
+
+/** 되돌리기 실패 안내. 한글 안내만 그대로 쓰고(운영자 정책은 서버 영어 원문을 낼 수 있다), 아니면 코드별 문구나 기본 문구로 바꾼다. */
+function undoFailureMessage(err: unknown, describe: (err: unknown, fallback: string) => string): string {
   const code = extractErrorCode(err);
   if (code !== null && UNDO_FAILURE_BY_CODE[code] !== undefined) return UNDO_FAILURE_BY_CODE[code];
-  if (code !== null && UNDO_PERMISSION_CODES.has(code)) return permissionMessage(code);
-  const message = extractErrorMessage(err, UNDO_FAILED);
+  const message = describe(err, UNDO_FAILED);
   return /[가-힣]/.test(message) ? message : UNDO_FAILED;
 }
 
@@ -461,8 +494,13 @@ export function OperateConsoleCore({
     confirmModal,
     postGameCommand,
     gameOperationsErrorMessage,
+    errorMessage,
     isRetryableGameOperationsErrorCode,
   } = runtime;
+  const describeError = useCallback(
+    (err: unknown, fallback: string) => consoleErrorMessage(err, fallback, gameOperationsErrorMessage, errorMessage),
+    [gameOperationsErrorMessage, errorMessage],
+  );
   const canOperate = !leaseRequired
     ? ops.canOperate
     : takeoverEnabled && ops.canOperate && isTakeoverHeld(ops.takeover);
@@ -836,7 +874,7 @@ export function OperateConsoleCore({
         if (ownsRead()) {
           setPeriodExpiryError(abort.signal.aborted
             ? '서버 상태 확인이 늦어지고 있어요. 다시 확인해 주세요.'
-            : extractErrorMessage(error, '기간 종료 상태를 불러오지 못했어요. 다시 확인해 주세요.'));
+            : describeError(error, '기간 종료 상태를 불러오지 못했어요. 다시 확인해 주세요.'));
         }
       } finally {
         clearTimeout(timeout);
@@ -851,7 +889,7 @@ export function OperateConsoleCore({
       clearInterval(interval);
       controller?.abort();
     };
-  }, [periodRefreshNeeded, currentPeriodId, periodStartedAt, periodPausedAt, periodPausedTotalMs, gameState, gameId, myUserId, queryClient, applyCommandResult, periodExpiryRetry, v1Api]);
+  }, [periodRefreshNeeded, currentPeriodId, periodStartedAt, periodPausedAt, periodPausedTotalMs, gameState, gameId, myUserId, queryClient, applyCommandResult, periodExpiryRetry, v1Api, describeError]);
 
   const commandsForState: readonly GameCommandName[] = useMemo(() => {
     // 이슈 #375 — 하프타임은 gameState==='LIVE'인 채로 지속되는 실제 상태라
@@ -1429,7 +1467,7 @@ export function OperateConsoleCore({
           } catch (err) {
             // 다른 길로 이미 취소된 기록이다 — 실패가 아니다.
             if (extractErrorCode(err) === 'EVENT_ALREADY_REVERSED') continue;
-            stop(isGloballyHandledError(err) ? null : undoFailureMessage(err, gameOperationsErrorMessage));
+            stop(isGloballyHandledError(err) ? null : undoFailureMessage(err, describeError));
             return;
           } finally {
             limit.clear();
@@ -1442,7 +1480,7 @@ export function OperateConsoleCore({
         setUndoActivity((activity) => ({ ...activity, running: activity.running - 1 }));
       }
     },
-    [showToast, resolveRecordedEvent, waitForQueueIdle, gameOperationsErrorMessage],
+    [showToast, resolveRecordedEvent, waitForQueueIdle, describeError],
   );
 
   // 기록은 확인 없이 저장하고 5초 되돌리기로 복구한다. 확인을 남기는 예외는 수상한 시계와 두 번째 옐로 뒤의 레드뿐이다
@@ -1800,7 +1838,7 @@ export function OperateConsoleCore({
                 ? null
                 : error instanceof V1ApiError && error.code === 'VERSION_CONFLICT'
                   ? '다른 화면에서 경기가 바뀌었어요. 새로고침해 주세요.'
-                  : extractErrorMessage(error, '명령을 처리하지 못했어요. 다시 시도해 주세요.'),
+                  : describeError(error, '명령을 처리하지 못했어요. 다시 시도해 주세요.'),
             );
             setPendingCommandRetry(
               uncertain
@@ -1870,7 +1908,7 @@ export function OperateConsoleCore({
         }
       }
     },
-    [gameId, myUserId, ops, gameDetail, currentPeriod, halftimePeriod, hasNextPeriod, periodCount, pendingCommandRetry, showToast, leaseRequired, captureCommandScope, isCommandScopeCurrent, isCommandIdentityCurrent, commandGateFailureMessage, refreshLineupsAfterStart],
+    [gameId, myUserId, ops, gameDetail, currentPeriod, halftimePeriod, hasNextPeriod, periodCount, pendingCommandRetry, showToast, leaseRequired, captureCommandScope, isCommandScopeCurrent, isCommandIdentityCurrent, commandGateFailureMessage, refreshLineupsAfterStart, describeError],
   );
 
   // 진행 명령 버튼의 진입점 — 단계 전환 명령별 확인 문구를 보여 주고 확인해야만 실행한다.
@@ -2077,7 +2115,7 @@ export function OperateConsoleCore({
         <p className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-body)]">
           {scopeDenied
             ? gameOperationsErrorMessage('STAFF_SCOPE_DENIED')
-            : extractErrorMessage(lineupsQuery.error, '경기 정보를 불러오지 못했어요.')}
+            : describeError(lineupsQuery.error, '경기 정보를 불러오지 못했어요.')}
         </p>
         {scopeDenied ? null : (
           <Button size="md" variant="outline" onClick={() => void lineupsQuery.refetch()}>
@@ -2793,6 +2831,7 @@ export function OperateConsoleCore({
           sentOffRedCards={sentOffRedCards}
           periodCount={periodCount}
           onAttach={(assistParticipantId) => attachAssist(assistTarget.event, assistParticipantId)}
+          failureMessage={(err, fallback) => (isGloballyHandledError(err) ? null : describeError(err, fallback))}
           onClose={() => setAssistTarget(null)}
         />
       ) : null}

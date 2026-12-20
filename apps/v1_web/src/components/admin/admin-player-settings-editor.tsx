@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useV1AdminUpdatePlayerSettings } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentPlayer } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 export function AdminPlayerSettingsEditor({ registrationId, player, canWrite, showToast }: {
   registrationId: string;
@@ -41,7 +41,7 @@ export function AdminPlayerSettingsEditor({ registrationId, player, canWrite, sh
         setEditing(false);
         showToast(`${player.realName} 선수 설정을 저장했어요.`, 'success');
       },
-      onError: (err) => setError(extractErrorMessage(err, '선수 설정을 저장하지 못했어요.')),
+      onError: (err) => setError(extractOperatorErrorMessage(err, '선수 설정을 저장하지 못했어요.')),
     });
   };
 

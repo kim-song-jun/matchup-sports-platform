@@ -41,7 +41,8 @@
 - 모든 UI/에러 문구 **해요체**(`~해요`·`~돼요`·`~예요`). 합니다체(`~입니다`·`~습니다`·`~됩니다`) 금지.
 - 파괴적 작업의 정확 입력 계약처럼 문구 자체가 검증값인 `확인했습니다`는 예외로 허용한다.
 - 영문 enum/raw 코드 사용자 노출 금지(§1). placeholder 영문 예시 금지. 용어 일관(대회/매치/팀…).
-- 에러 메시지는 `extractErrorMessage(err, '…해요')` 사용, 직접 타입단언 금지.
+- 에러 메시지는 `extractErrorMessage(err, '…해요')` 사용, 직접 타입단언 금지. 서버의 영어 문장은 이 함수가 가려 코드별 공통 문구(`lib/error-code-messages.ts`)나 화면 fallback 으로 바꾼다.
+- **운영자 화면**(어드민·대회 운영 콘솔·경기 기록 콘솔·결과 검토)은 거절 사유를 읽어야 하므로 `extractOperatorErrorMessage`(`UnlessGated` 판 포함)를 쓴다 — 서버의 4xx 문장을 언어와 상관없이 그대로 보이고, 5xx·`INTERNAL_ERROR` 의 영어 기본 문구만 fallback 으로 바꾼다. 일반 사용자가 닿는 화면에는 쓰지 않는다(영어가 그대로 보인다). 두 종류 사용자가 함께 쓰는 공용 모듈은 호스트가 정책을 넘긴다(예: 경기 콘솔의 `OperateConsoleRuntime.errorMessage`).
 
 ## 5. 컴포넌트 패턴
 - 인라인 마크업 전 공유 컴포넌트 확인·재사용: `EmptyState`/`Card`/`ListItem`/`Modal`/`StateCard`.

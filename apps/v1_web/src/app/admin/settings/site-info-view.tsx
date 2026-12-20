@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminSiteInfo, useV1UpdateSiteInfo } from '@/hooks/admin/use-v1-admin-console';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import {
   formatGuestInquiryRetention,
@@ -151,14 +151,14 @@ export function SiteInfoView() {
         }
         setErrors(serverErrors);
         focusFirst(serverErrors);
-        showToast(extractErrorMessage(err, '사업자 정보 저장에 실패했어요.'), 'error');
+        showToast(extractOperatorErrorMessage(err, '사업자 정보 저장에 실패했어요.'), 'error');
       },
     });
   }
 
   const locked = isPending || updateSettings.isPending;
   const disabled = !canWrite || locked;
-  const errorMessage = isError ? extractErrorMessage(error, '사업자 정보를 불러오지 못했어요.') : undefined;
+  const errorMessage = isError ? extractOperatorErrorMessage(error, '사업자 정보를 불러오지 못했어요.') : undefined;
 
   return (
     <>

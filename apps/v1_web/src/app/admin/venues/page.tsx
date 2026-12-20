@@ -7,7 +7,7 @@ import { AdminButton, AdminDataTable, AdminLinkButton, AdminPageHeader, AdminToa
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useDeleteVenue, useRentalVenues } from '@/hooks/use-v1-rental';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { RentalVenue, RentalVenueStatus } from '@/types/rental';
 
 const CHIPS: Array<{ value: '' | RentalVenueStatus; label: string }> = [
@@ -65,7 +65,7 @@ export default function VenuesPage() {
         onCancel={() => setTarget(null)}
         onConfirm={() => target && remove.mutate(target.id, {
           onSuccess: () => { setTarget(null); showToast('구장을 지웠어요.'); },
-          onError: (e) => { setTarget(null); showToast(extractErrorMessage(e, '지우지 못했어요.'), 'error'); },
+          onError: (e) => { setTarget(null); showToast(extractOperatorErrorMessage(e, '지우지 못했어요.'), 'error'); },
         })}
       />
       <AdminToasts toasts={toasts} onDismiss={dismiss} />

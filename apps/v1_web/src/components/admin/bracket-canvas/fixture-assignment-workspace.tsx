@@ -9,7 +9,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import { useV1CreateTournamentField, useV1RenameTournamentField, useV1TournamentFields } from '@/hooks/use-v1-api';
 import { useV1AdminBracket, useV1UpdateFixture } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useCreateFixtureScheduleTime, useFixtureScheduleTimes, useUpdateFixtureScheduleTime } from '@/hooks/use-fixture-schedule-times';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatKstDateShort, formatKstTime } from '@/lib/date-utils';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { randomUuid } from '@/lib/uuid';
@@ -98,7 +98,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
       }
       setEditing(null); panelRef.current?.focus();
       showToast(mode === 'time' ? '시간과 배정된 경기 일정을 수정했어요.' : '구장 이름과 배정된 경기 표시를 수정했어요.', 'success');
-    } catch (err) { setEditError(extractErrorMessage(err, `${label}을 수정하지 못했어요.`)); }
+    } catch (err) { setEditError(extractOperatorErrorMessage(err, `${label}을 수정하지 못했어요.`)); }
     finally { setSaving(false); }
   }
 
@@ -132,7 +132,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
           await update.mutateAsync({ fixtureId: fixture.id, ...patch });
           saved.add(fixture.id);
         } catch (err) {
-          failures.push(`${fixtureTitle(fixture, groups)}: ${extractErrorMessage(err, '저장하지 못했어요.')}`);
+          failures.push(`${fixtureTitle(fixture, groups)}: ${extractOperatorErrorMessage(err, '저장하지 못했어요.')}`);
         }
       }
       setSelections(previous => ({ ...previous, [selectionKey]: (previous[selectionKey] ?? []).filter(id => !saved.has(id)) }));
@@ -196,7 +196,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
         setCourtDraft(''); fieldRequest.current = null;
       }
       showToast(`${label}을 등록했어요.`, 'success');
-    } catch (err) { setError(extractErrorMessage(err, `${label}을 등록하지 못했어요.`)); }
+    } catch (err) { setError(extractOperatorErrorMessage(err, `${label}을 등록하지 못했어요.`)); }
   }
   const source = mode === 'court' ? fields : times;
   const unavailable = bracket.isPending || bracket.isError || source.isPending || source.isError;
@@ -238,8 +238,8 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
       </form> : mode === 'court' && canWrite ? <p className="tm-text-caption text-[var(--text-muted)]">구장 등록은 플랫폼 운영자가 할 수 있어요.</p> : null}
       <p className="tm-text-caption text-[var(--text-muted)]">{mode === 'court' ? '구장을 바꿔도 경기 시간은 유지돼요.' : '시간을 바꿔도 경기 구장은 유지돼요.'}</p>
       {error ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p> : null}
-      {bracket.isError ? <ErrorState compact message={extractErrorMessage(bracket.error, '대진을 불러오지 못했어요.')} onRetry={() => void bracket.refetch()} /> : null}
-      {source.isError ? <ErrorState compact message={extractErrorMessage(source.error, `${label} 목록을 불러오지 못했어요.`)} onRetry={() => void source.refetch()} /> : null}
+      {bracket.isError ? <ErrorState compact message={extractOperatorErrorMessage(bracket.error, '대진을 불러오지 못했어요.')} onRetry={() => void bracket.refetch()} /> : null}
+      {source.isError ? <ErrorState compact message={extractOperatorErrorMessage(source.error, `${label} 목록을 불러오지 못했어요.`)} onRetry={() => void source.refetch()} /> : null}
       {bracket.isPending || source.isPending ? <p role="status" className="tm-text-caption">불러오는 중이에요.</p> : null}
       {editing && editSourceMissing ? <div className="flex flex-col gap-2 py-3">
         <p role="alert" className="tm-text-caption text-[var(--red700)]">수정 중이던 항목을 최신 목록에서 확인할 수 없어요. 입력값을 남겨 두었으니 확인 후 취소하고 항목을 다시 선택해 주세요.</p>

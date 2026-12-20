@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/v1-ui/button';
-import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { FOCUSABLE_SELECTOR, useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { formatMatchClock } from '@/lib/game-operations-clock';
 import { wasSentOffAt, type SentOffRedCard } from '@/lib/on-pitch-state';
@@ -28,6 +27,8 @@ export interface AssistPickerSheetProps {
   /** 정규 피리어드 수 — 확인 문구의 퇴장 시각 말머리("후반")에 쓴다. */
   readonly periodCount?: number | null;
   readonly onAttach: (assistParticipantId: string) => Promise<void>;
+  /** `onAttach` 실패를 시트 안 문구로 바꾼다. null 이면 안내 창이 따로 뜨는 오류라 시트에 그리지 않는다. */
+  readonly failureMessage: (err: unknown, fallback: string) => string | null;
   readonly onClose: () => void;
 }
 
@@ -46,6 +47,7 @@ export function AssistPickerSheet({
   sentOffRedCards,
   periodCount,
   onAttach,
+  failureMessage,
   onClose,
 }: AssistPickerSheetProps) {
   const [pending, setPending] = useState<string | null>(null);
@@ -125,7 +127,7 @@ export function AssistPickerSheet({
       onClose();
     } catch (err) {
       // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 시트 안에 같은 뜻의 오류를 겹쳐 그리지 않는다.
-      setError(extractErrorMessageUnlessGated(err, '어시스트를 추가하지 못했어요. 다시 시도해 주세요.'));
+      setError(failureMessage(err, '어시스트를 추가하지 못했어요. 다시 시도해 주세요.'));
     } finally {
       setPending(null);
     }

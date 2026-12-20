@@ -15,7 +15,7 @@ describe('chat list summaries, read counts and per-request query budget with Pos
   let service: ChatService;
   let statements: string[] = [];
   let sportId: string;
-  let regionId: string | null;
+  let regionId: string;
 
   beforeAll(async () => {
     prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
@@ -29,7 +29,10 @@ describe('chat list summaries, read counts and per-request query budget with Pos
       { provide: getLoggerToken(ChatService.name), useValue: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } },
     ] }).compile();
     service = moduleRef.get(ChatService);
-    ({ sportId, regionId } = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } }));
+    const fixtureTeam = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } });
+    if (!fixtureTeam.regionId) throw new Error('chat safety fixture team needs a region');
+    sportId = fixtureTeam.sportId;
+    regionId = fixtureTeam.regionId;
   });
   afterAll(async () => { await prisma.$disconnect(); });
 
@@ -102,7 +105,7 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     expect(seen).toEqual(expected);
   });
 
-  it('settles ended contact rooms before listing them, and writes nothing when none are pending', async () => {
+  it('lists an overdue contact room as archived at read time without writing', async () => {
     const away = await prisma.v1Team.create({ data: {
       ownerUserId: ids.outsider, sportId, regionId, name: 'Reads contact away', memberships: { create: [{ userId: ids.outsider, role: 'owner' }] },
     } });
@@ -118,15 +121,15 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     const expired = await contactRoom(new Date('2026-01-01T00:00:00Z'));
     const live = await contactRoom(new Date('2099-01-01T00:00:00Z'));
 
-    const listed = (await service.rooms(as(ids.a), { roomType: 'team_contact', limit: 50 })).items.map((item) => item.roomId);
-    expect(listed).toContain(live.roomId);
-    expect(listed).not.toContain(expired.roomId);
-    expect(await prisma.v1TeamContact.findUniqueOrThrow({ where: { id: expired.contactId } })).toMatchObject({ status: 'expired' });
-    expect(await prisma.v1ChatRoom.findUniqueOrThrow({ where: { id: expired.roomId } })).toMatchObject({ status: 'archived' });
-    expect(await prisma.v1ChatRoom.findUniqueOrThrow({ where: { id: live.roomId } })).toMatchObject({ status: 'active' });
-
-    const again = await statementsOf(() => service.rooms(as(ids.a), {}));
-    expect(again.filter((statement) => /^\s*UPDATE\b/i.test(statement))).toEqual([]);
+    const statements = await statementsOf(async () => {
+      const active = await service.rooms(as(ids.a), { roomType: 'team_contact', limit: 50 });
+      const archived = await service.rooms(as(ids.a), { roomType: 'team_contact', status: 'archived', limit: 50 });
+      expect(active.items.map((item) => [item.roomId, item.status])).toEqual([[live.roomId, 'active']]);
+      expect(archived.items.map((item) => [item.roomId, item.status])).toEqual([[expired.roomId, 'archived']]);
+    });
+    expect(statements.filter((statement) => /^\s*(UPDATE|INSERT|DELETE)\b/i.test(statement))).toEqual([]);
+    expect(await prisma.v1TeamContact.findUniqueOrThrow({ where: { id: expired.contactId } })).toMatchObject({ status: 'requested' });
+    expect(await prisma.v1ChatRoom.findUniqueOrThrow({ where: { id: expired.roomId } })).toMatchObject({ status: 'active' });
   });
 
   it('stays within the per-request statement budget for a full list page, a message page and a read marker', async () => {

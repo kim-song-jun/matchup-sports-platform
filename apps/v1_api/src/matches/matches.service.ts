@@ -11,10 +11,17 @@ import { ChatService } from '../chat/chat.service';
 import { decodeReferenceTimeCursor, encodeReferenceTimeCursor } from '../common/pagination/reference-time-cursor';
 import { recruitingNowWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
 import { dropCursorRow, resumeAfterCursorArgs } from '../common/pagination/resume-after-cursor';
-import { isResumableStatePriorityCursor, paginateByStatePriority } from '../league-matches/league-lifecycle-rules';
+import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../league-matches/league-lifecycle-rules';
 import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor } from '../common/pagination/list-status-groups';
 import { isInPreferredRegion, PREFERRED_REGION_SELECT } from '../common/region/preferred-region';
-import { matchApiStatus, matchHostParticipates, matchListGroup, matchParticipantCount } from './match-list-group';
+import {
+  LIST_GROUP_PARTICIPANT_STATUSES,
+  matchApiStatus,
+  matchHostParticipates,
+  matchListGroup,
+  matchParticipantCount,
+  tallyParticipantsByMatch,
+} from './match-list-group';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PlaceProvider, PlaceView, resolvePlaceSnapshot, toPlaceColumns, toPlaceView } from '../places/place-snapshot';
 import { PrismaService } from '../prisma/prisma.service';
@@ -71,8 +78,8 @@ export class MatchesService {
     // 활동 지역 우선(preferRegionId)이면 각 묶음 앞에 "내 지역" 하위 묶음이 서서, 묶음 순서는 그대로 두고 묶음 안에서만 내 지역이 먼저다.
     const preferRegionId = query.preferRegionId || undefined;
     const statusGroups = listStatusGroupsFor(preferRegionId !== undefined);
-    // ponytail: 공개 범위 전체의 상태·참가자를 매 요청 읽는다 — 공개 목록이 수천 건을 넘으면 묶음을 컬럼으로 저장하는 쪽으로.
-    const [candidates, counts] = await Promise.all([
+    // ponytail: 공개 범위 전체의 상태·참가 인원을 매 요청 읽는다 — 공개 목록이 수천 건을 넘으면 묶음을 컬럼으로 저장하는 쪽으로.
+    const [candidates, participantGroups, counts] = await Promise.all([
       this.prisma.v1Match.findMany({
         where,
         select: {
@@ -83,36 +90,40 @@ export class MatchesService {
           deadlineAt: true,
           maxParticipants: true,
           proceedConfirmedAt: true,
-          participants: { select: { status: true, role: true } },
           ...PREFERRED_REGION_SELECT,
         },
+      }),
+      this.prisma.v1MatchParticipant.groupBy({
+        by: ['matchId', 'status', 'role'],
+        where: { status: { in: [...LIST_GROUP_PARTICIPANT_STATUSES] }, match: where },
+        _count: { _all: true },
       }),
       query.includeFacets && !isResumableStatePriorityCursor(cursor, statusGroups)
         ? this.countListFacets(query, now, fullMatchIds)
         : Promise.resolve(null),
     ]);
+    const tallies = tallyParticipantsByMatch(participantGroups);
     const idsByGroup = groupIdsByListStatus(
       candidates,
-      (row) => matchListGroup(row, splitAt),
+      (row) => matchListGroup(row, tallies.get(row.id), splitAt),
       preferRegionId === undefined ? undefined : (row) => isInPreferredRegion(row, preferRegionId),
     );
-    const include = this.matchInclude(user);
-    const { items: pageItems, hasNext, nextCursor } = await paginateByStatePriority({
+    const { items: pageItems, hasNext, nextCursor } = await paginateIdsByStatePriority({
       stateGroups: statusGroups,
       limit,
       cursor,
-      fetchGroup: (group, page) => {
+      fetchGroupIds: async (group, page) => {
         const ids = idsByGroup.get(group) ?? [];
-        if (ids.length === 0) return Promise.resolve([]);
-        return this.prisma.v1Match
-          .findMany({
-            where: { id: { in: ids } },
-            orderBy: listGroupOrderBy(baseListStatusGroup(group), query.sort),
-            ...resumeAfterCursorArgs(page.cursorId, page.take),
-            include,
-          })
-          .then((rows) => dropCursorRow(rows, page.cursorId, page.take).map((row) => ({ ...row, state: group })));
+        if (ids.length === 0) return [];
+        const rows = await this.prisma.v1Match.findMany({
+          where: { id: { in: ids } },
+          orderBy: listGroupOrderBy(baseListStatusGroup(group), query.sort),
+          ...resumeAfterCursorArgs(page.cursorId, page.take),
+          select: { id: true },
+        });
+        return dropCursorRow(rows, page.cursorId, page.take).map((row) => row.id);
       },
+      loadByIds: (ids) => this.prisma.v1Match.findMany({ where: { id: { in: ids } }, include: this.matchInclude(user) }),
     });
 
     return {

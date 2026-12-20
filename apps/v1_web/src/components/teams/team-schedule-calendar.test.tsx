@@ -216,7 +216,7 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     expect(within(screen.getByRole('group', { name: '날짜 고르기' })).getAllByRole('button')).toHaveLength(35);
     // 색 설명 줄은 없애고 제목 옆 [?] 로 옮겼다(2026-12-18).
     expect(screen.queryByRole('list', { name: '일정 종류 색' })).toBeNull();
-    expect(screen.getByRole('button', { name: '일정 색 안내' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '일정 색 안내' })).toHaveClass('tm-tap-44');
     expect(screen.getByText('12월 일정 2개')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '응답 안 한 일정 1개' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: '달력 접기' })).toHaveAttribute('aria-expanded', 'true');

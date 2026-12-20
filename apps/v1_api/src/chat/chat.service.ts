@@ -7,7 +7,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, V1ChatSystemEventType } from '@prisma/client';
+import { Prisma, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { WebPushService } from '../notifications/web-push.service';
@@ -18,8 +18,8 @@ import {
   matchChatSendBlock, matchChatHistoryParticipantWhere, teamMatchChatEntitlementWhere,
 } from './chat-entitlement';
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
-import { chatMessageReaders, chatRoomListSummaries, ChatMessageReader, ChatRoomListSummary } from './chat-room-reads';
-import { archiveEndedContactRooms, ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
+import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
+import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import {
   CHAT_SHARE_KINDS,
   ChatShareKind,
@@ -115,7 +115,7 @@ function roomHeaderSelect(userId: string) {
 function roomListSelect(userId: string) {
   return {
     ...roomHeaderSelect(userId),
-    participants: { where: { userId }, select: { pinnedAt: true, mutedUntil: true } },
+    participants: { where: { userId }, select: { visibleFromAt: true, lastReadMessageId: true, pinnedAt: true, mutedUntil: true } },
   } satisfies Prisma.V1ChatRoomSelect;
 }
 
@@ -246,24 +246,17 @@ export class ChatService {
 
   async rooms(user: V1AuthUser, query: ChatRoomsQueryDto) {
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    // 컨택 만료는 lazy-flip 이라 아무도 건드리지 않은 방은 requested 인 채로 목록에 남는다.
-    // 컨택 방이 섞여 나오는 조회(전체 또는 team_contact)에서만, 내가 참여한 컨택 방에 한해 만료를
-    // 반영하고 끝난 방을 보관한 뒤 읽는다(스펙 §3.5 세 경로 + 이곳). 다른 roomType 필터엔 쓰기 없음.
-    if ((!query.roomType || query.roomType === 'team_contact') && await this.hasUnsettledContactRoom(user.id)) {
-      await this.prisma.v1TeamContact.updateMany({
-        where: { status: 'requested', expiresAt: { lt: new Date() }, chatRoom: { participants: { some: { userId: user.id } } } },
-        data: { status: 'expired' },
-      });
-      await archiveEndedContactRooms(this.prisma, { chatRoom: { participants: { some: { userId: user.id } } } });
-    }
+    // GET stays read-only: contact rooms are archived lazily (expiry has no cron), so an ended or
+    // expired-but-unflipped contact counts as archived here and in toRoomListItem/detail.
+    const now = new Date();
     const where: Prisma.V1ChatRoomWhereInput = {
-      status: query.status ?? 'active',
       ...(query.roomType === 'match' ? { matchId: { not: null } } : {}),
       ...(query.roomType === 'team' ? { teamId: { not: null } } : {}),
       ...(query.roomType === 'team_match' ? { teamMatchId: { not: null } } : {}),
       ...(query.roomType === 'team_contact' ? { teamContactId: { not: null } } : {}),
       participants: { some: { userId: user.id, status: 'active' } },
       AND: [
+        effectiveRoomStatusWhere(query.status ?? 'active', now),
         currentChatEntitlementWhere(user.id),
         // 팀밋 주관 팀매치 방은 모집 생성 시 만들어지지만 실제 대화(시스템 줄 제외)가 생길 때까지 목록에서 숨긴다.
         // 매치 상세의 resolve·방 진입 경로는 이 필터와 무관하다.
@@ -290,29 +283,13 @@ export class ChatService {
     });
     const pageItems = rooms.slice(0, limit);
     const hasNext = rooms.length > limit;
-    const summaries = await chatRoomListSummaries(this.prisma, user.id, pageItems.map((room) => room.id));
 
     return {
-      items: pageItems.map((room) => this.toRoomListItem(room, summaries.get(room.id))),
+      items: await this.toRoomListItems(pageItems, user.id, now),
       pageInfo: { nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null, hasNext },
     };
   }
 
-  /** Whether the list's contact settle step would change anything — the same rows the two writes below match. */
-  private async hasUnsettledContactRoom(userId: string) {
-    const mine = { participants: { some: { userId } } };
-    const contact = await this.prisma.v1TeamContact.findFirst({
-      where: {
-        chatRoom: mine,
-        OR: [
-          { status: 'requested', expiresAt: { lt: new Date() } },
-          { status: { in: [...ENDED_CONTACT_STATUSES] }, chatRoom: { status: 'active' } },
-        ],
-      },
-      select: { id: true },
-    });
-    return contact !== null;
-  }
 
   async resolve(user: V1AuthUser, dto: ResolveChatRoomDto) {
     if (dto.targetType === 'match') {
@@ -348,7 +325,7 @@ export class ChatService {
     return {
       roomId: room.id,
       roomType: getRoomType(room),
-      status: room.status,
+      status: effectiveRoomStatus(room, new Date()),
       title: getRoomTitle(room),
       linkedTarget: getLinkedTarget(room, counterpartTeamId(teamContact)),
       teamContact,
@@ -1169,22 +1146,61 @@ export class ChatService {
     }).length;
   }
 
-  private toRoomListItem(room: RoomListRow, summary: ChatRoomListSummary | undefined) {
-    const me = room.participants[0];
-    const lastMessage = summary?.lastMessage ?? null;
+  /** Last visible message (one raw query) and unread counts (last-read times + one groupBy) for a page. */
+  private async toRoomListItems(rooms: RoomListRow[], userId: string, now: Date) {
+    const mine = rooms.map((room) => ({ room, me: room.participants[0] }));
+    const lastReadIds = [...new Set(mine.flatMap(({ me }) => (me?.lastReadMessageId ? [me.lastReadMessageId] : [])))];
+    const [lastMessages, lastReadRows] = await Promise.all([
+      chatRoomLastMessages(this.prisma, userId, rooms.map((room) => room.id)),
+      lastReadIds.length
+        ? this.prisma.v1ChatMessage.findMany({ where: { id: { in: lastReadIds } }, select: { id: true, sentAt: true } })
+        : Promise.resolve([]),
+    ]);
+    const lastReadAt = new Map(lastReadRows.map((message) => [message.id, message.sentAt] as const));
+    // A room without visibleFromAt has nothing readable, so it gets no window and counts 0.
+    const windows = mine.flatMap(({ room, me }) => {
+      if (!me?.visibleFromAt) return [];
+      const readAt = me.lastReadMessageId ? lastReadAt.get(me.lastReadMessageId) : undefined;
+      return [{ chatRoomId: room.id, sentAt: { gte: me.visibleFromAt, ...(readAt ? { gt: readAt } : {}) } }];
+    });
+    const unread = new Map(
+      windows.length
+        ? (await this.prisma.v1ChatMessage.groupBy({
+            by: ['chatRoomId'],
+            where: {
+              status: 'sent',
+              messageType: { not: 'system' },
+              senderUserId: { not: userId },
+              senderUser: chatVisibleUserWhere(userId),
+              OR: windows,
+            },
+            _count: { _all: true },
+          })).map((group) => [group.chatRoomId, group._count._all] as const)
+        : [],
+    );
+    return mine.map(({ room, me }) => this.toRoomListItem(room, me, lastMessages.get(room.id) ?? null, unread.get(room.id) ?? 0, now));
+  }
+
+  private toRoomListItem(
+    room: RoomListRow,
+    me: RoomListRow['participants'][number] | undefined,
+    lastMessage: ChatRoomLastMessage | null,
+    unreadCount: number,
+    now: Date,
+  ) {
     const teamContact = this.toTeamContactBlock(room);
     return {
       roomId: room.id,
       roomType: getRoomType(room),
       title: getRoomTitle(room),
-      status: room.status,
+      status: effectiveRoomStatus(room, now),
       linkedTarget: getLinkedTarget(room, counterpartTeamId(teamContact)),
       linkedTargetCancelled: room.match?.status === 'cancelled',
       teamContact,
       lastMessage: lastMessage
         ? { messageId: lastMessage.id, contentPreview: lastMessage.body.slice(0, 80), sentAt: lastMessage.sentAt }
         : null,
-      unreadCount: summary?.unreadCount ?? 0,
+      unreadCount,
       pinned: Boolean(me?.pinnedAt),
       muted: Boolean(me?.mutedUntil && me.mutedUntil.getTime() > Date.now()),
     };
@@ -1280,6 +1296,31 @@ export function getLinkedTarget(
     };
   }
   return { type: null, id: null, title: '채팅', route: null };
+}
+
+function endedContactWhere(now: Date): Prisma.V1TeamContactWhereInput {
+  return { OR: [{ status: { in: [...ENDED_CONTACT_STATUSES] } }, { status: 'requested', expiresAt: { lt: now } }] };
+}
+
+/** Room status filter that treats an active room of an ended contact as archived (see effectiveRoomStatus). */
+function effectiveRoomStatusWhere(status: 'active' | 'archived', now: Date): Prisma.V1ChatRoomWhereInput {
+  // Spell out the null branch: a negated to-one filter would also drop rooms without a contact.
+  if (status === 'active') {
+    return { status: 'active', OR: [{ teamContactId: null }, { teamContact: { is: { NOT: endedContactWhere(now) } } }] };
+  }
+  return { OR: [{ status: 'archived' }, { status: 'active', teamContact: { is: endedContactWhere(now) } }] };
+}
+
+/** Same rule as archiveEndedContactRooms, applied on read so GET needs no write. */
+export function effectiveRoomStatus(
+  room: { status: V1ChatRoomStatus; teamContact: { status: string; expiresAt: Date } | null },
+  now: Date,
+): V1ChatRoomStatus {
+  const contact = room.teamContact;
+  if (room.status !== 'active' || !contact) return room.status;
+  const ended = (ENDED_CONTACT_STATUSES as readonly string[]).includes(contact.status)
+    || (contact.status === 'requested' && contact.expiresAt < now);
+  return ended ? 'archived' : 'active';
 }
 
 /** 컨택 표시 상태 — requested 인데 만료 시각이 지났으면 expired 로 본다(DB 는 lazy-flip). */

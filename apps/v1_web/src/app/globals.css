@@ -14,13 +14,7 @@
 /* [공개 화면 R-T2 정리] Tailwind text-2xs(11px) 유틸리티 — 코드베이스 전체에 사용처가
  * 0건이라 삭제(죽은 코드). R-T2 하한(12px) 미달이기도 해 되살릴 이유도 없다. */
 
-@font-face {
-  font-family: "Pretendard Variable";
-  src: url("/fonts/PretendardVariable.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 45 920;
-  font-display: swap;
-}
+/* Pretendard Variable @font-face rules live in ./pretendard-variable.css (dynamic subset, imported by layout.tsx). */
 
 :root {
   color-scheme: light;

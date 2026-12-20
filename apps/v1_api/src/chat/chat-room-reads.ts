@@ -2,36 +2,24 @@ import { Prisma } from '@prisma/client';
 
 type RawReader = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
-export type ChatRoomListSummary = {
-  lastMessage: { id: string; body: string; sentAt: Date } | null;
-  unreadCount: number;
-};
+export type ChatRoomLastMessage = { id: string; body: string; sentAt: Date };
 
 /**
- * The viewer's last visible message and unread count for each listed room, in one statement.
+ * The viewer's last visible message for each listed room, in one statement.
  * The two NOT EXISTS pairs are `chatVisibleUserWhere(viewer)` on the sender (a block hides both
  * directions) — change them together. Rooms the viewer has not entered (no `visible_from_at`)
- * return no row: no preview, zero unread.
+ * return no row.
  */
-export async function chatRoomListSummaries(
+export async function chatRoomLastMessages(
   db: RawReader,
   viewerUserId: string,
   roomIds: string[],
-): Promise<Map<string, ChatRoomListSummary>> {
+): Promise<Map<string, ChatRoomLastMessage>> {
   if (roomIds.length === 0) return new Map();
-  const rows = await db.$queryRaw<Array<{
-    chatRoomId: string;
-    lastMessageId: string | null;
-    lastMessageBody: string | null;
-    lastMessageSentAt: Date | null;
-    unreadCount: number;
-  }>>`
-    SELECT p.chat_room_id AS "chatRoomId",
-           last.id AS "lastMessageId", last.body AS "lastMessageBody", last.sent_at AS "lastMessageSentAt",
-           unread.count AS "unreadCount"
+  const rows = await db.$queryRaw<Array<{ chatRoomId: string } & ChatRoomLastMessage>>`
+    SELECT p.chat_room_id AS "chatRoomId", last.id, last.body, last.sent_at AS "sentAt"
     FROM v1_chat_room_participants p
-    LEFT JOIN v1_chat_messages lr ON lr.id = p.last_read_message_id
-    LEFT JOIN LATERAL (
+    CROSS JOIN LATERAL (
       SELECT m.id, m.body, m.sent_at
       FROM v1_chat_messages m
       WHERE m.chat_room_id = p.chat_room_id
@@ -40,29 +28,12 @@ export async function chatRoomListSummaries(
         AND NOT EXISTS (SELECT 1 FROM v1_chat_user_blocks b WHERE b.blocker_user_id = p.user_id AND b.blocked_user_id = m.sender_user_id)
       ORDER BY m.sent_at DESC, m.id DESC
       LIMIT 1
-    ) last ON true
-    CROSS JOIN LATERAL (
-      SELECT COUNT(*)::int AS count
-      FROM v1_chat_messages m
-      WHERE m.chat_room_id = p.chat_room_id
-        AND m.status = 'sent'
-        AND m.message_type <> 'system'
-        AND m.sender_user_id <> p.user_id
-        AND m.sent_at >= p.visible_from_at
-        AND (lr.sent_at IS NULL OR m.sent_at > lr.sent_at)
-        AND NOT EXISTS (SELECT 1 FROM v1_chat_user_blocks b WHERE b.blocker_user_id = m.sender_user_id AND b.blocked_user_id = p.user_id)
-        AND NOT EXISTS (SELECT 1 FROM v1_chat_user_blocks b WHERE b.blocker_user_id = p.user_id AND b.blocked_user_id = m.sender_user_id)
-    ) unread
+    ) last
     WHERE p.user_id = ${viewerUserId}
       AND p.chat_room_id = ANY(${roomIds}::text[])
       AND p.visible_from_at IS NOT NULL
   `;
-  return new Map(rows.map((row) => [row.chatRoomId, {
-    lastMessage: row.lastMessageId && row.lastMessageBody !== null && row.lastMessageSentAt
-      ? { id: row.lastMessageId, body: row.lastMessageBody, sentAt: row.lastMessageSentAt }
-      : null,
-    unreadCount: row.unreadCount,
-  }]));
+  return new Map(rows.map(({ chatRoomId, ...message }) => [chatRoomId, message]));
 }
 
 export type ChatMessageReader = {

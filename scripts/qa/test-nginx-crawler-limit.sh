@@ -4,6 +4,7 @@
 #  - 사람 UA 와 검색 엔진 UA(Googlebot)는 같은 양을 보내도 전부 통과한다.
 #  - 수집기 종류마다 한도가 따로다(GPTBot 이 소진돼도 ClaudeBot 은 통과).
 #  - 같은 location(`/`)의 캐시 헤더: 화면은 no-store, 아이콘은 하루, 운영의 검색·AI 안내 파일은 5분 공개 캐시(오류 응답은 저장하지 않는다).
+#  - public 고정 파일 location: 버전 디렉터리 글꼴(/fonts/<이름>-<버전>/)만 1년 immutable, 그 밖의 파일과 오류 응답은 no-cache.
 # 가짜 웹(응답 200)을 같은 컨테이너의 3013 에 띄워 실제 설정을 그대로 올린다. docker 가 필요하다.
 # nginx 이미지는 compose 에 고정된 것을 쓴다(NGINX_TEST_IMAGE 로 바꿀 수 있다).
 set -Eeuo pipefail
@@ -143,6 +144,13 @@ run_conf() {
   expect_header '아이콘 upstream 500 은 저장하지 않는다' /apple-touch-icon.png cache-control "${no_store}" -H 'X-Stub-Status: 500'
   result="$(cache_control_on_429 /favicon.ico Amazonbot/0.1 150)"
   [[ "${result}" == "${no_store}" ]] && pass "아이콘 한도 초과 429 는 저장하지 않는다 → ${result}" || fail "아이콘 한도 초과 429 의 Cache-Control 이 '${result:-(429 없음)}' 이다"
+  immutable='public, max-age=31536000, immutable'
+  font=/fonts/pretendard-1.3.9/PretendardVariable.subset.0.woff2
+  expect_header '버전 디렉터리 글꼴은 1년 immutable' "${font}" cache-control "${immutable}"
+  expect_header '버전 디렉터리 글꼴 재확인(304)도 immutable' "${font}" cache-control "${immutable}" -H 'If-None-Match: "t"'
+  expect_header '버전 디렉터리 글꼴의 upstream 404 는 오래 두지 않는다' /fonts/pretendard-1.3.9/none.woff2 cache-control 'no-cache' -H 'X-Stub-Status: 404'
+  expect_header '버전 없는 글꼴은 no-cache' /fonts/SairaCondensed-Bold.woff2 cache-control 'no-cache'
+  expect_header '브랜드 이미지는 no-cache' /brand/icon-192.png cache-control 'no-cache'
   # alpha 는 robots·sitemap·llms 를 `/` 가 아닌 전용 location 이 맡는다.
   if [[ "${conf}" == nginx.conf ]]; then
     for file in /robots.txt /sitemap.xml /llms.txt /llms-full.txt; do

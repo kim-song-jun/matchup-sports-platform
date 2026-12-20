@@ -64,13 +64,14 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   the cursor (`limit + 1` rows). `hasNext` requires an entitled lookahead row, and `nextCursor` names
   the last returned room. A cursor that is no longer in the viewer's list (left, revoked, archived or
   unknown) ends the list (`items: []`, `hasNext=false`, `nextCursor=null`) rather than restarting it.
-- The preview and `unreadCount` of every listed room come from one batched query. The preview is the
-  newest message since the viewer's visibility boundary whose sender is not in a block pair with the
-  viewer (either direction). `unreadCount` counts sent, non-system messages from others in that
-  window after the viewer's read marker, with the same block rule. A room the viewer has not entered
-  yet has no preview and `unreadCount: 0`.
-- Unfiltered and `team_contact` lists first expire overdue requested contacts and archive rooms of
-  ended contacts the viewer takes part in; the writes run only when such a contact exists.
+- Previews and `unreadCount` are computed for the whole page at once (one query for the previews, one
+  for read markers, one grouped count). The preview is the newest message since the viewer's
+  visibility boundary whose sender is not in a block pair with the viewer (either direction).
+  `unreadCount` counts sent, non-system messages from others in that window after the viewer's read
+  marker, with the same block rule. A room the viewer has not entered yet has no preview and
+  `unreadCount: 0`.
+- The list does not write. A still-active room of a declined, withdrawn, expired or overdue
+  requested contact is listed and reported as `archived`.
 
 ### Platform team-match rooms
 
@@ -202,8 +203,8 @@ in-memory Prisma dependency evaluates the list predicates and order. It covers a
 revoked operator access, chat exit/archive/platform eligibility, keyset paging, null-message and
 vanished-cursor boundaries, and database error propagation.
 `test/chat/chat-room-reads.integration-spec.ts` (PostgreSQL, CI) covers the batched preview and
-unread SQL under blocks in both directions and the visibility boundary, per-message read counts,
-`(sentAt, id)` paging inside one millisecond, the contact settle step, and the statement budget per
+unread reads under blocks in both directions and the visibility boundary, per-message read counts,
+`(sentAt, id)` paging inside one millisecond, read-time contact archiving, and the statement budget per
 request (list page ≤ 15, message page ≤ 8, read marker ≤ 5).
 
 `test/chat/chat-safety.integration-spec.ts` uses actual HTTP, DTO guards and PostgreSQL, with isolated

@@ -116,24 +116,31 @@ async function world(rooms: Room[]) {
     .sort(compareBy(args.orderBy as Array<Record<string, OrderSpec>>))
     .slice(0, args.take));
   const findFirst = jest.fn(async (args: Prisma.V1ChatRoomFindFirstArgs) => rooms.find((room) => matches(room, args.where ?? {})) ?? null);
-  // The summary SQL (preview + unread) is covered against PostgreSQL in test/chat; here it echoes the
-  // fixture's newest message so the row mapping is observable.
+  // The last-message SQL is covered against PostgreSQL in test/chat; here it echoes the fixture's
+  // newest message so the row mapping is observable.
   const $queryRaw = jest.fn(async (_sql: TemplateStringsArray, _viewer: string, roomIds: string[]) => rooms
-    .filter((room) => roomIds.includes(room.id))
-    .map((room) => ({
-      chatRoomId: room.id, unreadCount: 1,
-      lastMessageId: room.messages[0]?.id ?? null, lastMessageBody: room.messages[0]?.body ?? null, lastMessageSentAt: room.messages[0]?.sentAt ?? null,
-    })));
+    .filter((room) => roomIds.includes(room.id) && room.messages[0])
+    .map((room) => ({ chatRoomId: room.id, id: room.messages[0].id, body: room.messages[0].body, sentAt: room.messages[0].sentAt })));
+  // Unread counts evaluate the real groupBy predicate over the fixture messages.
+  const groupBy = jest.fn(async (args: { where: Prisma.V1ChatMessageWhereInput }) => {
+    const counts = new Map<string, number>();
+    for (const message of rooms.flatMap((room) => room.messages)) {
+      const roomId = String(message.chatRoomId);
+      if (matches(message, args.where)) counts.set(roomId, (counts.get(roomId) ?? 0) + 1);
+    }
+    return [...counts].map(([chatRoomId, count]) => ({ chatRoomId, _count: { _all: count } }));
+  });
   const prisma = {
     v1ChatRoom: { findMany, findFirst, updateMany: jest.fn(async () => ({ count: 0 })) },
-    v1TeamContact: { findFirst: jest.fn(async () => null), updateMany: jest.fn(async () => ({ count: 0 })) },
+    v1TeamContact: { updateMany: jest.fn(async () => ({ count: 0 })) },
+    v1ChatMessage: { groupBy, findMany: jest.fn(async () => []) },
     $queryRaw,
   };
   const module = await Test.createTestingModule({ providers: [ChatService,
     { provide: PrismaService, useValue: prisma }, { provide: RealtimeGateway, useValue: {} },
     { provide: WebPushService, useValue: {} }, { provide: getLoggerToken(ChatService.name), useValue: {} },
   ] }).compile();
-  return { service: module.get(ChatService), findMany, $queryRaw };
+  return { service: module.get(ChatService), findMany, $queryRaw, prisma };
 }
 
 describe('ChatService.rooms current content access', () => {
@@ -218,5 +225,33 @@ describe('ChatService.rooms current content access', () => {
     const { service, findMany, $queryRaw } = await world([fixture('team')]);
     (query === 'room list' ? findMany : $queryRaw).mockRejectedValueOnce(new Error('Database unavailable'));
     await expect(service.rooms(viewer, { roomType: 'team' })).rejects.toThrow('Database unavailable');
+  });
+
+  // Contact expiry has no cron and GET /chat/rooms does not write, so an ended contact whose room row is
+  // still active must already read as archived.
+  it.each([
+    ['declined', '2026-10-03T00:00:00Z', 'archived'],
+    ['withdrawn', '2026-10-03T00:00:00Z', 'archived'],
+    ['expired', '2026-10-03T00:00:00Z', 'archived'],
+    ['requested', '2000-01-01T00:00:00Z', 'archived'],
+    ['requested', '2999-01-01T00:00:00Z', 'active'],
+    ['accepted', '2000-01-01T00:00:00Z', 'active'],
+  ])('lists an active-row room of a %s contact (expires %s) under %s, without writing', async (contactStatus, expiresAt, listedUnder) => {
+    const room = fixture('team_contact');
+    Object.assign(relation(room, 'teamContact'), { status: contactStatus, expiresAt: new Date(expiresAt) });
+    const { service, prisma } = await world([room, fixture('team', 'plain')]);
+
+    const active = await service.rooms(viewer, {});
+    const archived = await service.rooms(viewer, { status: 'archived' });
+
+    const listed = listedUnder === 'active' ? active : archived;
+    const other = listedUnder === 'active' ? archived : active;
+    expect(listed.items.find((item) => item.roomId === room.id)).toMatchObject({ status: listedUnder });
+    expect(other.items.map((item) => item.roomId)).not.toContain(room.id);
+    // Rooms without a contact are unaffected by the contact branch.
+    expect(active.items.map((item) => item.roomId)).toContain('plain');
+    expect(archived.items.map((item) => item.roomId)).not.toContain('plain');
+    expect(prisma.v1ChatRoom.updateMany).not.toHaveBeenCalled();
+    expect(prisma.v1TeamContact.updateMany).not.toHaveBeenCalled();
   });
 });

@@ -82,7 +82,7 @@ function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
         </h2>
         <button
           type="button"
-          className="tm-my-cal-help"
+          className="tm-my-cal-help tm-tap-44"
           aria-label="내 일정 설명"
           aria-expanded={helpOpen}
           aria-controls={helpId}

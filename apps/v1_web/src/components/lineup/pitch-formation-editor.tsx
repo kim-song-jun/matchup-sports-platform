@@ -65,6 +65,14 @@ export type PitchFormationEditorProps = {
   formationOptions: FormationPreset[];
   /** 대형 목록 아래 안내("5:5 경기예요. 필드 4명 대형만 보여요."). */
   formationNote: string | null;
+  /** 코트 아래 자리 약어 한 줄("GK 골레이로 · FX 픽소 …"). 자리 약어가 안 보이는 자유 배치는 null. */
+  slotLegend?: string | null;
+  /**
+   * 이번 경기 출전 명단에 없는 선수의 칩 키. 주어지면 대기 칸이 「출전 대기 / 출전 안 함」 두 묶음이 되고,
+   * 이들이 코트에 오르면 경고 한 줄이 뜬다(막지 않는다 — 현장에서 급히 넣을 수 있어야 한다).
+   * 안 주면(명단 없는 친선) 기존처럼 한 묶음이다.
+   */
+  offRosterKeys?: ReadonlySet<string>;
   /** 지금 할 일이 없을 때 보드 아래에 보일 한 줄(코트 N명 · 대기 M명 등). */
   summary: string | null;
   editable: boolean;
@@ -81,6 +89,8 @@ export function PitchFormationEditor({
   formation,
   formationOptions,
   formationNote,
+  slotLegend = null,
+  offRosterKeys,
   summary,
   editable,
   onSelectFormation,
@@ -323,6 +333,7 @@ export function PitchFormationEditor({
   // 가려져, 꽉 찬 코트에 칩을 눌러도 아무 일도 없는 것처럼 보였다(W3-V2). 설명·요약은 아래에 남는다.
   const liveGuidance = guidance?.live ? guidance.text : null;
   const footnote = guidance !== null && !guidance.live ? guidance.text : summary;
+  const rosterWarning = offRosterWarning(onCourt, offRosterKeys);
 
   // 모바일 진입점에 지금 무엇이 골라져 있는지 시트 안 목록과 **같은 문구**로 보여준다.
   const mobileFormationLabel =
@@ -337,6 +348,7 @@ export function PitchFormationEditor({
       editable={editable}
       slotMode={slotMode}
       courtNoun={courtNoun}
+      offRosterKeys={offRosterKeys}
       selectedKey={selectedWaitingKey}
       prefixLength={prefixLength}
       onTap={placeFromWaiting}
@@ -401,13 +413,18 @@ export function PitchFormationEditor({
       </div>
 
       {/* 칩을 고를 때 안내가 새로 끼어들면 코트가 밀려 다음 탭이 어긋난다 — 대기 선수가 있으면 두 줄 자리를 늘 잡아 둔다. */}
-      {liveGuidance !== null || (editable && waiting.length > 0) ? (
+      {liveGuidance !== null || rosterWarning !== null || (editable && waiting.length > 0) ? (
         <div
           role="status"
           className="tm-text-caption"
-          style={{ color: 'var(--blue700)', fontWeight: 700, lineHeight: 1.5, minHeight: '3em' }}
+          style={{
+            color: liveGuidance === null && rosterWarning !== null ? 'var(--orange700)' : 'var(--blue700)',
+            fontWeight: 700,
+            lineHeight: 1.5,
+            minHeight: '3em',
+          }}
         >
-          {liveGuidance}
+          {liveGuidance ?? rosterWarning}
           {selectedWaitingEntry !== null ? (
             <button
               type="button"
@@ -438,6 +455,12 @@ export function PitchFormationEditor({
           {controls}
         </Card>
       </div>
+
+      {slotLegend !== null ? (
+        <div className="tm-text-caption" style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
+          자리 · {slotLegend}
+        </div>
+      ) : null}
 
       {footnote !== null ? (
         <div className="tm-text-caption" style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
@@ -486,6 +509,9 @@ function buildFormationChangeMessage(summary: FormationChangeSummary | null): st
  * 가로 줄이다. 칩 이름은 공통 앞부분만 떼고 5자로 줄이지 않는다 — 전체 이름은 스크린리더 라벨에 있다.
  * 읽기 전용이면 버튼도, 칩 모양(테두리·알약)도 아닌 목록 글자로 그린다 — 팀장 화면의 눌리는 칩과
  * 같아 보이면 눌러도 반응이 없는 이유를 모른다.
+ *
+ * `offRosterKeys` 가 있으면 이번 경기 출전 명단에 없는 선수를 「출전 안 함」 묶음으로 따로 둔다.
+ * 묶음 이름(글자)과 점선·회색 칩이 같이 말해 색만으로 전달하지 않는다. 눌러서 놓을 수는 있다.
  */
 function WaitingChips({
   entries,
@@ -493,6 +519,7 @@ function WaitingChips({
   editable,
   slotMode,
   courtNoun,
+  offRosterKeys,
   selectedKey,
   prefixLength,
   onTap,
@@ -502,122 +529,188 @@ function WaitingChips({
   editable: boolean;
   slotMode: boolean;
   courtNoun: string;
+  offRosterKeys: ReadonlySet<string> | undefined;
+  selectedKey: string | null;
+  prefixLength: number;
+  onTap: (key: string) => void;
+}) {
+  const rostered = offRosterKeys === undefined ? entries : entries.filter((entry) => !offRosterKeys.has(entry.key));
+  const offRoster = offRosterKeys === undefined ? [] : entries.filter((entry) => offRosterKeys.has(entry.key));
+  const groups = (
+    <>
+      <WaitingGroup
+        heading={`${offRosterKeys === undefined ? '' : '출전 '}대기 ${rostered.length}명`}
+        entries={rostered}
+        offRoster={false}
+        layout={layout}
+        editable={editable}
+        slotMode={slotMode}
+        courtNoun={courtNoun}
+        selectedKey={selectedKey}
+        prefixLength={prefixLength}
+        onTap={onTap}
+      />
+      {offRoster.length === 0 ? null : (
+        <WaitingGroup
+          heading={`출전 안 함 ${offRoster.length}명`}
+          entries={offRoster}
+          offRoster
+          layout={layout}
+          editable={editable}
+          slotMode={slotMode}
+          courtNoun={courtNoun}
+          selectedKey={selectedKey}
+          prefixLength={prefixLength}
+          onTap={onTap}
+        />
+      )}
+    </>
+  );
+
+  if (layout === 'row') {
+    return <div style={{ width: '100%', maxWidth: 'var(--tm-pitch-max-width, 420px)' }}>{groups}</div>;
+  }
+  // 목록이 코트 높이를 늘리지 않도록 절대 위치로 띄운다 — 줄의 높이는 코트가 정하고, 넘치면 여기서 스크롤한다.
+  return (
+    <div style={{ position: 'relative', flex: `0 0 ${WAITING_COLUMN_PX}px`, alignSelf: 'stretch' }}>
+      <div style={{ position: 'absolute', inset: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>{groups}</div>
+    </div>
+  );
+}
+
+function WaitingGroup({
+  heading,
+  entries,
+  offRoster,
+  layout,
+  editable,
+  slotMode,
+  courtNoun,
+  selectedKey,
+  prefixLength,
+  onTap,
+}: {
+  heading: string;
+  entries: LineupEntryDraft[];
+  offRoster: boolean;
+  layout: 'column' | 'row';
+  editable: boolean;
+  slotMode: boolean;
+  courtNoun: string;
   selectedKey: string | null;
   prefixLength: number;
   onTap: (key: string) => void;
 }) {
   const headingId = useId();
-  const heading = (
-    <div id={headingId} className="tm-text-caption" style={{ color: 'var(--text-muted)', fontWeight: 700, marginBottom: 8 }}>
-      대기 {entries.length}명
-    </div>
-  );
-  const list = (
-    <ul
-      aria-labelledby={headingId}
-      style={{
-        listStyle: 'none',
-        margin: 0,
-        padding: 0,
-        display: 'flex',
-        flexDirection: layout === 'column' ? 'column' : 'row',
-        flexWrap: layout === 'row' ? 'wrap' : 'nowrap',
-        gap: 8,
-      }}
-    >
-      {entries.map((entry) => {
-        const selected = !slotMode && selectedKey === entry.key;
-        const readOnlyStyle: React.CSSProperties = {
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          padding: '4px 0',
-          color: 'var(--text-strong)',
-        };
-        const chipStyle: React.CSSProperties = {
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          width: layout === 'column' ? '100%' : undefined,
-          minHeight: TOUCH_TARGET_PX,
-          padding: '0 12px',
-          borderRadius: 'var(--radius-pill)',
-          border: selected ? '2px solid var(--blue500)' : '1px solid var(--border)',
-          background: selected ? 'var(--tint-blue)' : 'var(--card-surface)',
-          color: 'var(--text-strong)',
-          textAlign: 'left',
-        };
-        const numberLabel = entry.jerseyNumber === null ? '번호 없음' : `${entry.jerseyNumber}번`;
-        const content = (
-          <>
-            <span
-              className="tab-num"
-              style={{
-                flexShrink: 0,
-                minWidth: 16,
-                textAlign: 'right',
-                fontSize: 'var(--font-size-caption)',
-                fontWeight: 800,
-                color: entry.goalkeeper ? 'var(--orange700)' : 'var(--text-strong)',
-              }}
-            >
-              {entry.jerseyNumber ?? ''}
-            </span>
-            <span
-              className="tm-text-caption"
-              style={{ minWidth: 0, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-            >
-              {stripSharedPrefix(entry.displayName, prefixLength)}
-            </span>
-            {/* 골키퍼를 번호 색에만 기대지 않고 글자로도 적는다. */}
-            {entry.goalkeeper ? (
-              <span style={{ flexShrink: 0, fontSize: 'var(--font-size-caption)', fontWeight: 800, color: 'var(--orange700)' }}>
-                GK
-              </span>
-            ) : null}
-          </>
-        );
-        return (
-          <li key={entry.key}>
-            {editable ? (
-              <button
-                type="button"
-                className="tm-on-tint"
-                aria-pressed={slotMode ? undefined : selected}
-                aria-label={`${entry.displayName}(${numberLabel}${entry.goalkeeper ? ', 골키퍼' : ''}) ${courtNoun}에 놓기`}
-                onClick={() => onTap(entry.key)}
-                style={{ ...chipStyle, cursor: 'pointer' }}
-              >
-                {content}
-              </button>
-            ) : (
-              <span title={entry.displayName} style={readOnlyStyle}>
-                {content}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-
-  if (layout === 'row') {
-    return (
-      <div style={{ width: '100%', maxWidth: 'var(--tm-pitch-max-width, 420px)' }}>
-        {heading}
-        {list}
-      </div>
-    );
-  }
-  // 목록이 코트 높이를 늘리지 않도록 절대 위치로 띄운다 — 줄의 높이는 코트가 정하고, 넘치면 여기서 스크롤한다.
   return (
-    <div style={{ position: 'relative', flex: `0 0 ${WAITING_COLUMN_PX}px`, alignSelf: 'stretch' }}>
-      <div style={{ position: 'absolute', inset: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+    <div style={offRoster ? { marginTop: 12 } : undefined}>
+      <div id={headingId} className="tm-text-caption" style={{ color: 'var(--text-muted)', fontWeight: 700, marginBottom: 8 }}>
         {heading}
-        {list}
       </div>
+      <ul
+        aria-labelledby={headingId}
+        style={{
+          listStyle: 'none',
+          margin: 0,
+          padding: 0,
+          display: 'flex',
+          flexDirection: layout === 'column' ? 'column' : 'row',
+          flexWrap: layout === 'row' ? 'wrap' : 'nowrap',
+          gap: 8,
+        }}
+      >
+        {entries.map((entry) => {
+          const selected = !slotMode && selectedKey === entry.key;
+          const readOnlyStyle: React.CSSProperties = {
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '4px 0',
+            color: offRoster ? 'var(--text-muted)' : 'var(--text-strong)',
+          };
+          const chipStyle: React.CSSProperties = {
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            width: layout === 'column' ? '100%' : undefined,
+            minHeight: TOUCH_TARGET_PX,
+            padding: '0 12px',
+            borderRadius: 'var(--radius-pill)',
+            border: selected ? '2px solid var(--blue500)' : offRoster ? '1px dashed var(--grey500)' : '1px solid var(--border)',
+            background: selected ? 'var(--tint-blue)' : offRoster ? 'var(--grey100)' : 'var(--card-surface)',
+            color: offRoster ? 'var(--grey700)' : 'var(--text-strong)',
+            textAlign: 'left',
+          };
+          const numberLabel = entry.jerseyNumber === null ? '번호 없음' : `${entry.jerseyNumber}번`;
+          const content = (
+            <>
+              <span
+                className="tab-num"
+                style={{
+                  flexShrink: 0,
+                  minWidth: 16,
+                  textAlign: 'right',
+                  fontSize: 'var(--font-size-caption)',
+                  fontWeight: 800,
+                  color: entry.goalkeeper ? 'var(--orange700)' : offRoster ? 'inherit' : 'var(--text-strong)',
+                }}
+              >
+                {entry.jerseyNumber ?? ''}
+              </span>
+              <span
+                className="tm-text-caption"
+                style={{
+                  minWidth: 0,
+                  fontWeight: 600,
+                  color: offRoster ? 'inherit' : undefined,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {stripSharedPrefix(entry.displayName, prefixLength)}
+              </span>
+              {/* 골키퍼를 번호 색에만 기대지 않고 글자로도 적는다. */}
+              {entry.goalkeeper ? (
+                <span style={{ flexShrink: 0, fontSize: 'var(--font-size-caption)', fontWeight: 800, color: 'var(--orange700)' }}>
+                  GK
+                </span>
+              ) : null}
+            </>
+          );
+          return (
+            <li key={entry.key}>
+              {editable ? (
+                <button
+                  type="button"
+                  className="tm-on-tint"
+                  aria-pressed={slotMode ? undefined : selected}
+                  aria-label={`${entry.displayName}(${numberLabel}${entry.goalkeeper ? ', 골키퍼' : ''}) ${courtNoun}에 놓기${offRoster ? ', 이번 경기 명단에 없어요' : ''}`}
+                  onClick={() => onTap(entry.key)}
+                  style={{ ...chipStyle, cursor: 'pointer' }}
+                >
+                  {content}
+                </button>
+              ) : (
+                <span title={entry.displayName} style={readOnlyStyle}>
+                  {content}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
+}
+
+/** 명단 밖 선수가 코트에 있을 때의 경고 한 줄. 없으면 null. 이름은 둘까지만 적는다(칸이 좁다). */
+function offRosterWarning(onCourt: LineupEntryDraft[], offRosterKeys: ReadonlySet<string> | undefined): string | null {
+  if (offRosterKeys === undefined) return null;
+  const names = onCourt.filter((entry) => offRosterKeys.has(entry.key)).map((entry) => entry.displayName);
+  if (names.length === 0) return null;
+  const shown = names.slice(0, 2).join(', ');
+  return `${names.length > 2 ? `${shown} 외 ${names.length - 2}명` : shown}: 이번 경기 명단에 없는 선수예요.`;
 }
 
 /** 대형 칩 목록 + 안내. 데스크톱 옆 패널과 모바일 시트가 같은 내용을 쓴다. */

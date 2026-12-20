@@ -10,19 +10,27 @@ import { V1ApiError } from '@/lib/api-client';
 import { TacticsBoardClient } from './tactics-board-client';
 
 /**
- * Task 180 H7 A안 — 전술보드는 팀 내부 도구다(정본 §3). 선수 풀은 팀원 전체, 번호는 팀 등번호,
- * 참석명단과 따로 논다. 편집기는 실물을 쓴다 — "칩 한 번 → 코트" 가 화면 끝까지 이어지는지가 계약이다.
+ * Task 180 H7 A안 — 전술보드는 팀 내부 도구다(정본 §3). 선수 풀은 팀원 전체, 번호는 팀 등번호다.
+ * 대회·리그 경기는 이번 경기 출전 명단으로 대기 칸만 「출전 / 출전 안 함」으로 가르고, 명단이 없는
+ * 경기(친선)는 기존처럼 한 묶음이다. 편집기는 실물을 쓴다 — "칩 한 번 → 코트" 가 화면 끝까지 이어지는지가 계약이다.
  */
 
 const apiMocks = vi.hoisted(() => ({
   useV1TacticsBoard: vi.fn(),
   useV1TeamMembers: vi.fn(),
   useV1SaveTacticsBoard: vi.fn(),
+  useV1TeamGameRoster: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
-  ...apiMocks,
+  useV1TacticsBoard: apiMocks.useV1TacticsBoard,
+  useV1TeamMembers: apiMocks.useV1TeamMembers,
+  useV1SaveTacticsBoard: apiMocks.useV1SaveTacticsBoard,
+}));
+vi.mock('@/hooks/use-v1-game-roster', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-game-roster')>()),
+  useV1TeamGameRoster: apiMocks.useV1TeamGameRoster,
 }));
 
 const router = createHistoryRouter();
@@ -96,6 +104,24 @@ function mockMembers(items: unknown[], viewerRole = 'manager') {
   apiMocks.useV1TeamMembers.mockReturnValue({ isLoading: false, isError: false, data: { items, viewerRole } });
 }
 
+const apiError = (statusCode: number, code: string) =>
+  new V1ApiError({ status: 'error', timestamp: '2026-09-19T00:00:00Z', statusCode, code, message: '조회 실패' });
+
+/** 친선처럼 이 경기에 출전 명단이 없다 — 서버는 404 GAME_ROSTER_NOT_AVAILABLE. */
+function mockNoRoster() {
+  apiMocks.useV1TeamGameRoster.mockReturnValue({
+    isLoading: false, isError: true, data: undefined, refetch: vi.fn(),
+    error: apiError(404, 'GAME_ROSTER_NOT_AVAILABLE'),
+  });
+}
+
+function mockRoster(playingUserIds: string[]) {
+  apiMocks.useV1TeamGameRoster.mockReturnValue({
+    isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    data: { participants: playingUserIds.map((userId) => ({ userId })) },
+  });
+}
+
 let mutateAsync: ReturnType<typeof vi.fn>;
 type SavedEntry = { userId: string | null; displayName: string; jerseyNumber: number | null; started: boolean; positionX: number | null; position: string | null; goalkeeper: boolean };
 function savedInput() {
@@ -107,6 +133,7 @@ beforeEach(() => {
   apiMocks.useV1SaveTacticsBoard.mockReturnValue({ mutateAsync, isPending: false });
   mockMembers([]);
   mockBoard(boardData());
+  mockNoRoster();
 });
 
 describe('TacticsBoardClient — 처음 여는 풋살 보드', () => {
@@ -153,6 +180,123 @@ describe('TacticsBoardClient — 처음 여는 풋살 보드', () => {
       ['선수01', true, true, null],
       ['선수02', true, false, 'FIXO'],
     ]);
+  });
+});
+
+describe('TacticsBoardClient — 이번 경기 출전 명단', () => {
+  const team = [member('u1', '선수01', 1), member('u2', '선수02', 2), member('u3', '선수03', 3), member('u4', '선수04', 4), member('u5', '선수05', 5)];
+  const chipLabels = (list: HTMLElement) => within(list).getAllByRole('button').map((chip) => chip.getAttribute('aria-label'));
+
+  it('대기 칸을 출전 명단과 같은 사람끼리 「출전 대기」, 나머지는 「출전 안 함」 묶음으로 가른다', () => {
+    mockMembers(team);
+    mockRoster(['u1', 'u2', 'u3']);
+    mockBoard(boardData({ version: 0 }));
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+
+    expect(chipLabels(screen.getByRole('list', { name: '출전 대기 3명' }))).toEqual([
+      '선수01(1번) 코트에 놓기', '선수02(2번) 코트에 놓기', '선수03(3번) 코트에 놓기',
+    ]);
+    // 글자(묶음 이름·칩 이름)로도 구분된다 — 점선·회색만이 아니다.
+    expect(chipLabels(screen.getByRole('list', { name: '출전 안 함 2명' }))).toEqual([
+      '선수04(4번) 코트에 놓기, 이번 경기 명단에 없어요', '선수05(5번) 코트에 놓기, 이번 경기 명단에 없어요',
+    ]);
+    expect(screen.queryByRole('list', { name: /^대기 / })).not.toBeInTheDocument();
+  });
+
+  it('명단 밖 선수를 코트에 놓으면 안내가 뜨고, 놓은 배치는 막지 않고 그대로 저장된다', async () => {
+    mockMembers(team);
+    mockRoster(['u1', 'u2', 'u3']);
+    mockBoard(boardData({ version: 0 }));
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '선수01(1번) 코트에 놓기' }));
+    expect(screen.queryByText(/이번 경기 명단에 없는 선수예요/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '선수04(4번) 코트에 놓기, 이번 경기 명단에 없어요' }));
+    expect(screen.getByText('선수04: 이번 경기 명단에 없는 선수예요.')).toBeInTheDocument();
+    // 놓인 선수는 묶음에서 빠지고 남은 묶음 수가 따라온다.
+    expect(screen.getByRole('list', { name: '출전 대기 2명' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: '출전 안 함 1명' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '전술 저장' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    expect(savedInput().entries.map((entry) => entry.displayName)).toEqual(['선수01', '선수04']);
+  });
+
+  it('명단 밖 선수가 코트에 셋 이상이면 둘까지만 적고 나머지는 수로 말한다', () => {
+    mockMembers(team);
+    mockRoster(['u1']);
+    mockBoard(boardData({ version: 0 }));
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+
+    for (const [name, number] of [['선수02', 2], ['선수03', 3], ['선수04', 4]] as const) {
+      fireEvent.click(screen.getByRole('button', { name: `${name}(${number}번) 코트에 놓기, 이번 경기 명단에 없어요` }));
+    }
+    expect(screen.getByText('선수02, 선수03 외 1명: 이번 경기 명단에 없는 선수예요.')).toBeInTheDocument();
+  });
+
+  it('저장해 둔 배치에 명단 밖 선수가 코트에 있으면 열 때부터 안내한다 — 보는 팀원에게도', () => {
+    mockMembers(team, 'member');
+    mockRoster(['u1']);
+    mockBoard(boardData({ entries: [boardEntry({ userId: 'u4', displayName: '선수04', jerseyNumber: 4 })] }));
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+
+    expect(screen.getByText('선수04: 이번 경기 명단에 없는 선수예요.')).toBeInTheDocument();
+    // 읽기 전용에서도 묶음 이름이 말한다. 눌리는 칩은 없다.
+    expect(screen.getByRole('list', { name: '출전 안 함 3명' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /코트에 놓기/ })).not.toBeInTheDocument();
+  });
+
+  it('명단이 없는 경기(친선)는 지금처럼 팀원 전체가 한 묶음이고 안내도 없다', () => {
+    mockMembers(team);
+    mockNoRoster();
+    mockBoard(boardData({ version: 0 }));
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+
+    expect(chipLabels(screen.getByRole('list', { name: '대기 5명' }))).toHaveLength(5);
+    expect(screen.queryByRole('list', { name: /출전 안 함/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '선수04(4번) 코트에 놓기' }));
+    expect(screen.queryByText(/이번 경기 명단에 없는 선수예요/)).not.toBeInTheDocument();
+  });
+
+  it('명단 조회가 그 밖의 이유로 실패하면 팀원 전체로 둘러대지 않고 재시도를 준다', () => {
+    const refetch = vi.fn();
+    apiMocks.useV1TeamGameRoster.mockReturnValue({
+      isLoading: false, isError: true, data: undefined, refetch, error: apiError(500, 'INTERNAL_ERROR'),
+    });
+    mockMembers(team);
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+
+    expect(screen.getByText('이번 경기 출전 명단을 불러오지 못했어요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /다시 시도/ }));
+    expect(refetch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('application')).not.toBeInTheDocument();
+  });
+
+  it('이미 받은 명단이 있으면 갱신 실패가 편집 중인 보드를 가리지 않는다', () => {
+    mockMembers(team);
+    apiMocks.useV1TeamGameRoster.mockReturnValue({
+      isLoading: false, isError: true, refetch: vi.fn(), error: apiError(500, 'INTERNAL_ERROR'),
+      data: { participants: [{ userId: 'u1' }] },
+    });
+    mockBoard(boardData({ version: 0 }));
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+
+    expect(screen.getByRole('application', { name: '코트 배치 보드' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: '출전 안 함 4명' })).toBeInTheDocument();
+  });
+
+  it('고른 대형에 나오는 자리만 서버 자리 이름으로 코트 아래에 풀어 쓴다', () => {
+    mockMembers(team);
+    mockRoster(['u1']);
+    mockBoard(boardData({ version: 0, formation: null }));
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+    // 저장 전 판은 첫 대형(1-2-1: FIXO·ALA·PIVO)으로 열린다.
+    expect(screen.getByText('자리 · GK 골레이로 · FX 픽소 · AL 아라 · PV 피보')).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /^2-2\s/ })[0]);
+    // 2-2 는 FIXO·PIVO 만 쓴다.
+    expect(screen.getByText('자리 · GK 골레이로 · FX 픽소 · PV 피보')).toBeInTheDocument();
   });
 });
 

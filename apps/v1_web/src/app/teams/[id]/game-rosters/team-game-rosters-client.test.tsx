@@ -247,9 +247,9 @@ describe('경기 명단 관리 — 칩 이름', () => {
       summary: { participating: 1, excluded: 0, unavailable: 0, suspended: 0 },
     });
     const games = [
-      game('day-1-am', '2026-10-15T01:00:00.000Z'),
-      game('day-1-pm', '2026-10-15T05:00:00.000Z'),
-      game('day-2', '2026-10-16T01:00:00.000Z'),
+      game('day-1-am', '2026-10-12T01:00:00.000Z'),
+      game('day-1-pm', '2026-10-12T05:00:00.000Z'),
+      game('day-2', '2026-10-13T01:00:00.000Z'),
     ];
     const cell = (gameId: string) => ({
       gameId,
@@ -277,10 +277,103 @@ describe('경기 명단 관리 — 칩 이름', () => {
     renderPage();
     const group = await screen.findByRole('group', { name: '혼자 경기별 출전' });
     expect(within(group).getAllByRole('button').map((chip) => chip.textContent)).toEqual([
-      '10/15 10:00 마포 FC',
-      '10/15 14:00 마포 FC',
-      '10/16 마포 FC',
+      '10/12 10:00 마포 FC',
+      '10/12 14:00 마포 FC',
+      '10/13 마포 FC',
     ]);
+  });
+});
+
+describe('경기 명단 관리 — 시작 전 경기 묶음(다음 2주 / 날짜 지난 미진행 / 날짜 미정 / 2주 뒤)', () => {
+  const foldRow = (card: ReturnType<typeof within>, label: RegExp) => card.getByRole('button', { name: label });
+
+  /** 이 경기 날짜(10/4·10/11)보다 며칠 뒤를 "오늘"로 잡아 묶음을 가른다. */
+  function today(iso: string) {
+    vi.setSystemTime(iso);
+  }
+
+  function serveMatrix(games: Record<string, unknown>[]) {
+    const cell = (gameId: string) => ({
+      gameId, status: 'PARTICIPATING', reason: null, actorRole: null, adjustmentId: null, unavailabilityId: null, remainingMatches: null,
+    });
+    const rows = games.map((g, i) => ({
+      gameId: `g${i}`, sideId: `g${i}-side`, teamMatchId: `g${i}-tm`, competitionId: 'cup-1', competitionKind: 'TOURNAMENT',
+      competitionTitle: '성수 풋살컵', opponentName: `상대${i}`, gameState: 'SCHEDULED', editable: true,
+      summary: { participating: 1, excluded: 0, unavailable: 0, suspended: 0 }, ...g,
+    }));
+    server.use(
+      http.get('*/api/v1/teams/:teamId/game-rosters', () =>
+        HttpResponse.json({
+          status: 'success',
+          data: {
+            teamId, viewerRole: 'TEAM_MANAGER', games: rows,
+            players: [{ userId: 'solo', displayName: '혼자', accountLinked: true, cells: rows.map((r) => cell(r.gameId)) }],
+          },
+          timestamp: NOW,
+        }),
+      ),
+    );
+  }
+
+  it('다음 2주 경기만 칩으로 펼치고, 지난 미진행·날짜 미정·2주 뒤는 개수만 보이게 접는다', async () => {
+    serveMatrix([
+      { scheduledAt: '2026-09-20T01:00:00.000Z' },
+      { scheduledAt: '2026-09-25T01:00:00.000Z' },
+      { scheduledAt: '2026-10-05T01:00:00.000Z' },
+      { scheduledAt: '2026-10-30T01:00:00.000Z' },
+      { scheduledAt: null },
+    ]);
+    renderPage();
+    const card = within(await playerCard('혼자'));
+
+    expect(screen.getByText('시작 전 대회·리그 경기 5개 · 칩을 누르면 그 경기에서 빠져요')).toBeInTheDocument();
+    // 펼쳐진 칩은 다음 2주의 한 개뿐이다.
+    expect(card.getAllByRole('button', { name: /출전, 누르면 빠져요/ }).map((chip) => chip.textContent)).toEqual(['10/5 상대2']);
+    const overdue = foldRow(card, /날짜 지난 미진행 경기\s*2개/);
+    expect(overdue).toHaveAttribute('aria-expanded', 'false');
+    expect(foldRow(card, /날짜 미정\s*1개/)).toHaveAttribute('aria-expanded', 'false');
+    expect(foldRow(card, /2주 뒤 경기\s*1개/)).toHaveAttribute('aria-expanded', 'false');
+    expect(card.queryByRole('button', { name: /^9\/20/ })).toBeNull();
+
+    fireEvent.click(overdue);
+    expect(overdue).toHaveAttribute('aria-expanded', 'true');
+    expect(card.getAllByRole('button', { name: /출전, 누르면 빠져요/ }).map((chip) => chip.textContent)).toEqual(['10/5 상대2', '9/20 상대0', '9/25 상대1']);
+    // 다른 묶음은 그대로 접혀 있다.
+    expect(card.queryByRole('button', { name: /^날짜 미정 상대4/ })).toBeNull();
+    fireEvent.click(overdue);
+    expect(card.queryByRole('button', { name: /^9\/20/ })).toBeNull();
+  });
+
+  it('접힌 묶음을 펼쳐 칩을 눌러도 저장 요청은 그 경기 한 건이고, 접은 뒤에도 저장 전 변경이 보인다', async () => {
+    // 10/4·10/11 경기가 모두 지난 날짜가 되는 날 — 서버는 아직 시작 전으로 싣는다.
+    today('2026-10-20T00:00:00.000Z');
+    renderPage();
+    const card = within(await playerCard('김민재'));
+
+    expect(card.getByText('다음 2주 경기 없음')).toBeInTheDocument();
+    const overdue = foldRow(card, /날짜 지난 미진행 경기\s*2개/);
+    fireEvent.click(overdue);
+    fireEvent.click(card.getByRole('button', { name: /^10\/4 마포 FC 출전, 누르면 빠져요/ }));
+    fireEvent.click(overdue);
+
+    expect(card.queryByRole('button', { name: /^10\/4 마포 FC/ })).toBeNull();
+    expect(overdue).toHaveTextContent('2개 · 저장 전 변경 1');
+    expect(card.getByText('1경기 빠짐')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '변경 1건 저장' }));
+
+    await screen.findByText('변경 1건을 저장했어요.');
+    expect(batchBodies()).toEqual([{ changes: [{ gameId: G1.gameId, userId: 'player-1', op: 'EXCLUDE' }] }]);
+  });
+
+  it('오늘 이후 경기는 펼친 칩, 이미 날짜가 지난 경기는 접힌 묶음으로 갈라진다', async () => {
+    today('2026-10-08T00:00:00.000Z');
+    renderPage();
+    const card = within(await playerCard('김민재'));
+
+    expect(card.getByRole('button', { name: /^10\/11 강남 유나이티드 출전/ })).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: /^10\/4 마포 FC/ })).toBeNull();
+    expect(foldRow(card, /날짜 지난 미진행 경기\s*1개/)).toBeInTheDocument();
+    expect(card.queryByText('다음 2주 경기 없음')).toBeNull();
   });
 });
 

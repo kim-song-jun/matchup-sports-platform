@@ -10,8 +10,9 @@ import { PitchFormationEditor } from '@/components/lineup/pitch-formation-editor
 import { courtKindForSport } from '@/components/lineup/pitch-lines';
 import type { FormationSlot } from '@/components/lineup/formation-slots';
 import { useV1SaveTacticsBoard, useV1TacticsBoard, useV1TeamMembers } from '@/hooks/use-v1-api';
+import { useV1TeamGameRoster } from '@/hooks/use-v1-game-roster';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import {
   OFF_COURT_PATCH,
   applyFormation,
@@ -20,6 +21,8 @@ import {
   formationOptionsFor,
   hydrate,
   initialFormation,
+  offRosterKeys,
+  slotLegendFor,
   slotPatch,
   toSaveInput,
   upsertEntry,
@@ -29,10 +32,13 @@ import {
 /**
  * 팀 전술보드 — 그 팀의 이 경기 배치(Task 180 H7 A안). 경기 기록과 책임이 달라서 몇 번을 고쳐도
  * 안전하고, "제출" 없이 저장만 있다. 규칙(선수 풀·번호·저장 범위)은 `tactics-board.model.ts`.
+ * 대회·리그 경기는 이번 경기 출전 명단으로 대기 칸을 「출전 / 출전 안 함」으로 가른다. 친선처럼 명단이
+ * 없는 경기(404 GAME_ROSTER_NOT_AVAILABLE)는 팀원 전체가 한 묶음이다.
  */
 export function TacticsBoardClient({ teamId, gameId }: { teamId: string; gameId: string }) {
   const board = useV1TacticsBoard(teamId, gameId);
   const members = useV1TeamMembers(teamId, { limit: 100 });
+  const roster = useV1TeamGameRoster(teamId, gameId);
   const save = useV1SaveTacticsBoard(teamId, gameId);
 
   const [entries, setEntries] = useState<BoardEntryDraft[] | null>(null);
@@ -63,6 +69,15 @@ export function TacticsBoardClient({ teamId, gameId }: { teamId: string; gameId:
 
   const memberItems = useMemo(() => members.data?.items ?? [], [members.data]);
   const people = useMemo(() => buildBoardPeople(entries ?? [], memberItems), [entries, memberItems]);
+  const rosterMissing = roster.isError && extractErrorCode(roster.error) === 'GAME_ROSTER_NOT_AVAILABLE';
+  const rosterUserIds = useMemo(
+    () => (roster.data === undefined ? null : new Set(roster.data.participants.map((person) => person.userId))),
+    [roster.data],
+  );
+  const offRoster = useMemo(
+    () => (rosterUserIds === null ? undefined : offRosterKeys([...people.onCourt, ...people.waiting], rosterUserIds)),
+    [people, rosterUserIds],
+  );
 
   function mutate(next: (current: BoardEntryDraft[]) => BoardEntryDraft[]) {
     setEntries((current) => (current === null ? current : next(current)));
@@ -147,7 +162,21 @@ export function TacticsBoardClient({ teamId, gameId }: { teamId: string; gameId:
     );
   }
 
-  if (board.isLoading || members.isLoading || entries === null || board.data === undefined) {
+  // 이미 받은 명단이 있으면 뒤에서 낸 갱신 실패로 편집 중인 보드를 가리지 않는다.
+  if (roster.isError && roster.data === undefined && !rosterMissing) {
+    return (
+      <>
+        {UnsavedChangesModal}
+        <ErrorState
+          title="이번 경기 출전 명단을 불러오지 못했어요"
+          message={extractErrorMessage(roster.error, '잠시 후 다시 시도해 주세요.')}
+          onRetry={() => void roster.refetch()}
+        />
+      </>
+    );
+  }
+
+  if (board.isLoading || members.isLoading || roster.isLoading || entries === null || board.data === undefined) {
     return <>{UnsavedChangesModal}<PageSkeleton /></>;
   }
 
@@ -194,6 +223,11 @@ export function TacticsBoardClient({ teamId, gameId }: { teamId: string; gameId:
         formation={formation}
         formationOptions={formationOptions}
         formationNote={formationNoteFor(board.data, formationOptions)}
+        slotLegend={slotLegendFor(
+          board.data.lineupConfig,
+          formationOptions.find((option) => option.code === formation) ?? null,
+        )}
+        offRosterKeys={offRoster}
         summary={summary}
         editable={canEdit}
         onSelectFormation={handlers.selectFormation}

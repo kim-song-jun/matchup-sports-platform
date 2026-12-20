@@ -30,7 +30,7 @@ export interface HomeAdPopupDialogProps {
   link: AdLink;
   /** Path of the page the window sits on, so an internal link to that same page only closes it. */
   currentPath: string;
-  /** Close, "오늘 하루 안 보기", Escape, outside press and the back gesture all end here. */
+  /** The close button, Escape, outside press and the back gesture all end here. */
   onClose: () => void;
   /** The creative failed after the window opened. The owner decides what to record and whether to close. */
   onImageError: () => void;
@@ -44,6 +44,7 @@ export interface HomeAdPopupDialogProps {
 export function HomeAdPopupDialog({ campaign, link, currentPath, onClose, onImageError }: HomeAdPopupDialogProps) {
   const headlineId = useId();
   const descriptionId = useId();
+  const closeNoteId = useId();
   const creativeRef = useRef<HTMLDivElement>(null);
   const [creativeLoaded, setCreativeLoaded] = useState(false);
   // It opens without a user action, so focus goes to the panel itself: a script focusing the first control makes
@@ -165,21 +166,18 @@ export function HomeAdPopupDialog({ campaign, link, currentPath, onClose, onImag
               자세히 보기
             </Link>
           )}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-              gap: 'var(--spacing-2)',
-              marginTop: 'var(--spacing-2)',
-            }}
+          <button
+            type="button"
+            className="tm-btn tm-btn-md tm-btn-ghost tm-btn-block"
+            style={{ marginTop: 'var(--spacing-2)' }}
+            aria-describedby={closeNoteId}
+            onClick={onClose}
           >
-            <button type="button" className="tm-btn tm-btn-md tm-btn-ghost" onClick={onClose}>
-              오늘 하루 안 보기
-            </button>
-            <button type="button" className="tm-btn tm-btn-md tm-btn-ghost" onClick={onClose}>
-              닫기
-            </button>
-          </div>
+            닫기
+          </button>
+          <p id={closeNoteId} className="tm-text-caption" style={{ margin: 'var(--spacing-1) 0 0', textAlign: 'center' }}>
+            오늘은 다시 나오지 않아요
+          </p>
         </div>
       </div>
     </div>,

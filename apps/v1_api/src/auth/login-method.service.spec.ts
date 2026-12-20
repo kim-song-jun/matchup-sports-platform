@@ -236,6 +236,55 @@ describe('LoginMethodService.unlink', () => {
     expect(rowOf(state, 'kakao-user-1')?.status).toBe('active');
   });
 
+  describe('a Naver login', () => {
+    const naver = (userId = CALLER) => identity(`naver-${userId}`, userId, 'naver', `naver-key-${userId}`, { email: 'legacy@naver.example' });
+
+    it('is removed next to a login that works: its identifiers are cleared, the working login and the contact email stay', async () => {
+      const { service, state, realtime, notifications } = build({ users: [user(CALLER)], identities: [kakao(), naver()] });
+
+      const result = await service.unlink(CALLER, 'naver', proofOf());
+
+      expect(result).toEqual({ provider: 'naver', authProviders: ['kakao'], sessionEpoch: 1 });
+      expect(rowOf(state, 'naver-user-1')).toMatchObject({
+        status: 'unlinked',
+        email: null,
+        providerUserKey: 'deleted:user-1:naver-user-1',
+        userId: CALLER,
+      });
+      expect(rowOf(state, 'kakao-user-1')?.status).toBe('active');
+      expect(state.users[0].email).toBe('user-1@example.test');
+      expect(state.logs).toEqual([expect.objectContaining({ targetId: 'naver-user-1', fromStatus: 'linked', toStatus: 'unlinked', reason: 'login_method_removed' })]);
+      expect(notifications.createInTransaction).toHaveBeenCalledWith(expect.anything(), CALLER, 'social_identity_unlinked', expect.objectContaining({ vars: { name: '네이버' } }));
+      expect(realtime.forceDisconnectUser).toHaveBeenCalledWith(CALLER);
+    });
+
+    it('is removed even when it is the only login the account has, since it never counted as a way to sign in', async () => {
+      const { service, state } = build({ users: [user(CALLER)], identities: [naver()] });
+
+      await expect(service.unlink(CALLER, 'naver', proofOf())).resolves.toMatchObject({ provider: 'naver', authProviders: [] });
+      expect(rowOf(state, 'naver-user-1')?.status).toBe('unlinked');
+    });
+
+    it('leaves Apple and Kakao side effects alone', async () => {
+      const { service, appleTokens, kakaoUnlink } = build({ users: [user(CALLER)], identities: [kakao(), naver()] });
+
+      await service.unlink(CALLER, 'naver', proofOf());
+
+      expect(appleTokens.revokeForUser).not.toHaveBeenCalled();
+      expect(kakaoUnlink.unlinkAllForUser).not.toHaveBeenCalled();
+    });
+
+    it('still answers 404 when the account has no Naver login, and still needs a recent sign-in', async () => {
+      const { service, state } = build({ users: [user(CALLER)], identities: [kakao(), naver()] });
+
+      expect(await failure(service.unlink(CALLER, 'naver', proofOf({ ageSeconds: RECENT_LOGIN_MAX_AGE_SECONDS + 1 })))).toMatchObject({ status: 403, code: 'RECENT_LOGIN_REQUIRED' });
+      expect(rowOf(state, 'naver-user-1')?.status).toBe('active');
+
+      const none = build({ users: [user(CALLER)], identities: [kakao()] });
+      expect(await failure(none.service.unlink(CALLER, 'naver', proofOf()))).toMatchObject({ status: 404, code: 'LOGIN_METHOD_NOT_FOUND' });
+    });
+  });
+
   it('stores the security notice with the removal and delivers it once the removal committed', async () => {
     const { service, notifications } = build(kakaoAndEmail());
 

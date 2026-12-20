@@ -11,7 +11,7 @@ import {
 } from '@/hooks/admin/use-v1-admin-tournaments';
 import { AdminButton, AdminCardList, AdminEmpty, AdminRowMenu } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { TournamentSponsorForm } from './tournament-sponsors-form';
 import { TournamentSponsorsPreview } from './tournament-sponsors-preview';
 import {
@@ -66,7 +66,7 @@ export function TournamentSponsorsTab({
       if (!uploadedUrl) throw new Error('업로드된 로고 주소를 받지 못했어요.');
       setField('logoUrl', uploadedUrl);
     } catch (err) {
-      setLogoUploadError(extractErrorMessage(err, '로고 이미지를 업로드하지 못했어요.'));
+      setLogoUploadError(extractOperatorErrorMessage(err, '로고 이미지를 업로드하지 못했어요.'));
     }
   };
 
@@ -86,7 +86,7 @@ export function TournamentSponsorsTab({
             showToast('협찬 정보를 수정했어요.', 'success');
           },
           onError: (err) =>
-            showToast(extractErrorMessage(err, '협찬 정보를 수정하지 못했어요.'), 'error'),
+            showToast(extractOperatorErrorMessage(err, '협찬 정보를 수정하지 못했어요.'), 'error'),
         },
       );
       return;
@@ -100,7 +100,7 @@ export function TournamentSponsorsTab({
           showToast('협찬 정보를 추가했어요.', 'success');
         },
         onError: (err) =>
-          showToast(extractErrorMessage(err, '협찬 정보를 추가하지 못했어요.'), 'error'),
+          showToast(extractOperatorErrorMessage(err, '협찬 정보를 추가하지 못했어요.'), 'error'),
       },
     );
   };
@@ -152,7 +152,7 @@ export function TournamentSponsorsTab({
         showToast('협찬 정보를 비공개로 전환했어요.', 'success');
       },
       onError: (err) =>
-        showToast(extractErrorMessage(err, '협찬 정보를 비공개로 전환하지 못했어요.'), 'error'),
+        showToast(extractOperatorErrorMessage(err, '협찬 정보를 비공개로 전환하지 못했어요.'), 'error'),
     });
   };
 
@@ -162,7 +162,7 @@ export function TournamentSponsorsTab({
       {
         onSuccess: () => showToast('협찬 정보를 공개로 전환했어요.', 'success'),
         onError: (err) =>
-          showToast(extractErrorMessage(err, '협찬 정보를 공개로 전환하지 못했어요.'), 'error'),
+          showToast(extractOperatorErrorMessage(err, '협찬 정보를 공개로 전환하지 못했어요.'), 'error'),
       },
     );
   };
@@ -199,7 +199,7 @@ export function TournamentSponsorsTab({
         rows={sponsors}
         keyExtractor={(sponsor) => sponsor.id}
         loading={isPending}
-        error={isError ? extractErrorMessage(error, '협찬 목록을 불러오지 못했어요.') : undefined}
+        error={isError ? extractOperatorErrorMessage(error, '협찬 목록을 불러오지 못했어요.') : undefined}
         onRetry={() => void refetch()}
         empty={<AdminEmpty title="협찬 정보가 없어요" />}
         minCardWidth="100%"

@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from 'react';
 import { AdminButton } from '@/components/admin';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import type { V1CreateManualLeagueFixtureExtendedPayload } from '@/hooks/use-league-fixture-mutations';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { DATE_INPUT_MAX, kstDatetimeLocalToIso, kstMidnightMs } from '@/lib/kst-calendar';
 import { kstWeekKey } from '@/lib/league-fixture-week';
@@ -184,7 +184,7 @@ export function LeagueManualFixtureModal({
     } catch (err) {
       // 레포 표준 — axios 에러의 서버 메시지를 먼저 꺼낸다. `err.message` 만 보면
       // "Request failed with status code 409" 같은 문자열이 그대로 운영자에게 간다.
-      setError(extractErrorMessage(err, '경기를 만들지 못했어요.'));
+      setError(extractOperatorErrorMessage(err, '경기를 만들지 못했어요.'));
     }
   };
 

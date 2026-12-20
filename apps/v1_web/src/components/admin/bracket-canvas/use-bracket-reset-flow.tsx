@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useBracketReset } from '@/hooks/use-bracket-reset';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 
 /** 대진 초기화 한 번의 흐름 — 미리보기 → 확인 문구 입력 → 초기화 → 화면 갱신. 호출은 `start()`, 결과는 토스트와 `error` 로 알린다. */
 export function useBracketResetFlow(tournamentId: string, canWrite: boolean, showToast: (message: string, variant?: 'success' | 'error') => void): {
@@ -31,7 +31,7 @@ export function useBracketResetFlow(tournamentId: string, canWrite: boolean, sho
       await client.invalidateQueries({ predicate: query => query.queryKey.some(key => key === tournamentId) }, { throwOnError: true });
       showToast(`${result.deletedFixtureCount}경기의 대진을 초기화했어요.`, 'success');
     } catch (cause) {
-      const reason = extractErrorMessage(cause, '대진을 초기화하지 못했어요.');
+      const reason = extractOperatorErrorMessage(cause, '대진을 초기화하지 못했어요.');
       setError(saved ? `대진은 초기화됐지만 최신 화면을 불러오지 못했어요. 새로고침해 확인해 주세요. ${reason}` : reason);
     } finally { running.current = false; setPreparing(false); }
   }

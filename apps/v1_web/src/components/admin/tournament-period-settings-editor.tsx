@@ -14,7 +14,7 @@ import {
   type TournamentPeriodSetting,
   type TournamentPeriodSettingsResponse,
 } from '@/hooks/use-tournament-period-settings';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import { onlyDigits } from '@/lib/number-format';
 import { runSaveSteps, saveStep, type SavedSteps, type SaveStep } from '@/lib/sequential-save';
 import {
@@ -551,7 +551,7 @@ function PeriodSettingsSheet({
     const outcome = await runSaveSteps(steps, savedStepsRef.current, (error) =>
       extractErrorCode(error) === 'TOURNAMENT_VERSION_CONFLICT'
         ? '다른 곳에서 먼저 저장돼서 이번 저장은 반영되지 않았어요. 입력한 내용은 그대로 두었어요. 다시 저장해 주세요.'
-        : extractErrorMessage(error, '경기 시간 저장에 실패했어요.'),
+        : extractOperatorErrorMessage(error, '경기 시간 저장에 실패했어요.'),
     );
     setSaving(false);
     if (outcome.status === 'failed') {

@@ -9,7 +9,7 @@ import {
   useV1RosterUnlock,
 } from '@/hooks/admin/use-v1-admin-tournaments';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminTournamentRegistration } from '@/types/api';
 import type { ShowToast } from './registrations-model';
 import { formatGenderQuotaError } from './tournament-detail-shared';
@@ -54,12 +54,12 @@ export function RosterLockControls({
         onError: (err) => {
           if (err instanceof V1ApiError && err.code === 'TOURNAMENT_GENDER_QUOTA_NOT_MET') {
             showToast(
-              formatGenderQuotaError(err.details) ?? extractErrorMessage(err, '명단 잠금에 실패했어요.'),
+              formatGenderQuotaError(err.details) ?? extractOperatorErrorMessage(err, '명단 잠금에 실패했어요.'),
               'error',
             );
             return;
           }
-          showToast(extractErrorMessage(err, '명단 잠금에 실패했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '명단 잠금에 실패했어요.'), 'error');
         },
       },
     );
@@ -68,7 +68,7 @@ export function RosterLockControls({
   const handleUnlock = () => {
     rosterUnlock.mutate(registration.id, {
       onSuccess: () => showToast('명단 잠금을 해제했어요.', 'success'),
-      onError: (err) => showToast(extractErrorMessage(err, '명단 잠금 해제에 실패했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '명단 잠금 해제에 실패했어요.'), 'error'),
     });
   };
 
@@ -82,14 +82,14 @@ export function RosterLockControls({
             : '명단 제출 마감 예외를 허용했어요.',
           'success',
         ),
-      onError: (err) => showToast(extractErrorMessage(err, '마감 예외 허용에 실패했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '마감 예외 허용에 실패했어요.'), 'error'),
     });
   };
 
   const handleRevoke = () => {
     overrideRevoke.mutate(registration.id, {
       onSuccess: () => showToast('예외를 해제했어요.', 'success'),
-      onError: (err) => showToast(extractErrorMessage(err, '예외 해제에 실패했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '예외 해제에 실패했어요.'), 'error'),
     });
   };
 

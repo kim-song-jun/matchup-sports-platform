@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
-import { v1Post } from '@/lib/api-client';
+import { V1ApiError, v1Post } from '@/lib/api-client';
 import { AssistPickerSheet } from './assist-picker-sheet';
 import type { GameEventRecord, GameLineupParticipant } from '@/types/game-operations';
 
@@ -70,6 +70,20 @@ describe('AssistPickerSheet', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('network down');
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  const supersededError = () =>
+    new V1ApiError({ status: 'error', statusCode: 403, code: 'TAKEOVER_SUPERSEDED', message: 'Another console took over this game', timestamp: '' });
+
+  it('failureMessage 를 주지 않으면 운영자 화면 기본대로 서버의 4xx 사유를 그대로 보여 준다', async () => {
+    const onAttach = vi.fn().mockRejectedValue(supersededError());
+    render(
+      <AssistPickerSheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={onAttach} onClose={vi.fn()} />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Another console took over this game');
   });
 });
 

@@ -23,7 +23,7 @@ import {
 import { useV1CreateLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { useV1LineupSizeOptions } from '@/hooks/admin/use-v1-admin-tournaments';
 import { formatEntryFee, formatTournamentDateTimeLong } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { formatWithComma, onlyDigits } from '@/lib/number-format';
 import { LeagueBasicFields, leagueInputClass as inputClass, leagueLabelClass as labelClass } from './league-basic-fields';
@@ -270,7 +270,7 @@ export function LeagueCreateWizard({
         try {
           const current = await v1Get<TournamentPeriodSettingsResponse>(`/admin/tournaments/${result.leagueId}/periods`);
           if (!current.expectedVersion) {
-            // displayableMessage=false makes extractErrorMessage fall back to the Korean toast text.
+            // displayableMessage=false makes extractOperatorErrorMessage fall back to the Korean toast text.
             throw Object.assign(new Error('missing period settings version'), { displayableMessage: false });
           }
           await savePeriods.mutateAsync({
@@ -281,7 +281,7 @@ export function LeagueCreateWizard({
         } catch (periodError) {
           setPeriodSaveFailure({
             leagueId: result.leagueId,
-            message: extractErrorMessage(periodError, '리그는 만들었지만 경기 시간을 저장하지 못했어요. 리그 경기 규칙에서 경기 시간을 다시 저장해 주세요.'),
+            message: extractOperatorErrorMessage(periodError, '리그는 만들었지만 경기 시간을 저장하지 못했어요. 리그 경기 규칙에서 경기 시간을 다시 저장해 주세요.'),
           });
           return;
         }
@@ -289,7 +289,7 @@ export function LeagueCreateWizard({
       showToast('리그를 만들었어요.', 'success');
       router.push(`/admin/league-matches/${result.leagueId}`);
     } catch (error) {
-      showToast(extractErrorMessage(error, '리그를 만들지 못했어요.'), 'error');
+      showToast(extractOperatorErrorMessage(error, '리그를 만들지 못했어요.'), 'error');
     } finally {
       submitLock.current = false;
       setSubmitting(false);

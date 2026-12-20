@@ -10,7 +10,7 @@ import {
   type CreateMockTournamentResult,
 } from '@/hooks/admin/use-v1-admin-tournaments';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { AdminButton } from '../admin-button';
 
 const FORMATS: Array<{ value: NonNullable<CreateMockTournamentInput['format']>; label: string }> = [
@@ -94,7 +94,7 @@ export function MockSeedPanel() {
       { format, teamCount, status, withResults, reviewReady, withLineups: ranked || staged || withLineups },
       {
         onSuccess: (result) => setCreated(result),
-        onError: (err) => setError(extractErrorMessage(err, '목업 대회를 만들지 못했어요.')),
+        onError: (err) => setError(extractOperatorErrorMessage(err, '목업 대회를 만들지 못했어요.')),
       },
     );
   };

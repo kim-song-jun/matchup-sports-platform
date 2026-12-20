@@ -28,7 +28,7 @@ import {
   serverAlignedNowMs,
   type FrozenEventCapture,
 } from '@/lib/game-operations-clock';
-import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
@@ -370,8 +370,8 @@ const UNDO_FAILURE_BY_CODE: Readonly<Record<string, string>> = {
   COMMAND_CONCURRENCY_CONFLICT: UNDO_CONFLICT,
   RESULT_ALREADY_OFFICIAL: '결과가 이미 확정돼 되돌릴 수 없어요. 결과 고치기에서 고쳐 주세요.',
 };
-/** 기록 권한을 잃어 거절된 코드 — 호스트의 코드별 안내가 이유를 그대로 말한다. */
-const UNDO_PERMISSION_CODES: ReadonlySet<string> = new Set([
+/** 기록 권한을 잃어 거절된 코드 — 호스트의 코드별 안내가 이유를 그대로 말하고, 다시 보내도 같은 이유로 거절되므로 재시도 안내를 붙이지 않는다. */
+const RECORDING_RIGHTS_LOST_CODES: ReadonlySet<string> = new Set([
   'TAKEOVER_TOKEN_EXPIRED',
   'TAKEOVER_SUPERSEDED',
   'TAKEOVER_HELD',
@@ -383,9 +383,16 @@ const UNDO_PERMISSION_CODES: ReadonlySet<string> = new Set([
 function undoFailureMessage(err: unknown, permissionMessage: (code: string) => string): string {
   const code = extractErrorCode(err);
   if (code !== null && UNDO_FAILURE_BY_CODE[code] !== undefined) return UNDO_FAILURE_BY_CODE[code];
-  if (code !== null && UNDO_PERMISSION_CODES.has(code)) return permissionMessage(code);
-  const message = extractErrorMessage(err, UNDO_FAILED);
+  if (code !== null && RECORDING_RIGHTS_LOST_CODES.has(code)) return permissionMessage(code);
+  const message = extractOperatorErrorMessage(err, UNDO_FAILED);
   return /[가-힣]/.test(message) ? message : UNDO_FAILED;
+}
+
+/** 콘솔 안 오류 안내: 기록 권한을 잃은 코드는 호스트의 코드별 문구, 나머지는 서버가 준 4xx 사유(운영자 화면)나 fallback. */
+export function consoleErrorMessage(err: unknown, fallback: string, copyForCode: (code: string) => string): string {
+  const code = extractErrorCode(err);
+  if (code !== null && RECORDING_RIGHTS_LOST_CODES.has(code)) return copyForCode(code);
+  return extractOperatorErrorMessage(err, fallback);
 }
 
 /** 진행 명령 REST 응답을 기다리는 한도. 이벤트 전송의 ack 한도(`SEND_ACK_TIMEOUT_MS`)와 같다. */
@@ -836,7 +843,7 @@ export function OperateConsoleCore({
         if (ownsRead()) {
           setPeriodExpiryError(abort.signal.aborted
             ? '서버 상태 확인이 늦어지고 있어요. 다시 확인해 주세요.'
-            : extractErrorMessage(error, '기간 종료 상태를 불러오지 못했어요. 다시 확인해 주세요.'));
+            : consoleErrorMessage(error, '기간 종료 상태를 불러오지 못했어요. 다시 확인해 주세요.', gameOperationsErrorMessage));
         }
       } finally {
         clearTimeout(timeout);
@@ -851,7 +858,7 @@ export function OperateConsoleCore({
       clearInterval(interval);
       controller?.abort();
     };
-  }, [periodRefreshNeeded, currentPeriodId, periodStartedAt, periodPausedAt, periodPausedTotalMs, gameState, gameId, myUserId, queryClient, applyCommandResult, periodExpiryRetry, v1Api]);
+  }, [periodRefreshNeeded, currentPeriodId, periodStartedAt, periodPausedAt, periodPausedTotalMs, gameState, gameId, myUserId, queryClient, applyCommandResult, periodExpiryRetry, v1Api, gameOperationsErrorMessage]);
 
   const commandsForState: readonly GameCommandName[] = useMemo(() => {
     // 이슈 #375 — 하프타임은 gameState==='LIVE'인 채로 지속되는 실제 상태라
@@ -1800,7 +1807,7 @@ export function OperateConsoleCore({
                 ? null
                 : error instanceof V1ApiError && error.code === 'VERSION_CONFLICT'
                   ? '다른 화면에서 경기가 바뀌었어요. 새로고침해 주세요.'
-                  : extractErrorMessage(error, '명령을 처리하지 못했어요. 다시 시도해 주세요.'),
+                  : consoleErrorMessage(error, '명령을 처리하지 못했어요. 다시 시도해 주세요.', gameOperationsErrorMessage),
             );
             setPendingCommandRetry(
               uncertain
@@ -1870,7 +1877,7 @@ export function OperateConsoleCore({
         }
       }
     },
-    [gameId, myUserId, ops, gameDetail, currentPeriod, halftimePeriod, hasNextPeriod, periodCount, pendingCommandRetry, showToast, leaseRequired, captureCommandScope, isCommandScopeCurrent, isCommandIdentityCurrent, commandGateFailureMessage, refreshLineupsAfterStart],
+    [gameId, myUserId, ops, gameDetail, currentPeriod, halftimePeriod, hasNextPeriod, periodCount, pendingCommandRetry, showToast, leaseRequired, captureCommandScope, isCommandScopeCurrent, isCommandIdentityCurrent, commandGateFailureMessage, refreshLineupsAfterStart, gameOperationsErrorMessage],
   );
 
   // 진행 명령 버튼의 진입점 — 단계 전환 명령별 확인 문구를 보여 주고 확인해야만 실행한다.
@@ -2077,7 +2084,7 @@ export function OperateConsoleCore({
         <p className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-body)]">
           {scopeDenied
             ? gameOperationsErrorMessage('STAFF_SCOPE_DENIED')
-            : extractErrorMessage(lineupsQuery.error, '경기 정보를 불러오지 못했어요.')}
+            : extractOperatorErrorMessage(lineupsQuery.error, '경기 정보를 불러오지 못했어요.')}
         </p>
         {scopeDenied ? null : (
           <Button size="md" variant="outline" onClick={() => void lineupsQuery.refetch()}>
@@ -2793,6 +2800,7 @@ export function OperateConsoleCore({
           sentOffRedCards={sentOffRedCards}
           periodCount={periodCount}
           onAttach={(assistParticipantId) => attachAssist(assistTarget.event, assistParticipantId)}
+          failureMessage={(err, fallback) => (isGloballyHandledError(err) ? null : consoleErrorMessage(err, fallback, gameOperationsErrorMessage))}
           onClose={() => setAssistTarget(null)}
         />
       ) : null}

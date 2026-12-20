@@ -12,7 +12,7 @@ import {
   useV1SwapLeagueFixtureSides,
   type V1UpdateLeagueFixtureExtendedPayload,
 } from '@/hooks/use-league-fixture-mutations';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1LeagueFixture } from '@/types/league-match';
 import type { V1PlaceView } from '@/types/api';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
@@ -154,7 +154,7 @@ export function LeagueFixtureScheduleModal({
       onSwapped?.();
       setSwapStatus('홈과 원정을 바꿨어요.');
     } catch (err) {
-      setError(extractErrorMessage(err, '홈과 원정을 바꾸지 못했어요.'));
+      setError(extractOperatorErrorMessage(err, '홈과 원정을 바꾸지 못했어요.'));
     }
   };
 
@@ -211,14 +211,14 @@ export function LeagueFixtureScheduleModal({
     try {
       if (fixtureDirty) await onSubmit(patch);
     } catch (err) {
-      setError(extractErrorMessage(err, '경기를 저장하지 못했어요.'));
+      setError(extractOperatorErrorMessage(err, '경기를 저장하지 못했어요.'));
       return;
     }
     try {
       if (await periods.save() && !fixtureDirty) onPeriodsSaved();
       onClose();
     } catch (err) {
-      const message = extractErrorMessage(err, '경기 방식을 저장하지 못했어요.');
+      const message = extractOperatorErrorMessage(err, '경기 방식을 저장하지 못했어요.');
       setError(fixtureDirty ? `경기 정보는 저장됐어요. 경기 방식은 저장하지 못했어요: ${message}` : message);
     }
   };

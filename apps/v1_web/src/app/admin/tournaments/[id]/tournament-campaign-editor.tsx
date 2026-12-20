@@ -6,7 +6,7 @@ import { AdminButton } from '@/components/admin';
 import { CoverImageUploader } from '@/components/admin/tournaments/cover-image-uploader';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { useV1UploadImages } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type {
   TournamentCampaignForm,
   TournamentCampaignFormErrors,
@@ -103,7 +103,7 @@ export function TournamentCampaignEditor({
         setErrors((current) => ({ ...current, highlights: undefined }));
       }
     } catch (error) {
-      setUploadError(extractErrorMessage(error, '캠페인 이미지를 업로드하지 못했어요.'));
+      setUploadError(extractOperatorErrorMessage(error, '캠페인 이미지를 업로드하지 못했어요.'));
     } finally {
       setUploadingSlot(null);
     }

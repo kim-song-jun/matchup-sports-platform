@@ -4,7 +4,7 @@ import { useStagePlan } from '@/hooks/use-stage-plan';
 import type { StagePlanView, StagePoolView } from '@/types/stage-plan';
 import { AlertBanner, SectionTitle } from '@/components/v1-ui/primitives';
 import { AdminButton } from '@/components/admin';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { stageControl } from './stage-plan-editor';
 import { formatSixTeamDirectFinalRule } from '@/lib/tournament-tie-break';
 export function StageSixTeamControl({ tournamentId, view, pool, canWrite }: { tournamentId: string; view: StagePlanView; pool: StagePoolView; canWrite: boolean }) {
@@ -14,7 +14,7 @@ export function StageSixTeamControl({ tournamentId, view, pool, canWrite }: { to
   const name = (id: string | null) => view.registrations.find(row => row.id === id)?.team.name ?? '결정 대기';
   async function save() {
     if (!state) return;
-    try { setError(''); await api.sixTeam.mutateAsync({ expectedRevision: view.revision, poolKey: pool.key, sourceVersion: state.sourceVersion, byeRegistrationId: bye || null, reason }); } catch (cause) { setError(extractErrorMessage(cause, '결승 직행을 저장하지 못했어요.')); }
+    try { setError(''); await api.sixTeam.mutateAsync({ expectedRevision: view.revision, poolKey: pool.key, sourceVersion: state.sourceVersion, byeRegistrationId: bye || null, reason }); } catch (cause) { setError(extractOperatorErrorMessage(cause, '결승 직행을 저장하지 못했어요.')); }
   }
   return <section className="space-y-3"><SectionTitle title="6강 결승 직행" /><p className="tm-text-label">결승 직행: {name(state.bye)} · {state.manual ? '운영자 결정' : '공식 경기 성적 비교'}</p>
     {state.needsReview && <AlertBanner tone="warning" message="6강 결과가 바뀌었어요. 결승 직행과 후속 참가팀을 다시 확인해 주세요." />}

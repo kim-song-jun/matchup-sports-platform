@@ -14,7 +14,7 @@ import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { FixtureVideoAddForm } from '@/components/fixture-videos/fixture-video-add-form';
 import { useOperationsTournamentDetail } from './result-public-view';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
+import { extractOperatorErrorMessage, extractOperatorErrorMessageUnlessGated } from '@/lib/error-message';
 import { compactFixtureName } from '@/lib/tournament-round-label';
 import {
   useCreateFixtureVideoLink,
@@ -217,7 +217,7 @@ export function VideosPageClient({ tournamentId }: Props) {
         onSuccess: () => showToast('영상을 삭제했어요.'),
         onError: (error) => {
           // 게이트 오류는 전역 안내 창이 설명하므로 토스트로 겹쳐 알리지 않는다.
-          const message = extractErrorMessageUnlessGated(error, '영상을 삭제하지 못했어요.');
+          const message = extractOperatorErrorMessageUnlessGated(error, '영상을 삭제하지 못했어요.');
           if (message !== null) showToast(message, 'error');
         },
       },
@@ -247,7 +247,7 @@ export function VideosPageClient({ tournamentId }: Props) {
           icon={<AlertCircle size={40} />}
           role="alert"
           title="영상 정보를 불러오지 못했어요"
-          description={extractErrorMessage(videos.error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(videos.error, '잠시 후 다시 시도해 주세요.')}
           action={
             <AdminButton variant="primary" size="md" onClick={() => void videos.refetch()}>
               다시 시도

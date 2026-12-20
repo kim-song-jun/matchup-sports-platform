@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { AdminButton, AdminStatusPill } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useStagePlan } from '@/hooks/use-stage-plan';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { StagePoolView } from '@/types/stage-plan';
 
 export function StageRankConfirmation({ tournamentId, canWrite, onSaved }: {
@@ -14,7 +14,7 @@ export function StageRankConfirmation({ tournamentId, canWrite, onSaved }: {
 }) {
   const { view, confirmRanks } = useStagePlan(tournamentId);
   const [poolKey, setPoolKey] = useState('');
-  if (view.isError) return <ErrorState message={extractErrorMessage(view.error, '순위표를 불러오지 못했어요.')} onRetry={() => void view.refetch()} />;
+  if (view.isError) return <ErrorState message={extractOperatorErrorMessage(view.error, '순위표를 불러오지 못했어요.')} onRetry={() => void view.refetch()} />;
   if (!view.data) return <p role="status">순위표를 불러오는 중이에요.</p>;
 
   const { config, pools, registrations, revision } = view.data;
@@ -75,7 +75,7 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
     try {
       await onConfirm(ids, reason.trim());
     } catch (cause) {
-      setError(extractErrorMessage(cause, '팀 순위를 확정하지 못했어요.'));
+      setError(extractOperatorErrorMessage(cause, '팀 순위를 확정하지 못했어요.'));
     }
   }
 

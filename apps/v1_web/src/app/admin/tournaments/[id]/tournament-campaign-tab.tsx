@@ -13,7 +13,7 @@ import {
   useV1UpdateTournamentCampaign,
 } from '@/hooks/use-v1-tournament-campaign';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1TournamentCampaignStatus } from '@/types/tournament-campaign';
 import {
   createTournamentCampaignPayload,
@@ -74,7 +74,7 @@ export function TournamentCampaignTab({
   if (campaignQuery.isError && !isMissing) {
     return (
       <CampaignError
-        message={extractErrorMessage(campaignQuery.error, '캠페인 정보를 불러오지 못했어요.')}
+        message={extractOperatorErrorMessage(campaignQuery.error, '캠페인 정보를 불러오지 못했어요.')}
         onRetry={() => void campaignQuery.refetch()}
       />
     );
@@ -109,7 +109,7 @@ export function TournamentCampaignTab({
                   showToast('캠페인 초안을 만들었어요.', 'success');
                 },
                 onError: (error) => showToast(
-                  extractErrorMessage(error, '캠페인을 만들지 못했어요.'),
+                  extractOperatorErrorMessage(error, '캠페인을 만들지 못했어요.'),
                   'error',
                 ),
               });
@@ -238,7 +238,7 @@ export function TournamentCampaignTab({
                 showToast('캠페인 내용을 저장했어요.', 'success');
               },
               onError: (error) => showToast(
-                extractErrorMessage(error, '캠페인 내용을 저장하지 못했어요.'),
+                extractOperatorErrorMessage(error, '캠페인 내용을 저장하지 못했어요.'),
                 'error',
               ),
             });
@@ -260,7 +260,7 @@ export function TournamentCampaignTab({
               showToast(`캠페인을 ${TOURNAMENT_CAMPAIGN_STATUS_LABEL[status]} 상태로 변경했어요.`, 'success');
             },
             onError: (error) => showToast(
-              extractErrorMessage(error, '캠페인 상태를 변경하지 못했어요.'),
+              extractOperatorErrorMessage(error, '캠페인 상태를 변경하지 못했어요.'),
               'error',
             ),
           });
@@ -274,7 +274,7 @@ export function TournamentCampaignTab({
 function CampaignPreview({ query }: { readonly query: ReturnType<typeof useV1AdminTournamentCampaignPreview> }) {
   if (query.isPending) return <CampaignSkeleton />;
   if (query.isError || !query.data) {
-    return <CampaignError message={extractErrorMessage(query.error, '캠페인 미리보기를 불러오지 못했어요.')} onRetry={() => void query.refetch()} />;
+    return <CampaignError message={extractOperatorErrorMessage(query.error, '캠페인 미리보기를 불러오지 못했어요.')} onRetry={() => void query.refetch()} />;
   }
   return (
     <section aria-label="캠페인 미리보기" className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">

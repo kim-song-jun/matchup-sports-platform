@@ -8,7 +8,7 @@ import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1UpdateLeagueVisibility } from '@/hooks/admin/use-v1-admin-leagues';
 import { useV1UpdateTournamentVisibility } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { tournamentVisibilityHiddenReason } from '@/components/admin/tournaments/tournament-visibility-control';
 import type { V1TournamentStatus } from '@/types/api';
 import type { AdminToastVariant } from './admin-toast';
@@ -64,7 +64,7 @@ function useVisibilityToggle({
       await mutation.mutateAsync({ isPublic: nextPublic });
       onToast(nextPublic ? `${noun}를 다시 공개했어요.` : `${noun}를 숨겼어요.`);
     } catch (err) {
-      onToast(extractErrorMessage(err, '공개 상태를 저장하지 못했어요.'), 'error');
+      onToast(extractOperatorErrorMessage(err, '공개 상태를 저장하지 못했어요.'), 'error');
     } finally {
       setOpen(false);
     }

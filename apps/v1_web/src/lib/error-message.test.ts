@@ -9,7 +9,13 @@ import {
   v1Post,
 } from './api-client';
 import * as clientErrorReporter from './client-error-reporter';
-import { extractErrorCode, extractErrorMessage, extractErrorMessageUnlessGated } from './error-message';
+import {
+  extractErrorCode,
+  extractErrorMessage,
+  extractErrorMessageUnlessGated,
+  extractOperatorErrorMessage,
+  extractOperatorErrorMessageUnlessGated,
+} from './error-message';
 
 // W4-V7: 배포 교체 중 502(본문 HTML)가 오면 해체 화면에 영어 "Request failed" 가 그대로 떴다.
 describe('extractErrorMessage — 서버가 메시지를 주지 않은 실패만 해요체 fallback', () => {
@@ -196,6 +202,48 @@ describe('extractErrorMessage — 서버의 영어 문장은 화면에 그대로
     const apiError = (code: string) => new V1ApiError({ status: 'error', statusCode: 500, code, message: 'Internal server error', timestamp: '2026-12-21T00:00:00.000Z' });
     expect(extractErrorMessage(apiError('INTERNAL_ERROR'), FALLBACK)).toBe(FALLBACK);
     expect(extractErrorMessage(apiError('constructor'), FALLBACK)).toBe(FALLBACK);
+  });
+});
+
+// 운영자 화면은 거절 사유를 읽어야 하는데 어드민·콘솔 쪽 서버 문장은 아직 영어일 수 있다 — 4xx 문장은 그대로, 5xx·INTERNAL_ERROR 영어 기본 문구만 가린다.
+describe('extractOperatorErrorMessage — 운영자 화면은 4xx 서버 문장을 언어와 무관하게 보여 준다', () => {
+  const FALLBACK = '처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  const apiError = (statusCode: number, code: string, message: string) =>
+    new V1ApiError({ status: 'error', statusCode, code, message, timestamp: '2026-12-21T00:00:00.000Z' });
+
+  it('영어 4xx 사유는 그대로 보이고, 같은 오류가 일반 화면에서는 코드 문구로 바뀐다', () => {
+    const error = apiError(409, 'ALREADY_PROCESSED', 'Cannot demote the last active owner');
+    expect(extractOperatorErrorMessage(error, FALLBACK)).toBe('Cannot demote the last active owner');
+    expect(extractErrorMessage(error, FALLBACK)).toBe('이미 처리된 요청이에요. 새로고침해서 확인해 주세요.');
+  });
+
+  it('코드 문구 표에 없는 영어 4xx 도 운영자에게는 사유로 보인다', () => {
+    const error = apiError(400, 'SELF_LOCKOUT', 'You cannot suspend your own account');
+    expect(extractOperatorErrorMessage(error, FALLBACK)).toBe('You cannot suspend your own account');
+    expect(extractErrorMessage(error, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('5xx·INTERNAL_ERROR 의 영어 기본 문구는 운영자 화면에서도 가려 fallback 이다 (코드 문구 표도 쓰지 않는다)', () => {
+    expect(extractOperatorErrorMessage(apiError(500, 'INTERNAL_ERROR', 'Internal server error'), FALLBACK)).toBe(FALLBACK);
+    expect(extractOperatorErrorMessage(apiError(404, 'INTERNAL_ERROR', 'Notice not found'), FALLBACK)).toBe(FALLBACK);
+    expect(extractOperatorErrorMessage(apiError(503, 'KAKAO_UNAVAILABLE', 'Kakao is temporarily unavailable'), FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('한국어 서버 문장은 상태 번호와 상관없이 두 화면 모두 그대로 보인다', () => {
+    const error = apiError(500, 'INTERNAL_ERROR', '파일 저장에 실패했어요. 다시 시도해주세요.');
+    expect(extractOperatorErrorMessage(error, FALLBACK)).toBe('파일 저장에 실패했어요. 다시 시도해주세요.');
+    expect(extractErrorMessage(error, FALLBACK)).toBe('파일 저장에 실패했어요. 다시 시도해주세요.');
+  });
+
+  it('Axios 형태 응답과 일반 Error 의 영어 문장도 운영자 화면에는 그대로 보인다', () => {
+    expect(extractOperatorErrorMessage({ response: { data: { message: 'Staff scope is not active' } } }, FALLBACK)).toBe('Staff scope is not active');
+    expect(extractOperatorErrorMessage(new Error('Network down'), FALLBACK)).toBe('Network down');
+    expect(extractOperatorErrorMessage(null, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('UnlessGated 판은 안내 창이 따로 뜨는 게이트 오류면 null, 아니면 운영자 문장이다', () => {
+    expect(extractOperatorErrorMessageUnlessGated(apiError(409, 'TEAM_FROZEN', 'Team is frozen'), FALLBACK)).toBe('Team is frozen');
+    expect(extractOperatorErrorMessageUnlessGated(apiError(403, 'ACTIVITY_PROFILE_REQUIRED', 'Activity profile required'), FALLBACK)).toBeNull();
   });
 });
 

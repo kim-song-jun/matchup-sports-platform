@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useV1AdminLeagueMatchList } from '@/hooks/admin/use-v1-admin-leagues';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
 import { v1Keys } from '@/lib/query-keys';
 import { AdminButton, AdminDataTable, AdminLeagueStatePill, AdminLinkButton, AdminStatusPill, AdminFilterBar, AdminEmpty, AdminListSkeleton } from '@/components/admin';
@@ -324,7 +324,7 @@ export function TournamentOpsPickerClient() {
           role="alert"
           icon={<AlertCircle size={40} className="text-[var(--red700)]" />}
           title="오류가 발생했어요"
-          description={extractErrorMessage(failed, '대회·리그 목록을 불러오지 못했어요.')}
+          description={extractOperatorErrorMessage(failed, '대회·리그 목록을 불러오지 못했어요.')}
           action={
             <AdminButton
               variant="secondary"
@@ -377,7 +377,7 @@ export function TournamentOpsPickerClient() {
         </div>
         {failedBoard ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--orange700)]">
-            <span>{extractErrorMessage(failedBoard.error, '일부 대회·리그의 오늘 경기를 확인하지 못했어요.')} 목록에서 직접 골라 주세요.</span>
+            <span>{extractOperatorErrorMessage(failedBoard.error, '일부 대회·리그의 오늘 경기를 확인하지 못했어요.')} 목록에서 직접 골라 주세요.</span>
             <AdminButton
               variant="ghost"
               size="sm"

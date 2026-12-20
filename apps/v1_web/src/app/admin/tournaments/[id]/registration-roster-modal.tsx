@@ -13,7 +13,7 @@ import {
   useV1UpdatePlayerEligibility,
 } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentRegistration, V1UpdatePlayerEligibilityPayload } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatRosterBirthDate } from '@/lib/roster-birth-date';
 import { v1Keys } from '@/lib/query-keys';
 import {
@@ -145,7 +145,7 @@ export function RosterModal({
           setSelectedUserId('');
           showToast('선수를 명단에 추가했어요.', 'success');
         },
-        onError: (err) => setAddError(extractErrorMessage(err, '선수를 추가하지 못했어요.')),
+        onError: (err) => setAddError(extractOperatorErrorMessage(err, '선수를 추가하지 못했어요.')),
       },
     );
   };
@@ -153,7 +153,7 @@ export function RosterModal({
   const handleRemovePlayer = (playerId: string, realName: string) => {
     removePlayer.mutate(playerId, {
       onSuccess: () => showToast(`${realName} 선수를 명단에서 제외했어요.`, 'success'),
-      onError: (err) => showToast(extractErrorMessage(err, '선수를 제외하지 못했어요.'), 'error'),
+      onError: (err) => showToast(extractOperatorErrorMessage(err, '선수를 제외하지 못했어요.'), 'error'),
     });
   };
 
@@ -169,7 +169,7 @@ export function RosterModal({
       { playerId, sourcePlayerId },
       {
         onSuccess: () => showToast('이전 판정을 이 대회 판정으로 남겼어요.', 'success'),
-        onError: (err) => showToast(extractErrorMessage(err, '이전 판정을 유지하지 못했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '이전 판정을 유지하지 못했어요.'), 'error'),
       },
     );
   };
@@ -196,7 +196,7 @@ export function RosterModal({
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">불러오는 중…</p>
       ) : isError ? (
         <div role="alert" className="rounded-xl bg-[var(--red50)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--red700)]">
-          <p>{extractErrorMessage(error, '명단을 불러오지 못했어요.')}</p>
+          <p>{extractOperatorErrorMessage(error, '명단을 불러오지 못했어요.')}</p>
           <AdminButton
             variant="secondary"
             size="sm"
@@ -365,7 +365,7 @@ export function RosterModal({
           </div>
           {eligible.isError ? (
             <p role="alert" className="mt-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
-              {extractErrorMessage(eligible.error, '팀원 목록을 불러오지 못했어요.')}
+              {extractOperatorErrorMessage(eligible.error, '팀원 목록을 불러오지 못했어요.')}
             </p>
           ) : null}
           {addError ? (

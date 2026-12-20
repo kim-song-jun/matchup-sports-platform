@@ -5,7 +5,7 @@ import { AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useV1CloseLeagueRegistration, useV1OpenLeagueRegistration, useV1UpdateLeagueEntryFee } from '@/hooks/admin/use-v1-admin-leagues';
 import { formatEntryFee, formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import type { V1AdminLeagueDetail, V1UpdateLeagueEntryFeePayload } from '@/types/league-match';
 import { LEAGUE_STATUS_GROUP } from './league-admin-actions';
@@ -113,7 +113,7 @@ function OpenRegistrationAction({ leagueId, league, showToast, pairedWithPrimary
       try {
         await updateFee.mutateAsync(payload);
       } catch (feeError) {
-        setError(extractErrorMessage(feeError, '참가비를 저장하지 못했어요.'));
+        setError(extractOperatorErrorMessage(feeError, '참가비를 저장하지 못했어요.'));
         return;
       }
     }
@@ -122,7 +122,7 @@ function OpenRegistrationAction({ leagueId, league, showToast, pairedWithPrimary
         setModalOpen(false);
         showToast('접수를 시작했어요. 팀장이 리그 화면에서 신청할 수 있어요.', 'success');
       },
-      onError: (openError) => setError(extractErrorMessage(openError, '접수를 시작하지 못했어요.')),
+      onError: (openError) => setError(extractOperatorErrorMessage(openError, '접수를 시작하지 못했어요.')),
     });
   };
 
@@ -221,7 +221,7 @@ function CloseRegistrationAction({ leagueId, league, showToast, pairedWithPrimar
         setReason('');
         showToast(result.alreadyProcessed ? '이미 접수가 끝난 리그예요.' : '접수를 마감했어요. 새 신청은 받지 않아요.', 'success');
       },
-      onError: (closeError) => setError(extractErrorMessage(closeError, '접수를 마감하지 못했어요.')),
+      onError: (closeError) => setError(extractOperatorErrorMessage(closeError, '접수를 마감하지 못했어요.')),
     });
   };
 

@@ -5,12 +5,14 @@ import * as ts from 'typescript';
 /**
  * Keeps English out of the 4xx messages that team-match, match, team and profile screens show verbatim.
  *
- * The web renders a 4xx `message` as-is (a 5xx or an uncoded error is replaced by the screen's own fallback), so an
- * English-only message is what the user reads. The scan is static: it resolves string literals, templates,
- * concatenations, same-file consts, same-file record lookups, same-file function returns, and the arguments of
- * same-file helpers that forward a parameter into an exception (`validationError(message, field)`).
- * Anything it cannot resolve (a message built from another file's function, a runtime value) is skipped, so a clean
- * scan is a floor, not a proof — write new messages in Korean 해요체 and keep codes/details unchanged.
+ * The web shows a 4xx `message` on these screens only when it contains Hangul; an English one is swapped for the
+ * shared per-code copy or the screen's fallback, so the specific reason never reaches the user. The scan is static:
+ * it resolves string literals, templates, concatenations (an unresolved operand counts as empty text), same-file
+ * consts including an object const passed whole to an exception, same-file record lookups, same-file function
+ * returns, and the arguments of same-file helpers that forward a parameter into an exception
+ * (`validationError(message, field)`). Anything else it cannot resolve (a message built from another file's function,
+ * a runtime value on its own) is skipped, so a clean scan is a floor, not a proof — write new messages in Korean
+ * 해요체 and keep codes/details unchanged.
  *
  * Admin-only services are not in the scanned set below: their messages are read by operators, not by users.
  */
@@ -67,9 +69,13 @@ function resolveTexts(
       ];
     }
     if (kind === ts.SyntaxKind.PlusToken) {
-      const lefts = resolveTexts(expr.left, index, depth + 1);
-      const rights = resolveTexts(expr.right, index, depth + 1);
-      return lefts.flatMap((left) => rights.map((right) => `${left}${right}`));
+      // An operand that cannot be resolved (`'Cannot join: ' + reason`) contributes no text but must not hide the other side.
+      const operand = (side: ts.Expression) => {
+        const texts = resolveTexts(side, index, depth + 1);
+        return texts.length > 0 ? texts : [''];
+      };
+      const rights = operand(expr.right);
+      return operand(expr.left).flatMap((left) => rights.map((right) => `${left}${right}`));
     }
     return [];
   }
@@ -123,17 +129,28 @@ function collectReturns(body: ts.Node, out: ts.Expression[]): void {
   });
 }
 
-function messageExpressionsOf(node: ts.NewExpression): ts.Expression[] {
-  const arg = node.arguments?.[0];
-  if (!arg) return [];
-  if (!ts.isObjectLiteralExpression(arg)) return [arg];
-  return arg.properties.flatMap((prop): ts.Expression[] => {
+function messagePropertiesOf(body: ts.ObjectLiteralExpression): ts.Expression[] {
+  return body.properties.flatMap((prop): ts.Expression[] => {
     if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === 'message') {
       return [prop.initializer];
     }
     if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'message') return [prop.name];
     return [];
   });
+}
+
+/** The message expressions of an exception; with an index, `const body = {...}; new XException(body)` is followed too. */
+function messageExpressionsOf(node: ts.NewExpression, index?: SourceIndex): ts.Expression[] {
+  const arg = node.arguments?.[0];
+  if (!arg) return [];
+  if (ts.isObjectLiteralExpression(arg)) return messagePropertiesOf(arg);
+  if (index && ts.isIdentifier(arg)) {
+    const bodies = (index.consts.get(arg.text) ?? [])
+      .map((init) => (ts.isAsExpression(init) || ts.isSatisfiesExpression(init) ? init.expression : init))
+      .filter(ts.isObjectLiteralExpression);
+    return [...bodies.flatMap(messagePropertiesOf), arg];
+  }
+  return [arg];
 }
 
 function buildIndex(source: ts.SourceFile): SourceIndex {
@@ -188,7 +205,7 @@ export function findEnglishOnlyErrorCopy(sourceText: string, fileName: string): 
 
   const visit = (node: ts.Node) => {
     if (ts.isNewExpression(node) && isHttpExceptionCtor(node)) {
-      messageExpressionsOf(node).forEach((expr) => report(node, expr));
+      messageExpressionsOf(node, index).forEach((expr) => report(node, expr));
     } else if (ts.isCallExpression(node)) {
       const name = calleeName(node);
       const paramIndex = name ? index.messageParams.get(name) : undefined;
@@ -258,6 +275,26 @@ describe('findEnglishOnlyErrorCopy', () => {
       }
       throw new ConflictException({ code: 'X', message: lockedMessage(kind) });
     `)).toEqual(['Cannot be edited']);
+  });
+
+  it('flags an English prefix or suffix around a runtime value, and accepts the Korean equivalent', () => {
+    expect(scan(`
+      throw new BadRequestException('Cannot join: ' + reason);
+      throw new BadRequestException(reason + ' is not allowed');
+      throw new BadRequestException('가입할 수 없어요: ' + reason);
+      throw new BadRequestException(reason + '은(는) 쓸 수 없어요.');
+    `)).toEqual(['Cannot join:', 'is not allowed']);
+  });
+
+  it('follows an exception body kept in a const, with or without a type assertion', () => {
+    expect(scan(`
+      const denied = { code: 'PERMISSION_DENIED', message: 'Only owners can do this' };
+      const closed = { code: 'CLOSED', message: '이미 닫혔어요.' } as const;
+      const locked = { code: 'LOCKED', message: 'Locked for editing' } satisfies Body;
+      throw new ForbiddenException(denied);
+      throw new ConflictException(closed);
+      throw new ConflictException(locked);
+    `)).toEqual(['Only owners can do this', 'Locked for editing']);
   });
 
   it('skips what it cannot resolve instead of guessing', () => {

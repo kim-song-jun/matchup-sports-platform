@@ -4,7 +4,6 @@ import { randomUuid } from './uuid';
 import { reportClientError } from './client-error-reporter';
 import { ACCOUNT_WITHDRAWAL_PENDING_CODE, PHONE_CONFLICT_CODE, SIGN_IN_THEN_LINK_NEXT, SMS_DAILY_LIMIT_EXCEEDED_CODE } from './auth-error-codes';
 import { COMMON_PASSWORD_ERROR_CODE } from './account-password-rules';
-import { isKoreanServerMessage } from './error-code-messages';
 import {
   PHONE_VERIFICATION_REQUIRED_CODE,
   notifyPhoneVerificationRequired,
@@ -30,11 +29,16 @@ export type V1RequestInit = RequestInit & {
   expectedErrorCodes?: readonly string[];
 };
 
+// 사용자에게 보이게 쓴 서버 문장은 한국어다. 5xx 이거나 서버가 분류하지 못한 오류(INTERNAL_ERROR)인데 한글이 없으면 영어 기본 문구·개발자용 문구라서, 내용과 상관없이 화면에 보이지 않는다.
+function isServerDefaultMessage(body: ApiErrorBody, message: string): boolean {
+  return (body.statusCode >= 500 || body.code === 'INTERNAL_ERROR') && !/[가-힣]/.test(message);
+}
+
 export class V1ApiError extends Error {
   readonly statusCode: number;
   readonly code: string;
   readonly details: unknown;
-  /** 사람에게 보여 줄 문장인가 — 아니면 `message` 는 로그용 자리표시(`Request failed`·statusText)이거나 서버의 영어 문구(`Internal server error`)라 화면은 코드별 문구 표(`lib/error-code-messages.ts`), 없으면 해요체 fallback 을 쓴다. */
+  /** 서버가 준 문장인가 — 아니면 `message` 는 로그용 자리표시(`Request failed`·statusText)이거나 서버의 영어 기본 문구(`Internal server error`)라 화면은 해요체 fallback 을 쓴다. 4xx 의 영어 문장도 true 다 — 일반 화면에 보일지는 `extractErrorMessage` 가 한글 여부로, 운영자 화면은 `extractOperatorErrorMessage` 가 정한다. */
   readonly displayableMessage: boolean;
 
   constructor(body: ApiErrorBody, options: { displayableMessage?: boolean; cause?: unknown } = {}) {
@@ -44,7 +48,7 @@ export class V1ApiError extends Error {
     this.statusCode = body.statusCode;
     this.code = body.code;
     this.details = body.details;
-    this.displayableMessage = options.displayableMessage ?? (message !== null && isKoreanServerMessage(message));
+    this.displayableMessage = options.displayableMessage ?? (message !== null && !isServerDefaultMessage(body, message));
   }
 }
 

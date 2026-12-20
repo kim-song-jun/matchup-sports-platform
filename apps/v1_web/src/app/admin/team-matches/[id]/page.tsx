@@ -22,7 +22,7 @@ import {
   useV1RejectAdminTeamMatchApplication,
 } from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import type { V1AdminTeamMatchDetail } from '@/types/api';
 import { matchGenderRuleLabel } from '@/lib/v1-status-labels';
@@ -77,7 +77,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
           : '첫 번째 팀을 승인했어요. 두 번째 참가팀을 승인하면 매치가 확정돼요.',
       );
     } catch (error) {
-      setMessage(extractErrorMessage(error, '참가팀을 승인하지 못했어요.'));
+      setMessage(extractOperatorErrorMessage(error, '참가팀을 승인하지 못했어요.'));
     } finally {
       setPendingApplicationId('');
     }
@@ -97,7 +97,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
       setRejectingApplicationId('');
       setRejectReason('');
     } catch (error) {
-      setMessage(extractErrorMessage(error, '참가 신청을 거절하지 못했어요.'));
+      setMessage(extractOperatorErrorMessage(error, '참가 신청을 거절하지 못했어요.'));
     } finally {
       setPendingApplicationId('');
     }
@@ -242,7 +242,7 @@ export default function AdminTeamMatchDetailPage() {
         <AdminPageHeader eyebrow="플랫폼 · 팀매치" title="팀매치 상세" action={<BackLink />} />
         <AdminEmpty
           title="팀매치 정보를 불러오지 못했어요"
-          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           action={
             <AdminButton type="button" variant="primary" onClick={() => void refetch()}>
               다시 시도

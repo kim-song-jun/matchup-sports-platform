@@ -15,7 +15,7 @@ import { assignmentTimes, instant } from '@/lib/fixture-assignment';
 import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { formatKstDateShort, formatKstTime } from '@/lib/date-utils';
 import { isUnsetPlace } from '@/lib/place';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1LeagueFixture } from '@/types/league-match';
 
 export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName, refresh, showToast, onEditCourt, children }: {
@@ -89,7 +89,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     if (!value) { setError('날짜와 시간을 확인해 주세요.'); return; }
     if (choices.includes(value)) { setError('이미 등록된 시간이에요.'); return; }
     try { await create.mutateAsync(value); setDraft(''); showToast('시간을 등록했어요.', 'success'); }
-    catch (err) { setError(extractErrorMessage(err, '시간을 등록하지 못했어요.')); }
+    catch (err) { setError(extractOperatorErrorMessage(err, '시간을 등록하지 못했어요.')); }
   }
   async function assignBatch(startsAt: string, selected: V1LeagueFixture[]) {
     if (!canWrite || busy || unavailable || selected.length === 0) return;
@@ -112,7 +112,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
           await update.mutateAsync({ teamMatchId: fixture.teamMatchId, body: { startsAt } });
           saved.add(fixture.teamMatchId);
         } catch (err) {
-          failures.push(extractErrorMessage(err, '시간 배정을 저장하지 못했어요.'));
+          failures.push(extractOperatorErrorMessage(err, '시간 배정을 저장하지 못했어요.'));
         }
       }
       setSelections(prev => ({
@@ -148,7 +148,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
       const result = await refresh();
       if (result.isError) setError('구장을 저장했지만 최신 대진을 불러오지 못했어요.');
       else showToast('구장 배정을 저장했어요.', 'success');
-    } catch (err) { setError(extractErrorMessage(err, '구장 배정을 저장하지 못했어요.')); }
+    } catch (err) { setError(extractOperatorErrorMessage(err, '구장 배정을 저장하지 못했어요.')); }
     finally { setSaving(false); }
   }
   const panel = <section className="flex flex-col gap-4 p-4" aria-label="시간 배정">
@@ -163,7 +163,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
         <Button type="submit" variant="outline" className="ml-auto" loading={create.isPending} disabled={busy || unavailable}>추가</Button></div>
     </form> : null}
     {error ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p> : null}
-    {times.isError ? <ErrorState compact message={extractErrorMessage(times.error, '시간 목록을 불러오지 못했어요.')} onRetry={() => void times.refetch()} /> : null}
+    {times.isError ? <ErrorState compact message={extractOperatorErrorMessage(times.error, '시간 목록을 불러오지 못했어요.')} onRetry={() => void times.refetch()} /> : null}
     {times.isPending ? <p role="status" className="tm-text-caption">불러오는 중이에요.</p> : null}
     {!unavailable ? <div className="flex flex-col divide-y divide-[var(--border)]">
       {choices.length === 0 ? <p className="tm-text-caption py-4 text-[var(--text-muted)]">등록된 시간이 없어요.</p> : null}

@@ -6,7 +6,7 @@ import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { revealAndFocus } from '@/components/v1-ui/reveal-and-focus';
 import { SIDE_SHEET_DISCARD_CONFIRM, SideSheet } from '@/components/v1-ui/side-sheet';
 import { useTournamentSaveContext } from '@/hooks/use-tournament-save-context';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import { replaceInApp } from '@/lib/navigation-history';
 import { waitForOverlayHistory } from '@/lib/overlay-history';
 import { runSaveSteps, type SavedSteps, type SaveStep } from '@/lib/sequential-save';
@@ -20,7 +20,7 @@ const VERSION_CONFLICT_MESSAGE =
 
 function failureReason(error: unknown, step: SaveStep): string {
   if (extractErrorCode(error) === 'TOURNAMENT_VERSION_CONFLICT') return VERSION_CONFLICT_MESSAGE;
-  return extractErrorMessage(error, `${step.label} 저장에 실패했어요.`);
+  return extractOperatorErrorMessage(error, `${step.label} 저장에 실패했어요.`);
 }
 
 /**

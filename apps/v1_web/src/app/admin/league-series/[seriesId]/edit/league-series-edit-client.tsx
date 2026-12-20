@@ -7,7 +7,7 @@ import { PromotionRuleForm } from '@/components/admin/promotion-rule-form';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
 import { useV1AdminLeagueSeries, useV1UpdateLeagueSeries } from '@/hooks/admin/use-v1-admin-leagues';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1PromotionRule } from '@/types/league-series';
 
 const inputClass =
@@ -75,7 +75,7 @@ export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string 
         },
         // 서버가 티어 축소 시 고아 리그를 검증해 이미 해요체 문구를 내려준다
         // (예: "이미 2부까지 리그가 만들어져 있어서 티어 수를 줄일 수 없어요.") — 그대로 보여준다.
-        onError: (error) => showToast(extractErrorMessage(error, '리그 체계를 수정하지 못했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '리그 체계를 수정하지 못했어요.'), 'error'),
       },
     );
   };

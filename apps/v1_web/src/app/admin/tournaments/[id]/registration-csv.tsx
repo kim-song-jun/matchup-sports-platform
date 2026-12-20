@@ -3,7 +3,7 @@
 import { Download } from 'lucide-react';
 import { Button } from '@/components/v1-ui/button';
 import { useV1ExportRosterCsv, useV1ExportTournamentRosterCsv } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { ShowToast } from './registrations-model';
 
 /** 명단 CSV 한 번 내려받기 — 팀별(⋯ 메뉴)과 전체(확정 팀 머리)가 같은 저장 경로를 쓴다. */
@@ -26,7 +26,7 @@ export function runCsvExport(
       URL.revokeObjectURL(url);
       showToast('CSV를 다운로드했어요.', 'success');
     },
-    onError: (err) => showToast(extractErrorMessage(err, 'CSV 다운로드에 실패했어요.'), 'error'),
+    onError: (err) => showToast(extractOperatorErrorMessage(err, 'CSV 다운로드에 실패했어요.'), 'error'),
   });
 }
 

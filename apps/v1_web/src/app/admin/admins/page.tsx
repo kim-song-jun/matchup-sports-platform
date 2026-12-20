@@ -13,7 +13,7 @@ import { useV1AdminUsers } from '@/hooks/admin/use-v1-admin-moderation';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { v1Get } from '@/lib/api-client';
 import { formatAdminDate } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { adminErrorMessage } from '@/lib/admin-error-messages';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import {
@@ -78,17 +78,6 @@ function AdminRoleBadge({ role }: { role: 'owner' | 'ops' | 'support' }) {
   );
 }
 
-// ── Backend 409 error code → human-readable message ───────────────────────
-function resolveAdminErrorMessage(err: unknown, fallback: string): string {
-  const raw = extractErrorMessage(err, '');
-  if (!raw) return fallback;
-  const code = raw.toUpperCase();
-  if (code.includes('ALREADY_ADMIN')) return '이미 운영자예요.';
-  if (code.includes('LAST_OWNER')) return '마지막 최고운영자는 변경할 수 없어요.';
-  if (code.includes('SELF_MODIFICATION')) return '본인 권한은 변경할 수 없어요.';
-  return raw || fallback;
-}
-
 // ── Grant modal (user-search + role + reason) ──────────────────────────────
 interface GrantModalProps {
   open: boolean;
@@ -147,7 +136,7 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
           onClose();
         },
         onError: (err) => {
-          showToast(resolveAdminErrorMessage(err, '운영자 추가에 실패했어요.'), 'error');
+          showToast(adminErrorMessage(err, '운영자 추가에 실패했어요.'), 'error');
         },
       },
     );
@@ -316,7 +305,7 @@ export default function AdminAdminsPage() {
     });
     if (confirmed) removeAdmin.mutate(row.userId, {
       onSuccess: () => showToast('관리자 명단에서 삭제했어요.', 'success'),
-      onError: (err) => showToast(resolveAdminErrorMessage(err, '삭제하지 못했어요.'), 'error'),
+      onError: (err) => showToast(adminErrorMessage(err, '삭제하지 못했어요.'), 'error'),
     });
   }
   const updateAdminRole = useV1UpdateAdminRole();
@@ -386,7 +375,7 @@ export default function AdminAdminsPage() {
         showToast(successMessage, 'success');
       },
       onError: (err) => {
-        showToast(resolveAdminErrorMessage(err, '처리에 실패했어요.'), 'error');
+        showToast(adminErrorMessage(err, '처리에 실패했어요.'), 'error');
       },
     });
   }
@@ -398,7 +387,7 @@ export default function AdminAdminsPage() {
   ];
 
   const errorMessage = isError
-    ? extractErrorMessage(error, '운영자 목록을 불러오지 못했어요.')
+    ? adminErrorMessage(error, '운영자 목록을 불러오지 못했어요.')
     : undefined;
 
   // Determine initial status option for action modal

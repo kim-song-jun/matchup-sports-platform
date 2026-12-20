@@ -13,7 +13,7 @@ import {
   AdminTableSkeleton,
 } from '@/components/admin';
 import { competitionRanks } from '@/lib/competition-ranks';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { rosterPersonLabel } from '@/lib/roster-presentation';
 import { useOptionalTournamentAdmin } from './tournament-admin-context';
 
@@ -183,7 +183,7 @@ const TeamGoalkeepers = memo(function TeamGoalkeepers({ registrationId }: { regi
   if (isPending) return <span>등록 GK 조회 중…</span>;
   if (isError || !data) return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span>{extractErrorMessage(error, '등록 GK를 불러오지 못했어요.')}</span>
+      <span>{extractOperatorErrorMessage(error, '등록 GK를 불러오지 못했어요.')}</span>
       <AdminButton variant="ghost" size="sm" onClick={() => void refetch()} className="text-[var(--blue700)]">
         GK 다시 시도
       </AdminButton>
@@ -342,7 +342,7 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
       <div className="p-4">
         <AdminEmpty
           title="통계를 불러오지 못했어요."
-          description={extractErrorMessage(error, '') || undefined}
+          description={extractOperatorErrorMessage(error, '') || undefined}
           action={<AdminButton variant="secondary" size="sm" onClick={() => void refetch()}>다시 시도</AdminButton>}
         />
       </div>

@@ -20,7 +20,7 @@ import {
   type MobileSide,
 } from '@/lib/bracket-canvas-mobile-model';
 import { bracketNodeStateChip } from '@/lib/competition-status';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 import { TEAM_IN_OTHER_GROUP_HIDDEN_NOTE, applyGroupRule, registrationIdsBlockedForGroup, registrationIdsInOppositeFinalStage } from '@/lib/bracket-group-enrollment';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketSlot } from '@/types/api';
@@ -184,7 +184,7 @@ function TeamPickerView({ sideLabel, heading, currentRegistrationId, options, hi
   const retry = (
     <div role="alert" className="flex flex-col items-start gap-2">
       <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-        {extractErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}
+        {extractOperatorErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}
       </p>
       <AdminButton type="button" variant="secondary" size="sm" onClick={registrationsState.onRetry}>
         다시 시도
@@ -407,7 +407,7 @@ function MobileFieldSetting({ node, competitionId, showToast }: MobileNodeSheetB
       onClick={() => {
         setError(null);
         const options = { onSuccess: () => showToast('구장을 저장했어요.'),
-          onError: (err: unknown) => setError(extractErrorMessage(err, '구장을 저장하지 못했어요.')) };
+          onError: (err: unknown) => setError(extractOperatorErrorMessage(err, '구장을 저장하지 못했어요.')) };
         if (fieldId) assign.mutate({ fixtureId: node.fixtureId, fieldId }, options);
       }}>{pending ? '저장 중…' : '구장 저장'}</AdminButton>
   </section>;

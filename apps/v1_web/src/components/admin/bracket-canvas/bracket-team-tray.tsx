@@ -4,7 +4,7 @@ import { useDeferredValue, useId, useMemo, useState, type DragEvent } from 'reac
 import { CheckCircle2, GripVertical } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
 import type { V1AdminBracketSlot, V1AdminTournamentRegistration } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
 
 /** 신청 목록 조회 상태 — 불러오는 중·실패를 "참가팀 0팀"으로 보여 주지 않으려고 트레이·패널까지 내린다. */
@@ -108,7 +108,7 @@ export function BracketTeamTray({
   const retryAlert = (
     <div role="alert" className="flex flex-col items-start gap-2">
       <p className="tm-text-label" style={{ color: 'var(--text-muted)' }}>
-        {extractErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}
+        {extractOperatorErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}
       </p>
       <AdminButton type="button" variant="secondary" size="sm" onClick={registrationsState.onRetry}>
         다시 시도

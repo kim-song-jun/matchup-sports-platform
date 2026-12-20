@@ -31,7 +31,7 @@ import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useTemporaryContentAssets } from '@/hooks/use-temporary-content-assets';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { isSafePopupLink, isSafePopupTargetPath, POPUP_TARGET_LABELS, POPUP_TARGET_OPTIONS } from '@/lib/popup-targets';
 import { EMPTY_RICH_CONTENT, isRichContentEmpty, resolveRichContent, richContentPlainText } from '@/lib/rich-content';
@@ -267,7 +267,7 @@ function AdminPopupsPageContent() {
           setPage(1);
           showToast('팝업을 수정했어요.', 'success');
         },
-        onError: (error) => showToast(extractErrorMessage(error, '팝업 수정에 실패했어요.'), 'error'),
+        onError: (error) => showToast(extractOperatorErrorMessage(error, '팝업 수정에 실패했어요.'), 'error'),
       });
       return;
     }
@@ -281,7 +281,7 @@ function AdminPopupsPageContent() {
         setPage(1);
         showToast(status === 'published' ? '팝업을 공개했어요.' : status === 'archived' ? '팝업을 비공개로 저장했어요.' : '팝업 초안을 저장했어요.', 'success');
       },
-      onError: (error) => showToast(extractErrorMessage(error, '팝업 생성에 실패했어요.'), 'error'),
+      onError: (error) => showToast(extractOperatorErrorMessage(error, '팝업 생성에 실패했어요.'), 'error'),
     });
   }
 
@@ -301,12 +301,12 @@ function AdminPopupsPageContent() {
         setPage(1);
         showToast('팝업을 삭제했어요.', 'success');
       },
-      onError: (error) => showToast(extractErrorMessage(error, '팝업 삭제에 실패했어요.'), 'error'),
+      onError: (error) => showToast(extractOperatorErrorMessage(error, '팝업 삭제에 실패했어요.'), 'error'),
     });
   }
 
   const errorMessage = listQuery.isError
-    ? extractErrorMessage(listQuery.error, '팝업 목록을 불러오지 못했어요.')
+    ? extractOperatorErrorMessage(listQuery.error, '팝업 목록을 불러오지 못했어요.')
     : undefined;
 
   return (
@@ -435,7 +435,7 @@ function AdminPopupsPageContent() {
             <PopupDetail
               popup={selectedPopup}
               loading={detailQuery.isPending && !!selectedId}
-              error={detailQuery.isError ? extractErrorMessage(detailQuery.error, '팝업 상세를 불러오지 못했어요.') : undefined}
+              error={detailQuery.isError ? extractOperatorErrorMessage(detailQuery.error, '팝업 상세를 불러오지 못했어요.') : undefined}
               canWrite={canWrite}
               onEdit={selectedPopup ? () => openEdit(selectedPopup) : undefined}
             />

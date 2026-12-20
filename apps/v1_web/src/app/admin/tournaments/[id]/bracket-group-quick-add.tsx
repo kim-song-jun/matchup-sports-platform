@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
 import { useV1CreateGroup } from '@/hooks/admin/use-v1-admin-tournaments';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1AdminBracketGroup, V1TournamentGroupPhase } from '@/types/api';
 import { GROUP_PHASE_TEMPLATES, templateFor } from './bracket-group-helpers';
 import { inputCls } from './bracket-shared-styles';
@@ -33,7 +33,7 @@ export function BracketGroupQuickAdd({ existingGroups, createGroup, showToast, o
           showToast('조를 만들었어요.', 'success');
           onCreated(created.id);
         },
-        onError: (err) => showToast(extractErrorMessage(err, '조 생성에 실패했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '조 생성에 실패했어요.'), 'error'),
       },
     );
   }
@@ -52,7 +52,7 @@ export function BracketGroupQuickAdd({ existingGroups, createGroup, showToast, o
           showToast('조를 만들었어요.', 'success');
           onCreated(created.id);
         },
-        onError: (err) => showToast(extractErrorMessage(err, '조 생성에 실패했어요.'), 'error'),
+        onError: (err) => showToast(extractOperatorErrorMessage(err, '조 생성에 실패했어요.'), 'error'),
       },
     );
   }

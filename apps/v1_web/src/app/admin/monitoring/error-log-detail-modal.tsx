@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { X, Copy } from 'lucide-react';
 import { useAdminErrorLog } from '@/hooks/admin/use-v1-admin-console';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { useAdminToast, AdminToasts } from '@/components/admin';
 import type { V1AdminErrorLogDetail } from '@/types/api';
@@ -181,7 +181,7 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
       await navigator.clipboard.writeText(text);
       showToast(`${label} 복사했어요.`, 'success');
     } catch (err) {
-      showToast(extractErrorMessage(err, `${label} 복사에 실패했어요.`), 'error');
+      showToast(extractOperatorErrorMessage(err, `${label} 복사에 실패했어요.`), 'error');
     }
   }
 
@@ -240,7 +240,7 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
             )}
             {isError && (
               <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">
-                {extractErrorMessage(error, '에러 상세를 불러오지 못했어요.')}
+                {extractOperatorErrorMessage(error, '에러 상세를 불러오지 못했어요.')}
               </p>
             )}
             {detail && (

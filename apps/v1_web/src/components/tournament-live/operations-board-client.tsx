@@ -28,7 +28,7 @@ import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/st
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { pendingStageTieDecisions } from '@/lib/stage-ties';
 import { DESKTOP_LIST_MEDIA_QUERY, MD_UP_MEDIA_QUERY, WIDE_TABLE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import type { V1TournamentOperationsBoardItem } from '@/types/api';
@@ -288,7 +288,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         setSlotTarget(null);
         showToast(`${targetCard.title} · ${target.timeLabel} (${fieldName})으로 옮겼어요.`, 'success');
       } catch (err) {
-        showToast(extractErrorMessage(err, '경기 시간·구장을 옮기지 못했어요.'), 'error');
+        showToast(extractOperatorErrorMessage(err, '경기 시간·구장을 옮기지 못했어요.'), 'error');
       }
     },
     [activeDay, cards, columnsAll, confirm, isRegularLeague, rescheduleBusy, showToast, updateLeagueFixture, updateTournamentFixture],
@@ -421,7 +421,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           <AdminListSkeleton rows={6} />
         </div>
       ) : board.isError && !board.data ? (
-        <ErrorState message={extractErrorMessage(board.error, '운영 보드를 불러오지 못했어요.')} onRetry={refresh} />
+        <ErrorState message={extractOperatorErrorMessage(board.error, '운영 보드를 불러오지 못했어요.')} onRetry={refresh} />
       ) : cards.length === 0 ? (
         <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
           <AdminEmpty

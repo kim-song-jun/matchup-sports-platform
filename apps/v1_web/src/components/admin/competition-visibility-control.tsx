@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import type { UseMutationResult } from '@tanstack/react-query';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 
 /**
@@ -54,7 +54,7 @@ export function CompetitionVisibilityControl({
         )}
         {mutation.isError && (
           <p role="alert" className="tm-text-body-sm mt-2 text-[var(--red700)]">
-            {extractErrorMessage(mutation.error, '공개 상태를 저장하지 못했어요.')}
+            {extractOperatorErrorMessage(mutation.error, '공개 상태를 저장하지 못했어요.')}
           </p>
         )}
         {mutation.isSuccess && (

@@ -15,7 +15,7 @@ import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1MasterSports } from '@/hooks/use-v1-api';
 import { useV1CreateTournament } from '@/hooks/admin/use-v1-admin-tournaments';
 import { formatAdminKstDateTimeShort, formatAmountNumber } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { TOURNAMENT_TITLE_MAX_LENGTH } from '@/lib/tournament-limits';
 import { CreateBottomBar } from './create-bottom-bar';
 import {
@@ -252,7 +252,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
       },
       onError: (error) => {
         setPending(false);
-        setSubmitError(extractErrorMessage(error, '대회를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'));
+        setSubmitError(extractOperatorErrorMessage(error, '대회를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'));
       },
     });
   };

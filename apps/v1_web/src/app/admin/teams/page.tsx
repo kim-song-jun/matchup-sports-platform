@@ -13,7 +13,7 @@ import {
 } from '@/hooks/admin/use-v1-admin-moderation';
 import type { V1AdminTeamRow, V1TeamDissolutionBlocker } from '@/types/api';
 import { formatAdminDate } from '@/lib/date-utils';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractOperatorErrorMessage } from '@/lib/error-message';
 import {
   dissolutionBlockerItemSummary,
   dissolutionBlockerTitle,
@@ -164,14 +164,14 @@ function AdminTeamsPageContent() {
         onError: (err) => {
           const blockers = dissolutionBlockersFromError(err);
           if (blockers) {
-            setModalNotice({ kind: 'archive_blocked', message: extractErrorMessage(err, '보관을 막는 항목이 있어요. 먼저 정리해 주세요.'), blockers });
+            setModalNotice({ kind: 'archive_blocked', message: extractOperatorErrorMessage(err, '보관을 막는 항목이 있어요. 먼저 정리해 주세요.'), blockers });
             return;
           }
           if (extractErrorCode(err) === 'TEAM_RESTORE_NAME_TAKEN') {
-            setModalNotice({ kind: 'restore_name_taken', message: extractErrorMessage(err, '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.'), teamId });
+            setModalNotice({ kind: 'restore_name_taken', message: extractOperatorErrorMessage(err, '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.'), teamId });
             return;
           }
-          showToast(extractErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
         },
       },
     );
@@ -181,7 +181,7 @@ function AdminTeamsPageContent() {
   const isInitialLoad = isPending && rows.length === 0;
   const errorMessage =
     isError && rows.length === 0
-      ? extractErrorMessage(error, '팀 목록을 불러오지 못했어요.')
+      ? extractOperatorErrorMessage(error, '팀 목록을 불러오지 못했어요.')
       : undefined;
 
   return (

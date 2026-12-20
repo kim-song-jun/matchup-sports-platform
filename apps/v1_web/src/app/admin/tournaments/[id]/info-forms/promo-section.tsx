@@ -3,7 +3,7 @@
 import { useImperativeHandle, useState } from 'react';
 import { PromoCardFields, type TournamentPromoCardValue } from '@/components/admin/tournaments/promo-card-fields';
 import { useV1MasterSports, useV1UploadImages } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { saveStep } from '@/lib/sequential-save';
 import { resolveTournamentImage } from '@/lib/tournament-promo';
 import { PROMO_FACT_KEYS, buildTournamentPromoFactDefaults } from '@/lib/tournament-promo-defaults';
@@ -114,7 +114,7 @@ function PromoForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSec
       }
       set(slot, { ...draft[slot], imageUrl: urls[0] });
     } catch (error) {
-      setImageError({ slot, message: extractErrorMessage(error, '이미지 업로드에 실패했어요.') });
+      setImageError({ slot, message: extractOperatorErrorMessage(error, '이미지 업로드에 실패했어요.') });
     } finally {
       setUploadingSlot(null);
       onBusyChange(false);

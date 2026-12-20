@@ -10,7 +10,7 @@ import {
 } from '@/hooks/admin/use-v1-admin-moderation';
 import type { V1AdminTeamMatchRow } from '@/types/api';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
@@ -164,7 +164,7 @@ function AdminTeamMatchesPageContent() {
           resetToFirstPage();
         },
         onError: (err) => {
-          showToast(extractErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
+          showToast(extractOperatorErrorMessage(err, '처리 중 오류가 발생했어요.'), 'error');
         },
       },
     );
@@ -441,7 +441,7 @@ function AdminTeamMatchesPageContent() {
         }
         error={
           isError && rows.length === 0
-            ? extractErrorMessage(error, '팀매치 목록을 불러오지 못했어요.')
+            ? extractOperatorErrorMessage(error, '팀매치 목록을 불러오지 못했어요.')
             : undefined
         }
         onRetry={() => void refetch()}
@@ -451,7 +451,7 @@ function AdminTeamMatchesPageContent() {
       {/* 페이지 이동 실패는 목록이 비어 보이지 않으므로 따로 알린다. */}
       {isError && rows.length > 0 && (
         <AdminInlineError
-          message={extractErrorMessage(error, '목록을 불러오지 못했어요.')}
+          message={extractOperatorErrorMessage(error, '목록을 불러오지 못했어요.')}
           onRetry={() => void refetch()}
         />
       )}

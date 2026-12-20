@@ -82,7 +82,8 @@ object 형태 예시:
 
 - **서버**: 팀매치(`team-matches`)·매치(`matches`)·팀(`teams`)·프로필(`profile`) 모듈이 던지는 사용자용 4xx 예외의 `message` 는 한국어 해요체로 쓴다. 영어 문장·필드 이름(`sportId must ...`)을 쓰지 않는다. `code`·상태 번호·`details` 는 계약이라 문장과 무관하게 그대로 둔다. 운영자 전용 서비스(`admin-*`)는 대상이 아니다.
   - 새 영어 문장이 들어오면 `apps/v1_api/src/common/user-facing-error-copy.spec.ts` 가 실패한다(CI `v1_api` 단위 시험). 같은 파일의 도우미나 같은 파일에서 만든 상수로 이어진 문장까지 따라가고, 다른 파일에서 만든 문장은 못 본다 — 못 보는 자리는 직접 확인한다.
-- **웹**: `extractErrorMessage` 는 서버 문장에 한글이 있으면 그대로 보여 준다. 영어 문장이면 오류 코드별 공통 문구(`apps/v1_web/src/lib/error-code-messages.ts`)를, 표에 없는 코드면 화면의 해요체 fallback 을 보여 준다(상태 번호와 무관). 로그에는 영어 원문이 그대로 남는다. 도메인마다 말이 달라야 하는 코드는 그 도메인 표(`team-error-messages.ts`, 일정의 `SCHEDULE_ERROR_MESSAGES`)가 먼저 답한다.
+- **웹(일반 사용자 화면)**: `extractErrorMessage` 는 서버 문장에 한글이 있으면 그대로 보여 준다. 영어 문장이면 오류 코드별 공통 문구(`apps/v1_web/src/lib/error-code-messages.ts`)를, 표에 없는 코드면 화면의 해요체 fallback 을 보여 준다(상태 번호와 무관). 로그에는 영어 원문이 그대로 남는다. 도메인마다 말이 달라야 하는 코드는 그 도메인 표(`team-error-messages.ts`, 일정의 `SCHEDULE_ERROR_MESSAGES`)가 먼저 답한다.
+- **웹(운영자 화면)**: 어드민(`app/admin/**`, `components/admin/**`)·대회 운영(`components/tournament-live/**`, `tournament-result-review`)·경기 기록 콘솔(`shared/game-operations`)은 `extractOperatorErrorMessage` 를 쓴다. 서버가 준 4xx 문장은 언어와 상관없이 그대로 보여 주고(거절 사유를 운영자가 읽어야 한다), 5xx·`INTERNAL_ERROR` 의 영어 기본 문구만 fallback 으로 바꾼다. 운영자 서비스의 영어 사유 중 자주 나오는 코드는 `lib/admin-error-messages.ts`(`adminErrorMessage`)가, 경기 콘솔의 기록 권한 코드(`TAKEOVER_*`·`STAFF_SCOPE_DENIED`)는 `gameOperationsErrorMessage` 가 한국어로 먼저 답한다.
 
 ## 자주 나오는 도메인별 실패 예시
 

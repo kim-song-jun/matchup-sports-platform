@@ -4,7 +4,7 @@ import { AdminButton, AdminEmpty, AdminListSkeleton, AdminToasts } from '@/compo
 import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { canWriteTournamentAdmin, deriveTournamentAdminRole } from '@/lib/admin-tournament-role';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useLeagueToast } from '../league-admin-context';
 import { ReviewsTab } from '../../../tournaments/[id]/reviews-tab';
 
@@ -38,7 +38,7 @@ export default function LeagueReviewsClient({ leagueId }: { leagueId: string }) 
         <AdminEmpty
           role="alert"
           title="리뷰 관리 정보를 불러오지 못했어요"
-          description={extractErrorMessage(admin.isError ? admin.error : league.error, '잠시 후 다시 시도해 주세요.')}
+          description={extractOperatorErrorMessage(admin.isError ? admin.error : league.error, '잠시 후 다시 시도해 주세요.')}
           action={retryButton}
         />
       ) : !league.data || !admin.data ? (

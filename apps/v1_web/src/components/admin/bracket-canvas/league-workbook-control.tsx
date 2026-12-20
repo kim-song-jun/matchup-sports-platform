@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Workbook } from 'exceljs';
 import { AdminButton, AdminToolDisclosure } from '@/components/admin';
 import type { leagueEdits } from '@/lib/competition-workbook';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import type { V1LeagueFixture } from '@/types/league-match';
 import { WorkbookFileButtons } from './workbook-file-buttons';
 
@@ -26,7 +26,7 @@ export function LeagueWorkbookControl({ id, fixtures, teams, canWrite, refresh, 
       for (const patch of preview.edits) { await update(patch); saved++; }
       if (preview.creates.length) { await create(preview.creates, current.length); saved += preview.creates.length; }
       setMessage(saved + '경기를 반영했어요.');
-    } catch (e) { setMessage(saved + '경기 저장 확인 · ' + extractErrorMessage(e, '최신 일정을 다시 확인해 주세요.')); }
+    } catch (e) { setMessage(saved + '경기 저장 확인 · ' + extractOperatorErrorMessage(e, '최신 일정을 다시 확인해 주세요.')); }
     finally { setBusy(false); }
   }
   return (

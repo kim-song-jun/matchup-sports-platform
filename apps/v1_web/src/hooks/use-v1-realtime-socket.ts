@@ -6,6 +6,7 @@ import { getV1Socket, type V1Socket } from '@/lib/v1-socket';
 import { v1Keys } from '@/lib/query-keys';
 import { isTransientFailure } from '@/lib/api-client';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
+import { insertIntoNewestChatPage, isChatMessagePages, type ChatMessagePages } from '@/lib/chat-message-pages';
 import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
@@ -148,26 +149,16 @@ function isCursorPage<T>(data: unknown): data is CursorPage<T> {
   return typeof data === 'object' && data !== null && 'items' in data && Array.isArray(data.items);
 }
 
-// Server default when the page request names no limit (ChatService.messages).
-const DEFAULT_CHAT_MESSAGES_LIMIT = 30;
-
 /**
- * Puts a message from another participant into the open room's newest page(s) instead of refetching them.
+ * Puts a message from another participant into the open room's newest page instead of refetching it.
  * Returns false when the cache cannot represent it exactly — the caller then refetches the room as before.
  */
 function applyChatMessageToRoomCache(queryClient: QueryClient, event: ChatMessageEvent): boolean {
   // Own messages need the server's read count, and without a known viewer nothing tells own from other.
   const viewerId = queryClient.getQueryData<V1AuthMe>(v1Keys.authMe())?.user?.id;
   if (!viewerId || event.senderUserId === viewerId) return false;
-  const messagesKey = v1Keys.chatMessages(event.roomId);
-  const pages = queryClient.getQueryCache().findAll({ queryKey: messagesKey });
-  if (pages.length === 0) return false;
-  for (const query of pages) {
-    const filters = query.queryKey[messagesKey.length];
-    // Only newest-first head pages take the message; a cursor/direction page or an unsettled read is refetched.
-    if (filters !== undefined && (typeof filters !== 'object' || filters === null || 'cursor' in filters || 'direction' in filters)) return false;
-    if (!hasSettledData(query) || !isCursorPage<V1ChatMessage>(query.state.data)) return false;
-  }
+  const queries = queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatMessages(event.roomId) });
+  if (queries.length === 0) return false;
 
   const message: V1ChatMessage = {
     messageId: event.messageId,
@@ -183,30 +174,23 @@ function applyChatMessageToRoomCache(queryClient: QueryClient, event: ChatMessag
     mine: false,
     unreadCount: 0,
   };
-  const sentAt = Date.parse(event.sentAt);
-  let inserted = false;
-  for (const query of pages) {
-    const filters = query.queryKey[messagesKey.length];
-    const limitValue = typeof filters === 'object' && filters !== null && 'limit' in filters ? filters.limit : undefined;
-    const limit = typeof limitValue === 'number' ? limitValue : DEFAULT_CHAT_MESSAGES_LIMIT;
-    queryClient.setQueryData<CursorPage<V1ChatMessage>>(query.queryKey, (page) => {
-      if (!page || page.items.some((item) => item.messageId === event.messageId)) return page;
-      const at = page.items.findIndex((item) => Date.parse(item.sentAt) < sentAt);
-      const items = [...page.items];
-      items.splice(at < 0 ? items.length : at, 0, message);
-      inserted = true;
-      if (items.length <= limit) return { ...page, items };
-      const kept = items.slice(0, limit);
-      return { ...page, items: kept, pageInfo: { hasNext: true, nextCursor: kept[kept.length - 1].messageId } };
-    });
+  // Every query must take it, or none: an unsettled read is refetched instead of being overwritten later.
+  const updates: Array<{ query: Query; data: ChatMessagePages; inserted: boolean }> = [];
+  for (const query of queries) {
+    const data = query.state.data;
+    if (!hasSettledData(query) || !isChatMessagePages(data)) return false;
+    const update = insertIntoNewestChatPage(data, message);
+    if (!update) return false;
+    updates.push({ query, ...update });
+  }
+  for (const update of updates) {
+    if (update.inserted) queryClient.setQueryData<ChatMessagePages>(update.query.queryKey, update.data);
   }
   // A reply moves other readers' read pointers; read counts on my messages only come from the server.
-  const outstandingReceipts = pages.some((query) => {
-    const data = query.state.data;
-    return isCursorPage<V1ChatMessage>(data) && data.items.some((item) => item.mine && (item.unreadCount ?? 0) > 0);
-  });
-  if (inserted && outstandingReceipts) {
-    refreshChatQueriesForMessage(queryClient, event, (query) => pages.includes(query));
+  const outstandingReceipts = updates.some((update) => update.inserted
+    && update.data.pages.some((page) => page.items.some((item) => item.mine && (item.unreadCount ?? 0) > 0)));
+  if (outstandingReceipts) {
+    refreshChatQueriesForMessage(queryClient, event, (query) => queries.includes(query));
   }
   return true;
 }

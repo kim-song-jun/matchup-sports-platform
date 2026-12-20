@@ -1,10 +1,12 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
+import { InfiniteQueryObserver, QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { v1Keys } from '@/lib/query-keys';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
 import { V1ApiError } from '@/lib/api-client';
+import { olderChatPageCursor, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { chatMessagesPage } from '@/test/msw/handlers';
 import type { CursorPage, V1ChatMessage, V1ChatRoom } from '@/types/api';
 
 const listeners: Record<string, (payload: unknown) => void> = {};
@@ -387,11 +389,11 @@ describe('chat:message 를 캐시에 바로 반영', () => {
       status: 'sent', sentAt, senderUserId, sender, ...extra,
     };
   }
-  const messagesKey = [...v1Keys.chatMessages('room-1'), { limit: 3 }];
+  const messagesKey = v1Keys.chatMessagePages('room-1', 3);
   type Server = { messages: V1ChatMessage[]; rooms: V1ChatRoom[]; reads: Record<string, number>; gate?: Promise<void> };
 
   // Real observers backed by a mutable "server": a request is visible as a read count.
-  async function mountRoom(server: Server, options: { list?: boolean; viewer?: boolean; olderPageKey?: readonly unknown[] } = {}) {
+  async function mountRoom(server: Server, options: { list?: boolean; viewer?: boolean } = {}) {
     const { useV1ChatRoomSocket, useV1ChatListSocket } = await import('./use-v1-realtime-socket');
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     if (options.viewer !== false) queryClient.setQueryData(v1Keys.authMe(), { user: { id: me.userId } });
@@ -402,18 +404,18 @@ describe('chat:message 를 캐시에 바로 반영', () => {
       await server.gate;
       return snapshot;
     };
+    // Pages of three, newest first, like the room hook (the server's order and cursor rules).
+    const messages = new InfiniteQueryObserver<ChatMessagePage, Error, ChatMessagePages, readonly unknown[], string | null>(queryClient, {
+      queryKey: messagesKey,
+      initialPageParam: null,
+      getNextPageParam: olderChatPageCursor,
+      queryFn: ({ pageParam }) => read('messages', () => chatMessagesPage(server.messages, new URLSearchParams(
+        pageParam === null ? { limit: '3' } : { limit: '3', cursor: pageParam, direction: 'before' },
+      )))(),
+    });
     const observers = [
       new QueryObserver(queryClient, { queryKey: v1Keys.chatRoom('room-1'), queryFn: read('detail', () => ({ roomId: 'room-1' })) }),
-      new QueryObserver(queryClient, {
-        queryKey: messagesKey,
-        queryFn: read('messages', (): CursorPage<V1ChatMessage> => ({
-          items: [...server.messages], nextCursor: null, pageInfo: { nextCursor: null, hasNext: false },
-        })),
-      }),
-      ...(options.olderPageKey ? [new QueryObserver(queryClient, {
-        queryKey: options.olderPageKey,
-        queryFn: read('older', (): CursorPage<V1ChatMessage> => ({ items: [], nextCursor: null })),
-      })] : []),
+      messages,
       ...(options.list ? [new QueryObserver(queryClient, {
         queryKey: [...v1Keys.chatRooms(), 'list', { limit: 50 }],
         queryFn: read('list', (): CursorPage<V1ChatRoom> => ({ items: [...server.rooms], nextCursor: null })),
@@ -427,12 +429,14 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     await waitFor(() => expect(server.reads.messages).toBe(1));
     if (options.list) await waitFor(() => expect(server.reads.list).toBe(1));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    const page = () => queryClient.getQueryData<CursorPage<V1ChatMessage>>(messagesKey);
+    // The newest page, the one live messages go into.
+    const page = () => queryClient.getQueryData<ChatMessagePages>(messagesKey)?.pages[0];
+    const pages = () => queryClient.getQueryData<ChatMessagePages>(messagesKey)?.pages.map((loaded) => loaded.items.map((item) => item.messageId));
     const settle = async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     };
-    return { queryClient, page, settle, cleanup: () => { unmount(); stops.forEach((stop) => stop()); queryClient.clear(); } };
+    return { queryClient, page, pages, messages, settle, cleanup: () => { unmount(); stops.forEach((stop) => stop()); queryClient.clear(); } };
   }
 
   it('다른 사람의 메시지는 시간 순서 자리에 한 번만 넣고, 메시지·방 정보를 다시 받지 않는다', async () => {
@@ -448,11 +452,11 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     expect(page()?.pageInfo).toEqual({ nextCursor: null, hasNext: false });
     expect(server.reads).toEqual({ detail: 1, messages: 1 });
 
-    // A fourth message overflows the requested page size like the server page would.
+    // The newest page grows past the page size instead of dropping its oldest message: older pages hang off it by cursor.
     listeners['chat:message'](event('m4', '2026-12-20T10:04:00.000Z'));
     await settle();
-    expect(page()?.items.map((item) => item.messageId)).toEqual(['m4', 'm3', 'm2']);
-    expect(page()?.pageInfo).toEqual({ nextCursor: 'm2', hasNext: true });
+    expect(page()?.items.map((item) => item.messageId)).toEqual(['m4', 'm3', 'm2', 'm1']);
+    expect(page()?.pageInfo).toEqual({ nextCursor: null, hasNext: false });
     expect(server.reads).toEqual({ detail: 1, messages: 1 });
     cleanup();
   });
@@ -568,17 +572,25 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     cleanup();
   });
 
-  it('이전 대화 쪽(커서) 캐시가 있으면 그 쪽에 넣지 않고 방을 다시 받는다', async () => {
-    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
-    const olderPageKey = [...v1Keys.chatMessages('room-1'), { limit: 3, cursor: 'b-0' }];
-    const { queryClient, settle, cleanup } = await mountRoom(server, { olderPageKey });
-    server.messages = [chatMessage('b-1', '2026-12-20T10:01:00.000Z'), ...server.messages];
+  it('이전 대화를 불러온 방은 새 메시지를 가장 새 쪽에 넣고, 그 쪽보다 오래된 메시지면 넣지 않고 다시 받는다', async () => {
+    const server: Server = {
+      messages: ['b-4', 'b-3', 'b-2', 'b-1', 'b-0'].map((id, index) => chatMessage(id, `2026-12-20T10:0${4 - index}:00.000Z`)),
+      rooms: [], reads: {},
+    };
+    const { pages, messages, settle, cleanup } = await mountRoom(server);
+    await messages.fetchNextPage();
+    expect(pages()).toEqual([['b-4', 'b-3', 'b-2'], ['b-1', 'b-0']]);
 
-    listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z'));
+    listeners['chat:message'](event('b-5', '2026-12-20T10:05:00.000Z'));
     await settle();
+    expect(pages()).toEqual([['b-5', 'b-4', 'b-3', 'b-2'], ['b-1', 'b-0']]);
+    expect(server.reads).toEqual({ detail: 1, messages: 2 });
 
-    expect(queryClient.getQueryData<CursorPage<V1ChatMessage>>(olderPageKey)?.items).toEqual([]);
-    expect(server.reads).toMatchObject({ messages: 2, detail: 2 });
+    // Older than the newest page: its place is in an older page, which the cache cannot tell.
+    server.messages = [...server.messages.slice(0, 3), chatMessage('late', '2026-12-20T10:01:30.000Z'), ...server.messages.slice(3)];
+    listeners['chat:message'](event('late', '2026-12-20T10:01:30.000Z'));
+    await settle();
+    expect(server.reads.detail).toBe(2);
     cleanup();
   });
 

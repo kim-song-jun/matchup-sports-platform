@@ -6,9 +6,10 @@ import { expect } from 'vitest';
 import type { V1ChatMessage, V1ChatRoom, V1ChatRoomDetail } from '@/types/api';
 import { useV1ChatMessages, useV1ChatRoom, useV1ChatRooms, useV1SendChatMessage } from '@/hooks/use-v1-api';
 import { useV1ChatListSocket, useV1ChatRoomSocket } from '@/hooks/use-v1-realtime-socket';
+import { chatMessagesPage } from '@/test/msw/handlers';
 
 const linkedTarget = { type: 'team', id: 'team-1', title: '동기화 테스트 팀', route: '/teams/team-1' } as const;
-const roomDetail: V1ChatRoomDetail = {
+export const roomDetail: V1ChatRoomDetail = {
   roomId: 'room-1', roomType: 'team', title: '동기화 테스트 팀', status: 'active', teamContact: null,
   linkedTarget,
   composer: { canSend: true, blockedReason: null },
@@ -79,11 +80,11 @@ export const server = setupServer(
     await state.refreshGate?.promise;
     return HttpResponse.json({ status: 'success', data: roomDetail, timestamp });
   }),
-  http.get('*/api/v1/chat/rooms/room-1/messages', async () => {
+  http.get('*/api/v1/chat/rooms/room-1/messages', async ({ request }) => {
     state.reads.messages += 1;
-    const items = [...state.messages].reverse();
+    const page = chatMessagesPage([...state.messages].reverse(), new URL(request.url).searchParams);
     await state.refreshGate?.promise;
-    return HttpResponse.json({ status: 'success', data: { items, pageInfo }, timestamp });
+    return HttpResponse.json({ status: 'success', data: page, timestamp });
   }),
   http.patch('*/api/v1/chat/rooms/room-1/me', async ({ request }) => {
     const body = await request.json();
@@ -101,11 +102,11 @@ function SendConsumer() {
   const rooms = useV1ChatRooms();
   useV1ChatRooms(undefined, { roomType: 'team', limit: 50 });
   const room = useV1ChatRoom('room-1');
-  const history = useV1ChatMessages('room-1', { limit: 50 });
+  const history = useV1ChatMessages('room-1');
   const send = useV1SendChatMessage('room-1');
   return <>
     <output aria-label="preview">{rooms.data?.items[0]?.lastMessage?.contentPreview}</output>
-    <output aria-label="history">{history.data?.items.map((item) => item.content).join('|')}</output>
+    <output aria-label="history">{history.data?.pages.flatMap((page) => page.items).map((item) => item.content).join('|')}</output>
     <output aria-label="history-error">{history.isError ? history.error.message : ''}</output>
     <output aria-label="detail">{room.status}</output>
     <output aria-label="send">{send.isError ? send.error.message : send.status}</output>

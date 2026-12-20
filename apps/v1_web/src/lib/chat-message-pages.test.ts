@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import type { V1ChatMessage } from '@/types/api';
+import {
+  compareChatMessages,
+  flattenChatPages,
+  insertIntoNewestChatPage,
+  olderChatPageCursor,
+  olderChatPageFromCache,
+  type ChatMessagePage,
+  type ChatMessagePages,
+} from './chat-message-pages';
+
+function msg(messageId: string, minute: number): V1ChatMessage {
+  return {
+    messageId,
+    sender: { userId: 'user-b', displayName: '비', profileImageUrl: null },
+    content: messageId,
+    status: 'sent',
+    sentAt: `2026-12-20T10:${String(minute).padStart(2, '0')}:00.000Z`,
+    mine: false,
+  };
+}
+
+/** A server page: newest first, `hasNext` when older messages remain, cursor = its oldest message. */
+function page(items: V1ChatMessage[], hasNext: boolean): ChatMessagePage {
+  const nextCursor = hasNext ? items.at(-1)?.messageId ?? null : null;
+  return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+}
+
+function pages(...loaded: ChatMessagePage[]): ChatMessagePages {
+  return { pages: loaded, pageParams: loaded.map((_, index) => (index === 0 ? null : loaded[index - 1].pageInfo?.nextCursor ?? null)) };
+}
+
+const ids = (items: V1ChatMessage[] | undefined) => items?.map((item) => item.messageId);
+
+describe('flattenChatPages', () => {
+  it('lists every loaded page oldest first, each message once', () => {
+    const data = pages(page([msg('m5', 5), msg('m4', 4)], true), page([msg('m4', 4), msg('m3', 3), msg('m2', 2)], false));
+
+    expect(ids(flattenChatPages(data))).toEqual(['m2', 'm3', 'm4', 'm5']);
+  });
+});
+
+describe('olderChatPageCursor', () => {
+  it('continues from the oldest message while the server has more, and stops at the beginning', () => {
+    expect(olderChatPageCursor(page([msg('m2', 2), msg('m1', 1)], true))).toBe('m1');
+    expect(olderChatPageCursor(page([msg('m2', 2), msg('m1', 1)], false))).toBeUndefined();
+  });
+});
+
+describe('olderChatPageFromCache', () => {
+  // Loaded: newest page m9..m7, then m6..m4, then m3..m1 (the beginning).
+  const loaded = pages(
+    page([msg('m9', 9), msg('m8', 8), msg('m7', 7)], true),
+    page([msg('m6', 6), msg('m5', 5), msg('m4', 4)], true),
+    page([msg('m3', 3), msg('m2', 2), msg('m1', 1)], false),
+  );
+
+  it('cuts the rest of the cursor page together with the next page, so a refetch keeps every loaded message', () => {
+    // Two new messages pushed the newest page to m11..m9: the cursor m9 sits inside the old newest page.
+    const second = olderChatPageFromCache(loaded, 'm9');
+    expect(ids(second?.items)).toEqual(['m8', 'm7', 'm6', 'm5', 'm4']);
+    expect(second?.pageInfo).toEqual({ hasNext: true, nextCursor: 'm4' });
+
+    const third = olderChatPageFromCache(loaded, 'm4');
+    expect(ids(third?.items)).toEqual(['m3', 'm2', 'm1']);
+    expect(third?.pageInfo).toEqual({ hasNext: false, nextCursor: null });
+  });
+
+  it('serves the rest of the last page with its own end of history', () => {
+    expect(ids(olderChatPageFromCache(loaded, 'm2')?.items)).toEqual(['m1']);
+    expect(olderChatPageFromCache(loaded, 'm2')?.pageInfo?.hasNext).toBe(false);
+  });
+
+  it('has nothing to serve for the oldest loaded message or an unknown cursor — those go to the server', () => {
+    expect(olderChatPageFromCache(pages(page([msg('m2', 2), msg('m1', 1)], true)), 'm1')).toBeNull();
+    expect(olderChatPageFromCache(loaded, 'gone')).toBeNull();
+    expect(olderChatPageFromCache(undefined, 'm9')).toBeNull();
+  });
+});
+
+describe('insertIntoNewestChatPage', () => {
+  it('places a live message in server order, ties broken by id, and never twice', () => {
+    const data = pages(page([msg('m3', 3), msg('m1', 1)], false));
+
+    const once = insertIntoNewestChatPage(data, msg('m2', 2));
+    expect(ids(once?.data.pages[0].items)).toEqual(['m3', 'm2', 'm1']);
+    expect(once?.inserted).toBe(true);
+
+    const tie = insertIntoNewestChatPage(once!.data, msg('m2b', 2));
+    expect(ids(tie?.data.pages[0].items)).toEqual(['m3', 'm2b', 'm2', 'm1']);
+
+    const again = insertIntoNewestChatPage(tie!.data, msg('m2', 2));
+    expect(again).toEqual({ data: tie!.data, inserted: false });
+  });
+
+  it('grows the newest page instead of trimming it, leaving older pages as they are', () => {
+    const older = page([msg('m2', 2), msg('m1', 1)], false);
+    const data = pages(page([msg('m4', 4), msg('m3', 3)], true), older);
+
+    const result = insertIntoNewestChatPage(data, msg('m5', 5));
+    expect(ids(result?.data.pages[0].items)).toEqual(['m5', 'm4', 'm3']);
+    expect(result?.data.pages[0].pageInfo).toEqual({ hasNext: true, nextCursor: 'm3' });
+    expect(result?.data.pages[1]).toBe(older);
+  });
+
+  it('refuses a message older than the newest page while history continues — its page is unknown', () => {
+    const data = pages(page([msg('m4', 4), msg('m3', 3)], true), page([msg('m2', 2), msg('m1', 1)], false));
+    expect(insertIntoNewestChatPage(data, msg('late', 2))).toBeNull();
+    expect(insertIntoNewestChatPage(pages(page([msg('m4', 4), msg('m3', 3)], true)), msg('late', 2))).toBeNull();
+  });
+
+  it('puts an older message at the end when the newest page is the whole room', () => {
+    const data = pages(page([msg('m4', 4), msg('m3', 3)], false));
+    expect(ids(insertIntoNewestChatPage(data, msg('late', 2))?.data.pages[0].items)).toEqual(['m4', 'm3', 'late']);
+  });
+});
+
+describe('compareChatMessages', () => {
+  it('orders by sent time, then by id', () => {
+    expect(compareChatMessages(msg('a', 1), msg('b', 2))).toBeLessThan(0);
+    expect(compareChatMessages(msg('b', 1), msg('a', 1))).toBeGreaterThan(0);
+    expect(compareChatMessages(msg('a', 1), msg('a', 1))).toBe(0);
+  });
+});

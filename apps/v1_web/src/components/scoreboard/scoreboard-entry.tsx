@@ -238,7 +238,7 @@ export function ScoreboardEntrySheet({
               {availableOptionMeta.map((item) => {
                 const checked = options[item.key];
                 return (
-                  <label key={item.key} className={styles.optionChip} data-checked={checked ? 'true' : 'false'}>
+                  <label key={item.key} className={`${styles.optionChip} tm-tap-44`} data-checked={checked ? 'true' : 'false'}>
                     <input
                       type="checkbox"
                       className={styles.optionInput}

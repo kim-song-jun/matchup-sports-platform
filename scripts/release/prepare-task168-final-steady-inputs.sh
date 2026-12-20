@@ -78,8 +78,6 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-20: additive v1_notifications (recipient_user_id, created_at DESC) index (20261220150000_v1_notification_recipient_created_at_idx); M11 remains unchanged.
 # 2026-12-20: V1ChatMessage index (chat_room_id, sent_at) widened to (chat_room_id, sent_at, id) (20261220140000_v1_chat_messages_room_sent_id_index); M11 remains unchanged.
 [[ ( "$schema_sha" == d47bc381f9292631bb370769f96ab9b8e717ea5f383f6c34dc30e3afd19a6ef9 \
-  || "$schema_sha" == 0a5508b788a1d38beaf11f1c2be17078fdfe4a5b5cd03b4abd17aad93e06ea7f \
-  || "$schema_sha" == b8af30b92d1042c31afb5d88a038ce259c6213fb9ce35370c5012502d0d33c99 \
   || "$schema_sha" == f1209caebaeb9b5b7f9c7d655b9e64659455da3f5d73daa9eaebab460efba937 \
   || "$schema_sha" == af2188381f21e5e62809fbbcfbbb729ac8a89c5cb529ddced842dff8f7e5ed84 \
   || "$schema_sha" == 8f992c73e56e5112c6805e47e2316d7db0553ba8c14dc7d60db0949923d0f616 \

@@ -544,15 +544,22 @@ export function ApplyCTA({
 /* ── Unified bracket-entry CTA — 모바일 진행 입구는 상단, 데스크톱은 우측 레일에 표시.
    일반 대회는 mobile/tablet 상단 진입과 desktop sticky rail을 사용한다. ── */
 
-/** 시즌 상태와 경기 당일은 다르다. 해외 접속도 한국 달력의 날짜로 판정한다. */
+/**
+ * 시즌·대회 상태와 경기 당일은 다르다. 해외 접속도 한국 달력의 날짜로 판정한다.
+ * 대회는 실제로 뛰는 대진(`liveStatus: 'live'`)이 있거나 오늘 열리는 취소되지 않은 대진이 있을 때만 LIVE 다.
+ * `status` 컬럼은 뛰는 중에도 `scheduled` 로 남아 쓸 수 없다.
+ */
 export function isTournamentEntryLive(tournament: V1TournamentDetail, today: string): boolean {
   if (tournament.status !== 'in_progress') return false;
-  if (tournament.kind !== 'regular_league') return true;
-  return tournament.leagueFixtures.some((fixture) => {
-    if (isLeagueFixtureCancelled(fixture)) return false;
-    const startAt = new Date(fixture.startAt);
-    return Number.isFinite(startAt.getTime()) && toKstDateString(startAt) === today;
-  });
+  const isToday = (iso: string | null) => {
+    const startAt = iso === null ? null : new Date(iso);
+    return startAt !== null && Number.isFinite(startAt.getTime()) && toKstDateString(startAt) === today;
+  };
+  if (tournament.kind !== 'regular_league') {
+    return tournament.fixtures.some((fixture) => fixture.liveStatus === 'live'
+      || (fixture.liveStatus !== 'cancelled' && isToday(fixture.scheduledAt)));
+  }
+  return tournament.leagueFixtures.some((fixture) => !isLeagueFixtureCancelled(fixture) && isToday(fixture.startAt));
 }
 
 function useKstToday(): string {
@@ -1533,12 +1540,16 @@ export function TournamentDetailView({
         ) : null}
       </div>
     </aside>
-  ) : tournament.status === 'closed' || (isLeagueMirror && tournament.status === 'in_progress') ? (
-    /* 경기 없는 날의 정규 리그도 일정 진입을 유지한다.
+  ) : tournament.status === 'closed' || tournament.status === 'in_progress' ? (
+    /* 경기 없는 날의 진행 중 리그·대회도 일정 진입을 유지한다(LIVE 가 아닌 진행 중이 여기로 온다).
        closed(모집 마감·시작 전="예정") — 예전엔 이 상태에서 데스크탑 레일이 비어
        있었다(모바일만 새 통합 CTA를 받고 데스크탑은 그대로면 반응형 불일치라 함께
        채운다). in_progress 레일과 동일 구조에서 LIVE 배지·강조색만 뺀 중립 톤. */
-    <aside className="tm-tournament-rail tm-show-desktop" role="complementary" aria-label={isLeagueMirror ? '리그 진행 상태' : '대진표·일정'}>
+    <aside
+      className="tm-tournament-rail tm-show-desktop"
+      role="complementary"
+      aria-label={isLeagueMirror ? '리그 진행 상태' : tournament.status === 'in_progress' ? '대회 진행 상태' : '대진표·일정'}
+    >
       <Link
         aria-label={isLeagueMirror ? bracketCtaLabel ?? undefined : undefined}
         href={`/tournaments/${tournament.id}/bracket`}

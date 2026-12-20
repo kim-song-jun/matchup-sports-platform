@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, DatePickerTextInput } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
+import { onRadioGroupKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import { PhoneConflictNotice } from '@/components/auth/otp/phone-conflict-notice';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
 import { useV1CompleteSocialProfile, useV1DeferSocialProfile } from '@/hooks/use-v1-api';
@@ -20,7 +21,7 @@ import { getSavedRedirectPath, resolveAuthContinuationPath, sanitizeRedirectPath
 import { AUTH_WELCOME_STAGE, AuthFrame } from './auth-page';
 import { AuthStepHeader } from './auth-step-header';
 import { buildAccountConflictPath } from './login-recovery-route';
-import { RequiredFieldsNote, RequiredMark } from './required-mark';
+import { RequiredFieldsNote, RequiredMark } from '@/components/v1-ui/required-mark';
 import {
   formatBirthDate,
   formatPhone,
@@ -377,6 +378,10 @@ export function SocialSignupClient() {
     submit(event);
   };
 
+  const genderStops = rovingTabIndexes([
+    { selected: gender === 'male', disabled: lockedGender },
+    { selected: gender === 'female', disabled: lockedGender },
+  ]);
 
   return (
     <AuthFrame
@@ -391,8 +396,8 @@ export function SocialSignupClient() {
         <div className="tm-auth-form tm-auth-signup-form">
           {step === 'gender' ? <div className="tm-auth-field">
             <span className="tm-text-label" id={genderLabelId}>성별<RequiredMark /></span>
-            <div className="tm-auth-segmented" role="radiogroup" aria-labelledby={genderLabelId} aria-required="true" aria-invalid={fieldErrors.gender ? true : undefined}>
-              {(['male', 'female'] as const).map((value) => <button key={value} className={`tm-auth-segment ${gender === value ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === value} disabled={lockedGender} onClick={() => { setGender(value); setFieldErrors((current) => ({ ...current, gender: undefined })); }}>{value === 'male' ? '남' : '여'}</button>)}
+            <div className="tm-auth-segmented" role="radiogroup" aria-labelledby={genderLabelId} aria-required="true" aria-invalid={fieldErrors.gender ? true : undefined} onKeyDown={onRadioGroupKeyDown}>
+              {(['male', 'female'] as const).map((value, index) => <button key={value} className={`tm-auth-segment ${gender === value ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === value} tabIndex={genderStops[index]} disabled={lockedGender} onClick={() => { setGender(value); setFieldErrors((current) => ({ ...current, gender: undefined })); }}>{value === 'male' ? '남' : '여'}</button>)}
             </div>
           </div> : null}
           {step === 'name' ? <label className="tm-auth-field"><span className="tm-text-label">이름<RequiredMark /></span>

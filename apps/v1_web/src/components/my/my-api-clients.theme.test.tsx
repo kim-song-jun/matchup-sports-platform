@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -68,6 +68,66 @@ describe('ThemeSettingsPageClient', () => {
     expect(setPreference).toHaveBeenCalledWith('system');
   });
 
+  it('테마 라디오는 선택된 값이 유일한 탭 정지점이고 화살표 키가 포커스를 옮기며 그 값을 저장한다', () => {
+    const setPreference = vi.fn();
+    hooks.useTheme.mockReturnValue({
+      preference: 'dark',
+      effectiveTheme: 'dark',
+      setPreference,
+      isSaving: false,
+      saveError: false,
+    });
+
+    renderWithClient(<ThemeSettingsPageClient />);
+    const light = screen.getByRole('radio', { name: /라이트/ });
+    const dark = screen.getByRole('radio', { name: /다크/ });
+    const system = screen.getByRole('radio', { name: /기기 설정/ });
+    expect([light, dark, system].map((radio) => radio.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+
+    dark.focus();
+    fireEvent.keyDown(dark, { key: 'ArrowRight' });
+    expect(system).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('system');
+
+    // 끝에서 다음으로 가면 처음으로, 처음에서 이전으로 가면 끝으로 돌아간다
+    fireEvent.keyDown(system, { key: 'ArrowDown' });
+    expect(light).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('light');
+    fireEvent.keyDown(light, { key: 'ArrowUp' });
+    expect(system).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('system');
+    fireEvent.keyDown(system, { key: 'Home' });
+    expect(light).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('light');
+    fireEvent.keyDown(light, { key: 'End' });
+    expect(system).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('system');
+  });
+
+  it('저장 중에도 선택된 라디오가 탭 정지점으로 남고, 방향키로 고른 직후 포커스가 body 로 떨어지지 않는다', () => {
+    const setPreference = vi.fn();
+    const state = { preference: 'dark', effectiveTheme: 'dark', setPreference, isSaving: false, saveError: false };
+    hooks.useTheme.mockReturnValue(state);
+    const view = renderWithClient(<ThemeSettingsPageClient />);
+    screen.getByRole('radio', { name: /다크/ }).focus();
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowRight' });
+    expect(setPreference).toHaveBeenCalledWith('system');
+    // 저장이 시작되고 선택이 옮겨 간 뒤의 화면
+    hooks.useTheme.mockReturnValue({ ...state, preference: 'system', isSaving: true });
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ThemeSettingsPageClient />
+      </QueryClientProvider>,
+    );
+
+    const system = screen.getByRole('radio', { name: /기기 설정/ });
+    expect(system).not.toBeDisabled(); // a disabled focused button drops focus to body in real browsers
+    expect(system).toHaveFocus();
+    expect(system).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('radio', { name: /다크/ })).toHaveAttribute('tabindex', '-1');
+  });
+
   it('저장 실패 시 실패 안내를 보여준다', () => {
     hooks.useTheme.mockReturnValue({
       preference: 'light',
@@ -85,20 +145,42 @@ describe('ThemeSettingsPageClient', () => {
   // 저장 중엔 선택된 옵션뿐 아니라 전체를 막는다 — 선택된 것만 막으면 저장 대기 중에
   // 다른 옵션을 눌러 PATCH 두 개가 동시에 나가고, 응답이 뒤바뀌어 도착하면 서버에 최종
   // 저장되는 값이 마지막 클릭과 달라질 수 있다(Copilot 리뷰에서 지적된 레이스 컨디션).
-  it('저장 중이면 선택 여부와 무관하게 모든 옵션을 비활성화한다', () => {
+  it('저장 중이면 선택 여부와 무관하게 모든 옵션이 비활성(aria-disabled)이고 눌러도 저장하지 않는다', () => {
+    const setPreference = vi.fn();
     hooks.useTheme.mockReturnValue({
       preference: 'dark',
       effectiveTheme: 'dark',
-      setPreference: vi.fn(),
+      setPreference,
       isSaving: true,
       saveError: false,
     });
 
     renderWithClient(<ThemeSettingsPageClient />);
 
-    expect(screen.getByRole('radio', { name: /다크/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /라이트/ })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /기기 설정/ })).toBeDisabled();
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(radio);
+    }
+    expect(setPreference).not.toHaveBeenCalled();
+  });
+
+  it('저장 중에 방향키를 눌러도 다른 옵션을 저장하지 않는다', () => {
+    const setPreference = vi.fn();
+    hooks.useTheme.mockReturnValue({
+      preference: 'dark',
+      effectiveTheme: 'dark',
+      setPreference,
+      isSaving: true,
+      saveError: false,
+    });
+
+    renderWithClient(<ThemeSettingsPageClient />);
+    const dark = screen.getByRole('radio', { name: /다크/ });
+    dark.focus();
+    fireEvent.keyDown(dark, { key: 'ArrowRight' });
+
+    expect(setPreference).not.toHaveBeenCalled();
+    expect(dark).toHaveFocus();
   });
 
   it('설명 전용 카드 없이 분류 라벨 + 조작 카드 하나 + 각주로 보여준다 (P1 C안)', () => {

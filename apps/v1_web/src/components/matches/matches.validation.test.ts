@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isMatchFieldRequired,
   requiresParticipantReconfirmation,
   buildMatchPayloadResult,
   getCompleteMatchSteps,
@@ -331,5 +332,16 @@ describe('requiresParticipantReconfirmation (MD-QA #120 — 서버 requiresRecon
     ['좌표', { placeLatitude: 37.6 }],
   ])('%s이 바뀌면 true', (_label, change) => {
     expect(requiresParticipantReconfirmation(form, { ...payload, ...change })).toBe(true);
+  });
+});
+
+describe('isMatchFieldRequired — 필수 표시는 빈 폼이 막히는 칸과 같다', () => {
+  it('빈 폼에서 막히는 칸만 필수이고, 기본값·선택 칸은 필수가 아니다', () => {
+    const blank: MatchValidationContext = { sportId: '', regionId: '', draft: getMatchCreateViewModel('sport').draft };
+    const rejectedWhenBlank = new Set(getMatchMissingFields(blank).map((item) => item.field));
+    const checked = ['sportId', 'title', 'description', 'costNote', 'rules', 'regionId', 'place', 'date', 'startTime', 'endDate', 'endTime', 'deadlineDate', 'deadlineTime', 'capacity', 'minLevel', 'maxLevel', 'gender'] as const;
+
+    expect(checked.filter((field) => isMatchFieldRequired(field))).toEqual(checked.filter((field) => rejectedWhenBlank.has(field)));
+    expect([...rejectedWhenBlank].sort()).toEqual(['date', 'place', 'regionId', 'sportId', 'startTime', 'title']);
   });
 });

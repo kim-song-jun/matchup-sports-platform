@@ -61,19 +61,21 @@ const RULES: Array<{
   field: MatchFieldKey;
   label: string;
   step: MatchCreateStep;
+  /** The field cannot be left blank — the wizard marks it with an asterisk. A test ties this flag to the rule failing on a blank form. */
+  required?: true;
   isSatisfied: (ctx: MatchValidationContext) => boolean;
 }> = [
-  { field: 'sportId', label: '종목을 선택해 주세요', step: 'sport', isSatisfied: (ctx) => Boolean(ctx.sportId) },
-  { field: 'title', label: '매치 제목을 입력해 주세요', step: 'info', isSatisfied: (ctx) => Boolean(ctx.draft.title.trim()) },
+  { field: 'sportId', label: '종목을 선택해 주세요', step: 'sport', required: true, isSatisfied: (ctx) => Boolean(ctx.sportId) },
+  { field: 'title', label: '매치 제목을 입력해 주세요', step: 'info', required: true, isSatisfied: (ctx) => Boolean(ctx.draft.title.trim()) },
   // 입력칸은 글자 수를 세어 보여 줄 뿐 막지 않는다(서버 셈법은 네이티브 maxLength 와 달라서) — 넘으면 이 규칙이 이 단계에서 막는다.
   { field: 'title', label: `제목은 ${MATCH_TEXT_LIMITS.title}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.title) <= MATCH_TEXT_LIMITS.title },
   { field: 'description', label: `설명은 ${MATCH_TEXT_LIMITS.description}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.description) <= MATCH_TEXT_LIMITS.description },
   { field: 'costNote', label: `참가비는 ${MATCH_TEXT_LIMITS.costNote}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.costNote) <= MATCH_TEXT_LIMITS.costNote },
   { field: 'rules', label: `규칙은 ${MATCH_TEXT_LIMITS.rulesText}자 이내로 적어 주세요`, step: 'info', isSatisfied: (ctx) => submittedTextLength(ctx.draft.rules) <= MATCH_TEXT_LIMITS.rulesText },
-  { field: 'regionId', label: '지역을 선택해 주세요', step: 'place-time', isSatisfied: (ctx) => Boolean(ctx.regionId) },
-  { field: 'place', label: '장소를 골라 주세요', step: 'place-time', isSatisfied: (ctx) => Boolean(ctx.draft.place?.name.trim()) },
-  { field: 'date', label: '날짜를 입력해 주세요', step: 'place-time', isSatisfied: (ctx) => Boolean(ctx.draft.date) },
-  { field: 'startTime', label: '시작 시간을 입력해 주세요', step: 'place-time', isSatisfied: (ctx) => Boolean(ctx.draft.startTime) },
+  { field: 'regionId', label: '지역을 선택해 주세요', step: 'place-time', required: true, isSatisfied: (ctx) => Boolean(ctx.regionId) },
+  { field: 'place', label: '장소를 골라 주세요', step: 'place-time', required: true, isSatisfied: (ctx) => Boolean(ctx.draft.place?.name.trim()) },
+  { field: 'date', label: '날짜를 입력해 주세요', step: 'place-time', required: true, isSatisfied: (ctx) => Boolean(ctx.draft.date) },
+  { field: 'startTime', label: '시작 시간을 입력해 주세요', step: 'place-time', required: true, isSatisfied: (ctx) => Boolean(ctx.draft.startTime) },
   {
     field: 'startTime',
     label: '시작 시간은 지금 이후로 설정해 주세요',
@@ -143,6 +145,11 @@ const RULES: Array<{
 
 export function getMatchMissingFields(ctx: MatchValidationContext): MatchMissingField[] {
   return RULES.filter((rule) => !rule.isSatisfied(ctx)).map(({ field, label, step }) => ({ field, label, step }));
+}
+
+/** Whether the wizard must show this field as required (blank is rejected). Fields with a default or an either-or rule are not. */
+export function isMatchFieldRequired(field: MatchFieldKey): boolean {
+  return RULES.some((rule) => rule.field === field && rule.required);
 }
 
 /** RULES에서 특정 필드의 (첫) label/step을 찾는다 — 결측 필드 안내 문구를 한 곳에서만 관리. */

@@ -12,6 +12,11 @@ export function RequiredMark() {
   );
 }
 
+/** 비워 둬도 되는 칸의 라벨 옆 표시. 기본값이 늘 채워져 있는 칸(정원·레벨 등)에는 달지 않는다. */
+export function OptionalMark() {
+  return <span className="tm-text-caption" style={{ fontWeight: 400 }}>(선택)</span>;
+}
+
 /**
  * 별표 안내 줄. 별표를 aria-hidden 으로만 두면 "표시는 필수 입력이에요"로 읽혀 무엇에 대한
  * 설명인지 사라진다. 시각 사용자는 기호로, 보조공학은 sr-only 단어로 같은 문장을 받게 한다.

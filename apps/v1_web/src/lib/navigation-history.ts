@@ -58,8 +58,8 @@ let pushCount = 0;
 let softNavigate: ((url: string) => void) | null = null;
 const popListeners = new Set<(pop: AppPop) => void>();
 const locationListeners = new Set<() => void>();
-/** 추적기가 본 이 pop — 방향(도장 순번 비교)과 떠난 항목과 URL 이 같은지. */
-export type PopInfo = { direction: AppPop['direction']; samePage: boolean; leftBuffer: boolean };
+/** 추적기가 본 이 pop — 방향(도장 순번 비교)과 떠난 항목과 URL 이 같은지, 앱이 부른 back 인지. */
+export type PopInfo = { direction: AppPop['direction']; samePage: boolean; leftBuffer: boolean; appInitiated: boolean };
 /** true 를 돌려주면 그 pop 을 여기서 끝낸다(Next·다른 리스너에 전달하지 않음). */
 export type PopInterceptor = (event: PopStateEvent, pop: PopInfo) => boolean;
 type InterceptorEntry = { intercept: PopInterceptor; priority: number };
@@ -252,7 +252,7 @@ function onPopState(event: PopStateEvent) {
   if (overlayPop) suppressedPops = Math.max(0, suppressedPops - 1);
   // Next 보다 먼저 등록된 리스너라, 여기서 멈추면 Next 는 이 pop 을 모른다(오버레이 닫기·이탈 막기).
   for (const { intercept } of popInterceptors) {
-    if (intercept(event, { direction, samePage, leftBuffer: Boolean(leaving?.buffer) })) {
+    if (intercept(event, { direction, samePage, leftBuffer: Boolean(leaving?.buffer), appInitiated })) {
       event.stopImmediatePropagation();
       return;
     }

@@ -10,6 +10,7 @@ import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AlertBanner, Card, EmptyState, ErrorState, InfoRow, SectionTitle } from '@/components/v1-ui/primitives';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
+import { onRadioGroupKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import { FormattedText } from '@/components/v1-ui/formatted-text';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { getTournamentRosterNextStep } from '@/components/tournaments/tournament-roster-next-step';
@@ -389,6 +390,9 @@ function TeamSelectStep({
 }) {
   const managerTeams = teams.filter((t) => t.role === 'owner' || t.role === 'manager');
   const hasManagerTeam = managerTeams.length > 0;
+  const teamTabStops = rovingTabIndexes(
+    teams.map((team) => ({ selected: team.teamId === selectedTeamId, disabled: !managerTeams.includes(team) })),
+  );
   const emptyState = getTournamentTeamEmptyState(hasAnyTeam, tournament.kind === 'regular_league');
 
   return (
@@ -428,9 +432,10 @@ function TeamSelectStep({
           <div
             role="radiogroup"
             aria-labelledby="team-select-heading"
+            onKeyDown={onRadioGroupKeyDown}
             style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
           >
-            {teams.map((team) => {
+            {teams.map((team, index) => {
               const isManager = team.role === 'owner' || team.role === 'manager';
               const isSelected = team.teamId === selectedTeamId;
               const registration = registrations.find((item) => item.teamId === team.teamId);
@@ -441,6 +446,7 @@ function TeamSelectStep({
                   aria-checked={isSelected}
                   aria-disabled={!isManager}
                   disabled={!isManager}
+                  tabIndex={teamTabStops[index]}
                   type="button"
                   onClick={() => isManager && onSelectTeam(team.teamId)}
                   className="tm-pressable"

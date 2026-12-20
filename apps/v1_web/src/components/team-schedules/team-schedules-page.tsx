@@ -12,6 +12,7 @@ import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
+import { onRadioFocusKeyDown, onTabListKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import {
   GUEST_APPLICANT_NAME_MAX_LENGTH,
   GUEST_APPLICANT_NOTE_MAX_LENGTH,
@@ -44,6 +45,7 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
       </Link>
     ) : undefined,
   });
+  const viewTabStops = rovingTabIndexes([{ selected: model.view === 'list' }, { selected: model.view === 'calendar' }]);
   return (
     <>
       <div className="tm-desktop-page-head tm-show-desktop">
@@ -61,11 +63,12 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
       {/* .tm-team-list 는 padding만 정의된 block 컨테이너라 gap이 무시됐다 —
           flex column으로 만들어 토글/필터/목록 사이 12px 간격이 실제로 적용되게 한다. */}
       <div className="tm-team-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div role="tablist" aria-label="보기 방식" style={{ display: 'flex', gap: 8 }}>
+        <div role="tablist" aria-label="보기 방식" onKeyDown={onTabListKeyDown} style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
             role="tab"
             aria-selected={model.view === 'list'}
+            tabIndex={viewTabStops[0]}
             className={`tm-btn tm-btn-sm ${model.view === 'list' ? 'tm-btn-primary' : 'tm-btn-neutral'}`}
             onClick={() => model.onViewChange('list')}
           >
@@ -75,6 +78,7 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
             type="button"
             role="tab"
             aria-selected={model.view === 'calendar'}
+            tabIndex={viewTabStops[1]}
             className={`tm-btn tm-btn-sm ${model.view === 'calendar' ? 'tm-btn-primary' : 'tm-btn-neutral'}`}
             onClick={() => model.onViewChange('calendar')}
           >
@@ -922,6 +926,7 @@ function ScheduleVisibilityField({
   const id = useId();
   const current = options.find((option) => option.value === value) ?? options[0];
   if (!current) return null;
+  const optionTabStops = rovingTabIndexes(options.map((option) => ({ selected: option.value === value })));
 
   return (
     <div className="tm-create-field">
@@ -940,8 +945,8 @@ function ScheduleVisibilityField({
       <div className="tm-text-caption tm-schedule-visibility-help">{current.description}</div>
 
       <BottomSheet open={open} title="공개 범위" onClose={() => setOpen(false)}>
-        <div role="radiogroup" aria-label="공개 범위">
-          {options.map((option) => {
+        <div role="radiogroup" aria-label="공개 범위" onKeyDown={onRadioFocusKeyDown}>
+          {options.map((option, index) => {
             const selected = option.value === value;
             return (
               <button
@@ -949,6 +954,7 @@ function ScheduleVisibilityField({
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                tabIndex={optionTabStops[index]}
                 className="tm-schedule-visibility-choice"
                 onClick={() => {
                   onChange(option.value);

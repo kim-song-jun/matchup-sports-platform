@@ -3,6 +3,15 @@ import type { TeamCompetitionEntriesModel } from './team-competition-entries-sec
 
 export type TeamStatus = 'open' | 'reviewing' | 'closed' | 'mine';
 
+/** 팀 상세의 상단 이미지 편집 — 올리기·되돌리기는 저장까지 마치고 성공하면 true 를 돌려준다. */
+export type TeamCoverEditorModel = {
+  coverImageUrl: string | null;
+  pending: boolean;
+  error: string | null;
+  onUpload: (file: File) => Promise<boolean>;
+  onRemove: () => Promise<boolean>;
+};
+
 import type { RecruitingStripModel, TeamRecruitStripModel } from './team-recruiting';
 
 export type TeamModel = {
@@ -170,6 +179,8 @@ export type TeamDetailViewModel = {
   justCreated?: boolean;
   /** 팀장·매니저 바로가기 — 운영 메뉴 맨 아래에 묻혀 있던 두 가지를 히어로 바로 아래로(G12 F26). */
   manageShortcuts?: { membersHref: string; editHref: string; inviteHref: string };
+  /** 팀장·매니저가 팀 상세에서 바로 상단 이미지를 바꾼다 — 헤더 알약 버튼·시트·만든 직후 안내 카드. 없으면 버튼도 없다. */
+  coverEditor?: TeamCoverEditorModel;
   /** 신고 진입(⋯)을 보일지 — 팀장·매니저이거나 뷰어 상태를 아직 모르면 false. 운영진에게는 팀 관리 메뉴가 그 자리다. */
   reportable?: boolean;
   /** 팀장·매니저 — 다가오는 경기의 명단·참석명단 버튼(Task 179 팀 A). */

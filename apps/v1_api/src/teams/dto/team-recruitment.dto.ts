@@ -89,7 +89,9 @@ export class RecruitingTeamsQueryDto {
   @MaxLength(200)
   preferPositions?: string;
 
-  /** `sort=my_position` 에서 내 포지션 다음 순서 — 이 지역(시/도면 하위 구/군 포함) 팀이 앞에 온다. */
+  /**
+   * 내 활동 지역(시/도). 보내면 이 지역(하위 구/군 포함) 팀만 추천이 되고, `sort=my_position` 에서 추천 다음 순서로 이 지역 팀이 앞에 온다.
+   */
   @IsOptional()
   @IsString()
   @MaxLength(100)

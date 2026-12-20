@@ -11,6 +11,7 @@ import type { V1TeamDetail, V1TeamScheduleDetail, V1TeamScheduleSummary } from '
 import TeamSchedulesPage from './page';
 import TeamScheduleDetailPage from './[scheduleId]/page';
 import TeamScheduleCreatePage from './new/page';
+import TeamScheduleEditPage from './[scheduleId]/edit/page';
 
 const scheduleApiMocks = vi.hoisted(() => ({
   useV1TeamDetail: vi.fn(),
@@ -22,7 +23,6 @@ const scheduleApiMocks = vi.hoisted(() => ({
   useV1SetMyScheduleAttendance: vi.fn(),
   useV1CancelTeamSchedule: vi.fn(),
   useV1CompleteTeamSchedule: vi.fn(),
-  useV1TriggerScheduleReminder: vi.fn(),
   useV1CreateGuestRecruitment: vi.fn(),
   useV1UpdateGuestRecruitment: vi.fn(),
   useV1ApplyGuestRecruitment: vi.fn(),
@@ -166,7 +166,6 @@ beforeEach(() => {
   scheduleApiMocks.useV1SetMyScheduleAttendance.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1CancelTeamSchedule.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1CompleteTeamSchedule.mockReturnValue(idleMutation());
-  scheduleApiMocks.useV1TriggerScheduleReminder.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1CreateGuestRecruitment.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1UpdateGuestRecruitment.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1ApplyGuestRecruitment.mockReturnValue(idleMutation());
@@ -241,6 +240,23 @@ describe('TeamSchedulesPage — 목록 라우트 권한 게이팅', () => {
     expect(container.querySelector('.tm-team-open-match-list [style*="opacity"]')).toBeNull();
   });
 
+  it('상대팀을 아직 못 구한 팀 매치는 「상대팀 모집 중」 글자만 달고 카드를 흐리게 하지 않는다', async () => {
+    scheduleApiMocks.useV1TeamSchedules.mockReturnValue({
+      data: {
+        items: [scheduleSummary({ type: 'MATCH', matchConfirmed: false, startAt: '2099-01-01T12:00:00.000Z', endAt: '2099-01-01T14:00:00.000Z' })],
+        nextCursor: null,
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const page = await TeamSchedulesPage({ params: Promise.resolve({ id: 'team-1' }) });
+    const { container } = render(page);
+
+    expect(listStateBadge(container)).toHaveTextContent('상대팀 모집 중');
+    expect(container.querySelector('.tm-team-open-match-list [style*="opacity"]')).toBeNull();
+  });
+
   it('취소된 일정도 컬러가 아닌 텍스트로 상태를 알린다', async () => {
     scheduleApiMocks.useV1TeamSchedules.mockReturnValue({
       data: { items: [scheduleSummary({ state: 'CANCELLED' })], nextCursor: null },
@@ -292,6 +308,53 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
     expect(screen.getByText('운영 관리')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '일정 수정' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '일정 취소' })).toBeInTheDocument();
+  });
+
+  it('운영 관리 카드는 수동 알림 버튼 대신 자동 알림이 언제 나가는지 안내한다', async () => {
+    scheduleApiMocks.useV1TeamDetail.mockReturnValue({ data: makeTeamDetail('owner'), isError: false });
+    scheduleApiMocks.useV1TeamSchedule.mockReturnValue({
+      data: scheduleDetail({
+        startAt: '2099-01-02T12:00:00.000Z',
+        endAt: '2099-01-02T14:00:00.000Z',
+        rsvpDeadlineAt: '2099-01-01T12:00:00.000Z',
+        guestRecruitment: {
+          id: 'rec-1',
+          scheduleId: 'sched-1',
+          slots: 2,
+          closesAt: '2099-01-01T09:00:00.000Z',
+          note: null,
+          visibility: 'PUBLIC',
+          state: 'OPEN',
+          version: 0,
+          applicantCount: 0,
+          approvedCount: 0,
+        },
+      }),
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const page = await TeamScheduleDetailPage({ params: Promise.resolve({ id: 'team-1', scheduleId: 'sched-1' }) });
+    render(page);
+
+    expect(screen.getByText('응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.')).toBeInTheDocument();
+    expect(screen.getByText('용병 모집도 마감 3시간 전쯤 팀원에게 자동으로 알려 드려요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /알림 보내기/ })).not.toBeInTheDocument();
+  });
+
+  it('투표 마감도 용병 모집도 없는 일정의 운영 관리 카드에는 자동 알림 안내가 없다', async () => {
+    scheduleApiMocks.useV1TeamDetail.mockReturnValue({ data: makeTeamDetail('owner'), isError: false });
+    scheduleApiMocks.useV1TeamSchedule.mockReturnValue({
+      data: scheduleDetail({ startAt: '2099-01-02T12:00:00.000Z', endAt: '2099-01-02T14:00:00.000Z' }),
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const page = await TeamScheduleDetailPage({ params: Promise.resolve({ id: 'team-1', scheduleId: 'sched-1' }) });
+    render(page);
+
+    expect(screen.getByText('운영 관리')).toBeInTheDocument();
+    expect(screen.queryByText(/자동으로 알림이 가요|자동 알림은 없어요|자동으로 알려 드려요/)).not.toBeInTheDocument();
   });
 
   it('member에게는 운영 관리 섹션이 숨겨지고 대신 RSVP 컨트롤이 보인다', async () => {
@@ -700,6 +763,20 @@ describe('TeamScheduleCreatePage — 생성 폼 권한 게이팅', () => {
 
     expect(screen.queryByText('일정을 관리할 권한이 없어요')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '일정 만들기' })).toBeInTheDocument();
+  });
+
+  it('만들 때는 시간 변경 알림 안내가 없고, 고칠 때만 시작·종료 시각 아래에 보인다', async () => {
+    const notice = '시작·종료 시각을 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.';
+    scheduleApiMocks.useV1TeamDetail.mockReturnValue({ data: makeTeamDetail('manager'), isError: false });
+    const create = await TeamScheduleCreatePage({ params: Promise.resolve({ id: 'team-1' }) });
+    const created = render(create);
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    created.unmount();
+
+    scheduleApiMocks.useV1TeamSchedule.mockReturnValue({ data: scheduleDetail(), isLoading: false, isError: false, refetch: vi.fn() });
+    const edit = await TeamScheduleEditPage({ params: Promise.resolve({ id: 'team-1', scheduleId: 'sched-1' }) });
+    render(edit);
+    expect(await screen.findByText(notice)).toBeInTheDocument();
   });
 
   // 이 라우트에 직접 진입하면(캐시된 team 쿼리가 없는 최초 로드) team.data 는 잠시 undefined 다.

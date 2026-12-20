@@ -112,6 +112,23 @@ export function ageGroupFromBirthDate(birthDate: string | null | undefined, toda
   return '50_plus';
 }
 
+/**
+ * 나이대를 짧게 — 이어지면 '20~30대'(50대+ 까지 이어지면 '40대 이상'), 떨어져 있으면 '10·20·40대'.
+ * 무관(비었거나 다 고름)이면 null — 목록·타일에 따로 적지 않는다.
+ */
+export function recruitmentAgeLabel(ageGroups: ReadonlyArray<V1RecruitmentAgeGroup>): string | null {
+  const indexes = RECRUITMENT_AGE_GROUPS.map((group, index) => (ageGroups.includes(group.code) ? index : -1)).filter((index) => index >= 0);
+  if (indexes.length === 0 || indexes.length === RECRUITMENT_AGE_GROUPS.length) return null;
+  const decade = (index: number) => String((index + 1) * 10);
+  const last = RECRUITMENT_AGE_GROUPS.length - 1;
+  if (indexes.length === 1) return RECRUITMENT_AGE_GROUPS[indexes[0]].label;
+  const contiguous = indexes.every((index, i) => i === 0 || index === indexes[i - 1] + 1);
+  if (contiguous) {
+    return indexes.at(-1) === last ? `${decade(indexes[0])}대 이상` : `${decade(indexes[0])}~${decade(indexes.at(-1)!)}대`;
+  }
+  return `${indexes.map(decade).join('·')}대${indexes.at(-1) === last ? '+' : ''}`;
+}
+
 export function recruitmentPositionsLabel(positions: string[], options: V1TeamRecruitmentManager['positionOptions']): string {
   if (positions.length === 0) return '포지션 무관';
   const labels = new Map(options.map((option) => [option.code, option.label]));

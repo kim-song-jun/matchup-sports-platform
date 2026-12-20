@@ -45,7 +45,6 @@ import type {
   V1TeamScheduleDetail,
   V1TournamentOperationsBoardItem,
   V1TournamentStaffAssignment,
-  V1TriggerScheduleReminderDto,
   V1UpdateGuestRecruitmentDto,
   V1UpdateScheduleDto,
 } from '@/types/api';
@@ -1693,10 +1692,6 @@ export const v1MswHandlers = [
     v1ScheduleFixture.state = 'COMPLETED';
     v1ScheduleFixture.version += 1;
     return ok({ state: 'completed' as const, version: v1ScheduleFixture.version, completedAt, replayed: false });
-  }),
-  http.post(`${api}/teams/:teamId/schedules/:scheduleId/reminders`, async ({ request }) => {
-    const body = await request.json() as V1TriggerScheduleReminderDto;
-    return ok({ jobId: `reminder-job-${Date.now()}`, kind: body.kind, status: 'queued', replayed: false });
   }),
   http.put(`${api}/teams/:teamId/schedules/:scheduleId/attendance/me`, async ({ request }) => {
     const body = await request.json() as V1SetScheduleAttendanceDto;

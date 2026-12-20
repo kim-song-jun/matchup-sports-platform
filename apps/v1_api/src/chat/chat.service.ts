@@ -9,6 +9,7 @@ import {
 import { Prisma, V1ChatMessage, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { V1AuthUser } from '../auth/v1-auth-user';
+import { maskUrlSecrets } from '../common/logging/mask-url-secrets';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import {
@@ -21,8 +22,9 @@ import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLa
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
 import { ShareCardResolver, ShareTargetRejected } from './share-cards/share-card.resolve';
-import { parseShareCard, shareMessageBody, shareNotificationText, snapshotShareCardView, visibleMessageText } from './share-cards/share-card.snapshot';
-import type { ChatShareCardView } from './share-cards/share-card.types';
+import { linkShareNotificationText, parseShareCard, shareMessageBody, shareNotificationText, snapshotShareCardView, visibleMessageText } from './share-cards/share-card.snapshot';
+import type { ChatShareCardView, StoredShareCard } from './share-cards/share-card.types';
+import { configuredShareLinkOrigins, parseFirstTeameetLink } from './share-cards/share-link.parser';
 import {
   ChatShareTargetDto,
   ReportChatMessageDto,
@@ -235,7 +237,8 @@ export class ChatService {
     // 공유 카드는 신고자가 이 방에서 본 모습으로 담는다 — 저장된 원문 본문을 그대로 옮기면 가려진 제목이 문의 조회로 새 나간다.
     const card = parseShareCard(message.shareCard);
     const [shown] = await this.shareCardOverlay.present([{ card, roomTeamId }], { viewerId: user.id, now: new Date(), lite: true });
-    const content = visibleMessageText(message.messageType, shown, message.body);
+    // A pasted invite link would otherwise hand the live token to whoever reads the inquiry.
+    const content = maskUrlSecrets(visibleMessageText(message.messageType, shown, message.body));
     const cardEvidence = card ? `\n카드: ${card.kind} ${card.targetId}` : '';
     const inquiry = await this.prisma.$transaction(async (tx) => {
       const created = await tx.v1Inquiry.create({ data: {
@@ -476,6 +479,22 @@ export class ChatService {
     return mine.map((message) => ({ messageId: message.id, unreadCount: this.unreadCountForMessage(message, readers) }));
   }
 
+  /**
+   * 글에서 첫 번째로 우리 주소로 읽히는 것 하나를 카드로 만든다. 열 수 없는 대상은 `null`(글만 남는다) — 주소·토큰·대상 id 는
+   * 로그에 쓰지 않는다. 그 밖의 오류(DB 장애 등)는 삼키지 않고 던진다.
+   */
+  private async resolveLinkCard(userId: string, content: string, room: { id: string; teamId: string | null }): Promise<StoredShareCard | null> {
+    const target = parseFirstTeameetLink(content, configuredShareLinkOrigins());
+    if (target === null) return null;
+    try {
+      return await this.shareCardResolver.resolveLink(userId, target, room);
+    } catch (err) {
+      if (!(err instanceof ShareTargetRejected)) throw err;
+      this.logger.debug({ roomId: room.id, kind: target.kind, reason: err.userMessage }, '붙여넣은 주소를 카드로 만들지 않았어요');
+      return null;
+    }
+  }
+
   /** 보내는 사람·방 기준으로 공유 대상을 스냅숏한다. 못 보면 존재를 드러내지 않는 400(field `share`). */
   private async resolveShareCard(userId: string, target: ChatShareTargetDto, room: { teamId: string | null }) {
     try {
@@ -548,16 +567,21 @@ export class ChatService {
     if (dto.fileId && !file) throw validationError('파일을 찾을 수 없어요. 다시 올려 주세요.', 'fileId');
     const fileName = file?.originalName ?? '파일';
     // 공유 카드는 보내는 사람이 볼 수 있는 대상만 — 못 보는 걸 카드로 퍼 나르지 못하게. 보낼 때 스냅숏한다.
-    const shareCard = dto.share ? await this.resolveShareCard(user.id, dto.share, room) : null;
-    // 사진·공유 메시지의 body 는 읽을 수 있는 대체 문구 — 목록 미리보기·신고 스냅샷·body 만 읽는 옛 경로가 그대로 읽힌다.
-    const body = image ? '사진' : file ? `[파일] ${fileName}` : shareCard ? shareMessageBody(shareCard) : content;
+    // 글에 우리 주소가 있으면 같은 규칙으로 카드가 된다. 열 수 없는 주소는 카드 없이 글로만 남는다.
+    const shareCard = dto.share
+      ? await this.resolveShareCard(user.id, dto.share, room)
+      : content ? await this.resolveLinkCard(user.id, content, room) : null;
+    // 사진·고른 공유 메시지의 body 는 읽을 수 있는 대체 문구 — 목록 미리보기·신고 스냅샷·body 만 읽는 옛 경로가 그대로 읽힌다.
+    // 주소로 만든 카드는 글 그대로 둔다(옛 웹 번들은 글을 그리고 카드는 무시한다).
+    const body = image ? '사진' : file ? `[파일] ${fileName}` : shareCard?.source === 'pick' ? shareMessageBody(shareCard) : content;
+    // 알림·푸시는 알림함에 저장돼 나가므로 주소의 초대 토큰을 싣지 않는다.
     const notificationText = image
       ? '사진을 보냈어요'
       : file
         ? `파일을 보냈어요 · ${fileName}`.slice(0, 120)
         : shareCard
-        ? shareNotificationText(shareCard)
-        : content.slice(0, 120);
+        ? shareCard.source === 'link' ? linkShareNotificationText(shareCard) : shareNotificationText(shareCard)
+        : maskUrlSecrets(content).slice(0, 120);
 
     const roomTitle = getRoomTitle(room);
     const base = { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent' as const, clientMessageId };
@@ -576,7 +600,7 @@ export class ChatService {
             : file
               ? { ...base, sentAt, messageType: 'file', attachmentAssetId: file.id }
               : shareCard
-              ? { ...base, sentAt, messageType: 'share', shareCard }
+              ? shareCard.source === 'pick' ? { ...base, sentAt, messageType: 'share', shareCard } : { ...base, sentAt, shareCard }
               : { ...base, sentAt },
         });
         await tx.v1ChatRoom.update({
@@ -1276,7 +1300,7 @@ export class ChatService {
       linkedTargetCancelled: room.match?.status === 'cancelled',
       teamContact,
       lastMessage: lastMessage
-        ? { messageId: lastMessage.id, contentPreview: visibleMessageText(lastMessage.messageType, lastShareCard, lastMessage.body).slice(0, 80), sentAt: lastMessage.sentAt }
+        ? { messageId: lastMessage.id, contentPreview: maskUrlSecrets(visibleMessageText(lastMessage.messageType, lastShareCard, lastMessage.body)).slice(0, 80), sentAt: lastMessage.sentAt }
         : null,
       unreadCount,
       pinned: Boolean(me?.pinnedAt),

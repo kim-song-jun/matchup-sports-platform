@@ -7,6 +7,7 @@ import { ShareCardResolver } from '../../src/chat/share-cards/share-card.resolve
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
 import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
+import { seedCup, seedFixture, seedInviteLink, seedPlayer } from '../fixtures/chat-share-link';
 
 const as = (id: string) => ({ id, email: null, accountStatus: 'active' as const, onboardingStatus: 'completed' as const });
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 9, minute));
@@ -18,7 +19,10 @@ describe('chat list summaries, read counts and per-request query budget with Pos
   let sportId: string;
   let regionId: string;
 
+  const previousSecret = process.env.V1_SESSION_SECRET;
+
   beforeAll(async () => {
+    process.env.V1_SESSION_SECRET = 'integration-chat-room-reads-secret-0123456789';
     prisma = new PrismaClient({ log: [{ emit: 'event', level: 'query' }] });
     prisma.$on('query', (event) => { statements.push(event.query); });
     await createChatSafetyFixture(prisma);
@@ -36,7 +40,11 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     sportId = fixtureTeam.sportId;
     regionId = fixtureTeam.regionId;
   });
-  afterAll(async () => { await prisma.$disconnect(); });
+  afterAll(async () => {
+    await prisma.$disconnect();
+    if (previousSecret === undefined) delete process.env.V1_SESSION_SECRET;
+    else process.env.V1_SESSION_SECRET = previousSecret;
+  });
 
   const statementsOf = async (run: () => Promise<unknown>) => { statements = []; await run(); return statements; };
   const statementsFor = async (run: () => Promise<unknown>) => (await statementsOf(run)).length;
@@ -172,7 +180,8 @@ describe('chat list summaries, read counts and per-request query budget with Pos
   it('adds a fixed number of statements for share cards however many are on the page', async () => {
     const startAt = new Date('2030-01-01T12:00:00Z');
     // `last` decides which kind the room list previews, so the kinds on the list page are the same however many rooms there are.
-    const cardRoom = async (name: string, count: number, minute: number, last: 'match' | 'team_match' | 'team' | 'team_schedule') => {
+    type CardKind = 'match' | 'team_match' | 'team' | 'team_schedule' | 'tournament' | 'fixture' | 'team_invite' | 'player_card';
+    const cardRoom = async (name: string, count: number, minute: number, last: CardKind) => {
       const room = await teamRoom(name, [ids.c, ids.b], at(minute));
       for (let index = 0; index < count; index++) {
         const label = `${name} ${index}`;
@@ -183,13 +192,26 @@ describe('chat list summaries, read counts and per-request query budget with Pos
         const schedule = await prisma.v1TeamSchedule.create({ data: {
           teamId: room.teamId!, teamMatchId: teamMatch.id, title: label, type: 'MATCH', startAt, endAt: new Date(startAt.getTime() + 3_600_000), timezone: 'Asia/Seoul', visibility: 'PRIVATE',
         } });
-        for (const [kind, targetId, route] of [
+        // A public cup with a published fixture, an invite link to the target team and a player: the pasted-address kinds.
+        const axis = { sportId, regionId, ownerUserId: ids.b, homeTeamId: room.teamId!, awayTeamId: target.id };
+        const cup = await seedCup(prisma, axis, { title: label });
+        const fixture = await seedFixture(prisma, axis, { id: cup, league: false }, { title: label, number: 1 });
+        const invite = await seedInviteLink(prisma, { teamId: target.id, createdByUserId: ids.b });
+        const player = await seedPlayer(prisma, { nickname: label });
+        const cards: Array<[CardKind, string, string]> = [
           ['match', match.id, `/matches/${match.id}`], ['team_match', teamMatch.id, `/team-matches/${teamMatch.id}`], ['team', target.id, `/teams/${target.id}`],
           ['team_schedule', schedule.id, `/teams/${room.teamId}/schedules/${schedule.id}`],
-        ]) {
+          ['tournament', cup, `/tournaments/${cup}`], ['fixture', fixture, `/tournaments/${cup}/matches/${fixture}`],
+          ['team_invite', invite.id, `/invite/${invite.token}`], ['player_card', player, `/users/${player}/card`],
+        ];
+        for (const [kind, targetId, route] of cards) {
+          const pasted = ['tournament', 'fixture', 'team_invite', 'player_card'].includes(kind);
           await prisma.v1ChatMessage.create({ data: {
-            chatRoomId: room.id, senderUserId: ids.b, messageType: 'share', sentAt: new Date(at(minute).getTime() + (kind === last ? 1000 : 0)), body: `[${kind}] ${label}`,
-            shareCard: { v: 2, kind, targetId, route, title: label, startAt: null, place: null, sub: null, sportCode: 'futsal', imageUrl: null, avatar: false, source: 'pick' },
+            chatRoomId: room.id, senderUserId: ids.b, ...(pasted ? {} : { messageType: 'share' }), sentAt: new Date(at(minute).getTime() + (kind === last ? 1000 : 0)), body: `[${kind}] ${label}`,
+            shareCard: {
+              v: 2, kind, targetId, route, title: label, startAt: null, place: null, sub: null, sportCode: 'futsal', imageUrl: null, avatar: false, source: pasted ? 'link' : 'pick',
+              ...(kind === 'player_card' ? { extra: { overall: 60, appearances: 3, tier: 'bronze' } } : {}),
+            },
           } });
         }
       }
@@ -197,26 +219,31 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     };
     // Statements per page are decided by the kinds present, not by how many cards there are.
     const small = await cardRoom('Share small', 2, 40, 'match');
-    const large = await cardRoom('Share large', 12, 41, 'team_match');
+    const large = await cardRoom('Share large', 6, 41, 'team_match');
     await cardRoom('Share third', 1, 42, 'team');
     await cardRoom('Share fourth', 1, 44, 'team_schedule');
+    for (const [index, kind] of (['tournament', 'fixture', 'team_invite', 'player_card'] as const).entries()) await cardRoom(`Share pasted ${kind}`, 1, 45 + index, kind);
     const smallPage = await service.messages(as(ids.c), small.id, { limit: 50 });
     const largePage = await service.messages(as(ids.c), large.id, { limit: 50 });
-    expect(smallPage.items).toHaveLength(8);
+    expect(smallPage.items).toHaveLength(16);
     expect(largePage.items).toHaveLength(48);
-    expect(largePage.items.map((item) => [item.shareCard?.kind, item.shareCard?.live?.state]).every(([kind, state]) => state === (kind === 'team_schedule' ? 'scheduled' : 'open'))).toBe(true);
+    // A cup in progress is live, its fixture has not started, and the PRIVATE schedule reads as scheduled.
+    const stateOf: Record<string, string> = { team_schedule: 'scheduled', tournament: 'live', fixture: 'scheduled' };
+    expect(largePage.items.map((item) => [item.shareCard?.kind, item.shareCard?.live?.state]).every(([kind, state]) => state === (stateOf[kind as string] ?? 'open'))).toBe(true);
 
     // Prisma runs each selected relation as its own statement, so the page's own reads (9, as in the budget test below) plus the
     // most the overlay can add when every optional batch runs: matches 5 (rows, sport, the viewer's participation and
     // application, participant tally), team matches 3 (rows, sport, game), teams 5 (rows, sport, region, profile, recruitment),
-    // team roles 1, schedules 5 (rows, guest recruitment, live teams, hidden team matches, operator teams).
+    // team roles 1, schedules 5 (rows, guest recruitment, live teams, hidden team matches, operator teams), tournaments 3 (rows, sport,
+    // confirmed team count), fixtures 8 (rows, host team, opponent, tournament details, tournament, game, visibility policy, official
+    // result), invites 4 (rows, team, team profile, team region), players 2 (rows, profile).
     const smallStatements = await statementsFor(() => service.messages(as(ids.c), small.id, { limit: 50 }));
-    expect(smallStatements).toBeLessThanOrEqual(9 + 5 + 3 + 5 + 1 + 5);
+    expect(smallStatements).toBeLessThanOrEqual(9 + 5 + 3 + 5 + 1 + 5 + 3 + 8 + 4 + 2);
     expect(await statementsFor(() => service.messages(as(ids.c), large.id, { limit: 50 }))).toBe(smallStatements);
 
     // The room list previews each room's last card with the lightweight overlay: one more batch per kind, never per room.
     const listWithFew = await statementsFor(() => service.rooms(as(ids.c), { roomType: 'team', limit: 50 }));
-    await cardRoom('Share more', 6, 43, 'match');
+    await cardRoom('Share more', 3, 43, 'match');
     expect(await statementsFor(() => service.rooms(as(ids.c), { roomType: 'team', limit: 50 }))).toBe(listWithFew);
   });
 

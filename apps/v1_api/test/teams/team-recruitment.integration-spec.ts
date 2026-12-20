@@ -180,7 +180,10 @@ describe('팀원 모집 계약', () => {
     await as(ownerId).post(`/teams/${teamId}/recruitment`, body({ positions: ['FIXO'] })).expect(201);
     await as(otherOwnerId).post(`/teams/${otherTeamId}/recruitment`, body({ positions: ['PIVO'] })).expect(201);
 
-    expect(await recruitingIds(`?sportId=${sportId}&preferPositions=PIVO&preferRegionId=${cityId}`)).toEqual([otherTeamId, teamId]);
+    expect(await recruitingIds(`?sportId=${sportId}&preferPositions=PIVO`)).toEqual([otherTeamId, teamId]);
+    // 내 지역을 알면 지역 밖 팀은 내 포지션을 구해도 추천이 아니다 — 내 지역 팀이 앞에 온다.
+    expect(await recruitingIds(`?sportId=${sportId}&preferPositions=PIVO&preferRegionId=${cityId}`)).toEqual([teamId, otherTeamId]);
+    expect(await recruitingIds(`?sportId=${sportId}&preferPositions=PIVO&preferRegionId=${otherCityId}`)).toEqual([otherTeamId, teamId]);
     expect(await recruitingIds(`?sportId=${sportId}&preferRegionId=${cityId}`)).toEqual([teamId, otherTeamId]);
     expect(await recruitingIds(`?regionId=${cityId}`)).toEqual([teamId]);
     expect(await recruitingIds(`?sportId=${sportId}&positions=PIVO`)).toEqual([otherTeamId]);
@@ -217,6 +220,9 @@ describe('팀원 모집 계약', () => {
     expect(await match(`&preferSportIds=${sportId}&preferAgeGroup=30s`)).toBe(true);
     expect(await match(`&preferSportIds=${sportId}&preferAgeGroup=40s`)).toBe(false);
     expect(await match(`&preferSportIds=other-sport`)).toBe(false);
+    // 내 활동 지역(시/도)을 보내면 그 시/도(하위 구/군 포함) 팀만 추천이다.
+    expect(await match(`&preferSportIds=${sportId}&preferRegionId=${cityId}`)).toBe(true);
+    expect(await match(`&preferSportIds=${sportId}&preferRegionId=${otherCityId}`)).toBe(false);
     expect((await as(ownerId).get(`/teams/${teamId}/recruitment`).expect(200)).body.data.ageGroups).toEqual(['20s', '30s']);
   });
 

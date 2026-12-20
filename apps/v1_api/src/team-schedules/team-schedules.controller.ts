@@ -29,7 +29,6 @@ import { TeamSchedulesService } from './team-schedules.service';
  * team-schedules.module.ts to avoid two controllers claiming the same method+path:
  *   - self-only RSVP (PUT .../attendance/me): ScheduleAttendanceController
  *   - guest recruitment + applications: GuestRecruitmentController
- *   - reminder trigger (POST .../reminders): ScheduleRemindersController
  *   - my-schedule (GET me/schedule): MyScheduleController
  */
 @Controller()

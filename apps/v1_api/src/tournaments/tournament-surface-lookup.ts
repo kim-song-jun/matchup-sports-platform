@@ -137,6 +137,16 @@ export async function findPublicCompetitionDetail<Args extends Prisma.V1Tourname
   return result as Prisma.V1TournamentGetPayload<Args> | null;
 }
 
+/** 위 단건 조회와 같은 조건의 여러 건 조회 — 채팅 카드처럼 한 화면에 여러 대회가 있을 때 한 번에 묻는다. */
+export async function findPublicCompetitionDetails<Args extends Prisma.V1TournamentFindManyArgs>(
+  db: { v1Tournament: { findMany: (args: Prisma.V1TournamentFindManyArgs) => Prisma.PrismaPromise<unknown> } },
+  args: Args,
+): Promise<Array<Prisma.V1TournamentGetPayload<Args>>> {
+  const { where, ...rest } = args;
+  const rows = await db.v1Tournament.findMany({ ...rest, where: publicCompetitionDetailWhere(where) });
+  return rows as Array<Prisma.V1TournamentGetPayload<Args>>;
+}
+
 /** 위 단건 조회가 찾을 수 있는 대회의 id 들. 쿼리 한 번으로 묻고, 빈 목록이면 묻지 않는다. */
 export async function findPublicCompetitionDetailIds(
   db: { v1Tournament: { findMany: (args: Prisma.V1TournamentFindManyArgs) => Prisma.PrismaPromise<unknown> } },

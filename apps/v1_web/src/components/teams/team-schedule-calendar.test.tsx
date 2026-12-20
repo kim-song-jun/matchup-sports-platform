@@ -297,7 +297,7 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     expect(row.getByRole('button', { name: '정기 훈련 불참' })).toBeInTheDocument();
   });
 
-  it('이미 응답했으면 내 응답만, 취소된 일정은 흐린 줄에 "취소됨", 지난 일정은 "완료" — 둘 다 버튼 없이', async () => {
+  it('이미 응답했으면 내 응답만, 취소된 일정은 보조색 줄에 "취소됨", 지난 일정은 "완료" — 둘 다 버튼 없이', async () => {
     data({
       schedules: [
         schedule({ id: 'answered', title: '답한 훈련', myAttendanceStatus: 'NOT_GOING' }),

@@ -1221,14 +1221,15 @@ export class ProfileService {
   }
 
   private async assertWithdrawable(userId: string) {
-    const [ongoingMatch, teamAuthority] = await Promise.all([
-      this.prisma.v1MatchParticipant.findFirst({
+    const [ongoingMatchRoles, teamAuthority] = await Promise.all([
+      this.prisma.v1MatchParticipant.findMany({
         where: {
           userId,
           status: 'active',
           match: { status: { in: ['recruiting', 'closed'] }, deletedAt: null },
         },
-        select: { id: true },
+        select: { role: true },
+        distinct: ['role'],
       }),
       this.prisma.v1TeamMembership.findFirst({
         where: {
@@ -1241,10 +1242,12 @@ export class ProfileService {
       }),
     ]);
 
-    if (ongoingMatch) {
+    if (ongoingMatchRoles.length > 0) {
       throw new ConflictException({
         code: 'WITHDRAWAL_BLOCKED_ACTIVE_MATCH',
         message: '진행 중인 매치가 있어 탈퇴할 수 없어요. 매치를 종료하거나 나간 뒤 다시 시도해주세요.',
+        // The user's hosted matches and joined matches are listed on different screens, so the client needs the roles.
+        details: { roles: ongoingMatchRoles.map(({ role }) => role).sort() },
       });
     }
     if (teamAuthority) {

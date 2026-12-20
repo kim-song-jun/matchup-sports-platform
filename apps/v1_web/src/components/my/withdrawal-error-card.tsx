@@ -11,10 +11,14 @@ export function WithdrawalErrorCard({ error }: { error: unknown }) {
         <div className="tm-text-label">{guidance.title}</div>
         <div className="tm-text-caption" style={{ marginTop: 6 }}>{guidance.message}</div>
       </div>
-      {guidance.resolve ? (
-        <Link className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" href={guidance.resolve.href} style={{ marginTop: 12 }}>
-          {guidance.resolve.label}
-        </Link>
+      {guidance.resolve.length > 0 ? (
+        <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+          {guidance.resolve.map((link) => (
+            <Link key={link.href} className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" href={link.href}>
+              {link.label}
+            </Link>
+          ))}
+        </div>
       ) : (
         <>
           <p className="tm-text-caption" style={{ margin: '12px 0 0', lineHeight: 1.6 }}>

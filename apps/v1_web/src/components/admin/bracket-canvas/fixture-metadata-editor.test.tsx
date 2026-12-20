@@ -13,8 +13,10 @@ vi.mock('@/hooks/use-tournament-period-settings', () => ({
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1PlaceSearch: () => ({ data: undefined, isFetching: false, isError: false }),
   useV1PublicKakaoMapsKey: () => ({ data: { kakaoMapsJsKey: null }, isLoading: false }),
-  useV1UpdateFixture: () => ({ mutateAsync: save, isPending: false }),
   useV1TournamentFields: () => ({ data: { items: fields.items }, isPending: false, isError: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
+  useV1UpdateFixture: () => ({ mutateAsync: save, isPending: false }),
 }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({ useV1SetBracketSources: () => ({ mutateAsync: vi.fn(), isPending: false }) }));
 const registeredFields = [{ id: 'field-a', name: 'A구장', active: true }, { id: 'field-b', name: 'B구장', active: true }];

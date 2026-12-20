@@ -5,12 +5,14 @@ import { LeagueInfoExtras } from './league-info-extras';
 const league = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => true }));
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminLeagueMatch: () => league.value,
   useV1UploadImages: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useV1UpdateLeagueCoverImage: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1UpdateLeagueVenue: () => ({ mutate: vi.fn(), isPending: false }),
   useV1PlaceSearch: () => ({ data: undefined, isFetching: false, isError: false, error: null }),
   useV1PublicKakaoMapsKey: () => ({ data: { kakaoMapsJsKey: null }, isLoading: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1AdminLeagueMatch: () => league.value,
+  useV1UpdateLeagueCoverImage: () => ({ mutate: vi.fn(), isPending: false }),
+  useV1UpdateLeagueVenue: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 describe('LeagueInfoExtras', () => {

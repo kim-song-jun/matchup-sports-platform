@@ -22,7 +22,7 @@ import {
   useV1AdminUser,
   useV1DeleteAdminUser,
   useV1ReleaseAdminUserPhone,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-moderation';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';

@@ -4,7 +4,8 @@ import { makeBracket, makeFixture, makeGroup, makeSlot } from '@/test/bracket-ca
 import { useTeamPlacement } from './use-team-placement';
 
 const mocks = vi.hoisted(() => ({ assign: vi.fn(), update: vi.fn() }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1UpdateFixture: () => ({ mutate: mocks.update, isPending: false }) }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({ useV1UpdateFixture: () => ({ mutate: mocks.update, isPending: false }) }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({ useV1AssignTournamentSlot: () => ({ mutate: mocks.assign, isPending: false }) }));
 
 const member = (groupId: string, registrationId: string) => ({ id: `gt-${registrationId}`, groupId, registrationId, teamName: registrationId, sortOrder: 0, createdAt: '' });

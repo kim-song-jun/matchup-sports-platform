@@ -23,10 +23,12 @@ const visibilityMutate = vi.hoisted(() => vi.fn());
 const openMutate = vi.hoisted(() => vi.fn());
 const closeMutate = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1TournamentStaffAssignments: () => ({ data: { items: [] }, isPending: false, isError: false, error: null }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatch: () => query.value,
   useV1ChangeLeagueState: () => ({ mutate: changeMutate, isPending: false }),
   useV1UpdateLeagueVisibility: () => ({ mutate: visibilityMutate, isPending: false, isError: false, isSuccess: false, error: null }),
-  useV1TournamentStaffAssignments: () => ({ data: { items: [] }, isPending: false, isError: false, error: null }),
   useV1OpenLeagueRegistration: () => ({ mutate: openMutate, isPending: false }),
   useV1UpdateLeagueEntryFee: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useV1CloseLeagueRegistration: () => ({ mutate: closeMutate, isPending: false }),

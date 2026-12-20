@@ -15,12 +15,12 @@ import { ScoreboardEntryButton, ScoreboardEntrySheet } from '@/components/scoreb
 import { GateConfirmModal } from '@/components/admin/operation-flag-gate-confirm-modal';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import {
-  useV1AdminMe,
   useV1AdminTournament,
   useV1ChangeTournamentStatus,
   useV1UpdateTournamentVisibility,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import { canWriteTournamentAdmin, deriveTournamentAdminRole, type TournamentAdminRole } from '@/lib/admin-tournament-role';
 import { useTournamentOpsAccess } from './tournament-ops-quick-links';

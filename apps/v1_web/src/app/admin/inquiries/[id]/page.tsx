@@ -23,7 +23,7 @@ import {
   useV1ChangeTeamStatus,
   useV1ReplyAdminInquiry,
   useV1UpdateAdminInquiryReply,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';

@@ -6,9 +6,12 @@ import AdminLeagueHubPage from './page';
 
 const leagueListMock = vi.fn();
 
-vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminLeagueMatchList: (...args: unknown[]) => leagueListMock(...args),
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1AdminLeagueMatchList: (...args: unknown[]) => leagueListMock(...args),
   useV1UpdateLeagueVisibility: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useV1AdminLeagueSeriesList: () => ({ data: { items: [] }, isPending: false, isError: false, refetch: vi.fn() }),
 }));

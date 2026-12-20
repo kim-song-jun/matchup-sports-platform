@@ -37,6 +37,7 @@ export const makeAuth = (status: FixtureStatus, id = PENDING, phoneVerified = fa
   socialSignupPrefill: null,
   socialSignupCanDefer: false,
   analyticsUserId: null,
+  memberAccess: false,
   termsCompliance: compliance(true),
 });
 export const authSession = (auth: V1AuthMe, nextRoute?: string): V1AuthSessionResponse => ({

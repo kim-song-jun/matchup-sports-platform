@@ -874,6 +874,14 @@ export function TournamentDetailView({
      두고 IntersectionObserver로 서로 안 겹치게 껐었는데, 하단 CTA를 없애 그 관측
      로직째로 지운다 — 오너 요구("CTA 동시 노출 금지")는 하나만 있으면 자동으로 지켜진다. */
   const bracketCtaLabel = getBracketEntryCtaLabel(tournament.status, isLeagueMirror, isEntryLive);
+  const hasEntryRow = Boolean(bracketCtaLabel) && (!showsApplyCta || showsPublicLeagueLiveCta);
+  // 리그는 상세 이미지 표시 옵션과 무관하게 저장된 커버를 쓴다.
+  const detailImageSrc = (tournament.kind === 'regular_league' ? tournament.coverImageUrl : resolveTournamentImage(tournament, 'detail'))?.trim() || null;
+  // 못 불러온 사진은 사진이 없는 것과 같은 배치여야 해서 실패한 주소를 여기서도 안다.
+  const [failedPhotoSrc, setFailedPhotoSrc] = useState<string | null>(null);
+  const hasDetailPhoto = detailImageSrc !== null && detailImageSrc !== failedPhotoSrc;
+  // 첫 요소는 위 요소에서 20px 아래에서 시작한다. 진입 줄은 아래 여백(12px)+본문 상단 여백(8px)이 이미 20px 이다.
+  const heroLeadMargin = hasDetailPhoto ? 20 : hasEntryRow ? 0 : 'var(--spacing-3)';
 
   /* ── Prize card — rendered in left column just after metric strip ── */
   const prizeCard = hasPrize ? (
@@ -950,20 +958,18 @@ export function TournamentDetailView({
      layout and the completed layout, which relocates it above the result hero (TARGET §1). ── */
   const headerIdentitySection = (
     <>
-    {(tournament.kind === 'regular_league'
-      ? Boolean(tournament.coverImageUrl?.trim())
-      : tournament.showDetailImage !== false) ? (
-      <div className="mb-4 aspect-video overflow-hidden rounded-[var(--radius-container)] bg-[var(--grey50)]">
-        <TournamentCampaignMedia
-          src={tournament.kind === 'regular_league' ? tournament.coverImageUrl : resolveTournamentImage(tournament, 'detail')}
-          sportCode={tournament.sport?.code ?? ''}
-          alt={`${tournament.title} 대표 이미지`}
-          className="h-full w-full object-contain"
-          sizes="(min-width: 1024px) 680px, (min-width: 768px) 600px, 100vw"
-          eager
-        />
-      </div>
-    ) : null}
+    {/* 실제 사진이 없으면(또는 못 불러오면) 종목 공통 그림 칸을 만들지 않는다 — 제목 블록이 첫 줄이다. */}
+    <TournamentCampaignMedia
+      src={detailImageSrc}
+      sportCode={tournament.sport?.code ?? ''}
+      alt={`${tournament.title} 대표 이미지`}
+      className="h-full w-full object-contain"
+      frameClassName="mb-4 aspect-video overflow-hidden rounded-[var(--radius-container)] bg-[var(--grey50)]"
+      sizes="(min-width: 1024px) 680px, (min-width: 768px) 600px, 100vw"
+      hideFallback
+      onLoadError={() => setFailedPhotoSrc(detailImageSrc)}
+      eager
+    />
     <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16 }}>
       <div
         aria-hidden="true"
@@ -1031,7 +1037,7 @@ export function TournamentDetailView({
   const leftContent = (
     <>
       {/* ── Section 1: Header ── */}
-      <section aria-label="대회 기본 정보" style={{ marginTop: 20 }}>
+      <section aria-label="대회 기본 정보" style={{ marginTop: heroLeadMargin }}>
         {headerIdentitySection}
         {!entryInAside ? entrySection : null}
         {tournament.previousSeason ? (
@@ -1187,7 +1193,7 @@ export function TournamentDetailView({
   const completedVenueAddress = tournament.venueAddress?.trim();
   const completedLeftContent = (
     <>
-      <section aria-label="대회 기본 정보" style={{ marginTop: 20 }}>
+      <section aria-label="대회 기본 정보" style={{ marginTop: heroLeadMargin }}>
         {headerIdentitySection}
         {entrySection}
         {tournament.previousSeason ? (
@@ -1637,7 +1643,7 @@ export function TournamentDetailView({
           1차 CTA로 남긴다(토스 루브릭: 카드당 주요 CTA 1개).
           진행 중인 정규 리그는 신청 가능 여부와 별개로 경기 일정·라이브 진입을 모든
           방문자에게 제공한다. 데스크톱은 대회와 같은 우측 진행 레일을 사용한다. */}
-      {bracketCtaLabel && (!showsApplyCta || showsPublicLeagueLiveCta) ? (
+      {hasEntryRow ? (
         <div
           className="tm-tournament-detail-entry tm-hide-desktop"
         >

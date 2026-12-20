@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { Star } from 'lucide-react';
 import { isOptimizableImagePath, publicAssetPath } from '@/lib/assets';
-import { useV1AdminTournamentReviews, useV1HideReview, useV1UnhideReview } from '@/hooks/use-v1-api';
+import { useV1AdminTournamentReviews, useV1HideReview, useV1UnhideReview } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentReview } from '@/types/api';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { extractErrorMessage } from '@/lib/error-message';

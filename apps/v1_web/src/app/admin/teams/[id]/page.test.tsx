@@ -14,8 +14,11 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'team-1' }),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: hooks.capabilities } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1RenameArchivedTeam: () => ({ mutate: hooks.renameMutate, isPending: false }),
   useV1AdminTeam: () => ({
     data: {

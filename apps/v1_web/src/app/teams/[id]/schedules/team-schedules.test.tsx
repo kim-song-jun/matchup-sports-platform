@@ -34,6 +34,10 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
   ...scheduleApiMocks,
 }));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
+  ...scheduleApiMocks,
+}));
 
 const publicRecordMocks = vi.hoisted(() => ({ usePublicMatch: vi.fn() }));
 

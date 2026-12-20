@@ -6,7 +6,7 @@ import { AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { SideSheet } from '@/components/v1-ui/side-sheet';
-import { useV1PublishTournamentBracket, useV1UnpublishTournamentBracket } from '@/hooks/use-v1-api';
+import { useV1PublishTournamentBracket, useV1UnpublishTournamentBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';

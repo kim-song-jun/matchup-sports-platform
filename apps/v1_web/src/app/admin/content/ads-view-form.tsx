@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
 import { useV1CreateAdCampaign, useV1UpdateAdCampaign } from '@/hooks/use-v1-ads';
-import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/use-v1-api';
+import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/admin/use-v1-admin-console';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import type { V1AdCampaign } from '@/types/ads';
 import { AdChannelFields, AdTextField } from './ads-view-form-fields';

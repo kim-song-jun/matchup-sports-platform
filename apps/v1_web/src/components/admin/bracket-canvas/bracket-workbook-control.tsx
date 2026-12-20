@@ -5,7 +5,7 @@ import type { Workbook } from 'exceljs';
 import type { CourtChoice } from '@/lib/fixture-assignment';
 import type { FixtureEdit } from '@/lib/bracket-workbook';
 import { extractErrorMessage } from '@/lib/error-message';
-import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { AdminButton, AdminToolDisclosure } from '@/components/admin';
 import type { V1AdminTournamentBracket } from '@/types/api';
 

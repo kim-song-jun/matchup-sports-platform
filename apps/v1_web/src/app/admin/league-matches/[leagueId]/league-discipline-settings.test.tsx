@@ -4,7 +4,8 @@ import type { V1AdminLeagueDetail } from '@/types/league-match';
 import { LeagueDisciplineSettings } from './league-discipline-settings';
 
 const { save } = vi.hoisted(() => ({ save: vi.fn() }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1UpdateLeagueDiscipline: () => ({ mutateAsync: save, isPending: false }) }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({ useV1UpdateLeagueDiscipline: () => ({ mutateAsync: save, isPending: false }) }));
 const league = (extra: Partial<V1AdminLeagueDetail> = {}): V1AdminLeagueDetail => ({
   leagueId: 'league-1', yellowAccumulationLimit: null, redCardSuspensionMatches: null, fixtures: [], ...extra,
 } as V1AdminLeagueDetail);

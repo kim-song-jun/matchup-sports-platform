@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { isUnauthenticatedError } from '@/lib/api-client';
 import { browserAppRoute } from '@/lib/app-route';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';

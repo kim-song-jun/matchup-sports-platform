@@ -25,9 +25,12 @@ const { inquiryMock, adminMeMock, blockMock, suspendMock, replyMock, updateReply
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'inq-1' }) }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminInquiry: () => inquiryMock(),
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => adminMeMock(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
+  useV1AdminInquiry: () => inquiryMock(),
   useV1BlockReportedTeam: () => blockMock(),
   useV1ChangeTeamStatus: () => suspendMock(),
   useV1ReplyAdminInquiry: () => replyMock(),

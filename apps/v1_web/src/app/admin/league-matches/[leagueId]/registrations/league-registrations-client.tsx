@@ -3,7 +3,7 @@
 import { AdminToasts } from '@/components/admin';
 import { RegistrationsTab } from '@/app/admin/tournaments/[id]/registrations-tab';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { describeLeagueRegistrationWindow } from '@/lib/league-registration-copy';
 import { deriveRegistrationSetupSteps } from '@/lib/league-registration-setup';
 import { leagueLifecycleLabel } from '@/lib/v1-status-labels';

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
-import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useV1AdminBracket } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { collectLockedSlotIds } from '@/lib/bracket-canvas-layout';

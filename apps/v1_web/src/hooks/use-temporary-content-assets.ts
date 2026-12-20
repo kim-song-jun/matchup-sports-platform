@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/use-v1-api';
+import { useV1DeleteAdminContentAsset, useV1UploadAdminContentAsset } from '@/hooks/admin/use-v1-admin-console';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminContentAsset, V1RichContentDocument, V1RichContentNode } from '@/types/api';
 

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { AdminDataTable, AdminEmpty, AdminFilterBar, AdminStatusPill } from '@/components/admin';
-import { useV1AdminLeagueSeriesList } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueSeriesList } from '@/hooks/admin/use-v1-admin-leagues';
 import type { V1LeagueSeriesListItem } from '@/types/league-series';
 
 /**

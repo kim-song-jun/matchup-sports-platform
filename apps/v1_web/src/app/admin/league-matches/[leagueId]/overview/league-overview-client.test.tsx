@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
   refetchSettings: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatch: () => mocks.league,
   useV1AdminLeagueTeams: () => ({ data: { leagueId: 'league-1', teams: mocks.teams } }),
 }));

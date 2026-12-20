@@ -43,6 +43,18 @@ function matchingMemberships(memberships: readonly Membership[], query: Membersh
   });
 }
 
+/** Logs `<label>:<model>.<method>` for each query, so a test can tell snapshot reads from the rest. */
+function tracked<T extends object>(client: T, label: string, log: string[]): T {
+  return Object.fromEntries(Object.entries(client).map(([model, delegate]) => [model,
+    typeof delegate === 'object' && delegate !== null
+      ? Object.fromEntries(Object.entries(delegate).map(([method, fn]) => [method, (...args: unknown[]) => {
+        log.push(`${label}:${model}.${method}`);
+        return (fn as (...callArgs: unknown[]) => unknown)(...args);
+      }]))
+      : delegate,
+  ])) as T;
+}
+
 type Revision = { id: string; gameId: string; revision: number; state: string; supersedesId?: string | null; reason?: string };
 type FakeRecord = { version: number; goals: unknown[]; subMatches: unknown[]; confirmations: unknown[]; officialAt: Date | null };
 
@@ -218,15 +230,21 @@ function createFake(options: {
     },
     v1TeamMatchRecordChange: {
       findUnique: async () => null,
-      findMany: async () => [...changes].reverse().map((row) => ({ ...row, id: randomUUID(), goalId: null, subMatchId: null, before: null, after: null, createdAt: new Date() })),
+      findMany: async (args: { where: { version?: { lte: number } } }) => [...changes].reverse()
+        .filter((row) => args.where.version === undefined || row.version <= args.where.version.lte)
+        .map((row) => ({ ...row, id: randomUUID(), goalId: null, subMatchId: null, before: null, after: null, createdAt: new Date() })),
       create: async (args: { data: { version: number; actorUserId: string; actorName: string; action: string } }) => {
         changes.push(args.data);
         return args.data;
       },
     },
   };
-  const prisma = { $transaction: async <T>(fn: (client: typeof tx) => Promise<T>) => fn(tx) } as unknown as PrismaService;
-  return { service: new TeamMatchRecordService(prisma), changes, game, writes, audits, identityLinks, consentSnapshots };
+  const queries: string[] = [];
+  const prisma = {
+    ...tracked(tx, 'db', queries),
+    $transaction: async <T>(fn: (client: typeof tx) => Promise<T>) => fn(tracked(tx, 'tx', queries)),
+  } as unknown as PrismaService;
+  return { service: new TeamMatchRecordService(prisma), changes, game, writes, audits, identityLinks, consentSnapshots, queries };
 }
 
 it.each(['cancelled', 'archived'])('%s record is absent for guests/team managers, while active admins retain the record', async (status) => {
@@ -725,7 +743,7 @@ function createExistingResultFake(options: {
     v1OperationAudit: { findMany: async () => [] },
     v1TeamMatchRecordChange: { findMany: async () => [], findUnique: async () => null },
   };
-  const prisma = { $transaction: async <T>(fn: (client: typeof tx) => Promise<T>, transaction: unknown) => {
+  const prisma = { ...tx, $transaction: async <T>(fn: (client: typeof tx) => Promise<T>, transaction: unknown) => {
     transactionOptions.push(transaction);
     return fn(tx);
   } } as unknown as PrismaService;
@@ -904,5 +922,43 @@ describe('TeamMatchRecordService — public goal period metadata (#1694 finding 
     const { service } = createFake({ memberships: [], official: true });
     const view = await service.read(null, 'tm-1');
     expect(view.goalEvents).toEqual([{ sideId: 'side-home', participantName: '홈 선수', minute: 10, ownGoal: false, subMatchId: null }]);
+  });
+});
+
+
+describe('TeamMatchRecordService — read snapshot boundary', () => {
+  function linkedAwayPlayer(official: boolean) {
+    const fixture = createFake({ memberships: [], official });
+    fixture.game.participants[1].userId = null;
+    fixture.identityLinks.push({ participantId: 'p-away', userId: 'away-player', linkId: 'link-away' });
+    return fixture;
+  }
+
+  it.each([false, true])('official=%s: only game state is read in the snapshot, and identity links are looked up once', async (official) => {
+    const { service, queries } = linkedAwayPlayer(official);
+
+    const view = await service.read(user('away-player'), 'tm-1');
+
+    expect(view).toMatchObject({ participant: true, ownSideId: 'side-away', phase: official ? 'official' : 'live' });
+    expect(view.participants.find((participant) => participant.id === 'p-away')).toMatchObject({ guest: false });
+    expect(queries.filter((query) => query.startsWith('tx:'))).toEqual(['tx:v1Game.findUnique']);
+    expect(queries.filter((query) => query.endsWith('v1ParticipantIdentityLinkCurrent.findMany'))).toEqual(['db:v1ParticipantIdentityLinkCurrent.findMany']);
+  });
+
+  it('skips the identity-link lookup when every roster entry has an account', async () => {
+    const { service, queries } = createFake({ memberships: [] });
+    await service.read(user('home-player'), 'tm-1');
+    expect(queries.filter((query) => query.endsWith('v1ParticipantIdentityLinkCurrent.findMany'))).toEqual([]);
+  });
+
+  it('history never runs ahead of the snapshot version when a change commits after the snapshot', async () => {
+    const { service, changes } = createFake({ memberships: [] });
+    await service.mutate(user('home-player'), 'tm-1', { ...addGoal('side-home'), participantId: 'p-home' });
+    changes.push({ version: 2, actorUserId: 'away-player', actorName: '원정 선수', action: 'add' });
+
+    const view = await service.read(user('home-player'), 'tm-1');
+
+    expect(view.version).toBe(1);
+    expect(view.history.map((change) => change.version)).toEqual([1]);
   });
 });

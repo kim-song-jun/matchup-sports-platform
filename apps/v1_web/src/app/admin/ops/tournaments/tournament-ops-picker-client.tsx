@@ -4,7 +4,7 @@ import { AlertCircle } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatchList } from '@/hooks/admin/use-v1-admin-leagues';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminKstDateTime } from '@/lib/date-utils';

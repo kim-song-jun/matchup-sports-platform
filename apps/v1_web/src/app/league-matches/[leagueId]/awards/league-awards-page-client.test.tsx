@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
-import { useV1ActivePopup, useV1LeagueMatch, useV1LeagueMatchPlayerRecords, useV1LeagueMatchStandings } from '@/hooks/use-v1-api';
+import { useV1LeagueMatch, useV1LeagueMatchPlayerRecords, useV1LeagueMatchStandings } from '@/hooks/use-v1-api';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 import { LeagueAwardsPageClient } from './league-awards-page-client';
@@ -20,13 +21,15 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1LeagueMatch: vi.fn(),
+  useV1LeagueMatchStandings: vi.fn(),
+  useV1LeagueMatchPlayerRecords: vi.fn(),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1ActivePopup: vi.fn(),
   // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
   useV1AuthMe: vi.fn(() => ({ data: undefined })),
   useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
-  useV1LeagueMatch: vi.fn(),
-  useV1LeagueMatchStandings: vi.fn(),
-  useV1LeagueMatchPlayerRecords: vi.fn(),
   // Providers 안의 ThemeProvider가 전역으로 호출한다(<Providers>로 렌더하는 모든 테스트가 이 두 훅을 mocking해야 한다).
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),

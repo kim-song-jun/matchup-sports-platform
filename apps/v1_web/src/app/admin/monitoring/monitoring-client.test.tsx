@@ -17,7 +17,8 @@ vi.mock('@/components/admin/sms-failure-table', () => ({
 }));
 
 const summaryMock = vi.fn();
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMonitoringSummary: () => summaryMock(),
 }));
 

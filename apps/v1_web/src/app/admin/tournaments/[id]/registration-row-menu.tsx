@@ -3,7 +3,7 @@
 import { Ellipsis } from 'lucide-react';
 import { ActionMenu } from '@/components/v1-ui/action-menu';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
-import { useV1ExportRosterCsv } from '@/hooks/use-v1-api';
+import { useV1ExportRosterCsv } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentRegistration } from '@/types/api';
 import { runCsvExport } from './registration-csv';
 import {

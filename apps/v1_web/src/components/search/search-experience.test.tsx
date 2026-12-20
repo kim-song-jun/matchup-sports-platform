@@ -98,59 +98,35 @@ describe('SearchExperience GA events', () => {
     );
   });
 
-  // 감사 결함 재현: '/league-matches' 는 매치/팀매치/팀과 함께 조회되지 않아서 리그명을
-  // 그대로 검색해도 0건이었다(그룹 C, Task 153 Wave 3). GET /league-matches 에는 서버
-  // 텍스트 query 필터가 없어(ListLeagueMatchesQueryDto) search-experience.tsx 가 클라이언트
-  // 에서 제목/시리즈명을 substring 매칭한다 — 그 매칭이 실제로 리그를 domain에 반영하는지,
-  // 그리고 무관한 제목의 리그는 걸러내는지를 검증한다.
-  it('includes leagues whose title matches the query in results and the league domain', async () => {
-    // Given: only the league domain has a matching item ('Futsal' 대소문자 무시 substring),
-    // 무관한 리그('배드민턴 챔피언십')는 매칭돼선 안 된다.
+  // Leagues are filtered by the server (`GET /league-matches?query=`), so every league it returns is a result —
+  // the screen must not drop one because its own title lacks the query (it can match through its series title).
+  it('counts every league the server returns in the results and the league domain', async () => {
     apiMocks.matches = { items: [] };
     apiMocks.teamMatches = { items: [] };
     apiMocks.teams = { items: [] };
-    apiMocks.leagues = {
-      items: [
-        {
-          leagueId: 'league-1',
-          title: '성수 Futsal 리그',
-          state: 'active',
-          startsOn: '2026-09-01T00:00:00.000Z',
-          endsOn: '2026-11-30T00:00:00.000Z',
-          sport: { sportId: 's1', code: 'futsal', name: '풋살' },
-          region: { regionId: 'r1', name: '성동구' },
-          seriesId: null,
-          tier: null,
-          tierLabel: null,
-          seasonNo: null,
-          seriesTitle: null,
-          teamCount: 8,
-        },
-        {
-          leagueId: 'league-2',
-          title: '배드민턴 챔피언십',
-          state: 'active',
-          startsOn: '2026-09-01T00:00:00.000Z',
-          endsOn: '2026-11-30T00:00:00.000Z',
-          sport: { sportId: 's2', code: 'badminton', name: '배드민턴' },
-          region: { regionId: 'r1', name: '성동구' },
-          seriesId: null,
-          tier: null,
-          tierLabel: null,
-          seasonNo: null,
-          seriesTitle: null,
-          teamCount: 4,
-        },
-      ],
-    };
+    const league = (leagueId: string, title: string, seriesTitle: string | null) => ({
+      leagueId,
+      title,
+      state: 'active',
+      startsOn: '2026-09-01T00:00:00.000Z',
+      endsOn: '2026-11-30T00:00:00.000Z',
+      sport: { sportId: 's1', code: 'futsal', name: '풋살' },
+      region: { regionId: 'r1', name: '성동구' },
+      seriesId: null,
+      tier: null,
+      tierLabel: null,
+      seasonNo: null,
+      seriesTitle,
+      teamCount: 8,
+    });
+    apiMocks.leagues = { items: [league('league-1', '성수 Futsal 리그', null), league('league-2', '2026 가을 3부', 'Futsal 시리즈')] };
 
-    // When
     render(<SearchExperience state="results" />);
 
-    // Then — 매칭된 리그 1건만 domain에 반영되고, 무관한 리그는 세지 않는다.
     await waitFor(() =>
-      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 1, domain: 'league', search_source: 'url' }),
+      expect(analytics.trackEvent).toHaveBeenCalledWith('search', { queryLength: 6, resultCount: 2, domain: 'league', search_source: 'url' }),
     );
+    expect(screen.getByRole('button', { name: /2026 가을 3부/ })).toBeInTheDocument();
   });
 
   it('reports how the search started: URL on load, typed submit, recent chip', async () => {

@@ -16,7 +16,8 @@ const oneFailure = {
   acknowledgedAt: null,
 };
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1RecentPushFailures: () => ({
     data: state.failures,
     isLoading: false,

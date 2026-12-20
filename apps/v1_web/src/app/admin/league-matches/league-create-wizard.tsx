@@ -16,12 +16,12 @@ import {
   type TournamentPeriodSettingsResponse,
 } from '@/hooks/use-tournament-period-settings';
 import {
-  useV1CreateLeagueMatch,
-  useV1LineupSizeOptions,
   useV1MasterRegions,
   useV1MasterSports,
   useV1Teams,
 } from '@/hooks/use-v1-api';
+import { useV1CreateLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1LineupSizeOptions } from '@/hooks/admin/use-v1-admin-tournaments';
 import { formatEntryFee, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';

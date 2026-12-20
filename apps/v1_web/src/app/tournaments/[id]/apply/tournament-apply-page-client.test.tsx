@@ -24,6 +24,10 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
   ...tournamentApplyApiMocks,
 }));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
+  ...tournamentApplyApiMocks,
+}));
 
 vi.mock('@/lib/analytics', () => ({
   trackEvent: vi.fn(),

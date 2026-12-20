@@ -11,7 +11,6 @@ import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 import { InlineChevronLink } from './inline-chevron-link';
 import {
-  useV1AuthMe,
   useV1ClaimableParticipants,
   useV1LeagueClaimableParticipants,
   useV1LeagueRequestIdentityLink,
@@ -19,6 +18,7 @@ import {
   useV1TeamMatchClaimableParticipants,
   useV1TeamMatchRequestIdentityLink,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 
 /**
  * "이 경기에 뛰었는데 내 기록이 없나요?" (Task 154 P0-5, 사용자 선택 B안).

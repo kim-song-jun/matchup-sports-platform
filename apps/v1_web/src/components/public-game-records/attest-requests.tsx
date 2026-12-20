@@ -7,9 +7,9 @@ import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error
 import { hasStoredV1Session } from '@/lib/session-storage';
 import {
   useV1AttestIdentityLink,
-  useV1AuthMe,
   useV1PendingIdentityLinkRequests,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 
 /**
  * 기록 연결 승인함 (attest UI C안, 2026-08-26).

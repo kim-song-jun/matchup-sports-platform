@@ -13,7 +13,7 @@ import { BracketCanvasResponsive } from '@/components/admin/bracket-canvas/brack
 import { BracketCanvasWorkspace } from '@/components/admin/bracket-canvas/bracket-canvas-workspace';
 import type { RegistrationsLoadState } from '@/components/admin/bracket-canvas/bracket-team-tray';
 import { BRACKET_CANVAS_WIDE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
-import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice } from '@/components/admin/stages/stage-tie-notice';
 import { pendingStageTieDecisions, unresolvedTiedTeamsByPool } from '@/lib/stage-ties';

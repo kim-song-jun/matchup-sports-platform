@@ -87,10 +87,12 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1TeamMatches: useV1TeamMatchesMock,
   useV1MasterSports: () => ({ data: [] }),
   useV1MasterRegions: () => ({ data: [], isPending: false }),
-  useV1AuthMe: () => ({ data: undefined, isPending: false }),
   useV1Profile: () => ({ data: undefined, isPending: false, isError: false }),
   useV1RecentSearches: () => ({ data: { items: [] }, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: () => ({ data: undefined, isPending: false }),
 }));
 
 vi.mock('./team-matches-page', () => ({
@@ -1781,6 +1783,26 @@ describe('TeamMatchListPageClient — 커서 페이지네이션 누적', () => {
 
     expect(screen.getByTestId('team-match-count')).toHaveTextContent('1');
     expect(screen.getByTestId('team-match-sport-counts')).toHaveTextContent('전체:1|풋살:1');
+  });
+
+  // 훅의 기본값은 폴링 없음이다(use-v1-api.team-match-expiry-refresh.test.tsx) — 이 화면만 직접 켠다.
+  it.each([
+    ['필터 없는 목록', '', (filters?: { includeFacets?: boolean }) => filters === undefined],
+    ['필터를 건 목록', 'sportId=futsal-id', (filters?: { sportId?: string; includeFacets?: boolean }) => filters?.sportId === 'futsal-id' && !filters.includeFacets],
+  ])('%s 조회는 15초마다 다시 받고, 건수 조회는 폴링하지 않는다', (_label, query, isVisibleList) => {
+    searchParamsRef.current = new URLSearchParams(query);
+    useV1TeamMatchesMock.mockImplementation(() => page([{ id: 'tm1', title: '풋살 팀매치' }], null));
+
+    render(<TeamMatchListPageClient />);
+
+    type Call = [{ includeFacets?: boolean; sportId?: string } | undefined, { enabled?: boolean; refetchInterval?: number | false } | undefined];
+    const calls = useV1TeamMatchesMock.mock.calls as Call[];
+    const visible = calls.filter(([filters, options]) => isVisibleList(filters) && options?.enabled !== false);
+    expect(visible.length).toBeGreaterThan(0);
+    for (const [, options] of visible) expect(options?.refetchInterval).toBe(15_000);
+    const counts = calls.filter(([filters]) => filters?.includeFacets === true);
+    expect(counts.length).toBeGreaterThan(0);
+    for (const [, options] of counts) expect(options?.refetchInterval).toBeUndefined();
   });
 });
 

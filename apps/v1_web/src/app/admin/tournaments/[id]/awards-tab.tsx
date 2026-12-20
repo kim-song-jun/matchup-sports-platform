@@ -7,7 +7,7 @@ import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AlertTriangle, X } from 'lucide-react';
 import { tournamentInfoHref } from './info-sections';
 import { useOptionalTournamentAdmin } from './tournament-admin-context';
-import { useV1AdminTournamentRegistrations, useV1AdminTournamentPlayers, useV1AdminTournamentAwards, useV1SetTournamentAwards, useV1AdminTournamentPlayerRecords, useV1AdminTournamentAwardSets, useV1SetTournamentAwardSets } from '@/hooks/use-v1-api';
+import { useV1AdminTournamentRegistrations, useV1AdminTournamentPlayers, useV1AdminTournamentAwards, useV1SetTournamentAwards, useV1AdminTournamentPlayerRecords, useV1AdminTournamentAwardSets, useV1SetTournamentAwardSets } from '@/hooks/admin/use-v1-admin-tournaments';
 import { AdminButton, AdminEmpty, AdminSelect, AdminTableSkeleton } from '@/components/admin';
 import { AwardRecommendationChips, type AwardRecommendation } from '@/components/admin/award-recommendation-chips';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';

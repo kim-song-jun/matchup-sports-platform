@@ -7,7 +7,8 @@ import { CampaignChromeBridge } from './campaign-chrome-bridge';
 
 const CAMPAIGN_PATH = '/tournaments/campaigns/seoul-futsal-open';
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1NotificationUnreadSummary: vi.fn(() => ({ data: { unreadCount: 0 } })),
 }));
 

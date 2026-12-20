@@ -1,6 +1,7 @@
 'use client';
 
-import { useV1AuthMe, useV1MasterRegions, useV1Profile } from '@/hooks/use-v1-api';
+import { useV1MasterRegions, useV1Profile } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { retryTransientFailure } from '@/lib/api-client';
 import { listRegionNotice, resolveListRegionPreference, resolveMyTeamRegion, type ListRegionNotice } from '@/lib/list-region-preference';
 

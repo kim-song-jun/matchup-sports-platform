@@ -7,7 +7,7 @@ import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useV1AdminReviewPolicySettings,
   useV1UpdateReviewPolicySettings,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-console';
 import { extractErrorMessage } from '@/lib/error-message';
 
 /** 자주 쓰는 기간을 한 번에 고르는 프리셋. 그 외 값은 직접 입력한다. */

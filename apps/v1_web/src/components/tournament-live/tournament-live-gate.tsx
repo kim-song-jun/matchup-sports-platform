@@ -5,10 +5,10 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { ShieldOff } from 'lucide-react';
 import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
 import {
-  useV1AuthMe,
   useV1MyTournamentStaffAssignments,
   useV1TournamentStaffAssignments,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { findMyTournamentGroup } from '@/hooks/use-v1-my-staff-assignments';
 import { getTournamentOpsOrigin, saveTournamentOpsOrigin } from '@/lib/session-storage';
 import { TOURNAMENT_STAFF_ENTRY_LABEL } from '@/lib/tournament-staff-entry-label';

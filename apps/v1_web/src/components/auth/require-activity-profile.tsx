@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { activityMissingFromAuthMe, buildActivityGateHref, currentReturnPath } from '@/lib/activity-profile-required';
 import { ActivityGateChecklist } from './activity-gate-checklist';
 import { hasPreviousInAppEntry, markAppInitiatedBack } from '@/lib/navigation-history';

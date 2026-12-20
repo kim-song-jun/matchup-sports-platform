@@ -36,6 +36,7 @@ import {
 } from '@/hooks/use-v1-api';
 import type { V1ChatMessage, V1ChatRoom, V1Notification } from '@/types/api';
 import type { ChatOutboxEntry } from '@/lib/chat-outbox-store';
+import { flattenChatPages } from '@/lib/chat-message-pages';
 import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './community-page';
 import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
@@ -188,7 +189,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const listVisible = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
   const listModel = useChatListPageModel(listVisible);
   const room = useV1ChatRoom(roomId);
-  const messages = useV1ChatMessages(roomId, { limit: 50 });
+  const messages = useV1ChatMessages(roomId);
   const send = useV1SendChatMessage(roomId);
   // 채팅 사진은 크기와 무관하게 다시 그려 촬영 위치(EXIF GPS)·기기 정보를 지운다.
   const uploadImages = useV1UploadImages({ stripMetadata: true });
@@ -205,7 +206,8 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const mySchedules = useV1MySchedule({ status: 'scheduled', from: shareFrom, limit: 30 }, { enabled: shareOpen });
   const joinedMatches = useV1MyMatches({ mode: 'joined', limit: 30 }, { enabled: shareOpen });
   const createdMatches = useV1MyMatches({ mode: 'created', limit: 30 }, { enabled: shareOpen });
-  const items = useMemo(() => [...(messages.data?.items ?? [])].reverse(), [messages.data]);
+  // Oldest first across every loaded page; the oldest is also the outbox's history boundary.
+  const items = useMemo(() => flattenChatPages(messages.data), [messages.data]);
   const serverIds = useMemo(() => ({
     messageIds: new Set(items.map((item) => item.messageId)),
     clientMessageIds: new Set(items.flatMap((item) => (item.mine && item.clientMessageId ? [item.clientMessageId] : []))),
@@ -243,9 +245,12 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   // 서버가 알려 준 막힘, 또는 방금 보내다 409 로 확인된 막힘 — 방은 열어 둔 채 입력창만 안내로 바꾼다.
   const composerBlock = room.data?.composer.blockedReason ?? composerBlockFromSendError(send.error) ?? textComposerBlock;
   const readOnlyNotice = composerBlock ? describeChatComposerBlock(composerBlock) : undefined;
-  const isError = room.isError || messages.isError;
+  // A failed older page stays on its own row with a retry; the room itself is still readable. An expired session
+  // is the room's failure wherever it shows up, so it still leads to the login.
+  const messagesFailed = messages.isError && (!messages.isFetchNextPageError || isUnauthenticatedError(messages.error));
+  const isError = room.isError || messagesFailed;
   // 4xx 는 다시 불러와도 같은 답이라 재시도 대신 나갈 길을 준다.
-  const loadErrorCause = isError ? pickChatRoomLoadError(room.error, messages.error) : null;
+  const loadErrorCause = isError ? pickChatRoomLoadError(room.error, messagesFailed ? messages.error : null) : null;
   const loadError = isError ? describeChatRoomLoadError(loadErrorCause) : null;
   const sessionExpired = isUnauthenticatedError(loadErrorCause);
   // 만료된 세션은 RequireAuth 와 같이 정리하고 로그인으로 보낸다(채팅 레이아웃은 캐시된 /auth/me 로 계속 마운트돼 있다).
@@ -298,8 +303,16 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
       : { title: '', sub: '', href: '/chat', typeLabel: '', linkLabel: null },
     teamContact: contact,
     loadingContact,
-    // 더 오래된 메시지가 남아 있으면 여기가 대화의 맨 위가 아니다.
-    historyNotice: room.data?.roomType === 'team' && messages.data?.pageInfo?.hasNext !== true ? '들어오기 전 대화는 보이지 않아요' : undefined,
+    // An empty room has no history row, except the team room's notice that earlier talk is hidden from newcomers.
+    olderHistory: messages.data && (items.length > 0 || room.data?.roomType === 'team')
+      ? {
+          status: messages.isFetchingNextPage ? 'loading' : messages.isFetchNextPageError ? 'error' : messages.hasNextPage ? 'more' : 'start',
+          startNotice: room.data?.roomType === 'team' ? '들어오기 전 대화는 보이지 않아요' : '대화의 처음이에요',
+          onLoadOlder: () => {
+            if (!messages.isFetchingNextPage) void messages.fetchNextPage();
+          },
+        }
+      : undefined,
     inputLockedMessage,
     readOnlyNotice,
     messages: messageItems,

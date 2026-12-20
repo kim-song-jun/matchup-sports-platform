@@ -86,6 +86,14 @@ export type ChatShareSheetModel = {
   onRetry?: () => void;
 };
 
+export type ChatOlderHistoryModel = {
+  /** more: 더 있음 · loading: 불러오는 중 · error: 실패(자동으로 다시 부르지 않는다) · start: 처음에 닿음. */
+  status: 'more' | 'loading' | 'error' | 'start';
+  /** 처음에 닿았을 때의 안내 — 팀 채팅은 입장한 뒤의 대화만 보인다(H2, 서버 visibleFromAt). */
+  startNotice: string;
+  onLoadOlder: () => void;
+};
+
 export type ChatRoomViewModel = {
   onMessageSafety?: (message: { id: string; label: string }) => void;
   onManageBlocked?: () => void;
@@ -152,8 +160,8 @@ export type ChatRoomViewModel = {
   onRetry?: () => void;
   /** 다시 불러와도 소용없는 막힘(권한 없음)일 때 재시도 대신 돌아갈 곳. */
   errorBack?: { href: string; label: string };
-  /** 대화 맨 위 안내 한 줄 — 팀 채팅은 입장한 뒤의 대화만 보인다(H2, 서버 visibleFromAt). */
-  historyNotice?: string;
+  /** 대화 맨 위 줄 — 이전 대화 불러오기(위로 올리면 자동, 키보드는 버튼)와 처음에 닿았을 때의 안내. 메시지가 없으면 없다. */
+  olderHistory?: ChatOlderHistoryModel;
 };
 
 export type NotificationModel = {

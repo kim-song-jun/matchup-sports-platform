@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Check, Download, FileText, MoreHorizontal, Pin, Send } from 'lucide-react';
+import { ArrowDown, Check, Download, FileText, MoreHorizontal, Pin, Send } from 'lucide-react';
 import { ActionSheet } from '@/components/v1-ui/action-sheet';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
@@ -18,7 +18,9 @@ import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-messa
 import { CHAT_MESSAGE_MAX_LENGTH, ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
 import { NotificationDetailSheet } from './notification-detail-sheet';
 import { NotificationTypeIcon, notificationTypeLabel, notificationVisualType } from './notification-visual';
-import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, NotificationModel, NotificationsViewModel } from './community.types';
+import type { ChatListViewModel, ChatOlderHistoryModel, ChatRoomModel, ChatRoomViewModel, NotificationModel, NotificationsViewModel } from './community.types';
+import { useChatThreadScroll } from './use-chat-thread-scroll';
+import { useInfiniteScroll } from '@/hooks/use-infinite-scroll';
 import { TeamContactStatusCard, contactStatusLabel } from './team-contact-status-card';
 
 /** `.tm-chat-image` 의 200×200 과 `.tm-chat-avatar` 의 46×46(모바일 42) — globals.css 와 같아야 한다. */
@@ -122,6 +124,54 @@ function failedMessageLabel(body: string): string {
 }
 
 /** `listModel` 이 null 이면 방 목록이 화면에 없는 폭(폰)이다 — 서버 렌더·하이드레이션 전에 데스크톱 칸이 비어 보이지 않게 스켈레톤만 둔다. */
+/**
+ * The top row of the thread while older messages remain or failed, and the beginning notice once reached. The
+ * button is one element across more/loading/error so keyboard focus survives the state changes; it is visible only
+ * when focused until a failure makes it the retry.
+ */
+function ChatOlderHistoryRow({ older, sentinelRef, onStart }: { older: ChatOlderHistoryModel; sentinelRef: (node: HTMLDivElement | null) => void; onStart: () => void }) {
+  const pressedRef = useRef(false);
+  const status = older.status;
+  useEffect(() => {
+    // The button leaves at the beginning; focus stays in the thread instead of falling to the page.
+    if (status !== 'start' || !pressedRef.current) return;
+    pressedRef.current = false;
+    onStart();
+  }, [status, onStart]);
+  if (status === 'start') {
+    return (
+      <div className="tm-chat-system-message">
+        <span>{older.startNotice}</span>
+      </div>
+    );
+  }
+  const failed = status === 'error';
+  return (
+    <div className={`tm-chat-older-row${failed ? ' is-error' : ''}`}>
+      {failed ? null : <div ref={sentinelRef} className="tm-chat-older-sentinel" aria-hidden="true" />}
+      {failed ? <p role="alert" className="tm-text-caption tm-load-more-error">이전 대화를 불러오지 못했어요</p> : null}
+      {status === 'loading' ? (
+        <span className="tm-text-caption tm-chat-older-loading">
+          <span className="tm-spinner" aria-hidden="true" />
+          이전 대화를 불러오는 중이에요
+        </span>
+      ) : null}
+      <button
+        type="button"
+        className={`tm-btn tm-btn-md tm-btn-neutral${failed ? '' : ' tm-chat-older-skip'}`}
+        aria-busy={status === 'loading' || undefined}
+        onClick={() => {
+          if (status === 'loading') return;
+          pressedRef.current = true;
+          older.onLoadOlder();
+        }}
+      >
+        {failed ? '다시 불러오기' : '이전 대화 불러오기'}
+      </button>
+    </div>
+  );
+}
+
 export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoomViewModel; listModel: ChatListViewModel | null; roomId: string }) {
   /* [P2 마이크로인터랙션] 전송 완료 순간 체크 애니메이션 — sending true→false 전환 감지 */
   const prevSendingRef = useRef(model.sending);
@@ -155,26 +205,34 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const composerDisabled = model.status !== 'ready' || Boolean(model.inputLockedMessage);
   const plusDisabled = composerDisabled || !model.onPickImages;
-  const lastMessageId = model.messages.at(-1)?.id;
 
-  useLayoutEffect(() => {
-    const thread = threadRef.current;
-    if (!thread) return;
-    // 캐시 대화가 남은 재조회 실패에서도 위쪽 오류·재시도를 볼 수 있어야 한다.
-    thread.scrollTop = model.status === 'error' ? 0 : thread.scrollHeight;
-  }, [lastMessageId, model.messages.length, model.status]);
-
-  useEffect(() => {
-    const thread = threadRef.current;
-    if (!thread || typeof ResizeObserver === 'undefined') return undefined;
-
-    const alignThread = () => {
-      thread.scrollTop = model.status === 'error' ? 0 : thread.scrollHeight;
-    };
-    const observer = new ResizeObserver(alignThread);
-    observer.observe(thread);
-    return () => observer.disconnect();
-  }, [model.status]);
+  const older = model.status === 'ready' ? model.olderHistory : undefined;
+  // The day each message belongs to, for the floating date while scrolling.
+  let currentDay = '';
+  const messageDays = model.messages.map((message, index) => {
+    if (shouldShowChatDate(message.sentAt, model.messages[index - 1]?.sentAt)) currentDay = formatChatDate(message.sentAt);
+    return currentDay;
+  });
+  const scroll = useChatThreadScroll({ threadRef, messages: model.messages, status: model.status ?? 'ready', olderStatus: older?.status });
+  // Older pages load about one screen before the top is reached; the keyboard path is the button in the same row.
+  const olderSentinelRef = useInfiniteScroll({
+    enabled: scroll.armed && older?.status === 'more',
+    onReachEnd: () => older?.onLoadOlder(),
+    rootMargin: '100% 0px 0px 0px',
+    rootRef: threadRef,
+  });
+  // My own send always lands at the bottom, wherever I was reading.
+  const followBottom = scroll.followBottom;
+  const sendAndFollow = <A extends unknown[]>(action: ((...args: A) => void) | undefined) =>
+    action ? (...args: A) => {
+      followBottom();
+      action(...args);
+    } : undefined;
+  // An empty draft sends nothing, so it moves nothing.
+  const onSend = model.onSend && model.draft?.trim() ? sendAndFollow(model.onSend) : model.onSend;
+  const onPickImages = sendAndFollow(model.onPickImages);
+  const onPickFile = sendAndFollow(model.onPickFile);
+  const share = model.share ? { ...model.share, onPick: sendAndFollow(model.share.onPick) ?? model.share.onPick } : undefined;
 
   // 입력칸은 내용만큼 자란다(최대 높이는 CSS 가 막고 그 뒤로는 스크롤). 보내서 비면 한 줄로 돌아온다.
   useLayoutEffect(() => {
@@ -291,6 +349,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
           // Holds the context card's place so the thread does not jump when the room arrives.
           model.loadingContact ? <ChatContactCardSkeleton withActions={model.loadingContact.withActions} /> : <ChatContextCardSkeleton />
         ) : null}
+        <div className="tm-chat-thread-frame">
         <div
           ref={threadRef}
           role="region"
@@ -298,11 +357,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
           tabIndex={-1}
           className={`tm-chat-thread${model.status !== 'loading' && model.messages.length === 0 ? ' tm-list-empty' : ''}`}
         >
-          {model.historyNotice && model.status === 'ready' ? (
-            <div className="tm-chat-system-message">
-              <span>{model.historyNotice}</span>
-            </div>
-          ) : null}
+          {older ? <ChatOlderHistoryRow older={older} sentinelRef={olderSentinelRef} onStart={() => threadRef.current?.focus()} /> : null}
           {model.status === 'loading' ? <ChatThreadSkeleton /> : null}
           {model.status === 'error' ? (
             <ErrorState
@@ -328,6 +383,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             const isLastInGroup = !next || next.who !== message.who || next.senderId !== message.senderId;
             const showDate = shouldShowChatDate(message.sentAt, model.messages[index - 1]?.sentAt);
             const dateLabel = showDate ? formatChatDate(message.sentAt) : '';
+            const day = messageDays[index];
             const timeLabel = formatChatTime(message.sentAt);
             const nextTimeLabel = next ? formatChatTime(next.sentAt) : '';
             const showTime = Boolean(timeLabel) && (isLastInGroup || nextTimeLabel !== timeLabel);
@@ -340,11 +396,11 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                   </div>
                 ) : null}
                 {message.who === 'system' ? (
-                  <div className="tm-chat-system-message">
+                  <div className="tm-chat-system-message" data-chat-item={message.id} data-chat-date={day}>
                     <span>{message.body}</span>
                   </div>
                 ) : (
-                  <div className={`tm-chat-message-group ${isLastInGroup ? 'tm-chat-message-group-end' : 'tm-chat-message-group-mid'}`}>
+                  <div className={`tm-chat-message-group ${isLastInGroup ? 'tm-chat-message-group-end' : 'tm-chat-message-group-mid'}`} data-chat-item={message.id} data-chat-date={day}>
                     {message.who === 'other' && isFirstInGroup ? <div className="tm-text-micro tm-chat-sender-label">{message.label}</div> : null}
                     <div className={`tm-chat-message-row tm-chat-message-row-${message.who} tm-chat-message-line tm-chat-message-line-${message.who}`}>
                       {message.delivery === 'sending' ? (
@@ -408,6 +464,30 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             );
           })}
         </div>
+        {scroll.dateChip ? (
+          <div className={`tm-chat-date-chip${scroll.dateChip.visible ? ' is-visible' : ''}`} aria-hidden="true">
+            <span>{scroll.dateChip.label}</span>
+          </div>
+        ) : null}
+        {scroll.awayFromBottom && model.status === 'ready' ? (
+          <button
+            type="button"
+            className={scroll.newCount > 0 ? 'tm-btn tm-btn-md tm-btn-primary tm-chat-jump' : 'tm-btn tm-btn-icon tm-chat-jump tm-chat-jump-round'}
+            aria-label={scroll.newCount > 0 ? undefined : '맨 아래로'}
+            onClick={(event) => {
+              scroll.jumpToBottom();
+              // Keyboard activation (detail 0) continues in the composer; a tap does not raise the phone keyboard.
+              if (event.detail !== 0) return;
+              const input = inputRef.current;
+              (input && !input.disabled ? input : threadRef.current)?.focus();
+            }}
+          >
+            <ArrowDown size={18} strokeWidth={2.2} aria-hidden="true" />
+            {scroll.newCount > 0 ? `새 메시지 ${scroll.newCount}개` : null}
+          </button>
+        ) : null}
+        <div className="sr-only" role="status">{scroll.announcement}</div>
+        </div>
         {model.sendError ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--orange700)', padding: '4px 16px' }}>{model.sendError}</div> : null}
         {model.sendingImages ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '4px 16px' }}>사진을 보내는 중이에요…</div> : null}
         {model.sendingFile ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '4px 16px' }}>파일을 보내는 중이에요…</div> : null}
@@ -449,7 +529,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
               // 모바일처럼 Enter 는 줄바꿈, 전송은 버튼으로 한다.
               if (window.matchMedia?.('(pointer: coarse)').matches) return;
               event.preventDefault();
-              model.onSend?.();
+              onSend?.();
             }}
           />
           <button
@@ -458,7 +538,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             aria-label={justSent ? '전송 완료' : '전송'}
             aria-busy={model.sending}
             disabled={!model.onSend || model.sending || model.status !== 'ready' || Boolean(model.inputLockedMessage) || !model.draft?.trim()}
-            onClick={model.onSend}
+            onClick={onSend}
             {...gaClick('chat_send')}
           >
             {model.sending ? '...' : justSent ? (
@@ -475,7 +555,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             disabled={Boolean(model.sendingImages || model.sendingFile)}
             onPickImages={(files) => {
               setPlusOpen(false);
-              model.onPickImages?.(files);
+              onPickImages?.(files);
             }}
             onOpenShare={model.share ? () => {
               setPlusOpen(false);
@@ -483,11 +563,11 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             } : undefined}
             onPickFile={model.onPickFile ? (file) => {
               setPlusOpen(false);
-              model.onPickFile?.(file);
+              onPickFile?.(file);
             } : undefined}
           />
         ) : null}
-        {model.share ? <ChatSharePicker share={model.share} /> : null}
+        {share ? <ChatSharePicker share={share} /> : null}
         <ChatImageViewer url={viewerUrl} onClose={() => setViewerUrl(null)} />
       </div>
         </section>

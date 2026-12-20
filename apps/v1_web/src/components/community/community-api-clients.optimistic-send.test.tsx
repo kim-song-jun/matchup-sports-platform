@@ -231,7 +231,7 @@ describe('텍스트 낙관적 전송', () => {
     expect(bubbles('안녕하세요')).toHaveLength(1);
     expect(within(thread()).queryByText('보내는 중')).not.toBeInTheDocument();
     // 서버 사유가 입력창 위 안내 줄에 뜬다.
-    expect(screen.getByRole('status')).toHaveTextContent('서버에서 문제가 생겼어요.');
+    expect(screen.getByText(/서버에서 문제가 생겼어요\./)).toHaveAttribute('role', 'status');
     expect(posts).toEqual(['안녕하세요']);
 
     // 서버·네트워크 탓의 실패는 같은 글을 그대로 다시 보낸다 — 글을 고칠 길은 따로 주지 않는다.
@@ -598,7 +598,7 @@ describe('실패한 말풍선의 동작은 다시 보내 볼 만한 실패인지
 
     fireEvent.click(within(failed).getByRole('button', { name: '고쳐서 다시 보내기' }));
 
-    expect(screen.getByRole('status')).toHaveTextContent('쓰던 글과 합치면 너무 길어요.');
+    expect(screen.getByText(/쓰던 글과 합치면 너무 길어요\./)).toHaveAttribute('role', 'status');
     // 아무것도 잃지 않는다: 말풍선도, 쓰던 글도 그대로다.
     expect(failedGroups()).toHaveLength(1);
     expect(input).toHaveValue('가'.repeat(1999));

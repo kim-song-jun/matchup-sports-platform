@@ -36,6 +36,22 @@ const hooks = vi.hoisted(() => ({
   updateMyChatRoom: vi.fn(),
 }));
 
+/**
+ * Tests here describe the room's one loaded page (`{ items, pageInfo }`); the hook hands it out as the first page of
+ * its infinite query, with nothing older being fetched.
+ */
+function asInfiniteMessages(result: { data?: { items?: unknown[]; pageInfo?: { hasNext?: boolean } } } & Record<string, unknown>) {
+  const page = result.data;
+  return {
+    hasNextPage: page?.pageInfo?.hasNext === true,
+    isFetchingNextPage: false,
+    isFetchNextPageError: false,
+    fetchNextPage: vi.fn(),
+    ...result,
+    data: page ? { pages: [{ ...page, items: page.items ?? [] }], pageParams: [null] } : undefined,
+  };
+}
+
 const analytics = vi.hoisted(() => ({
   trackEvent: vi.fn(),
 }));
@@ -83,7 +99,7 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1ChatRooms: hooks.chatRooms,
     useV1UpdateChatRoomMe: hooks.updateChatRoomMe,
     useV1ChatRoom: hooks.chatRoom,
-    useV1ChatMessages: hooks.chatMessages,
+    useV1ChatMessages: (...args: unknown[]) => asInfiniteMessages(hooks.chatMessages(...args)),
     useV1SendChatMessage: hooks.sendChatMessage,
     useV1UploadImages: hooks.uploadImages,
     useV1UploadChatFile: hooks.uploadChatFile,

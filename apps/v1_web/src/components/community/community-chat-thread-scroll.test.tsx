@@ -1,0 +1,200 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChatRoomPageView } from './community-page';
+import type { ChatListViewModel, ChatRoomViewModel } from './community.types';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/chat/room-1',
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+}));
+
+/*
+ * jsdom does no layout. This stacks the thread's direct children — messages 100px, every other row 40px — in a
+ * 400px-tall scroll box, so scrollTop, scrollHeight and getBoundingClientRect answer like a browser's.
+ */
+const VIEWPORT = 400;
+const scrollTops = new WeakMap<Element, number>();
+const isThread = (element: Element) => element.classList.contains('tm-chat-thread');
+const rowHeight = (row: Element) => (row.hasAttribute('data-chat-item') ? 100 : 40);
+function contentHeight(thread: Element) {
+  return [...thread.children].reduce((sum, row) => sum + rowHeight(row), 0);
+}
+function scrollTopOf(thread: Element) {
+  return Math.min(scrollTops.get(thread) ?? 0, Math.max(0, contentHeight(thread) - VIEWPORT));
+}
+const saved = {
+  scrollTop: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop'),
+  scrollHeight: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight'),
+  clientHeight: Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight'),
+  rect: Element.prototype.getBoundingClientRect,
+};
+function installLayout() {
+  Object.defineProperty(Element.prototype, 'scrollTop', {
+    configurable: true,
+    get(this: Element) { return isThread(this) ? scrollTopOf(this) : 0; },
+    set(this: Element, value: number) { if (isThread(this)) scrollTops.set(this, Math.max(0, value)); },
+  });
+  Object.defineProperty(Element.prototype, 'scrollHeight', {
+    configurable: true,
+    get(this: Element) { return isThread(this) ? contentHeight(this) : 0; },
+  });
+  Object.defineProperty(Element.prototype, 'clientHeight', {
+    configurable: true,
+    get(this: Element) { return isThread(this) ? VIEWPORT : 0; },
+  });
+  Element.prototype.getBoundingClientRect = function rect(this: Element) {
+    const parent = this.parentElement;
+    let top = 0;
+    let height = 0;
+    if (isThread(this)) {
+      height = VIEWPORT;
+    } else if (parent && isThread(parent)) {
+      for (const row of parent.children) {
+        if (row === this) break;
+        top += rowHeight(row);
+      }
+      top -= scrollTopOf(parent);
+      height = rowHeight(this);
+    }
+    return { top, bottom: top + height, left: 0, right: 0, width: 0, height, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+  };
+}
+function removeLayout() {
+  for (const [key, descriptor] of [['scrollTop', saved.scrollTop], ['scrollHeight', saved.scrollHeight], ['clientHeight', saved.clientHeight]] as const) {
+    if (descriptor) Object.defineProperty(Element.prototype, key, descriptor);
+  }
+  Element.prototype.getBoundingClientRect = saved.rect;
+}
+
+beforeEach(() => {
+  installLayout();
+  // Instant jumps, as with reduced motion; jsdom has no smooth scrolling either.
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('prefers-reduced-motion'), media: query, onchange: null,
+    addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+  }));
+});
+afterEach(() => {
+  cleanup();
+  removeLayout();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const list: ChatListViewModel = { categories: [{ label: '전체', active: true }], pinnedRooms: [], rooms: [], status: 'ready' };
+type Message = ChatRoomViewModel['messages'][number];
+function messages(from: number, to: number, who: Message['who'] = 'other'): Message[] {
+  return Array.from({ length: to - from + 1 }, (_, index) => {
+    const n = from + index;
+    return { id: `m${String(n).padStart(3, '0')}`, who, senderId: who === 'me' ? 'user-a' : 'user-b', label: '비', body: `대화 ${n}`, sentAt: new Date(Date.UTC(2026, 11, 20, 3, n)).toISOString() };
+  });
+}
+function model(items: Message[], extra: Partial<ChatRoomViewModel> = {}): ChatRoomViewModel {
+  return {
+    title: '테스트 방',
+    context: { title: '연습 경기', sub: '7월 26일', href: '/matches/m-1', typeLabel: '개인매치', linkLabel: null },
+    messages: items,
+    status: 'ready',
+    olderHistory: { status: 'more', startNotice: '대화의 처음이에요', onLoadOlder: () => {} },
+    ...extra,
+  };
+}
+
+function renderRoom(initial: ChatRoomViewModel) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(<QueryClientProvider client={client}><ChatRoomPageView listModel={list} model={initial} roomId="room-1" /></QueryClientProvider>);
+  const thread = document.querySelector('.tm-chat-thread') as HTMLElement;
+  return {
+    thread,
+    update(next: ChatRoomViewModel) {
+      view.rerender(<QueryClientProvider client={client}><ChatRoomPageView listModel={list} model={next} roomId="room-1" /></QueryClientProvider>);
+    },
+    /** The viewer scrolls to this position. */
+    scrollTo(top: number) {
+      act(() => {
+        thread.scrollTop = top;
+        fireEvent.scroll(thread);
+      });
+    },
+    bottom: () => contentHeight(thread) - VIEWPORT,
+    /** Where a message is drawn, relative to the top of the thread's box. */
+    topOf: (id: string) => (thread.querySelector(`[data-chat-item="${id}"]`) as HTMLElement).getBoundingClientRect().top,
+  };
+}
+
+describe('채팅 스레드 스크롤', () => {
+  it('처음에는 맨 아래에서 시작하고, 맨 아래에 있으면 새 메시지를 따라간다', () => {
+    const room = renderRoom(model(messages(1, 20)));
+    expect(room.thread.scrollTop).toBe(room.bottom());
+
+    room.update(model(messages(1, 21)));
+
+    expect(room.thread.scrollTop).toBe(room.bottom());
+    expect(screen.queryByRole('button', { name: /새 메시지/ })).not.toBeInTheDocument();
+  });
+
+  it('이전 대화가 위에 붙어도 보고 있던 말풍선은 같은 자리에 머문다', () => {
+    const room = renderRoom(model(messages(31, 60)));
+    // Near the top: m033 is the first message in view, 30px below the top edge.
+    room.scrollTo(240);
+    const before = room.topOf('m034');
+
+    room.update(model(messages(31, 60), { olderHistory: { status: 'loading', startNotice: '대화의 처음이에요', onLoadOlder: () => {} } }));
+    room.update(model(messages(1, 60)));
+
+    expect(room.topOf('m034')).toBe(before);
+    expect(room.thread.scrollTop).toBe(240 + 30 * 100);
+    expect(screen.getByText('이전 메시지 30개를 불러왔어요')).toHaveAttribute('role', 'status');
+  });
+
+  it('위에서 읽는 중이면 새 메시지가 와도 끌려 내려가지 않고 「새 메시지 N개」를 띄우며, 누르면 맨 아래로 간다', () => {
+    vi.useFakeTimers();
+    const room = renderRoom(model(messages(1, 20)));
+    room.scrollTo(500);
+    const jump = screen.getByRole('button', { name: '맨 아래로' });
+    expect(jump).toBeInTheDocument();
+
+    room.update(model(messages(1, 21)));
+    room.update(model([...messages(1, 21), ...messages(22, 22, 'me'), ...messages(23, 23)]));
+
+    expect(room.thread.scrollTop).toBe(500);
+    // My own message from another device is not "new" to me.
+    expect(screen.getByRole('button', { name: '새 메시지 2개' })).toBeInTheDocument();
+    expect(screen.queryByText('새 메시지 2개', { selector: '[role="status"]' })).not.toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(screen.getByText('새 메시지 2개', { selector: '[role="status"]' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '새 메시지 2개' }));
+
+    expect(room.thread.scrollTop).toBe(room.bottom());
+    expect(screen.queryByRole('button', { name: /새 메시지|맨 아래로/ })).not.toBeInTheDocument();
+  });
+
+  it('위에서 읽다가 내가 보내면 맨 아래로 가고, 그 메시지도 따라간다', () => {
+    const onSend = vi.fn();
+    const room = renderRoom(model(messages(1, 20), { draft: '안녕하세요', onSend }));
+    room.scrollTo(300);
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '메시지 입력' }), { key: 'Enter' });
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(room.thread.scrollTop).toBe(room.bottom());
+    room.update(model([...messages(1, 20), ...messages(21, 21, 'me')], { draft: '', onSend }));
+    expect(room.thread.scrollTop).toBe(room.bottom());
+  });
+
+  it('스크롤하는 동안만 읽는 날짜를 띄우고, 멈추면 1.5초 뒤 감춘다', () => {
+    vi.useFakeTimers();
+    const room = renderRoom(model(messages(1, 20)));
+    const chip = () => document.querySelector('.tm-chat-date-chip');
+
+    room.scrollTo(700);
+
+    expect(chip()).toHaveClass('is-visible');
+    expect(chip()).toHaveAttribute('aria-hidden', 'true');
+    act(() => { vi.advanceTimersByTime(1500); });
+    expect(chip()).not.toHaveClass('is-visible');
+  });
+});

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AdminContextService } from '../common/admin-context.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ManagedTermsRuntimeService, invalidateSignupTermsSnapshot } from '../terms/managed-terms-runtime.service';
 import { AdminTermsService } from './admin-terms.service';
 
 describe('AdminTermsService', () => {
@@ -66,6 +67,9 @@ describe('AdminTermsService', () => {
       create: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
+    },
+    v1ManagedTermsConsentEvent: {
+      findMany: jest.fn(),
     },
     $transaction: jest.fn(),
   };
@@ -307,5 +311,63 @@ describe('AdminTermsService', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+  describe('drops the cached signup terms snapshot on every terms write', () => {
+    const draft = { ...document, id: 'document-2', version: 'v1.2', status: 'draft', publishedAt: null, effectiveAt: null };
+    const writes: Array<[string, () => Promise<unknown>]> = [
+      ['publish a version', async () => {
+        prisma.v1ManagedTermsDocument.findFirst.mockResolvedValue(draft);
+        prisma.v1ManagedTermsDocument.findMany.mockResolvedValue([{ id: 'document-1' }]);
+        prisma.v1ManagedTermsDocument.update.mockResolvedValue({ ...draft, status: 'published', publishedAt: now });
+        prisma.v1ManagedTermsPolicy.findUniqueOrThrow.mockResolvedValue(policy);
+        return service.changeStatus(user, 'policy-1', 'document-2', { status: 'published', reason: '개정' });
+      }],
+      ['change placements', async () => {
+        prisma.v1ManagedTermsPolicy.findUnique.mockResolvedValue(policy);
+        prisma.v1ManagedTermsPolicy.update.mockResolvedValue(policy);
+        return service.updatePolicy(user, 'policy-1', {
+          name: policy.name,
+          isActive: true,
+          placements: [{ context: 'signup', requirement: 'required', displayOrder: 0, isActive: true }],
+        });
+      }],
+      ['create a policy', async () => {
+        prisma.v1ManagedTermsPolicy.create.mockResolvedValue(policy);
+        return service.createPolicy(user, {
+          code: 'signup_new_terms',
+          name: '새 약관',
+          placements: [{ context: 'signup', requirement: 'required', displayOrder: 1, isActive: true }],
+          version: 'v1.0',
+          title: '새 약관',
+          content: '본문',
+        });
+      }],
+      ['create a version', async () => {
+        prisma.v1ManagedTermsPolicy.findUnique.mockResolvedValue(policy);
+        prisma.v1ManagedTermsDocument.create.mockResolvedValue(draft);
+        prisma.v1ManagedTermsPolicy.findUniqueOrThrow.mockResolvedValue(policy);
+        return service.createVersion(user, 'policy-1', { version: 'v1.2', title: '개정', content: '개정 본문' });
+      }],
+      ['edit a draft', async () => {
+        prisma.v1ManagedTermsDocument.findFirst.mockResolvedValue(draft);
+        prisma.v1ManagedTermsDocument.update.mockResolvedValue(draft);
+        prisma.v1ManagedTermsPolicy.findUniqueOrThrow.mockResolvedValue(policy);
+        return service.updateDraft(user, 'policy-1', 'document-2', { version: 'v1.2', title: '개정', content: '개정 본문' });
+      }],
+    ];
+
+    it.each(writes)('%s', async (_name, write) => {
+      invalidateSignupTermsSnapshot(prisma); // the mock client is shared across tests
+      const terms = new ManagedTermsRuntimeService(prisma as unknown as PrismaService);
+      prisma.v1ManagedTermsPolicy.findMany.mockResolvedValue([]);
+      await terms.signupCompliance('member-1');
+      await terms.signupCompliance('member-1');
+      expect(prisma.v1ManagedTermsPolicy.findMany).toHaveBeenCalledTimes(1);
+
+      await write();
+      await terms.signupCompliance('member-1');
+
+      expect(prisma.v1ManagedTermsPolicy.findMany).toHaveBeenCalledTimes(2);
+    });
   });
 });

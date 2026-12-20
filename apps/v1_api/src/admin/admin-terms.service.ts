@@ -10,6 +10,7 @@ import { V1AuthUser } from '../auth/v1-auth-user';
 import { AdminContextService } from '../common/admin-context.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MARKETING_TERMS_POLICY_CODE } from '../marketing-consent/marketing-consent-policy';
+import { invalidateSignupTermsSnapshot } from '../terms/managed-terms-runtime.service';
 import {
   AdminTermsListQueryDto,
   ChangeAdminTermsDocumentStatusDto,
@@ -122,6 +123,7 @@ export class AdminTermsService {
         );
         return policy;
       });
+      invalidateSignupTermsSnapshot(this.prisma);
       return this.serializePolicy(created);
     } catch (error) {
       this.rethrowUnique(error, '같은 정책 코드 또는 버전이 이미 있어요.');
@@ -163,6 +165,7 @@ export class AdminTermsService {
       );
       return policy;
     });
+    invalidateSignupTermsSnapshot(this.prisma);
     return this.serializePolicy(updated);
   }
 
@@ -203,6 +206,7 @@ export class AdminTermsService {
           include: POLICY_INCLUDE,
         });
       });
+      invalidateSignupTermsSnapshot(this.prisma);
       return this.serializePolicy(updated);
     } catch (error) {
       this.rethrowUnique(error, '이 정책에 같은 버전이 이미 있어요.');
@@ -255,6 +259,7 @@ export class AdminTermsService {
           include: POLICY_INCLUDE,
         });
       });
+      invalidateSignupTermsSnapshot(this.prisma);
       return this.serializePolicy(updated);
     } catch (error) {
       this.rethrowUnique(error, '이 정책에 같은 버전이 이미 있어요.');
@@ -327,6 +332,7 @@ export class AdminTermsService {
         include: POLICY_INCLUDE,
       });
     });
+    invalidateSignupTermsSnapshot(this.prisma);
     return this.serializePolicy(updated);
   }
 

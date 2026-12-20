@@ -328,10 +328,13 @@ describe('LoginMethodsPageClient - 로그인 수단 표시', () => {
     expect(within(rowOf('카카오 로그인')).queryByText('연결됨')).not.toBeInTheDocument();
   });
 
-  it('이전 네이버 로그인이 있는 계정은 그 수단을 숨기지 않고 연결됨으로 보인다', async () => {
+  it('이전 네이버 로그인이 있는 계정은 그 수단을 숨기지 않고 「사용 중단」으로 보이며, 연결됨이라고 하지 않는다', async () => {
     await renderLoaded(['email', 'naver']);
 
-    expect(within(rowOf('네이버 로그인')).getByText('연결됨')).toBeInTheDocument();
+    const naver = rowOf('네이버 로그인');
+    expect(within(naver).getByText('사용 중단')).toBeInTheDocument();
+    expect(within(naver).getByText('종료된 로그인 방법이에요. 연결 정보를 지울 수 있어요')).toBeInTheDocument();
+    expect(within(naver).queryByText('연결됨')).not.toBeInTheDocument();
   });
 
   it('다른 수단이 남는 연결된 줄마다 해제 버튼이 있고, 앱에서만 연결하는 줄에는 없다', async () => {
@@ -363,19 +366,35 @@ describe('LoginMethodsPageClient - 로그인 수단 표시', () => {
     expect(within(rowOf('Apple 로그인')).getByRole('button', { name: 'Apple 로그인 연결 해제' })).toBeEnabled();
   });
 
-  it('네이버는 서버가 떼지 않는 수단이라 버튼이 없고, 로그인할 길도 없어 남는 수단으로 세지 않는다', async () => {
+  it('네이버는 로그인 수단이 아니라 남는 수단으로 세지 않지만, 연결 정보는 언제나 뗄 수 있다', async () => {
     await renderLoaded(['email', 'naver']);
 
-    expect(within(rowOf('네이버 로그인')).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(rowOf('네이버 로그인')).getByText('지금은 네이버로 로그인할 수 없어요')).toBeInTheDocument();
+    expect(within(rowOf('네이버 로그인')).getByRole('button', { name: '네이버 로그인 연결 해제' })).toBeEnabled();
     expect(within(rowOf('이메일·비밀번호')).getByText(LAST_METHOD_NOTE)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: UNLINK_ANY })).not.toBeInTheDocument();
+    expect(within(rowOf('이메일·비밀번호')).queryByRole('button', { name: UNLINK_ANY })).not.toBeInTheDocument();
+  });
+
+  it('네이버뿐이라 로그인할 길이 없는 계정도 네이버를 뗄 수 있고, 「마지막 로그인 방법」이라고 막지 않는다', async () => {
+    await renderLoaded(['naver']);
+
+    expect(within(rowOf('네이버 로그인')).getByRole('button', { name: '네이버 로그인 연결 해제' })).toBeEnabled();
+    expect(screen.queryByText(LAST_METHOD_NOTE)).not.toBeInTheDocument();
+  });
+
+  it('운영 권한 계정처럼 서버가 해제를 거절할 계정에는 네이버 해제 버튼을 두지 않는다', async () => {
+    server.use(http.get('*/api/v1/auth/me', () => ok({ ...me(['email', 'naver']), user: { ...me(['email', 'naver']).user, canLinkLoginMethods: false } })));
+    render(<LoginMethodsPageClient />);
+    await screen.findByRole('list', { name: '로그인 방법 목록' });
+
+    const naver = rowOf('네이버 로그인');
+    expect(within(naver).getByText('종료된 로그인 방법이에요')).toBeInTheDocument();
+    expect(within(naver).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('카카오와 네이버뿐인 계정은 카카오를 못 떼고, 카카오와 이메일이 함께 있으면 뗄 수 있다', async () => {
     await renderLoaded(['kakao', 'naver']);
     expect(within(rowOf('카카오 로그인')).getByText(LAST_METHOD_NOTE)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: UNLINK_ANY })).not.toBeInTheDocument();
+    expect(within(rowOf('카카오 로그인')).queryByRole('button', { name: UNLINK_ANY })).not.toBeInTheDocument();
     cleanup();
 
     await renderLoaded(['kakao', 'email', 'naver']);
@@ -1116,6 +1135,32 @@ describe('LoginMethodsPageClient - 로그인 수단 해제', () => {
       '카카오 버튼으로는 더 이상 이 계정에 로그인할 수 없어요. 이메일 로그인은 그대로 쓸 수 있어요. 같은 카카오 계정은 다시 연결할 수 있어요.',
     )).toBeInTheDocument();
     expect(within(dialog()).queryByText(/네이버/)).not.toBeInTheDocument();
+  });
+
+  it('네이버: 확인 창에서 로그인은 그대로이고 다른 기기는 로그아웃된다고 알리고, 해제하면 줄이 사라진다', async () => {
+    serveMe(['kakao', 'email', 'naver'], ['kakao', 'email']);
+    succeedUnlink('naver', ['kakao', 'email']);
+    render(<LoginMethodsPageClient />);
+    await screen.findByRole('list', { name: '로그인 방법 목록' });
+
+    await userEvent.click(unlinkButton('네이버 로그인', '네이버'));
+
+    const modal = within(dialog());
+    expect(modal.getByText('네이버 로그인을 해제할까요?')).toBeInTheDocument();
+    expect(modal.getByText(
+      '네이버 연결 정보를 지워요. 네이버로는 이미 로그인할 수 없어요. 카카오·이메일 로그인은 그대로 쓸 수 있어요. 네이버는 다시 연결할 수 없어요.',
+    )).toBeInTheDocument();
+    expect(Array.from(dialog().querySelectorAll('.tm-info-row')).map((row) => row.textContent)).toEqual([
+      '이 기기로그인 유지',
+      '다른 기기모두 로그아웃',
+    ]);
+    expect(unlinkCalls).toEqual([]);
+
+    await userEvent.click(modal.getByRole('button', { name: '네이버 해제' }));
+
+    expect(await screen.findByText('네이버 로그인을 해제했어요. 다른 기기에서는 로그아웃됐어요.')).toBeInTheDocument();
+    expect(unlinkCalls).toEqual([{ provider: 'naver' }]);
+    await waitFor(() => expect(screen.queryByText('네이버 로그인')).not.toBeInTheDocument());
   });
 
   it('Apple: 웹에서는 다시 연결할 수 없다는 것을 확인 창에서 알린다', async () => {

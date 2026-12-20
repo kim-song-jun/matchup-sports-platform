@@ -1753,6 +1753,16 @@ export function useV1MySchedule(filters?: ListFilters, options?: { enabled?: boo
   });
 }
 
+/** 내 일정 목록 화면용 — 서버 커서(`nextCursor`)로 쪽을 이어 받는다. 키가 `mySchedule(filters)` 아래라 기존 무효화가 그대로 닿는다. */
+export function useV1MyScheduleInfinite(filters?: ListFilters) {
+  return useInfiniteQuery({
+    queryKey: [...v1Keys.mySchedule(filters), 'infinite'] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => v1Get<V1MySchedulePage>('/me/schedule', { ...filters, ...(pageParam ? { cursor: pageParam } : {}) }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
 export function useV1TeamMatches(
   filters?: ListFilters,
   options?: QueryOptions & SeedOptions<CursorPage<V1TeamMatch>> & { refetchInterval?: number | false; refetchOnWindowFocus?: boolean | 'always' },

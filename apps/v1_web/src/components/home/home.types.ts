@@ -138,10 +138,16 @@ export type HomeViewModel = {
     latestRecord?: PendingRecordLine;
     /** 공개하면 득점·도움 순위에 이름이 오르는 사람인지. 오르지 않는데 오른다고 말하지 않기 위한 값. */
     mentionsRanking: boolean;
+    /** 공개하기·공개하지 않을래요 어느 쪽이든 저장 중이면 true — 두 버튼을 함께 잠근다. */
     saving: boolean;
-    /** 공개 저장이 실패했을 때의 안내 문장. 다음 시도가 시작되면 사라진다. */
+    /** 그중 공개하기를 저장하는 중일 때만 true — 공개하기 글자만 「적용 중」으로 바꾼다. */
+    granting: boolean;
+    /** 저장이 실패했을 때의 안내 문장(공개하기·공개하지 않을래요 각각의 문구). 다음 시도가 시작되면 사라진다. */
     errorMessage?: string;
     onGrant: () => void;
+    /** 서버에 「공개 안 함」 응답을 남긴다 -- 새 경기가 생겨도 이 배너가 다시 뜨지 않는다. */
+    onDecline: () => void;
+    /** 지금 대기 중인 경기들만 넘긴다. 새 경기가 생기면 다시 뜬다. */
     onDismiss: () => void;
   };
   /**

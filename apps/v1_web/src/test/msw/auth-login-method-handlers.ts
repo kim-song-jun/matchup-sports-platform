@@ -7,7 +7,7 @@ import type { V1RevokeOtherSessionsResult, V1UnlinkLoginMethodResult } from '@/t
  *
  *  - `POST /auth/identities/unlink`: LOGIN_METHOD_MSW.provider.removable(kakao)은 성공이고 남은 수단은 `['email']`,
  *    `missing`(apple)은 404 LOGIN_METHOD_NOT_FOUND, `last`(email)는 409 LAST_LOGIN_METHOD. 본문은 서버 DTO
- *    (`UnlinkLoginMethodDto`)와 같이 `provider` 하나만, 셋 중 하나여야 하고 어기면 400.
+ *    (`UnlinkLoginMethodDto`)와 같이 `provider` 하나만, 넷(카카오·Apple·이메일·네이버) 중 하나여야 하고 어기면 400.
  *    30분이 지난 세션(403 RECENT_LOGIN_REQUIRED)은 값으로 고를 수 없어 테스트가 `server.use` 로 덮어쓴다.
  *  - `POST /auth/sessions/revoke-others`: 항상 성공(`{ revoked: true }`).
  */
@@ -23,7 +23,7 @@ export const LOGIN_METHOD_MSW = {
   remainingAfterRemoval: ['email'],
 } as const;
 
-const PROVIDERS: readonly string[] = ['kakao', 'apple', 'email'];
+const PROVIDERS: readonly string[] = ['kakao', 'apple', 'email', 'naver'];
 
 function ok<T>(data: T) {
   return HttpResponse.json({ status: 'success', data, timestamp: NOW });

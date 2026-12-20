@@ -1230,6 +1230,28 @@ describe('bottom sheet scrim in operations shells', () => {
   });
 });
 
+describe('bracket loser row', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  // Row opacity drags the name and score below 4.5:1 (it was 3.76:1); the losing team is de-emphasised by text colour instead.
+  it('never fades the row and greys its name and score with the muted text token', () => {
+    document.body.innerHTML = '<div class="tm-bk2-row" data-loser="true"><span class="tm-bk2-name">A</span><span class="tm-bk2-score">0</span></div>';
+    const row = document.querySelector('.tm-bk2-row')!;
+
+    expect(declaredValues(row, 'opacity', '.tm-bk2-row')).toEqual([]);
+    expect(declaredValues(document.querySelector('.tm-bk2-name')!, 'color', '.tm-bk2-name').at(-1)).toBe('var(--text-muted)');
+    expect(declaredValues(document.querySelector('.tm-bk2-score')!, 'color', '.tm-bk2-score').at(-1)).toBe('var(--text-muted)');
+  });
+
+  it('keeps the winning row on the strong accent colours', () => {
+    document.body.innerHTML = '<div class="tm-bk2-row" data-winner="true" data-won="true"><span class="tm-bk2-name">A</span></div>';
+
+    expect(declaredValues(document.querySelector('.tm-bk2-name')!, 'color', '.tm-bk2-name').at(-1)).toBe('var(--blue700)');
+  });
+});
+
 describe('하단탭 활성 pill 슬롯', () => {
   const slot = globalsRootRules.find((rule) => rule.selector === '.tm-bottom-nav-pill-slot');
   const valueOf = (property: string) => slot?.nodes.find((node): node is postcss.Declaration => node.type === 'decl' && node.prop === property)?.value.trim();

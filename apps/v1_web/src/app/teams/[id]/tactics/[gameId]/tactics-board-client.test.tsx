@@ -107,17 +107,17 @@ function mockMembers(items: unknown[], viewerRole = 'manager') {
 const apiError = (statusCode: number, code: string) =>
   new V1ApiError({ status: 'error', timestamp: '2026-09-19T00:00:00Z', statusCode, code, message: '조회 실패' });
 
-/** 친선처럼 이 경기에 출전 명단이 없다 — 서버는 404 GAME_ROSTER_NOT_AVAILABLE. */
-function mockNoRoster() {
+/** 이 경기에 출전 명단이 없다 — 친선은 404 GAME_ROSTER_NOT_AVAILABLE, 삭제된 팀매치 등은 404 GAME_NOT_FOUND. */
+function mockNoRoster(code = 'GAME_ROSTER_NOT_AVAILABLE') {
   apiMocks.useV1TeamGameRoster.mockReturnValue({
-    isLoading: false, isError: true, data: undefined, refetch: vi.fn(),
-    error: apiError(404, 'GAME_ROSTER_NOT_AVAILABLE'),
+    isLoading: false, isPending: false, isError: true, data: undefined, refetch: vi.fn(),
+    error: apiError(404, code),
   });
 }
 
 function mockRoster(playingUserIds: string[]) {
   apiMocks.useV1TeamGameRoster.mockReturnValue({
-    isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    isLoading: false, isPending: false, isError: false, error: null, refetch: vi.fn(),
     data: { participants: playingUserIds.map((userId) => ({ userId })) },
   });
 }
@@ -247,16 +247,58 @@ describe('TacticsBoardClient — 이번 경기 출전 명단', () => {
     expect(screen.queryByRole('button', { name: /코트에 놓기/ })).not.toBeInTheDocument();
   });
 
-  it('명단이 없는 경기(친선)는 지금처럼 팀원 전체가 한 묶음이고 안내도 없다', () => {
-    mockMembers(team);
-    mockNoRoster();
-    mockBoard(boardData({ version: 0 }));
-    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+  it.each(['GAME_ROSTER_NOT_AVAILABLE', 'GAME_NOT_FOUND'])(
+    '명단이 없는 경기(%s)는 지금처럼 팀원 전체가 한 묶음이고 안내도 없다',
+    (code) => {
+      mockMembers(team);
+      mockNoRoster(code);
+      mockBoard(boardData({ version: 0 }));
+      render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
 
-    expect(chipLabels(screen.getByRole('list', { name: '대기 5명' }))).toHaveLength(5);
-    expect(screen.queryByRole('list', { name: /출전 안 함/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '선수04(4번) 코트에 놓기' }));
-    expect(screen.queryByText(/이번 경기 명단에 없는 선수예요/)).not.toBeInTheDocument();
+      expect(chipLabels(screen.getByRole('list', { name: '대기 5명' }))).toHaveLength(5);
+      expect(screen.queryByRole('list', { name: /출전 안 함/ })).not.toBeInTheDocument();
+      expect(screen.queryByText('이번 경기 출전 명단을 불러오지 못했어요')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '선수04(4번) 코트에 놓기' }));
+      expect(screen.queryByText(/이번 경기 명단에 없는 선수예요/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('명단 조회가 다른 404 코드로 실패하면 명단 없음으로 읽지 않고 오류를 보인다', () => {
+    mockMembers(team);
+    mockNoRoster('SOMETHING_ELSE');
+    render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+    expect(screen.getByText('이번 경기 출전 명단을 불러오지 못했어요')).toBeInTheDocument();
+  });
+
+  it('명단 응답이 아직 오지 않았으면(오프라인으로 멈춘 경우 포함) 팀원 전체를 먼저 그리지 않고 로딩을 보인다', () => {
+    mockMembers(team);
+    // 오프라인이면 isLoading 은 false 인 채 isPending 만 true 로 남는다.
+    apiMocks.useV1TeamGameRoster.mockReturnValue({
+      isLoading: false, isPending: true, isError: false, error: null, data: undefined, refetch: vi.fn(),
+    });
+    mockBoard(boardData({ version: 0 }));
+    const { container } = render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+
+    expect(container.querySelector('.tm-skeleton')).not.toBeNull();
+    expect(screen.queryByRole('list', { name: /대기/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('application')).not.toBeInTheDocument();
+  });
+
+  it('안내 영역은 안내가 없을 때도 마운트돼 있고, 명단 밖 선수가 생기면 같은 영역의 글자만 바뀐다', () => {
+    // 보는 팀원 + 대기 0명 — 예전에는 이 조합에서 안내가 생기는 순간 영역이 새로 마운트됐다.
+    mockMembers([member('u4', '선수04', 4)], 'member');
+    mockRoster(['u4']);
+    mockBoard(boardData({ entries: [boardEntry({ userId: 'u4', displayName: '선수04', jerseyNumber: 4 })] }));
+    const view = render(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+    const region = screen.getAllByRole('status').find((node) => node.classList.contains('sr-only'));
+    expect(region).toBeDefined();
+    expect(region).toHaveTextContent('');
+
+    mockRoster(['u1']);
+    view.rerender(<TacticsBoardClient teamId={TEAM_ID} gameId={GAME_ID} />);
+    expect(region).toBeInTheDocument();
+    expect(region).toHaveTextContent('선수04: 이번 경기 명단에 없는 선수예요.');
+    expect(region).not.toHaveClass('sr-only');
   });
 
   it('명단 조회가 그 밖의 이유로 실패하면 팀원 전체로 둘러대지 않고 재시도를 준다', () => {

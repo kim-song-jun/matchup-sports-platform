@@ -334,6 +334,7 @@ export function PitchFormationEditor({
   const liveGuidance = guidance?.live ? guidance.text : null;
   const footnote = guidance !== null && !guidance.live ? guidance.text : summary;
   const rosterWarning = offRosterWarning(onCourt, offRosterKeys);
+  const statusVisible = liveGuidance !== null || rosterWarning !== null || (editable && waiting.length > 0);
 
   // 모바일 진입점에 지금 무엇이 골라져 있는지 시트 안 목록과 **같은 문구**로 보여준다.
   const mobileFormationLabel =
@@ -412,30 +413,34 @@ export function PitchFormationEditor({
         </button>
       </div>
 
-      {/* 칩을 고를 때 안내가 새로 끼어들면 코트가 밀려 다음 탭이 어긋난다 — 대기 선수가 있으면 두 줄 자리를 늘 잡아 둔다. */}
-      {liveGuidance !== null || rosterWarning !== null || (editable && waiting.length > 0) ? (
-        <div
-          role="status"
-          className="tm-text-caption"
-          style={{
-            color: liveGuidance === null && rosterWarning !== null ? 'var(--orange700)' : 'var(--blue700)',
-            fontWeight: 700,
-            lineHeight: 1.5,
-            minHeight: '3em',
-          }}
-        >
-          {liveGuidance ?? rosterWarning}
-          {selectedWaitingEntry !== null ? (
-            <button
-              type="button"
-              onClick={() => setSelectedWaitingKey(null)}
-              className="tm-btn tm-btn-ghost tm-inline-action"
-            >
-              선택 취소
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {/* 칩을 고를 때 안내가 새로 끼어들면 코트가 밀려 다음 탭이 어긋난다 — 대기 선수가 있으면 두 줄 자리를 늘 잡아 둔다.
+          안내 영역은 늘 마운트해 둔다: 안내가 들어 있는 채로 새로 생긴 live region 은 스크린리더가 읽지 않는다.
+          할 말이 없으면 자리를 차지하지 않게 sr-only 로 둔다. */}
+      <div
+        role="status"
+        className={statusVisible ? 'tm-text-caption' : 'sr-only'}
+        style={
+          statusVisible
+            ? {
+                color: liveGuidance === null && rosterWarning !== null ? 'var(--orange700)' : 'var(--blue700)',
+                fontWeight: 700,
+                lineHeight: 1.5,
+                minHeight: '3em',
+              }
+            : undefined
+        }
+      >
+        {liveGuidance ?? rosterWarning}
+        {selectedWaitingEntry !== null ? (
+          <button
+            type="button"
+            onClick={() => setSelectedWaitingKey(null)}
+            className="tm-btn tm-btn-ghost tm-inline-action"
+          >
+            선택 취소
+          </button>
+        ) : null}
+      </div>
 
       <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', justifyContent: 'center', flexWrap: 'wrap' }}>
         {court === 'futsal' ? (

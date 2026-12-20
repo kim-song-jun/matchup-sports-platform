@@ -30,6 +30,12 @@ import {
 } from './tactics-board.model';
 
 /**
+ * 이 경기에 출전 명단이 없다는 뜻의 404 코드. 보드는 친선처럼 명단이 없는 경기와, 명단 조회가 경기를 못 찾는
+ * 경우(삭제된 팀매치 등 — 보드는 그래도 열린다)를 같게 본다: 팀원 전체가 한 묶음이다.
+ */
+const NO_ROSTER_CODES: ReadonlySet<string> = new Set(['GAME_ROSTER_NOT_AVAILABLE', 'GAME_NOT_FOUND']);
+
+/**
  * 팀 전술보드 — 그 팀의 이 경기 배치(Task 180 H7 A안). 경기 기록과 책임이 달라서 몇 번을 고쳐도
  * 안전하고, "제출" 없이 저장만 있다. 규칙(선수 풀·번호·저장 범위)은 `tactics-board.model.ts`.
  * 대회·리그 경기는 이번 경기 출전 명단으로 대기 칸을 「출전 / 출전 안 함」으로 가른다. 친선처럼 명단이
@@ -69,7 +75,7 @@ export function TacticsBoardClient({ teamId, gameId }: { teamId: string; gameId:
 
   const memberItems = useMemo(() => members.data?.items ?? [], [members.data]);
   const people = useMemo(() => buildBoardPeople(entries ?? [], memberItems), [entries, memberItems]);
-  const rosterMissing = roster.isError && extractErrorCode(roster.error) === 'GAME_ROSTER_NOT_AVAILABLE';
+  const rosterMissing = roster.isError && NO_ROSTER_CODES.has(extractErrorCode(roster.error) ?? '');
   const rosterUserIds = useMemo(
     () => (roster.data === undefined ? null : new Set(roster.data.participants.map((person) => person.userId))),
     [roster.data],
@@ -176,7 +182,7 @@ export function TacticsBoardClient({ teamId, gameId }: { teamId: string; gameId:
     );
   }
 
-  if (board.isLoading || members.isLoading || roster.isLoading || entries === null || board.data === undefined) {
+  if (board.isLoading || members.isLoading || (roster.isPending && !roster.isError) || entries === null || board.data === undefined) {
     return <>{UnsavedChangesModal}<PageSkeleton /></>;
   }
 

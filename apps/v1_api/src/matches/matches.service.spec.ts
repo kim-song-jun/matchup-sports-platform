@@ -122,6 +122,7 @@ describe('MatchesService', () => {
     v1MatchApplication: {
       findFirst: jest.Mock;
       findMany: jest.Mock;
+      count: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
@@ -160,6 +161,7 @@ describe('MatchesService', () => {
       v1MatchApplication: {
         findFirst: jest.fn(),
         findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
         create: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -747,6 +749,85 @@ describe('MatchesService', () => {
       const result = await service.myMatches(otherUser, { mode: 'joined', includeRemoved: true });
 
       expect(result.items[0]).toMatchObject({ viewerState: 'cancelled_by_host', viewer: { state: 'cancelled_by_host', applicationId: 'app-1' } });
+    });
+  });
+
+  describe('거절된 신청자의 화면과 재신청 알림', () => {
+    const rejectedAt = new Date('2026-12-20T03:00:00.000Z');
+    const withApplication = (status: string, reviewedAt: Date | null = null) => matchRow({
+      sport: { id: 'sport-1', name: '풋살' },
+      region: null,
+      participants: [],
+      applications: [applicationRow({ status, reviewedAt })],
+      hostUser: { id: host.id, profile: { nickname: '호스트', displayName: null, profileImageUrl: null }, reputationSummary: null },
+    });
+
+    it('detail: 거절된 본인에게만 거절 시각을 내려 주고, 다른 상태·호스트·비로그인에는 내려 주지 않는다', async () => {
+      prisma.v1Match.findFirst.mockResolvedValue(withApplication('rejected', rejectedAt));
+      const rejected = await service.detail(otherUser, 'match-1');
+      expect(rejected.viewer).toMatchObject({ state: 'rejected', applicationId: 'app-1', rejectedAt });
+
+      // 재신청하면 reviewedAt 이 비워져 이전 거절 시각이 남지 않는다.
+      prisma.v1Match.findFirst.mockResolvedValue(withApplication('requested', null));
+      expect((await service.detail(otherUser, 'match-1')).viewer).not.toHaveProperty('rejectedAt');
+
+      // 호스트가 승인을 취소한 신청자도 reviewedAt 이 있지만 거절 시각으로 쓰이면 안 된다.
+      prisma.v1Match.findFirst.mockResolvedValue(withApplication('cancelled_by_host', rejectedAt));
+      expect((await service.detail(otherUser, 'match-1')).viewer).not.toHaveProperty('rejectedAt');
+
+      prisma.v1Match.findFirst.mockResolvedValue(withApplication('rejected', rejectedAt));
+      expect((await service.detail(host, 'match-1')).viewer).not.toHaveProperty('rejectedAt');
+      expect((await service.detail(null, 'match-1')).viewer).not.toHaveProperty('rejectedAt');
+    });
+
+    describe('createApplication 의 호스트 알림', () => {
+      const KST_DAY_END = new Date('2026-12-22T14:30:00.000Z'); // 12/22 23:30 KST
+      const KST_NEXT_DAY = new Date('2026-12-22T15:30:00.000Z'); // 12/23 00:30 KST
+      const open = matchRow({ participants: [], maxParticipants: 6 });
+
+      // 날짜만 고정하고 나머지 타이머는 그대로 둔다 — 서비스는 Date 만 읽고 목 Promise 는 타이머가 필요 없다.
+      beforeEach(() => jest.useFakeTimers({
+        doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'hrtime', 'performance'],
+      }));
+      afterEach(() => jest.useRealTimers());
+
+      async function apply(at: Date, user: V1AuthUser, previous: string | null, matchId = 'match-1') {
+        jest.setSystemTime(at);
+        const row = { ...open, id: matchId, applications: previous ? [applicationRow({ id: 'app-1', matchId, applicantUserId: user.id, status: previous })] : [] };
+        prisma.v1Match.findFirst.mockResolvedValue(row);
+        prisma.v1MatchApplication.updateMany.mockResolvedValue({ count: 1 });
+        prisma.v1MatchApplication.create.mockResolvedValue(applicationRow({ matchId, applicantUserId: user.id }));
+        notifications.emitNotification.mockClear();
+        await service.createApplication(user, matchId, {});
+        expect(notifications.emitNotification).toHaveBeenCalledTimes(1);
+        return notifications.emitNotification.mock.calls[0] as [string, string, string, string, { businessKey: string } | undefined];
+      }
+
+      it('첫 신청은 매번 알리고(묶음 키 없음), 재신청은 같은 신청자·같은 매치·같은 한국 날짜면 같은 키로 묶는다', async () => {
+        const first = await apply(KST_DAY_END, otherUser, null);
+        expect(first[0]).toBe(host.id);
+        expect(first[1]).toBe('match_application_received');
+        expect(first[4]).toBeUndefined();
+
+        const early = await apply(new Date('2026-12-21T15:00:00.000Z'), otherUser, 'rejected'); // 12/22 00:00 KST
+        const late = await apply(KST_DAY_END, otherUser, 'rejected');
+        expect(early[4]?.businessKey).toBeDefined();
+        expect(late[4]?.businessKey).toBe(early[4]?.businessKey);
+      });
+
+      it('날짜·신청자·매치가 하나라도 다르면 키가 달라 호스트에게 따로 알려 준다', async () => {
+        const base = (await apply(KST_DAY_END, otherUser, 'rejected'))[4]?.businessKey;
+        const nextDay = (await apply(KST_NEXT_DAY, otherUser, 'rejected'))[4]?.businessKey;
+        const otherApplicant = (await apply(KST_DAY_END, { ...otherUser, id: 'third-user-id' }, 'rejected'))[4]?.businessKey;
+        const otherMatch = (await apply(KST_DAY_END, otherUser, 'rejected', 'match-2'))[4]?.businessKey;
+
+        expect(new Set([base, nextDay, otherApplicant, otherMatch]).size).toBe(4);
+      });
+
+      it.each(['withdrawn', 'expired', 'cancelled_by_host'])('%s 뒤 재신청도 같은 묶음 키를 쓴다', async (previous) => {
+        const rejectedKey = (await apply(KST_DAY_END, otherUser, 'rejected'))[4]?.businessKey;
+        expect((await apply(KST_DAY_END, otherUser, previous))[4]?.businessKey).toBe(rejectedKey);
+      });
     });
   });
 

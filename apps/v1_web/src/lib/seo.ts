@@ -189,9 +189,13 @@ const MATCH_STATUS_PHRASE: Partial<Record<string, string>> = {
   scheduled: '진행 확정',
 };
 
-/** 개인 매치 상태 문구. 마감 시각이 지난 모집 중 매치는 화면과 같이 「모집 마감」이다. */
-function matchStatusPhrase(match: Pick<V1Match, 'status' | 'displayState' | 'deadlineAt'>, now: Date): string | null {
+/**
+ * 개인 매치 상태 문구. 마감 시각이 지난 모집 중 매치와, 시작 전인데 마감이 지나 인원 부족으로 보류된 매치(API
+ * `on_hold` — 목록은 「신청 마감」으로 묶는다)는 「모집 마감」이다. 시작 뒤의 보류만 「보류」.
+ */
+function matchStatusPhrase(match: Pick<V1Match, 'status' | 'displayState' | 'deadlineAt' | 'startsAt'>, now: Date): string | null {
   const state = match.displayState ?? match.status;
+  if (state === 'on_hold' && Date.parse(match.startsAt) > now.getTime()) return '모집 마감';
   if (state === 'recruiting' || state === 'open') {
     const deadline = match.deadlineAt ? Date.parse(match.deadlineAt) : Number.NaN;
     if (deadline < now.getTime()) return '모집 마감';

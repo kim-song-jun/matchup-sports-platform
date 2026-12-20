@@ -618,7 +618,11 @@ describe('buildMatchDescription (개인 매치 공유·검색 설명)', () => {
   });
 
   it('displayState 가 있으면 status 보다 먼저 쓴다', () => {
-    expect(buildMatchDescription({ ...match, status: 'recruiting', displayState: 'on_hold' }, now)).toMatch(/ · 보류$/);
+    expect(buildMatchDescription({ ...match, status: 'recruiting', displayState: 'on_hold', startsAt: '2026-12-19T10:00:00.000Z' }, now)).toMatch(/ · 보류$/);
+  });
+
+  it('시작 전인데 마감이 지나 보류(on_hold)된 매치는 목록처럼 「모집 마감」이다', () => {
+    expect(buildMatchDescription({ ...match, status: 'on_hold', displayState: 'on_hold', deadlineAt: '2026-12-19T00:00:00.000Z' }, now)).toMatch(/ · 모집 마감$/);
   });
 
   it('정원만 알면 「정원 n명」, 정원도 모르면 인원 조각을 뺀다', () => {

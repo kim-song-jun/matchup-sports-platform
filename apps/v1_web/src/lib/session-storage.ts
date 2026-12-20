@@ -1,3 +1,5 @@
+import { clearHomeTopCardsMemory, SESSION_ATTRIBUTE } from './home-layout-hint';
+
 export const V1_USER_ID_KEY = 'teameet.v1.userId';
 export const V1_USER_EMAIL_KEY = 'teameet.v1.userEmail';
 export const V1_SESSION_HINT_KEY = 'teameet.v1.session';
@@ -31,6 +33,8 @@ export function shouldProbeV1Session() {
 
 export function saveStoredV1Session(session: { userId: string; userEmail?: string | null }) {
   window.localStorage.setItem(V1_SESSION_HINT_KEY, 'active');
+  // The home page's pre-hydration markup is chosen by this attribute (HOME_LAYOUT_INIT_SCRIPT sets it on load).
+  document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'member');
   if (process.env.NODE_ENV === 'production') {
     window.localStorage.removeItem(V1_USER_ID_KEY);
     window.localStorage.removeItem(V1_USER_EMAIL_KEY);
@@ -50,6 +54,8 @@ export function clearStoredV1Session() {
   window.localStorage.removeItem(V1_SESSION_HINT_KEY);
   window.localStorage.removeItem(V1_USER_ID_KEY);
   window.localStorage.removeItem(V1_USER_EMAIL_KEY);
+  document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'guest');
+  clearHomeTopCardsMemory();
 }
 
 /**

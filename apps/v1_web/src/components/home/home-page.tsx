@@ -9,6 +9,7 @@ import { LineupTodoCard } from '@/components/lineup/lineup-todo-card';
 import { HomeStarterCard } from './home-starter-card';
 import { NextGameCard } from './next-game-card';
 import { TeamRequestBanner } from './team-request-banner';
+import { GreetingSkeleton, NextGameCardSkeleton, PendingReviewsSkeletonSlot } from './home-top-card-skeletons';
 import {
   ChatIcon,
   ChevronRightIcon,
@@ -38,12 +39,15 @@ import { gaClick } from '@/lib/click-analytics';
 
 /** `.tm-match-card-media` 가 가장 넓어지는 폭 — 데스크톱 2열 그리드 한 칸(주 컬럼 688px). 모바일 레일은 220px. */
 const HOME_MATCH_CARD_MEDIA_PX = 336;
+const SIDEBAR_TOURNAMENT_COUNT = 4;
 
 export function HomePageView({ model }: { model: HomeViewModel }) {
   const [, refreshClock] = useState(0);
   const dash = model.signedOut || model.network;
-  const tournaments = useV1AllTournaments({ status: 'open' });
+  // 홈 홍보를 켠 대회만 서버가 거른다 — 열린 대회 전체를 쪽마다 받지 않는다. 옆 위젯은 목록 앞 4개면 된다.
+  const tournaments = useV1AllTournaments({ status: 'open', promo: 'home' });
   const tournamentItems = tournaments.data ?? [];
+  const sidebarTournaments = useV1Tournaments({ status: 'open', limit: SIDEBAR_TOURNAMENT_COUNT });
   // 그룹 C 리그 발견성 감사(Task 153 Wave 3): 홈에는 관리자가 홍보를 켠 대회만 노출되고
   // 리그는 동급 프로모션이 전혀 없었다. 대회의 "오늘의 추천"은 V1Tournament의
   // promoHomeEnabled/promoHomeTitle 등 관리자 토글 필드(V1Tournament 모델)를 그대로
@@ -137,7 +141,14 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           <div className="tm-home-banner-slot">
             {/* 다음 경기는 유도 배너 예산 밖이다 -- 배너가 아니라 오늘의 정보라 조건이 맞으면 항상 맨 위에
                 온다. 팀이 없는 새 가입자에게는 같은 자리가 "먼저 해 볼 일"이 된다. */}
-            {model.teamActivity?.nextGame ? <NextGameCard game={model.teamActivity.nextGame} /> : null}
+            {/* 데이터 전에는 지난 방문에 있던 카드 자리만 같은 높이로 잡는다 — 늦게 끼어들어 아래를 미는 것을 막는다(D6). */}
+            {model.teamActivity?.nextGame ? (
+              <NextGameCard game={model.teamActivity.nextGame} />
+            ) : model.authPending ? (
+              <div className="tm-home-when-member">
+                <NextGameCardSkeleton />
+              </div>
+            ) : null}
             {/* 팀이 없는데 초대가 와 있으면 새 팀을 만들기보다 초대에 답하는 게 먼저다(W3-V7). */}
             {showStarter ? invitationBanner : null}
             {showStarter ? <HomeStarterCard /> : null}
@@ -171,12 +182,19 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           {/* 남은 후기 유도 — 홈에는 대회 후기 전용 바텀시트 모달만 있어서 경기 후기는
               마이 메뉴 서브텍스트 한 줄 말고 알릴 길이 없었다. 마이페이지와 같은 컴포넌트를
               써서 두 화면의 숫자가 갈리지 않게 한다(남은 게 없으면 스스로 null). */}
-            {model.bannerDecision.nudge === 'pendingReviews' ? <PendingReviewsCard layout="row" /> : null}
+            {model.bannerDecision.nudge === 'pendingReviews' ? (
+              <PendingReviewsCard layout="row" />
+            ) : model.reservePendingReviews ? (
+              <div className={model.authPending ? 'tm-home-when-member' : undefined}>
+                <PendingReviewsSkeletonSlot />
+              </div>
+            ) : null}
           </div>
 
           {/* Greeting + activity stats */}
-          <div className="tm-home-greeting-block">
-            <div className="tm-text-label" style={{ color: 'var(--text-muted)' }}>
+          <div className="tm-home-greeting-block" aria-busy={model.authPending || undefined}>
+            {model.authPending ? <GreetingSkeleton className="tm-home-when-member" /> : null}
+            <div className={`tm-text-label ${model.authPending ? 'tm-home-when-guest' : ''}`.trim()} style={{ color: 'var(--text-muted)' }}>
               {dash ? '안녕하세요' : `안녕하세요, ${model.viewerName}님`}
             </div>
             {/*
@@ -379,7 +397,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           </div>
 
           {/* Upcoming tournaments — fills remaining sidebar height, avoids ~830px gap */}
-          <SidebarTournamentsWidget items={tournamentItems} loading={tournaments.isLoading} />
+          <SidebarTournamentsWidget items={sidebarTournaments.data?.items ?? []} loading={sidebarTournaments.isLoading} />
 
           {/* 진행 중인 정규 리그 — 대회 위젯 바로 아래에 붙는다. 두 위젯이 인접해 보이는 이
               자리가 감사 C-3("리그"가 두 제품을 가리킴)의 핵심 지점이라, 여기서는 반드시
@@ -434,23 +452,22 @@ function getWeatherLocationNotice(permission: NonNullable<HomeViewModel['weather
 function HomeChatSummary({ model }: { model: HomeViewModel }) {
   const router = useRouter();
   const unreadLabel = model.chatStatus === 'restricted' ? '회원 조회 중 접근 제한' : model.chatUnreadCount > 0 ? `읽지 않은 메시지 ${model.chatUnreadCount}개` : '새 메시지 없음';
-  const body = (() => {
+  const guestPrompt = (
+    <Card pad={16} className="tm-home-chat-empty">
+      <div className="tm-text-body-lg">로그인하면 매치와 팀 채팅을 이어볼 수 있어요.</div>
+      <Link className="tm-btn tm-btn-sm tm-btn-primary" href="/login" style={{ marginTop: 12 }}>
+        로그인하기
+      </Link>
+    </Card>
+  );
+  const memberBody = (() => {
     if (model.chatStatus === 'restricted') return (
       <Card pad={16} className="tm-home-chat-empty">
         <div className="tm-text-body-lg">회원 조회 중에는 채팅을 볼 수 없어요</div>
         <p className="tm-text-caption">조회를 마치려면 상단의 관리자 복귀를 눌러 주세요.</p>
       </Card>
     );
-    if (model.signedOut) {
-      return (
-        <Card pad={16} className="tm-home-chat-empty">
-          <div className="tm-text-body-lg">로그인하면 매치와 팀 채팅을 이어볼 수 있어요.</div>
-          <Link className="tm-btn tm-btn-sm tm-btn-primary" href="/login" style={{ marginTop: 12 }}>
-            로그인하기
-          </Link>
-        </Card>
-      );
-    }
+    if (model.signedOut && !model.authPending) return guestPrompt;
 
     if (model.chatStatus === 'loading') {
       return (
@@ -490,6 +507,14 @@ function HomeChatSummary({ model }: { model: HomeViewModel }) {
       </div>
     );
   })();
+
+  // 홈 요약 전에는 로그인 여부를 서버 렌더에서 모른다 — 두 모양을 다 두고 <html> 속성 CSS 가 하나만 보인다.
+  const body = model.authPending && model.chatStatus !== 'restricted' ? (
+    <>
+      <div className="tm-home-when-member">{memberBody}</div>
+      <div className="tm-home-when-guest">{guestPrompt}</div>
+    </>
+  ) : memberBody;
 
   return (
     <section className="tm-home-chat-block" aria-labelledby="home-chat-title">
@@ -879,7 +904,7 @@ function FeaturedMatchCard({
  * 모바일(<1024px)에서는 display:contents인 .tm-home-sidebar 덕분에 DOM 순서상 notices 아래에 자연스럽게 흐른다.
  */
 function SidebarTournamentsWidget({ items, loading }: { items: V1TournamentListItem[]; loading: boolean }) {
-  const visibleItems = items.slice(0, 4);
+  const visibleItems = items.slice(0, SIDEBAR_TOURNAMENT_COUNT);
 
   return (
     <div className="tm-home-sidebar-notices">

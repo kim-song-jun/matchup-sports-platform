@@ -33,7 +33,8 @@ export function useRecordConsentNudge({
   enabled: boolean;
   userId: string | null;
 }): HomeViewModel['recordConsentNudge'] {
-  const consent = useV1RecordConsent();
+  // /me/* 라 손님은 부르지 않는다(401).
+  const consent = useV1RecordConsent({ enabled });
   const updateConsent = useV1UpdateRecordConsent();
   // 브라우저 저장소는 서버 렌더에 없다 -- 마운트 뒤에만 읽어야 하이드레이션이 어긋나지 않는다.
   const [mounted, setMounted] = useState(false);

@@ -1644,8 +1644,10 @@ button:disabled {
   color: var(--blue700);
 }
 
+/* 회원가입·이용약관·개인정보 처리방침·사업자 정보 링크의 44px 누름 영역이 서로 겹치지 않게 간격을 둔다
+   (줄 중심 사이 ≥ 44px — 겹치면 뒤에 오는 링크가 눌림을 가져간다). */
 .tm-auth-policy {
-  margin-top: 16px;
+  margin-top: 24px;
   text-align: center;
   line-height: 1.6;
 }
@@ -1655,7 +1657,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  margin-top: 8px;
+  margin-top: 16px;
   color: var(--text-muted);
   text-decoration: underline;
   text-underline-offset: 3px;

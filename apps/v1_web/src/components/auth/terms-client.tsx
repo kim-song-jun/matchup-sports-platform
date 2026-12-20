@@ -15,7 +15,7 @@ import {
 import { V1ApiError } from '@/lib/api-client';
 import type { V1CurrentTerms } from '@/types/api';
 import { trackEvent } from '@/lib/analytics';
-import { resolveAuthContinuationPath, sanitizeRedirectPath, saveRedirectPath } from '@/lib/session-storage';
+import { resolveAuthContinuationPath, sanitizeRedirectPath } from '@/lib/session-storage';
 import { saveSignupTermsDocumentIds } from '@/lib/signup-terms-storage';
 import { AUTH_WELCOME_STAGE, AuthFrame } from './auth-page';
 import { getTermsViewModel } from './auth.view-model';
@@ -182,8 +182,6 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
 
     trackEvent('sign_up_start', { method: 'email' });
     saveSignupTermsDocumentIds(acceptedTermsDocumentIds);
-    // 가입 끝(온보딩)에서 원래 가려던 곳을 꺼내 쓰도록 저장해 둔다. 소셜 가입은 로그인 버튼이 같은 키로 저장한다.
-    if (signupRedirect) saveRedirectPath(signupRedirect);
     router.push(signupRedirect ? `/signup?redirect=${encodeURIComponent(signupRedirect)}` : '/signup');
   };
 

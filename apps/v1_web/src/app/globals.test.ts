@@ -1246,3 +1246,21 @@ describe('하단탭 활성 pill 슬롯', () => {
     expect(valueOf('box-shadow')).toBeUndefined();
   });
 });
+
+describe('로그인 하단 링크 누름 영역 간격', () => {
+  const marginTop = (selector: string) => {
+    const rule = globalsRootRules.find((candidate) => candidate.selector === selector);
+    const value = rule?.nodes.find((node): node is postcss.Declaration => node.type === 'decl' && node.prop === 'margin-top')?.value.trim();
+    return value ? Number.parseFloat(value) : Number.NaN;
+  };
+
+  // 회원가입(본문 한 줄)·이용약관/개인정보 처리방침(캡션 한 줄)·사업자 정보는 위아래로 이어지는 44px 누름 영역이다.
+  // 줄 사이 간격이 이보다 좁으면 영역이 겹쳐, 겹친 띠를 누르면 DOM 에서 뒤에 오는 링크가 눌림을 가져간다.
+  it('약관 줄은 회원가입 줄과 44px 누름 영역이 겹치지 않을 만큼 떨어져 있다', () => {
+    expect(marginTop('.tm-auth-policy')).toBeGreaterThanOrEqual(24);
+  });
+
+  it('사업자 정보 링크는 약관 링크의 누름 영역 아래에서 시작한다', () => {
+    expect(marginTop('.tm-auth-business-link')).toBeGreaterThanOrEqual(16);
+  });
+});

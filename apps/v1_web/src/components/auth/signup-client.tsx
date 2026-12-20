@@ -35,6 +35,7 @@ import {
 import { AUTH_WELCOME_STAGE, AuthFrame } from './auth-page';
 import { AuthPasswordField } from './auth-password-field';
 import { usePasswordFeedback } from './use-password-feedback';
+import { signupHrefFor } from './auth.view-model';
 import { AuthStepCta, type AuthStepAction } from './auth-step-cta';
 import { AuthStepHeader } from './auth-step-header';
 import { AuthVerifiedInset } from './auth-verified-inset';
@@ -192,15 +193,15 @@ export function SignupClient() {
   }, [reverifying, otp.phase, otpIdPrefix]);
 
   // window 를 읽으므로 첫 렌더는 서버와 같은 값으로 두고 마운트 뒤에 목적지를 얹는다.
-  const [termsHref, setTermsHref] = useState(() => termsHrefFor(null));
+  const [termsHref, setTermsHref] = useState(() => signupHrefFor(null));
   useEffect(() => {
-    setTermsHref(termsHrefFor(requestedRedirect()));
+    setTermsHref(signupHrefFor(requestedRedirect()));
   }, []);
 
   useEffect(() => {
     const documentIds = readSignupTermsDocumentIds();
     if (documentIds.length === 0) {
-      router.replace(termsHrefFor(requestedRedirect()));
+      router.replace(signupHrefFor(requestedRedirect()));
       return;
     }
     setAcceptedTermsDocumentIds(documentIds);
@@ -415,7 +416,7 @@ export function SignupClient() {
         return;
       }
       if (nextError instanceof V1ApiError && (nextError.code === 'TERMS_REQUIRED' || nextError.code === 'TERMS_DOCUMENT_STALE')) {
-        router.replace(termsHrefFor(requestedRedirect()));
+        router.replace(signupHrefFor(requestedRedirect()));
         return;
       }
       setError(extractErrorMessage(nextError, '회원가입에 실패했어요.'));
@@ -775,10 +776,6 @@ function requestedRedirect() {
 /** 가입 화면이 이어받은 원래 가려던 곳(소셜 가입의 충돌 출구와 같은 출처). */
 function currentRedirect() {
   return requestedRedirect() ?? getSavedRedirectPath();
-}
-
-function termsHrefFor(redirect: string | null) {
-  return redirect ? `/terms?mode=signup&redirect=${encodeURIComponent(redirect)}` : '/terms?mode=signup';
 }
 
 /** 가입을 떠나 로그인·계정 찾기로 갈 때 원래 가려던 곳을 이어 준다. */

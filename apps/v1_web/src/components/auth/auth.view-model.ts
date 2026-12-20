@@ -3,8 +3,8 @@ import type { AuthExceptionKind, AuthExceptionViewModel, EmailLoginViewModel, Lo
 /** 카카오 로그인 버튼 가이드가 허용하는 문구는 「카카오 로그인」과 「로그인」뿐이다. */
 export const KAKAO_LOGIN_LABEL = '카카오 로그인';
 
-/** redirectPath 는 호출부가 sanitizeRedirectPath 를 거친 값이다. */
-function signupHrefFor(redirectPath?: string | null) {
+/** 가입 시작(약관 동의) 주소. redirectPath 는 호출부가 sanitizeRedirectPath 를 거친 값이다. */
+export function signupHrefFor(redirectPath?: string | null) {
   return redirectPath ? `/terms?mode=signup&redirect=${encodeURIComponent(redirectPath)}` : '/terms?mode=signup';
 }
 

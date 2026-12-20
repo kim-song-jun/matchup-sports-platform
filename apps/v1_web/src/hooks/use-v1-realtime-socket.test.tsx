@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { v1Keys } from '@/lib/query-keys';
 import { V1ApiError } from '@/lib/api-client';
+import type { CursorPage, V1ChatMessage, V1ChatRoom } from '@/types/api';
 
 const listeners: Record<string, (payload: unknown) => void> = {};
 const mockSocket = {
@@ -365,4 +366,176 @@ it('회원 조회 중에는 알림·채팅 소켓 구독을 만들지 않는다'
   const { unmount } = renderHook(() => { useV1NotificationSocket(); useV1ChatRoomSocket('room-1'); useV1ChatListSocket(); }, { wrapper: createWrapper(client) });
   expect(mockSocket.on).not.toHaveBeenCalled();
   unmount(); client.clear();
+});
+
+describe('chat:message 를 캐시에 바로 반영', () => {
+  const me: V1ChatMessage['sender'] = { userId: 'user-me', displayName: '나', profileImageUrl: null };
+  const other: V1ChatMessage['sender'] = { userId: 'user-b', displayName: '비', profileImageUrl: '/uploads/b.png' };
+  function chatMessage(messageId: string, sentAt: string, sender = other, unreadCount = 0): V1ChatMessage {
+    return {
+      messageId, sender, messageType: 'text', systemEventType: null, content: messageId, imageUrl: null,
+      shareCard: null, file: null, status: 'sent', sentAt, mine: sender === me, unreadCount,
+    };
+  }
+  function event(messageId: string, sentAt: string, extra: Record<string, unknown> = {}) {
+    return {
+      messageId, roomId: 'room-1', messageType: 'text', content: messageId, imageUrl: null, shareCard: null, file: null,
+      status: 'sent', sentAt, senderUserId: other.userId, ...extra,
+    };
+  }
+  const messagesKey = [...v1Keys.chatMessages('room-1'), { limit: 3 }];
+  type Server = { messages: V1ChatMessage[]; rooms: V1ChatRoom[]; reads: Record<string, number> };
+
+  // Real observers backed by a mutable "server": a request is visible as a read count.
+  async function mountRoom(server: Server, options: { list?: boolean; viewer?: boolean } = {}) {
+    const { useV1ChatRoomSocket, useV1ChatListSocket } = await import('./use-v1-realtime-socket');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    if (options.viewer !== false) queryClient.setQueryData(v1Keys.authMe(), { user: { id: me.userId } });
+    const read = <T,>(name: string, value: () => T) => async () => {
+      server.reads[name] = (server.reads[name] ?? 0) + 1;
+      return value();
+    };
+    const observers = [
+      new QueryObserver(queryClient, { queryKey: v1Keys.chatRoom('room-1'), queryFn: read('detail', () => ({ roomId: 'room-1' })) }),
+      new QueryObserver(queryClient, {
+        queryKey: messagesKey,
+        queryFn: read('messages', (): CursorPage<V1ChatMessage> => ({
+          items: [...server.messages], nextCursor: null, pageInfo: { nextCursor: null, hasNext: false },
+        })),
+      }),
+      ...(options.list ? [new QueryObserver(queryClient, {
+        queryKey: [...v1Keys.chatRooms(), 'list', { limit: 50 }],
+        queryFn: read('list', (): CursorPage<V1ChatRoom> => ({ items: [...server.rooms], nextCursor: null })),
+      })] : []),
+    ];
+    const stops = observers.map((observer) => observer.subscribe(() => {}));
+    const { unmount } = renderHook(() => {
+      useV1ChatRoomSocket('room-1');
+      useV1ChatListSocket(Boolean(options.list));
+    }, { wrapper: createWrapper(queryClient) });
+    await waitFor(() => expect(server.reads.messages).toBe(1));
+    if (options.list) await waitFor(() => expect(server.reads.list).toBe(1));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const page = () => queryClient.getQueryData<CursorPage<V1ChatMessage>>(messagesKey);
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    };
+    return { queryClient, page, settle, cleanup: () => { unmount(); stops.forEach((stop) => stop()); queryClient.clear(); } };
+  }
+
+  it('다른 사람의 메시지는 시간 순서 자리에 한 번만 넣고, 메시지·방 정보를 다시 받지 않는다', async () => {
+    const server: Server = { messages: [chatMessage('m3', '2026-12-20T10:03:00.000Z'), chatMessage('m1', '2026-12-20T10:01:00.000Z')], rooms: [], reads: {} };
+    const { page, settle, cleanup } = await mountRoom(server);
+
+    listeners['chat:message'](event('m2', '2026-12-20T10:02:00.000Z'));
+    listeners['chat:message'](event('m2', '2026-12-20T10:02:00.000Z'));
+    await settle();
+
+    expect(page()?.items.map((item) => item.messageId)).toEqual(['m3', 'm2', 'm1']);
+    expect(page()?.items[1]).toMatchObject({ sender: other, mine: false, content: 'm2' });
+    expect(page()?.pageInfo).toEqual({ nextCursor: null, hasNext: false });
+    expect(server.reads).toEqual({ detail: 1, messages: 1 });
+
+    // A fourth message overflows the requested page size like the server page would.
+    listeners['chat:message'](event('m4', '2026-12-20T10:04:00.000Z'));
+    await settle();
+    expect(page()?.items.map((item) => item.messageId)).toEqual(['m4', 'm3', 'm2']);
+    expect(page()?.pageInfo).toEqual({ nextCursor: 'm2', hasNext: true });
+    expect(server.reads).toEqual({ detail: 1, messages: 1 });
+    cleanup();
+  });
+
+  it('내 메시지가 아직 안 읽혔으면 읽음 수를 맞추려고 메시지만 다시 받는다', async () => {
+    const server: Server = { messages: [chatMessage('mine-1', '2026-12-20T10:01:00.000Z', me, 1), chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const { settle, cleanup } = await mountRoom(server);
+
+    listeners['chat:message'](event('b-1', '2026-12-20T10:02:00.000Z'));
+    await settle();
+
+    expect(server.reads).toEqual({ detail: 1, messages: 2 });
+    cleanup();
+  });
+
+  it('내가 보낸 메시지의 되돌아온 이벤트는 서버 읽음 수를 받으려고 다시 받고, 중복으로 넣지 않는다', async () => {
+    const server: Server = { messages: [chatMessage('mine-0', '2026-12-20T10:00:00.000Z', me)], rooms: [], reads: {} };
+    const { page, settle, cleanup } = await mountRoom(server);
+    server.messages = [chatMessage('mine-1', '2026-12-20T10:01:00.000Z', me, 1), ...server.messages];
+
+    listeners['chat:message'](event('mine-1', '2026-12-20T10:01:00.000Z', { senderUserId: me.userId }));
+    await settle();
+    listeners['chat:message'](event('mine-1', '2026-12-20T10:01:00.000Z', { senderUserId: me.userId }));
+    await settle();
+
+    expect(page()?.items.map((item) => item.messageId)).toEqual(['mine-1', 'mine-0']);
+    expect(page()?.items[0].unreadCount).toBe(1);
+    expect(server.reads).toEqual({ detail: 2, messages: 2 });
+    cleanup();
+  });
+
+  it.each([
+    ['처음 말한 사람(프로필 없음)', event('c-1', '2026-12-20T10:01:00.000Z', { senderUserId: 'user-c' })],
+    ['입장·퇴장 줄', event('s-1', '2026-12-20T10:01:00.000Z', { messageType: 'system', systemEventType: 'joined' })],
+    ['본문 없는 이벤트', { roomId: 'room-1', messageId: 'x-1', senderUserId: other.userId }],
+    ['주소 없는 사진', event('i-1', '2026-12-20T10:01:00.000Z', { messageType: 'image' })],
+  ])('%s 은 그 메시지만 예전처럼 방을 다시 받는다', async (_name, payload) => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const { page, settle, cleanup } = await mountRoom(server);
+
+    listeners['chat:message'](payload);
+    await settle();
+
+    expect(server.reads).toEqual({ detail: 2, messages: 2 });
+    expect(page()?.items.map((item) => item.messageId)).toEqual(['b-0']);
+    cleanup();
+  });
+
+  function roomItem(roomId: string, unreadCount: number, lastId: string, sentAt: string): V1ChatRoom {
+    return {
+      roomId, roomType: 'team', title: roomId, status: 'active', teamContact: null,
+      linkedTarget: { type: 'team', id: 'team-1', title: roomId, route: null }, linkedTargetCancelled: false,
+      lastMessage: { messageId: lastId, contentPreview: lastId, sentAt }, unreadCount, pinned: false, muted: false,
+    };
+  }
+
+  it('방 목록은 미리보기·안 읽은 수·순서를 캐시에서 바꾸고 다시 받지 않는다', async () => {
+    const server: Server = {
+      messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')],
+      rooms: [roomItem('room-2', 0, 'z', '2026-12-20T10:00:30.000Z'), roomItem('room-1', 2, 'b-0', '2026-12-20T10:00:00.000Z')],
+      reads: {},
+    };
+    const { queryClient, settle, cleanup } = await mountRoom(server, { list: true });
+    const list = () => queryClient.getQueryData<CursorPage<V1ChatRoom>>([...v1Keys.chatRooms(), 'list', { limit: 50 }]);
+
+    listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z', { content: '가'.repeat(90) }));
+    await settle();
+
+    expect(list()?.items.map((item) => item.roomId)).toEqual(['room-1', 'room-2']);
+    expect(list()?.items[0]).toMatchObject({
+      unreadCount: 3,
+      lastMessage: { messageId: 'b-1', contentPreview: '가'.repeat(80), sentAt: '2026-12-20T10:01:00.000Z' },
+    });
+    expect(server.reads).toEqual({ detail: 1, messages: 1, list: 1 });
+
+    // My own message from another tab moves the room but adds no unread count.
+    listeners['chat:message'](event('mine-2', '2026-12-20T10:02:00.000Z', { senderUserId: me.userId }));
+    await settle();
+    expect(list()?.items[0]).toMatchObject({ unreadCount: 3, lastMessage: { messageId: 'mine-2' } });
+    expect(server.reads.list).toBe(1);
+    cleanup();
+  });
+
+  it.each([
+    ['목록 첫 쪽에 없는 방', { rooms: [roomItem('room-2', 0, 'z', '2026-12-20T10:00:30.000Z')], viewer: true }],
+    ['내 계정을 모르는 캐시', { rooms: [roomItem('room-1', 0, 'b-0', '2026-12-20T10:00:00.000Z')], viewer: false }],
+  ])('%s 은 목록을 다시 받는다', async (_name, { rooms, viewer }) => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms, reads: {} };
+    const { settle, cleanup } = await mountRoom(server, { list: true, viewer });
+
+    listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z'));
+    await settle();
+
+    expect(server.reads.list).toBe(2);
+    cleanup();
+  });
 });

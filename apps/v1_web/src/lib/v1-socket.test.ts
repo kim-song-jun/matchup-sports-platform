@@ -32,6 +32,62 @@ afterEach(() => {
   listeners.clear();
 });
 
+// socket.io-client is imported lazily; the real socket exists once that import settles.
+async function socketCreated(times = 1) {
+  await vi.waitFor(() => expect(ioMock).toHaveBeenCalledTimes(times));
+}
+
+// Counts evaluations of a fresh socket.io-client mock registered after the module registry reset.
+function countClientLoads() {
+  const loads = { count: 0 };
+  vi.doMock('socket.io-client', () => {
+    loads.count += 1;
+    return { io: ioMock };
+  });
+  return loads;
+}
+
+describe('socket.io-client 지연 로드', () => {
+  it('소켓을 처음 요청하기 전에는 socket.io-client 를 불러오지 않는다', async () => {
+    const loads = countClientLoads();
+    const { getV1Socket } = await import('./v1-socket');
+    expect(loads.count).toBe(0);
+
+    getV1Socket();
+
+    await socketCreated();
+    expect(loads.count).toBe(1);
+  });
+
+  it('불러오는 동안 붙인 리스너는 연결 전에 실제 소켓에 붙고, 그 사이 뗀 리스너는 붙지 않는다', async () => {
+    const { getV1Socket } = await import('./v1-socket');
+    const kept = vi.fn();
+    const removed = vi.fn();
+    const socket = getV1Socket();
+    socket.on('chat:message', kept);
+    socket.on('notification:new', removed);
+    socket.off('notification:new', removed);
+
+    await socketCreated();
+    expect(listeners.get('chat:message')).toBe(kept);
+    expect(listeners.has('notification:new')).toBe(false);
+
+    socket.off('chat:message', kept);
+    expect(mockSocket.off).toHaveBeenCalledWith('chat:message', kept);
+  });
+
+  it('불러오기 전에 연결을 끊으면(로그아웃) 소켓을 만들지 않는다', async () => {
+    const loads = countClientLoads();
+    const { getV1Socket, disconnectV1Socket } = await import('./v1-socket');
+    getV1Socket();
+    disconnectV1Socket();
+
+    await vi.waitFor(() => expect(loads.count).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ioMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('getV1Socket', () => {
   it('creates exactly one socket across repeated calls', async () => {
     const { getV1Socket } = await import('./v1-socket');
@@ -40,6 +96,8 @@ describe('getV1Socket', () => {
     const b = getV1Socket();
 
     expect(a).toBe(b);
+    await socketCreated();
+    await Promise.resolve();
     expect(ioMock).toHaveBeenCalledTimes(1);
   });
 
@@ -47,6 +105,7 @@ describe('getV1Socket', () => {
     const { getV1Socket } = await import('./v1-socket');
 
     getV1Socket();
+    await socketCreated();
 
     const [, options] = ioMock.mock.calls[0];
     expect(typeof options.auth).toBe('function');
@@ -60,6 +119,7 @@ describe('getV1Socket', () => {
     const { getV1Socket } = await import('./v1-socket');
 
     getV1Socket();
+    await socketCreated();
 
     const [, options] = ioMock.mock.calls[0];
 
@@ -88,6 +148,7 @@ describe('getV1Socket — 네임스페이스와 핸드셰이크 메타데이터'
     // notification:new / chat:message 가 한 건도 도달하지 않는다(에러도 없이 조용히).
     const { getV1Socket } = await import('./v1-socket');
     getV1Socket();
+    await socketCreated();
     expect(ioMock.mock.calls[0][0]).toBe('/game-operations');
   });
 
@@ -95,6 +156,7 @@ describe('getV1Socket — 네임스페이스와 핸드셰이크 메타데이터'
     // parseConnectionMetadata() 가 이 둘을 요구한다 — 없으면 SOCKET_METADATA_INVALID 로 거부된다.
     const { getV1Socket } = await import('./v1-socket');
     getV1Socket();
+    await socketCreated();
     const cb = vi.fn();
     ioMock.mock.calls[0][1].auth(cb);
     expect(cb).toHaveBeenCalledWith(
@@ -110,6 +172,7 @@ describe('getV1Socket — 네임스페이스와 핸드셰이크 메타데이터'
     // 두 소켓이 같은 id 를 제시하면 콘솔의 재접속 판정이 흔들린다.
     const { getV1Socket } = await import('./v1-socket');
     getV1Socket();
+    await socketCreated();
     const cb = vi.fn();
     ioMock.mock.calls[0][1].auth(cb);
     const notificationId = cb.mock.calls[0][0].clientInstanceId;
@@ -123,12 +186,13 @@ describe('disconnectV1Socket', () => {
   it('disconnects and clears the singleton so the next call reconnects', async () => {
     const { getV1Socket, disconnectV1Socket } = await import('./v1-socket');
     getV1Socket();
+    await socketCreated();
 
     disconnectV1Socket();
     getV1Socket();
 
     expect(mockSocket.disconnect).toHaveBeenCalledTimes(1);
-    expect(ioMock).toHaveBeenCalledTimes(2);
+    await socketCreated(2);
   });
 });
 
@@ -136,6 +200,7 @@ describe('connection failure reporting', () => {
   it('reports a warn-level client error when the handshake fails with connect_error', async () => {
     const { getV1Socket } = await import('./v1-socket');
     getV1Socket();
+    await socketCreated();
 
     const handler = listeners.get('connect_error');
     expect(handler).toBeDefined();
@@ -153,6 +218,7 @@ describe('connection failure reporting', () => {
   it('reports a warn-level client error when the transport disconnects', async () => {
     const { getV1Socket } = await import('./v1-socket');
     getV1Socket();
+    await socketCreated();
 
     const handler = listeners.get('disconnect');
     expect(handler).toBeDefined();
@@ -169,6 +235,7 @@ describe('connection failure reporting', () => {
   it('does not report an intentional client-initiated disconnect (e.g. logout) as an error', async () => {
     const { getV1Socket } = await import('./v1-socket');
     getV1Socket();
+    await socketCreated();
 
     const handler = listeners.get('disconnect');
     handler?.('io client disconnect');

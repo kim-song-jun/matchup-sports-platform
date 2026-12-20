@@ -626,8 +626,10 @@ describe('ChatRoomPageClient', () => {
     expect(screen.queryByText('주말 풋살 매치')).not.toBeInTheDocument();
     expect(screen.queryByText('오늘 14:00 경기 인원 확인해 주세요')).not.toBeInTheDocument();
     expect(screen.queryByText('개인매치 상세')).not.toBeInTheDocument();
-    expect(container.querySelector('.tm-chat-context-card')).toBeNull();
-    expect(container.querySelector('.tm-chat-thread .tm-skeleton-page')).not.toBeNull();
+    // Only a placeholder holds the context card's place; the thread shows message-shaped skeleton rows.
+    expect(container.querySelector('.tm-chat-context:not([aria-hidden="true"])')).toBeNull();
+    expect(container.querySelector('.tm-chat-context[aria-hidden="true"] .tm-chat-context-card .tm-skeleton')).not.toBeNull();
+    expect(container.querySelector('.tm-chat-thread .tm-chat-message-row .tm-skeleton')).not.toBeNull();
     expect(container.querySelector('.tm-chat-bubble, .tm-chat-system-message')).toBeNull();
   });
 });

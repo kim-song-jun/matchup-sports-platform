@@ -152,8 +152,9 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   `/teams/:teamId/schedules/:id`; matches route to `/matches/:id`. Cards stored earlier with `/team-matches/:id` for a
   league/tournament match are returned with the competition route on read (the stored snapshot is unchanged). The
   target page enforces the recipient's own access. `shareCard` is `null` when hidden/deleted or when
-  the stored JSON is malformed (`route` must be a same-origin path). Notification body "일정을 공유했어요 · 제목" /
-  "매치를 공유했어요 · 제목".
+  the stored JSON is malformed (`route` must be a same-origin path). Notification/push body "일정을 공유했어요" (a team schedule's title is never
+  stored in the inbox — its audience can narrow later) / "매치를 공유했어요 · 제목". A message report's inquiry body carries the card
+  as the reporter saw it in that room (`내용: [일정] 팀 일정` when redacted) plus a `카드: <kind> <targetId>` evidence line.
   **Audience of a team-schedule card** (the readers of a card must be a subset of who may see the schedule). Schedule
   `visibility` values: `PUBLIC` — any room; `TEAM` / `MEMBERS` (team members) — only the chat room of that same team
   (`room.teamId = schedule.teamId`), any other room (match, team match, contact, another team) gets 400

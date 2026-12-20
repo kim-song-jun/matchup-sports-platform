@@ -131,11 +131,11 @@ export class ChatService {
     });
     if (!message) throw new NotFoundException({ code: 'NOT_FOUND', message: '신고할 메시지를 찾을 수 없어요.' });
     if (message.senderUserId === user.id) throw new BadRequestException({ code: 'INVALID_TARGET', message: '본인의 메시지는 신고하거나 차단할 수 없어요.' });
-    return message;
+    return { message, roomTeamId: room.teamId };
   }
 
   async blockMessageSender(user: V1AuthUser, roomId: string, messageId: string) {
-    const message = await this.safetyMessage(user, roomId, messageId);
+    const { message } = await this.safetyMessage(user, roomId, messageId);
     await this.prisma.v1ChatUserBlock.upsert({
       where: { blockerUserId_blockedUserId: { blockerUserId: user.id, blockedUserId: message.senderUserId } },
       create: { blockerUserId: user.id, blockedUserId: message.senderUserId },
@@ -146,12 +146,17 @@ export class ChatService {
   }
 
   async reportMessage(user: V1AuthUser, roomId: string, messageId: string, dto: ReportChatMessageDto) {
-    const message = await this.safetyMessage(user, roomId, messageId);
+    const { message, roomTeamId } = await this.safetyMessage(user, roomId, messageId);
+    // 공유 카드는 신고자가 이 방에서 본 모습으로 담는다 — 저장된 원문 본문을 그대로 옮기면 가려진 제목이 문의 조회로 새 나간다.
+    const card = parseShareCard(message.shareCard);
+    const [shown] = await this.presentShareCards([card], roomTeamId, user.id);
+    const content = shown ? shareMessageBody(shown) : message.body;
+    const cardEvidence = card ? `\n카드: ${card.kind} ${card.targetId}` : '';
     const inquiry = await this.prisma.$transaction(async (tx) => {
       const created = await tx.v1Inquiry.create({ data: {
         userId: user.id, category: 'report', title: '채팅 메시지 신고',
         // Keep the server-owned message snapshot so later edits cannot rewrite the evidence.
-        body: `채팅방: ${roomId}\n메시지: ${message.id}\n사유: ${dto.reason}\n내용: ${message.body}${message.attachmentAsset ? ` (${message.attachmentAsset.kind === 'file' ? `파일 ${message.attachmentAsset.originalName ?? ''} · ${message.attachmentAsset.url}` : message.attachmentAsset.url})` : ''}\n추가 설명: ${dto.detail?.trim() ?? ''}`,
+        body: `채팅방: ${roomId}\n메시지: ${message.id}\n사유: ${dto.reason}\n내용: ${content}${message.attachmentAsset ? ` (${message.attachmentAsset.kind === 'file' ? `파일 ${message.attachmentAsset.originalName ?? ''} · ${message.attachmentAsset.url}` : message.attachmentAsset.url})` : ''}${cardEvidence}\n추가 설명: ${dto.detail?.trim() ?? ''}`,
         relatedType: 'user', relatedId: message.senderUserId, reportReason: dto.reason,
       } });
       await tx.v1OutboxEvent.create({ data: {
@@ -306,8 +311,7 @@ export class ChatService {
     const routedCards = await this.withCompetitionMatchRoutes(
       pageItems.map((message) => (message.status === 'sent' ? parseShareCard(message.shareCard) : null)),
     );
-    const audiences = await this.scheduleAudiences(routedCards, user.id);
-    const shareCards = routedCards.map((card) => presentShareCard(card, room.teamId, audiences));
+    const shareCards = await this.presentShareCards(routedCards, room.teamId, user.id);
 
     return {
       items: pageItems.map((message, index) => ({
@@ -359,6 +363,12 @@ export class ChatService {
       const route = id === null ? undefined : routeById.get(id);
       return card && route ? { ...card, route } : card;
     });
+  }
+
+  /** 카드를 `roomTeamId` 방의 `viewerUserId` 가 볼 수 있는 모습으로 내린다(메시지 목록·신고 스냅숏 공용). */
+  private async presentShareCards(cards: (ChatShareCard | null)[], roomTeamId: string | null, viewerUserId: string) {
+    const audiences = await this.scheduleAudiences(cards, viewerUserId);
+    return cards.map((card) => presentShareCard(card, roomTeamId, audiences));
   }
 
   /**
@@ -498,7 +508,6 @@ export class ChatService {
     const fileName = file?.originalName ?? '파일';
     // 공유 카드는 보내는 사람이 볼 수 있는 일정·매치만 — 못 보는 걸 카드로 퍼 나르지 못하게. 보낼 때 스냅숏한다.
     const shareCard = dto.share ? await this.resolveShareCard(user.id, dto.share, room) : null;
-    const shareLabel = shareCard ? CHAT_SHARE_LABEL[shareCard.kind] : null;
     // 사진·공유 메시지의 body 는 읽을 수 있는 대체 문구 — 목록 미리보기·신고 스냅샷·body 만 읽는 옛 경로가 그대로 읽힌다.
     const body = image ? '사진' : file ? `[파일] ${fileName}` : shareCard ? shareMessageBody(shareCard) : content;
     const notificationText = image
@@ -506,7 +515,7 @@ export class ChatService {
       : file
         ? `파일을 보냈어요 · ${fileName}`.slice(0, 120)
         : shareCard
-        ? `${shareLabel}${shareCard.kind === 'team_schedule' ? '을' : '를'} 공유했어요 · ${shareCard.title}`.slice(0, 120)
+        ? shareNotificationText(shareCard)
         : content.slice(0, 120);
 
     const { message, recipientUserIds } = await this.prisma.$transaction(async (tx) => {
@@ -1377,6 +1386,14 @@ const CHAT_SHARE_LABEL: Record<ChatShareKind, string> = { team_schedule: '일정
 /** 공유 메시지의 `body`(목록 미리보기·신고·옛 경로가 읽는 대체 문구). */
 function shareMessageBody(card: ChatShareCard): string {
   return `[${CHAT_SHARE_LABEL[card.kind]}] ${card.title}`;
+}
+
+/**
+ * 알림·푸시 문구는 보낼 때 알림함에 그대로 저장된다. 팀 일정은 나중에 공개 범위가 좁아지거나 받은 사람이 팀을 나갈 수 있어
+ * 제목을 싣지 않는다. 매치는 공개 대상이라 제목을 싣는다.
+ */
+function shareNotificationText(card: ChatShareCard): string {
+  return card.kind === 'team_schedule' ? '일정을 공유했어요' : `매치를 공유했어요 · ${card.title}`.slice(0, 120);
 }
 
 /** 방 목록 미리보기가 읽는 마지막 메시지의 카드. 미리보기는 상태와 무관하게 `body` 를 내보내므로 숨김 메시지도 대상이다. */

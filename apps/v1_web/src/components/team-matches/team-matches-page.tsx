@@ -8,6 +8,7 @@ import { Card, EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/p
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
+import { TEAM_MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1PlaceView } from '@/types/api';
 import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, MoreIcon, PlusIcon, SearchIcon, ShareIcon } from '@/components/v1-ui/icons';
@@ -40,6 +41,7 @@ import { HostApplicationsCard, HostApplicationsErrorCard, HostWaitingCard, Match
 import { TeamMatchApplyTeamSheet, TeamMatchManageMenuSheet } from './team-match-detail-sheets';
 import { TEAM_MATCH_HERO_WIDTH, TeamMatchImagesField, TeamMatchImagesPreview, teamMatchImage, teamMatchBackgroundImage } from './team-match-images';
 import { TeamMatchLevelRangeField } from './team-match-level-range-field';
+import { WonAmountField } from './team-match-cost-field';
 import { TeamMatchRulesFields } from './team-match-rules-fields';
 import { teamMatchRuleSummary, teamMatchSavedRuleSummary } from './team-match-rules-draft';
 import { TEAM_MATCH_COST_EXPLANATION, TeamMatchScheduleList, TeamMatchScheduleSkeleton } from './team-match-schedule';
@@ -1177,9 +1179,9 @@ function InfoStep({ model, edit }: { model: TeamMatchCreateViewModel; edit: bool
           캡션은 단계 이름으로 역할을 가른다. */}
       <h1 className="tm-text-heading">어떤 매치인가요?</h1>
       {edit ? <ImmutableMatchContext team={model.selectedTeam} sport={model.selectedSport} /> : null}
-      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="매치 제목" value={d.title} placeholder="예: 토요일 저녁 풋살 상대팀 구합니다" onChange={(value) => model.form?.onFieldChange('title', value)} />
+      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="매치 제목" value={d.title} maxLength={TEAM_MATCH_TEXT_LIMITS.title} placeholder="예: 토요일 저녁 풋살 상대팀 구합니다" onChange={(value) => model.form?.onFieldChange('title', value)} />
       <RequiredHint shown={!model.form?.fieldErrors?.title && !d.title.trim()} />
-      <CreateField label="설명" value={d.description} placeholder="예: 친선 위주로 즐겁게 경기할 팀을 찾고 있어요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
+      <CreateField id="field-description" error={model.form?.fieldErrors?.description} label="설명" value={d.description} maxLength={TEAM_MATCH_TEXT_LIMITS.description} placeholder="예: 친선 위주로 즐겁게 경기할 팀을 찾고 있어요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
       <TeamMatchImagesField images={d} sport={model.selectedSport} onChange={(field, value) => model.form?.onFieldChange(field, value)} onUpload={model.form?.uploadImage} disabled={model.form?.submitting} />
       {edit ? (
         <>
@@ -1248,7 +1250,7 @@ function ConditionStep({ model }: { model: TeamMatchCreateViewModel }) {
 function ConditionFields({ model }: { model: TeamMatchCreateViewModel }) {
   const d = model.draft;
   const formatOptions = matchFormatOptionsForSport(model.selectedSport);
-  return <><TeamMatchLevelRangeField value={d.grade} error={model.form?.fieldErrors?.grade} onChange={(value) => model.form?.onFieldChange('grade', value)} /><PresetChipSelector label="경기방식" options={formatOptions} value={d.format} allowFreeText freeTextPlaceholder="예: 10:10, 3:3" onChange={(value) => model.form?.onFieldChange('format', value)} /><MultiPresetChipSelector label="경기 스타일" options={MATCH_STYLE_OPTIONS} values={d.style} allowFreeText freeTextPlaceholder="목록에 없으면 직접 입력해 주세요" maxItems={MATCH_STYLE_MAX_ITEMS} onChange={(value) => model.form?.onFieldChange('style', value)} /><PresetChipSelector label="유니폼 색상" options={UNIFORM_COLOR_OPTIONS} value={d.uniform} allowFreeText freeTextPlaceholder="예: 줄무늬 상의" onChange={(value) => model.form?.onFieldChange('uniform', value)} /><GenderRuleSelector value={d.gender} onChange={(value) => model.form?.onFieldChange('gender', value)} /><div className="tm-create-two-col"><CreateField label="총비용" value={`${d.cost}`} suffix="원" type="number" onChange={(value) => model.form?.onFieldChange('cost', Number(value))} /><CreateField id="field-opponentCost" error={model.form?.fieldErrors?.opponentCost} label="상대팀 부담금" value={`${d.opponentCost}`} suffix="원" type="number" description={TEAM_MATCH_COST_EXPLANATION} onChange={(value) => model.form?.onFieldChange('opponentCost', Number(value))} /></div></>;
+  return <><TeamMatchLevelRangeField value={d.grade} error={model.form?.fieldErrors?.grade} onChange={(value) => model.form?.onFieldChange('grade', value)} /><PresetChipSelector label="경기방식" options={formatOptions} value={d.format} allowFreeText freeTextPlaceholder="예: 10:10, 3:3" onChange={(value) => model.form?.onFieldChange('format', value)} /><MultiPresetChipSelector label="경기 스타일" options={MATCH_STYLE_OPTIONS} values={d.style} allowFreeText freeTextPlaceholder="목록에 없으면 직접 입력해 주세요" maxItems={MATCH_STYLE_MAX_ITEMS} onChange={(value) => model.form?.onFieldChange('style', value)} /><PresetChipSelector label="유니폼 색상" options={UNIFORM_COLOR_OPTIONS} value={d.uniform} allowFreeText freeTextPlaceholder="예: 줄무늬 상의" onChange={(value) => model.form?.onFieldChange('uniform', value)} /><GenderRuleSelector value={d.gender} onChange={(value) => model.form?.onFieldChange('gender', value)} /><div className="tm-create-two-col"><WonAmountField id="field-cost" error={model.form?.fieldErrors?.cost} label="총비용" value={d.cost} onChange={(value) => model.form?.onFieldChange('cost', value)} /><WonAmountField id="field-opponentCost" error={model.form?.fieldErrors?.opponentCost} label="상대팀 부담금" value={d.opponentCost} description={TEAM_MATCH_COST_EXPLANATION} onChange={(value) => model.form?.onFieldChange('opponentCost', value)} /></div></>;
 }
 
 // [P3] 위와 동일 원칙 — 캡션은 '장소와 시간'(단계 이름) 그대로, h1 만 질문형으로.

@@ -593,6 +593,48 @@ describe('MatchCreatePageView — 장소와 시간 단계', () => {
   });
 });
 
+describe('MatchCreatePageView — 정보 단계 글자 수 한도', () => {
+  function infoModel(fieldErrors: Record<string, string> = {}) {
+    const model = getMatchCreateViewModel('info');
+    model.draft = { ...model.draft, title: '주말 풋살', description: '', costNote: '', rules: '' };
+    model.form = {
+      selectedSportId: 'sport-futsal',
+      regionId: 'region-gangnam',
+      regions: [],
+      fieldErrors,
+      onSelectSport: vi.fn(),
+      onFieldChange: vi.fn(),
+      onRegionChange: vi.fn(),
+      onBack: vi.fn(),
+      onNext: vi.fn(),
+      onSubmit: vi.fn(),
+    };
+    return model;
+  }
+
+  it('제목·설명·참가비·규칙 칸이 서버 DTO 한도에서 입력을 막고 글자 수를 센다', () => {
+    render(<MatchCreatePageView model={infoModel()} />);
+
+    expect(screen.getByLabelText('제목')).toHaveAttribute('maxlength', '80');
+    expect(screen.getByLabelText('설명')).toHaveAttribute('maxlength', '2000');
+    expect(screen.getByLabelText('참가비')).toHaveAttribute('maxlength', '200');
+    expect(screen.getByLabelText('규칙')).toHaveAttribute('maxlength', '2000');
+    expect(screen.getByLabelText('제목')).toHaveAccessibleDescription('5/80');
+  });
+
+  it('한도를 넘었다는 단계 오류는 설명·참가비·규칙 칸 아래에 이유로 붙는다', () => {
+    render(<MatchCreatePageView model={infoModel({
+      description: '설명은 2000자 이내로 적어 주세요',
+      costNote: '참가비는 200자 이내로 적어 주세요',
+      rules: '규칙은 2000자 이내로 적어 주세요',
+    })} />);
+
+    expect(screen.getByLabelText('설명')).toHaveAccessibleDescription(expect.stringContaining('설명은 2000자 이내로 적어 주세요'));
+    expect(screen.getByLabelText('참가비')).toHaveAccessibleDescription(expect.stringContaining('참가비는 200자 이내로 적어 주세요'));
+    expect(screen.getByLabelText('규칙')).toHaveAccessibleDescription(expect.stringContaining('규칙은 2000자 이내로 적어 주세요'));
+  });
+});
+
 describe('MatchCreatePageView — 주최자 참가 선택', () => {
   it('기본값은 참가이며 스위치를 끄면 hostParticipates=false를 전달한다', () => {
     const model = getMatchCreateViewModel('info');

@@ -26,6 +26,8 @@ export function CreateField({
   suffix,
   multiline,
   type = 'text',
+  inputMode,
+  maxLength,
   onChange,
   id,
   error,
@@ -40,6 +42,9 @@ export function CreateField({
   suffix?: string;
   multiline?: boolean;
   type?: string;
+  inputMode?: 'numeric' | 'text';
+  /** 설정되면 입력을 이 글자 수에서 막고, 라벨 줄 오른쪽에 `현재/한도`를 센다. 서버 DTO 의 MaxLength 와 같은 값이어야 한다. */
+  maxLength?: number;
   onChange?: (value: string) => void;
   /** 스텝 게이팅·결측 필드 안내(#1·#2)가 오류 발생 시 이 필드로 focus를 옮기는 데 쓰는 anchor. */
   id?: string;
@@ -66,14 +71,22 @@ export function CreateField({
   const fieldId = id ?? autoId;
   const errorId = error ? `${fieldId}-error` : undefined;
   const descriptionId = description ? `${fieldId}-description` : undefined;
-  const describedBy = [descriptionId, errorId].filter(Boolean).join(' ') || undefined;
+  const counterId = maxLength !== undefined ? `${fieldId}-counter` : undefined;
+  const describedBy = [descriptionId, counterId, errorId].filter(Boolean).join(' ') || undefined;
   return (
     // div(label 아님): children(RecentVenueChips 등)에 버튼이 섞여 들어올 수 있는데,
     // <label>이 연결 대상 컨트롤 외의 labelable 요소(button)까지 감싸면 유효하지 않은
     // 마크업이 되어 클릭 시 예기치 않게 포커스/클릭이 전파될 수 있다 — 텍스트 라벨만
     // htmlFor로 명시 연결한다.
     <div className="tm-create-field">
-      <label htmlFor={fieldId} className="tm-text-label">{label}</label>
+      {counterId ? (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <label htmlFor={fieldId} className="tm-text-label">{label}</label>
+          <span id={counterId} className="tm-text-caption" style={{ marginLeft: 'auto' }}>{(value ?? '').length}/{maxLength}</span>
+        </div>
+      ) : (
+        <label htmlFor={fieldId} className="tm-text-label">{label}</label>
+      )}
       <div className={`tm-create-input ${multiline ? 'tm-create-input-multiline' : ''} ${error ? 'tm-create-input-error' : ''}`}>
         {onChange ? (
           multiline ? (
@@ -82,6 +95,7 @@ export function CreateField({
               className="tm-create-native-input"
               value={value ?? ''}
               placeholder={placeholder}
+              maxLength={maxLength}
               aria-invalid={error ? true : undefined}
               aria-describedby={describedBy}
               onChange={(event) => onChange(event.target.value)}
@@ -93,10 +107,12 @@ export function CreateField({
               id={fieldId}
               className="tm-create-native-input"
               type={type}
+              inputMode={inputMode}
               max={type === 'date' ? DATE_INPUT_MAX : undefined}
               lang={isDateLike ? 'ko' : undefined}
               value={value ?? ''}
               placeholder={placeholder}
+              maxLength={maxLength}
               aria-invalid={error ? true : undefined}
               aria-describedby={describedBy}
               onChange={(event) => onChange(event.target.value)}

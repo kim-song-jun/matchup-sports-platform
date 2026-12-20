@@ -278,7 +278,7 @@ describe('TournamentApplyPageClient GA events', () => {
     const depositorInput = screen.getByLabelText('입금자명 *');
     fireEvent.change(depositorInput, { target: { value: '성수 풋살 크루' } });
 
-    const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+    const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
     fireEvent.click(submitButton);
     fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
@@ -319,7 +319,7 @@ describe('TournamentApplyPageClient GA events', () => {
     fireEvent.click(await screen.findByLabelText('대회 규정 필수'));
     fireEvent.click(screen.getByLabelText('개인정보 동의 필수'));
     fireEvent.click(screen.getByLabelText('환불 정책 필수'));
-    const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+    const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
     fireEvent.click(submitButton);
     fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
@@ -390,7 +390,7 @@ describe('TournamentApplyPageClient GA events', () => {
     fireEvent.click(await screen.findByLabelText('전체 동의'));
     // 무료 대회라 입금자명 입력 자체가 없다(결함 #6 수정) — 동의만 하면 제출할 수 있다.
     expect(screen.queryByLabelText('입금자명 *')).not.toBeInTheDocument();
-    const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+    const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
     fireEvent.click(submitButton);
     fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
@@ -443,7 +443,7 @@ describe('TournamentApplyPageClient GA events', () => {
       fireEvent.click((await screen.findAllByRole('button', { name: /^다음 단계/ }))[0]);
       fireEvent.click(await screen.findByLabelText('전체 동의'));
       if (currentFee > 0) fireEvent.change(await screen.findByLabelText('입금자명 *'), { target: { value: '김성준' } });
-      fireEvent.click(screen.getAllByRole('button', { name: '신청 제출하기' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: '신청하기' })[0]);
       fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
       expect(await screen.findByText('신청했어요')).toBeInTheDocument();
     }
@@ -548,7 +548,7 @@ describe('TournamentApplyPageClient GA events', () => {
       await openAgreementsStep();
       fireEvent.click(screen.getByLabelText('전체 동의'));
       fireEvent.change(screen.getByLabelText('입금자명 *'), { target: { value: '성수 풋살 크루' } });
-      fireEvent.click(screen.getAllByRole('button', { name: '신청 제출하기' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: '신청하기' })[0]);
       return screen.findByRole('dialog', { name: '신청 전 확인해 주세요' });
     }
 
@@ -614,8 +614,65 @@ describe('TournamentApplyPageClient GA events', () => {
     fireEvent.click(nextButton);
     fireEvent.click(await screen.findByLabelText('전체 동의'));
 
-    const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+    const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
     expect(submitButton).toBeEnabled();
+  });
+
+  describe('신청하기 버튼이 잠긴 이유', () => {
+    function useFeeTournament() {
+      tournamentApplyApiMocks.useV1Tournament.mockReturnValue({
+        data: makeTournament({ entryFee: 20000 }),
+        isLoading: false,
+        isError: false,
+        error: null,
+      });
+    }
+
+    it('무엇이 빠졌는지를 버튼 곁에 적고, 채워질 때마다 남은 것만 알린다', async () => {
+      useFeeTournament();
+      await openAgreementsStep();
+      const buttons = screen.getAllByRole('button', { name: '신청하기' });
+
+      // 모바일 하단 줄과 데스크톱 레일이 각자 같은 안내를 가진다.
+      expect(screen.getAllByText('필수 약관에 동의하고 입금자명을 적어 주세요.')).toHaveLength(2);
+
+      fireEvent.click(screen.getByLabelText('전체 동의'));
+      expect(screen.queryByText('필수 약관에 동의하고 입금자명을 적어 주세요.')).not.toBeInTheDocument();
+      expect(screen.getAllByText('입금자명을 적어 주세요.')).toHaveLength(2);
+
+      fireEvent.change(screen.getByLabelText('입금자명 *'), { target: { value: '김성준' } });
+      expect(screen.queryByText('입금자명을 적어 주세요.')).not.toBeInTheDocument();
+      for (const button of buttons) expect(button).toBeEnabled();
+    });
+
+    it('안내 문장은 버튼의 설명으로 이어지고, 이름은 눈에 보이는 글자 그대로다', async () => {
+      useFeeTournament();
+      await openAgreementsStep();
+
+      const buttons = screen.getAllByRole('button', { name: '신청하기' });
+      expect(buttons).toHaveLength(2);
+      for (const button of buttons) {
+        expect(button).toBeDisabled();
+        expect(button).toHaveAccessibleDescription('필수 약관에 동의하고 입금자명을 적어 주세요.');
+      }
+    });
+
+    it('제출 중에는 이름이 「신청 중…」으로 바뀌고 바쁨 상태를 알린다', async () => {
+      useFeeTournament();
+      tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({
+        mutateAsync: vi.fn().mockResolvedValue({ id: 'registration-1', status: 'draft' }),
+        isPending: false,
+      });
+      tournamentApplyApiMocks.useV1SubmitRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: true });
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      fireEvent.click((await screen.findAllByRole('button', { name: /^다음 단계/ }))[0]);
+      await screen.findByLabelText('전체 동의');
+
+      for (const button of screen.getAllByRole('button', { name: '신청 중…' })) {
+        expect(button).toBeDisabled();
+        expect(button).toHaveAttribute('aria-busy', 'true');
+      }
+    });
   });
 
   describe('입금자명 입력', () => {
@@ -645,14 +702,15 @@ describe('TournamentApplyPageClient GA events', () => {
 
       const depositorInput = await screen.findByLabelText('입금자명 *');
       expect(depositorInput).toHaveValue('');
+      expect(depositorInput).toHaveAttribute('autocomplete', 'name');
 
       fireEvent.click(await screen.findByLabelText('전체 동의'));
-      for (const button of screen.getAllByRole('button', { name: '신청 제출하기' })) {
+      for (const button of screen.getAllByRole('button', { name: '신청하기' })) {
         expect(button).toBeDisabled();
       }
 
       fireEvent.change(depositorInput, { target: { value: '김성준' } });
-      expect(screen.getAllByRole('button', { name: '신청 제출하기' })[0]).toBeEnabled();
+      expect(screen.getAllByRole('button', { name: '신청하기' })[0]).toBeEnabled();
     });
   });
 
@@ -704,7 +762,7 @@ describe('TournamentApplyPageClient GA events', () => {
 
       fireEvent.click(await screen.findByLabelText('전체 동의'));
       fireEvent.change(screen.getByLabelText('입금자명 *'), { target: { value: '성수 풋살 크루' } });
-      fireEvent.click(screen.getAllByRole('button', { name: '신청 제출하기' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: '신청하기' })[0]);
       fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 
       // 취소된 신청 id로 submit하면 서버가 409(REGISTRATION_NOT_DRAFT)로 막는다.
@@ -1390,7 +1448,7 @@ describe('TournamentApplyPageClient GA events', () => {
 
       render(<TournamentApplyPageClient tournamentId="tournament-1" />);
       fireEvent.click(await screen.findByLabelText('전체 동의'));
-      const [submitButton] = screen.getAllByRole('button', { name: '신청 제출하기' });
+      const [submitButton] = screen.getAllByRole('button', { name: '신청하기' });
       fireEvent.click(submitButton);
       fireEvent.click(await screen.findByRole('button', { name: '확인하고 신청하기' }));
 

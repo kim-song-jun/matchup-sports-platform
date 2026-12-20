@@ -86,6 +86,29 @@ describe('CreateField', () => {
     expect(container.querySelector('label')?.tagName).toBe('LABEL');
   });
 
+  it('maxLength 가 있으면 입력을 그 글자 수에서 막고 `현재/한도` 를 입력칸의 설명으로 이어 준다', () => {
+    render(
+      <>
+        <CreateField id="field-title" label="제목" value="풋살" maxLength={80} onChange={() => {}} />
+        <CreateField id="field-memo" label="설명" value="" maxLength={2000} multiline onChange={() => {}} />
+      </>,
+    );
+
+    const title = screen.getByLabelText('제목');
+    expect(title).toHaveAttribute('maxlength', '80');
+    expect(screen.getByText('2/80')).toBeInTheDocument();
+    expect(title).toHaveAccessibleDescription('2/80');
+    expect(screen.getByLabelText('설명')).toHaveAttribute('maxlength', '2000');
+    expect(screen.getByText('0/2000')).toBeInTheDocument();
+  });
+
+  it('maxLength 가 없으면 글자 수 줄도 한도도 붙이지 않는다', () => {
+    render(<CreateField id="field-name" label="이름" value="가나다" onChange={() => {}} />);
+
+    expect(screen.getByLabelText('이름')).not.toHaveAttribute('maxlength');
+    expect(screen.queryByText(/\d+\/\d+/)).not.toBeInTheDocument();
+  });
+
   // max 가 없으면 네이티브 date 입력이 연도를 6자리까지 받아 `202609-03-01` 같은 값이 나간다.
   it('날짜 입력만 연도 4자리 상한(max)을 걸고, 다른 입력에는 max 를 붙이지 않는다', () => {
     render(

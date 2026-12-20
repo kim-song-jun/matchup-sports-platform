@@ -33,6 +33,46 @@ function baseCtx(overrides: Partial<TeamMatchValidationContext> = {}): TeamMatch
   };
 }
 
+describe('getTeamMatchMissingFields — 글자 수 한도(서버 DTO 와 같은 값)', () => {
+  const draftWith = (patch: Partial<TeamMatchValidationContext['draft']>) => baseCtx({ draft: { ...baseCtx().draft, ...patch } });
+
+  it.each([
+    ['title', 100, '제목은 100자 이내로 적어 주세요'],
+    ['description', 2000, '설명은 2000자 이내로 적어 주세요'],
+  ] as const)('%s 는 %d자까지 통과하고 한 글자 넘으면 이 칸 아래에 이유가 붙는다', (field, limit, label) => {
+    expect(getTeamMatchMissingFields(draftWith({ [field]: '가'.repeat(limit) }))).toEqual([]);
+
+    const errors = getTeamMatchStepErrors(draftWith({ [field]: '가'.repeat(limit + 1) }), 'info');
+
+    expect(errors[field]).toBe(label);
+  });
+
+  it('서버는 앞뒤 공백을 떼고 재므로 공백은 한도에 넣지 않는다', () => {
+    expect(getTeamMatchMissingFields(draftWith({ title: `  ${'가'.repeat(100)}  ` }))).toEqual([]);
+  });
+});
+
+describe('getTeamMatchMissingFields — 비용 칸', () => {
+  const draftWith = (patch: Partial<TeamMatchValidationContext['draft']>) => baseCtx({ draft: { ...baseCtx().draft, ...patch } });
+
+  it.each([
+    ['cost', { cost: -5000 }, '총비용은 0원 이상의 정수로 입력해 주세요'],
+    ['cost', { cost: 1.5 }, '총비용은 0원 이상의 정수로 입력해 주세요'],
+    ['cost', { cost: Number.NaN }, '총비용은 0원 이상의 정수로 입력해 주세요'],
+    ['opponentCost', { cost: 0, opponentCost: -1 }, '상대팀 부담금은 0원 이상의 정수로 입력해 주세요'],
+    ['opponentCost', { cost: 10000, opponentCost: 2500.5 }, '상대팀 부담금은 0원 이상의 정수로 입력해 주세요'],
+  ] as const)('%s: %j 는 condition 단계의 이 칸에서 막힌다', (field, patch, label) => {
+    expect(getTeamMatchStepErrors(draftWith(patch), 'condition')[field]).toBe(label);
+  });
+
+  it('0원·같은 금액은 통과하고, 상대팀 부담금이 총비용보다 크면 기존 문구로 막힌다', () => {
+    expect(getTeamMatchMissingFields(draftWith({ cost: 0, opponentCost: 0 }))).toEqual([]);
+    expect(getTeamMatchMissingFields(draftWith({ cost: 20000, opponentCost: 20000 }))).toEqual([]);
+    expect(getTeamMatchStepErrors(draftWith({ cost: 10000, opponentCost: 20000 }), 'condition').opponentCost)
+      .toBe('상대팀 부담금은 총비용보다 클 수 없어요');
+  });
+});
+
 describe('getTeamMatchMissingFields — 실제 결측 필드만 지목', () => {
   it('종목·지역·제목이 이미 채워졌으면 그 필드는 결측 목록에 없다(사용자가 겪은 사고 재현 방지)', () => {
     // 사용자가 실제로 겪은 상황: 종목(풋살)·지역(서울 종로구)·제목은 채워져 있었고

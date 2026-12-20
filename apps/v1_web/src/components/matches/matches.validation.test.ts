@@ -32,6 +32,34 @@ function baseCtx(overrides: Partial<MatchValidationContext> = {}): MatchValidati
   };
 }
 
+describe('getMatchMissingFields — 글자 수 한도(서버 DTO 와 같은 값)', () => {
+  const draftWith = (patch: Partial<MatchValidationContext['draft']>) => baseCtx({ draft: { ...baseCtx().draft, ...patch } });
+
+  it.each([
+    ['title', 80, '제목은 80자 이내로 적어 주세요'],
+    ['description', 2000, '설명은 2000자 이내로 적어 주세요'],
+    ['rules', 2000, '규칙은 2000자 이내로 적어 주세요'],
+    ['costNote', 200, '참가비는 200자 이내로 적어 주세요'],
+  ] as const)('%s 는 %d자까지 통과하고 한 글자 넘으면 이 칸 아래에 이유가 붙는다', (field, limit, label) => {
+    expect(getMatchMissingFields(draftWith({ [field]: '가'.repeat(limit) }))).toEqual([]);
+
+    const errors = getMatchStepErrors(draftWith({ [field]: '가'.repeat(limit + 1) }), 'info');
+
+    expect(errors[field]).toBe(label);
+  });
+
+  it('서버는 앞뒤 공백을 떼고 재므로 공백은 한도에 넣지 않는다', () => {
+    expect(getMatchMissingFields(draftWith({ title: `  ${'가'.repeat(80)}  ` }))).toEqual([]);
+  });
+
+  it('한도를 넘은 초안은 payload 를 만들지 않고 해당 칸을 지목한다', () => {
+    const result = buildMatchPayloadResult(draftWith({ description: '가'.repeat(2001) }).draft, 'sport-futsal', 'region-gangnam');
+
+    expect(result.payload).toBeUndefined();
+    expect(result.missingFields?.map((item) => item.field)).toEqual(['description']);
+  });
+});
+
 describe('getMatchMissingFields — 실제 결측 필드만 지목', () => {
   it('종목·지역·제목이 이미 채워졌으면 그 필드는 결측 목록에 없다(사용자가 겪은 사고 재현 방지)', () => {
     const ctx = baseCtx({ draft: { ...baseCtx().draft, place: null, date: '' } });

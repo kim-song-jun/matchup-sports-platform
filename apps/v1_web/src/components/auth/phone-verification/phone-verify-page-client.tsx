@@ -103,10 +103,12 @@ export function PhoneVerifyPageClient() {
               <label className="tm-auth-field">
                 <span className="tm-text-label">휴대폰 번호</span>
                 <input
+                  autoComplete="tel-national"
                   className="tm-input tm-auth-input"
                   inputMode="numeric"
                   onChange={(event) => setPhoneDigits(normalizeSeparatedDigits(event.target.value))}
                   placeholder="010-0000-0000"
+                  type="tel"
                   value={formatPhone(phoneDigits)}
                 />
               </label>

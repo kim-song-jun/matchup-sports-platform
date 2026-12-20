@@ -27,6 +27,7 @@ import type {
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
+import { MATCH_TEXT_LIMITS } from '@/lib/create-form-limits';
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1MatchApiStatus, V1PlaceView } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -1130,8 +1131,8 @@ function InfoStep({ model }: { model: MatchCreateViewModel }) {
       {/* [P3] 캡션(우상단 "매치 정보")과 h1 이 같은 문구였다 — 1·4단계처럼 h1 은 질문형,
           캡션은 단계 이름으로 역할을 가른다. */}
       <h1 className="tm-text-heading">어떤 매치인가요?</h1>
-      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="제목" value={draft.title} placeholder="예: 주말 저녁 풋살 멤버 모집" onChange={(value) => model.form?.onFieldChange('title', value)} />
-      <CreateField label="설명" value={draft.description} placeholder="예: 초보도 편하게 참여할 수 있는 친선 매치예요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
+      <CreateField id="field-title" error={model.form?.fieldErrors?.title} label="제목" value={draft.title} maxLength={MATCH_TEXT_LIMITS.title} placeholder="예: 주말 저녁 풋살 멤버 모집" onChange={(value) => model.form?.onFieldChange('title', value)} />
+      <CreateField id="field-description" error={model.form?.fieldErrors?.description} label="설명" value={draft.description} maxLength={MATCH_TEXT_LIMITS.description} placeholder="예: 초보도 편하게 참여할 수 있는 친선 매치예요." multiline onChange={(value) => model.form?.onFieldChange('description', value)} />
       <ImageUploadField image={draft.image} onChange={(value) => model.form?.onFieldChange('image', value)} onUpload={model.form?.uploadImage} />
       <CapacityField value={draft.capacity} min={draft.hostParticipates ? 2 : 1} onChange={(value) => model.form?.onFieldChange('capacity', value)} />
       <Card pad={16} style={{ marginTop: 12 }}>
@@ -1162,8 +1163,8 @@ function InfoStep({ model }: { model: MatchCreateViewModel }) {
       </Card>
       <LevelRangeField levels={model.levels} minLevel={draft.minLevel} maxLevel={draft.maxLevel} onChange={(field, value) => model.form?.onFieldChange(field, value)} />
       <GenderRuleSelector value={draft.gender} onChange={(value) => model.form?.onFieldChange('gender', value)} />
-      <CreateField label="참가비" value={draft.costNote} placeholder="예: 10,000원/1인, 무료" onChange={(value) => model.form?.onFieldChange('costNote', value)} />
-      <CreateField label="규칙" value={draft.rules} placeholder="예: 풋살화 착용, 지각 시 미리 연락" multiline onChange={(value) => model.form?.onFieldChange('rules', value)} />
+      <CreateField id="field-costNote" error={model.form?.fieldErrors?.costNote} label="참가비" value={draft.costNote} maxLength={MATCH_TEXT_LIMITS.costNote} placeholder="예: 10,000원/1인, 무료" onChange={(value) => model.form?.onFieldChange('costNote', value)} />
+      <CreateField id="field-rules" error={model.form?.fieldErrors?.rules} label="규칙" value={draft.rules} maxLength={MATCH_TEXT_LIMITS.rulesText} placeholder="예: 풋살화 착용, 지각 시 미리 연락" multiline onChange={(value) => model.form?.onFieldChange('rules', value)} />
     </div>
   );
 }

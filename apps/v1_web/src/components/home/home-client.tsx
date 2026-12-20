@@ -16,7 +16,7 @@ import { EMPTY_WEATHER, getIdleWeather, toHomeChatRooms, toHomeModel, withoutHom
 import type { HomeViewModel } from './home.types';
 import { getHomeViewModel } from './home.view-model';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
-import { DEFAULT_HOME_RESERVED_SLOTS, readHomeLayoutMemory, writeHomeLayoutMemory } from './home-layout-memory';
+import { writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { decideHomeBanners } from '@/lib/home-banner-policy';
 import { usePendingReviewsSummary } from '@/components/tournaments/pending-review-card';
@@ -32,22 +32,19 @@ export function HomePageClient() {
   const query = useV1Home();
   const isAuthenticated = query.data?.viewer?.authenticated === true;
   const onboardingCompleted = query.data?.viewer?.onboardingStatus === 'completed';
-  // 브라우저 저장소는 서버 렌더에 없다 — 마운트 전(null)은 "아직 모름"이고 손님으로 읽지 않는다.
+  // 요청을 켤지는 마운트 뒤 읽은 세션 힌트로 정한다(서버 렌더에는 저장소가 없다). 화면 모양은 <html> 속성 CSS 가 정한다.
   const [sessionHint, setSessionHint] = useState<boolean | null>(null);
-  const [layoutMemory, setLayoutMemory] = useState(DEFAULT_HOME_RESERVED_SLOTS);
-  useEffect(() => {
-    setSessionHint(hasStoredV1Session());
-    setLayoutMemory(readHomeLayoutMemory() ?? DEFAULT_HOME_RESERVED_SLOTS);
-  }, []);
+  useEffect(() => { setSessionHint(hasStoredV1Session()); }, []);
   // 로그인만 알면 되는 요청은 홈 응답을 기다리지 않고 세션 힌트로 바로 출발한다. 응답이 오면 응답이 이긴다.
   const signedIn = query.data ? isAuthenticated : sessionHint === true;
-  const memberLoading = !query.data && sessionHint !== false;
+  const authPending = !query.data;
   const authMe = useV1AuthMe({ enabled: signedIn });
   const memberAccess = useMemberAccessStatus();
   const [memberAccessHint, setMemberAccessHint] = useState(false);
   useEffect(() => { setMemberAccessHint(hasMemberAccessHint()); }, []);
   const chatRestricted = memberAccessHint || memberAccess.data?.active === true;
-  const chatRooms = useV1ChatRooms({ enabled: signedIn && !chatRestricted });
+  // 힌트만 보고 먼저 부르므로 쿠키가 만료됐으면 401 이 온다 — 예상한 답이라 오류로 보고하지 않는다(힌트는 앱 셸 게이트가 지운다).
+  const chatRooms = useV1ChatRooms({ enabled: signedIn && !chatRestricted, expectUnauthenticated: !query.data });
   useV1ChatListSocket(isAuthenticated);
   const {
     weather,
@@ -93,24 +90,22 @@ export function HomePageClient() {
     pendingReviews: pendingReviews.total > 0,
   });
 
-  // 남은 후기는 세션 힌트로 따로 오므로 홈 응답보다 늦을 수 있다 — 그동안은 기억한 자리를 유지한다.
+  // 남은 후기는 세션 힌트로 따로 오므로 홈 응답보다 늦을 수 있다 — 그동안은 지난 방문의 자리를 유지한다.
   // 마운트 전에는 훅이 세션을 못 본 값이라 "아직 모름"으로 둔다(서버 렌더와 첫 렌더가 같아야 한다).
   const pendingReviewsKnown = sessionHint !== null && !pendingReviews.loading;
-  const pendingReviewsActions = pendingReviews.eventRemaining > 0 && pendingReviews.tournamentItems.length > 0 ? 'double' : 'single';
-  const reservedSlots: HomeViewModel['reservedSlots'] = memberLoading || (isAuthenticated && !pendingReviewsKnown)
-    ? {
-        nextGame: memberLoading && layoutMemory.nextGame,
-        pendingReviews: pendingReviewsKnown && pendingReviews.total === 0 ? null : layoutMemory.pendingReviews,
-      }
-    : undefined;
+  const reservePendingReviews = authPending
+    ? !(pendingReviewsKnown && pendingReviews.total === 0)
+    : isAuthenticated && !pendingReviewsKnown;
   const canRememberLayout = isAuthenticated && pendingReviewsKnown;
   const shownNextGame = Boolean(teamActivity?.nextGame);
-  const shownPendingReviews = bannerDecision.nudge === 'pendingReviews' ? pendingReviewsActions : null;
+  const shownPendingReviews = bannerDecision.nudge !== 'pendingReviews'
+    ? null
+    : pendingReviews.eventRemaining > 0 && pendingReviews.tournamentItems.length > 0 ? 'double' : 'single';
   useEffect(() => {
-    if (canRememberLayout) writeHomeLayoutMemory({ nextGame: shownNextGame, pendingReviews: shownPendingReviews });
+    if (canRememberLayout) writeHomeTopCardsMemory({ nextGame: shownNextGame, pendingReviews: shownPendingReviews });
   }, [canRememberLayout, shownNextGame, shownPendingReviews]);
 
-  const chatStatus: HomeViewModel['chatStatus'] = chatRestricted ? 'restricted' : !(signedIn || memberLoading) ? 'ready' : chatRooms.isPending ? 'loading' : chatRooms.isError ? 'error' : 'ready';
+  const chatStatus: HomeViewModel['chatStatus'] = chatRestricted ? 'restricted' : !(signedIn || authPending) ? 'ready' : chatRooms.isPending ? 'loading' : chatRooms.isError ? 'error' : 'ready';
   const chatRoomSummaries = !chatRestricted && chatRooms.data?.items ? toHomeChatRooms(chatRooms.data.items) : [];
   const nonDataFallback = withoutHomeContent(fallback);
 
@@ -157,10 +152,10 @@ export function HomePageClient() {
                 bannerDecision,
                 phoneVerifyNudge,
                 activityProfileNudge,
-                reservedSlots,
+                reservePendingReviews,
                 chatRetry: () => void chatRooms.refetch(),
               }
-            : { ...nonDataFallback, statsLoading: true, memberLoading, reservedSlots, chatUnreadCount, chatStatus, chatRooms: chatRoomSummaries, weather: weather ?? EMPTY_WEATHER, weatherPermission, weatherRefreshing, refreshWeather, phoneVerifyNudge, activityProfileNudge, chatRetry: () => void chatRooms.refetch() }
+            : { ...nonDataFallback, statsLoading: true, authPending, reservePendingReviews, chatUnreadCount, chatStatus, chatRooms: chatRoomSummaries, weather: weather ?? EMPTY_WEATHER, weatherPermission, weatherRefreshing, refreshWeather, phoneVerifyNudge, activityProfileNudge, chatRetry: () => void chatRooms.refetch() }
         }
       />
     </>

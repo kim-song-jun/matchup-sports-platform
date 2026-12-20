@@ -6,26 +6,38 @@ import { Card } from '@/components/v1-ui/primitives';
  *
  * 높이를 숫자로 박지 않고 실제 카드와 **같은 글자 클래스·여백·버튼 높이**로 줄을 쌓는다 — 줄 높이는 글자 클래스의
  * line-height 가 정하므로, 실제 카드의 줄 구성이 바뀌면 여기도 같이 바꿔야 자리가 맞는다(`NextGameCard`,
- * `PendingReviewsCard layout="row"`). 바깥 블록이 아니라 이 서브트리는 `aria-hidden` 이다.
+ * `PendingReviewsCard layout="row"`). 보일지 말지는 `<html>` 속성 + `tm-home-reserve-*` CSS 가 정한다
+ * (`lib/home-layout-hint.ts`) — 하이드레이션 전 서버 HTML 에서도 맞아야 해서다. 서브트리는 `aria-hidden` 이다.
  */
 export function NextGameCardSkeleton() {
   return (
-    <div data-home-slot="next-game" aria-hidden="true">
+    <div className="tm-home-reserve-next" data-home-slot="next-game" aria-hidden="true">
       <Card pad={16} style={{ minWidth: 0, marginBottom: 16 }}>
         <SkeletonLine className="tm-text-label" width="45%" />
         <SkeletonLine className="tm-text-body-lg" width="65%" style={{ marginTop: 10 }} />
         <SkeletonLine className="tm-text-caption" width="55%" style={{ marginTop: 2 }} />
-        <SkeletonLine className="tm-text-caption" width="75%" style={{ marginTop: 12 }} />
+        {/* 팀 줄 — 출전하는 사람에겐 「내 출전」 칩(24px)이 함께 서서 글자 줄(16px)보다 높다. */}
+        <SkeletonLine className="tm-text-caption" width="75%" style={{ marginTop: 12, minHeight: 24, display: 'flex', alignItems: 'center' }} />
         <SkeletonButton style={{ marginTop: 12 }} />
       </Card>
     </div>
   );
 }
 
-export function PendingReviewsCardSkeleton({ actions }: { actions: 'single' | 'double' }) {
+/** 남은 후기 카드 자리 — 버튼 하나/둘 두 모양을 다 담고 지난 방문의 모양만 보인다. */
+export function PendingReviewsSkeletonSlot() {
+  return (
+    <>
+      <PendingReviewsCardSkeleton actions="single" />
+      <PendingReviewsCardSkeleton actions="double" />
+    </>
+  );
+}
+
+function PendingReviewsCardSkeleton({ actions }: { actions: 'single' | 'double' }) {
   const single = actions === 'single';
   return (
-    <div data-home-slot="pending-reviews" aria-hidden="true">
+    <div className={`tm-home-reserve-reviews-${actions}`} data-home-slot="pending-reviews" aria-hidden="true">
       <Card pad={16} style={{ marginBottom: 16, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span className="tm-skeleton" style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 'var(--radius-control)' }} />
@@ -42,14 +54,14 @@ export function PendingReviewsCardSkeleton({ actions }: { actions: 'single' | 'd
 }
 
 /** 인사 한 줄(`tm-text-label`)과 같은 높이의 막대. */
-export function GreetingSkeleton() {
-  return <SkeletonLine className="tm-text-label" width={120} />;
+export function GreetingSkeleton({ className }: { className?: string }) {
+  return <SkeletonLine className={`tm-text-label ${className ?? ''}`.trim()} width={120} />;
 }
 
 /** 줄 높이는 `className` 의 line-height 가 정하고, 막대는 그 안에서 글자 높이만큼만 칠한다. */
 function SkeletonLine({ className, width, style }: { className: string; width: number | string; style?: CSSProperties }) {
   return (
-    <div className={className} style={style}>
+    <div className={className} style={style} aria-hidden="true">
       <span
         className="tm-skeleton"
         style={{ display: 'inline-block', verticalAlign: 'middle', width, maxWidth: '100%', height: '0.8em', borderRadius: 'var(--radius-tight)' }}

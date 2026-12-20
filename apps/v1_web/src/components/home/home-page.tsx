@@ -9,7 +9,7 @@ import { LineupTodoCard } from '@/components/lineup/lineup-todo-card';
 import { HomeStarterCard } from './home-starter-card';
 import { NextGameCard } from './next-game-card';
 import { TeamRequestBanner } from './team-request-banner';
-import { GreetingSkeleton, NextGameCardSkeleton, PendingReviewsCardSkeleton } from './home-top-card-skeletons';
+import { GreetingSkeleton, NextGameCardSkeleton, PendingReviewsSkeletonSlot } from './home-top-card-skeletons';
 import {
   ChatIcon,
   ChevronRightIcon,
@@ -147,8 +147,10 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             {/* 데이터 전에는 지난 방문에 있던 카드 자리만 같은 높이로 잡는다 — 늦게 끼어들어 아래를 미는 것을 막는다(D6). */}
             {model.teamActivity?.nextGame ? (
               <NextGameCard game={model.teamActivity.nextGame} />
-            ) : model.reservedSlots?.nextGame ? (
-              <NextGameCardSkeleton />
+            ) : model.authPending ? (
+              <div className="tm-home-when-member">
+                <NextGameCardSkeleton />
+              </div>
             ) : null}
             {/* 팀이 없는데 초대가 와 있으면 새 팀을 만들기보다 초대에 답하는 게 먼저다(W3-V7). */}
             {showStarter ? invitationBanner : null}
@@ -185,20 +187,19 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
               써서 두 화면의 숫자가 갈리지 않게 한다(남은 게 없으면 스스로 null). */}
             {model.bannerDecision.nudge === 'pendingReviews' ? (
               <PendingReviewsCard layout="row" />
-            ) : model.reservedSlots?.pendingReviews ? (
-              <PendingReviewsCardSkeleton actions={model.reservedSlots.pendingReviews} />
+            ) : model.reservePendingReviews ? (
+              <div className={model.authPending ? 'tm-home-when-member' : undefined}>
+                <PendingReviewsSkeletonSlot />
+              </div>
             ) : null}
           </div>
 
           {/* Greeting + activity stats */}
-          <div className="tm-home-greeting-block" aria-busy={model.memberLoading || undefined}>
-            {model.memberLoading ? (
-              <GreetingSkeleton />
-            ) : (
-              <div className="tm-text-label" style={{ color: 'var(--text-muted)' }}>
-                {dash ? '안녕하세요' : `안녕하세요, ${model.viewerName}님`}
-              </div>
-            )}
+          <div className="tm-home-greeting-block" aria-busy={model.authPending || undefined}>
+            {model.authPending ? <GreetingSkeleton className="tm-home-when-member" /> : null}
+            <div className={`tm-text-label ${model.authPending ? 'tm-home-when-guest' : ''}`.trim()} style={{ color: 'var(--text-muted)' }}>
+              {dash ? '안녕하세요' : `안녕하세요, ${model.viewerName}님`}
+            </div>
             {/*
              * [taste-A] 통계 위계 후퇴: NumberDisplay 36→24 + 한 줄 컴팩트 스트립.
              * 통계가 인사말보다 시각 무게를 과점하던 위계 역전을 교정한다.
@@ -454,24 +455,22 @@ function getWeatherLocationNotice(permission: NonNullable<HomeViewModel['weather
 function HomeChatSummary({ model }: { model: HomeViewModel }) {
   const router = useRouter();
   const unreadLabel = model.chatStatus === 'restricted' ? '회원 조회 중 접근 제한' : model.chatUnreadCount > 0 ? `읽지 않은 메시지 ${model.chatUnreadCount}개` : '새 메시지 없음';
-  const body = (() => {
+  const guestPrompt = (
+    <Card pad={16} className="tm-home-chat-empty">
+      <div className="tm-text-body-lg">로그인하면 매치와 팀 채팅을 이어볼 수 있어요.</div>
+      <Link className="tm-btn tm-btn-sm tm-btn-primary" href="/login" style={{ marginTop: 12 }}>
+        로그인하기
+      </Link>
+    </Card>
+  );
+  const memberBody = (() => {
     if (model.chatStatus === 'restricted') return (
       <Card pad={16} className="tm-home-chat-empty">
         <div className="tm-text-body-lg">회원 조회 중에는 채팅을 볼 수 없어요</div>
         <p className="tm-text-caption">조회를 마치려면 상단의 관리자 복귀를 눌러 주세요.</p>
       </Card>
     );
-    // 로그인 여부를 아직 모를 때(memberLoading)는 손님 안내를 띄우지 않는다 — 로그인한 사람에게 "로그인하면"이 보였다.
-    if (model.signedOut && !model.memberLoading) {
-      return (
-        <Card pad={16} className="tm-home-chat-empty">
-          <div className="tm-text-body-lg">로그인하면 매치와 팀 채팅을 이어볼 수 있어요.</div>
-          <Link className="tm-btn tm-btn-sm tm-btn-primary" href="/login" style={{ marginTop: 12 }}>
-            로그인하기
-          </Link>
-        </Card>
-      );
-    }
+    if (model.signedOut && !model.authPending) return guestPrompt;
 
     if (model.chatStatus === 'loading') {
       return (
@@ -511,6 +510,14 @@ function HomeChatSummary({ model }: { model: HomeViewModel }) {
       </div>
     );
   })();
+
+  // 홈 요약 전에는 로그인 여부를 서버 렌더에서 모른다 — 두 모양을 다 두고 <html> 속성 CSS 가 하나만 보인다.
+  const body = model.authPending && model.chatStatus !== 'restricted' ? (
+    <>
+      <div className="tm-home-when-member">{memberBody}</div>
+      <div className="tm-home-when-guest">{guestPrompt}</div>
+    </>
+  ) : memberBody;
 
   return (
     <section className="tm-home-chat-block" aria-labelledby="home-chat-title">

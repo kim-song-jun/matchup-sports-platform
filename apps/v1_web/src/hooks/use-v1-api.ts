@@ -2892,12 +2892,18 @@ export type V1ChatRoomsFilters = { roomType?: V1ChatRoom['roomType']; status?: '
  * 채팅 화면은 다른 탭의 개인 고정 변경을 받기 위해 focus 재조회를 명시한다. 홈 등 다른 소비처의 기본 정책은 유지한다.
  */
 export function useV1ChatRooms(
-  options?: QueryOptions & { refetchOnWindowFocus?: boolean | 'always'; staleTime?: number },
+  options?: QueryOptions & {
+    refetchOnWindowFocus?: boolean | 'always';
+    staleTime?: number;
+    /** 로그인 확인 전에 세션 힌트로 먼저 부를 때 — 만료된 쿠키의 401 을 오류로 보고하지 않는다. */
+    expectUnauthenticated?: boolean;
+  },
   filters?: V1ChatRoomsFilters,
 ) {
+  const expectedErrorCodes = options?.expectUnauthenticated ? ['UNAUTHENTICATED'] : undefined;
   const query = useQuery({
     queryKey: filters ? ([...v1Keys.chatRooms(), 'list', filters] as const) : v1Keys.chatRooms(),
-    queryFn: () => v1Get<CursorPage<V1ChatRoom>>('/chat/rooms', filters),
+    queryFn: () => v1Get<CursorPage<V1ChatRoom>>('/chat/rooms', filters, expectedErrorCodes ? { expectedErrorCodes } : undefined),
     refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
     ...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
     enabled: options?.enabled ?? true,

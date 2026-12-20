@@ -73,12 +73,6 @@ export type HomeStats = {
   pending: string;
 };
 
-export type HomeReservedSlots = {
-  nextGame: boolean;
-  /** 남은 후기 카드의 버튼 배치 — 버튼이 하나면 한 줄, 둘이면 아래 줄에 나란히라 높이가 다르다. */
-  pendingReviews: 'single' | 'double' | null;
-};
-
 export type HomeViewModel = {
   viewerName: string | null;
   signedOut: boolean;
@@ -95,12 +89,12 @@ export type HomeViewModel = {
   /** 홈 요약을 아직 못 받은 상태. true면 통계 자리에 스켈레톤을 그린다(목업 숫자·'-' 대신). */
   statsLoading?: boolean;
   /**
-   * 홈 요약 전이고 로그인했거나 아직 모르는 상태. 손님 문구(인사·채팅 로그인 안내) 대신 로그인 홈 모양 뼈대를 그린다.
-   * 세션 힌트가 손님이라고 할 때만 false 라 손님 홈은 그대로다.
+   * 홈 요약 전 — 누가 여는지 서버 렌더에서 모르므로 로그인 뼈대와 손님 모양을 둘 다 그리고 `<html>` 속성 CSS 가 하나만 보인다
+   * (`lib/home-layout-hint.ts`). 로그인한 사람에게 손님 문구가, 손님에게 로그인 뼈대가 비치지 않는다.
    */
-  memberLoading?: boolean;
-  /** 아직 데이터가 없는 맨 위 카드 중 자리를 미리 잡을 것. 지난 방문에 있던 카드만 잡는다(`home-layout-memory.ts`). */
-  reservedSlots?: HomeReservedSlots;
+  authPending?: boolean;
+  /** 남은 후기 조회가 아직이라 지난 방문의 남은 후기 카드 자리를 잡아 둔다. */
+  reservePendingReviews?: boolean;
   /**
    * 내 팀 쪽 정보(다음 경기 · 팀 유무). undefined/null 이면 그리지 않는다 -- null 은 서버가
    * 계산하지 못한 경우라 "팀이 없다"고 읽어 빈 상태를 띄우면 안 된다.

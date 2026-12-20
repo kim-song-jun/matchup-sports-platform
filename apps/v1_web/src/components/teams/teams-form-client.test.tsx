@@ -402,6 +402,42 @@ describe('Team form client contracts', () => {
     expect(routerPush).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { name: '메모 안의 가운뎃점은 요약으로 오해하지 않는다 (끝이 요약 토큰)', stored: '우천 시 실내 · 평일', saved: '우천 시 실내 · 평일' },
+    { name: '메모 안의 가운뎃점은 요약으로 오해하지 않는다 (앞이 요일 하나)', stored: '화 · 목 저녁 모임', saved: '화 · 목 저녁 모임' },
+    { name: '메모 안의 가운뎃점은 요약으로 오해하지 않는다 (요약 토큰이 하나도 없음)', stored: '홈 구장 · 원정 구장', saved: '홈 구장 · 원정 구장' },
+    { name: '예전에 요약으로 저장된 값은 메모만 남긴다', stored: '평일 · 저녁 · 주 2회 · 우천 시 실내', saved: '우천 시 실내' },
+    { name: '요일 묶음이 든 예전 요약도 메모만 남긴다', stored: '월·수·금 · 저녁 · 우천 시 실내', saved: '우천 시 실내' },
+    { name: '메모 없이 요약만 저장된 값은 비운다', stored: '주말 · 오전 · 비정기', saved: null },
+  ])('수정: 구조화된 활동 값이 없는 팀의 활동 메모 — $name', async ({ stored, saved }) => {
+    const current = useV1TeamDetailMock();
+    useV1TeamDetailMock.mockReturnValue({
+      ...current,
+      data: { ...current.data, profile: { ...current.data.profile, activityMemo: null, activityAreaText: stored } },
+    });
+    render(<TeamEditPageClient teamId="team-futsal" />);
+    await waitFor(() => expect(screen.getByLabelText('팀 이름')).toHaveValue('기존 풋살 팀'));
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(updateTeamMutateAsync).toHaveBeenCalledTimes(1));
+    expect(updateTeamMutateAsync.mock.calls[0][0].activityMemo).toBe(saved);
+  });
+
+  it('이름은 서버가 세는 글자 수(이모지 하나 = 1자)로 50자까지 받고 넘치는 부분만 자른다', async () => {
+    render(<TeamCreatePageClient />);
+    const name = await screen.findByLabelText('팀 이름');
+
+    fireEvent.change(name, { target: { value: '😀'.repeat(50) } });
+    expect(name).toHaveValue('😀'.repeat(50));
+
+    fireEvent.change(name, { target: { value: '😀'.repeat(60) } });
+    expect(name).toHaveValue('😀'.repeat(50));
+
+    fireEvent.change(name, { target: { value: 'a'.repeat(51) } });
+    expect(name).toHaveValue('a'.repeat(50));
+  });
+
   it('기록 공개 스위치를 누르면 값이 바뀌고, 저장할 때 바뀐 값이 서버로 간다', async () => {
     render(<TeamEditPageClient teamId="team-futsal" />);
 

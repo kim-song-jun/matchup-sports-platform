@@ -20,7 +20,8 @@ import {
   TeamFormPreview,
   TeamMembershipFeeField,
 } from './teams-page';
-import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
+import { serverTextLength } from '@/lib/server-text-length';
+import { TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 
 type WizardStep = 1 | 2 | 3 | 4;
@@ -291,7 +292,7 @@ function StepNameLogo({ team, form }: StepProps) {
         </div>
       ) : null}
       <div className="tm-create-field">
-        <FieldLabel required counter={`${team.name.length}/${TEAM_NAME_MAX_LENGTH}`}>
+        <FieldLabel required counter={`${serverTextLength(team.name)}/${TEAM_NAME_MAX_LENGTH}`}>
           <label htmlFor={`${errorId}-name`}>팀 이름</label>
         </FieldLabel>
         <div className={`tm-create-input ${nameError ? 'tm-create-input-error' : ''}`}>
@@ -300,7 +301,6 @@ function StepNameLogo({ team, form }: StepProps) {
             className="tm-create-native-input"
             type="text"
             value={team.name}
-            maxLength={TEAM_NAME_MAX_LENGTH}
             placeholder="예: 성수 풋살 크루"
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? errorId : undefined}
@@ -422,7 +422,7 @@ function StepSportIntro({ team, form, sportsLoading }: StepProps & { sportsLoadi
         <div className="tm-text-caption" style={{ marginTop: 8 }}>종목을 골라야 다음으로 넘어가요.</div>
       </div>
       <div className="tm-create-field">
-        <FieldLabel optional counter={`${team.description.length}/${TEAM_INTRODUCTION_MAX_LENGTH}`}>
+        <FieldLabel optional counter={`${serverTextLength(team.description)}/${TEAM_INTRODUCTION_MAX_LENGTH}`}>
           <label htmlFor={`${id}-intro`}>팀 소개</label>
         </FieldLabel>
         <div className="tm-create-input tm-create-input-multiline tm-team-intro-large">
@@ -430,7 +430,6 @@ function StepSportIntro({ team, form, sportsLoading }: StepProps & { sportsLoadi
             id={`${id}-intro`}
             className="tm-create-native-input"
             rows={8}
-            maxLength={TEAM_INTRODUCTION_MAX_LENGTH}
             value={team.description}
             placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요."
             onChange={(event) => form?.onFieldChange('description', event.target.value)}
@@ -530,7 +529,6 @@ function StepActivity({ team, form, onOpenRegion }: StepProps & { onOpenRegion: 
             className="tm-create-native-input"
             type="text"
             value={team.activityMemo}
-            maxLength={TEAM_ACTIVITY_MEMO_MAX_LENGTH}
             placeholder="예: 홈 구장, 우천 시 실내 구장으로 변경"
             onChange={(event) => form?.onFieldChange('activityMemo', event.target.value)}
           />

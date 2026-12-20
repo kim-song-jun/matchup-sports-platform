@@ -13,10 +13,6 @@ import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import {
-  GUEST_APPLICANT_NAME_MAX_LENGTH,
-  GUEST_APPLICANT_NOTE_MAX_LENGTH,
-  GUEST_RECRUITMENT_NOTE_MAX_LENGTH,
-  SCHEDULE_TITLE_MAX_LENGTH,
   scheduleTypeLabel,
   weekdayHeaders,
 } from './team-schedules.view-model';
@@ -741,7 +737,6 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
             optional
             multiline
             rows={2}
-            maxLength={GUEST_RECRUITMENT_NOTE_MAX_LENGTH}
             value={model.manage.editPanel.note}
             onChange={(e) => model.manage?.editPanel?.onNoteChange(e.target.value)}
             disabled={model.manage.editPanel.pending}
@@ -801,7 +796,6 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
               <div className="tm-text-caption" style={{ marginBottom: 8 }}>용병으로 신청하기</div>
               <TextField
                 label="표시 이름"
-                maxLength={GUEST_APPLICANT_NAME_MAX_LENGTH}
                 value={model.applicationForm.displayName}
                 onChange={(e) => model.applicationForm?.onDisplayNameChange(e.target.value)}
                 disabled={model.applicationForm.submitting}
@@ -811,7 +805,6 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
                 optional
                 multiline
                 rows={2}
-                maxLength={GUEST_APPLICANT_NOTE_MAX_LENGTH}
                 value={model.applicationForm.note}
                 onChange={(e) => model.applicationForm?.onNoteChange(e.target.value)}
                 disabled={model.applicationForm.submitting}
@@ -1018,7 +1011,6 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
               label="제목"
               value={draft.title}
               onChange={(e) => model.onFieldChange('title', e.target.value)}
-              maxLength={SCHEDULE_TITLE_MAX_LENGTH}
               placeholder="예: 주말 정기 훈련"
             />
 

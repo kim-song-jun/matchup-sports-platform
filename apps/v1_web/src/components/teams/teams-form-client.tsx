@@ -20,6 +20,8 @@ import type { V1TeamMutationPayload } from '@/types/api';
 import { TeamCreateWizardView } from './teams-create-wizard';
 import { TeamDetailPageSkeleton, TeamFormPageView } from './teams-page';
 import { getRandomTeamLogoPreset } from '@/lib/team-logo-presets';
+import { clampServerText } from '@/lib/clamp-server-text';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 import { getTeamFormViewModel } from './teams.view-model';
 
@@ -467,7 +469,11 @@ function buildModel({
       minCapacity,
       regionPrefilled,
       nameError,
-      onFieldChange: (field, value) => setDraft((current) => ({ ...current, [field]: value })),
+      onFieldChange: (field, value) => {
+        const limit = TEXT_FIELD_LIMITS[field];
+        const next = limit !== undefined && typeof value === 'string' ? clampServerText(value, limit) : value;
+        setDraft((current) => ({ ...current, [field]: next }));
+      },
       onSportChange: setSportId,
       onRegionChange: (nextRegionId) => {
         const region = regions.find((item) => item.id === nextRegionId);
@@ -566,6 +572,13 @@ function buildPayload(draft: TeamDraft, sportId: string, regionId: string, joinP
   };
 }
 
+/** 서버가 글자 수를 세는 방식(이모지 하나 = 1자)으로 입력을 한도에서 자른다. 입력칸의 `maxLength` 는 UTF-16 으로 세서 쓰지 않는다. */
+const TEXT_FIELD_LIMITS: Partial<Record<keyof TeamFormViewModel['team'], number>> = {
+  name: TEAM_NAME_MAX_LENGTH,
+  description: TEAM_INTRODUCTION_MAX_LENGTH,
+  activityMemo: TEAM_ACTIVITY_MEMO_MAX_LENGTH,
+};
+
 function normalizeHydratedActivityMemo(profile: {
   activityAreaText?: string | null;
   activityDays?: string[] | null;
@@ -589,6 +602,8 @@ function extractMemoFromLegacyActivitySummary(value: string) {
   const parts = value.split(' · ').map((part) => part.trim()).filter(Boolean);
   if (parts.length <= 1) return value;
 
+  // 메모 자체에 ' · ' 가 든 경우("우천 시 실내 · 평일")를 요약으로 오해해 잘라내지 않도록, 마지막 앞 조각이 모두 요약 토큰일 때만 요약으로 본다.
+  if (!parts.slice(0, -1).every(isKnownActivitySummaryPart)) return value;
   const last = parts[parts.length - 1];
   return isKnownActivitySummaryPart(last) ? '' : last;
 }
@@ -619,6 +634,8 @@ function isKnownActivitySummaryPart(value: string) {
     '실력 중심',
   ]);
   if (known.has(value)) return true;
+  // 요일 묶음은 둘 이상일 때만 요약 토큰이다("월·수·금"). 요일 하나("화")는 메모의 첫 글자와 구분되지 않는다.
+  if (/^[월화수목금토일](?:·[월화수목금토일])+$/.test(value)) return true;
   return value.split(/[·/]/).map((part) => part.trim()).filter(Boolean).every((part) => known.has(part));
 }
 

@@ -43,6 +43,7 @@ import type {
   V1GuestRecruitmentVisibility,
   V1ReviewGuestApplicationDto,
   V1ReviewGuestApplicationResult,
+  V1TeamScheduleDetail,
   V1UpdateScheduleDto,
 } from '@/types/api';
 import {
@@ -79,6 +80,10 @@ import {
   scheduleFieldErrorFromServer,
   slotsBelowApprovedMessage,
   validateScheduleDraft,
+  GUEST_APPLICANT_NAME_MAX_LENGTH,
+  GUEST_APPLICANT_NOTE_MAX_LENGTH,
+  GUEST_RECRUITMENT_NOTE_MAX_LENGTH,
+  SCHEDULE_TITLE_MAX_LENGTH,
   myScheduleStateDisplay,
   scheduleCancelNoticeLine,
   scheduleCreatableTypeOptions,
@@ -94,6 +99,7 @@ import {
   toScheduleListItemModel,
 } from './team-schedules.view-model';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
+import { clampServerText } from '@/lib/clamp-server-text';
 
 const GUEST_APPLICATION_STATE_LABELS: Record<string, string> = {
   PENDING: '대기 중',
@@ -274,6 +280,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
   const [recruitmentNote, setRecruitmentNote] = useState('');
   const [recruitmentVisibility, setRecruitmentVisibility] = useState<V1GuestRecruitmentVisibility>('PUBLIC');
   const [recruitmentEditError, setRecruitmentEditError] = useState<string | null>(null);
+  const [recruitmentRechecking, setRecruitmentRechecking] = useState(false);
 
   const [applicantName, setApplicantName] = useState('');
   const [applicantNote, setApplicantNote] = useState('');
@@ -424,18 +431,24 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       return;
     }
     if (slotsNum < recruitment.approvedCount) {
-      setRecruitmentEditError(slotsBelowApprovedMessage(recruitment.approvedCount));
+      // 화면의 승인 수는 낡았을 수 있다 — 막기 전에 최신 값으로 다시 확인한다.
+      setRecruitmentEditError(null);
+      setRecruitmentRechecking(true);
+      void detail.refetch().then((fresh) => {
+        setRecruitmentRechecking(false);
+        const approvedCount = fresh.data?.guestRecruitment?.approvedCount ?? recruitment.approvedCount;
+        if (slotsNum < approvedCount) setRecruitmentEditError(slotsBelowApprovedMessage(approvedCount));
+        else saveRecruitmentEdit(recruitment.version, slotsNum, closesAtIso);
+      });
       return;
     }
+    saveRecruitmentEdit(recruitment.version, slotsNum, closesAtIso);
+  }
+
+  function saveRecruitmentEdit(expectedVersion: number, slots: number, closesAt: string) {
     setRecruitmentEditError(null);
     updateRecruitment.mutate(
-      {
-        expectedVersion: recruitment.version,
-        slots: slotsNum,
-        closesAt: closesAtIso,
-        note: recruitmentNote.trim() || undefined,
-        visibility: recruitmentVisibility,
-      },
+      { expectedVersion, slots, closesAt, note: recruitmentNote.trim() || undefined, visibility: recruitmentVisibility },
       {
         onSuccess: () => setRecruitmentEditOpen(false),
         onError: (err) => setRecruitmentEditError(reportPossibleConflict(err, '모집 정보를 저장하지 못했어요.')),
@@ -611,11 +624,11 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
                   visibility: recruitmentVisibility,
                   onSlotsChange: setRecruitmentSlots,
                   onClosesAtChange: setRecruitmentClosesAt,
-                  onNoteChange: setRecruitmentNote,
+                  onNoteChange: (value: string) => setRecruitmentNote(clampServerText(value, GUEST_RECRUITMENT_NOTE_MAX_LENGTH)),
                   onVisibilityChange: setRecruitmentVisibility,
                   onSave: onSaveRecruitmentEdit,
                   onDismiss: () => setRecruitmentEditOpen(false),
-                  pending: updateRecruitment.isPending,
+                  pending: updateRecruitment.isPending || recruitmentRechecking,
                   error: recruitmentEditError,
                 }
               : undefined,
@@ -642,8 +655,8 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
           ? {
               displayName: applicantName,
               note: applicantNote,
-              onDisplayNameChange: setApplicantName,
-              onNoteChange: setApplicantNote,
+              onDisplayNameChange: (value: string) => setApplicantName(clampServerText(value, GUEST_APPLICANT_NAME_MAX_LENGTH)),
+              onNoteChange: (value: string) => setApplicantNote(clampServerText(value, GUEST_APPLICANT_NOTE_MAX_LENGTH)),
               onSubmit: onApplyRecruitment,
               submitting: applyRecruitment.isPending,
               error: applicationError,
@@ -747,6 +760,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<ScheduleFormFieldErrors>({});
   const [errorFocusTick, setErrorFocusTick] = useState(0);
+  const [rechecking, setRechecking] = useState(false);
   const dirty = baseline !== null && (Object.keys(baseline) as Array<keyof ScheduleFormDraft>).some((key) => draft[key] !== baseline[key]);
   const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
 
@@ -770,7 +784,8 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
   }, [mode, detail.data, hydrated]);
 
   function onFieldChange<K extends keyof ScheduleFormDraft>(field: K, value: ScheduleFormDraft[K]) {
-    setDraft((prev) => ({ ...prev, [field]: value }));
+    const next = field === 'title' ? (clampServerText(value, SCHEDULE_TITLE_MAX_LENGTH) as ScheduleFormDraft[K]) : value;
+    setDraft((prev) => ({ ...prev, [field]: next }));
     // 고친 칸의 오류는 거둔다. 종료 시각이 시작보다 이른 오류는 시작 시각을 고쳐서 풀릴 수도 있다.
     setFieldErrors((prev) => {
       const next = { ...prev };
@@ -799,13 +814,27 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
     if (mode === 'edit' && isScheduleStaleConflict(err)) void detail.refetch();
   }
 
+  function validateDraft(source: V1TeamScheduleDetail | undefined) {
+    return validateScheduleDraft(draft, { currentCapacity: source?.capacity ?? null, goingCount: source?.goingCount ?? 0 });
+  }
+
   function onSubmit() {
     // 제목이 비면 저장 버튼이 막혀 있다 — 엔터로 넘어오는 제출도 같은 문을 지난다.
     if (!draft.title.trim()) return;
-    const errors = validateScheduleDraft(draft, {
-      currentCapacity: detail.data?.capacity ?? null,
-      goingCount: detail.data?.goingCount ?? 0,
-    });
+    const errors = validateDraft(detail.data);
+    if (mode === 'edit' && errors.capacity) {
+      // 화면의 참석 확정 인원은 낡았을 수 있다 — 막기 전에 최신 값으로 다시 확인한다.
+      setRechecking(true);
+      void detail.refetch().then((fresh) => {
+        setRechecking(false);
+        submitChecked(validateDraft(fresh.data ?? detail.data));
+      });
+      return;
+    }
+    submitChecked(errors);
+  }
+
+  function submitChecked(errors: ScheduleFormFieldErrors) {
     const startAtIso = kstDatetimeLocalToIso(draft.startAt);
     const endAtIso = kstDatetimeLocalToIso(draft.endAt);
     if (Object.keys(errors).length > 0 || !startAtIso || !endAtIso) {
@@ -874,7 +903,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
     typeEditable: mode === 'create',
     visibilityOptions: scheduleVisibilityOptions(),
     onSubmit,
-    submitting: create.isPending || update.isPending,
+    submitting: create.isPending || update.isPending || rechecking,
     error,
     // ScheduleFormPageView branches forbidden -> loadError -> loading, so both flags below are
     // computed against `teamPending` to keep the live form unreachable until the viewer's role is

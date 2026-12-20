@@ -55,6 +55,7 @@ import {
 } from './team-detail-profile';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
+import { serverTextLength } from '@/lib/server-text-length';
 import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
@@ -2202,7 +2203,7 @@ export function TeamCapacityField({ value, editing, min, optional, onChange }: {
 
 function CreateField({ label, value, placeholder, suffix, multiline, rows, inputClassName, type = 'text', error, maxLength, onChange }: { label: string; value: string; placeholder?: string; suffix?: string; multiline?: boolean; rows?: number; inputClassName?: string; type?: string; error?: string; maxLength?: number; onChange?: (value: string) => void }) {
   const errorId = useId();
-  const described = { ...(error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {}), ...(maxLength !== undefined ? { maxLength } : {}) };
+  const described = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
   // 오류 문구·글자 수는 label 밖에 둔다 — 안에 두면 입력칸 이름에 문구까지 섞여 읽힌다.
   return (
     <>
@@ -2213,7 +2214,7 @@ function CreateField({ label, value, placeholder, suffix, multiline, rows, input
           {suffix ? <span className="tm-text-caption">{suffix}</span> : null}
         </div>
       </label>
-      {maxLength !== undefined ? <div className="tm-text-caption" style={{ marginTop: 4, textAlign: 'right' }}>{value.length}/{maxLength}</div> : null}
+      {maxLength !== undefined ? <div className="tm-text-caption" style={{ marginTop: 4, textAlign: 'right' }}>{serverTextLength(value)}/{maxLength}</div> : null}
       <FieldErrorText id={errorId} message={error} />
     </>
   );

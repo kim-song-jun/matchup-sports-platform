@@ -116,6 +116,29 @@ describe('용병 모집 정보 수정 — 모집 인원 하한', () => {
     expect(patches[0]).toMatchObject({ slots: 2 });
   });
 
+  it('화면의 승인 수가 낡았으면 막기 전에 다시 읽고, 줄어 있으면 그대로 저장한다', async () => {
+    const slots = await openRecruitmentEdit();
+    approvedCount = 0;
+
+    fireEvent.change(slots, { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ slots: 1, expectedVersion: 1 });
+    expect(screen.queryByText(/적게 줄일 수 없어요/)).not.toBeInTheDocument();
+  });
+
+  it('다시 읽어 보니 승인 수가 더 늘었으면 최신 인원으로 알리고 저장하지 않는다', async () => {
+    const slots = await openRecruitmentEdit();
+    approvedCount = 3;
+
+    fireEvent.change(slots, { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(await screen.findByText('이미 승인한 용병 3명보다 모집 인원을 적게 줄일 수 없어요.')).toBeInTheDocument();
+    expect(patches).toEqual([]);
+  });
+
   it('화면의 승인 수가 낡아 서버가 거절하면 영어 문장 대신 최신 인원을 넣은 한국어로 알린다', async () => {
     approvedCount = 0;
     patchResponse = () => HttpResponse.json({
@@ -133,18 +156,28 @@ describe('용병 모집 정보 수정 — 모집 인원 하한', () => {
   });
 });
 
-describe('용병 입력칸 글자 수 한도 — 서버 DTO 와 같다', () => {
+describe('용병 입력칸 글자 수 한도 — 서버 DTO 와 같고, 이모지 하나를 1자로 센다', () => {
   it('안내 메모는 500자까지만 받는다', async () => {
     await openRecruitmentEdit();
+    const note = screen.getByLabelText(/^안내 메모/);
 
-    expect(screen.getByLabelText(/^안내 메모/)).toHaveAttribute('maxLength', '500');
+    fireEvent.change(note, { target: { value: '😀'.repeat(500) } });
+    expect(note).toHaveValue('😀'.repeat(500));
+
+    fireEvent.change(note, { target: { value: '😀'.repeat(510) } });
+    expect(note).toHaveValue('😀'.repeat(500));
   });
 
   it('용병 신청의 표시 이름은 50자, 메모는 300자까지만 받는다', async () => {
     role = 'none';
     await open();
+    const name = await screen.findByLabelText('표시 이름');
+    const note = screen.getByLabelText(/^메모/);
 
-    expect(await screen.findByLabelText('표시 이름')).toHaveAttribute('maxLength', '50');
-    expect(screen.getByLabelText(/^메모/)).toHaveAttribute('maxLength', '300');
+    fireEvent.change(name, { target: { value: '😀'.repeat(60) } });
+    fireEvent.change(note, { target: { value: '😀'.repeat(310) } });
+
+    expect(name).toHaveValue('😀'.repeat(50));
+    expect(note).toHaveValue('😀'.repeat(300));
   });
 });

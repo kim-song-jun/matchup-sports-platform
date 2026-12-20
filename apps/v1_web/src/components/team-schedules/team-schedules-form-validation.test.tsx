@@ -170,6 +170,40 @@ describe('팀 일정 폼 — 칸별 오류', () => {
     expect(navigation.push).not.toHaveBeenCalled();
   });
 
+  it('수정: 화면의 참석 확정 인원이 낡았으면 막기 전에 다시 읽고, 줄어 있으면 그대로 저장한다', async () => {
+    await renderForm('edit');
+    schedule = { ...schedule, goingCount: 2 };
+
+    fireEvent.change(screen.getByLabelText(/^정원/), { target: { value: '3' } });
+    await userEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0].body).toMatchObject({ capacity: 3, expectedVersion: 7 });
+    expect(screen.getByLabelText(/^정원/)).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('수정: 다시 읽어 보니 확정 인원이 더 늘었으면 최신 인원으로 알리고 저장하지 않는다', async () => {
+    await renderForm('edit');
+    schedule = { ...schedule, goingCount: 6 };
+
+    fireEvent.change(screen.getByLabelText(/^정원/), { target: { value: '3' } });
+    await userEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(screen.getByLabelText(/^정원/)).toHaveAccessibleDescription('이미 참석을 확정한 6명보다 정원을 적게 줄일 수 없어요.'));
+    expect(writes).toEqual([]);
+  });
+
+  it('제목은 서버가 세는 글자 수(이모지 하나 = 1자)로 120자까지 받고 넘치는 부분만 자른다', async () => {
+    await renderForm('create');
+    const title = screen.getByLabelText('제목');
+
+    fireEvent.change(title, { target: { value: '😀'.repeat(120) } });
+    expect(title).toHaveValue('😀'.repeat(120));
+
+    fireEvent.change(title, { target: { value: '😀'.repeat(130) } });
+    expect(title).toHaveValue('😀'.repeat(120));
+  });
+
   it('서버가 입력칸을 가리키지 않는 거절은 폼 아래 배너에 그대로 둔다', async () => {
     patchResponse = () => HttpResponse.json({
       status: 'error', statusCode: 409, code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal', timestamp: NOW,

@@ -126,11 +126,12 @@ describe('팀 만들기 4단계', () => {
       expect(nextButton()).toBeDisabled();
     });
 
-    it('이름은 서버 한도(50자)까지만 받고 글자 수를 센다', () => {
+    it('이름 글자 수는 서버가 세는 방식으로 센다(이모지 하나 = 1자)', () => {
       setup();
-      expect(screen.getByLabelText('팀 이름')).toHaveAttribute('maxLength', String(TEAM_NAME_MAX_LENGTH));
       typeName('성수 풋살 크루');
-      expect(screen.getByText('8/50')).toBeInTheDocument();
+      expect(screen.getByText(`8/${TEAM_NAME_MAX_LENGTH}`)).toBeInTheDocument();
+      typeName('성수 크루😀');
+      expect(screen.getByText(`6/${TEAM_NAME_MAX_LENGTH}`)).toBeInTheDocument();
     });
 
     it.each([
@@ -202,13 +203,13 @@ describe('팀 만들기 4단계', () => {
       expect(nextButton()).toBeDisabled();
     });
 
-    it('팀 소개는 여러 줄로 서버 한도(2000자)까지 받고 선택 항목이다', () => {
+    it('팀 소개는 여러 줄로 받고 선택 항목이며, 글자 수는 서버가 세는 방식으로 센다', () => {
       toStepTwo();
       const intro = screen.getByLabelText('팀 소개');
       expect(intro.tagName).toBe('TEXTAREA');
-      expect(intro).toHaveAttribute('maxLength', String(TEAM_INTRODUCTION_MAX_LENGTH));
-      fireEvent.change(intro, { target: { value: '첫 줄\n둘째 줄' } });
-      expect(intro).toHaveValue('첫 줄\n둘째 줄');
+      fireEvent.change(intro, { target: { value: '첫 줄\n둘째 줄😀' } });
+      expect(intro).toHaveValue('첫 줄\n둘째 줄😀');
+      expect(screen.getByText(`9/${TEAM_INTRODUCTION_MAX_LENGTH}`)).toBeInTheDocument();
       expect(screen.getByText('(선택)')).toBeInTheDocument();
     });
 

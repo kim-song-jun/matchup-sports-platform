@@ -262,9 +262,9 @@ const LINEUP_ACTION_COPY = {
 
 /** 히어로의 팀 칸 — href 가 있으면 칸 전체가 팀 화면으로 가는 링크(44px 이상)다. */
 function HeroTeamLink({ href, name, align, children }: { href?: string; name: string; align: 'left' | 'right'; children: React.ReactNode }) {
-  if (!href) return <div style={{ textAlign: align }}>{children}</div>;
+  if (!href) return <div className="tm-hero-team" style={{ textAlign: align }}>{children}</div>;
   return (
-    <Link className="tm-pressable" href={href} aria-label={`${name} 팀 보기`} style={{ display: 'block', minHeight: 44, textAlign: align }} {...gaClick('detail_team_link')}>
+    <Link className="tm-hero-team tm-pressable" href={href} aria-label={`${name} 팀 보기`} style={{ minHeight: 44, textAlign: align }} {...gaClick('detail_team_link')}>
       {children}
     </Link>
   );
@@ -283,6 +283,23 @@ function HeroTrustBadge({ trustState, align }: { trustState?: string | null; ali
 
 function HeroTeamChevron() {
   return <ChevronRightIcon size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginLeft: 2, color: 'var(--overlay-white-90)' }} />;
+}
+
+// A linked name's chevron must stay on the line of the name's last characters. Gluing is capped so a long
+// unspaced name can still wrap inside the narrow hero column instead of overflowing it.
+const HERO_NAME_GLUE_MAX_CHARS = 6;
+
+function HeroLinkedTeamName({ name }: { name: string }) {
+  const chars = Array.from(name.trimEnd());
+  let wordStart = chars.length;
+  while (wordStart > 0 && !/\s/.test(chars[wordStart - 1])) wordStart -= 1;
+  const glueStart = Math.max(wordStart, chars.length - HERO_NAME_GLUE_MAX_CHARS);
+  return (
+    <>
+      {chars.slice(0, glueStart).join('')}
+      <span style={{ whiteSpace: 'nowrap' }}>{chars.slice(glueStart).join('')}<HeroTeamChevron /></span>
+    </>
+  );
 }
 
 export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: { model: TeamMatchDetailViewModel; recordEntry?: React.ReactNode; lifecyclePanel?: React.ReactNode }) {
@@ -692,20 +709,25 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
               ) : (
                 <div className="tm-team-vs-summary">
                   {heroStatusBadge}
-                  <div className="tm-team-vs-row">
+                  {/* Each team cell is label / name / details so the two cells' rows line up (see .tm-team-vs-row-paired). */}
+                  <div className="tm-team-vs-row tm-team-vs-row-paired">
                     <HeroTeamLink href={confirmedOpponent ? match.hostTeamHref ?? `/teams/${match.hostTeamId}` : undefined} name={match.hostTeam} align="left">
                       <div className="tm-text-caption" style={{ color: 'var(--overlay-white-90)' }}>{hasAssignedHostTeam ? '홈팀' : '운영 주관'}</div>
-                      <div className="tm-text-subhead" style={{ color: 'var(--static-white)' }}>{match.hostTeam}{confirmedOpponent ? <HeroTeamChevron /> : null}</div>
-                      {hostHeroSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{hostHeroSub}</div> : null}
-                      {confirmedOpponent ? <HeroTrustBadge trustState={match.hostTeamTrustState} align="left" /> : null}
+                      <div className="tm-text-subhead" style={{ color: 'var(--static-white)' }}>{confirmedOpponent ? <HeroLinkedTeamName name={match.hostTeam} /> : match.hostTeam}</div>
+                      <div>
+                        {hostHeroSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{hostHeroSub}</div> : null}
+                        {confirmedOpponent ? <HeroTrustBadge trustState={match.hostTeamTrustState} align="left" /> : null}
+                      </div>
                     </HeroTeamLink>
                     <div className="tm-text-label" style={{ color: 'var(--overlay-white-90)' }}>vs</div>
                     <HeroTeamLink href={confirmedOpponent?.href} name={confirmedOpponent?.name ?? ''} align="right">
                       <div className="tm-text-caption" style={{ color: 'var(--overlay-white-90)' }}>{(mode === 'pending' && model.myApplicationTeam) || model.viewerOnApplicantSide ? '우리 팀' : '상대팀'}</div>
-                      <div className="tm-text-subhead" style={{ color: 'var(--static-white)' }}>{teamMatchOpponentLabel(mode, match, model.myApplicationTeam?.name)}{confirmedOpponent ? <HeroTeamChevron /> : null}</div>
-                      {opponentHeroSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{opponentHeroSub}</div> : null}
-                      {confirmedOpponent ? <HeroTrustBadge trustState={confirmedOpponent.trustState} align="right" /> : null}
-                      {opponentSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{opponentSub}</div> : null}
+                      <div className="tm-text-subhead" style={{ color: 'var(--static-white)' }}>{confirmedOpponent ? <HeroLinkedTeamName name={teamMatchOpponentLabel(mode, match, model.myApplicationTeam?.name)} /> : teamMatchOpponentLabel(mode, match, model.myApplicationTeam?.name)}</div>
+                      <div>
+                        {opponentHeroSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{opponentHeroSub}</div> : null}
+                        {confirmedOpponent ? <HeroTrustBadge trustState={confirmedOpponent.trustState} align="right" /> : null}
+                        {opponentSub ? <div className="tm-text-micro" style={{ color: 'var(--overlay-white-90)' }}>{opponentSub}</div> : null}
+                      </div>
                     </HeroTeamLink>
                   </div>
                   {match.platformManaged ? (

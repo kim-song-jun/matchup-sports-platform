@@ -191,8 +191,13 @@ describe('약관 화면 제목', () => {
     expect((await titleFor('')).title).toBe('서비스 이용약관');
   });
 
-  it.each(['mode=signup', 'mode=social', 'mode=renewal', 'document=nope'])('%s 는 문서 제목을 붙이지 않는다', async (query) => {
-    expect((await titleFor(query)).title).toBeUndefined();
+  it.each(['mode=signup', 'mode=social', 'mode=renewal'])('%s 는 문서 제목 대신 동의 단계 제목을 준다', async (query) => {
+    expect((await titleFor(query)).title).toBe('약관 동의');
+  });
+
+  it('알 수 없는 문서 이름은 제목을 붙이지 않는다', async () => {
+    expect((await titleFor('document=nope')).title).toBeUndefined();
+    expect((await titleFor('document=nope&mode=signup')).title).toBeUndefined();
   });
 });
 

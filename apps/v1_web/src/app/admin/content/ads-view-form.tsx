@@ -115,7 +115,7 @@ export function AdForm({
     try {
       await onReload();
     } catch (reloadError) {
-      setError(extractErrorMessage(reloadError, '최신 내용을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      setError(extractErrorMessage(reloadError, '최신 내용을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setReloading(false);
     }

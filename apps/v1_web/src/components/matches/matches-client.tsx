@@ -680,7 +680,7 @@ async function shareMatch(match: V1Match): Promise<string | null> {
   }
 
   // 최후 폴백: prompt로 URL 보여주기
-  window.prompt('링크를 복사해주세요', url);
+  window.prompt('링크를 복사해 주세요', url);
   return null;
 }
 

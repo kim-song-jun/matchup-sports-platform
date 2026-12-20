@@ -137,7 +137,7 @@ export function usePatchPeriods(
     async (change: Omit<UpdateTournamentPeriodSettingsPayload, 'expectedVersion'>): Promise<void> => {
       const providedVersion = getExpectedVersion?.();
       const expectedVersion = providedVersion ?? (await refetch({ throwOnError: true })).data?.expectedVersion;
-      if (!expectedVersion) throw new Error('현재 설정 버전을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      if (!expectedVersion) throw new Error('현재 설정 버전을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
       const saved = await mutateAsync({ ...change, expectedVersion });
       if (saved?.expectedVersion) onVersionChange?.(saved.expectedVersion);
     },

@@ -1229,3 +1229,38 @@ describe('bottom sheet scrim in operations shells', () => {
     expect(rule).toMatch(/transform:\s*none/);
   });
 });
+
+describe('하단탭 활성 pill 슬롯', () => {
+  const slot = globalsRootRules.find((rule) => rule.selector === '.tm-bottom-nav-pill-slot');
+  const valueOf = (property: string) => slot?.nodes.find((node): node is postcss.Declaration => node.type === 'decl' && node.prop === property)?.value.trim();
+
+  // absolute 그리드 아이템은 끝 줄이 auto 이면 nav 의 padding 가장자리까지 늘어난다. 슬롯이 탭보다
+  // 아래 패딩만큼 커지고, 슬롯 50% 를 기준으로 놓는 pill 이 아이콘 아래로 밀려 라벨에 걸친다.
+  it('탭이 놓인 행에서 끝나도록 끝 줄을 명시한다', () => {
+    expect(slot).toBeDefined();
+    expect(valueOf('grid-row')).toMatch(/^1\s*\/\s*2$/);
+  });
+
+  // 슬롯은 탭 한 칸 폭의 투명 상자라, 그림자를 걸면 활성 칸 양옆에 세로 선이 생긴다.
+  it('투명 슬롯 자체에는 그림자를 걸지 않는다', () => {
+    expect(valueOf('box-shadow')).toBeUndefined();
+  });
+});
+
+describe('로그인 하단 링크 누름 영역 간격', () => {
+  const marginTop = (selector: string) => {
+    const rule = globalsRootRules.find((candidate) => candidate.selector === selector);
+    const value = rule?.nodes.find((node): node is postcss.Declaration => node.type === 'decl' && node.prop === 'margin-top')?.value.trim();
+    return value ? Number.parseFloat(value) : Number.NaN;
+  };
+
+  // 회원가입(본문 한 줄)·이용약관/개인정보 처리방침(캡션 한 줄)·사업자 정보는 위아래로 이어지는 44px 누름 영역이다.
+  // 줄 사이 간격이 이보다 좁으면 영역이 겹쳐, 겹친 띠를 누르면 DOM 에서 뒤에 오는 링크가 눌림을 가져간다.
+  it('약관 줄은 회원가입 줄과 44px 누름 영역이 겹치지 않을 만큼 떨어져 있다', () => {
+    expect(marginTop('.tm-auth-policy')).toBeGreaterThanOrEqual(24);
+  });
+
+  it('사업자 정보 링크는 약관 링크의 누름 영역 아래에서 시작한다', () => {
+    expect(marginTop('.tm-auth-business-link')).toBeGreaterThanOrEqual(16);
+  });
+});

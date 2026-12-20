@@ -21,9 +21,9 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1RecentSearches: () => ({ data: { items: [] }, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
   useV1Matches: () => ({ data: apiMocks.matches, isLoading: false, isError: apiMocks.isError, refetch: vi.fn() }),
-  useV1TeamMatches: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
-  useV1Teams: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
-  useV1LeagueMatches: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+  useV1TeamMatches: () => ({ data: { items: [] }, isLoading: false, isError: apiMocks.isError, refetch: vi.fn() }),
+  useV1Teams: () => ({ data: { items: [] }, isLoading: false, isError: apiMocks.isError, refetch: vi.fn() }),
+  useV1LeagueMatches: () => ({ data: { items: [] }, isLoading: false, isError: apiMocks.isError, refetch: vi.fn() }),
 }));
 
 describe('SearchExperience 상태 화면', () => {
@@ -42,7 +42,7 @@ describe('SearchExperience 상태 화면', () => {
     expect(screen.queryByText('마감임박')).not.toBeInTheDocument();
     expect(screen.getByText('무엇을 찾고 있나요?')).toBeInTheDocument();
     // 검색창이 이미 검색어 입력을 말하므로 안내는 무엇을 찾는지만 말한다.
-    expect(screen.getByText('매치·팀·리그를 한 번에 찾아요.')).toBeInTheDocument();
+    expect(screen.getByText('매치·팀매치·팀·정규 리그를 한 번에 찾아요.')).toBeInTheDocument();
     expect(screen.queryByText(/검색어 하나로/)).not.toBeInTheDocument();
     expect(queryImageBySrc(container, '/illustrations/auth-notice-640.webp')).not.toBeNull();
   });
@@ -56,7 +56,7 @@ describe('SearchExperience 상태 화면', () => {
     expect(router.push).toHaveBeenCalledWith('/matches');
   });
 
-  it('오류는 ErrorState 로 재시도 버튼을 준다', () => {
+  it('네 종류가 모두 실패하면 ErrorState 로 재시도 버튼을 준다', () => {
     window.history.pushState({}, '', '/search?q=zzqq');
     apiMocks.isError = true;
     render(<SearchExperience state="results" />);

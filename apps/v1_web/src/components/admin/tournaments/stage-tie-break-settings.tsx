@@ -42,7 +42,7 @@ export function StageTieBreakSettings({ tournamentId, stageTieBreak, stagePlanRe
       { stageKey: stage.stageKey, expectedRevision: stagePlanRevision, order },
       {
         onSuccess: () => showToast?.('단계의 순위 정하는 순서를 저장했어요.', 'success'),
-        onError: (err) => setError(extractErrorMessage(err, '단계의 순위 정하는 순서를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.')),
+        onError: (err) => setError(extractErrorMessage(err, '단계의 순위 정하는 순서를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   };

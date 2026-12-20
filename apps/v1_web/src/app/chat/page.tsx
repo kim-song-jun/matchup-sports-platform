@@ -1,6 +1,9 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { ChatListPageClient } from '@/components/community/community-api-clients';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
+
+export const metadata: Metadata = { title: '채팅' };
 
 /**
  * 목록 클라이언트가 `?category=` 를 `useSearchParams` 로 읽는다 — App Router 는 프로덕션 빌드에서

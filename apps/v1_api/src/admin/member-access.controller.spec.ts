@@ -43,6 +43,7 @@ describe('member access actual HTTP authentication boundary', () => {
   let targetEpoch: number;
   let targetAdmin: boolean;
   let chatWrites: number;
+  let chatReads: number;
   const previousSecret = process.env.V1_SESSION_SECRET;
   const previousNodeEnv = process.env.NODE_ENV;
   function cookie(userId = ACTOR, issuedAtMs = Date.now()) {
@@ -91,7 +92,7 @@ describe('member access actual HTTP authentication boundary', () => {
       },
       v1ChatRoom: {
         updateMany: jest.fn(async () => { chatWrites++; return { count: 1 }; }),
-        findMany: jest.fn().mockResolvedValue([]),
+        findMany: jest.fn(async () => { chatReads++; return []; }),
       },
       v1TeamMembership: { findMany: jest.fn().mockResolvedValue([{ teamId: 'target-team' }]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
@@ -112,7 +113,7 @@ describe('member access actual HTTP authentication boundary', () => {
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
     await app.init();
   });
-  beforeEach(() => { logs = []; actorRole = 'owner'; actorEpoch = 0; targetEpoch = 0; targetAdmin = false; chatWrites = 0; });
+  beforeEach(() => { logs = []; actorRole = 'owner'; actorEpoch = 0; targetEpoch = 0; targetAdmin = false; chatWrites = 0; chatReads = 0; });
   afterEach(() => jest.restoreAllMocks());
   afterAll(async () => {
     await app.close();
@@ -142,13 +143,14 @@ describe('member access actual HTTP authentication boundary', () => {
     expect(resolveV1RequestIdentity({ headers: { cookie: combined }, header: () => undefined }, { nodeEnv: 'production', sessionSecret: SECRET })).toBeNull();
   });
 
-  it('blocks the real chat GET before lazy contact writes, while ordinary chat still works', async () => {
+  it('blocks the real chat GET before it reads rooms, while ordinary chat still works without writes', async () => {
     const { original, combined } = await begin();
     const blocked = await request(app.getHttpServer()).get('/api/v1/chat/rooms').set('Cookie', combined).expect(403);
     expect(blocked.body.code).toBe('MEMBER_ACCESS_CHAT_DENIED');
-    expect(chatWrites).toBe(0);
+    expect(chatReads).toBe(0);
     await request(app.getHttpServer()).get('/api/v1/chat/rooms').set('Cookie', original).expect(200);
-    expect(chatWrites).toBe(2);
+    expect(chatReads).toBeGreaterThan(0);
+    expect(chatWrites).toBe(0);
   });
 
   it('reads the real contact summary without expiry or archive writes during member access', async () => {

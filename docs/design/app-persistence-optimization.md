@@ -655,14 +655,13 @@ SSR로 조금씩 채워지든, 이 메커니즘은 동일하게 동작한다. �
 // scope('/')에 두 번째 controller 를 등록하려는 시도가 되어 **나중 등록이 이
 // 파일을 통째로 교체**한다 — 한 scope 에는 활성 SW 가 하나뿐인 것이 스펙이다.
 // 그래서 캐싱 핸들러를 이 파일 자체에 얹는다(app-persistence-optimization.md §3.1).
-const STATIC_CACHE_NAME = 'teameet-static-v1'; // 파일명이 안정적인 에셋(폰트·브랜드
+const STATIC_CACHE_NAME = 'teameet-static-v2'; // 파일명이 안정적인 에셋(폰트·브랜드
   // 이미지 등)을 교체 배포했는데 URL 로는 무효화가 안 될 때, 이 문자열을 수동으로
   // 올리면(v1→v2) 아래 activate 핸들러가 구 캐시를 지운다.
 const STATIC_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7일 — x-teameet-release
   // 헤더가 없는(=아래 message 무효화가 오지 않는) 환경(production)을 위한 backstop.
 
 const PRECACHE_URLS = [
-  '/fonts/PretendardVariable.woff2',
   '/brand/icon-192.png',
   '/brand/icon-512.png',
   '/brand/apple-touch-icon.png',
@@ -931,14 +930,13 @@ const nextConfig: NextConfig = {
 
 ### 5.3 폰트 로딩 전략
 
-`PretendardVariable.woff2`(2.0MB, `public/` 전체의 절반 이상)는 이미
-`layout.tsx:40-46`에서 `rel="preload"` + `crossOrigin="anonymous"`, `globals.css:17-23`에서
-`font-display: swap`으로 표준적인 최적화가 돼 있다. **추가 서브셋은 권장하지 않는다** — 한글은
-음절 조합이 방대해(Noto Sans KR 등 다른 한글 웹폰트도 통상 서브셋하지 않는 이유와 동일)
-의미 있는 크기 절감이 어렵고, 이 앱은 사용자 닉네임·팀명 등 UGC 텍스트가 한글 전반에 걸쳐
-나타나므로 부분 서브셋은 깨진 글자 위험이 더 크다. 대신 **§3의 SW cache-first 계층이
-"한 번 받으면 재요청 없음"을 보장**해 2MB의 실질적 비용(반복 다운로드)을 없앤다 — 이것이
-Pretendard에 대해 이번 웨이브가 취하는 실질적 최적화다.
+> 2026-12-20 갱신(PR #2811): 예전 "서브셋 비권장"(한글은 잘라 내면 깨진 글자가 생긴다) 판단을 뒤집었다. 전체 글꼴 2.1MB 를 모든 화면이
+> preload·SW precache 로 받던 것을, 공식 **dynamic subset**(글자를 자르지 않고 `unicode-range` 로
+> 나눈 92조각 + 그 범위 밖 2,307 코드포인트를 담은 `subset.rest` 1조각, 전부 합치면 원본의 모든 글자)으로
+> 바꿨다. 브라우저는 화면에 쓰인 글자의 조각만 받으므로 깨진 글자 위험 없이 보통 화면당 300~400KB 다.
+> 정의는 `src/app/pretendard-variable.css`, 파일은 `public/fonts/pretendard-1.3.9/`(nginx 가 immutable 로
+> 내보내므로 새 버전은 새 디렉터리), 모든 글자가 덮이는지는 `src/app/pretendard-variable.test.ts` 가 지킨다.
+> 전체 `PretendardVariable.woff2` 는 OG TTF 재생성·스토어 캡션 스크립트용 원본으로만 남는다.
 
 `Saira Condensed`(Bold/ExtraBold, 각 ~12KB, `globals.css:7147-7158`)는 이미
 `unicode-range: U+0000-00FF`로 라틴 숫자 전용 서브셋이 적용돼 있다 — 변경 불필요.

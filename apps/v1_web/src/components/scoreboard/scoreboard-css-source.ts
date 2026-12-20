@@ -33,6 +33,9 @@ export function blocksOf(source: string): Block[] {
         blocks.push({ header, body: source.slice(bodyStart, index) });
         headerStart = index + 1;
       }
+    } else if (char === ';' && depth === 0) {
+      // Top-level statement at-rules (@import, @custom-variant) must not leak into the next rule's header.
+      headerStart = index + 1;
     }
   }
   return blocks;

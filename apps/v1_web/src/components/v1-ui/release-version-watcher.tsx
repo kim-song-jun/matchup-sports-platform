@@ -6,6 +6,8 @@ import { clearChunkReloadMark, requestReleaseReload } from '@/lib/release-reload
 import { BrandMark } from './brand-logo';
 
 const CHECK_INTERVAL_MS = 3 * 60 * 1000;
+// Returning to a tab fires focus + visibilitychange (+ pageshow from bfcache) within a few ms.
+const RECHECK_DEBOUNCE_MS = 300;
 const RELEASE_HEADER = 'x-teameet-release';
 
 /**
@@ -51,25 +53,35 @@ export function ReleaseVersionWatcher() {
       }
     };
 
+    // The first check runs even in a hidden tab: it captures the baseline for the release this
+    // document was loaded under. Taking it only when the tab becomes visible could read a newer release.
     checkVersion();
-    const interval = window.setInterval(checkVersion, CHECK_INTERVAL_MS);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') checkVersion();
+
+    // Hidden tabs skip every later check; the debounced visibility/focus path covers the return.
+    const checkIfVisible = () => {
+      if (!document.hidden) checkVersion();
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('focus', checkVersion);
+    const interval = window.setInterval(checkIfVisible, CHECK_INTERVAL_MS);
+    let recheckTimer: number | undefined;
+    const scheduleRecheck = () => {
+      window.clearTimeout(recheckTimer);
+      recheckTimer = window.setTimeout(checkIfVisible, RECHECK_DEBOUNCE_MS);
+    };
+    document.addEventListener('visibilitychange', scheduleRecheck);
+    window.addEventListener('focus', scheduleRecheck);
     // bfcache 복귀(뒤로가기 등) 시에도 버전을 재확인한다 — persisted 페이지는
     // 새로고침 없이 되살아나므로 focus/visibilitychange만으론 놓칠 수 있다.
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) checkVersion();
+      if (event.persisted) scheduleRecheck();
     };
     window.addEventListener('pageshow', onPageShow);
 
     return () => {
       cancelled = true;
       window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('focus', checkVersion);
+      window.clearTimeout(recheckTimer);
+      document.removeEventListener('visibilitychange', scheduleRecheck);
+      window.removeEventListener('focus', scheduleRecheck);
       window.removeEventListener('pageshow', onPageShow);
     };
   }, []);

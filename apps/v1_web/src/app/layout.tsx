@@ -13,6 +13,7 @@ import { buildSiteVerification, getSiteOrigin, SITE_FEED_ALTERNATE_TYPES, SITE_T
 import { fetchPublicSiteInfo } from '@/lib/public-site/site-info';
 import { buildSiteIdentityLd } from '@/lib/structured-data';
 import { THEME_INIT_SCRIPT } from '@/lib/theme';
+import './pretendard-variable.css';
 import './globals.css';
 import './desktop/index.css';
 
@@ -47,13 +48,6 @@ export default async function RootLayout({
   return (
     <html lang="ko" suppressHydrationWarning>
       <head>
-        <link
-          rel="preload"
-          href={publicAssetPath('/fonts/PretendardVariable.woff2')}
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
         {/* 첫 페인트 전에 .dark 클래스를 동기 적용해 FOUC(테마 깜빡임)를 막는다.
             상수 문자열만 담으므로(외부 입력 없음) XSS 위험이 없다 — src/lib/theme.ts 참고. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

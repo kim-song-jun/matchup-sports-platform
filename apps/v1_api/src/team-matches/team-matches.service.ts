@@ -33,7 +33,7 @@ import { formatKstMonthDayTime } from '../common/kst-datetime';
 import { decodeReferenceTimeCursor, encodeReferenceTimeCursor } from '../common/pagination/reference-time-cursor';
 import { recruitingNowWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
 import { dropCursorRow, resumeAfterCursorArgs } from '../common/pagination/resume-after-cursor';
-import { isResumableStatePriorityCursor, paginateByStatePriority } from '../league-matches/league-lifecycle-rules';
+import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../league-matches/league-lifecycle-rules';
 import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor } from '../common/pagination/list-status-groups';
 import { isInPreferredRegion, PREFERRED_REGION_SELECT } from '../common/region/preferred-region';
 import { teamMatchListGroup } from './team-match-list-group';
@@ -157,23 +157,22 @@ export class TeamMatchesService {
       (row) => teamMatchListGroup(row, splitAt),
       preferRegionId === undefined ? undefined : (row) => isInPreferredRegion(row, preferRegionId),
     );
-    const include = this.teamMatchInclude(user);
-    const { items: teamMatches, hasNext, nextCursor } = await paginateByStatePriority({
+    const { items: teamMatches, hasNext, nextCursor } = await paginateIdsByStatePriority({
       stateGroups: statusGroups,
       limit,
       cursor,
-      fetchGroup: (group, page) => {
+      fetchGroupIds: async (group, page) => {
         const ids = idsByGroup.get(group) ?? [];
-        if (ids.length === 0) return Promise.resolve([]);
-        return this.prisma.v1TeamMatch
-          .findMany({
-            where: { id: { in: ids } },
-            orderBy: listGroupOrderBy(baseListStatusGroup(group), query.sort),
-            ...resumeAfterCursorArgs(page.cursorId, page.take),
-            include,
-          })
-          .then((rows) => dropCursorRow(rows, page.cursorId, page.take).map((row) => ({ ...row, state: group })));
+        if (ids.length === 0) return [];
+        const rows = await this.prisma.v1TeamMatch.findMany({
+          where: { id: { in: ids } },
+          orderBy: listGroupOrderBy(baseListStatusGroup(group), query.sort),
+          ...resumeAfterCursorArgs(page.cursorId, page.take),
+          select: { id: true },
+        });
+        return dropCursorRow(rows, page.cursorId, page.take).map((row) => row.id);
       },
+      loadByIds: (ids) => this.prisma.v1TeamMatch.findMany({ where: { id: { in: ids } }, include: this.teamMatchInclude(user) }),
     });
 
     const pageItems = teamMatches.map((teamMatch) => {

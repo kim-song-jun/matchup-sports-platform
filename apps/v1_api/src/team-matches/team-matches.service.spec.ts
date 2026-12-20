@@ -1011,16 +1011,46 @@ describe('TeamMatchesService', () => {
     applications: [],
     game: (overrides.game as { state: string } | undefined) ?? null,
   });
+  // 묶음 판정용 첫 조회(id 조건 없음) → 묶음별 id 조회(select id·orderBy) → 쪽 id 로 한 번 include 해 읽기.
   function serveList(rows: Array<Record<string, any>>) {
     prisma.v1TeamMatch.findMany.mockImplementation(async (args: any) => {
-      if (args.select) return rows;
+      if (!args.where?.id?.in) return rows;
       const ids: string[] = args.where.id.in;
       const group = rows.filter((row) => ids.includes(row.id));
+      if (args.include) return group;
       const from = args.cursor ? Math.max(0, group.findIndex((row) => row.id === args.cursor.id)) : 0;
-      return group.slice(from, from + args.take);
+      return group.slice(from, from + args.take).map((row) => ({ id: row.id }));
     });
   }
-  const groupCalls = () => prisma.v1TeamMatch.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => !args.select);
+  const groupCalls = () => prisma.v1TeamMatch.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => args.orderBy && args.where?.id?.in);
+  const loadCalls = () => prisma.v1TeamMatch.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => args.include);
+
+  describe('list: 쪽을 id 로 정한 뒤 무거운 include 는 그 쪽 id 로 한 번만 읽는다', () => {
+    it('여러 묶음에 걸친 쪽도 include 조회는 1번이고, 쪽에 든 id 만 담는다 — 묶음별 조회는 id 만 읽는다', async () => {
+      serveList([
+        platformRow('ended', { status: 'completed', startAt: new Date(Date.now() - 48 * 60 * 60 * 1000) }),
+        platformRow('open-a'),
+        platformRow('open-b'),
+        platformRow('open-c'),
+      ]);
+
+      const first = await service.list(null, { limit: 2 });
+      expect(first.items.map((item: { teamMatchId: string }) => item.teamMatchId)).toEqual(['open-a', 'open-b']);
+      expect(loadCalls()).toHaveLength(1);
+      expect(loadCalls()[0].where).toEqual({ id: { in: ['open-a', 'open-b'] } });
+
+      prisma.v1TeamMatch.findMany.mockClear();
+      const second = await service.list(null, { limit: 2, cursor: first.pageInfo.nextCursor! });
+      expect(second.items.map((item: { teamMatchId: string }) => item.teamMatchId)).toEqual(['open-c', 'ended']);
+      expect(groupCalls().length).toBeGreaterThan(1);
+      for (const args of groupCalls()) {
+        expect(args.include).toBeUndefined();
+        expect(args.select).toEqual({ id: true });
+      }
+      expect(loadCalls()).toHaveLength(1);
+      expect(loadCalls()[0].where).toEqual({ id: { in: ['open-c', 'ended'] } });
+    });
+  });
 
   describe('list: 사이트맵 갱신 시각', () => {
     it('완료된 경기는 completedAt 과 updatedAt 을 각각 내고, 완료 전이면 completedAt 은 null 이다', async () => {

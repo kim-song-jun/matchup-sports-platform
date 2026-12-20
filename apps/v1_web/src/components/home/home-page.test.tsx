@@ -23,6 +23,10 @@ const useV1AllTournamentsMock = vi.hoisted(() =>
 const useV1TournamentsMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false })),
 );
+// 옆 "진행 중인 대회" 위젯은 열린 대회 목록 앞 4개를 따로 받는다(리그 추천의 kind=league 조회와 다른 요청).
+const sidebarTournamentsMock = vi.hoisted(() =>
+  vi.fn(() => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false, isLoading: false })),
+);
 const useV1TeamMatchesMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TeamMatch[] }, isPending: false, isError: false })),
 );
@@ -45,7 +49,7 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1PendingTournamentReviews: reviewMocks.tournamentPending,
     useV1Reviews: reviewMocks.eventPending,
     useV1AllTournaments: useV1AllTournamentsMock,
-    useV1Tournaments: useV1TournamentsMock,
+    useV1Tournaments: (params?: { kind?: string }) => (params?.kind === 'league' ? useV1TournamentsMock() : sidebarTournamentsMock()),
     useV1TeamMatches: useV1TeamMatchesMock,
     useV1LeagueMatches: () => ({
       data: {
@@ -232,8 +236,8 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
   });
 
   it('keeps the sidebar tournament widget link clean', () => {
-    useV1AllTournamentsMock.mockReturnValueOnce({
-      data: [
+    sidebarTournamentsMock.mockReturnValueOnce({
+      data: { items: [
         {
           id: 'tour-1',
           title: '테스트 대회',
@@ -243,11 +247,10 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
           confirmedCount: 4,
           teamCount: 8,
         } as V1TournamentListItem,
-      ],
+      ] },
       isPending: false,
       isError: false,
       isLoading: false,
-      refetch: vi.fn(),
     });
 
     render(<HomePageView model={buildModel()} />);

@@ -148,13 +148,21 @@ describe('useRecordConsentNudge', () => {
     expect(result.current?.pendingCount).toBe(1);
   });
 
-  it('로그인·온보딩 전(enabled=false)이거나 계정을 모르면 기록을 조회하지도 않는다', async () => {
-    const offClient = newClient();
-    const off = mount({ enabled: false }, offClient);
-    const anonymous = mount({ userId: null }, newClient());
+  it('로그인·온보딩 전(enabled=false)에는 동의 상태(/me/record-consent)도 기록도 조회하지 않는다 — 손님 홈의 401', async () => {
+    const off = mount({ enabled: false });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
-    await untilConsentApplied(offClient);
     expect(off.result.current).toBeUndefined();
+    expect(v1GetMock).not.toHaveBeenCalled();
+  });
+
+  it('계정을 모르면 기록을 조회하지 않는다', async () => {
+    const anonymousClient = newClient();
+    const anonymous = mount({ userId: null }, anonymousClient);
+
+    await untilConsentApplied(anonymousClient);
     expect(anonymous.result.current).toBeUndefined();
     expect(v1GetMock).not.toHaveBeenCalledWith(expect.stringContaining('/records'), expect.anything());
   });

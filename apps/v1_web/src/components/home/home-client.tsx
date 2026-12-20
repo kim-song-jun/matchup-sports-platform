@@ -16,6 +16,8 @@ import { EMPTY_WEATHER, getIdleWeather, toHomeChatRooms, toHomeModel, withoutHom
 import type { HomeViewModel } from './home.types';
 import { getHomeViewModel } from './home.view-model';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
+import { DEFAULT_HOME_RESERVED_SLOTS, readHomeLayoutMemory, writeHomeLayoutMemory } from './home-layout-memory';
+import { hasStoredV1Session } from '@/lib/session-storage';
 import { decideHomeBanners } from '@/lib/home-banner-policy';
 import { usePendingReviewsSummary } from '@/components/tournaments/pending-review-card';
 
@@ -30,12 +32,22 @@ export function HomePageClient() {
   const query = useV1Home();
   const isAuthenticated = query.data?.viewer?.authenticated === true;
   const onboardingCompleted = query.data?.viewer?.onboardingStatus === 'completed';
-  const authMe = useV1AuthMe({ enabled: isAuthenticated });
+  // 브라우저 저장소는 서버 렌더에 없다 — 마운트 전(null)은 "아직 모름"이고 손님으로 읽지 않는다.
+  const [sessionHint, setSessionHint] = useState<boolean | null>(null);
+  const [layoutMemory, setLayoutMemory] = useState(DEFAULT_HOME_RESERVED_SLOTS);
+  useEffect(() => {
+    setSessionHint(hasStoredV1Session());
+    setLayoutMemory(readHomeLayoutMemory() ?? DEFAULT_HOME_RESERVED_SLOTS);
+  }, []);
+  // 로그인만 알면 되는 요청은 홈 응답을 기다리지 않고 세션 힌트로 바로 출발한다. 응답이 오면 응답이 이긴다.
+  const signedIn = query.data ? isAuthenticated : sessionHint === true;
+  const memberLoading = !query.data && sessionHint !== false;
+  const authMe = useV1AuthMe({ enabled: signedIn });
   const memberAccess = useMemberAccessStatus();
   const [memberAccessHint, setMemberAccessHint] = useState(false);
   useEffect(() => { setMemberAccessHint(hasMemberAccessHint()); }, []);
   const chatRestricted = memberAccessHint || memberAccess.data?.active === true;
-  const chatRooms = useV1ChatRooms({ enabled: isAuthenticated && !chatRestricted });
+  const chatRooms = useV1ChatRooms({ enabled: signedIn && !chatRestricted });
   useV1ChatListSocket(isAuthenticated);
   const {
     weather,
@@ -81,7 +93,24 @@ export function HomePageClient() {
     pendingReviews: pendingReviews.total > 0,
   });
 
-  const chatStatus: HomeViewModel['chatStatus'] = chatRestricted ? 'restricted' : !isAuthenticated ? 'ready' : chatRooms.isPending ? 'loading' : chatRooms.isError ? 'error' : 'ready';
+  // 남은 후기는 세션 힌트로 따로 오므로 홈 응답보다 늦을 수 있다 — 그동안은 기억한 자리를 유지한다.
+  // 마운트 전에는 훅이 세션을 못 본 값이라 "아직 모름"으로 둔다(서버 렌더와 첫 렌더가 같아야 한다).
+  const pendingReviewsKnown = sessionHint !== null && !pendingReviews.loading;
+  const pendingReviewsActions = pendingReviews.eventRemaining > 0 && pendingReviews.tournamentItems.length > 0 ? 'double' : 'single';
+  const reservedSlots: HomeViewModel['reservedSlots'] = memberLoading || (isAuthenticated && !pendingReviewsKnown)
+    ? {
+        nextGame: memberLoading && layoutMemory.nextGame,
+        pendingReviews: pendingReviewsKnown && pendingReviews.total === 0 ? null : layoutMemory.pendingReviews,
+      }
+    : undefined;
+  const canRememberLayout = isAuthenticated && pendingReviewsKnown;
+  const shownNextGame = Boolean(teamActivity?.nextGame);
+  const shownPendingReviews = bannerDecision.nudge === 'pendingReviews' ? pendingReviewsActions : null;
+  useEffect(() => {
+    if (canRememberLayout) writeHomeLayoutMemory({ nextGame: shownNextGame, pendingReviews: shownPendingReviews });
+  }, [canRememberLayout, shownNextGame, shownPendingReviews]);
+
+  const chatStatus: HomeViewModel['chatStatus'] = chatRestricted ? 'restricted' : !(signedIn || memberLoading) ? 'ready' : chatRooms.isPending ? 'loading' : chatRooms.isError ? 'error' : 'ready';
   const chatRoomSummaries = !chatRestricted && chatRooms.data?.items ? toHomeChatRooms(chatRooms.data.items) : [];
   const nonDataFallback = withoutHomeContent(fallback);
 
@@ -91,6 +120,8 @@ export function HomePageClient() {
         <HomePageView
           model={{
             ...nonDataFallback,
+            // 홈 요약이 실패해도 채팅은 세션 힌트로 따로 온다 — 로그인한 사람에게 손님 안내를 띄우지 않는다.
+            signedOut: !signedIn,
             network: true,
             hasNewNotification: false,
             chatUnreadCount,
@@ -126,9 +157,10 @@ export function HomePageClient() {
                 bannerDecision,
                 phoneVerifyNudge,
                 activityProfileNudge,
+                reservedSlots,
                 chatRetry: () => void chatRooms.refetch(),
               }
-            : { ...nonDataFallback, statsLoading: true, chatUnreadCount, chatStatus, chatRooms: chatRoomSummaries, weather: weather ?? EMPTY_WEATHER, weatherPermission, weatherRefreshing, refreshWeather, phoneVerifyNudge, activityProfileNudge, chatRetry: () => void chatRooms.refetch() }
+            : { ...nonDataFallback, statsLoading: true, memberLoading, reservedSlots, chatUnreadCount, chatStatus, chatRooms: chatRoomSummaries, weather: weather ?? EMPTY_WEATHER, weatherPermission, weatherRefreshing, refreshWeather, phoneVerifyNudge, activityProfileNudge, chatRetry: () => void chatRooms.refetch() }
         }
       />
     </>

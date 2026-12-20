@@ -44,6 +44,11 @@ const STAGE_RANK: Record<NonNullable<TournamentListQueryDto['stage']>, number> =
   completed: 4,
 };
 
+const PROMO_ENABLED_SQL: Record<NonNullable<TournamentListQueryDto['promo']>, Prisma.Sql> = {
+  home: Prisma.sql`t.promo_home_enabled = true`,
+  list: Prisma.sql`t.promo_list_enabled = true`,
+};
+
 /**
  * Must stay equivalent to the Prisma `where` the public surface constants express
  * (TOURNAMENT_SURFACE_KIND, PUBLIC_COMPETITION_STATUS_WHERE, PUBLIC_COMPETITION_WHERE);
@@ -67,6 +72,7 @@ function buildFilterSql(query: TournamentListQueryDto): Prisma.Sql {
     conditions.push(Prisma.sql`t.status::text = ${query.status}`);
   }
   if (query.sportId) conditions.push(Prisma.sql`t.sport_id = ${query.sportId}`);
+  if (query.promo) conditions.push(PROMO_ENABLED_SQL[query.promo]);
   // Team detail's "참가 중인 경기": only competitions this team is confirmed in. A cancelled one is left out; a finished one
   // stays and sorts into the last group (2026-12-19 — it used to be dropped, same as the public league list's teamId).
   if (query.teamId) {

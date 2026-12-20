@@ -325,7 +325,7 @@ export class GuestRecruitmentService {
       if (nextSlots < approvedCount) {
         throw new ConflictException({
           code: 'GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT',
-          message: 'New slots is lower than the current number of approved applicants',
+          message: '이미 승인한 신청자 수보다 모집 인원을 적게 줄일 수 없어요.',
           details: { slots: nextSlots, approvedCount },
         });
       }

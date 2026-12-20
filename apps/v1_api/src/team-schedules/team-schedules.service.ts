@@ -748,7 +748,7 @@ export class TeamSchedulesService {
         if (nextCapacity !== null && nextCapacity < goingCountForCapacityChange) {
           throw new ConflictException({
             code: 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT',
-            message: 'New capacity is lower than the current number of GOING attendees',
+            message: '이미 참석을 확정한 인원보다 정원을 적게 줄일 수 없어요.',
             details: { capacity: nextCapacity, goingCount: goingCountForCapacityChange },
           });
         }
@@ -1420,7 +1420,7 @@ export class TeamSchedulesService {
     if (!(endAt.getTime() > startAt.getTime())) {
       throw new UnprocessableEntityException({
         code: 'SCHEDULE_INVALID_TIME_RANGE',
-        message: 'Schedule end time must be after start time',
+        message: '종료 시각은 시작 시각보다 늦어야 해요.',
       });
     }
   }

@@ -198,7 +198,43 @@ describe('redactOutboundLinks', () => {
   it('treats a look-alike host as third party, even with our host in the credentials', async () => {
     const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
     const hit = `ep.link_url=${enc(`https://${window.location.host}@evil.com/p?token=secret`)}`;
-    expect(redactOutboundLinks(hit)).toBe(`ep.link_url=${enc(`https://${window.location.host}@evil.com`)}`);
+    expect(redactOutboundLinks(hit)).toBe(`ep.link_url=${enc('https://evil.com')}`);
+  });
+
+  it('never forwards userinfo, also on our own host', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    expect(redactOutboundLinks(`ep.link_url=${enc('https://user:secret@example.com/x')}`)).toBe(`ep.link_url=${enc('https://example.com')}`);
+    expect(redactOutboundLinks(`ep.link_url=${enc(`http://user:secret@${window.location.host}/x?s=1`)}`)).toBe(`ep.link_url=${enc(window.location.origin)}`);
+    expect(redactOutboundLinks(`ep.link_text=${enc('보세요 https://user:secret@example.com/x')}`)).toBe(`ep.link_text=${enc('보세요 https://example.com')}`);
+  });
+
+  it('counts only the exact origin as ours: the same host over another scheme or port is third party', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    const { hostname, port } = window.location;
+    const other = window.location.protocol === 'https:' ? 'http:' : 'https:';
+    expect(redactOutboundLinks(`ep.link_url=${enc(`${other}//${window.location.host}/secret/path?s=1`)}`)).toBe(`ep.link_url=${enc(`${other}//${window.location.host}`)}`);
+    expect(redactOutboundLinks(`ep.link_url=${enc(`${window.location.protocol}//${hostname}:${Number(port || 80) + 1}/secret`)}`)).toBe(`ep.link_url=${enc(`${window.location.protocol}//${hostname}:${Number(port || 80) + 1}`)}`);
+  });
+
+  it('does not treat the www counterpart as ours — a click that leaves for it reports like any other site', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    const www = `${window.location.protocol}//www.${window.location.host}`;
+    expect(redactOutboundLinks(`ep.link_url=${enc(`${www}/secret?s=1`)}`)).toBe(`ep.link_url=${enc(www)}`);
+  });
+
+  it('reads scheme and host without regard to case, for third-party and our own addresses', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    expect(redactOutboundLinks(`ep.link_url=${enc('HTTPS://Example.COM/Path?X=1')}`)).toBe(`ep.link_url=${enc('https://example.com')}`);
+    const own = `${window.location.protocol.toUpperCase()}//${window.location.host.toUpperCase()}/Matches/1?From=Chat`;
+    expect(redactOutboundLinks(`ep.link_url=${enc(own)}`)).toBe(`ep.link_url=${enc(own)}`);
+  });
+
+  it('drops an address that is malformed or is not http(s) instead of forwarding it', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    for (const value of ['https://exa mple.com/x?s=1', 'https://exa%mple.com/x?s=1', 'ftp://example.com/x?s=1', 'javascript:alert(1)', 'file:///etc/passwd?s=1', 'not a url?token=secret']) {
+      expect(redactOutboundLinks(`en=click&ep.link_url=${enc(value)}&ep.outbound=true`)).toBe('en=click&ep.link_url=&ep.outbound=true');
+    }
+    expect(redactOutboundLinks(`ep.link_text=${enc('보세요 https://exa%mple.com/x?s=1 끝')}`)).toBe(`ep.link_text=${enc('보세요  끝')}`);
   });
 
   it('does not send a link value it cannot decode', async () => {

@@ -48,14 +48,21 @@ export function redactInviteTokens(text: string): string {
 
 // Enhanced measurement reports an outbound click with the clicked address (`link_url`) and the link's text
 // (`link_text`, which for an address typed in a chat is the address itself). A third-party address in a private chat
-// can carry a credential or share key in its path, query or hash, so only its origin leaves; our own addresses pass.
+// can carry a credential or share key in its userinfo, path, query or hash, so only its origin leaves; an address on
+// our own exact origin passes. An address that is not a parsable http(s) URL is dropped rather than forwarded raw.
 const OUTBOUND_LINK_PARAM = /(^|[?&\n])(ep\.link_url|ep\.link_text)=([^&\n]*)/g;
 const HTTP_ADDRESS = /https?:\/\/\S+/gi;
 
-function externalOriginOnly(address: string): string {
-  const origin = /^https?:\/\/[^/?#]*/i.exec(address)?.[0];
-  if (origin === undefined || origin.slice(origin.indexOf('//') + 2).toLowerCase() === window.location.host) return address;
-  return origin;
+function externalOriginOnly(address: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  const ours = url.origin === window.location.origin && !url.username && !url.password;
+  return ours ? address : url.origin;
 }
 
 export function redactOutboundLinks(text: string): string {
@@ -67,7 +74,9 @@ export function redactOutboundLinks(text: string): string {
       // A value that cannot be decoded cannot be inspected, so it is not sent.
       return `${lead}${name}=`;
     }
-    const next = name === 'ep.link_url' ? externalOriginOnly(decoded) : decoded.replace(HTTP_ADDRESS, externalOriginOnly);
+    const next = name === 'ep.link_url'
+      ? externalOriginOnly(decoded) ?? ''
+      : decoded.replace(HTTP_ADDRESS, (address) => externalOriginOnly(address) ?? '');
     return `${lead}${name}=${next === decoded ? encoded : encodeURIComponent(next)}`;
   });
 }

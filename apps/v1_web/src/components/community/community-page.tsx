@@ -20,6 +20,7 @@ import { NotificationDetailSheet } from './notification-detail-sheet';
 import { NotificationTypeIcon, notificationTypeLabel, notificationVisualType } from './notification-visual';
 import type { ChatListViewModel, ChatOlderHistoryModel, ChatRoomModel, ChatRoomViewModel, NotificationModel, NotificationsViewModel } from './community.types';
 import { useChatThreadScroll } from './use-chat-thread-scroll';
+import { useChatThreadVirtual } from './use-chat-thread-virtual';
 import { useInfiniteScroll } from '@/hooks/use-infinite-scroll';
 import { TeamContactStatusCard, contactStatusLabel } from './team-contact-status-card';
 
@@ -213,7 +214,11 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
     if (shouldShowChatDate(message.sentAt, model.messages[index - 1]?.sentAt)) currentDay = formatChatDate(message.sentAt);
     return currentDay;
   });
-  const scroll = useChatThreadScroll({ threadRef, messages: model.messages, status: model.status ?? 'ready', olderStatus: older?.status });
+  // Many loaded messages render as a virtual list; set up before the scroll behaviour so it reads this render's rows.
+  const { virtual, rows, items: virtualItems, virtualizer, listRef, scrollVirtual } = useChatThreadVirtual({
+    threadRef, messages: model.messages, days: messageDays, enabled: model.status === 'ready',
+  });
+  const scroll = useChatThreadScroll({ threadRef, messages: model.messages, status: model.status ?? 'ready', olderStatus: older?.status, virtual: scrollVirtual });
   // Older pages load about one screen before the top is reached; the keyboard path is the button in the same row.
   const olderSentinelRef = useInfiniteScroll({
     enabled: scroll.armed && older?.status === 'more',
@@ -286,6 +291,96 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   ) : undefined;
   // 제목이 비면(방을 못 불러옴) 셸 표의 기본 제목을 그대로 쓴다.
   useShellOverride({ title: model.title || undefined, topbarActions: roomMenuButton });
+
+  /** The date line above a message (when its day starts) and the message itself. */
+  const messageParts = (index: number) => {
+    const message = model.messages[index];
+    const prev = model.messages[index - 1];
+    const next = model.messages[index + 1];
+    const isFirstInGroup = !prev || prev.who !== message.who || prev.senderId !== message.senderId;
+    const isLastInGroup = !next || next.who !== message.who || next.senderId !== message.senderId;
+    // A date line below ends the block's spacing too (it collapses into the line's margin in normal flow; virtual rows do not collapse).
+    const endsBlock = isLastInGroup || Boolean(next && shouldShowChatDate(next.sentAt, message.sentAt));
+    const showDate = shouldShowChatDate(message.sentAt, model.messages[index - 1]?.sentAt);
+    const dateLabel = showDate ? formatChatDate(message.sentAt) : '';
+    const day = messageDays[index];
+    const timeLabel = formatChatTime(message.sentAt);
+    const nextTimeLabel = next ? formatChatTime(next.sentAt) : '';
+    const showTime = Boolean(timeLabel) && (isLastInGroup || nextTimeLabel !== timeLabel);
+
+    return {
+      divider: dateLabel ? (
+        <div className="tm-chat-date-divider" role="separator" aria-label={dateLabel}>
+          <span>{dateLabel}</span>
+        </div>
+      ) : null,
+      body: message.who === 'system' ? (
+        <div className="tm-chat-system-message" data-chat-item={message.id} data-chat-date={day}>
+          <span>{message.body}</span>
+        </div>
+      ) : (
+        <div className={`tm-chat-message-group ${endsBlock ? 'tm-chat-message-group-end' : 'tm-chat-message-group-mid'}`} data-chat-item={message.id} data-chat-date={day}>
+          {message.who === 'other' && isFirstInGroup ? <div className="tm-text-micro tm-chat-sender-label">{message.label}</div> : null}
+          <div className={`tm-chat-message-row tm-chat-message-row-${message.who} tm-chat-message-line tm-chat-message-line-${message.who}`}>
+            {message.delivery === 'sending' ? (
+              <div className="tm-chat-message-meta">
+                <span className="tm-chat-delivery-state">보내는 중</span>
+              </div>
+            ) : message.who === 'me' && !message.delivery && (message.unreadCount || showTime) ? (
+              <div className="tm-chat-message-meta">
+                {message.unreadCount ? <span className="tm-chat-read-count">{message.unreadCount}</span> : null}
+                {showTime ? <time dateTime={message.sentAt}>{timeLabel}</time> : null}
+              </div>
+            ) : null}
+            <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
+              {message.kind === 'file' && message.file ? (
+                // 참여자 인증 경로로 내려받는다(서버가 attachment 로 보낸다). 공개 URL 은 없다.
+                <a className="tm-chat-file-card" href={message.file.href} download={message.file.name} aria-label={`${message.file.name} 파일 받기, ${message.file.sizeLabel}`}>
+                  <span className="tm-chat-file-card-icon" aria-hidden="true"><FileText size={20} strokeWidth={2} /></span>
+                  <span className="tm-chat-file-card-text">
+                    <span className="tm-text-body tm-chat-file-card-name">{message.file.name}</span>
+                    <span className="tm-text-caption">{message.file.sizeLabel}</span>
+                  </span>
+                  <Download size={18} strokeWidth={2.2} aria-hidden="true" className="tm-chat-file-card-download" />
+                </a>
+              ) : message.kind === 'share' && message.share ? (
+                <Link className="tm-chat-share-card" href={message.share.href}>
+                  <span className="tm-text-micro tm-chat-share-card-kind">{message.share.label} 공유</span>
+                  <span className="tm-text-body tm-chat-share-card-title">{message.share.title}</span>
+                  {message.share.when ? <span className="tm-text-caption">{message.share.when}</span> : null}
+                  {message.share.place ? <span className="tm-text-caption">{message.share.place}</span> : null}
+                  {message.share.sub ? <span className="tm-text-caption">{message.share.sub}</span> : null}
+                  <span className="tm-text-caption tm-chat-share-card-cta">
+                    자세히 보기 <ChevronRightIcon size={14} strokeWidth={2.2} />
+                  </span>
+                </Link>
+              ) : message.kind === 'image' && message.imageUrl ? (
+                <button type="button" className="tm-chat-image-button" aria-label="사진 크게 보기" onClick={() => setViewerUrl(message.imageUrl ?? null)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- <img> 를 유지하고 src 만 optimizedImageSrc 로 줄여 받는다. */}
+                  <img src={optimizedImageSrc(message.imageUrl, CHAT_IMAGE_SIZE)} alt="" className="tm-chat-image" loading="lazy" />
+                </button>
+      ) : (
+                <div className="tm-text-body">{message.body}</div>
+              )}
+            </div>
+            {message.who === 'other' && showTime ? <time className="tm-chat-message-time" dateTime={message.sentAt}>{timeLabel}</time> : null}
+            {message.who === 'other' && model.onMessageSafety ? <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost shrink-0" style={{ minWidth: 44, minHeight: 44 }} aria-label={`${message.label} 메시지 신고·차단`} onClick={() => model.onMessageSafety?.({ id: message.id, label: message.label })}>⋯</button> : null}
+          </div>
+          {message.delivery === 'failed' ? (
+            <div className="tm-chat-failed-actions" role="group" aria-label={failedMessageLabel(message.body)}>
+              <span className="tm-text-caption tm-chat-failed-label">전송 실패</span>
+              {message.retryable === false ? (
+                <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('restore', model.onRestoreMessage, message.id, event.currentTarget)}>고쳐서 다시 보내기</button>
+      ) : (
+                <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('retry', model.onRetryMessage, message.id, event.currentTarget)}>다시 보내기</button>
+              )}
+              <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('discard', model.onDiscardMessage, message.id, event.currentTarget)}>삭제</button>
+            </div>
+          ) : null}
+        </div>
+      ),
+    };
+  };
 
   return (
     <>
@@ -376,92 +471,27 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
               sub={model.emptyBody ?? '먼저 인사를 건네 대화를 시작해요.'}
             />
           ) : null}
-          {model.messages.map((message, index) => {
-            const prev = model.messages[index - 1];
-            const next = model.messages[index + 1];
-            const isFirstInGroup = !prev || prev.who !== message.who || prev.senderId !== message.senderId;
-            const isLastInGroup = !next || next.who !== message.who || next.senderId !== message.senderId;
-            const showDate = shouldShowChatDate(message.sentAt, model.messages[index - 1]?.sentAt);
-            const dateLabel = showDate ? formatChatDate(message.sentAt) : '';
-            const day = messageDays[index];
-            const timeLabel = formatChatTime(message.sentAt);
-            const nextTimeLabel = next ? formatChatTime(next.sentAt) : '';
-            const showTime = Boolean(timeLabel) && (isLastInGroup || nextTimeLabel !== timeLabel);
-
-            return (
-              <Fragment key={message.id}>
-                {dateLabel ? (
-                  <div className="tm-chat-date-divider" role="separator" aria-label={dateLabel}>
-                    <span>{dateLabel}</span>
+          {virtual ? (
+            <div ref={listRef} className="tm-chat-virtual-list" style={{ height: virtualizer.getTotalSize() }}>
+              {virtualItems.map((item) => {
+                const row = rows[item.index];
+                const parts = messageParts(row.message);
+                return (
+                  <div
+                    key={item.key}
+                    ref={virtualizer.measureElement}
+                    data-index={item.index}
+                    className={`tm-chat-virtual-row${item.index === 0 ? ' is-first' : ''}`}
+                    style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
+                  >
+                    {row.kind === 'date' ? parts.divider : parts.body}
                   </div>
-                ) : null}
-                {message.who === 'system' ? (
-                  <div className="tm-chat-system-message" data-chat-item={message.id} data-chat-date={day}>
-                    <span>{message.body}</span>
-                  </div>
-                ) : (
-                  <div className={`tm-chat-message-group ${isLastInGroup ? 'tm-chat-message-group-end' : 'tm-chat-message-group-mid'}`} data-chat-item={message.id} data-chat-date={day}>
-                    {message.who === 'other' && isFirstInGroup ? <div className="tm-text-micro tm-chat-sender-label">{message.label}</div> : null}
-                    <div className={`tm-chat-message-row tm-chat-message-row-${message.who} tm-chat-message-line tm-chat-message-line-${message.who}`}>
-                      {message.delivery === 'sending' ? (
-                        <div className="tm-chat-message-meta">
-                          <span className="tm-chat-delivery-state">보내는 중</span>
-                        </div>
-                      ) : message.who === 'me' && !message.delivery && (message.unreadCount || showTime) ? (
-                        <div className="tm-chat-message-meta">
-                          {message.unreadCount ? <span className="tm-chat-read-count">{message.unreadCount}</span> : null}
-                          {showTime ? <time dateTime={message.sentAt}>{timeLabel}</time> : null}
-                        </div>
-                      ) : null}
-                      <div className={`tm-chat-bubble tm-chat-bubble-${message.who} ${isFirstInGroup ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`}>
-                        {message.kind === 'file' && message.file ? (
-                          // 참여자 인증 경로로 내려받는다(서버가 attachment 로 보낸다). 공개 URL 은 없다.
-                          <a className="tm-chat-file-card" href={message.file.href} download={message.file.name} aria-label={`${message.file.name} 파일 받기, ${message.file.sizeLabel}`}>
-                            <span className="tm-chat-file-card-icon" aria-hidden="true"><FileText size={20} strokeWidth={2} /></span>
-                            <span className="tm-chat-file-card-text">
-                              <span className="tm-text-body tm-chat-file-card-name">{message.file.name}</span>
-                              <span className="tm-text-caption">{message.file.sizeLabel}</span>
-                            </span>
-                            <Download size={18} strokeWidth={2.2} aria-hidden="true" className="tm-chat-file-card-download" />
-                          </a>
-                        ) : message.kind === 'share' && message.share ? (
-                          <Link className="tm-chat-share-card" href={message.share.href}>
-                            <span className="tm-text-micro tm-chat-share-card-kind">{message.share.label} 공유</span>
-                            <span className="tm-text-body tm-chat-share-card-title">{message.share.title}</span>
-                            {message.share.when ? <span className="tm-text-caption">{message.share.when}</span> : null}
-                            {message.share.place ? <span className="tm-text-caption">{message.share.place}</span> : null}
-                            {message.share.sub ? <span className="tm-text-caption">{message.share.sub}</span> : null}
-                            <span className="tm-text-caption tm-chat-share-card-cta">
-                              자세히 보기 <ChevronRightIcon size={14} strokeWidth={2.2} />
-                            </span>
-                          </Link>
-                        ) : message.kind === 'image' && message.imageUrl ? (
-                          <button type="button" className="tm-chat-image-button" aria-label="사진 크게 보기" onClick={() => setViewerUrl(message.imageUrl ?? null)}>
-                            {/* eslint-disable-next-line @next/next/no-img-element -- <img> 를 유지하고 src 만 optimizedImageSrc 로 줄여 받는다. */}
-                            <img src={optimizedImageSrc(message.imageUrl, CHAT_IMAGE_SIZE)} alt="" className="tm-chat-image" loading="lazy" />
-                          </button>
-                        ) : (
-                          <div className="tm-text-body">{message.body}</div>
-                        )}
-                      </div>
-                      {message.who === 'other' && showTime ? <time className="tm-chat-message-time" dateTime={message.sentAt}>{timeLabel}</time> : null}
-                      {message.who === 'other' && model.onMessageSafety ? <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost shrink-0" style={{ minWidth: 44, minHeight: 44 }} aria-label={`${message.label} 메시지 신고·차단`} onClick={() => model.onMessageSafety?.({ id: message.id, label: message.label })}>⋯</button> : null}
-                    </div>
-                    {message.delivery === 'failed' ? (
-                      <div className="tm-chat-failed-actions" role="group" aria-label={failedMessageLabel(message.body)}>
-                        <span className="tm-text-caption tm-chat-failed-label">전송 실패</span>
-                        {message.retryable === false ? (
-                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('restore', model.onRestoreMessage, message.id, event.currentTarget)}>고쳐서 다시 보내기</button>
-                        ) : (
-                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('retry', model.onRetryMessage, message.id, event.currentTarget)}>다시 보내기</button>
-                        )}
-                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('discard', model.onDiscardMessage, message.id, event.currentTarget)}>삭제</button>
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </Fragment>
-            );
+                );
+              })}
+            </div>
+          ) : model.messages.map((message, index) => {
+            const parts = messageParts(index);
+            return <Fragment key={message.id}>{parts.divider}{parts.body}</Fragment>;
           })}
         </div>
         {scroll.dateChip ? (

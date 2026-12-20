@@ -8540,6 +8540,37 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-bottom: 16px;
 }
 
+/* 불러온 메시지가 많으면(CHAT_VIRTUALIZE_AFTER) 보이는 근처 줄만 그린다. 줄마다 따로 놓여 여백이 서로 겹치지 않으므로,
+   앞 줄의 아래 여백(16px)과 겹쳐 보이던 몫만큼 날짜·시스템 줄의 위 여백을 줄여 평소와 같은 간격을 만든다. */
+.tm-chat-virtual-list {
+  position: relative;
+  width: 100%;
+}
+
+.tm-chat-virtual-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  display: flow-root;
+}
+
+.tm-chat-virtual-row > .tm-chat-date-divider {
+  margin-top: 4px;
+}
+
+.tm-chat-virtual-row > .tm-chat-system-message {
+  margin-top: 0;
+}
+
+.tm-chat-virtual-row.is-first > .tm-chat-date-divider {
+  margin-top: 20px;
+}
+
+.tm-chat-virtual-row.is-first > .tm-chat-system-message {
+  margin-top: 12px;
+}
+
 /* 상대방 그룹의 첫 메시지 위에만 이름 노출 — 내 메시지는 정렬·색상으로 이미 구분되므로 라벨 생략 */
 .tm-chat-sender-label {
   margin-bottom: 4px;

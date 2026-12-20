@@ -14,26 +14,35 @@ import {
 
 type ThreadMessage = { id: string; who: 'me' | 'other' | 'system' };
 
-/** Messages are the thread's direct children carrying `data-chat-item` (their id) and `data-chat-date` (their day). */
-function threadItems(thread: HTMLElement): HTMLElement[] {
-  return Array.from(thread.querySelectorAll<HTMLElement>(':scope > [data-chat-item]'));
-}
+/** Where the thread's messages are, in order: edges are relative to the top of the thread's box. */
+export type ChatThreadLayout = {
+  count: number;
+  edges: (index: number) => { top: number; bottom: number };
+  id: (index: number) => string;
+  date: (index: number) => string | null;
+  indexOf: (id: string) => number;
+};
 
-function findItem(thread: HTMLElement, id: string): HTMLElement | undefined {
-  return threadItems(thread).find((item) => item.dataset.chatItem === id);
-}
-
-function captureAnchor(thread: HTMLElement): (ScrollAnchor & { date: string | null }) | null {
-  const items = threadItems(thread);
+/** Fully rendered thread: messages are its direct children carrying `data-chat-item` (id) and `data-chat-date` (day). */
+export function domLayout(thread: HTMLElement): ChatThreadLayout {
+  const items = Array.from(thread.querySelectorAll<HTMLElement>(':scope > [data-chat-item]'));
   const threadTop = thread.getBoundingClientRect().top;
-  const edges = (index: number) => {
-    const rect = items[index].getBoundingClientRect();
-    return { top: rect.top - threadTop, bottom: rect.bottom - threadTop };
+  return {
+    count: items.length,
+    edges: (index) => {
+      const rect = items[index].getBoundingClientRect();
+      return { top: rect.top - threadTop, bottom: rect.bottom - threadTop };
+    },
+    id: (index) => items[index].dataset.chatItem ?? '',
+    date: (index) => items[index].dataset.chatDate ?? null,
+    indexOf: (id) => items.findIndex((item) => item.dataset.chatItem === id),
   };
-  const index = firstVisibleIndex(items.length, edges);
+}
+
+export function captureAnchor(layout: ChatThreadLayout): (ScrollAnchor & { date: string | null }) | null {
+  const index = firstVisibleIndex(layout.count, layout.edges);
   if (index < 0) return null;
-  const item = items[index];
-  return { id: item.dataset.chatItem ?? '', top: edges(index).top, date: item.dataset.chatDate ?? null };
+  return { id: layout.id(index), top: layout.edges(index).top, date: layout.date(index) };
 }
 
 function prefersReducedMotion(): boolean {
@@ -45,18 +54,29 @@ function prefersReducedMotion(): boolean {
  * near the bottom; elsewhere it keeps the message in view fixed while content above it changes (older pages
  * prepended — Safari has no native scroll anchoring, so `overflow-anchor` is off and this does it everywhere),
  * counts messages that arrived meanwhile, and shows the day being read while scrolling.
+ *
+ * A virtualized thread renders only some messages, so it passes `virtual`: its layout answers for every message, and
+ * size changes of rows above the viewport are left to the virtualizer, which corrects for them itself.
  */
 export function useChatThreadScroll({
   threadRef,
   messages,
   status,
   olderStatus,
+  virtual,
 }: {
   threadRef: RefObject<HTMLDivElement | null>;
   messages: readonly ThreadMessage[];
   status: 'loading' | 'error' | 'ready';
   olderStatus: 'more' | 'loading' | 'error' | 'start' | undefined;
+  virtual?: {
+    layout: () => ChatThreadLayout | null;
+    contentRef: RefObject<HTMLElement | null>;
+  } | null;
 }) {
+  const virtualRef = useRef(virtual);
+  virtualRef.current = virtual;
+  const virtualActive = Boolean(virtual);
   const stickRef = useRef(true);
   const statusRef = useRef(status);
   statusRef.current = status;
@@ -82,9 +102,11 @@ export function useChatThreadScroll({
     ownScrollTopRef.current = thread.scrollTop;
   }, []);
 
+  const layoutOf = useCallback((thread: HTMLElement) => virtualRef.current?.layout() ?? domLayout(thread), []);
+
   const settle = useCallback((thread: HTMLElement) => {
-    anchorRef.current = captureAnchor(thread);
-  }, []);
+    anchorRef.current = captureAnchor(layoutOf(thread));
+  }, [layoutOf]);
 
   const clearNew = useCallback(() => {
     newCountRef.current = 0;
@@ -97,11 +119,12 @@ export function useChatThreadScroll({
   const restoreAnchor = useCallback((thread: HTMLElement, prepended: number) => {
     const anchor = anchorRef.current;
     if (!anchor || (prepended === 0 && thread.scrollTop <= 1)) return;
-    const item = findItem(thread, anchor.id);
-    if (!item) return;
-    const top = item.getBoundingClientRect().top - thread.getBoundingClientRect().top;
+    const layout = layoutOf(thread);
+    const index = layout.indexOf(anchor.id);
+    if (index < 0) return;
+    const top = layout.edges(index).top;
     if (top !== anchor.top) setScrollTop(thread, anchoredScrollTop(thread.scrollTop, anchor.top, top));
-  }, [setScrollTop]);
+  }, [layoutOf, setScrollTop]);
 
   const ids = messages.map((message) => message.id);
   const signature = `${status}|${olderStatus ?? ''}|${ids.length}|${ids[0] ?? ''}|${ids.at(-1) ?? ''}`;
@@ -147,7 +170,7 @@ export function useChatThreadScroll({
       const near = isNearBottom(thread);
       const own = ownScrollTopRef.current !== null && Math.abs(thread.scrollTop - ownScrollTopRef.current) < 1;
       ownScrollTopRef.current = null;
-      const anchor = captureAnchor(thread);
+      const anchor = captureAnchor(layoutOf(thread));
       anchorRef.current = anchor;
       if (jumpingRef.current) {
         if (!near) return;
@@ -168,14 +191,17 @@ export function useChatThreadScroll({
     const onInput = () => {
       jumpingRef.current = false;
     };
-    // The keyboard opening or the composer growing resizes the thread: stay at the bottom or on the anchor.
+    // The keyboard opening or the composer growing resizes the thread: stay at the bottom or on the anchor. A virtual
+    // list also grows as its rows are measured; at the bottom it follows, elsewhere the virtualizer keeps the place.
+    const content = virtualActive ? virtualRef.current?.contentRef.current ?? null : null;
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
       if (statusRef.current === 'error') setScrollTop(thread, 0);
       else if (stickRef.current) setScrollTop(thread, thread.scrollHeight);
-      else restoreAnchor(thread, 0);
+      else if (!virtualActive) restoreAnchor(thread, 0);
       settle(thread);
     });
     observer?.observe(thread);
+    if (content) observer?.observe(content);
     thread.addEventListener('scroll', onScroll, { passive: true });
     thread.addEventListener('wheel', onInput, { passive: true });
     thread.addEventListener('touchstart', onInput, { passive: true });
@@ -185,7 +211,7 @@ export function useChatThreadScroll({
       thread.removeEventListener('wheel', onInput);
       thread.removeEventListener('touchstart', onInput);
     };
-  }, [threadRef, settle, clearNew, restoreAnchor, setScrollTop]);
+  }, [threadRef, virtualActive, layoutOf, settle, clearNew, restoreAnchor, setScrollTop]);
 
   useEffect(() => () => {
     clearTimeout(chipTimer.current);

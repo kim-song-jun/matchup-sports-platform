@@ -1,3 +1,5 @@
+import { findWebAddresses, parseWebAddress, type WebAddress } from '@/lib/web-address';
+
 declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
@@ -50,19 +52,26 @@ export function redactInviteTokens(text: string): string {
 // (`link_text`, which for an address typed in a chat is the address itself). A third-party address in a private chat
 // can carry a credential or share key in its userinfo, path, query or hash, so only its origin leaves; an address on
 // our own exact origin passes. An address that is not a parsable http(s) URL is dropped rather than forwarded raw.
+// The addresses inside a link text are found by the chat linkifier's finder, so both always agree on what one is.
 const OUTBOUND_LINK_PARAM = /(^|[?&\n])(ep\.link_url|ep\.link_text)=([^&\n]*)/g;
-const HTTP_ADDRESS = /https?:\/\/\S+/gi;
 
-function externalOriginOnly(address: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+function externalOriginOnly(address: Pick<WebAddress, 'text' | 'bare'>): string | null {
+  const url = parseWebAddress(address);
+  if (url === null || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
   const ours = url.origin === window.location.origin && !url.username && !url.password;
-  return ours ? address : url.origin;
+  if (ours) return address.text;
+  // A scheme-less address stays scheme-less: only its form is read as https, the text keeps what was typed.
+  return address.bare ? url.host : url.origin;
+}
+
+function redactLinkText(text: string): string {
+  let redacted = '';
+  let cursor = 0;
+  for (const address of findWebAddresses(text)) {
+    redacted += text.slice(cursor, address.start) + (externalOriginOnly(address) ?? '');
+    cursor = address.start + address.text.length;
+  }
+  return redacted + text.slice(cursor);
 }
 
 export function redactOutboundLinks(text: string): string {
@@ -74,9 +83,7 @@ export function redactOutboundLinks(text: string): string {
       // A value that cannot be decoded cannot be inspected, so it is not sent.
       return `${lead}${name}=`;
     }
-    const next = name === 'ep.link_url'
-      ? externalOriginOnly(decoded) ?? ''
-      : decoded.replace(HTTP_ADDRESS, (address) => externalOriginOnly(address) ?? '');
+    const next = name === 'ep.link_url' ? externalOriginOnly({ text: decoded, bare: false }) ?? '' : redactLinkText(decoded);
     return `${lead}${name}=${next === decoded ? encoded : encodeURIComponent(next)}`;
   });
 }

@@ -104,7 +104,7 @@ describe('splitChatTextLinks — 주소를 어디서 끊는가(서버 파서와 
 
   it('주소 글자는 서버 파서와 같은 정의를 쓴다', () => {
     const server = readFileSync(join(__dirname, '../../../v1_api/src/chat/share-cards/share-link.parser.ts'), 'utf8');
-    const web = readFileSync(join(__dirname, 'chat-text-links.ts'), 'utf8');
+    const web = readFileSync(join(__dirname, 'web-address.ts'), 'utf8');
     for (const shared of ['https?:\\/\\/(?:(?![<>"\'`])[\\x21-\\x7e])+', '/[.,;:!?)\\]]+$/']) {
       expect(server).toContain(shared);
       expect(web).toContain(shared);

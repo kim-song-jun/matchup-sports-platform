@@ -237,6 +237,35 @@ describe('redactOutboundLinks', () => {
     expect(redactOutboundLinks(`ep.link_text=${enc('보세요 https://exa%mple.com/x?s=1 끝')}`)).toBe(`ep.link_text=${enc('보세요  끝')}`);
   });
 
+  it.each([
+    ['alpha.teameet.co.kr', 'alpha.teameet.co.kr/matches/m1?token=secret#frag'],
+    ['www.teameet.co.kr', 'www.teameet.co.kr/teams/t1/schedules/s1?share=secret'],
+    ['teameet.co.kr', 'teameet.co.kr/tournaments/t1?key=secret'],
+  ])('keeps only the host of a scheme-less teameet address in link_text (%s), with the words around it', async (host, typed) => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    expect(redactOutboundLinks(`en=click&ep.link_text=${enc(`보세요 ${typed}에서 만나요.`)}`)).toBe(`en=click&ep.link_text=${enc(`보세요 ${host}에서 만나요.`)}`);
+    expect(redactOutboundLinks(`ep.link_text=${enc(`(${typed}), https://example.com/a?b=1`)}`)).toBe(`ep.link_text=${enc(`(${host}), https://example.com`)}`);
+  });
+
+  it('does not take a teameet host that is part of another name or address for an address', async () => {
+    const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+    for (const text of ['me@teameet.co.kr?x=1', 'x.teameet.co.kr/a?b=1', 'teameet.co.kr.evil.com/a?b=1', '다음 경기 안내']) {
+      expect(redactOutboundLinks(`ep.link_text=${enc(text)}`)).toBe(`ep.link_text=${enc(text)}`);
+    }
+  });
+
+  it('leaves a scheme-less address of our own origin as typed, and still cuts the www counterpart', async () => {
+    vi.stubGlobal('location', new URL('https://teameet.co.kr/home'));
+    try {
+      const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
+      const own = enc('teameet.co.kr/matches/m1?from=chat');
+      expect(redactOutboundLinks(`ep.link_text=${own}`)).toBe(`ep.link_text=${own}`);
+      expect(redactOutboundLinks(`ep.link_text=${enc('www.teameet.co.kr/matches/m1?from=chat')}`)).toBe(`ep.link_text=${enc('www.teameet.co.kr')}`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('does not send a link value it cannot decode', async () => {
     const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
     expect(redactOutboundLinks('en=click&ep.link_url=https%3A%2F%2Fexample.com%2F%E0%A4%A%3Ftoken%3Dsecret&ep.outbound=true')).toBe('en=click&ep.link_url=&ep.outbound=true');

@@ -37,6 +37,7 @@ export function TournamentFlowNav({ prev, next }: TournamentFlowNavProps) {
       style={{
         display: 'flex',
         gap: 8,
+        alignItems: 'flex-start',
         padding: '12px 20px 24px',
         borderTop: '1px solid var(--grey100)',
         marginTop: 8,
@@ -70,24 +71,26 @@ export function TournamentFlowNav({ prev, next }: TournamentFlowNavProps) {
           </svg>
         </Link>
       ) : next && !next.enabled ? (
-        <button
-          type="button"
-          disabled
-          className="tm-btn tm-btn-md tm-btn-primary"
-          style={{ flex: 1, justifyContent: 'space-between', opacity: 0.42, cursor: 'not-allowed' }}
-          aria-labelledby={labelId}
-          aria-describedby={next.disabledHint ? hintId : undefined}
-        >
-          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 }}>
+        // The reason sits outside the disabled button: .tm-btn:disabled halves everything inside it,
+        // which put the hint at 1.5:1.
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+          <button
+            type="button"
+            disabled
+            className="tm-btn tm-btn-md tm-btn-primary"
+            style={{ justifyContent: 'space-between' }}
+            aria-labelledby={labelId}
+            aria-describedby={next.disabledHint ? hintId : undefined}
+          >
             <span id={labelId}>{next.label}</span>
-            {next.disabledHint && (
-              <span id={hintId} style={{ fontSize: 12, fontWeight: 500, opacity: 0.75 }}>{next.disabledHint}</span>
-            )}
-          </span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="m9 6 6 6-6 6" />
-          </svg>
-        </button>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+          </button>
+          {next.disabledHint && (
+            <span id={hintId} className="tm-text-caption" style={{ paddingInline: 4 }}>{next.disabledHint}</span>
+          )}
+        </div>
       ) : null}
     </nav>
   );

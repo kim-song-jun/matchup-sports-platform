@@ -30,10 +30,10 @@ export const TEAM_ACTIVITY_MEMO_MAX_LENGTH = 500;
 export type WizardStep = 1 | 2 | 3 | 4;
 
 const STEPS: ReadonlyArray<{ title: string; sub: string }> = [
-  { title: '팀 기본 정보', sub: '팀 이름과 로고를 정해주세요' },
-  { title: '종목과 팀 소개', sub: '어떤 종목의 팀인지, 어떤 팀인지 알려주세요' },
-  { title: '활동 정보', sub: '주로 활동하는 지역과 일정을 알려주세요' },
-  { title: '멤버 정보', sub: '어떤 사람들이 모여 있는지 알려주세요. 정확하지 않아도 괜찮아요.' },
+  { title: '팀 기본 정보', sub: '팀 이름과 로고를 정해 주세요' },
+  { title: '종목과 팀 소개', sub: '어떤 종목의 팀인지, 어떤 팀인지 알려 주세요' },
+  { title: '활동 정보', sub: '주로 활동하는 지역과 일정을 알려 주세요' },
+  { title: '멤버 정보', sub: '어떤 사람들이 모여 있는지 알려 주세요. 정확하지 않아도 괜찮아요.' },
 ];
 
 /** 만들 때 고르는 활동 유형 — 서버가 받는 값 중 6개만 보여 준다(팀매치·초보 환영은 팀 수정에서 그대로 다룬다). */
@@ -468,7 +468,7 @@ function StepActivity({ team, form, onOpenRegion }: StepProps & { onOpenRegion: 
         <span className="tm-region-row-icon" aria-hidden="true"><MapPin size={20} /></span>
         <span className="tm-region-row-text">
           <span className="tm-region-row-label">{filled && form?.regionPrefilled ? '내 활동 지역' : '활동 지역'}</span>
-          <span className="tm-region-row-value">{filled ? region?.name : '지역을 선택해주세요'}</span>
+          <span className="tm-region-row-value">{filled ? region?.name : '지역을 선택해 주세요'}</span>
         </span>
         <span className="tm-region-row-action" aria-hidden="true">{filled ? '변경' : '선택'}</span>
       </button>

@@ -13,7 +13,7 @@ import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { ReviewFormModal } from './awards-page-client';
 
-const GENERIC_ERROR = '리뷰 작성 중 오류가 발생했어요. 다시 시도해주세요.';
+const GENERIC_ERROR = '리뷰 작성 중 오류가 발생했어요. 다시 시도해 주세요.';
 
 let server: ReturnType<typeof setupServer>;
 let attempts = 0;

@@ -51,7 +51,7 @@ export function ConsoleResultCard({
   // 폰에서는 확정 버튼이 카드가 아니라 화면 아래 고정 바에 있다 — 경기 중 진행 버튼과 같은 자리다.
   const confirmInBar = !useMediaQuery(CONSOLE_WIDE_MEDIA_QUERY);
   if (latest === null) {
-    return <AlertBanner tone="info" message="제출된 결과를 아직 찾지 못했어요. 잠시 뒤 다시 확인해 주세요." />;
+    return <AlertBanner tone="info" message="제출된 결과를 아직 찾지 못했어요. 잠시 후 다시 확인해 주세요." />;
   }
   if (latest.state === 'VOID') {
     return <AlertBanner tone="error" message="무효 처리된 결과예요." />;

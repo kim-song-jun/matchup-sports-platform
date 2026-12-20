@@ -77,7 +77,7 @@ export function BracketCanvasMobileScreen({ pool, tiedRegistrationIds, sixTeamSt
     return (
       <ErrorState
         title="대진을 불러오지 못했어요"
-        message={extractErrorMessage(error, '잠시 뒤 다시 시도해 주세요.')}
+        message={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
         onRetry={() => void refetch()}
       />
     );

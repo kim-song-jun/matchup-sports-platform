@@ -27,7 +27,7 @@ export function useTournamentSaveContext(tournamentId: string, initialVersion?: 
       let expectedVersion = versionRef.current;
       if (!expectedVersion) {
         const { data } = await refetch({ throwOnError: true });
-        if (!data) throw new Error('대회 정보를 다시 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+        if (!data) throw new Error('대회 정보를 다시 읽지 못했어요. 잠시 후 다시 시도해 주세요.');
         expectedVersion = data.updatedAt;
       }
       const updated = await mutateAsync({ ...fields, expectedVersion });

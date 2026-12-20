@@ -232,11 +232,11 @@ describe('팀 만들기 4단계', () => {
       return view;
     }
 
-    it('지역이 비어 있으면 "지역을 선택해주세요"와 다음 막힘으로 시작한다', () => {
+    it('지역이 비어 있으면 "지역을 선택해 주세요"와 다음 막힘으로 시작한다', () => {
       toStepThree();
       expect(stepHeading('활동 정보')).toBeInTheDocument();
       const row = screen.getByRole('button', { name: /활동 지역/ });
-      expect(row).toHaveTextContent('지역을 선택해주세요');
+      expect(row).toHaveTextContent('지역을 선택해 주세요');
       expect(nextButton()).toBeDisabled();
     });
 

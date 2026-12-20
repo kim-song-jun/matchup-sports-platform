@@ -623,6 +623,9 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
         }}
       />
       {model.readAllToastVisible ? <div className="tm-notification-toast" role="status">모든 알림을 읽었어요</div> : null}
+      {model.readErrorVisible ? (
+        <div className="tm-notification-toast tm-notification-toast-error" role="alert">읽음 처리하지 못했어요. 다시 눌러 주세요</div>
+      ) : null}
     </>
   );
 }

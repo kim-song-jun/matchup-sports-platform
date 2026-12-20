@@ -85,7 +85,6 @@ describe('HomeService', () => {
             sport: { name: '풋살' },
             region: { name: '광진구' },
             participants: [{ id: 'participant-1' }],
-            hostUser: { reputationSummary: { trustState: 'verified' } },
           },
         ]),
       },

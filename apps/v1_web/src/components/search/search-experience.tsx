@@ -29,6 +29,8 @@ type SearchGroupQuery<T> = {
   isLoading: boolean;
   isError: boolean;
   isFetching: boolean;
+  /** The matches/team-matches hooks keep the previous query's data as placeholder while a new query loads. */
+  isPlaceholderData?: boolean;
   refetch: () => unknown;
 };
 
@@ -101,7 +103,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   const allLoading = shouldSearch && groups.every((group) => group.status === 'loading');
   const allSettled = shouldSearch && groups.every((group) => group.status === 'ready');
   // 검색 기록(analytics)은 네 종류가 모두 끝나 결과 수가 확정된 뒤에만 남긴다.
-  const loading = shouldSearch && (matchesQuery.isLoading || teamMatchesQuery.isLoading || teamsQuery.isLoading || leagueMatchesQuery.isLoading);
+  const loading = groups.some((group) => group.status === 'loading');
   const errored = shouldSearch && (matchesQuery.isError || teamMatchesQuery.isError || teamsQuery.isError || leagueMatchesQuery.isError);
 
   const viewState = useMemo<SearchState>(() => {
@@ -124,10 +126,11 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   // 통합 검색(매치/팀매치/팀/리그)이 실제로 완료된 시점에만 1회 기록한다 — 같은 검색어로
   // 로딩 상태가 재렌더링되는 동안 중복 발화되지 않도록 마지막으로 기록한 검색어를 ref로 추적.
   const trackedSearchRef = useRef<string | null>(null);
-  const matchResultCount = matchesQuery.data?.items?.length ?? 0;
-  const teamMatchResultCount = teamMatchesQuery.data?.items?.length ?? 0;
-  const teamResultCount = teamsQuery.data?.items?.length ?? 0;
-  const leagueResultCount = leagueMatchesQuery.data?.items?.length ?? 0;
+  const resultCountOf = (section: SearchSection) => groups.find((group) => group.section === section)?.items.length ?? 0;
+  const matchResultCount = resultCountOf('match');
+  const teamMatchResultCount = resultCountOf('team_match');
+  const teamResultCount = resultCountOf('team');
+  const leagueResultCount = resultCountOf('league');
   useEffect(() => {
     if (!shouldSearch || loading || errored) return;
     const trimmedQuery = submittedQuery.trim();
@@ -386,13 +389,15 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
 }
 
 function toGroup<T>(section: SearchSection, query: SearchGroupQuery<T>, toResult: (item: T) => SearchResultItem): SearchGroup {
-  const items = (query.data?.items ?? []).map(toResult);
+  // Placeholder data belongs to the previous query: showing it would put the old search's cards under the new one.
+  const stale = query.isPlaceholderData === true;
+  const items = stale ? [] : (query.data?.items ?? []).map(toResult);
   // 결과가 이미 있으면 새로 고침이 실패해도 그 결과를 계속 보여 준다.
-  const status: SearchGroupStatus = items.length > 0 ? 'ready' : query.isLoading ? 'loading' : query.isError ? 'error' : 'ready';
+  const status: SearchGroupStatus = stale ? 'loading' : items.length > 0 ? 'ready' : query.isLoading ? 'loading' : query.isError ? 'error' : 'ready';
   return {
     section,
     items,
-    hasMore: query.data?.pageInfo?.hasNext === true,
+    hasMore: !stale && query.data?.pageInfo?.hasNext === true,
     status,
     fetching: query.isFetching === true,
     retry: () => void query.refetch(),

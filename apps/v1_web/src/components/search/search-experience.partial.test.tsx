@@ -4,10 +4,11 @@ import { SearchExperience } from './search-experience';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
-vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
+const analytics = vi.hoisted(() => ({ trackEvent: vi.fn() }));
+vi.mock('@/lib/analytics', () => ({ trackEvent: analytics.trackEvent }));
 
 type Page = { items: unknown[]; pageInfo?: { hasNext: boolean; nextCursor: string | null } };
-type QueryState = { data?: Page; isLoading: boolean; isError: boolean; isFetching: boolean; refetch: ReturnType<typeof vi.fn> };
+type QueryState = { data?: Page; isLoading: boolean; isError: boolean; isFetching: boolean; isPlaceholderData?: boolean; refetch: ReturnType<typeof vi.fn> };
 
 const ready = (items: unknown[] = [], hasNext = false): QueryState => ({
   data: { items, pageInfo: { hasNext, nextCursor: null } },
@@ -17,6 +18,15 @@ const ready = (items: unknown[] = [], hasNext = false): QueryState => ({
   refetch: vi.fn(),
 });
 const loading = (): QueryState => ({ data: undefined, isLoading: true, isError: false, isFetching: true, refetch: vi.fn() });
+// react-query keeps the previous query's data as placeholder while the next query loads: isLoading is false.
+const placeholder = (previousItems: unknown[]): QueryState => ({
+  data: { items: previousItems, pageInfo: { hasNext: false, nextCursor: null } },
+  isLoading: false,
+  isError: false,
+  isFetching: true,
+  isPlaceholderData: true,
+  refetch: vi.fn(),
+});
 const failed = (): QueryState => ({ data: undefined, isLoading: false, isError: true, isFetching: false, refetch: vi.fn() });
 
 const queries = vi.hoisted(() => ({
@@ -108,6 +118,48 @@ describe('검색 4종 중 일부만 실패하거나 늦을 때', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('검색 결과를 불러오지 못했어요');
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     for (const query of Object.values(queries)) expect(query.refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('새 검색어로 바꾼 직후 이전 검색어의 결과가 남아 있을 때', () => {
+  const previousMatch = { id: 'old-m', title: '이전 검색어의 풋살 매치', sportName: '풋살' };
+  const previousTeamMatch = { id: 'old-tm', teamMatchId: 'old-tm', title: '이전 검색어의 팀매치', sportName: '풋살' };
+
+  it('이전 검색어의 매치·팀매치 카드를 새 검색어 아래에 보이지 않고 불러오는 중으로 표시한다', () => {
+    queries.matches = placeholder([previousMatch]);
+    queries.teamMatches = placeholder([previousTeamMatch]);
+    render(<SearchExperience state="results" />);
+
+    expect(screen.queryByText('이전 검색어의 풋살 매치')).not.toBeInTheDocument();
+    expect(screen.queryByText('이전 검색어의 팀매치')).not.toBeInTheDocument();
+    expect(groupRegion('매치')).toHaveAttribute('aria-busy', 'true');
+    expect(groupRegion('팀매치')).toHaveAttribute('aria-busy', 'true');
+    expect(within(groupRegion('팀')).getByText('수용 테스트팀')).toBeInTheDocument();
+  });
+
+  it('네 종류가 모두 이전 결과를 들고 있어도 한 줄 불러오는 중 안내만 보인다', () => {
+    queries.matches = placeholder([previousMatch]);
+    queries.teamMatches = placeholder([previousTeamMatch]);
+    queries.teams = placeholder([team]);
+    queries.leagues = placeholder([]);
+    render(<SearchExperience state="results" />);
+
+    expect(screen.getByText('최신 결과를 불러오는 중이에요')).toBeInTheDocument();
+    expect(screen.queryAllByRole('region')).toHaveLength(0);
+    expect(screen.queryByText('조건에 맞는 결과가 없어요')).not.toBeInTheDocument();
+  });
+
+  it('이전 결과가 남아 있는 동안에는 검색 기록을 남기지 않고, 새 결과가 오면 새 결과 수로 한 번 남긴다', () => {
+    queries.matches = placeholder([previousMatch]);
+    queries.teamMatches = placeholder([previousTeamMatch]);
+    const { rerender } = render(<SearchExperience state="results" />);
+    expect(analytics.trackEvent).not.toHaveBeenCalled();
+
+    queries.matches = ready();
+    queries.teamMatches = ready();
+    rerender(<SearchExperience state="results" />);
+    expect(analytics.trackEvent).toHaveBeenCalledTimes(1);
+    expect(analytics.trackEvent).toHaveBeenCalledWith('search', expect.objectContaining({ resultCount: 1, domain: 'team' }));
   });
 });
 

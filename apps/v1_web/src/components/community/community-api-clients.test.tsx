@@ -818,6 +818,11 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     fireEvent.change(input, { target: { value: '가'.repeat(2000) } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(mutate).toHaveBeenCalledTimes(1);
+
+    // ❤️ is 2 UTF-16 units but 1 character for the API validator, so 1001 of them are accepted.
+    fireEvent.change(input, { target: { value: '❤️'.repeat(1001) } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mutate).toHaveBeenCalledTimes(2);
   });
 
   describe('사진 보내기 (Task 181)', () => {

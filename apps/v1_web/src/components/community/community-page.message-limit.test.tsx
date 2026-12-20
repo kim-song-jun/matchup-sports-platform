@@ -64,6 +64,17 @@ describe('채팅 입력 글자 수 제한', () => {
     expect(sendButton()).toBeEnabled();
   });
 
+  it('❤️ 1001개(UTF-16 2002칸)는 서버가 받아 주므로 전송 버튼을 막지 않는다', () => {
+    renderDraft('❤️'.repeat(1001));
+    expect(sendButton()).toBeEnabled();
+  });
+
+  it('❤️ 1900개(UTF-16 3800칸)의 남은 글자 수도 서버와 같게 센다', () => {
+    renderDraft('❤️'.repeat(1900));
+    expect(screen.getByText('남은 100자')).toBeInTheDocument();
+    expect(sendButton()).toBeEnabled();
+  });
+
   it('읽기 전용 방에는 입력창이 없으므로 카운터도 없다', () => {
     renderDraft('가'.repeat(CHAT_MESSAGE_MAX_LENGTH + 1), { readOnlyNotice: '종료된 대화예요' });
     expect(screen.queryByText(/넘었어요/)).not.toBeInTheDocument();

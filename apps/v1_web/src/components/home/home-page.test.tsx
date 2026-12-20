@@ -122,7 +122,7 @@ function buildModel(overrides: Partial<HomeViewModel> = {}): HomeViewModel {
     popup: null,
     notices: [],
     bannerDecision: { showPhoneVerify: false, nudge: 'recordConsent', deferred: [] },
-    recordConsentNudge: { pendingCount: 2, mentionsRanking: false, saving: false, onGrant: vi.fn(), onDismiss: vi.fn() },
+    recordConsentNudge: { pendingCount: 2, mentionsRanking: false, saving: false, onGrant: vi.fn(), onDecline: vi.fn(), onDismiss: vi.fn() },
     ...overrides,
   };
 }
@@ -213,7 +213,7 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
       matchup: '마포 FC vs 합정 유나이티드',
       stats: '내 기록 · 1골 · 1도움',
     };
-    const nudge = { pendingCount: 2, saving: false, onGrant: vi.fn(), onDismiss: vi.fn() };
+    const nudge = { pendingCount: 2, saving: false, onGrant: vi.fn(), onDecline: vi.fn(), onDismiss: vi.fn() };
     const { rerender } = render(
       <HomePageView model={buildModel({ recordConsentNudge: { ...nudge, latestRecord, mentionsRanking: true } })} />,
     );
@@ -231,6 +231,34 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
     expect(screen.queryByText(/득점·도움 순위/)).not.toBeInTheDocument();
     expect(screen.queryByText('내 기록 · 1골 · 1도움')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '공개하기' })).toBeInTheDocument();
+  });
+
+  it('「공개하지 않을래요」는 X(이번만 넘기기)와 다른 동작을 부르고, 저장 중에는 눌리지 않으며, 실패하면 배너 안에 알린다', () => {
+    const onDecline = vi.fn();
+    const onDismiss = vi.fn();
+    const onGrant = vi.fn();
+    const nudge = { pendingCount: 2, mentionsRanking: false, saving: false, onGrant, onDecline, onDismiss };
+    const { rerender } = render(<HomePageView model={buildModel({ recordConsentNudge: nudge })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '공개하지 않을래요' }));
+    expect(onDecline).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(onGrant).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '경기 기록 공개 안내 닫기' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDecline).toHaveBeenCalledTimes(1);
+
+    rerender(<HomePageView model={buildModel({ recordConsentNudge: { ...nudge, saving: true } })} />);
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeDisabled();
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(
+      <HomePageView
+        model={buildModel({ recordConsentNudge: { ...nudge, declineErrorMessage: '공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' } })}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeEnabled();
   });
 
   it('keeps the sidebar tournament widget link clean', () => {

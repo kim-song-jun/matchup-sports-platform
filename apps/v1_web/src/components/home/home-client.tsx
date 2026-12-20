@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useToast } from '@/components/v1-ui/toast';
 import { useV1ChatRooms, useV1Home } from '@/hooks/use-v1-api';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { useV1ChatListSocket } from '@/hooks/use-v1-realtime-socket';
@@ -58,9 +59,11 @@ export function HomePageClient() {
     refreshing: weatherRefreshing,
     refresh: refreshWeather,
   } = useCurrentLocationWeather();
+  const { showToast, toast } = useToast();
   const recordConsentNudge = useRecordConsentNudge({
     enabled: isAuthenticated && onboardingCompleted,
     userId: authMe.data?.user.id ?? null,
+    onDeclined: () => showToast('공개하지 않기로 했어요. 설정에서 바꿀 수 있어요'),
   });
 
   // 인증을 마칠 때까지 계속 보이는 상시 배너 — 닫을 수 있게 두면 한 번 닫은 사용자는
@@ -164,6 +167,7 @@ export function HomePageClient() {
             : { ...nonDataFallback, statsLoading: true, authPending, reservePendingReviews, chatUnreadCount, chatStatus, chatRooms: chatRoomSummaries, weather: weather ?? EMPTY_WEATHER, weatherPermission, weatherRefreshing, refreshWeather, phoneVerifyNudge, activityProfileNudge, chatRetry: () => void chatRooms.refetch() }
         }
       />
+      {toast}
     </>
   );
 }

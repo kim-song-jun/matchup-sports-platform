@@ -139,7 +139,12 @@ export type HomeViewModel = {
     /** 공개하면 득점·도움 순위에 이름이 오르는 사람인지. 오르지 않는데 오른다고 말하지 않기 위한 값. */
     mentionsRanking: boolean;
     saving: boolean;
+    /** 「공개하지 않을래요」 저장이 실패했을 때의 안내 문장. 다음 시도가 시작되면 사라진다. */
+    declineErrorMessage?: string;
     onGrant: () => void;
+    /** 서버에 「공개 안 함」 응답을 남긴다 -- 새 경기가 생겨도 이 배너가 다시 뜨지 않는다. */
+    onDecline: () => void;
+    /** 지금 대기 중인 경기들만 넘긴다. 새 경기가 생기면 다시 뜬다. */
     onDismiss: () => void;
   };
   /**

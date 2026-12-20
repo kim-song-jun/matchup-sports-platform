@@ -1113,7 +1113,7 @@ export function TeamFormPageView({
                 <div>
                   <div className="tm-text-label">기록 공개</div>
                   <div className="tm-text-caption" style={{ marginTop: 4 }}>
-                    팀 기록과 선수 기록을 보여요. 끄면 팀 전적 화면도 팀원만 볼 수 있어요.
+                    끄면 팀 전적 화면과 팀 선수 순위를 팀원만 볼 수 있어요. 선수가 직접 공개한 개인 기록과 대회·리그 결과는 꺼도 그대로 보여요.
                   </div>
                 </div>
                 <button

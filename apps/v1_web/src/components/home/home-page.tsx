@@ -20,7 +20,7 @@ import {
   TeamsIcon,
   TrophyIcon,
 } from '@/components/v1-ui/icons';
-import { Card, EmptyState, ErrorState, KPIStat, ListItem, NumberDisplay, SectionTitle, WeatherStrip } from '@/components/v1-ui/primitives';
+import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, ListItem, NumberDisplay, SectionTitle, WeatherStrip } from '@/components/v1-ui/primitives';
 import { optimizedCssUrl } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { formatTournamentDateRangeShort } from '@/lib/date-utils';
@@ -588,7 +588,8 @@ function HomeChatFloatingButton({ model }: { model: HomeViewModel }) {
  * 왜 지금 나에게 뜨는지 알 수 없고, 켜고 나서 뭐가 달라지는지도 모른다. 서버가 계산한
  * `pendingCount`(지금 켜면 즉시 공개될 경기 수)와 가장 최근 대기 기록 한 줄을 앞세워 그 둘을
  * 한 번에 답한다 -- 이 숫자가 0 인 사용자에겐 배너 자체가 뜨지 않으므로 "0경기" 는 렌더되지 않는다.
- * X 는 "지금 대기 중인 경기만 넘김"이라 새 경기가 생기면 다시 뜬다.
+ * X 는 "지금 대기 중인 경기만 넘김"이라 새 경기가 생기면 다시 뜬다. 영영 뜨지 않게 하는 거절은
+ * 맨 아래 글자 버튼 「공개하지 않을래요」 -- 공개하기보다 눈에 덜 띄게 두어 공개하려는 흐름을 가리지 않는다.
  */
 function RecordConsentNudgeBanner({
   recordConsentNudge,
@@ -663,6 +664,11 @@ function RecordConsentNudgeBanner({
           </div>
         </div>
       ) : null}
+      {recordConsentNudge.declineErrorMessage ? (
+        <div style={{ marginTop: 12 }}>
+          <AlertBanner tone="error" message={recordConsentNudge.declineErrorMessage} />
+        </div>
+      ) : null}
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         {/* 무엇이 공개되는지 확인할 경로를 항상 함께 둔다 -- 개인정보 공개를 "보지 않고
             버튼 한 번"으로 켜게 만들지 않기 위한 것이다. */}
@@ -685,6 +691,16 @@ function RecordConsentNudgeBanner({
           {recordConsentNudge.saving ? '적용 중' : '공개하기'}
         </button>
       </div>
+      <button
+        type="button"
+        className="tm-btn tm-btn-sm tm-btn-ghost tm-btn-block"
+        style={{ marginTop: 4, minHeight: 44 }}
+        disabled={recordConsentNudge.saving}
+        onClick={recordConsentNudge.onDecline}
+        {...gaClick('home_record_consent', { option: 'decline' })}
+      >
+        공개하지 않을래요
+      </button>
     </Card>
   );
 }

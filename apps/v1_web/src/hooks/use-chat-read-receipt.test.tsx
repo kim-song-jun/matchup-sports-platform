@@ -5,8 +5,8 @@ import { READ_RECEIPT_DEBOUNCE_MS, READ_RECEIPT_MAX_WAIT_MS, useChatReadReceipt 
 // 디바운스·최대 대기·한 번에 하나만 보내기의 타이밍 계약만 본다. 실제 변이와 방 이탈 뒤 전송은 use-chat-read-receipt.flow.test.tsx.
 const sent = vi.hoisted(() => ({ calls: [] as Array<{ roomId: string; body: unknown; settle: () => void }>, roomId: '' }));
 vi.mock('./use-v1-api', () => ({
-  useV1UpdateMyChatRoom: (roomId: string) => ({
-    mutateAsync: (body: unknown) => new Promise<void>((resolve) => { sent.calls.push({ roomId, body, settle: resolve }); }),
+  useV1UpdateMyChatRoom: () => ({
+    mutateAsync: ({ roomId, ...body }: { roomId: string }) => new Promise<void>((resolve) => { sent.calls.push({ roomId, body, settle: resolve }); }),
   }),
 }));
 

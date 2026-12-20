@@ -10,6 +10,7 @@ import { useChatReadReceipt } from './use-chat-read-receipt';
 const timestamp = '2026-10-08T10:00:00.000Z';
 const sentIds: string[] = [];
 const clientErrors: string[] = [];
+const otherRoomIds: string[] = [];
 function gate(fail = false) {
   let release = () => {};
   const promise = new Promise<void>((resolve) => { release = resolve; });
@@ -27,6 +28,13 @@ const server = setupServer(
     }
     return HttpResponse.json({ status: 'success', timestamp, data: {
       roomId: 'room-1', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId,
+    } });
+  }),
+  http.patch('*/api/v1/chat/rooms/room-2/me', async ({ request }) => {
+    const { lastReadMessageId } = await request.json() as { lastReadMessageId: string };
+    otherRoomIds.push(lastReadMessageId);
+    return HttpResponse.json({ status: 'success', timestamp, data: {
+      roomId: 'room-2', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId,
     } });
   }),
   http.post('*/api/v1/logs/client-error', async ({ request }) => {
@@ -54,6 +62,7 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   sentIds.length = 0;
   clientErrors.length = 0;
+  otherRoomIds.length = 0;
   firstPatch = gate();
 });
 afterEach(() => {
@@ -88,5 +97,19 @@ describe('useChatReadReceipt — 실제 변이와 방 이탈', () => {
 
     await waitFor(() => expect(sentIds).toEqual(['m1', 'm2']));
     await waitFor(() => expect(clientErrors).toEqual(['읽음 처리를 보내지 못했어요.']));
+  });
+
+  it('같은 자리에서 다른 방으로 바뀌어도 앞 방의 대기 id 는 앞 방으로 보낸다', async () => {
+    firstPatch.release();
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { rerender } = renderHook(({ room, id }) => useChatReadReceipt(room, id), {
+      initialProps: { room: 'room-1', id: 'm1' }, wrapper,
+    });
+
+    rerender({ room: 'room-2', id: 'n1' });
+    sendNow();
+
+    await waitFor(() => expect({ room1: sentIds, room2: otherRoomIds }).toEqual({ room1: ['m1'], room2: ['n1'] }));
   });
 });

@@ -240,7 +240,7 @@ describe('ChatRoomPageClient', () => {
       renderWithClient(<ChatRoomPageClient roomId="room-read" />);
       act(() => { vi.advanceTimersByTime(READ_RECEIPT_DEBOUNCE_MS); });
 
-      expect(mutateAsync).toHaveBeenCalledWith({ lastReadMessageId: 'message-last', automatic: true });
+      expect(mutateAsync).toHaveBeenCalledWith({ roomId: 'room-read', lastReadMessageId: 'message-last', automatic: true });
     } finally {
       vi.useRealTimers();
     }

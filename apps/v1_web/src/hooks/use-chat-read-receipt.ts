@@ -14,10 +14,11 @@ export const READ_RECEIPT_MAX_WAIT_MS = 3000;
  * 탭이 가려지거나 방이 닫히면 가장 새 id 를 바로 보낸다.
  */
 export function useChatReadReceipt(roomId: string, lastMessageId: string | null): void {
-  const { mutateAsync } = useV1UpdateMyChatRoom(roomId);
+  const { mutateAsync } = useV1UpdateMyChatRoom();
   const mutateRef = useRef(mutateAsync);
   mutateRef.current = mutateAsync;
-  const pending = useRef<{ messageId: string; since: number } | null>(null);
+  // Queued per room: when the same slot switches rooms, the previous room's id still goes to that room.
+  const pending = useRef(new Map<string, { messageId: string; since: number }>());
   const sent = useRef<string | null>(null);
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -25,14 +26,16 @@ export function useChatReadReceipt(roomId: string, lastMessageId: string | null)
 
   flushRef.current = () => {
     clearTimeout(timer.current);
-    const next = pending.current;
     // PATCH 는 한 번에 하나만 — 더 새 id 는 진행 중인 요청이 끝난 뒤 보내 응답 순서가 뒤집히지 않게 한다.
-    if (!next || inFlight.current) return;
-    pending.current = null;
+    if (inFlight.current) return;
+    const first = pending.current.entries().next();
+    if (first.done) return;
+    const [queuedRoomId, next] = first.value;
+    pending.current.delete(queuedRoomId);
     sent.current = next.messageId;
     inFlight.current = true;
     // 방을 나간 뒤에는 mutate 의 호출별 콜백이 불리지 않는다 — Promise 로 이어 대기 중인 id 를 마저 보낸다.
-    mutateRef.current({ lastReadMessageId: next.messageId, automatic: true })
+    mutateRef.current({ roomId: queuedRoomId, lastReadMessageId: next.messageId, automatic: true })
       .catch((error: unknown) => reportClientError({
         message: extractErrorMessage(error, '읽음 처리를 보내지 못했어요.'),
         level: 'warn',
@@ -46,14 +49,14 @@ export function useChatReadReceipt(roomId: string, lastMessageId: string | null)
 
   useEffect(() => {
     if (!lastMessageId || lastMessageId === sent.current) return;
-    const since = pending.current?.since ?? Date.now();
-    pending.current = { messageId: lastMessageId, since };
+    const since = pending.current.get(roomId)?.since ?? Date.now();
+    pending.current.set(roomId, { messageId: lastMessageId, since });
     clearTimeout(timer.current);
     timer.current = setTimeout(
       () => flushRef.current(),
       Math.min(READ_RECEIPT_DEBOUNCE_MS, Math.max(0, since + READ_RECEIPT_MAX_WAIT_MS - Date.now())),
     );
-  }, [lastMessageId]);
+  }, [roomId, lastMessageId]);
 
   useEffect(() => {
     const onVisibility = () => {

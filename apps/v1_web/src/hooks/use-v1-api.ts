@@ -2991,19 +2991,20 @@ async function markChatRoomReadInLists(queryClient: QueryClient, roomId: string)
   void queryClient.refetchQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => fetching.has(query) });
 }
 
-export function useV1UpdateMyChatRoom(roomId: string) {
+/** Read receipts carry the room in the variables: one mutation can serve a slot whose room changes. */
+export function useV1UpdateMyChatRoom() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ automatic, ...body }: { lastReadMessageId: string; automatic?: boolean }) =>
+    mutationFn: ({ roomId, automatic, ...body }: { roomId: string; lastReadMessageId: string; automatic?: boolean }) =>
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body, { automatic }),
-    onSuccess: async (updated) => {
+    onSuccess: async (updated, { roomId }) => {
       // 열린 방의 상세·메시지는 이 변경과 무관해 다시 받지 않는다. 상세의 me 는 응답으로 맞춘다.
       queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
         ...detail,
         me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
       });
       // 읽음 처리는 이 방의 안읽음 수만 바꾸므로 캐시된 목록의 그 항목만 0 으로 맞춘다 — 목록을 다시 받지 않는다.
-      await markChatRoomReadInLists(queryClient, updated.roomId);
+      await markChatRoomReadInLists(queryClient, roomId);
     },
   });
 }

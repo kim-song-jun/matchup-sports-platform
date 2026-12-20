@@ -1214,6 +1214,36 @@ describe('TeamsService', () => {
       expect(result.items).toHaveLength(1);
       expect(result.items[0].trust).toEqual({ trustState: 'none', score: null });
     });
+
+    it('returns each team\'s stored genderRule as-is, null when it was never set', async () => {
+      const row = (id: string, profile: { genderRule: string | null } | null) => ({
+        ...membershipRow({ id: `mem-${id}`, teamId: id, userId: owner.id, role: 'owner' }),
+        team: {
+          ...teamRow({ id }),
+          sport: { id: 'sport-1', name: 'Soccer' },
+          region: null,
+          profile: profile && {
+            logoUrl: null, coverImageUrl: null, description: null, activityNote: null, activityDays: [], activityFrequency: null,
+            activityTimeSlots: [], activityTypes: [], skillNote: null, memberGoalCount: null, ...profile,
+          },
+          trustScore: null,
+        },
+      });
+      prisma.v1TeamMembership.findMany.mockResolvedValueOnce([
+        row('team-unset', { genderRule: null }),
+        row('team-no-profile', null),
+        row('team-female', { genderRule: '여' }),
+      ]);
+      prisma.v1PostEventReview.findMany.mockResolvedValue([]);
+
+      const result = await service.myTeams(owner, {});
+
+      expect(result.items.map((item) => [item.teamId, item.genderRule])).toEqual([
+        ['team-unset', null],
+        ['team-no-profile', null],
+        ['team-female', '여'],
+      ]);
+    });
   });
 
   describe('detail (getPublicTeam)', () => {

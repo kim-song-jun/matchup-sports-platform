@@ -766,6 +766,8 @@ export class TeamsService {
           activityMemo: membership.team.profile?.activityNote ?? null,
           activitySummary: formatTeamActivitySummary(membership.team.profile),
           memberGoalCount: membership.team.profile?.memberGoalCount ?? null,
+          // Raw stored value (null = never set); competition apply screens decide eligibility from it.
+          genderRule: membership.team.profile?.genderRule ?? null,
           sport: { sportId: membership.team.sport.id, name: membership.team.sport.name },
           region: membership.team.region
             ? {

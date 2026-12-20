@@ -18,7 +18,7 @@ import { EMPTY_WEATHER, getIdleWeather, toHomeChatRooms, toHomeModel, withoutHom
 import type { HomeViewModel } from './home.types';
 import { getHomeViewModel } from './home.view-model';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
-import { SESSION_ATTRIBUTE, writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
+import { HOME_CHAT_ROW_LIMIT, SESSION_ATTRIBUTE, writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { decideHomeBanners } from '@/lib/home-banner-policy';
 import { usePendingReviewsSummary } from '@/components/tournaments/pending-review-card';
@@ -114,6 +114,11 @@ export function HomePageClient() {
   useEffect(() => {
     if (canRememberLayout) writeHomeTopCardsMemory({ nextGame: shownNextGame, pendingReviews: shownPendingReviews });
   }, [canRememberLayout, shownNextGame, shownPendingReviews]);
+  // 채팅 줄 수는 방 목록이 실제로 도착했을 때만 기억한다 — 조회가 실패하거나 제한된 계정은 「방이 0개」가 아니다.
+  const shownChatRooms = chatRooms.data ? Math.min(chatRooms.data.items.length, HOME_CHAT_ROW_LIMIT) : null;
+  useEffect(() => {
+    if (isAuthenticated && !chatRestricted && shownChatRooms !== null) writeHomeTopCardsMemory({ chatRooms: shownChatRooms });
+  }, [isAuthenticated, chatRestricted, shownChatRooms]);
 
   const chatStatus: HomeViewModel['chatStatus'] = chatRestricted ? 'restricted' : !(signedIn || authPending) ? 'ready' : chatRooms.isPending ? 'loading' : chatRooms.isError ? 'error' : 'ready';
   const chatRoomSummaries = !chatRestricted && chatRooms.data?.items ? toHomeChatRooms(chatRooms.data.items) : [];

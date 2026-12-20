@@ -43,6 +43,14 @@ export function resolveTeamGenderBlock(
   return null;
 }
 
+/** The team the apply wizard may pre-select: the first one whose stored gender does not already block this competition. */
+export function firstUnblockedTeam<T extends Pick<V1MyTeam, 'genderRule'>>(
+  teams: readonly T[],
+  genderCategory: V1TournamentGenderCategory | null | undefined,
+): T | undefined {
+  return teams.find((team) => resolveTeamGenderBlock(genderCategory, team.genderRule) === null);
+}
+
 export function describeTeamGenderBlock(block: TeamGenderBlock, noun: string): { title: string; detail: string } {
   if (block.kind === 'unset') {
     return {

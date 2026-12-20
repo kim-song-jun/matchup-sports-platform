@@ -61,6 +61,8 @@ const homeMock = vi.fn<() => { data?: unknown; isError: boolean; refetch: () => 
   refetch: vi.fn(),
 }));
 
+const SETTLED_LIST = vi.hoisted(() => ({ data: { items: [] }, isPending: false, isLoading: false, isError: false }));
+
 const tournamentsMock = vi.fn<() => TournamentsResult>(() => ({
   data: undefined,
   isPending: true,
@@ -77,6 +79,9 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1ChatRooms: () => ({ data: { items: [] }, isPending: false, isError: false }),
     useV1PendingTournamentReviews: () => ({ data: undefined }),
     useV1AllTournaments: () => tournamentsMock(),
+    // 리그·팀매치 조회도 "아직 모름"(isPending)이면 섹션이 남는다 — 추천이 없는 날을 재현하려면 둘 다 끝나 있어야 한다.
+    useV1Tournaments: () => SETTLED_LIST,
+    useV1TeamMatches: () => SETTLED_LIST,
   };
 });
 vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {

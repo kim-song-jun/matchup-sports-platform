@@ -3,6 +3,7 @@ import type { V1MyTeam } from '@/types/api';
 import {
   describeTeamGenderBlock,
   filterTournamentTeamsBySport,
+  firstUnblockedTeam,
   getTournamentTeamEmptyState,
   resolveTeamGenderBlock,
 } from './tournament-team-eligibility';
@@ -111,5 +112,25 @@ describe('describeTeamGenderBlock', () => {
     expect(describeTeamGenderBlock({ kind: 'mismatch', requiredGender: 'male' }, '리그').title).toBe(
       '남성부 리그에는 여성팀이 신청할 수 없어요.',
     );
+  });
+});
+
+describe('firstUnblockedTeam', () => {
+  const withGender = (teamId: string, genderRule: string | null | undefined) => ({ ...team(teamId, 'sport-futsal'), genderRule });
+
+  it('skips teams whose stored gender blocks this competition and returns the first one that can apply', () => {
+    const teams = [withGender('unset', null), withGender('male', '남'), withGender('any', '성별 무관'), withGender('female', '여')];
+
+    expect(firstUnblockedTeam(teams, 'female')?.teamId).toBe('any');
+    expect(firstUnblockedTeam(teams, 'mixed')?.teamId).toBe('male');
+  });
+
+  it('returns nothing when every team is blocked, so nothing is pre-selected', () => {
+    expect(firstUnblockedTeam([withGender('unset', null), withGender('male', '남')], 'female')).toBeUndefined();
+    expect(firstUnblockedTeam([], 'female')).toBeUndefined();
+  });
+
+  it('does not block a team whose gender the response did not carry', () => {
+    expect(firstUnblockedTeam([withGender('legacy', undefined)], 'female')?.teamId).toBe('legacy');
   });
 });

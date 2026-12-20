@@ -56,6 +56,7 @@ const server = setupServer(
     leagueRequests.push(new URL(request.url));
     return ok(page([]));
   }),
+  http.get('*/api/v1/tournaments', () => ok(page([]))),
   http.get('*/api/v1/search/recent', () => ok({ items: [] })),
 );
 

@@ -3306,6 +3306,8 @@ type TournamentListFilters = {
   limit?: number;
   /** 목록 표면(전체/정규 대회/정규 리그). 서버 `COMPETITION_LIST_SURFACE` 의 키와 같다. */
   kind?: CompetitionKind;
+  /** 이름·장소 부분 일치(대소문자 무시, 최대 50자). 통합 검색의 「대회」 묶음이 쓴다. */
+  query?: string;
   genderCategory?: 'mixed' | 'male' | 'female';
   /** 관리자가 그 자리 홍보를 켠 것만(`home` 홈 추천, `list` 대회 목록 캐러셀). */
   promo?: 'home' | 'list';

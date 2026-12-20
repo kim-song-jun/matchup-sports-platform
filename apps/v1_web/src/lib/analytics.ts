@@ -48,13 +48,14 @@ export function redactInviteTokens(text: string): string {
 
 // Enhanced measurement reports an outbound click with the clicked address (`link_url`) and the link's text
 // (`link_text`, which for an address typed in a chat is the address itself). A third-party address in a private chat
-// can carry a credential in its query or hash, so those are cut before the hit leaves; the host and path stay.
+// can carry a credential or share key in its path, query or hash, so only its origin leaves; our own addresses pass.
 const OUTBOUND_LINK_PARAM = /(^|[?&\n])(ep\.link_url|ep\.link_text)=([^&\n]*)/g;
 const HTTP_ADDRESS = /https?:\/\/\S+/gi;
 
-function stripQueryAndHash(address: string): string {
-  const authority = /^https?:\/\/([^/?#]*)/i.exec(address)?.[1].toLowerCase();
-  return authority === window.location.host ? address : address.replace(/[?#][\s\S]*$/, '');
+function externalOriginOnly(address: string): string {
+  const origin = /^https?:\/\/[^/?#]*/i.exec(address)?.[0];
+  if (origin === undefined || origin.slice(origin.indexOf('//') + 2).toLowerCase() === window.location.host) return address;
+  return origin;
 }
 
 export function redactOutboundLinks(text: string): string {
@@ -66,7 +67,7 @@ export function redactOutboundLinks(text: string): string {
       // A value that cannot be decoded cannot be inspected, so it is not sent.
       return `${lead}${name}=`;
     }
-    const next = name === 'ep.link_url' ? stripQueryAndHash(decoded) : decoded.replace(HTTP_ADDRESS, stripQueryAndHash);
+    const next = name === 'ep.link_url' ? externalOriginOnly(decoded) : decoded.replace(HTTP_ADDRESS, externalOriginOnly);
     return `${lead}${name}=${next === decoded ? encoded : encodeURIComponent(next)}`;
   });
 }

@@ -181,23 +181,24 @@ describe('redactInviteTokens', () => {
 describe('redactOutboundLinks', () => {
   const enc = encodeURIComponent;
 
-  it('cuts the query and hash of a third-party link_url and keeps the host and path', async () => {
+  it('keeps only the origin of a third-party link_url', async () => {
     const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
     const hit = `en=click&ep.link_domain=docs.example.com&ep.link_url=${enc('https://docs.example.com/d/abc/edit?token=secret#gid=1')}&ep.outbound=true`;
-    expect(redactOutboundLinks(hit)).toBe(`en=click&ep.link_domain=docs.example.com&ep.link_url=${enc('https://docs.example.com/d/abc/edit')}&ep.outbound=true`);
+    expect(redactOutboundLinks(hit)).toBe(`en=click&ep.link_domain=docs.example.com&ep.link_url=${enc('https://docs.example.com')}&ep.outbound=true`);
   });
 
   it('cuts the same detail from link_text, where an address typed in a chat shows up as the text', async () => {
     const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
-    const hit = `ep.link_text=${enc('https://example.com/a?token=secret')}&en=click`;
-    expect(redactOutboundLinks(hit)).toBe(`ep.link_text=${enc('https://example.com/a')}&en=click`);
-    expect(redactOutboundLinks(`ep.link_text=${enc('보세요 https://example.com/a#secret')}`)).toBe(`ep.link_text=${enc('보세요 https://example.com/a')}`);
+    const hit = `ep.link_text=${enc('https://example.com/a/key?token=secret')}&en=click`;
+    expect(redactOutboundLinks(hit)).toBe(`ep.link_text=${enc('https://example.com')}&en=click`);
+    expect(redactOutboundLinks(`ep.link_text=${enc('보세요 https://example.com:8443/a#secret 그리고 https://b.example/k')}`)).toBe(`ep.link_text=${enc('보세요 https://example.com:8443 그리고 https://b.example')}`);
+    expect(redactOutboundLinks(`ep.link_text=${enc('다음 경기 안내')}`)).toBe(`ep.link_text=${enc('다음 경기 안내')}`);
   });
 
   it('treats a look-alike host as third party, even with our host in the credentials', async () => {
     const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
     const hit = `ep.link_url=${enc(`https://${window.location.host}@evil.com/p?token=secret`)}`;
-    expect(redactOutboundLinks(hit)).toBe(`ep.link_url=${enc(`https://${window.location.host}@evil.com/p`)}`);
+    expect(redactOutboundLinks(hit)).toBe(`ep.link_url=${enc(`https://${window.location.host}@evil.com`)}`);
   });
 
   it('does not send a link value it cannot decode', async () => {
@@ -208,7 +209,7 @@ describe('redactOutboundLinks', () => {
   it('handles every event of a batched body, one per line', async () => {
     const { redactOutboundLinks } = await loadAnalytics('G-TEST123');
     const body = `en=scroll\nen=click&ep.link_url=${enc('https://a.example/x?s=1')}\nep.link_url=${enc('https://b.example/y#s=2')}&en=click`;
-    expect(redactOutboundLinks(body)).toBe(`en=scroll\nen=click&ep.link_url=${enc('https://a.example/x')}\nep.link_url=${enc('https://b.example/y')}&en=click`);
+    expect(redactOutboundLinks(body)).toBe(`en=scroll\nen=click&ep.link_url=${enc('https://a.example')}\nep.link_url=${enc('https://b.example')}&en=click`);
   });
 
   it('leaves our own addresses, other parameters and look-alike names byte for byte', async () => {
@@ -262,16 +263,16 @@ describe('outgoing GA hits', () => {
     expect(data).toBe('en=user_engagement');
   });
 
-  it('cuts the query and hash of an outbound click from the URL, the body and a sendBeacon payload', async () => {
+  it('keeps only the origin of an outbound click in the URL, the body and a sendBeacon payload', async () => {
     const { fetchSpy, beaconSpy } = await installWithFakes();
-    const click = `en=click&ep.link_url=${encodeURIComponent('https://example.com/p?token=secret#frag-secret')}&ep.link_text=${encodeURIComponent('https://example.com/p?token=secret')}`;
+    const click = `en=click&ep.link_url=${encodeURIComponent('https://example.com/share/key-secret?token=secret#frag-secret')}&ep.link_text=${encodeURIComponent('https://example.com/share/key-secret?token=secret')}`;
     await window.fetch(`${COLLECT}&${click}`, { method: 'POST', body: click });
     window.navigator.sendBeacon(`${COLLECT}&${click}`, click);
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
     const [beaconUrl, beaconData] = beaconSpy.mock.calls[0] as unknown as [string, string];
     for (const sent of [url, String(init.body), beaconUrl + beaconData]) {
-      expect(sent).not.toMatch(/secret/);
-      expect(sent).toContain(encodeURIComponent('https://example.com/p'));
+      expect(sent).not.toMatch(/secret|share/);
+      expect(sent).toContain(`=${encodeURIComponent('https://example.com')}`);
     }
   });
 

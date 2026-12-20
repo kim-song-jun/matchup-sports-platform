@@ -43,7 +43,7 @@ export function chatPushEventKey(roomId: string, dueAt: Date): string {
  * Push is not sent here. A row without a pending push gets a due time, and one outbox event per room and due time
  * wakes the worker. A pending due time is kept, so a burst joins that push. If it has already passed (the worker is
  * late, or its event was lost) its event is enqueued again under the same key — a no-op while that run is queued —
- * rather than pushing the push further out.
+ * rather than pushing the push further out; if that event was poisoned, the rows move to this send's due instead.
  *
  * Returns the rows created by this call (only those change the recipient's unread count) and the recipients whose
  * unread row took this message instead.
@@ -100,6 +100,7 @@ export async function recordChatNotifications(
     for (const row of rows) created.set(row.recipientUserId, row.id);
     dues.set(dueAt.getTime(), dueAt);
   }
+  await rearmPoisonedDues(tx, input.roomId, dues, input.sentAt, dueAt);
   if (dues.size > 0) {
     await tx.v1OutboxEvent.createMany({
       data: [...dues.values()].map((due) => ({
@@ -114,6 +115,27 @@ export async function recordChatNotifications(
     });
   }
   return { created, merged: mergedUserIds };
+}
+
+/**
+ * A passed due whose event already failed for good (POISONED) would never run again under its key, and COALESCE keeps
+ * the due forever. Rows on such a due move to this send's due, so this send's event pushes them.
+ */
+async function rearmPoisonedDues(tx: Prisma.TransactionClient, roomId: string, dues: Map<number, Date>, sentAt: Date, dueAt: Date) {
+  const passed = [...dues.values()].filter((due) => due <= sentAt);
+  if (passed.length === 0) return;
+  const poisoned = await tx.v1OutboxEvent.findMany({
+    where: { businessKey: { in: passed.map((due) => chatPushEventKey(roomId, due)) }, status: 'POISONED' },
+    select: { businessKey: true },
+  });
+  if (poisoned.length === 0) return;
+  const poisonedDues = passed.filter((due) => poisoned.some((event) => event.businessKey === chatPushEventKey(roomId, due)));
+  await tx.v1Notification.updateMany({
+    where: { targetType: 'chat', targetId: roomId, pushDueAt: { in: poisonedDues } },
+    data: { pushDueAt: dueAt },
+  });
+  for (const due of poisonedDues) dues.delete(due.getTime());
+  dues.set(dueAt.getTime(), dueAt);
 }
 
 /**

@@ -209,6 +209,27 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     expect(next.pushDueAt!.getTime()).toBeGreaterThanOrEqual(sentAfterPush);
   });
 
+  it('a passed due whose push event was poisoned does not block pushes: the next message re-arms the row and it is sent', async () => {
+    const webPush = { sendToUser: jest.fn(async (_userId: string, _payload: unknown) => reached) };
+    const worker = new ChatPushDeliveryService(prisma, webPush);
+    const dead = new Date(Date.now() - 60_000);
+    await prisma.v1Notification.updateMany({ where: { targetId: otherRoom, readAt: null }, data: { pushDueAt: dead } });
+    await prisma.v1OutboxEvent.create({ data: {
+      businessKey: `chat-push:${otherRoom}:${dead.getTime()}`, aggregateType: 'CHAT_ROOM', aggregateId: otherRoom,
+      type: CHAT_PUSH_TYPE, payload: { roomId: otherRoom }, availableAt: dead, status: 'POISONED',
+    } });
+    const sentFrom = Date.now();
+
+    await send(otherRoom, ids.b, '독 뒤');
+
+    const [row] = (await rows(ids.a, otherRoom)).filter((r) => r.readAt === null);
+    expect(row.pushDueAt!.getTime()).toBeGreaterThanOrEqual(sentFrom);
+    expect((await pushEvents(otherRoom)).map((event) => event.businessKey)).toContain(`chat-push:${otherRoom}:${row.pushDueAt!.getTime()}`);
+    await windowEnds(otherRoom);
+    await prisma.$transaction((tx) => worker.pushHandler({ payload: { roomId: otherRoom } } as GameOperationClaim, tx));
+    expect(webPush.sendToUser).toHaveBeenCalledWith(ids.a, expect.objectContaining({ notificationId: row.id, body: '독 뒤' }));
+  });
+
   it('a muted recipient and a recipient who blocked the sender get no row change; the others do', async () => {
     await request(app.getHttpServer()).patch(`/api/v1/chat/rooms/${ids.room}/me`).set('x-v1-user-id', ids.c)
       .send({ mutedUntil: new Date(Date.now() + 3_600_000).toISOString() }).expect(200);

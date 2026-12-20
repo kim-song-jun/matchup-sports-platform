@@ -131,7 +131,7 @@ describe('ChatService', () => {
       updateMany: jest.Mock;
       upsert: jest.Mock;
     };
-    v1Notification: { createMany: jest.Mock };
+    v1Notification: { createMany: jest.Mock; updateMany: jest.Mock };
     v1NotificationPreference: { findMany: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock };
     v1Match: { findFirst: jest.Mock; findUnique: jest.Mock };
@@ -143,7 +143,7 @@ describe('ChatService', () => {
     v1TeamContact: { findFirst: jest.Mock };
     v1Team: { findFirst: jest.Mock; findMany: jest.Mock };
     v1Inquiry: { create: jest.Mock };
-    v1OutboxEvent: { create: jest.Mock; createMany: jest.Mock };
+    v1OutboxEvent: { create: jest.Mock; createMany: jest.Mock; findMany: jest.Mock };
     $queryRaw: jest.Mock;
     $executeRaw: jest.Mock;
     $transaction: jest.Mock;
@@ -174,7 +174,7 @@ describe('ChatService', () => {
         updateMany: jest.fn(),
         upsert: jest.fn(),
       },
-      v1Notification: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1Notification: { createMany: jest.fn().mockResolvedValue({ count: 0 }), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
       v1StatusChangeLog: { create: jest.fn().mockResolvedValue({ id: 'log-1' }) },
       v1Match: {
@@ -195,7 +195,7 @@ describe('ChatService', () => {
       // Every team the page asks about is live unless a case narrows it.
       v1Team: { findFirst: jest.fn(), findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id }))) },
       v1Inquiry: { create: jest.fn() },
-      v1OutboxEvent: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      v1OutboxEvent: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       $executeRaw: jest.fn().mockResolvedValue(0),
       $transaction: jest.fn(),
@@ -1310,6 +1310,44 @@ describe('ChatService', () => {
       ],
       skipDuplicates: true,
     });
+  });
+
+  it('sendMessage: 지난 푸시 시각의 일감이 영구 실패(POISONED)했으면 그 줄들을 이번 시각으로 옮겨 새 일감으로 보낸다', async () => {
+    const sentAt = new Date('2026-06-21T10:00:20Z');
+    const dueAt = new Date(sentAt.getTime() + CHAT_PUSH_COALESCE_MS);
+    const deadDue = new Date('2026-06-21T10:00:04Z');
+    arrangeTwoRecipients('msg-poisoned', '독 뒤', sentAt);
+    mergeReturns([{ recipientUserId: 'user-2', pushDueAt: deadDue }]);
+    prisma.v1OutboxEvent.findMany.mockResolvedValueOnce([{ businessKey: `chat-push:room-1:${deadDue.getTime()}` }]);
+
+    await service.sendMessage(userA, 'room-1', { content: '독 뒤' });
+
+    expect(prisma.v1OutboxEvent.findMany).toHaveBeenCalledWith({
+      where: { businessKey: { in: [`chat-push:room-1:${deadDue.getTime()}`] }, status: 'POISONED' },
+      select: { businessKey: true },
+    });
+    expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith({
+      where: { targetType: 'chat', targetId: 'room-1', pushDueAt: { in: [deadDue] } },
+      data: { pushDueAt: dueAt },
+    });
+    expect(prisma.v1OutboxEvent.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ businessKey: `chat-push:room-1:${dueAt.getTime()}`, availableAt: dueAt })],
+      skipDuplicates: true,
+    });
+  });
+
+  it('sendMessage: 아직 기다리는 푸시 시각은 일감 상태를 묻지 않는다', async () => {
+    const sentAt = new Date('2026-06-21T10:00:01Z');
+    arrangeTwoRecipients('msg-pending', '대기', sentAt);
+    mergeReturns([
+      { recipientUserId: 'user-2', pushDueAt: new Date('2026-06-21T10:00:02Z') },
+      { recipientUserId: 'user-3', pushDueAt: new Date('2026-06-21T10:00:02Z') },
+    ]);
+
+    await service.sendMessage(userA, 'room-1', { content: '대기' });
+
+    expect(prisma.v1OutboxEvent.findMany).not.toHaveBeenCalled();
+    expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
   });
 
   it('sendMessage: 합치기는 앞선 메시지로 줄의 문구·시각을 되돌리지 않는다(단조)', async () => {

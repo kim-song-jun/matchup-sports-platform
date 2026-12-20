@@ -3,8 +3,7 @@
 import Link from 'next/link';
 import type { CSSProperties, FocusEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChartNoAxesColumn, ChevronDown, CirclePlus, ClipboardList, Inbox, Lock, SlidersHorizontal, SquarePen, Users } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Check, ChartNoAxesColumn, ChevronDown, Lock, Users } from 'lucide-react';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
@@ -35,7 +34,6 @@ import {
   TeamChatFab,
   TeamDetailTabBar,
   TeamDetailTabPanel,
-  TeamManageMoreButton,
   TeamRecordsTab,
   useTeamDetailTab,
   useTeamDetailTabIds,
@@ -61,14 +59,13 @@ import { submittedTextLength } from '@/lib/create-form-limits';
 import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH, teamTextLimitErrors } from './teams.limits';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
-import { TeamRecruitmentOperationRow } from './team-recruitment-sheet';
+import { TeamManageMenu } from './team-manage-menu';
 import type {
   TeamDetailViewModel,
   TeamFormViewModel,
   TeamListViewModel,
   TeamMembersViewModel,
   TeamModel,
-  TeamOperationIcon,
   TeamStateViewModel,
 } from './teams.types';
 
@@ -260,53 +257,6 @@ export function TeamStatePageView({ model }: { model: TeamStateViewModel }) {
         ) : null}
       </div>
     </>
-  );
-}
-
-const TEAM_OPERATION_ICONS: Record<TeamOperationIcon, LucideIcon> = {
-  gameRosters: ClipboardList,
-  teamMatch: CirclePlus,
-  contactInbox: Inbox,
-  contactSettings: SlidersHorizontal,
-};
-
-/**
- * 운영진 운영 메뉴 — 설정 화면처럼 한 카드 안에 아이콘·이름·한 줄 설명·›(A안, 2026-12-06).
- * 테두리 카드 4장이 세로로 쌓여 길고 눌러 들어가는 곳인지 흐리던 것을 줄 목록으로 묶는다.
- */
-function TeamOperationsSection({
-  operations,
-  recruitment,
-}: {
-  operations?: TeamDetailViewModel['operations'];
-  recruitment?: TeamDetailViewModel['recruitmentOperation'];
-}) {
-  if (!operations?.length && !recruitment) return null;
-  return (
-    <section className="tm-team-ops">
-      <div className="tm-text-body-lg">운영 메뉴</div>
-      <div className="tm-card tm-team-ops-list">
-        {recruitment ? <TeamRecruitmentOperationRow operation={recruitment} /> : null}
-        {operations?.map((operation) => {
-          const Icon = TEAM_OPERATION_ICONS[operation.icon];
-          return (
-            <Link key={operation.href} className="tm-team-ops-row tm-pressable" href={operation.href}>
-              <span className="tm-team-ops-icon" aria-hidden="true">
-                <Icon size={20} strokeWidth={2} />
-              </span>
-              <span className="tm-team-ops-text">
-                <span className="tm-text-label">{operation.label}</span>
-                <span className="tm-text-caption tm-team-ops-sub">{operation.sub}</span>
-              </span>
-              {operation.badge ? (
-                <span className="tm-badge tm-badge-blue" aria-label={operation.badgeLabel ?? `${operation.badge}건`}>{operation.badge}</span>
-              ) : null}
-              <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-            </Link>
-          );
-        })}
-      </div>
-    </section>
   );
 }
 
@@ -574,15 +524,12 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   const heroStatus = heroMessage ? <div className="tm-text-caption tm-complete-check tm-team-hero-message" role="status">{heroMessage}</div> : null;
   const reportMenu = model.reportable ? <ReportMenu target={{ type: 'team', id: team.id }} /> : undefined;
   // 팀원도 가입 전인 사람도 [홈 · 기록 · 정보] 탭으로 본다(2026-12-18 사용자 확정). 처음엔 모두 홈이다.
-  // 홈 = (운영진 바로가기) · (가입 안 한 사람에게만) 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력 · (운영진 운영 메뉴), 정보 = 가입 조건 · 참가 경기 · 멤버.
-  const manageMore = model.manageShortcuts ? (
-    <TeamManageMoreButton membersHref={model.manageShortcuts.membersHref} editHref={model.manageShortcuts.editHref} onShare={onShare} />
-  ) : undefined;
+  // 홈 = (가입 안 한 사람에게만) 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력(운영 기능 입구는 헤더 ⋯ 팀 관리 시트), 정보 = 가입 조건 · 참가 경기 · 멤버.
+  const manageMore = model.manageMenu ? <TeamManageMenu menu={model.manageMenu} /> : undefined;
   const renderTab = (tab: TeamDetailTabKey, layout: 'mobile' | 'desktop') => {
     if (tab === 'home') {
       return (
         <>
-          {model.manageShortcuts ? <TeamManageShortcuts shortcuts={model.manageShortcuts} /> : null}
           {model.recruitStrip ? <TeamRecruitStrip strip={model.recruitStrip} /> : null}
           <TeamIntroSection text={team.description} clamp={layout === 'mobile'} />
           <TeamActivitySection rows={activityRows} />
@@ -590,12 +537,11 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           <TeamScheduleCalendar
             teamId={team.id}
             isMember={mode === 'mine'}
-            // 팀 일정을 만드는 사람 = 팀장·매니저(인증 확인 뒤). 운영진 바로가기와 같은 판정이다.
-            canManageSchedules={model.manageShortcuts !== undefined}
+            // 팀 일정을 만드는 사람 = 팀장·매니저(인증 확인 뒤). ⋯ 팀 관리 시트와 같은 판정이다.
+            canManageSchedules={model.manageMenu !== undefined}
             canManageRosters={model.canManageGameRosters === true}
             canManageInternalMatches={model.canManageInternalMatches === true}
           />
-          <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
         </>
       );
     }
@@ -626,7 +572,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       <div className="tm-team-detail-desktop-layout tm-show-desktop">
         <div className="tm-team-detail-desktop-main">
           {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
-          {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
+          {model.justCreated && model.manageMenu ? <TeamCreatedNotice inviteHref={model.manageMenu.inviteHref} /> : null}
           {coverNudge}
           <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} report={reportMenu} coverAction={coverAction} />
           <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} />
@@ -647,7 +593,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       {/* Mobile — 탭 막대가 상단바 아래에 붙고, 본문을 좌우로 밀면 옆 탭으로 넘어간다. */}
       <article ref={mobileBodyRef} className="tm-team-detail-body tm-hide-desktop tm-content-enter">
         {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
-        {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
+        {model.justCreated && model.manageMenu ? <TeamCreatedNotice inviteHref={model.manageMenu.inviteHref} /> : null}
           {coverNudge}
         <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} report={reportMenu} coverAction={coverAction} />
         {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
@@ -810,36 +756,6 @@ function TeamCreatedNotice({ inviteHref }: { inviteHref: string }) {
         <div className="tm-text-caption" style={{ marginTop: 2 }}>첫 멤버를 초대하면 팀이 시작돼요.</div>
       </div>
       <Link className="tm-btn tm-btn-sm tm-btn-primary" style={{ minHeight: 44, flex: 'none' }} href={inviteHref}>멤버 초대</Link>
-    </div>
-  );
-}
-
-/**
- * 팀장·매니저 바로가기 두 칸 — 두 화면 아래 운영 메뉴까지 내려가지 않게(G12 F26).
- * 제목·설명만 있던 테두리 카드를 파란 아이콘 타일과 ›가 있는 카드로 바꿨다(B안, 2026-12-06 사용자 확정):
- * 아이콘·화살표가 없어 평범한 정보 칸처럼 보이던 것을 "눌러 들어가는 곳"으로 드러낸다.
- */
-function TeamManageShortcuts({ shortcuts }: { shortcuts: NonNullable<TeamDetailViewModel['manageShortcuts']> }) {
-  const items = [
-    { href: shortcuts.membersHref, Icon: Users, label: '멤버 관리', sub: '초대·가입 신청·역할' },
-    { href: shortcuts.editHref, Icon: SquarePen, label: '팀 정보 수정', sub: '소개·로고·공개 범위' },
-  ];
-  return (
-    <div className="tm-team-shortcut-grid">
-      {items.map(({ href, Icon, label, sub }) => (
-        <Link key={href} className="tm-card tm-pressable tm-team-shortcut-card" href={href}>
-          <span className="tm-team-shortcut-card-top">
-            <span className="tm-team-shortcut-card-icon" aria-hidden="true">
-              <Icon size={20} strokeWidth={2} />
-            </span>
-            <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-          </span>
-          <span className="tm-team-shortcut-card-text">
-            <span className="tm-text-card-title">{label}</span>
-            <span className="tm-text-caption">{sub}</span>
-          </span>
-        </Link>
-      ))}
     </div>
   );
 }

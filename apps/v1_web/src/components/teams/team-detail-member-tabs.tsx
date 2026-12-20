@@ -5,7 +5,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import type { TouchEvent } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { MessageCircle, MoreHorizontal } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
@@ -254,53 +254,6 @@ function TeamRecordsTabBody({ teamId }: { teamId: string }) {
       </div>
       {content}
     </div>
-  );
-}
-
-/**
- * 운영진 메뉴 — 헤더에서 뺀 멤버 관리·팀 정보 수정을 ⋯ 버튼에서도 연다. 공유 버튼과 나란히 두면 390 폭에서
- * 팀 이름이 두 줄로 밀려, 운영진에게는 공유를 이 메뉴 첫 줄로 옮기고 ⋯ 하나만 둔다.
- */
-export function TeamManageMoreButton({ membersHref, editHref, onShare }: { membersHref: string; editHref: string; onShare: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button className="tm-btn tm-btn-icon tm-btn-ghost tm-team-profile-more" type="button" aria-label="팀 관리 메뉴" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <MoreHorizontal size={20} aria-hidden="true" />
-      </button>
-      <BottomSheet open={open} onClose={() => setOpen(false)} title="팀 관리">
-        <div className="tm-team-more-menu">
-          <button
-            className="tm-list-row tm-pressable tm-team-more-menu-button"
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onShare();
-            }}
-            {...gaClick('detail_share')}
-          >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="tm-text-label">가입 신청 공유하기</div>
-              <div className="tm-text-caption">팀 링크를 보내 가입 신청을 받아요</div>
-            </div>
-          </button>
-          <Link className="tm-list-row tm-pressable" href={membersHref} data-sheet-exit onClick={() => setOpen(false)}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="tm-text-label">멤버 관리</div>
-              <div className="tm-text-caption">초대·가입 신청·역할</div>
-            </div>
-            <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-          </Link>
-          <Link className="tm-list-row tm-pressable" href={editHref} data-sheet-exit onClick={() => setOpen(false)}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="tm-text-label">팀 정보 수정</div>
-              <div className="tm-text-caption">소개·로고·공개 범위</div>
-            </div>
-            <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-          </Link>
-        </div>
-      </BottomSheet>
-    </>
   );
 }
 

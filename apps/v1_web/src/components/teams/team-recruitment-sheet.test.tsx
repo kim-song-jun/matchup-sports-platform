@@ -1,8 +1,9 @@
 /**
- * 운영 메뉴 '팀원 모집' 줄과 설정 시트(2026-12-07 시안, 2026-12-19 나이대·기간 달력·필수 소개 개편) —
+ * 팀 관리 시트의 '팀원 모집' 줄과 설정 시트(2026-12-07 시안, 2026-12-19 나이대·기간 달력·필수 소개 개편) —
  * 꺼짐·모집 중·예정·잠김 모양과 시작·저장(마감일 바꾸기)·끝내기가 서버 값으로 바뀌는지 본다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -31,7 +32,8 @@ import {
   RECRUITMENT_ROW_ERROR_COPY,
   RECRUITMENT_ROW_LOADING_COPY,
   RECRUITMENT_ROW_OFF_COPY,
-  TeamRecruitmentOperationRow,
+  TeamRecruitmentMenuRow,
+  TeamRecruitmentSheetHost,
   toggleRecruitmentPosition,
 } from './team-recruitment-sheet';
 
@@ -80,11 +82,22 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** 팀 관리 시트의 줄 + 항상 그려 두는 설정 시트(실제로는 시트가 줄을 감싸지만, 여기선 두 조각의 이어짐만 본다). */
+function RowWithSheet({ operation }: { operation: { teamId: string; memberCount: number; memberGoalCount: number | null } }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <TeamRecruitmentMenuRow operation={operation} onOpen={() => setOpen(true)} />
+      <TeamRecruitmentSheetHost operation={operation} open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 function renderRow(operation = { teamId, memberCount: 12, memberGoalCount: 20 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <TeamRecruitmentOperationRow operation={operation} />
+      <RowWithSheet operation={operation} />
     </QueryClientProvider>,
   );
 }

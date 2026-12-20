@@ -97,7 +97,19 @@ describe('팀 상세 신고 진입', () => {
     const model = getTeamDetailViewModel('mine');
     render(
       <TeamDetailPageView
-        model={{ ...model, reportable: false, manageShortcuts: { membersHref: '/teams/t/members', editHref: '/teams/t/edit', inviteHref: '/teams/t/invite' } }}
+        model={{ ...model, reportable: false, manageMenu: {
+            teamId: 't',
+            memberCount: 12,
+            memberGoalCount: null,
+            membersHref: '/teams/t/members',
+            editHref: '/teams/t/edit',
+            inviteHref: '/teams/t/invite',
+            gameRostersHref: '/teams/t/game-rosters',
+            contactInboxHref: '/chat?category=team_contact',
+            contactSettingsHref: '/teams/t/contact/settings',
+            pendingApplications: 0,
+            pendingContacts: 0,
+          } }}
       />,
     );
 

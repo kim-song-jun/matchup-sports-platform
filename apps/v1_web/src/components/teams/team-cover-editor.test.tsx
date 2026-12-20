@@ -35,10 +35,24 @@ function editor(overrides: Partial<TeamCoverEditorModel> = {}): TeamCoverEditorM
   };
 }
 
+const manageMenuFixture: NonNullable<TeamDetailViewModel['manageMenu']> = {
+  teamId: 'team-1',
+  memberCount: 12,
+  memberGoalCount: 20,
+  membersHref: '/teams/team-1/members',
+  editHref: '/teams/team-1/edit',
+  inviteHref: '/teams/team-1/invite',
+  gameRostersHref: '/teams/team-1/game-rosters',
+  contactInboxHref: '/chat?category=team_contact',
+  contactSettingsHref: '/teams/team-1/contact/settings',
+  pendingApplications: 0,
+  pendingContacts: 0,
+};
+
 function managerModel(extra: Partial<TeamDetailViewModel> = {}): TeamDetailViewModel {
   return {
     ...getTeamDetailViewModel('default'),
-    manageShortcuts: { membersHref: '/teams/team-1/members', editHref: '/teams/team-1/edit', inviteHref: '/teams/team-1/invite' },
+    manageMenu: manageMenuFixture,
     coverEditor: editor(),
     ...extra,
   };
@@ -50,7 +64,7 @@ describe('팀 상세 — 상단 이미지 바로 바꾸기', () => {
     expect(screen.getAllByRole('button', { name: '상단 이미지 변경' })).toHaveLength(2);
     unmount();
 
-    render(<TeamDetailPageView model={managerModel({ coverEditor: undefined, manageShortcuts: undefined })} />);
+    render(<TeamDetailPageView model={managerModel({ coverEditor: undefined, manageMenu: undefined })} />);
     expect(screen.queryByRole('button', { name: '상단 이미지 변경' })).not.toBeInTheDocument();
   });
 

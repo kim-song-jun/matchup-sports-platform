@@ -211,7 +211,7 @@ describe('team detail background refetch failure', () => {
   it.each([401, 403, 404] as const)('hides cached team content and owner actions after a completed %s refetch', async (status) => {
     const client = mountTab(0);
     await screen.findAllByText('처음 팀 소개예요');
-    await screen.findAllByRole('link', { name: /^팀 정보 수정/ });
+    await screen.findAllByRole('button', { name: /^팀 관리 메뉴/ });
     teamFailure = status;
     await leaveAndReturn('focus');
     await waitFor(() => {
@@ -219,7 +219,7 @@ describe('team detail background refetch failure', () => {
     });
     expect(await screen.findByText('팀 정보를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeVisible();
     expect(screen.queryAllByText('처음 팀 소개예요')).toHaveLength(0);
-    expect(screen.queryAllByRole('link', { name: /^팀 정보 수정/ })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /^팀 관리 메뉴/ })).toHaveLength(0);
   });
 
   it('shows the actual first-load failure without rendering a cached or sample team', async () => {

@@ -514,6 +514,13 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const contactSummary = useV1TeamContactSummary({ enabled: authVerified && isTeamOperatorRole(query.data?.viewer.role) });
   const pendingInboundContacts =
     contactSummary.data?.byTeam.find((row) => row.teamId === teamId)?.pendingInbound ?? 0;
+  // ⋯ 팀 관리 배지에 쓸 기다리는 가입 신청 수 — 멤버 관리 화면과 같은 조회라 캐시를 같이 쓴다.
+  const joinApplicationsQuery = useV1TeamJoinApplications(
+    teamId,
+    { status: 'requested', limit: 50 },
+    { enabled: authVerified && isTeamOperatorRole(query.data?.viewer.role) },
+  );
+  const pendingJoinApplications = joinApplicationsQuery.data?.items.length ?? 0;
   /* R4: "내 리그" — 리그 목록 API 의 teamId 필터로 직접 가져온다.
    * 원래는 이 팀의 팀매치 목록에서 league 필드를 distinct 로 역산했는데, 그러면
    * **대진이 생기기 전에는 아무것도 안 뜬다** — 운영자가 팀을 리그에 넣은 시점부터
@@ -725,22 +732,10 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         : undefined,
     canManageGameRosters: authVerified && isTeamOperatorRole(query.data.viewer.role),
     canManageInternalMatches: authVerified && isTeamOperatorRole(query.data.viewer.role),
-    operations: authVerified ? buildTeamOperations(query.data, pendingInboundContacts) : undefined,
-    recruitmentOperation:
-      authVerified && isTeamOperatorRole(query.data.viewer.role)
-        ? { teamId, memberCount: query.data.memberCount, memberGoalCount: query.data.profile.memberGoalCount }
-        : undefined,
+    manageMenu: authVerified ? buildTeamManageMenu(query.data, pendingJoinApplications, pendingInboundContacts) : undefined,
     recruitStrip,
     justCreated: authVerified && justCreatedParam && query.data.viewer.role === 'owner',
     reportable: !seeding && !isTeamOperatorRole(query.data.viewer.role),
-    manageShortcuts:
-      authVerified && isTeamOperatorRole(query.data.viewer.role)
-        ? {
-            membersHref: `/teams/${teamId}/members`,
-            editHref: `/teams/${teamId}/edit`,
-            inviteHref: `/teams/${teamId}/invite`,
-          }
-        : undefined,
     coverEditor:
       authVerified && isTeamOperatorRole(query.data.viewer.role)
         ? {
@@ -1571,42 +1566,30 @@ function teamDetailCtaAction({
   return undefined;
 }
 
-/** 팀 정보 수정·멤버 관리는 히어로 아래 바로가기(manageShortcuts)로 올라갔다 — 여기엔 나머지만. */
-function buildTeamOperations(
+/**
+ * ⋯ 팀 관리 시트의 모양 — 운영 기능의 입구를 한 시트에 모은다(2026-12-21 사용자 확정). 운영진이 아니면 없다.
+ * 팀매치 만들기는 팀 일정 달력의 [만들기] 시트로 옮겼다(거기는 새로 만들기, 여기는 관리).
+ */
+function buildTeamManageMenu(
   team: V1TeamDetail,
-  pendingInboundContacts = 0,
-): TeamDetailViewModel['operations'] {
+  pendingApplications = 0,
+  pendingContacts = 0,
+): TeamDetailViewModel['manageMenu'] {
   if (!isTeamOperatorRole(team.viewer.role)) return undefined;
-  // 경기 둘(명단·팀매치) → 컨택 둘(받은·설정) 순서로 묶는다(운영 메뉴 A안, 2026-12-06).
-  return [
-    {
-      icon: 'gameRosters',
-      label: '경기 명단 관리',
-      sub: '다가오는 대회·리그 경기에서 빠질 선수와 결장 기간을 한 번에 관리해요.',
-      href: `/teams/${team.teamId}/game-rosters`,
-    },
-    {
-      icon: 'teamMatch',
-      label: '팀매치 만들기',
-      sub: '이 팀 명의로 새 팀매치를 모집해요.',
-      href: `/team-matches/new/team?teamId=${encodeURIComponent(team.teamId)}`,
-    },
-    {
-      // 컨택은 채팅방으로 흡수됐다 — 팀컨택 필터가 걸린 채팅 목록으로 보낸다.
-      icon: 'contactInbox',
-      label: '받은 컨택',
-      sub: '다른 팀이 보낸 컨택을 확인하고 답해요.',
-      href: '/chat?category=team_contact',
-      badge: pendingInboundContacts,
-      badgeLabel: pendingInboundContacts > 0 ? `답장을 기다리는 컨택 ${pendingInboundContacts}건` : undefined,
-    },
-    {
-      icon: 'contactSettings',
-      label: '컨택 설정',
-      sub: '다른 팀의 컨택을 받을 조건과 차단 목록을 관리해요.',
-      href: `/teams/${team.teamId}/contact/settings`,
-    },
-  ];
+  return {
+    teamId: team.teamId,
+    memberCount: team.memberCount,
+    memberGoalCount: team.profile.memberGoalCount,
+    membersHref: `/teams/${team.teamId}/members`,
+    editHref: `/teams/${team.teamId}/edit`,
+    inviteHref: `/teams/${team.teamId}/invite`,
+    gameRostersHref: `/teams/${team.teamId}/game-rosters`,
+    // 컨택은 채팅방으로 흡수됐다 — 팀컨택 필터가 걸린 채팅 목록으로 보낸다.
+    contactInboxHref: '/chat?category=team_contact',
+    contactSettingsHref: `/teams/${team.teamId}/contact/settings`,
+    pendingApplications,
+    pendingContacts,
+  };
 }
 
 function isTeamMemberRole(role?: string | null) {

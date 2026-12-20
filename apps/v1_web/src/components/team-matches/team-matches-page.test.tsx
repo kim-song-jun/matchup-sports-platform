@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryImageBySrc, resolveNextImageSrc } from '@/test/next-image';
 import { TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { backgroundRequests } from './team-match-images.test-fixture';
@@ -476,6 +476,15 @@ describe('TeamMatchListPageView — 일정표 행', () => {
   });
 
   describe('날짜 머리줄', () => {
+    // The fixtures use fixed December dates; pin "today" well before them so the heads never read 「오늘」·「내일」.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-01T00:00:00+09:00'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     const day = (id: string, startsAt: string | null): TeamMatchModel => ({ ...getTeamMatchListViewModel().matches[0], id, title: `경기 ${id}`, startsAt });
     function listSortedBy(sort: '' | 'recommended' | 'deadline' | 'latest') {
       const base = getTeamMatchListViewModel();
@@ -771,6 +780,47 @@ describe('TeamMatchCreatePageView — 단계 h1(질문형)과 캡션(단계 이�
   it('1·2단계는 기존 문법(질문형 h1) 그대로 유지된다 — 회귀 가드', () => {
     renderPage(<TeamMatchCreatePageView model={getTeamMatchCreateViewModel('team')} />);
     expect(screen.getByRole('heading', { level: 1, name: '어떤 팀의 매치인가요?' })).toBeInTheDocument();
+  });
+});
+
+describe('TeamMatchCreatePageView — 글자 수 한도와 비용 입력', () => {
+  function formFor(model: ReturnType<typeof getTeamMatchCreateViewModel>, fieldErrors: Record<string, string> = {}) {
+    model.form = {
+      selectedTeamId: 'team-1',
+      selectedSportId: 'sport-futsal',
+      regionId: 'region-gangnam',
+      regions: [],
+      fieldErrors,
+      onSelectTeam: vi.fn(),
+      onSelectSport: vi.fn(),
+      onFieldChange: vi.fn(),
+      onRegionChange: vi.fn(),
+      onBack: vi.fn(),
+      onNext: vi.fn(),
+      onSubmit: vi.fn(),
+    };
+    return model;
+  }
+
+  it('제목·설명 칸이 서버 DTO 한도를 기준으로 글자 수를 세고, 설명이 한도를 넘었다는 오류는 설명 칸에 붙는다', () => {
+    const model = getTeamMatchCreateViewModel('info');
+    model.draft = { ...model.draft, title: '❤️'.repeat(100), description: '' };
+    renderPage(<TeamMatchCreatePageView model={formFor(model, { description: '설명은 2000자 이내로 적어 주세요' })} />);
+
+    expect(screen.getByLabelText('매치 제목')).toHaveAccessibleDescription('100/100');
+    expect(screen.getByLabelText('설명')).toHaveAccessibleDescription(expect.stringContaining('0/2000'));
+    expect(screen.getByLabelText('설명')).toHaveAccessibleDescription(expect.stringContaining('설명은 2000자 이내로 적어 주세요'));
+  });
+
+  it('총비용·상대팀 부담금은 숫자 키패드 입력이고, 총비용 오류는 총비용 칸에 붙는다', () => {
+    const model = getTeamMatchCreateViewModel('condition');
+    renderPage(<TeamMatchCreatePageView model={formFor(model, { cost: '총비용은 0원 이상의 정수로 입력해 주세요' })} />);
+
+    for (const name of ['총비용', '상대팀 부담금']) {
+      expect(screen.getByLabelText(name)).toHaveAttribute('inputmode', 'numeric');
+      expect(screen.getByLabelText(name)).not.toHaveAttribute('type', 'number');
+    }
+    expect(screen.getByLabelText('총비용')).toHaveAccessibleDescription(expect.stringContaining('총비용은 0원 이상의 정수로 입력해 주세요'));
   });
 });
 
@@ -1444,6 +1494,38 @@ describe('TeamMatchDetailPageView — 히어로가 두 팀을 요약한다 (#142
     expect(hero.getByText('팀 평점 4.0 · 9승')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: '한강 로버스 팀 보기' })).toHaveLength(1);
     expect(container.querySelector('.tm-team-match-team-cards')).toBeNull();
+  });
+
+  // The chevron is an inline icon, so without a no-wrap span it can wrap to a line of its own under the name.
+  // Only the last two characters are glued: more leaves one-character orphans in the narrow hero column.
+  it.each([
+    ['띄어쓴 이름', '마포 레인저스', '저스'],
+    ['띄어쓰기 없는 긴 이름', '서울강남유나이티드풋살클럽', '클럽'],
+    ['두 글자 이름', '레인', '레인'],
+    ['끝 낱말이 한 글자인 이름', '마포 A', 'A'],
+  ])('팀 이름 끝 두 글자와 화살표는 한 덩어리로 줄바꿈된다 — %s', (_label, hostTeam, glued) => {
+    const { container } = renderPage(<TeamMatchDetailPageView model={confirmedModel({ hostTeam })} />);
+    const hostCell = container.querySelectorAll<HTMLElement>('.tm-team-vs-row > .tm-hero-team')[0];
+    const chevron = hostCell.querySelector('.tm-text-subhead svg') as SVGElement;
+
+    const glue = chevron.parentElement as HTMLElement;
+    expect(glue.style.whiteSpace).toBe('nowrap');
+    expect(glue.textContent).toBe(glued);
+    expect(hostCell.querySelector('.tm-text-subhead')).toHaveTextContent(hostTeam);
+  });
+
+  it('두 팀 칸은 라벨·이름·세부 세 줄로 같게 짜여 있어 한쪽 이름이 줄바꿈돼도 평점 줄이 나란하다', () => {
+    const { container } = renderPage(<TeamMatchDetailPageView model={confirmedModel()} />);
+    const row = container.querySelector<HTMLElement>('.tm-team-vs-row')!;
+    const cells = row.querySelectorAll<HTMLElement>(':scope > .tm-hero-team');
+
+    expect(row).toHaveClass('tm-team-vs-row-paired');
+    expect(cells).toHaveLength(2);
+    cells.forEach((cell) => {
+      expect(cell.children).toHaveLength(3);
+      expect(cell.children[1]).toHaveClass('tm-text-subhead');
+    });
+    expect(within(cells[1].children[2] as HTMLElement).getByText('팀 평점 4.0 · 9승')).toBeInTheDocument();
   });
 
   it('카드가 말하던 수준 라벨과 신뢰 배지를 히어로 팀 칸이 이어받는다', () => {

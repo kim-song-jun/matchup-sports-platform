@@ -267,6 +267,7 @@ describe('Task 12 schedule CRUD/cancel/reminders lane — TeamSchedulesService',
         service.update(authUser(ids.ownerA), ids.teamA, scheduleId, { expectedVersion: 0, capacity: 1 }, 'p1-10-decrease-key'),
       );
       expectHttpCode(error, 409, 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT');
+      expect((error as HttpException).getResponse()).toMatchObject({ details: { capacity: 1, goingCount: 2 } });
 
       const row = await prisma.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
       expect(row.capacity).toBe(2);

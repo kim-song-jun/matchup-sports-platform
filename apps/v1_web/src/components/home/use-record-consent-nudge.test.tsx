@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { v1Get, v1Put } from '@/lib/api-client';
+import { v1Get, v1Put, V1ApiError } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import { ownerRecordsResponse } from '@/components/public-game-records/user-records.fixtures';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
@@ -32,6 +32,17 @@ function stubNetwork(options: { consent?: () => unknown; records?: () => Promise
   });
 }
 
+/** 서버의 영어 기본 문구라 화면에 그대로 보이지 않는 500 — 화면은 해요체 fallback 을 쓴다. */
+function serverError() {
+  return new V1ApiError({
+    status: 'error',
+    statusCode: 500,
+    code: 'INTERNAL_ERROR',
+    message: 'Internal server error',
+    timestamp: '2026-12-21T00:00:00.000Z',
+  });
+}
+
 function newClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
@@ -44,10 +55,19 @@ async function untilConsentApplied(queryClient: QueryClient) {
   });
 }
 
-function mount(props: { enabled?: boolean; userId?: string | null } = {}, queryClient = newClient()) {
+function mount(
+  props: { enabled?: boolean; userId?: string | null; onGranted?: () => void; onDeclined?: () => void } = {},
+  queryClient = newClient(),
+) {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   return renderHook(
-    () => useRecordConsentNudge({ enabled: props.enabled ?? true, userId: props.userId === undefined ? USER : props.userId }),
+    () =>
+      useRecordConsentNudge({
+        enabled: props.enabled ?? true,
+        userId: props.userId === undefined ? USER : props.userId,
+        onGranted: props.onGranted,
+        onDeclined: props.onDeclined,
+      }),
     { wrapper },
   );
 }
@@ -179,5 +199,108 @@ describe('useRecordConsentNudge', () => {
     );
     // 저장 응답이 캐시에 반영되면 배너는 스스로 사라진다.
     await waitFor(() => expect(result.current).toBeUndefined());
+  });
+
+  it('공개 저장이 실패하면 배너는 남고 「공개하지 못했어요」 문장이 실리며, 성공 안내는 나가지 않는다', async () => {
+    v1PutMock.mockRejectedValue(serverError());
+    const onGranted = vi.fn();
+    const onDeclined = vi.fn();
+    const { result } = mount({ onGranted, onDeclined });
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(result.current?.errorMessage).toBeUndefined();
+
+    act(() => result.current?.onGrant());
+
+    await waitFor(() => expect(result.current?.errorMessage).toBe('공개하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+    expect(result.current?.saving).toBe(false);
+    expect(onGranted).not.toHaveBeenCalled();
+    expect(onDeclined).not.toHaveBeenCalled();
+  });
+
+  it('실패한 뒤 다시 눌러 저장되면 오류가 걷히고 성공 안내가 한 번 나간다', async () => {
+    v1PutMock.mockRejectedValueOnce(serverError());
+    v1PutMock.mockResolvedValueOnce(consentResponse({ granted: true, hasResponded: true, pendingRecordCount: 0 }) as never);
+    const onGranted = vi.fn();
+    const { result } = mount({ onGranted });
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    act(() => result.current?.onGrant());
+    await waitFor(() => expect(result.current?.errorMessage).toBeDefined());
+    act(() => result.current?.onGrant());
+
+    await waitFor(() => expect(onGranted).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current).toBeUndefined());
+  });
+
+  it('공개하지 않을래요는 고정 정책 해시로 granted:false 를 저장하고, 저장된 뒤 알린다 — 새 경기가 생겨도 다시 뜨지 않는다', async () => {
+    v1PutMock.mockResolvedValue(consentResponse({ granted: false, hasResponded: true, pendingRecordCount: 1 }) as never);
+    const onGranted = vi.fn();
+    const onDeclined = vi.fn();
+    const { result } = mount({ onGranted, onDeclined });
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    act(() => result.current?.onDecline());
+
+    await waitFor(() =>
+      expect(v1PutMock).toHaveBeenCalledWith('/me/record-consent', { granted: false, policyHash: 'v1-public-record-consent-1' }),
+    );
+    await waitFor(() => expect(result.current).toBeUndefined());
+    expect(onDeclined).toHaveBeenCalledTimes(1);
+    expect(onGranted).not.toHaveBeenCalled();
+
+    // X 와 달리 브라우저가 아니라 서버에 응답이 남는다: 다음 방문(새 경기 3건)에도, 브라우저 저장소 없이도 뜨지 않는다.
+    window.localStorage.clear();
+    stubNetwork({ consent: () => consentResponse({ granted: false, hasResponded: true, pendingRecordCount: 3 }) });
+    const nextVisitClient = newClient();
+    const nextVisit = mount({}, nextVisitClient);
+    await untilConsentApplied(nextVisitClient);
+    expect(nextVisit.result.current).toBeUndefined();
+  });
+
+  it('공개하지 않을래요가 실패하면 「공개 안 함」 문장만 실리고 알림은 나가지 않으며, 다시 눌러 저장되면 오류가 걷힌다', async () => {
+    v1PutMock.mockRejectedValueOnce(serverError());
+    v1PutMock.mockResolvedValueOnce(consentResponse({ granted: false, hasResponded: true }) as never);
+    const onGranted = vi.fn();
+    const onDeclined = vi.fn();
+    const { result } = mount({ onGranted, onDeclined });
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    act(() => result.current?.onDecline());
+
+    await waitFor(() => expect(result.current?.errorMessage).toBe('공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+    expect(result.current?.pendingCount).toBe(1);
+    expect(result.current?.saving).toBe(false);
+    expect(onDeclined).not.toHaveBeenCalled();
+    expect(onGranted).not.toHaveBeenCalled();
+
+    act(() => result.current?.onDecline());
+    await waitFor(() => expect(result.current).toBeUndefined());
+    expect(onDeclined).toHaveBeenCalledTimes(1);
+  });
+
+  it('저장하는 동안 어느 쪽 버튼을 눌렀는지 알려 준다 — 공개하기 글자는 공개하기를 눌렀을 때만 「적용 중」이다', async () => {
+    let resolveDecline!: (value: unknown) => void;
+    v1PutMock.mockReturnValueOnce(new Promise((resolve) => { resolveDecline = resolve; }) as never);
+    const { result } = mount();
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(result.current).toMatchObject({ saving: false, granting: false });
+
+    act(() => result.current?.onDecline());
+    await waitFor(() => expect(result.current?.saving).toBe(true));
+    expect(result.current?.granting).toBe(false);
+
+    await act(async () => resolveDecline(consentResponse({ granted: false, hasResponded: true })));
+    await waitFor(() => expect(result.current).toBeUndefined());
+
+    let resolveGrant!: (value: unknown) => void;
+    v1PutMock.mockReturnValueOnce(new Promise((resolve) => { resolveGrant = resolve; }) as never);
+    const grantRun = mount();
+    await waitFor(() => expect(grantRun.result.current).toBeDefined());
+
+    act(() => grantRun.result.current?.onGrant());
+    await waitFor(() => expect(grantRun.result.current).toMatchObject({ saving: true, granting: true }));
+
+    await act(async () => resolveGrant(consentResponse({ granted: true, hasResponded: true, pendingRecordCount: 0 })));
+    await waitFor(() => expect(grantRun.result.current).toBeUndefined());
   });
 });

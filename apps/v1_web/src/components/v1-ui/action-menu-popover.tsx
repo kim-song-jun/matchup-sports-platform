@@ -25,6 +25,8 @@ const ROW_CLASS =
   'flex min-h-[44px] w-full flex-row items-center gap-3 rounded-[var(--radius-chip)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--surface-soft)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 interface ActionMenuPopoverProps {
+  /** true 면 360px 고정 폭 대신 내용 폭(최소 200px)으로 그린다. */
+  readonly compact?: boolean;
   readonly label: string;
   readonly subtitle?: string;
   /** `ActionMenu` 가 `onSelect` 에 닫기를 이미 엮어 둔 항목. */
@@ -62,7 +64,7 @@ function toSegments(actions: readonly ActionSheetAction[]): Segment[] {
  * 데스크톱(768px 이상) ⋯ 메뉴 팝오버. `body` 로 포털해 탭 줄·표 래퍼의 `overflow` 에 잘리지 않고,
  * 위치는 열릴 때 트리거 기준으로 한 번 잡는다 — 이후 스크롤·크기 변화는 위치를 따라가지 않고 닫는다.
  */
-export function ActionMenuPopover({ label, subtitle, actions, header, align, anchorRef, focusTrigger, onClose }: ActionMenuPopoverProps) {
+export function ActionMenuPopover({ compact = false, label, subtitle, actions, header, align, anchorRef, focusTrigger, onClose }: ActionMenuPopoverProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const subtitleId = useId();
@@ -160,7 +162,7 @@ export function ActionMenuPopover({ label, subtitle, actions, header, align, anc
     <div
       ref={panelRef}
       onKeyDown={onKeyDown}
-      className={withOverlayScope('w-[360px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-2 shadow-[var(--shadow-dropdown)]', scopeClass)}
+      className={withOverlayScope(`${compact ? 'w-max min-w-[200px]' : 'w-[360px]'} max-w-[calc(100vw-32px)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-2 shadow-[var(--shadow-dropdown)]`, scopeClass)}
       style={{
         position: 'fixed',
         // SideSheet(--z-modal) 안의 트리거에서도 열려야 해서 그 위 층이다.

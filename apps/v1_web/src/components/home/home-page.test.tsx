@@ -23,9 +23,9 @@ const useV1AllTournamentsMock = vi.hoisted(() =>
 const useV1TournamentsMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false })),
 );
-// 옆 "진행 중인 대회" 위젯은 열린 대회 목록 앞 4개를 따로 받는다(리그 추천의 kind=league 조회와 다른 요청).
+// 옆 "진행 중인 대회" 위젯은 진행 중(in_progress) 대회 앞 4개를 따로 받는다(리그 추천의 kind=league 조회와 다른 요청).
 const sidebarTournamentsMock = vi.hoisted(() =>
-  vi.fn(() => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false, isLoading: false })),
+  vi.fn((_params?: { status?: string; limit?: number }) => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false, isLoading: false })),
 );
 const useV1TeamMatchesMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TeamMatch[] }, isPending: false, isError: false })),
@@ -49,7 +49,8 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1PendingTournamentReviews: reviewMocks.tournamentPending,
     useV1Reviews: reviewMocks.eventPending,
     useV1AllTournaments: useV1AllTournamentsMock,
-    useV1Tournaments: (params?: { kind?: string }) => (params?.kind === 'league' ? useV1TournamentsMock() : sidebarTournamentsMock()),
+    useV1Tournaments: (params?: { kind?: string; status?: string; limit?: number }) =>
+      (params?.kind === 'league' ? useV1TournamentsMock() : sidebarTournamentsMock(params)),
     useV1TeamMatches: useV1TeamMatchesMock,
     useV1LeagueMatches: () => ({
       data: {
@@ -121,7 +122,7 @@ function buildModel(overrides: Partial<HomeViewModel> = {}): HomeViewModel {
     popup: null,
     notices: [],
     bannerDecision: { showPhoneVerify: false, nudge: 'recordConsent', deferred: [] },
-    recordConsentNudge: { pendingCount: 2, mentionsRanking: false, saving: false, onGrant: vi.fn(), onDismiss: vi.fn() },
+    recordConsentNudge: { pendingCount: 2, mentionsRanking: false, saving: false, granting: false, onGrant: vi.fn(), onDecline: vi.fn(), onDismiss: vi.fn() },
     ...overrides,
   };
 }
@@ -212,7 +213,7 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
       matchup: '마포 FC vs 합정 유나이티드',
       stats: '내 기록 · 1골 · 1도움',
     };
-    const nudge = { pendingCount: 2, saving: false, onGrant: vi.fn(), onDismiss: vi.fn() };
+    const nudge = { pendingCount: 2, saving: false, granting: false, onGrant: vi.fn(), onDecline: vi.fn(), onDismiss: vi.fn() };
     const { rerender } = render(
       <HomePageView model={buildModel({ recordConsentNudge: { ...nudge, latestRecord, mentionsRanking: true } })} />,
     );
@@ -230,6 +231,59 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
     expect(screen.queryByText(/득점·도움 순위/)).not.toBeInTheDocument();
     expect(screen.queryByText('내 기록 · 1골 · 1도움')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '공개하기' })).toBeInTheDocument();
+  });
+
+  it('공개 저장이 실패하면 배너 안에 오류를 알리고, 다시 누를 수 있게 둔다', () => {
+    const nudge = { pendingCount: 2, mentionsRanking: false, saving: false, granting: false, onGrant: vi.fn(), onDecline: vi.fn(), onDismiss: vi.fn() };
+    const { rerender } = render(<HomePageView model={buildModel({ recordConsentNudge: nudge })} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    rerender(
+      <HomePageView
+        model={buildModel({ recordConsentNudge: { ...nudge, errorMessage: '공개하지 못했어요. 잠시 후 다시 시도해 주세요.' } })}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('공개하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.getByRole('button', { name: '공개하기' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeEnabled();
+  });
+
+  it('「공개하지 않을래요」는 X(이번만 넘기기)와 다른 동작을 부르고, 저장 중에는 두 버튼이 눌리지 않으며, 실패하면 배너 안에 알린다', () => {
+    const onDecline = vi.fn();
+    const onDismiss = vi.fn();
+    const onGrant = vi.fn();
+    const nudge = { pendingCount: 2, mentionsRanking: false, saving: false, granting: false, onGrant, onDecline, onDismiss };
+    const { rerender } = render(<HomePageView model={buildModel({ recordConsentNudge: nudge })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '공개하지 않을래요' }));
+    expect(onDecline).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(onGrant).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '경기 기록 공개 안내 닫기' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDecline).toHaveBeenCalledTimes(1);
+
+    // 거절을 저장하는 동안에도 공개하기 글자는 그대로다 — 공개하기를 누른 적이 없다.
+    rerender(<HomePageView model={buildModel({ recordConsentNudge: { ...nudge, saving: true } })} />);
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '공개하기' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '적용 중' })).not.toBeInTheDocument();
+
+    // 공개하기를 저장하는 동안에만 「적용 중」이다.
+    rerender(<HomePageView model={buildModel({ recordConsentNudge: { ...nudge, saving: true, granting: true } })} />);
+    expect(screen.getByRole('button', { name: '적용 중' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeDisabled();
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(
+      <HomePageView
+        model={buildModel({ recordConsentNudge: { ...nudge, errorMessage: '공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' } })}
+      />,
+    );
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.getByRole('button', { name: '공개하지 않을래요' })).toBeEnabled();
   });
 
   it('keeps the sidebar tournament widget link clean', () => {
@@ -254,6 +308,43 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
 
     const link = screen.getByRole('link', { name: /테스트 대회/ });
     expect(link).toHaveAttribute('href', '/tournaments/tour-1');
+  });
+
+  it('"진행 중인 대회" 위젯은 접수 중이 아니라 진행 중 상태의 대회만 요청한다', () => {
+    sidebarTournamentsMock.mockClear();
+    render(<HomePageView model={buildModel()} />);
+
+    expect(screen.getByText('진행 중인 대회')).toBeInTheDocument();
+    expect(sidebarTournamentsMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'in_progress' }));
+    expect(sidebarTournamentsMock).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'open' }));
+    // 비어 있을 때 문구도 제목과 같은 말이다 — 접수 중 대회가 없다는 안내가 아니다.
+    expect(screen.getByText('지금 진행 중인 대회가 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText('현재 모집 중인 대회가 없어요.')).not.toBeInTheDocument();
+  });
+});
+
+describe('HomePageView — 대기 중인 신청 부제', () => {
+  const pendingStats = {
+    monthlyActivity: 0,
+    monthlyActivitySub: '대기 중인 신청 2건',
+    mannerScore: '90',
+    mannerScoreSub: '상위 10%',
+    joined: 0,
+    trustState: 'ok',
+    pending: '대기 중인 신청 2건',
+  };
+
+  it('링크가 있으면 부제를 눌러 신청·참여 매치(개인 매치)로 간다', () => {
+    render(<HomePageView model={buildModel({ stats: pendingStats, pendingApplicationsHref: '/my/matches/joined?type=personal' })} />);
+
+    expect(screen.getByRole('link', { name: '대기 중인 신청 2건' })).toHaveAttribute('href', '/my/matches/joined?type=personal');
+  });
+
+  it('대기 중인 신청이 없을 때의 부제는 링크가 아니라 글자만이다', () => {
+    render(<HomePageView model={buildModel({ stats: { ...pendingStats, monthlyActivitySub: '매치·팀 경기·대회 합산' } })} />);
+
+    expect(screen.getByText('매치·팀 경기·대회 합산')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '매치·팀 경기·대회 합산' })).not.toBeInTheDocument();
   });
 });
 

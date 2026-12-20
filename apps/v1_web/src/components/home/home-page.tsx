@@ -20,7 +20,7 @@ import {
   TeamsIcon,
   TrophyIcon,
 } from '@/components/v1-ui/icons';
-import { Card, EmptyState, ErrorState, KPIStat, ListItem, NumberDisplay, SectionTitle, WeatherStrip } from '@/components/v1-ui/primitives';
+import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, ListItem, NumberDisplay, SectionTitle, WeatherStrip } from '@/components/v1-ui/primitives';
 import { optimizedCssUrl } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { formatTournamentDateRangeShort } from '@/lib/date-utils';
@@ -47,7 +47,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   // 홈 홍보를 켠 대회만 서버가 거른다 — 열린 대회 전체를 쪽마다 받지 않는다. 옆 위젯은 목록 앞 4개면 된다.
   const tournaments = useV1AllTournaments({ status: 'open', promo: 'home' });
   const tournamentItems = tournaments.data ?? [];
-  const sidebarTournaments = useV1Tournaments({ status: 'open', limit: SIDEBAR_TOURNAMENT_COUNT });
+  const sidebarTournaments = useV1Tournaments({ status: 'in_progress', limit: SIDEBAR_TOURNAMENT_COUNT });
   // 그룹 C 리그 발견성 감사(Task 153 Wave 3): 홈에는 관리자가 홍보를 켠 대회만 노출되고
   // 리그는 동급 프로모션이 전혀 없었다. 대회의 "오늘의 추천"은 V1Tournament의
   // promoHomeEnabled/promoHomeTitle 등 관리자 토글 필드(V1Tournament 모델)를 그대로
@@ -216,7 +216,16 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                     value={dash ? '-' : model.stats.monthlyActivity}
                     unit={dash ? '' : '경기'}
                     size={24}
-                    sub={dash ? undefined : model.stats.monthlyActivitySub}
+                    sub={
+                      dash ? undefined : model.pendingApplicationsHref ? (
+                        <Link className="tm-home-pending-link" href={model.pendingApplicationsHref}>
+                          {model.stats.monthlyActivitySub}
+                          <ChevronRightIcon size={12} strokeWidth={2} aria-hidden="true" />
+                        </Link>
+                      ) : (
+                        model.stats.monthlyActivitySub
+                      )
+                    }
                   />
                 )}
               </div>
@@ -579,7 +588,8 @@ function HomeChatFloatingButton({ model }: { model: HomeViewModel }) {
  * 왜 지금 나에게 뜨는지 알 수 없고, 켜고 나서 뭐가 달라지는지도 모른다. 서버가 계산한
  * `pendingCount`(지금 켜면 즉시 공개될 경기 수)와 가장 최근 대기 기록 한 줄을 앞세워 그 둘을
  * 한 번에 답한다 -- 이 숫자가 0 인 사용자에겐 배너 자체가 뜨지 않으므로 "0경기" 는 렌더되지 않는다.
- * X 는 "지금 대기 중인 경기만 넘김"이라 새 경기가 생기면 다시 뜬다.
+ * X 는 "지금 대기 중인 경기만 넘김"이라 새 경기가 생기면 다시 뜬다. 영영 뜨지 않게 하는 거절은
+ * 맨 아래 글자 버튼 「공개하지 않을래요」 -- 공개하기보다 눈에 덜 띄게 두어 공개하려는 흐름을 가리지 않는다.
  */
 function RecordConsentNudgeBanner({
   recordConsentNudge,
@@ -654,6 +664,11 @@ function RecordConsentNudgeBanner({
           </div>
         </div>
       ) : null}
+      {recordConsentNudge.errorMessage ? (
+        <div style={{ marginTop: 12 }}>
+          <AlertBanner tone="error" message={recordConsentNudge.errorMessage} />
+        </div>
+      ) : null}
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         {/* 무엇이 공개되는지 확인할 경로를 항상 함께 둔다 -- 개인정보 공개를 "보지 않고
             버튼 한 번"으로 켜게 만들지 않기 위한 것이다. */}
@@ -673,9 +688,19 @@ function RecordConsentNudgeBanner({
           onClick={recordConsentNudge.onGrant}
           {...gaClick('home_record_consent', { option: 'open' })}
         >
-          {recordConsentNudge.saving ? '적용 중' : '공개하기'}
+          {recordConsentNudge.granting ? '적용 중' : '공개하기'}
         </button>
       </div>
+      <button
+        type="button"
+        className="tm-btn tm-btn-sm tm-btn-ghost tm-btn-block"
+        style={{ marginTop: 4, minHeight: 44 }}
+        disabled={recordConsentNudge.saving}
+        onClick={recordConsentNudge.onDecline}
+        {...gaClick('home_record_consent', { option: 'decline' })}
+      >
+        공개하지 않을래요
+      </button>
     </Card>
   );
 }
@@ -899,7 +924,7 @@ function FeaturedMatchCard({
 }
 
 /**
- * 사이드바 대회 위젯 — open/in_progress 대회 목록(최대 4개).
+ * 사이드바 대회 위젯 — 지금 진행 중(in_progress)인 대회 목록(최대 4개). 제목의 "진행 중"과 상태 이름이 같은 말이어야 한다.
  * 우측 사이드바 하단의 빈 공간(~830px)을 채워 레이아웃 균형을 맞춘다.
  * 모바일(<1024px)에서는 display:contents인 .tm-home-sidebar 덕분에 DOM 순서상 notices 아래에 자연스럽게 흐른다.
  */
@@ -934,7 +959,7 @@ function SidebarTournamentsWidget({ items, loading }: { items: V1TournamentListI
           className="tm-text-caption"
           style={{ color: 'var(--text-muted)', paddingTop: 8 }}
         >
-          현재 모집 중인 대회가 없어요.
+          지금 진행 중인 대회가 없어요.
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>

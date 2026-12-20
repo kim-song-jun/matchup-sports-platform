@@ -13,7 +13,7 @@ import { formatAdminKstDateTime } from '@/lib/date-utils';
 import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { overlayLinkClick } from '@/lib/overlay-history';
 import type { V1TournamentField } from '@/types/api';
-import type { BoardCard } from './ops-board-model';
+import { checkLabelOf, type BoardCard } from './ops-board-model';
 
 interface MatchInfoSheetProps {
   card: BoardCard | null;
@@ -143,7 +143,7 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
         {card.checks.length > 0 ? (
           <InfoRow label="확인할 것">
             {card.checks.map((code) => (
-              <WarningBadge key={code} code={code} />
+              <WarningBadge key={code} code={code} label={checkLabelOf(card, code)} />
             ))}
           </InfoRow>
         ) : null}

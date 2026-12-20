@@ -102,6 +102,20 @@ describe('ActionMenu 폰', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it("surface='compact-popover' 는 폰에서도 시트 대신 내용 폭의 role=menu 로 열린다", () => {
+    renderMenu({ surface: 'compact-popover', actions: [{ key: 'a', label: '접수 마감', onSelect: vi.fn() }] });
+
+    fireEvent.click(screen.getByRole('button', { name: '상태' }));
+
+    const menu = screen.getByRole('menu', { name: '대회 상태' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(menu).getByRole('menuitem', { name: '접수 마감' })).toBeInTheDocument();
+    // 360px 고정 폭이 아니라 내용 폭이라야 항목 하나짜리 메뉴가 휑하지 않다.
+    const panel = menu.parentElement as HTMLElement;
+    expect(panel.className).toContain('w-max');
+    expect(panel.className).not.toContain('w-[360px]');
+  });
+
   it('subtitle 은 시트 제목 아래에 보인다', () => {
     renderMenu({ subtitle: '접수 중 · 12팀', actions: [{ key: 'a', label: '접수 마감', onSelect: vi.fn() }] });
     fireEvent.click(screen.getByRole('button', { name: '상태' }));

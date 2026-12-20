@@ -138,8 +138,8 @@ describe('TeamMatchCompletionNotificationService', () => {
       expect(row.deepLink).toBe('/my/reviews/team_match/tm-1');
       expect(row.body).toBe(
         row.recipientUserId === 'user-host-owner'
-          ? '"테스트 팀매치" · 송파 FC 3 : 1 마포 FC · 승리. 팀매치 리뷰를 남겨보세요.'
-          : '"테스트 팀매치" · 송파 FC 3 : 1 마포 FC · 패배. 팀매치 리뷰를 남겨보세요.',
+          ? '승리 · 송파 FC 3 : 1 마포 FC. (테스트 팀매치) 팀매치 리뷰를 남겨보세요.'
+          : '패배 · 송파 FC 3 : 1 마포 FC. (테스트 팀매치) 팀매치 리뷰를 남겨보세요.',
       );
       expect(row.businessKey).toBe(`team-match-completed:tm-1:${row.recipientUserId}`);
     }
@@ -195,8 +195,8 @@ describe('TeamMatchCompletionNotificationService', () => {
 
     const data = createMany.mock.calls[0][0].data as Array<{ recipientUserId: string; body: string }>;
     const bodyOf = (userId: string) => data.find((row) => row.recipientUserId === userId)?.body ?? '';
-    expect(bodyOf('user-home')).toMatch(new RegExp(`· ${home}\\. 팀매치 리뷰를 남겨보세요\\.$`));
-    expect(bodyOf('user-away')).toMatch(new RegExp(`· ${away}\\. 팀매치 리뷰를 남겨보세요\\.$`));
+    expect(bodyOf('user-home')).toMatch(new RegExp(`^${home} · .+\\. \\(테스트 팀매치\\) 팀매치 리뷰를 남겨보세요\\.$`));
+    expect(bodyOf('user-away')).toMatch(new RegExp(`^${away} · .+\\. \\(테스트 팀매치\\) 팀매치 리뷰를 남겨보세요\\.$`));
   });
 
   describe('리그 결과 확정 (Task 180 G7)', () => {
@@ -263,9 +263,9 @@ describe('TeamMatchCompletionNotificationService', () => {
 
       const data = createMany.mock.calls[0][0].data as Array<Record<string, unknown>>;
       expect(data.map((row) => [row.recipientUserId, row.body])).toEqual([
-        ['home-scorer', '가을 리그 2주차 · 성수 FC 2 : 1 망원 FC · 승리. 내 기록 1골 1도움이에요.'],
-        ['home-owner', '가을 리그 2주차 · 성수 FC 2 : 1 망원 FC · 승리.'],
-        ['away-manager', '가을 리그 2주차 · 성수 FC 2 : 1 망원 FC · 패배.'],
+        ['home-scorer', '승리 · 성수 FC 2 : 1 망원 FC. 내 기록 1골 1도움이에요. (가을 리그 2주차)'],
+        ['home-owner', '승리 · 성수 FC 2 : 1 망원 FC. (가을 리그 2주차)'],
+        ['away-manager', '패배 · 성수 FC 2 : 1 망원 FC. (가을 리그 2주차)'],
       ]);
       expect(data[0]).toMatchObject({
         title: '경기 결과가 확정됐어요',
@@ -290,8 +290,8 @@ describe('TeamMatchCompletionNotificationService', () => {
         );
         const data = createMany.mock.calls[0][0].data as Array<Record<string, unknown>>;
         expect(data.map((row) => [row.recipientUserId, row.body])).toEqual([
-          ['home-owner', '가을 리그 2주차 · 성수 FC 0 : 3 망원 FC · 몰수패.'],
-          ['away-manager', '가을 리그 2주차 · 성수 FC 0 : 3 망원 FC · 몰수승.'],
+          ['home-owner', '몰수패 · 성수 FC 0 : 3 망원 FC. (가을 리그 2주차)'],
+          ['away-manager', '몰수승 · 성수 FC 0 : 3 망원 FC. (가을 리그 2주차)'],
         ]);
       }
     });

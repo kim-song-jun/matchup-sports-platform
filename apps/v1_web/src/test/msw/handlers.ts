@@ -1582,7 +1582,7 @@ export const v1MswHandlers = [
     const endDate = new Date(endAt);
     if (!(endDate.getTime() > startDate.getTime())) {
       return HttpResponse.json(
-        { status: 'error', statusCode: 422, code: 'SCHEDULE_INVALID_TIME_RANGE', message: 'Schedule end time must be after start time' },
+        { status: 'error', statusCode: 422, code: 'SCHEDULE_INVALID_TIME_RANGE', message: '종료 시각은 시작 시각보다 늦어야 해요.' },
         { status: 422 },
       );
     }
@@ -1658,7 +1658,7 @@ export const v1MswHandlers = [
     const endDate = new Date(endAt ?? v1ScheduleFixture.endAt);
     if (!(endDate.getTime() > startDate.getTime())) {
       return HttpResponse.json(
-        { status: 'error', statusCode: 422, code: 'SCHEDULE_INVALID_TIME_RANGE', message: 'Schedule end time must be after start time' },
+        { status: 'error', statusCode: 422, code: 'SCHEDULE_INVALID_TIME_RANGE', message: '종료 시각은 시작 시각보다 늦어야 해요.' },
         { status: 422 },
       );
     }

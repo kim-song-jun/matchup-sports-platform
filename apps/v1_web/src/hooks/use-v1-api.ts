@@ -718,11 +718,13 @@ export function useV1MyMatches(filters?: ListFilters, options?: { enabled?: bool
   });
 }
 
-export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { enabled?: boolean }) {
+/** `includeRemoved` 는 호스트가 승인을 취소한 매치까지 보여 주는 이력 화면만 켠다 — 기록·공유 목록은 참가한 매치만 읽는다. */
+export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { enabled?: boolean; includeRemoved?: boolean }) {
+  const includeRemoved = mode === 'joined' && options?.includeRemoved === true;
   return useInfiniteQuery({
-    queryKey: [...v1Keys.all, 'me', 'matches', 'infinite', mode] as const,
+    queryKey: [...v1Keys.all, 'me', 'matches', 'infinite', mode, ...(includeRemoved ? ['includeRemoved'] : [])] as const,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => v1Get<CursorPage<V1Match>>('/me/matches', { mode, limit: 50, ...(pageParam ? { cursor: pageParam } : {}) }),
+    queryFn: ({ pageParam }) => v1Get<CursorPage<V1Match>>('/me/matches', { mode, limit: 50, ...(includeRemoved ? { includeRemoved: true } : {}), ...(pageParam ? { cursor: pageParam } : {}) }),
     getNextPageParam: (last) => last.pageInfo?.hasNext ? last.pageInfo.nextCursor ?? undefined : undefined,
     enabled: options?.enabled ?? true,
   });
@@ -1749,6 +1751,16 @@ export function useV1MySchedule(filters?: ListFilters, options?: { enabled?: boo
     queryKey: v1Keys.mySchedule(filters),
     queryFn: () => v1Get<V1MySchedulePage>('/me/schedule', filters),
     enabled: options?.enabled,
+  });
+}
+
+/** 내 일정 목록 화면용 — 서버 커서(`nextCursor`)로 쪽을 이어 받는다. 키가 `mySchedule(filters)` 아래라 기존 무효화가 그대로 닿는다. */
+export function useV1MyScheduleInfinite(filters?: ListFilters) {
+  return useInfiniteQuery({
+    queryKey: [...v1Keys.mySchedule(filters), 'infinite'] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => v1Get<V1MySchedulePage>('/me/schedule', { ...filters, ...(pageParam ? { cursor: pageParam } : {}) }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }
 
@@ -3360,6 +3372,8 @@ type TournamentListFilters = {
   limit?: number;
   /** 목록 표면(전체/정규 대회/정규 리그). 서버 `COMPETITION_LIST_SURFACE` 의 키와 같다. */
   kind?: CompetitionKind;
+  /** 이름·장소 부분 일치(대소문자 무시, 최대 50자). 통합 검색의 「대회」 묶음이 쓴다. */
+  query?: string;
   genderCategory?: 'mixed' | 'male' | 'female';
   /** 관리자가 그 자리 홍보를 켠 것만(`home` 홈 추천, `list` 대회 목록 캐러셀). */
   promo?: 'home' | 'list';

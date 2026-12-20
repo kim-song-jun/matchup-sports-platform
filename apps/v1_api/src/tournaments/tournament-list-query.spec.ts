@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { listTournamentIds } from './tournament-list-query';
+import { countTournamentList, listTournamentIds } from './tournament-list-query';
 
 const token = (value: unknown[]) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -284,5 +284,49 @@ describe('activity-region preference (preferRegionId)', () => {
     ['non-existent timestamp', ['v3', 1, 0, '2026-02-30 10:00:00', 'a']],
   ])('rejects a malformed preference cursor (%s)', async (_label, parts) => {
     expect(await capture({ preferRegionId: 'region-seoul' }, token(parts))).toMatchObject({ rows: [], queried: 0 });
+  });
+});
+
+describe('name search (query)', () => {
+  const run = async (query: Record<string, unknown>) => {
+    const statements: Prisma.Sql[] = [];
+    const queryRaw = jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      statements.push(Prisma.sql(strings, ...values));
+      return [];
+    });
+    await listTournamentIds({ $queryRaw: queryRaw } as never, query as never, { limit: 5 });
+    await countTournamentList({ $queryRaw: queryRaw } as never, query as never);
+    const [list, count] = statements;
+    if (list === undefined || count === undefined) throw new Error('The actual public list query was not built');
+    return { list, count };
+  };
+
+  it('matches title or venue through one bound pattern, on top of the public gates', async () => {
+    const { list, count } = await run({ query: 'KUFF' });
+    for (const statement of [list, count]) {
+      expect(statement.text).toMatch(/\(t\.title ILIKE \$\d+ OR t\.venue ILIKE \$\d+\)/);
+      expect(statement.values.filter((value) => value === '%KUFF%')).toHaveLength(2);
+      expect(statement.text).toContain('t.is_public = true');
+      expect(statement.text).toContain('t.deleted_at IS NULL');
+    }
+  });
+
+  it('trims the term and adds no condition for a blank one', async () => {
+    expect((await run({ query: '  KUFF  ' })).list.values).toContain('%KUFF%');
+    const blank = (await run({ query: '   ' })).list;
+    expect(blank.text).not.toContain('ILIKE');
+    expect(blank.values.some((value) => typeof value === 'string' && value.startsWith('%'))).toBe(false);
+  });
+
+  it.each([
+    ['100%', '%100\\%%'],
+    ['A_B', '%A\\_B%'],
+    ['C\\D', '%C\\\\D%'],
+  ])('escapes the LIKE metacharacters in %s so they match literally', async (term, pattern) => {
+    expect((await run({ query: term })).list.values).toContain(pattern);
+  });
+
+  it('adds no name condition without query', async () => {
+    expect((await run({})).list.text).not.toContain('ILIKE');
   });
 });

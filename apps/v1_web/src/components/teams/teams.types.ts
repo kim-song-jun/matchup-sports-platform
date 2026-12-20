@@ -170,6 +170,8 @@ export type TeamDetailViewModel = {
   justCreated?: boolean;
   /** 팀장·매니저 바로가기 — 운영 메뉴 맨 아래에 묻혀 있던 두 가지를 히어로 바로 아래로(G12 F26). */
   manageShortcuts?: { membersHref: string; editHref: string; inviteHref: string };
+  /** 신고 진입(⋯)을 보일지 — 팀장·매니저이거나 뷰어 상태를 아직 모르면 false. 운영진에게는 팀 관리 메뉴가 그 자리다. */
+  reportable?: boolean;
   /** 팀장·매니저 — 다가오는 경기의 명단·참석명단 버튼(Task 179 팀 A). */
   canManageGameRosters?: boolean;
   /** 팀 내 경기 만들기 버튼 노출 — 팀장·매니저. 경기 명단 권한과 따로 둔다(서버가 최종 판정). */
@@ -250,7 +252,7 @@ export type TeamFormViewModel = {
     sports: Array<{ id: string; name: string }>;
     joinPolicy: 'approval_required' | 'closed';
     membersVisibilityEnabled?: boolean;
-    /** 팀 기록 공개(기본 켬). 끄면 팀원만 팀 기록·선수 기록을 본다. */
+    /** 팀 기록 공개(기본 켬). 끄면 팀원만 팀 전적·팀 선수 순위를 본다. 선수 개인 공개 기록과 대회·리그 결과는 영향이 없다. */
     recordsVisibilityEnabled?: boolean;
     /** 수정 화면에서 정원이 내려갈 수 있는 하한 — 지금 팀원 수. */
     minCapacity?: number;
@@ -335,6 +337,8 @@ export type TeamMembersViewModel = {
   invitations?: {
     /** 초대 링크·여러 명 초대 화면(멤버 모으기) 입구 */
     gatherHref?: string;
+    /** 정원이 찬 팀 — 이메일 초대와 초대 링크를 미리 막고 이유를 보여 준다(서버도 같은 규칙으로 409 TEAM_FULL). */
+    capacityFull?: { memberCount: number; memberGoalCount: number; editHref: string };
     /** 이메일 입력 폼 */
     form: {
       email: string;

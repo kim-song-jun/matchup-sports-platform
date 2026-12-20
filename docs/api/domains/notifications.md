@@ -138,9 +138,10 @@ iOS 예시:
 
 ## Navigation Contract
 
-알림 카드를 탭하면 바로 이동하지 않고 상세 시트를 연다 — 카드 탭은 읽음 처리만 하고, 실제 navigation은
-시트의 CTA에서만 일어난다. 이렇게 하면 읽음 mutation·목록 invalidate·route 이동이 서로 경쟁하지 않고,
-두 줄로 잘리는 카드 대신 시트에 전체 본문을 보여줄 자리가 생긴다. 웹 클라이언트는 `/` 하나로 시작하는
+알림 카드 탭은 읽음 처리를 하고, 카드가 본문을 두 줄로 잘라 보여 주고 있을 때만 상세 시트를 열어 전체 본문을
+보여 준다(시트의 CTA가 navigation). 본문이 비었거나 제목과 같거나 카드에 이미 다 보이면 시트가 더할 글이 없으므로
+카드 탭이 읽음 처리 직후 바로 대상 화면으로 이동한다(읽음 요청은 짧게만 기다리고, 그 안에 실패하면 이동하지 않고 알림함에서 실패를 알린다. 이동이 끝나기 전의 반복 탭은 무시한다). 대상이 없는 알림(`/notifications` 로 대체되는 것)은 갈 곳이 없어 항상
+시트를 연다. 알림함 위쪽 막대의 톱니 아이콘은 `/my/settings/notifications` 로 간다. 웹 클라이언트는 `/` 하나로 시작하는
 동일 origin 상대 경로만 받아들인다 — 절대 URL, protocol-relative URL, 백슬래시 경로, path가 아닌 scheme은
 모두 라우터로 넘기지 않고 `/notifications`로 대체한다.
 
@@ -159,7 +160,7 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
 이벤트는 `activityEnabled`가 아니라 `importantEnabled`로 게이팅된다.
 로그인한 계정에 카카오·Apple 로그인이 연결되거나(`POST /auth/link/{provider}`) 이메일·비밀번호 로그인이 더해지면(`POST /auth/link/email/complete`, 본문 "이메일·비밀번호 로그인이 연결됐어요…") 그 계정에 `social_identity_linked`(targetType `system`, 딥링크
 `/my/settings`)를 남긴다 — 보안 알림이라 알림 설정과 무관하게 항상 남고, 알림함 행은 연결과 같은 트랜잭션 안에서 만든다(푸시·실시간 전달은 커밋 뒤).
-로그인 수단을 직접 떼면(`POST /auth/identities/unlink`) 그 계정에 `social_identity_unlinked`(targetType `system`, 딥링크 `/my/settings`, 본문 "{카카오|Apple|이메일·비밀번호} 로그인이 해제됐어요. 다른 기기는 로그아웃됐어요…")를 같은 방식으로 남긴다 — 해제와 같은 트랜잭션에서 만들고 알림 설정과 무관하다. 해제한 수단을 다시 연결하면 `social_identity_linked` 가 다시 남는다(되살린 행은 id 가 같아 `businessKey` 에 시각을 덧붙인다).
+로그인 수단을 직접 떼면(`POST /auth/identities/unlink`) 그 계정에 `social_identity_unlinked`(targetType `system`, 딥링크 `/my/settings`, 본문 "{카카오|Apple|이메일·비밀번호|네이버} 로그인이 해제됐어요. 다른 기기는 로그아웃됐어요…")를 같은 방식으로 남긴다 — 해제와 같은 트랜잭션에서 만들고 알림 설정과 무관하다. 해제한 수단을 다시 연결하면 `social_identity_linked` 가 다시 남는다(되살린 행은 id 가 같아 `businessKey` 에 시각을 덧붙인다).
 로그인한 계정의 이메일이 새 주소의 인증을 거쳐 바뀌면(`PATCH /me/profile` + `emailChangeToken`, [계정 이메일 변경](./users.md#계정-이메일-변경)) 그 계정에 `email_changed`(targetType `system`, 딥링크 `/my/settings`, 본문 "이메일이 ab***@example.com(으)로 바뀌었어요. 본인이 아니라면 고객센터로 문의해 주세요.")를 같은 방식으로 남긴다. 주소는 앞 두 글자만 남기고 가려서 싣는다. 이메일을 지우는 저장에는 남기지 않는다.
 운영자가 계정에서 휴대폰 번호를 해제하면(`POST /admin/users/:userId/phone/release`) 그 계정에 `phone_released_by_operator`(targetType `system`, 딥링크 `/my/phone-verify`, 본문 "운영자가 이 계정의 휴대폰 번호를 해제했어요…")를 같은 방식으로 남긴다. 번호는 본문에 싣지 않는다.
 
@@ -192,9 +193,9 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
 | 경기 일정 `competition_fixture_scheduled` · `competition_fixture_changed` | 일정이 정해지거나 바뀐 경기의 두 팀 — 팀장·매니저 + 참가 명단의 활성 팀원 | `(대회·리그명) 경기 일정이 정해졌어요` / `…이 바뀌었어요` · `9/30 (수) 01:10 · vs (상대) · (장소) · 외 N경기` | 공개 경기 상세 |
 | 경기 전날 `game_day_before_reminder` | 출전자(대회·리그 팀장·매니저는 기존 "명단 확인"을 받으므로 제외) | `9/30 (수) 01:10 경기가 있어요` / `vs (상대) · (장소).` | 공개 경기 상세 |
 | 킥오프 2시간 전 `game_kickoff_reminder` | 출전자 + 팀장·매니저 | 2시간 뒤 경기가 시작돼요 / `01:10 vs (상대) · (장소). 지금 출전 명단에 있어요.` — 출전자가 아닌 팀장·매니저는 마지막 문장 없음 | 공개 경기 상세 |
-| 리그 결과 확정 `league_team_match_completed` | 팀장·매니저 + 그 공식 결과의 출전자 | 경기 결과가 확정됐어요 / `(리그명) N주차 · 마포 FC 2 : 1 합정 유나이티드 · 승리. 내 기록 1골이에요.` | `/team-matches/:id/result` |
-| 대회 결과 확정 `tournament_match_completed` | 〃 | 대회 경기 결과가 확정됐어요 / `(대회명) · (경기 이름) · 홈 2 : 1 원정 · 승리.` (+ 개인 기록) | `/tournaments/:id/matches/:teamMatchId` |
-| 대회 결과 정정 `tournament_match_result_corrected` | 〃 (정정된 공식 결과의 출전자 기준) | 대회 경기 결과가 정정됐어요 / `(대회명) · (경기 이름) · 홈 2 : 1 원정 · 승리.` — 정정된 스코어 (+ 개인 기록) | `/tournaments/:id/matches/:teamMatchId` |
+| 리그 결과 확정 `league_team_match_completed` | 팀장·매니저 + 그 공식 결과의 출전자 | 경기 결과가 확정됐어요 / `승리 · 마포 FC 2 : 1 합정 유나이티드. 내 기록 1골이에요. ((리그명) N주차)` | `/team-matches/:id/result` |
+| 대회 결과 확정 `tournament_match_completed` | 〃 | 대회 경기 결과가 확정됐어요 / `승리 · 홈 2 : 1 원정. 내 기록 1골이에요. ((대회명) · (경기 이름))` (개인 기록은 골·도움이 있는 출전자에게만) | `/tournaments/:id/matches/:teamMatchId` |
+| 대회 결과 정정 `tournament_match_result_corrected` | 〃 (정정된 공식 결과의 출전자 기준) | 대회 경기 결과가 정정됐어요 / `승리 · 홈 2 : 1 원정. ((대회명) · (경기 이름))` — 정정된 스코어 (+ 개인 기록) | `/tournaments/:id/matches/:teamMatchId` |
 | 토너먼트 진출 `tournament_finals_advanced` | 진출한 팀의 팀장·매니저(활성) | 토너먼트에 진출했어요 / `"(대회명)" · (토너먼트 이름) · N번 시드로 진출했어요. 대진표에서 첫 경기를 확인해 보세요.` — 정규리그+N개 토너먼트에서 운영자가 진출팀을 확정(`PUT …/multi-finals/assignment`)할 때, 이번에 새로 들어간 팀에만 한 번(같은 명단 재확정·순서만 바뀐 경우는 보내지 않음). 대회 알림 설정(`activityEnabled`) | `/tournaments/:id/bracket` |
 | 출전정지 `player_suspension_notice` | 그 팀의 팀장·매니저 + 그 대회·리그의 대회 총괄(활성 배정). 설정은 팀 경기 알림(`teamMatchEnabled`) | 다음 경기에 못 뛰는 선수가 있어요 / `(대회명) · (팀) 다음 경기(11/14 (토) 18:00 vs (상대))에 출전할 수 없는 선수: 김도윤(퇴장 1회), …` | `/teams/:teamId/games/:gameId/roster` (다음 경기 게임이 아직 없으면 `/teams/:teamId/game-rosters`) |
 | 경고 임박 `player_suspension_warning` | 〃 | 경고 한 장이면 정지인 선수가 있어요 / `… 경고 임박 선수: 박서준. 이번 경기에서 경고를 받으면 다음 경기부터 출전정지예요.` | 〃 |
@@ -218,6 +219,7 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
 - **결과 확정**(리그·대회만, 친선 팀매치 완료 알림은 그대로): 공식 결과 참가자 행이 있는 사람이 출전자다 — 명단에서 빠져
   결과 행이 없는 선수, 확정 시점에 팀을 나간 출전자, 계정이 없는 참가자는 받지 않는다. 승패는 받는 사람 팀 기준이고
   (승부차기로 갈리면 `(승부차기 3 : 4)` 를 붙이고 그 결과로 판정), "내 기록 N골 M도움이에요." 는 골·도움이 있는 출전자에게만 붙는다.
+  본문은 `승패 · 홈 N : M 원정. 내 기록 …이에요. (경기명)` 순서다 — 알림함 카드(2줄)와 푸시 잠금화면은 앞부분만 보이므로 결과·점수·내 기록을 앞에 두고, 길어지기 쉬운 경기명은 괄호로 맨 뒤에 둔다. 일반 팀매치 완료 알림도 같은 문장 뒤에 후기 안내가 붙는다.
   경기명은 리그 `(리그명) N주차`(경기일 순번), 대회 `(대회명) · (경기 이름)` — 경기 이름은 화면과 같은 `competitionMatchLabel`
   규칙(조별 `A조 · 조별리그 2라운드`, 조 없는 결선 `4강`, 결선 2차전 `4강 2차`). businessKey
   `team-match-completed:{teamMatchId}:{userId}` · `tournament-fixture-completed:{teamMatchId}:{userId}` 로 정정 재확정에도 한 번이다.
@@ -268,8 +270,10 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
   outbox 키 `team-match-lineup-included:{lineupId}:{userId}`, payload `{ lineupId, userId }`(제출본에 원래 있던 선수는 이때 받지 않는다).
 - **발송 경로**: 일정 생성·취소와 참석명단 포함은 같은 트랜잭션의 outbox 행(`SCHEDULE_CREATED_NOTIFICATION`·
   `SCHEDULE_CANCELLED_NOTIFICATION`·`TEAM_MATCH_LINEUP_INCLUDED_NOTIFICATION`)을 게임 운영 워커가 받아 쓴다(실시간 소켓 이벤트 없음 — 목록 polling 으로 보인다).
-- **밤(KST 21~09시)**: 팀(`teamEnabled`)·경기(`teamMatchEnabled`) 사건 알림은 알림함 행만 남기고 푸시하지 않는다(아침에 몰아 보내지도 않음).
+- **밤(KST 21~09시)**: `NotificationsService` 를 거치는 팀(`teamEnabled`)·경기(`teamMatchEnabled`) 사건 알림은 알림함 행만 남기고 푸시하지 않는다(아침에 몰아 보내지도 않음).
   그 밤이 끝나기(다음 9시) 전에 시작하는 일정·경기에 관한 알림은 밤에도 푸시한다.
+  `WebPushService.sendToUser` 를 직접 부르는 경기 결과 확정(리그·팀매치)·출전정지·경고 임박·기록 연결(승인 요청·승인·거절·만료) 알림은 이 보류를 받지 않고 밤에도 푸시한다.
+  설정 화면의 안내 문장(`NotificationSettingsPageClient`)이 이 목록을 그대로 말하므로, 직접 푸시하는 경로를 더하거나 빼면 문장도 같이 고친다.
 - **참석명단 미제출 안내**(팀장·매니저, `teamEnabled`): 킥오프 2시간 전 알림의 시각이 밤이면 밤이 시작되기 전 마지막 스캔(20:45~21:00)에
   앞당겨 보내고(본문에 킥오프 일시), 그 뒤에 잡힌 경기면 알림함에만 남긴다. 킥오프 시각이 지나도 미제출이면 `경기 시간이 됐어요 — 참석명단을 제출해 주세요`
   를 한 번 보낸다(밤이면 알림함만). 같은 스캔이 어느 경기·팀에 킥오프 2시간 전 안내(앞당긴 것 포함, 이미 보냈으면 키 중복으로

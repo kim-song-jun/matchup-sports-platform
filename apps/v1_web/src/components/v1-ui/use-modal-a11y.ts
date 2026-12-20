@@ -65,6 +65,7 @@ export interface ModalA11yHandles<
  */
 export const MODAL_EXIT_MS = 160;
 
+// tabindex="-1" 도 같은 이유로 거른다 — 방향키로만 이동하는 묶음(탭·라디오)의 선택 안 된 항목은 Tab 이 멈추지 않는다.
 // disabled 는 button 뿐 아니라 input·select·textarea 전부에서 걸러야 한다. 하나라도
 // 빠뜨리면 그 요소가 DOM 마지막에 있을 때 트랩의 last 가 **영원히 포커스를 받지
 // 못하는 요소**가 되어 되감기가 발동하지 않고 Tab 이 밖으로 샌다 — 라디오 그룹
@@ -74,8 +75,9 @@ export const MODAL_EXIT_MS = 160;
 // SUBSTITUTION 2단계처럼)은 자기 파일에서 포커스를 다시 잡아야 하는데, 그때 이 선택자를
 // 복사해 두면 위 주석이 경고하는 drift(disabled 누락 등)가 그대로 재발한다.
 export const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), ' +
-  'select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), ' +
+  'textarea:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), ' +
+  'select:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * 실제로 Tab 이 멈추는 요소만 추린다.
@@ -340,13 +342,18 @@ export function useModalA11y<
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      // 방향키로 옮겨 온 tabindex=-1 항목은 tab stop 이 아니어서 first/last 와 같지 않다 — 문서 위치로 가른다.
+      const stray = active !== null && active !== dialog && dialog.contains(active) && !focusable.includes(active as HTMLElement);
+      const strayAfterLast = stray && Boolean(last.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const strayBeforeFirst = stray && Boolean(first.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_PRECEDING);
       if (e.shiftKey) {
         // 패널 자체에 포커스가 있을 때(initialFocus 'dialog')의 Shift+Tab 도 패널 밖으로 새지 않게 한다.
-        if (document.activeElement === first || document.activeElement === dialog) {
+        if (active === first || active === dialog || strayBeforeFirst) {
           e.preventDefault();
           last.focus();
         }
-      } else if (document.activeElement === last) {
+      } else if (active === last || strayAfterLast) {
         e.preventDefault();
         first.focus();
       }

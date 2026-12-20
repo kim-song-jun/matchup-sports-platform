@@ -9,7 +9,6 @@ import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-g
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useV1CreateTeam, useV1MasterRegions, useV1MasterSports, useV1Profile, useV1TeamDetail, useV1TeamNameAvailability, useV1UpdateTeam, useV1UploadImages } from '@/hooks/use-v1-api';
 import { trackEvent } from '@/lib/analytics';
-import { V1ApiError } from '@/lib/api-client';
 import { getCreatorProfilePrompt, profileEditHref } from '@/lib/creator-profile';
 import { isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
@@ -18,9 +17,10 @@ import { TEAM_NAME_TAKEN_MESSAGE, teamErrorMessage } from '@/lib/team-error-mess
 import { labelToLevelCode } from '@/lib/v1-levels';
 import { formatProvinceWide, toTeamRegionOptions } from '@/lib/v1-regions';
 import type { V1TeamMutationPayload } from '@/types/api';
-import { TeamCreateWizardView } from './teams-create-wizard';
+import { TeamCreateWizardView, type WizardStep } from './teams-create-wizard';
 import { TeamDetailPageSkeleton, TeamFormPageView } from './teams-page';
 import { getRandomTeamLogoPreset } from '@/lib/team-logo-presets';
+import { teamTextLimitErrors } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 import { getTeamFormViewModel } from './teams.view-model';
 
@@ -86,7 +86,11 @@ export function TeamCreatePageClient() {
   const defaultSportId = sports.data?.find((sport) => sport.id === requestedSportId)?.id;
   const selectedSportId = sportId || defaultSportId || '';
   const [touched, setTouched] = useState(false);
-  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(touched);
+  const [wizardStep, setWizardStep] = useState<WizardStep>(1);
+  // Past step 1 the device back goes one step back; only on step 1 does it ask before leaving.
+  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(touched, {
+    stepBack: wizardStep > 1 ? () => setWizardStep((current) => (current > 1 ? ((current - 1) as WizardStep) : current)) : undefined,
+  });
   const profile = useV1Profile();
   const [regionPrefilled, setRegionPrefilled] = useState(false);
   const nameError = useTeamNameError({ name: draft.name, sportId: selectedSportId, regionId });
@@ -99,15 +103,6 @@ export function TeamCreatePageClient() {
     },
     setJoinPolicy,
   });
-
-  const createTeamWithActivityCompatibility = async (payload: V1TeamMutationPayload, draft: TeamDraft) => {
-    try {
-      return await createTeam.mutateAsync(payload);
-    } catch (err) {
-      if (!isUnsupportedActivityFieldsError(err)) throw err;
-      return createTeam.mutateAsync(toLegacyActivityPayload(payload, draft));
-    }
-  };
 
   // 온보딩에서 고른 내 지역으로 채운다(F23). 프로필에 지역이 없으면 비워 두고 직접 고르게 한다.
   const profilePending = profile.isPending;
@@ -144,13 +139,18 @@ export function TeamCreatePageClient() {
     onSubmit: () => {
       if (submitLockRef.current || createTeam.isPending) return;
       setError(null);
+      const overLimit = firstTeamTextLimitError(draft);
+      if (overLimit) {
+        setError(overLimit);
+        return;
+      }
       const payload = buildPayload(draft, selectedSportId, regionId, joinPolicy);
       if (!payload) {
         setError('팀 이름, 종목, 지역을 모두 입력해 주세요.');
         return;
       }
       submitLockRef.current = true;
-      void createTeamWithActivityCompatibility(payload, draft)
+      void createTeam.mutateAsync(payload)
         .then((result) => {
           const sportType = sports.data?.find((sport) => sport.id === selectedSportId)?.code ?? selectedSportId;
           trackEvent('team_create_complete', { sportType });
@@ -191,7 +191,7 @@ export function TeamCreatePageClient() {
   return (
     <>
       {/* 종목 목록이 오는 동안에도 이름·로고는 입력할 수 있어야 한다 — form 을 비우지 않고 로딩만 따로 알린다. */}
-      <TeamCreateWizardView model={model} sportsLoading={sports.isPending && sports.data === undefined} cancelHref={teamMatchReturn ?? undefined} />
+      <TeamCreateWizardView model={model} step={wizardStep} onStepChange={setWizardStep} sportsLoading={sports.isPending && sports.data === undefined} cancelHref={teamMatchReturn ?? undefined} />
       {ConfirmModal}
       {UnsavedChangesModal}
     </>
@@ -234,17 +234,6 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
   const submitLockRef = useRef(false);
   const regionOptions = toTeamRegionOptions(regions.data ?? []);
   const nameError = useTeamNameError({ name: draft.name, sportId, regionId }, teamId);
-  const updateTeamWithActivityCompatibility = async (
-    payload: V1TeamMutationPayload & { version: string; membersVisibilityEnabled?: boolean; recordsVisibilityEnabled?: boolean },
-    draft: TeamDraft,
-  ) => {
-    try {
-      return await updateTeam.mutateAsync(payload);
-    } catch (err) {
-      if (!isUnsupportedActivityFieldsError(err)) throw err;
-      return updateTeam.mutateAsync(toLegacyActivityPayload(payload, draft));
-    }
-  };
 
   useEffect(() => {
     if (!query.data) return;
@@ -332,6 +321,11 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     onSubmit: () => {
       if (submitLockRef.current || updateTeam.isPending) return;
       setError(null);
+      const overLimit = firstTeamTextLimitError(draft);
+      if (overLimit) {
+        setError(overLimit);
+        return;
+      }
       const payload = buildPayload(draft, sportId, regionId, joinPolicy);
       if (!payload || !version) {
         setError('팀 정보를 다시 확인하고 저장해 주세요.');
@@ -350,7 +344,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
         payload.maxLevelCode = null;
       }
       submitLockRef.current = true;
-      void updateTeamWithActivityCompatibility({ ...payload, version, membersVisibilityEnabled, recordsVisibilityEnabled }, draft)
+      void updateTeam.mutateAsync({ ...payload, version, membersVisibilityEnabled, recordsVisibilityEnabled })
         .then((result) => router.push(result.detailRoute ?? `/teams/${teamId}`))
         .catch((err) => {
           if (isGloballyHandledError(err)) return;
@@ -587,62 +581,8 @@ function buildPayload(draft: TeamDraft, sportId: string, regionId: string, joinP
   };
 }
 
-function isUnsupportedActivityFieldsError(err: unknown) {
-  if (!(err instanceof V1ApiError) || err.code !== 'VALIDATION_ERROR') return false;
-  const details = JSON.stringify(err.details ?? '');
-  return ['activityDays', 'activityFrequency', 'activityTimeSlots', 'activityTypes', 'activityMemo'].some((field) => details.includes(field));
-}
-
-function toLegacyActivityPayload<T extends V1TeamMutationPayload>(payload: T, draft: TeamDraft): T {
-  const {
-    activityDays: _activityDays,
-    activityFrequency: _activityFrequency,
-    activityTimeSlots: _activityTimeSlots,
-    activityTypes: _activityTypes,
-    activityMemo: _activityMemo,
-    ...legacyPayload
-  } = payload;
-
-  return {
-    ...legacyPayload,
-    activityAreaText: formatLegacyActivitySummary(draft),
-  } as T;
-}
-
-function formatLegacyActivitySummary(draft: TeamDraft) {
-  const parts = [
-    formatActivityDays(draft.activityDays),
-    formatActivityLabels(draft.activityTimeSlots, {
-      morning: '오전',
-      lunch: '점심',
-      afternoon: '오후',
-      evening: '저녁',
-      late_night: '심야',
-    }).join('/'),
-    draft.activityFrequency
-      ? ({
-          weekly_1: '주 1회',
-          weekly_2: '주 2회',
-          weekly_3: '주 3회',
-          weekly_4_plus: '주 4회 이상',
-          biweekly_1: '격주 1회',
-          irregular: '비정기',
-        } as Record<string, string>)[draft.activityFrequency]
-      : null,
-    formatActivityLabels(draft.activityTypes, {
-      regular_meetup: '정기 모임',
-      friendly_match: '친선 경기',
-      team_match: '팀매치',
-      tournament_prep: '대회 준비',
-      training: '훈련/레슨',
-      free_participation: '자유 참여',
-      beginner_friendly: '초보 환영',
-      competitive: '실력 중심',
-    }).join('/'),
-    draft.activityMemo.trim(),
-  ].filter(Boolean);
-
-  return parts.join(' · ').slice(0, 500) || null;
+function firstTeamTextLimitError(draft: TeamDraft) {
+  return Object.values(teamTextLimitErrors(draft))[0] ?? null;
 }
 
 function normalizeHydratedActivityMemo(profile: {
@@ -668,6 +608,8 @@ function extractMemoFromLegacyActivitySummary(value: string) {
   const parts = value.split(' · ').map((part) => part.trim()).filter(Boolean);
   if (parts.length <= 1) return value;
 
+  // 메모 자체에 ' · ' 가 든 경우("우천 시 실내 · 평일")를 요약으로 오해해 잘라내지 않도록, 마지막 앞 조각이 모두 요약 토큰일 때만 요약으로 본다.
+  if (!parts.slice(0, -1).every(isKnownActivitySummaryPart)) return value;
   const last = parts[parts.length - 1];
   return isKnownActivitySummaryPart(last) ? '' : last;
 }
@@ -698,19 +640,9 @@ function isKnownActivitySummaryPart(value: string) {
     '실력 중심',
   ]);
   if (known.has(value)) return true;
+  // 요일 묶음은 둘 이상일 때만 요약 토큰이다("월·수·금"). 요일 하나("화")는 메모의 첫 글자와 구분되지 않는다.
+  if (/^[월화수목금토일](?:·[월화수목금토일])+$/.test(value)) return true;
   return value.split(/[·/]/).map((part) => part.trim()).filter(Boolean).every((part) => known.has(part));
-}
-
-function formatActivityDays(days: string[]) {
-  const ordered = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].filter((day) => days.includes(day));
-  if (ordered.length === 7) return '매일';
-  if (ordered.join(',') === 'mon,tue,wed,thu,fri') return '평일';
-  if (ordered.join(',') === 'sat,sun') return '주말';
-  return formatActivityLabels(ordered, { mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토', sun: '일' }).join('·');
-}
-
-function formatActivityLabels(values: string[], labels: Record<string, string>) {
-  return values.map((value) => labels[value]).filter(Boolean);
 }
 
 function parseDraftLevelRange(value: string) {

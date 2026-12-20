@@ -120,8 +120,7 @@ export type TournamentFixtureFieldResult = {
  *
  * `Idempotency-Key` is enforced as real idempotency, not just an audit
  * correlation id (finding #9): every mutation locks a durable, per-actor
- * scope with `pg_advisory_xact_lock` (mirroring
- * apps/v1_api/src/game-operations/result-escalation-mutation.service.ts),
+ * scope with `pg_advisory_xact_lock`,
  * then looks up `V1IdempotencyRecord` (already migrated in
  * 20260729000100_v1_game_operations, no new migration needed here). A replay
  * with the same key and the same request-body hash returns the original,

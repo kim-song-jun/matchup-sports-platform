@@ -6,6 +6,7 @@ import type {
   TeamMatchListViewModel,
   TeamMatchStateViewModel,
 } from './team-matches.types';
+import { describeDetailLoadError } from '@/lib/detail-load-error';
 
 // 이 배열은 (a) 목록/상세 API 응답이 도착하기 전 로딩 스켈레톤 값, (b) team-matches-page.test.tsx의
 // 순수 프레젠테이션 렌더 픽스처, 이 두 용도로만 쓴다. 실제 매치가 로드된 뒤에는
@@ -116,7 +117,7 @@ export function getTeamMatchStateViewModel(state: 'empty' | 'error'): TeamMatchS
     },
     error: {
       title: '팀매치 목록을 불러오지 못했어요',
-      description: '일시적으로 목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+      description: '일시적으로 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
       matches: [],
     },
   }[state];
@@ -132,6 +133,12 @@ export function getTeamMatchStateViewModel(state: 'empty' | 'error'): TeamMatchS
       count: copy.matches.length,
     },
   };
+}
+
+/** 팀매치 한 건을 못 불러왔을 때의 화면 모델 — 목록 오류 문구를 그대로 쓰지 않고 오류 종류별로 안내한다. */
+export function getTeamMatchDetailErrorViewModel(error: unknown, retry: () => void): TeamMatchStateViewModel {
+  const { title, description, retryable } = describeDetailLoadError(error, '팀매치');
+  return { ...getTeamMatchStateViewModel('error'), title, description, retry: retryable ? retry : undefined };
 }
 
 export function getTeamMatchDetailViewModel(mode: SkeletonMode = 'default'): TeamMatchDetailViewModel {

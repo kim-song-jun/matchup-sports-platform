@@ -71,6 +71,20 @@ describe('로그인 화면', () => {
     expect(screen.queryByText(/동의하는 것으로 간주돼요/)).not.toBeInTheDocument();
   });
 
+  it('하단 링크는 글자 크기는 그대로 두고 누를 영역만 44px 로 넓힌다', () => {
+    renderWithClient(<LoginPageView model={getLoginViewModel(null)} />);
+
+    for (const name of ['회원가입', '이용약관', '개인정보 처리방침']) {
+      expect(screen.getByRole('link', { name })).toHaveClass('tm-tap-44');
+    }
+  });
+
+  it('돌아갈 곳이 있는 로그인 화면의 회원가입 링크는 그 곳을 들고 간다', () => {
+    renderWithClient(<LoginPageView model={getLoginViewModel('/tournaments/t1/my')} />);
+
+    expect(screen.getByRole('link', { name: '회원가입' })).toHaveAttribute('href', '/terms?mode=signup&redirect=%2Ftournaments%2Ft1%2Fmy');
+  });
+
   // 제목 「같이 뛸 사람을 한 번에 찾아요」 밑에 장점 세 줄을 되풀이하지 않는다 — 소개 페이지와 어긋나는 약속도 함께 사라진다.
   it('제목 아래에 장점 나열을 그리지 않는다', () => {
     const { container } = renderWithClient(<LoginPageView model={getLoginViewModel(null)} />);

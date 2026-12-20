@@ -74,6 +74,7 @@ interface Scenario {
   fixtures: unknown[];
   leagueFixtures: unknown[];
   kind: string;
+  liveWarnings: Array<{ fixtureId: string; warnings: string[] }>;
 }
 
 let scenario: Scenario;
@@ -102,6 +103,7 @@ function defaultScenario(): Scenario {
     })),
     leagueFixtures: [],
     kind: 'regular_tournament',
+    liveWarnings: [],
   };
 }
 
@@ -114,7 +116,7 @@ const server = setupServer(
     if (boardFails) return new HttpResponse(null, { status: 500 });
     const index = cursor === null ? 0 : Number(cursor.replace('c', ''));
     const page = scenario.pages[index];
-    return ok({ items: page.items, nextCursor: page.nextCursor, watermark: 'w', liveWarnings: [] });
+    return ok({ items: page.items, nextCursor: page.nextCursor, watermark: 'w', liveWarnings: scenario.liveWarnings });
   }),
   // 500 응답은 클라이언트 오류 로그 전송을 부른다.
   http.post('*/api/v1/logs/client-error', async ({ request }) => {
@@ -454,6 +456,50 @@ describe('OperationsBoardClient — 확인할 것과 목록', () => {
     }
     expect(within(screen.getByRole('row', { name: /홈8 vs 원정8/ })).getByRole('link')).toHaveTextContent('경기 콘솔 열기');
     expect(within(screen.getByRole('row', { name: /홈1 vs 원정1/ })).getByText('2:1')).toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 시작 지연', () => {
+  // 시스템 시각은 KST 10:15. 서버가 경고를 준 경기(09:45 예정)만 확인할 것에 들어간다.
+  function lateScenario() {
+    const items = [fx(1, 'fld1', kst(D20, '09:45')), fx(2, 'fld1', kst(D20, '10:40'))];
+    scenario.pages = [{ items, nextCursor: null }];
+    scenario.staff = [operator('fld1', '김도윤', null)];
+    scenario.fixtures = items.map((item) => ({ id: item.fixtureId, homeTeamName: `홈${item.fixtureNumber}`, awayTeamName: `원정${item.fixtureNumber}`, homeSlotLabel: null, awaySlotLabel: null }));
+    scenario.liveWarnings = [{ fixtureId: 'f1', warnings: ['START_DELAYED'] }, { fixtureId: 'f2', warnings: [] }];
+  }
+
+  it('서버가 시작 지연으로 알린 경기를 확인할 것에 세고, 켜면 그 경기만 남는다', async () => {
+    lateScenario();
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    const toggle = screen.getByRole('button', { name: '확인할 것 1' });
+    await user.click(toggle);
+
+    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['홈1 vs 원정1']);
+  });
+
+  it('목록 보기의 확인할 것 칸에 얼마나 늦었는지 적고, 늦지 않은 경기는 비워 둔다', async () => {
+    lateScenario();
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    await user.click(screen.getByRole('tab', { name: '목록' }));
+
+    expect(within(screen.getByRole('row', { name: /홈1 vs 원정1/ })).getByText('시작 30분 지남')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /홈2 vs 원정2/ })).queryByText(/시작 .* 지남/)).not.toBeInTheDocument();
+  });
+
+  it('서버 경고가 없으면 예정 시각이 지났어도 확인할 것에 세지 않는다 — 기준은 서버 한 곳이다', async () => {
+    lateScenario();
+    scenario.liveWarnings = [];
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    expect(screen.getByRole('button', { name: '확인할 것 0' })).toBeInTheDocument();
   });
 });
 

@@ -36,6 +36,8 @@ export interface BoardCard {
   action: CardAction | null;
   staffMissing: boolean;
   checks: readonly CheckCode[];
+  /** `START_DELAYED` 일 때 예정 시각이 지난 분(내림). 아니면 null. */
+  startDelayMinutes: number | null;
   isFieldNext: boolean;
 }
 
@@ -159,6 +161,10 @@ export function buildBoardCards(input: BuildBoardCardsInput): BoardCard[] {
       if (!checks.includes(code)) checks.push(code);
     }
     if (staffMissing) checks.push('NO_STAFF_ASSIGNED');
+    const startDelayMinutes =
+      checks.includes('START_DELAYED') && item.scheduledAt !== null
+        ? Math.max(0, Math.floor((now.getTime() - Date.parse(item.scheduledAt)) / 60_000))
+        : null;
 
     const { title, subtitle } = labelFor(item);
     return {
@@ -174,9 +180,27 @@ export function buildBoardCards(input: BuildBoardCardsInput): BoardCard[] {
       action,
       staffMissing,
       checks,
+      startDelayMinutes,
       isFieldNext,
     };
   });
+}
+
+/** `18시간 15분` · `35분` · `2일 3시간`. 큰 단위가 있으면 바로 아래 단위까지만 적는다. */
+export function formatElapsed(minutes: number): string {
+  const days = Math.floor(minutes / (24 * 60));
+  const hours = Math.floor((minutes % (24 * 60)) / 60);
+  const rest = minutes % 60;
+  if (days > 0) return hours > 0 ? `${days}일 ${hours}시간` : `${days}일`;
+  if (hours > 0) return rest > 0 ? `${hours}시간 ${rest}분` : `${hours}시간`;
+  return `${rest}분`;
+}
+
+/** 「확인할 것」 배지에서 코드 기본 라벨을 대신할 글. 기본 라벨로 충분하면 undefined. */
+export function checkLabelOf(card: BoardCard, code: CheckCode): string | undefined {
+  return code === 'START_DELAYED' && card.startDelayMinutes !== null
+    ? `시작 ${formatElapsed(card.startDelayMinutes)} 지남`
+    : undefined;
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;

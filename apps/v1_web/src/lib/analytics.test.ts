@@ -367,3 +367,22 @@ describe('setAnalyticsUserId', () => {
     expect(effectiveUserId()).toBe('hashed-first');
   });
 });
+
+describe('suppressAnalytics', () => {
+  const flag = (id: string) => (window as unknown as Record<string, unknown>)[`ga-disable-${id}`];
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>)['ga-disable-G-TEST123'];
+  });
+
+  it('sets the gtag.js opt-out flag for the configured property', async () => {
+    const { suppressAnalytics } = await loadAnalytics('G-TEST123');
+    suppressAnalytics();
+    expect(flag('G-TEST123')).toBe(true);
+  });
+
+  it('does nothing when the measurement id is unset', async () => {
+    const { suppressAnalytics } = await loadAnalytics('');
+    suppressAnalytics();
+    expect(Object.keys(window).filter((key) => key.startsWith('ga-disable-'))).toEqual([]);
+  });
+});

@@ -1,5 +1,6 @@
 import type { MatchDetailViewModel } from './matches.types';
 import type { V1MatchApiStatus, V1ViewerState } from '@/types/api';
+import { formatMonthDay } from '@/lib/date-utils';
 
 /**
  * 순수 로직이라 별도 모듈로 분리 — matches-client.tsx('use client', React Query/Next
@@ -21,4 +22,41 @@ export function toDetailMode(viewerState: V1ViewerState, status: V1MatchApiStatu
   // 거짓 참가 확정 안내). 별도 'closed' mode로 구분해 중립(회색) 안내로 렌더링한다.
   if (status === 'closed' || status === 'completed' || status === 'expired' || status === 'full' || status === 'in_progress' || status === 'completion_pending' || status === 'on_hold' || status === 'scheduled') return 'closed';
   return 'default';
+}
+
+/**
+ * 호스트가 내 신청·참가를 끝낸 뒤 본인에게 보여 줄 안내. 상태가 끝난 줄 모르고 경기 당일 나가는 일을 막으려는
+ * 것이라 확정 안내(승인 완료 카드)와 같은 자리에 둔다. 매치 자체가 취소됐을 때의 `cancelled_by_host` 는
+ * 매치 취소 안내가 이미 말하므로 제외한다.
+ */
+export function toEndedNotice(
+  viewerState: V1ViewerState,
+  status: V1MatchApiStatus,
+  options: { reason?: string | null; canReapply?: boolean } = {},
+): MatchDetailViewModel['endedNotice'] {
+  if (viewerState !== 'cancelled_by_host' || status === 'cancelled') return null;
+  const reason = options.reason?.trim();
+  return {
+    title: '호스트가 참가 승인을 취소했어요',
+    body: `이제 이 경기의 참가자가 아니에요.${reason ? ` 사유: ${reason}` : ''}${options.canReapply ? ' 다시 참가하고 싶다면 다시 신청해 주세요.' : ''}`,
+  };
+}
+
+/**
+ * 호스트가 신청을 거절한 사람에게 신청 버튼 위에서 거절 사실과 다시 신청할 수 있는지를 알린다. `canReapply` 를
+ * 아직 모르면(자격 확인 중) 제목만 보여 줘서 문장이 바뀌어 보이지 않게 한다. 매치 자체가 취소됐으면 매치 취소 안내가 말한다.
+ */
+export function toRejectedNotice(
+  viewerState: V1ViewerState,
+  status: V1MatchApiStatus,
+  options: { rejectedAt?: string | null; canReapply?: boolean } = {},
+): MatchDetailViewModel['rejectedNotice'] {
+  if (viewerState !== 'rejected' || status === 'cancelled') return null;
+  const day = formatMonthDay(options.rejectedAt);
+  const title = day ? `${day} 신청이 거절됐어요` : '신청이 거절됐어요';
+  if (options.canReapply === undefined) return { title };
+  return {
+    title,
+    body: options.canReapply ? '다시 신청할 수 있어요. 호스트가 한 번 더 확인해요.' : '지금은 이 매치에 다시 신청할 수 없어요.',
+  };
 }

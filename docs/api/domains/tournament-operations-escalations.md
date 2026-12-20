@@ -2,56 +2,18 @@
 
 Result review SLA starts at the submitted host revision. A durable reminder is enqueued at +24 hours UTC and a durable platform-operations escalation at +48 hours. Supersession or a terminal review decision closes the prior jobs; no result is automatically approved.
 
-The authoritative decision is D-01 in the [operational decision table](./games.md#frozen-operational-decision-table). The escalation list/ack/resolve method, fields, actors, and errors are frozen in the [REST registry](../global-contract.md#frozen-rest-and-idempotency-contract), and `V1ResultEscalation` is frozen in the [schema ledger](./games.md#frozen-additive-schema-ledger).
+The authoritative decision is D-01 in the [operational decision table](./games.md#frozen-operational-decision-table), and `V1ResultEscalation` is frozen in the [schema ledger](./games.md#frozen-additive-schema-ledger).
 
-## HTTP contract
+## No HTTP surface
 
-All routes are authenticated and use the `/api/v1` prefix. Responses use the global `{status,data,timestamp}` envelope.
+The `V1ResultEscalation` rows (`kind` `REMINDER` at +24h, `ESCALATION` at +48h) have no list, detail, acknowledge, or resolve endpoint, and no actor reads or mutates them directly. The result review itself is the only action: the platform admin confirms or rejects the submitted result.
 
-| Method and route | Input | Result |
-|---|---|---|
-| `GET /api/v1/tournament-ops/tournaments/:tournamentId/escalations` | optional query `status=PENDING|ACKNOWLEDGED|RESOLVED|CLOSED` | `{items: Escalation[]}` ordered by `dueAt`, then `id` |
-| `GET /api/v1/tournament-ops/tournaments/:tournamentId/escalations/:escalationId` | UUID path parameters | one `Escalation` |
-| `POST /api/v1/tournament-ops/tournaments/:tournamentId/escalations/:escalationId/ack` | mandatory nonblank `Idempotency-Key` header and `{expectedVersion,reason}` | acknowledged `Escalation` plus `replayed` |
-| `POST /api/v1/tournament-ops/tournaments/:tournamentId/escalations/:escalationId/resolve` | mandatory nonblank `Idempotency-Key` header and `{expectedVersion,reason}` | resolved `Escalation` plus `replayed` |
-| `GET /api/v1/tournament-ops/escalations` | optional query `status=PENDING|ACKNOWLEDGED|RESOLVED|CLOSED` | cross-tournament `{items: Escalation[]}` ordered by `dueAt`, then `id` |
-| `GET /api/v1/tournament-ops/escalations/:escalationId` | UUID path parameter | one due `ESCALATION` |
-| `POST /api/v1/tournament-ops/escalations/:escalationId/ack` | mandatory nonblank `Idempotency-Key` header and `{expectedVersion,reason}` | acknowledged due `ESCALATION` plus `replayed` |
-| `POST /api/v1/tournament-ops/escalations/:escalationId/resolve` | mandatory nonblank `Idempotency-Key` header and `{expectedVersion,reason}` | resolved due `ESCALATION` plus `replayed` |
+The rows are used in exactly two ways:
 
-`expectedVersion` is an integer greater than or equal to `0`. `reason` is a string of 1 to 1,000 characters; after trimming, an empty reason is rejected. An escalation view contains `id`, `resultRevisionId`, `gameId`, `tournamentId`, `kind`, `dueAt`, `status`, `ackByUserId`, `resolvedByUserId`, `reason`, `version`, `createdAt`, and `updatedAt`.
+- **Board warning.** The operations board reads the open `ESCALATION` row of a fixture's game and reports `RESULT_REVIEW_OVERDUE` in `liveWarnings` once its `dueAt` has passed ([board contract](./tournament-operations.md)). `REMINDER` rows only drive the +24h reminder notification.
+- **Automatic close.** When the revision's review ends (result becomes official, is voided or discarded, or a newer revision supersedes it), the open rows of that revision are set to `CLOSED` and their pending outbox jobs are completed.
 
-The mutation idempotency scope is `(actorUserId, action, "RESULT_ESCALATION", escalationId, Idempotency-Key)`, and the record is retained 30 days. The header is mandatory and must remain nonblank after trimming; omission or a blank value returns `422 IDEMPOTENCY_KEY_REQUIRED`, and the server never derives a replacement key. Its payload hash covers the trimmed `reason`, `expectedVersion`, and target state. The first successful mutation returns HTTP `200` with `replayed:false`; the same key and payload returns the stored HTTP `200` result with `replayed:true`, while the same key with a different payload returns `409 IDEMPOTENCY_PAYLOAD_CONFLICT`.
-
-## Actor and queue scope
-
-Authorization and queue visibility are deliberately separate:
-
-- A current, unrevoked, unexpired tournament assignment with role `SUPPORT_READONLY` or `TOURNAMENT_DIRECTOR` is a reviewer for that tournament. Both roles may list, view, and acknowledge only due `REMINDER` items. Neither role may resolve an item.
-- An active platform administrator with role `owner` or `ops` is `platform_ops`. This actor may list, view, acknowledge, and resolve only due `ESCALATION` items in either the existing requested tournament queue or the dedicated cross-tournament `/tournament-ops/escalations` queue.
-- Only rows whose `dueAt` is at or before database current time are visible. A different tournament, the wrong queue kind, a future-due row, or an unknown escalation ID is intentionally indistinguishable and returns `404 RESULT_ESCALATION_NOT_FOUND` on detail or mutation.
-
-`SUPPORT_READONLY` and `TOURNAMENT_DIRECTOR` therefore share the implemented reviewer reminder contract. The existing tournament-scoped routes remain available to `platform_ops`; the dedicated global route adds cross-tournament visibility without widening reviewer access. Global routes retain the `ESCALATION` kind and due-time filters, return unknown/reminder/future rows as `404 RESULT_ESCALATION_NOT_FOUND`, and derive every mutation audit `tournamentId` from the fetched escalation row rather than client input.
-
-## State, CAS, and audit
-
-Statuses are `PENDING`, `ACKNOWLEDGED`, `RESOLVED`, and `CLOSED`. Acknowledgement permits only `PENDING→ACKNOWLEDGED`. Resolution permits `PENDING|ACKNOWLEDGED→RESOLVED` and is restricted to `platform_ops`. `RESOLVED` and `CLOSED` are terminal for these actions; `CLOSED` is written when the underlying result lifecycle closes the outstanding row.
-
-Both actions lock the row and compare `expectedVersion` before updating it. A successful action increments `version` exactly once, records the acting user and reason, and creates a `V1OperationAudit` entry with actor, action, tournament, request ID, before/after snapshots, and reason in the same transaction. A stale or lost compare-and-swap returns `409 ESCALATION_VERSION_CONFLICT` without a partial update.
-
-## Errors
-
-| HTTP | Code or condition | Meaning |
-|---|---|---|
-| `422` | validation / `IDEMPOTENCY_KEY_REQUIRED` | malformed UUID, invalid `status`, missing or blank `Idempotency-Key`, non-whitelisted input, non-integer/negative `expectedVersion`, or missing/oversized `reason` |
-| `401` | authentication | no valid authenticated user |
-| `403` | `ESCALATION_SCOPE_DENIED` | no eligible actor scope, or a reviewer attempts resolve |
-| `404` | `RESULT_ESCALATION_NOT_FOUND` | tournament, queue-kind, due-time, or escalation-ID scope does not match |
-| `409` | `IDEMPOTENCY_PAYLOAD_CONFLICT` | the idempotency key was reused with a different mutation payload |
-| `409` | `ESCALATION_REASON_REQUIRED` | `reason` is empty after trimming |
-| `409` | `ESCALATION_VERSION_CONFLICT` | `expectedVersion` is stale or the CAS loses a race |
-| `409` | `ESCALATION_STATE_CONFLICT` | acknowledgement targets a status other than `PENDING` |
-| `409` | `ESCALATION_TERMINAL` | the row is already `RESOLVED` or `CLOSED` |
+The `ACKNOWLEDGED` and `RESOLVED` statuses remain in the database enum, but nothing writes them; the close paths still treat an `ACKNOWLEDGED` row as open so rows written before the endpoints were removed are closed the same way.
 
 <!-- API_CONTRACT_SECTION_BEGIN:Frozen worker lease and retry policy -->
 ### Frozen worker lease and retry policy

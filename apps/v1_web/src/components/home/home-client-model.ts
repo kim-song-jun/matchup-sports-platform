@@ -50,6 +50,9 @@ export function withoutHomeContent(model: HomeViewModel): HomeViewModel {
   };
 }
 
+/** 대기 중인 신청 건수는 개인 매치 신청만 센다 — 그 신청이 모여 있는 「신청·참여 매치」의 개인 매치 목록. */
+const PENDING_APPLICATIONS_HREF = '/my/matches/joined?type=personal';
+
 export function toHomeModel(
   home: V1Home,
   fallback: HomeViewModel,
@@ -70,6 +73,7 @@ export function toHomeModel(
     hasNewNotification: unreadCount > 0,
     chatUnreadCount,
     stats: normalizeStats(home),
+    pendingApplicationsHref: home.summary?.pendingLabel ? PENDING_APPLICATIONS_HREF : undefined,
     teamActivity: home.teamActivity ?? null,
     featuredMatch: normalizeFeaturedMatch(home, recommendedMatches),
     recommendedMatches,

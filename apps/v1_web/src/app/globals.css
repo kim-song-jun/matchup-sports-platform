@@ -905,7 +905,9 @@ button:disabled {
      50% 를 썼다면 padding-top(8px)과 padding-bottom(max(16px, safe-bottom))이
      비대칭이라 safe-area 유무에 따라 4px~13px 씩 어긋난다(실측). */
   grid-column: 1 / -1;
-  grid-row: 1;
+  /* 끝 줄을 명시한다 — 끝이 auto 면 absolute 아이템의 영역이 nav 의 padding 가장자리까지 늘어나
+     아래 패딩(≥16px)만큼 슬롯이 탭보다 커지고, 그 50% 를 기준으로 한 pill 이 아이콘 아래로 밀린다. */
+  grid-row: 1 / 2;
   /* 슬롯 폭 = 탭 1칸 폭(`calc(100% / tabCount)`, shell.tsx BottomNav 의 인라인
      style — 탭 개수가 하드코딩에 묶이지 않도록 기존 grid-template-columns 계산과
      같은 방식을 따른다). transform 의 `100%` 는 요소 자기 자신의 폭을 가리키므로,
@@ -914,7 +916,6 @@ button:disabled {
      없다. */
   /* transform 만 바뀌므로 transform 하나만 전환한다 — transition-all 금지. */
   transition: transform var(--duration-base) var(--ease-standard);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
   pointer-events: none;
   z-index: 0;
 }
@@ -1643,8 +1644,10 @@ button:disabled {
   color: var(--blue700);
 }
 
+/* 회원가입·이용약관·개인정보 처리방침·사업자 정보 링크의 44px 누름 영역이 서로 겹치지 않게 간격을 둔다
+   (줄 중심 사이 ≥ 44px — 겹치면 뒤에 오는 링크가 눌림을 가져간다). */
 .tm-auth-policy {
-  margin-top: 16px;
+  margin-top: 24px;
   text-align: center;
   line-height: 1.6;
 }
@@ -1654,7 +1657,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  margin-top: 8px;
+  margin-top: 16px;
   color: var(--text-muted);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -2299,6 +2302,83 @@ button:disabled {
   border: 1px solid var(--tint-blue-border);
   border-radius: var(--radius-container);
   background: var(--blue50);
+}
+
+/* /my/settings/notifications — 켜져 있어도 이 기기에서는 닿지 않는 알림을 그 스위치 바로 아래에서 밝힌다. */
+.tm-noti-channel-note {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-2) var(--spacing-2) var(--spacing-4);
+}
+
+.tm-noti-channel-note-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--orange700);
+}
+
+.tm-noti-channel-note-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.tm-noti-channel-note-action {
+  flex: 0 0 auto;
+  color: var(--blue700);
+  font-weight: 700;
+}
+
+/* 푸시를 받을 수 없는 브라우저 안내 카드: 아이콘 + 제목·설명, 아래에 전체 폭 버튼. */
+.tm-noti-unsupported {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+}
+
+.tm-noti-unsupported-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+}
+
+.tm-noti-unsupported-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-field);
+  background: var(--grey100);
+  color: var(--text-muted);
+}
+
+.tm-noti-unsupported-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tm-noti-unsupported-body .tm-text-caption {
+  margin-top: var(--spacing-1);
+}
+
+/* 앱 설치 안내 시트 */
+.tm-app-install-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-3);
+  padding: 0 var(--spacing-1) var(--spacing-2);
+}
+
+.tm-app-install-guide-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-2);
+}
+
+.tm-app-install-guide .tm-text-caption {
+  margin: 0;
 }
 
 /* [대진표 12px 인라인 정리] 캡션(400)보다 한 단 강조가 필요하지만 3단계 라벨
@@ -3059,6 +3139,23 @@ label.tm-btn:focus-within {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+}
+
+/* 이번 달 경기 부제의 「대기 중인 신청 N건」 링크 — 글자 줄(16px)은 그대로 두고 누르는 영역만 44px 로 넓힌다. */
+.tm-home-pending-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--spacing-11);
+  margin: calc((16px - var(--spacing-11)) / 2) 0;
+  color: var(--blue700);
+  font-weight: 600;
+}
+
+.tm-home-pending-link:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
 }
 
 .tm-featured-media {
@@ -4421,7 +4518,8 @@ label.tm-btn:focus-within {
 
 .tm-match-detail {
   min-height: 100%;
-  padding-bottom: calc(176px + var(--v1-shell-safe-bottom));
+  /* 거절 안내가 붙으면 하단 고정 줄이 176px 보다 커진다 — 잰 높이만큼 비워 마지막 카드가 가려지지 않게 한다. */
+  padding-bottom: max(calc(176px + var(--v1-shell-safe-bottom)), calc(var(--tm-create-cta-height, 0px) + 16px));
 }
 
 /* Tournament detail owns a mobile/tablet fixed CTA. Its terminal content must clear the
@@ -5295,6 +5393,30 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   text-align: center;
 }
 
+.tm-hero-team {
+  display: block;
+}
+
+/* Label / name / details rows are shared by both team cells, so a name that wraps on one side keeps the other
+   side's rating line level with it. Engines without subgrid keep the stacked layout above. */
+@supports (grid-template-rows: subgrid) {
+  .tm-team-vs-row.tm-team-vs-row-paired {
+    grid-template-rows: auto auto auto;
+    row-gap: 0;
+  }
+
+  .tm-team-vs-row-paired > .tm-hero-team {
+    display: grid;
+    grid-row: 1 / span 3;
+    grid-template-rows: subgrid;
+    align-self: stretch;
+  }
+
+  .tm-team-vs-row-paired > :nth-child(1) { grid-column: 1; }
+  .tm-team-vs-row-paired > :nth-child(2) { grid-column: 2; grid-row: 1 / span 3; }
+  .tm-team-vs-row-paired > :nth-child(3) { grid-column: 3; }
+}
+
 .tm-team-match-images-grid { display: grid; gap: 12px; margin-top: 12px; }
 .tm-team-match-images-grid > * { min-width: 0; }
 .tm-team-match-image-stage { display: flex; align-items: center; justify-content: center; height: 200px; margin: 12px 0; }
@@ -5754,15 +5876,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   color: var(--text-caption);
 }
 
-/* iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다 — 폰 폭에서만 입력 글자를 16px 로 올린다.
- * .tm-input(위쪽)과 .tm-list-search-field 의 기본 15px 뒤에 와야 이긴다. */
-@media (max-width: 767px) {
-  .tm-input,
-  .tm-list-search-field {
-    font-size: var(--font-size-input);
-  }
-}
-
 .tm-list-search-clear,
 .tm-list-search-submit {
   width: 44px;
@@ -6170,6 +6283,9 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   position: absolute;
   top: var(--spacing-3);
   right: var(--spacing-3);
+  /* 공유 옆에 신고 ⋯ 가 나란히 놓이는 팀이 있어 한 줄로 가운데 맞춘다. */
+  display: flex;
+  align-items: center;
   /* z-index 를 주지 않는다 — 주면 쌓임 맥락이 생겨 이 안에 그려지는 ⋯ 메뉴 바텀시트(스크림 z 38·시트 z 40)가 그 층에
    * 갇히고, 탭 막대(z 10)·팀 채팅 버튼(z 30)이 시트 위로 올라온다(2026-12-01 alpha). 문서 순서만으로 배너 위에 그려진다. */
 }
@@ -9004,6 +9120,13 @@ textarea.tm-chat-input-placeholder::placeholder {
   font-weight: 800;
 }
 
+/* 실패 안내는 열려 있는 상세 시트(--z-modal) 위에도 보여야 한다. */
+.tm-notification-toast-error {
+  background: var(--red50);
+  color: var(--red700);
+  z-index: var(--z-modal-top);
+}
+
 .tm-notification-section {
   margin-bottom: 20px;
 }
@@ -11132,7 +11255,6 @@ button:has(> .tm-toggle):focus-visible {
   padding: 8px 12px; min-height: 36px;
 }
 .tm-bk2-row[data-winner=true] { background: var(--blue50); }
-.tm-bk2-row[data-loser=true]  { opacity: 0.55; }
 
 /* 팀명 — 줄임표 방지를 위해 최대 6자 표시, 넘으면 11px */
 .tm-bk2-name {
@@ -11151,6 +11273,13 @@ button:has(> .tm-toggle):focus-visible {
   min-width: 18px; text-align: right; line-height: 1; flex-shrink: 0;
 }
 .tm-bk2-row[data-winner=true] .tm-bk2-score { color: var(--blue700); }
+/* No opacity on the loser row: it would drag name and score below 4.5:1. The muted text colour carries the de-emphasis. */
+.tm-bk2-row[data-loser=true] .tm-bk2-name,
+.tm-bk2-row[data-loser=true] .tm-bk2-score { color: var(--text-muted); }
+/* The win badge sits right after the name; the score stays on the right edge. */
+.tm-bk2-row[data-won=true] .tm-bk2-name { flex: 0 1 auto; }
+.tm-bk2-row[data-won=true] .tm-bk2-score { margin-left: auto; }
+.tm-bk2-win { flex-shrink: 0; }
 
 /* 구분선 */
 .tm-bk2-divider { height: 1px; background: var(--grey100); }
@@ -14452,4 +14581,17 @@ a.tm-rank-sheet-name {
 
 .tm-schedule-visibility-text .tm-text-body {
   color: var(--text-caption);
+}
+
+/* iOS zooms the page when a field under 16px takes focus, so phone widths raise field text to 16px.
+ * This block must stay after every rule it overrides (same specificity, later wins). New text fields
+ * with their own font-size must be added here. */
+@media (max-width: 767px) {
+  .tm-input,
+  .tm-list-search-field,
+  .tm-region-sheet-search input,
+  .tm-reviews-searchbar input,
+  textarea.tm-chat-input-placeholder {
+    font-size: var(--font-size-input);
+  }
 }

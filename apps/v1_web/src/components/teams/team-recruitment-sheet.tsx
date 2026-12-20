@@ -355,7 +355,7 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
     setError(null);
     mutation.mutate(action, {
       onSuccess: done,
-      onError: (err) => setError(extractErrorMessage(err, '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')),
+      onError: (err) => setError(extractErrorMessage(err, '처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
     });
   };
 

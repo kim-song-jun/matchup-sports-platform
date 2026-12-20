@@ -1,20 +1,21 @@
 import { V1ApiError } from './api-client';
 import { LOGIN_METHOD_UNLINKED_CODE } from './auth-error-codes';
-import type { V1LinkableProvider, V1UnlinkableProvider } from '@/types/api';
+import type { V1LinkableProvider, V1SignInProvider, V1UnlinkableProvider } from '@/types/api';
 
 /** 로그인 방법의 이름. 연결·해제 안내, 확인 창, 로그인 실패 안내가 같은 말을 쓴다. */
 export const LOGIN_METHOD_NAME: Record<V1UnlinkableProvider, string> = {
   kakao: '카카오',
   apple: 'Apple',
   email: '이메일',
+  naver: '네이버',
 };
 
 /**
  * 이 계정으로 지금 로그인할 수 있는 수단. 서버가 마지막 수단을 가르는 기준(`canSignIn`)과 같다 —
  * 카카오·Apple, 그리고 비밀번호가 있는 이메일. 네이버는 로그인 경로가 없고, 비밀번호 없는 이메일은 로그인을 열지 못한다.
  */
-export function signInMethods(providers: readonly string[], hasPassword: boolean): V1UnlinkableProvider[] {
-  const methods = new Set<V1UnlinkableProvider>();
+export function signInMethods(providers: readonly string[], hasPassword: boolean): V1SignInProvider[] {
+  const methods = new Set<V1SignInProvider>();
   for (const provider of providers) {
     if (provider === 'kakao' || provider === 'apple' || (provider === 'email' && hasPassword)) methods.add(provider);
   }

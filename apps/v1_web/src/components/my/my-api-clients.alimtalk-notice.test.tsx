@@ -58,6 +58,7 @@ function mockPush(overrides: Partial<ReturnType<typeof useV1PushRegistration>> =
     unsubscribe: vi.fn(),
     permission: 'default',
     isSubscribed: false,
+    isSubscriptionKnown: true,
     isPending: false,
     ...overrides,
   });

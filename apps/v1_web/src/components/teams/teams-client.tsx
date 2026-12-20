@@ -50,7 +50,7 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { teamSharePath } from '@/lib/team-share-route';
 import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/lib/v1-levels';
-import { leagueStateLabel, sentInvitationStatusLabel, teamGenderRuleLabel, teamRecruitmentLabel, teamRoleLabel } from '@/lib/v1-status-labels';
+import { isTeamAtCapacity, leagueStateLabel, sentInvitationStatusLabel, teamGenderRuleLabel, teamRecruitmentLabel, teamRoleLabel } from '@/lib/v1-status-labels';
 import type { CursorPage, V1Team, V1TeamDetail, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
 import { firstSearchParam, TEAM_LIST_PAGE_SIZE, teamListContinuationPath, teamListQueryFilters, teamListSeedPath, toTeamSort, type CursorListSeed } from '@/lib/public-list-seed';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -693,6 +693,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         : undefined,
     recruitStrip,
     justCreated: authVerified && justCreatedParam && query.data.viewer.role === 'owner',
+    reportable: !seeding && !isTeamOperatorRole(query.data.viewer.role),
     manageShortcuts:
       authVerified && isTeamOperatorRole(query.data.viewer.role)
         ? {
@@ -837,6 +838,11 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   const memberItems = members.data?.items ?? [];
   const requestItems = applications.data?.items ?? [];
   const invitationItems = invitationsQuery.data?.items ?? [];
+  const teamGoal = canManageInvitations ? team.data?.profile.memberGoalCount ?? null : null;
+  const inviteCapacityFull =
+    team.data && teamGoal !== null && isTeamAtCapacity({ memberCount: team.data.memberCount, memberGoalCount: teamGoal })
+      ? { memberCount: team.data.memberCount, memberGoalCount: teamGoal, editHref: `/teams/${teamId}/edit` }
+      : undefined;
   const viewerUserId = memberItems.find((member) => member.membershipId === viewerMembershipId)?.userId ?? null;
   const actionPending = changeRole.isPending || removeMember.isPending || rejectApplication.isPending || leaveTeam.isPending;
   const requestRows = mergeApprovedApplications(requestItems, approvedApplications);
@@ -1100,6 +1106,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     invitations: canManageInvitations
       ? {
           gatherHref: `/teams/${teamId}/invite`,
+          capacityFull: inviteCapacityFull,
           form: {
             email: inviteEmail,
             message: inviteMessage,
@@ -1533,7 +1540,7 @@ function buildTeamOperations(
       icon: 'teamMatch',
       label: '팀매치 만들기',
       sub: '이 팀 명의로 새 팀매치를 모집해요.',
-      href: '/team-matches/new/team',
+      href: `/team-matches/new/team?teamId=${encodeURIComponent(team.teamId)}`,
     },
     {
       // 컨택은 채팅방으로 흡수됐다 — 팀컨택 필터가 걸린 채팅 목록으로 보낸다.

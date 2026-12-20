@@ -80,8 +80,8 @@ export function matchScheduleDisplay(
  * (서버 `status=past`, 화면 「지난」 칩과 같은 묶음). 무엇을 기다리는지에 따라 문구가 갈린다.
  * - 경기와 묶인 일정(`teamMatchId`)은 결과가 확정돼야 완료가 된다 → 「결과 대기」.
  * - 팀이 직접 만든 일정(훈련·모임)은 기록할 결과가 없고 끝난 지 24시간 뒤 자동 완료된다 → 중립 「종료」.
- * - 상대팀이 확정되지 않은 채 끝난 경기(`matchConfirmed === false`)는 상대팀 모집 표시를 그대로 따른다.
- * 색만으로 구분하지 않게 글자도 바꾸고(회색 배지), 카드 전체를 흐리게(`isTentative` → opacity)는 하지 않는다 — 지난 일정도
+ * - 상대팀이 확정되지 않은 채 끝난 경기(`matchConfirmed === false`)는 「상대팀 모집 중」 글자를 그대로 따른다.
+ * 색만으로 구분하지 않게 글자도 바꾸고(회색 배지), 끝난 일정은 카드를 흐리게(`isTentative` → opacity) 하지 않는다 — 지난 일정도
  * 읽어야 하는 기록이라 글자 대비를 유지한다.
  */
 export function myScheduleStateDisplay(
@@ -89,14 +89,14 @@ export function myScheduleStateDisplay(
   now: Date,
 ): { stateLabel: string; stateTone: 'default' | 'muted'; isTentative: boolean } {
   const ended = Date.parse(schedule.endAt) <= now.getTime();
-  if (schedule.state === 'SCHEDULED' && ended && schedule.matchConfirmed !== false) {
-    return {
-      stateLabel: matchPhaseLabel(schedule.teamMatchId !== null ? 'awaiting_result' : 'ended'),
-      stateTone: 'muted',
-      isTentative: false,
-    };
-  }
-  return matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
+  const display = matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
+  if (schedule.state !== 'SCHEDULED' || !ended) return display;
+  if (schedule.matchConfirmed === false) return { ...display, isTentative: false };
+  return {
+    stateLabel: matchPhaseLabel(schedule.teamMatchId !== null ? 'awaiting_result' : 'ended'),
+    stateTone: 'muted',
+    isTentative: false,
+  };
 }
 
 /** 공개 범위 이름 — 공개 / 팀 내 공개 / 비공개(2026-12-18 팀 상세 개편). 옛 MEMBERS 값은 팀 내 공개와 같다. */

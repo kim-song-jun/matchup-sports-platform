@@ -107,15 +107,17 @@ describe('MySchedulePage — 빈 상태 / 데이터 렌더링', () => {
       myScheduleItem({ id: 'no-opponent', title: '상대 없이 끝난 경기', type: 'MATCH', teamMatchId: 'tm-2', matchConfirmed: false, startAt: at(-9), endAt: at(-8.9) }),
     ]));
 
-    render(MySchedulePage());
+    const { container } = render(MySchedulePage());
 
     expect(screen.getByRole('link', { name: /다음 훈련/ })).toHaveTextContent('예정');
     expect(screen.getByRole('link', { name: /결과 기다리는 경기/ })).toHaveTextContent('결과 대기');
     expect(screen.getByRole('link', { name: /결과 기다리는 경기/ })).not.toHaveTextContent('예정');
     expect(screen.getByRole('link', { name: /끝난 훈련/ })).toHaveTextContent('종료');
     expect(screen.getByRole('link', { name: /끝난 훈련/ })).not.toHaveTextContent('기록 대기');
-    // 상대팀이 확정되지 않은 채 끝난 경기는 「결과 대기」가 아니다.
+    // 상대팀이 확정되지 않은 채 끝난 경기는 「결과 대기」가 아니라 「상대팀 모집 중」이고, 끝난 일정이라 카드가 흐려지지 않는다.
+    expect(screen.getByRole('link', { name: /상대 없이 끝난 경기/ })).toHaveTextContent('상대팀 모집 중');
     expect(screen.getByRole('link', { name: /상대 없이 끝난 경기/ })).not.toHaveTextContent('결과 대기');
+    expect(container.querySelector('.tm-my-list-stack [style*="opacity"]')).toBeNull();
   });
 
   it('내 참석 상태가 미정/불참이면 (본인 응답이므로) 그 라벨을 그대로 보여준다', () => {

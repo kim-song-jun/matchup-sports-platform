@@ -404,9 +404,11 @@ describe('myScheduleStateDisplay — 끝났는데 예정으로 남은 일정', (
     expect(myScheduleStateDisplay({ ...past, type: 'MATCH' }, NOW).stateLabel).toBe('종료');
   });
 
-  it('상대팀이 확정되지 않은 채 끝난 경기는 「결과 대기」가 아니라 상대팀 모집 표시를 따른다', () => {
+  it('상대팀이 확정되지 않은 채 끝난 경기는 「결과 대기」가 아니라 상대팀 모집 글자를 따르되 흐리게 하지 않는다', () => {
     const open = { ...past, type: 'MATCH' as const, teamMatchId: 'tm-1', matchConfirmed: false };
-    expect(myScheduleStateDisplay(open, NOW)).toEqual({ stateLabel: '상대팀 모집 중', stateTone: 'muted', isTentative: true });
+    expect(myScheduleStateDisplay(open, NOW)).toEqual({ stateLabel: '상대팀 모집 중', stateTone: 'muted', isTentative: false });
+    // 아직 안 끝난 같은 경기는 기존대로 흐리게 보인다.
+    expect(myScheduleStateDisplay({ ...open, endAt: base.endAt }, NOW).isTentative).toBe(true);
   });
 
   it('완료·취소는 지난 일정이어도 원래 라벨', () => {

@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import { ReviewSourcePageClient } from '@/components/reviews/reviews-api-clients';
 import type { V1ReviewSourceType } from '@/types/api';
+
+export const metadata: Metadata = { title: '리뷰 쓰기' };
 
 type ReviewSourceRouteProps = {
   // Next 16 App Router always passes params/searchParams as Promises; the prior unions violated PageProps.

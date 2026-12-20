@@ -39,7 +39,7 @@ import {
 } from './scoreboard-model';
 import { fetchScheduleAllPages } from './use-scoreboard-data';
 
-const FIELDS_FAILED = '구장을 불러오지 못했어요. 한 구장 화면은 잠시 뒤에 다시 골라 주세요';
+const FIELDS_FAILED = '구장을 불러오지 못했어요. 한 구장 화면은 잠시 후에 다시 골라 주세요';
 const COPY_FAILED = '주소를 복사하지 못했어요. 주소를 길게 눌러 복사해 주세요';
 
 /** 상세 화면이 입구를 보일지. 취소 경기는 어느 쪽에서도 세지 않는다. */
@@ -238,7 +238,7 @@ export function ScoreboardEntrySheet({
               {availableOptionMeta.map((item) => {
                 const checked = options[item.key];
                 return (
-                  <label key={item.key} className={styles.optionChip} data-checked={checked ? 'true' : 'false'}>
+                  <label key={item.key} className={`${styles.optionChip} tm-tap-44`} data-checked={checked ? 'true' : 'false'}>
                     <input
                       type="checkbox"
                       className={styles.optionInput}

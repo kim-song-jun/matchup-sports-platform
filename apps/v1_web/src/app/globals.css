@@ -905,7 +905,9 @@ button:disabled {
      50% 를 썼다면 padding-top(8px)과 padding-bottom(max(16px, safe-bottom))이
      비대칭이라 safe-area 유무에 따라 4px~13px 씩 어긋난다(실측). */
   grid-column: 1 / -1;
-  grid-row: 1;
+  /* 끝 줄을 명시한다 — 끝이 auto 면 absolute 아이템의 영역이 nav 의 padding 가장자리까지 늘어나
+     아래 패딩(≥16px)만큼 슬롯이 탭보다 커지고, 그 50% 를 기준으로 한 pill 이 아이콘 아래로 밀린다. */
+  grid-row: 1 / 2;
   /* 슬롯 폭 = 탭 1칸 폭(`calc(100% / tabCount)`, shell.tsx BottomNav 의 인라인
      style — 탭 개수가 하드코딩에 묶이지 않도록 기존 grid-template-columns 계산과
      같은 방식을 따른다). transform 의 `100%` 는 요소 자기 자신의 폭을 가리키므로,
@@ -914,7 +916,6 @@ button:disabled {
      없다. */
   /* transform 만 바뀌므로 transform 하나만 전환한다 — transition-all 금지. */
   transition: transform var(--duration-base) var(--ease-standard);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
   pointer-events: none;
   z-index: 0;
 }
@@ -1643,8 +1644,10 @@ button:disabled {
   color: var(--blue700);
 }
 
+/* 회원가입·이용약관·개인정보 처리방침·사업자 정보 링크의 44px 누름 영역이 서로 겹치지 않게 간격을 둔다
+   (줄 중심 사이 ≥ 44px — 겹치면 뒤에 오는 링크가 눌림을 가져간다). */
 .tm-auth-policy {
-  margin-top: 16px;
+  margin-top: 24px;
   text-align: center;
   line-height: 1.6;
 }
@@ -1654,7 +1657,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  margin-top: 8px;
+  margin-top: 16px;
   color: var(--text-muted);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -5795,15 +5798,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   color: var(--text-caption);
 }
 
-/* iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다 — 폰 폭에서만 입력 글자를 16px 로 올린다.
- * .tm-input(위쪽)과 .tm-list-search-field 의 기본 15px 뒤에 와야 이긴다. */
-@media (max-width: 767px) {
-  .tm-input,
-  .tm-list-search-field {
-    font-size: var(--font-size-input);
-  }
-}
-
 .tm-list-search-clear,
 .tm-list-search-submit {
   width: 44px;
@@ -8881,6 +8875,13 @@ textarea.tm-chat-input-placeholder::placeholder {
   font-weight: 800;
 }
 
+/* 실패 안내는 열려 있는 상세 시트(--z-modal) 위에도 보여야 한다. */
+.tm-notification-toast-error {
+  background: var(--red50);
+  color: var(--red700);
+  z-index: var(--z-modal-top);
+}
+
 .tm-notification-section {
   margin-bottom: 20px;
 }
@@ -11009,7 +11010,6 @@ button:has(> .tm-toggle):focus-visible {
   padding: 8px 12px; min-height: 36px;
 }
 .tm-bk2-row[data-winner=true] { background: var(--blue50); }
-.tm-bk2-row[data-loser=true]  { opacity: 0.55; }
 
 /* 팀명 — 줄임표 방지를 위해 최대 6자 표시, 넘으면 11px */
 .tm-bk2-name {
@@ -11028,6 +11028,13 @@ button:has(> .tm-toggle):focus-visible {
   min-width: 18px; text-align: right; line-height: 1; flex-shrink: 0;
 }
 .tm-bk2-row[data-winner=true] .tm-bk2-score { color: var(--blue700); }
+/* No opacity on the loser row: it would drag name and score below 4.5:1. The muted text colour carries the de-emphasis. */
+.tm-bk2-row[data-loser=true] .tm-bk2-name,
+.tm-bk2-row[data-loser=true] .tm-bk2-score { color: var(--text-muted); }
+/* The win badge sits right after the name; the score stays on the right edge. */
+.tm-bk2-row[data-won=true] .tm-bk2-name { flex: 0 1 auto; }
+.tm-bk2-row[data-won=true] .tm-bk2-score { margin-left: auto; }
+.tm-bk2-win { flex-shrink: 0; }
 
 /* 구분선 */
 .tm-bk2-divider { height: 1px; background: var(--grey100); }
@@ -14329,4 +14336,17 @@ a.tm-rank-sheet-name {
 
 .tm-schedule-visibility-text .tm-text-body {
   color: var(--text-caption);
+}
+
+/* iOS zooms the page when a field under 16px takes focus, so phone widths raise field text to 16px.
+ * This block must stay after every rule it overrides (same specificity, later wins). New text fields
+ * with their own font-size must be added here. */
+@media (max-width: 767px) {
+  .tm-input,
+  .tm-list-search-field,
+  .tm-region-sheet-search input,
+  .tm-reviews-searchbar input,
+  textarea.tm-chat-input-placeholder {
+    font-size: var(--font-size-input);
+  }
 }

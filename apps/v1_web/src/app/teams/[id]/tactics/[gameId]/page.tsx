@@ -1,4 +1,7 @@
+import type { Metadata } from 'next';
 import { TacticsBoardClient } from './tactics-board-client';
+
+export const metadata: Metadata = { title: '전술판' };
 
 export default async function TeamTacticsBoardPage({
   params,

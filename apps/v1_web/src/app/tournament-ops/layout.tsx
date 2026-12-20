@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { RequireAuth } from '@/components/auth/require-auth';
+
+export const metadata: Metadata = { title: '대회 운영' };
 
 /**
  * Task 21 review finding: the live operations console

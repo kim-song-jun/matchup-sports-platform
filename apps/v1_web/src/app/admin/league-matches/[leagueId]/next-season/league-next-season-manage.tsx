@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { AdminPageSkeleton, AdminToasts } from '@/components/admin';
 import { AlertBanner, ErrorState } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 import { useLeagueToast } from '../league-admin-context';

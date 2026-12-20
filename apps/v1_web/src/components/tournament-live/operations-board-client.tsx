@@ -19,9 +19,9 @@ import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import {
   useV1TournamentFields,
   useV1TournamentStaffAssignments,
-  useV1UpdateFixture,
-  useV1UpdateLeagueFixture,
 } from '@/hooks/use-v1-api';
+import { useV1UpdateLeagueFixture } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1UpdateFixture } from '@/hooks/admin/use-v1-admin-tournaments';
 import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/stage-tie-notice';

@@ -5,7 +5,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
-import { useV1ActivePopup, useV1CreateLeagueMatch, useV1MasterRegions, useV1MasterSports, useV1Teams } from '@/hooks/use-v1-api';
+import { useV1MasterRegions, useV1MasterSports, useV1Teams } from '@/hooks/use-v1-api';
+import { useV1CreateLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import { LeagueCreateWizard, type LeagueCreatePrefill } from './league-create-wizard';
 
 const { pushMock, savePeriodsMock, v1GetMock } = vi.hoisted(() => ({ pushMock: vi.fn(), savePeriodsMock: vi.fn(), v1GetMock: vi.fn() }));
@@ -26,18 +28,24 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
   PendingSocialSignupGate: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1ActivePopup: vi.fn(),
-  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
-  useV1AuthMe: vi.fn(() => ({ data: undefined })),
-  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
-  useV1CreateLeagueMatch: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
   useV1Teams: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1CreateLeagueMatch: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1LineupSizeOptions: vi.fn(() => ({
     data: { sportId: 'sport-futsal', supported: true, options: [], defaultMaxPlayers: null, substitutionModes: [], defaultSubstitutionMode: null,
       defaultMaxSubstitutions: null, defaultPeriods: [{ label: '전반', durationMinutes: 20 }, { label: '후반', durationMinutes: 20 }] },
   })),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1ActivePopup: vi.fn(),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));

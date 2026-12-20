@@ -5,11 +5,11 @@ import { ShieldCheck, ShieldMinus, Shield, X, RotateCcw, Calendar, Clock, Activi
 import {
   useV1AdminMe,
   useV1AdminAdmins,
-  useV1AdminUsers,
   useV1GrantAdmin,
   useV1UpdateAdminRole,
   useV1RemoveAdminFromRoster,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-console';
+import { useV1AdminUsers } from '@/hooks/admin/use-v1-admin-moderation';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { v1Get } from '@/lib/api-client';
 import { formatAdminDate } from '@/lib/date-utils';

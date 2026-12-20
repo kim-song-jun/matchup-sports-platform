@@ -261,12 +261,6 @@ export const v1Keys = {
   myTournamentOpsAssignments: () => [...v1Keys.all, 'tournament-ops', 'me', 'assignments'] as const,
 };
 
-/** `chatRooms()` 아래의 방 목록 쿼리 — 필터 없는 목록과 `list` + 필터 변형(방 상세·메시지는 제외). */
-export function isChatRoomListKey(queryKey: readonly unknown[]): boolean {
-  const root = v1Keys.chatRooms();
-  return queryKey.length === root.length || queryKey[root.length] === 'list';
-}
-
 /**
  * 리그 대진이 바뀔 때 함께 무효화할 키. 공개 `leagueMatch` 는 순위·선수 기록 하위 키를 prefix 로 포함하고,
  * `leagueMatches()` 는 칸 채우기로 바뀔 수 있는 리그 상태가 실린 공개 목록이다.

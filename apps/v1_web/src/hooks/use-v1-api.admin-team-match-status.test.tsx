@@ -4,7 +4,8 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useV1AdminTeamMatch, useV1ChangeTeamMatchStatus, useV1MyTeamMatchesInfinite, useV1TeamMatch, useV1TeamMatches } from './use-v1-api';
+import { useV1MyTeamMatchesInfinite, useV1TeamMatch, useV1TeamMatches } from './use-v1-api';
+import { useV1AdminTeamMatch, useV1ChangeTeamMatchStatus } from './admin/use-v1-admin-moderation';
 
 const api = 'http://localhost/api/v1';
 const id = 'status-fixture';

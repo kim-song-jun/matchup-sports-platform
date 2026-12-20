@@ -10,7 +10,6 @@ import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { nextStarValue, STAR_VALUES } from '@/lib/star-rating-keys';
 import {
-  useV1AuthMe,
   useV1Tournament,
   useV1TournamentParticipantCheck,
   useV1MyTournamentReview,
@@ -18,6 +17,7 @@ import {
   useV1UploadImages,
   useV1LeagueMatchPlayerRecords,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { usePublicTournamentPlayerRecords } from '@/components/public-game-records/use-public-game-records';
 import { ProfileAvatar } from '@/components/users/public-profile-client';
 import { TournamentPlayerRecordsSections } from '@/components/public-game-records/player-records-sections';

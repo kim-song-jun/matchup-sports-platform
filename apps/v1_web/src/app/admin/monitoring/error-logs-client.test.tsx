@@ -36,7 +36,8 @@ const DETAIL: V1AdminErrorLogDetail = {
 const useAdminErrorLogsMock = vi.fn();
 const useAdminErrorLogMock = vi.fn();
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useAdminErrorLogs: (...args: unknown[]) => useAdminErrorLogsMock(...args),
   useAdminErrorLog: (...args: unknown[]) => useAdminErrorLogMock(...args),
 }));

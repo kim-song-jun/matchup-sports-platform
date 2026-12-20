@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { READ_RECEIPT_DEBOUNCE_MS } from '@/hooks/use-chat-read-receipt';
 import { V1ApiError, V1_OFFLINE_WRITE_MESSAGE } from '@/lib/api-client';
+import { v1Keys } from '@/lib/query-keys';
 import * as clientErrorReporter from '@/lib/client-error-reporter';
 import { hasStoredV1Session, saveStoredV1Session } from '@/lib/session-storage';
 import type { NotificationsViewModel } from './community.types';
@@ -112,13 +113,14 @@ vi.mock('./community-page', async (importOriginal) => {
   };
 });
 
-function renderWithClient(ui: ReactElement) {
+function renderWithClient(ui: ReactElement, seed?: (queryClient: QueryClient) => void) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
     },
   });
+  seed?.(queryClient);
   // wrapper 옵션이어야 rerender 도 같은 QueryClientProvider 안에서 다시 그려진다.
   return render(ui, {
     wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
@@ -633,9 +635,37 @@ describe('ChatRoomPageClient', () => {
     expect(screen.queryByText('주말 풋살 매치')).not.toBeInTheDocument();
     expect(screen.queryByText('오늘 14:00 경기 인원 확인해 주세요')).not.toBeInTheDocument();
     expect(screen.queryByText('개인매치 상세')).not.toBeInTheDocument();
-    expect(container.querySelector('.tm-chat-context-card')).toBeNull();
-    expect(container.querySelector('.tm-chat-thread .tm-skeleton-page')).not.toBeNull();
+    // Only a placeholder holds the context card's place; the thread shows message-shaped skeleton rows.
+    expect(container.querySelector('.tm-chat-context:not([aria-hidden="true"])')).toBeNull();
+    expect(container.querySelector('.tm-chat-context[aria-hidden="true"] .tm-chat-context-card .tm-skeleton')).not.toBeNull();
+    expect(container.querySelector('.tm-chat-thread .tm-chat-message-row .tm-skeleton')).not.toBeNull();
     expect(container.querySelector('.tm-chat-bubble, .tm-chat-system-message')).toBeNull();
+  });
+
+  it.each([
+    ['답을 기다리는 컨택', 'requested', 1],
+    ['수락된 컨택', 'accepted', 0],
+  ] as const)('목록에서 연 %s 방은 불러오는 동안 컨택 상태 카드 크기의 자리를 데스크톱에서도 잡는다', (_name, status, actionRows) => {
+    hooks.chatRoom.mockReturnValue({ data: undefined, isPending: true, isError: false, refetch: vi.fn() });
+    hooks.chatMessages.mockReturnValue({ data: undefined, isPending: true, isError: false, refetch: vi.fn() });
+    const contact = {
+      contactId: 'contact-1', status, expiresAt: '2026-12-21T00:00:00.000Z', declineReason: null, mySide: 'to',
+      fromTeam: { id: 'team-a', name: '보낸 팀' }, toTeam: { id: 'team-b', name: '우리 팀' },
+    };
+
+    const { container } = renderWithClient(<ChatRoomPageClient roomId="room-contact" />, (queryClient) => {
+      queryClient.setQueryData([...v1Keys.chatRooms(), 'list', { limit: 50 }], {
+        items: [{ roomId: 'room-contact', roomType: 'team_contact', teamContact: contact, lastMessage: null }],
+        nextCursor: null,
+      });
+    });
+
+    const placeholder = container.querySelector('.tm-chat-context[aria-hidden="true"]');
+    expect(placeholder?.classList.contains('tm-hide-desktop')).toBe(false);
+    expect(placeholder?.querySelector('.tm-chat-contact-card')).not.toBeNull();
+    expect(placeholder?.querySelector('.tm-chat-context-card')).toBeNull();
+    const fullRows = [...(placeholder?.querySelectorAll<HTMLElement>('.tm-skeleton') ?? [])].filter((row) => row.style.height === '44px' && !row.style.width);
+    expect(fullRows).toHaveLength(actionRows);
   });
 });
 

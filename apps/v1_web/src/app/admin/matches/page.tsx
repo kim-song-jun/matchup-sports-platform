@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   useV1AdminMatches,
   useV1ChangeMatchStatus,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-moderation';
 import { formatAdminDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';

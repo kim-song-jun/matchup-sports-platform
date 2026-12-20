@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { TieBreakCustomSheet } from '@/components/admin/tournaments/tie-break-custom-sheet';
 import { AlertBanner } from '@/components/v1-ui/primitives';
-import { useV1SetStageTieBreakOrder } from '@/hooks/use-v1-api';
+import { useV1SetStageTieBreakOrder } from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import {
   CUSTOM_TIE_BREAK_NAME,

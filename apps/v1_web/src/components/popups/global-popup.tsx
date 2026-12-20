@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { HOME_AD_POPUP_PATH, useNoticeAllowsHomeAd } from '@/components/ads/home-ad-popup-notice-gate';
 import { HomePopupDialog } from '@/components/home/home-notice-popup';
 import { usePrivacyNoticeTurn } from '@/components/popups/privacy-notice-sheet';
-import { useV1ActivePopup } from '@/hooks/use-v1-api';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import { isSafePopupTargetPath, resolvePopupTargetScreen } from '@/lib/popup-targets';
 import { isScoreboardPath } from '@/lib/scoreboard-route';
 

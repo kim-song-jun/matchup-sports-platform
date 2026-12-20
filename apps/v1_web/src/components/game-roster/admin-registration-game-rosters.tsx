@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
-import { useV1AdminMe } from '@/hooks/use-v1-api';
+import { useV1AdminMe } from '@/hooks/admin/use-v1-admin-console';
 import {
   useV1AdminRegistrationGameRosters,
   useV1ApplyGameRosterBatch,

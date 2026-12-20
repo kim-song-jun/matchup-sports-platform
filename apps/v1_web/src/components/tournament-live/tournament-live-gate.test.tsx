@@ -17,10 +17,12 @@ const mocks = vi.hoisted(() => ({
 // 내 배정 조회(useV1MyTournamentStaffAssignments)만 대체한다. 판정 헬퍼(coversFixture)는
 // 실제 구현을 그대로 쓴다 — "이 경기를 담당하는가" 판정 자체가 이 게이트 테스트의 검증 대상이다.
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AuthMe: (...args: unknown[]) => mocks.useV1AuthMe(...args),
   useV1Tournament: (...args: unknown[]) => mocks.useV1Tournament(...args),
   useV1TournamentStaffAssignments: (...args: unknown[]) => mocks.useV1TournamentStaffAssignments(...args),
   useV1MyTournamentStaffAssignments: (...args: unknown[]) => mocks.useV1MyStaffAssignments(...args),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1AuthMe: (...args: unknown[]) => mocks.useV1AuthMe(...args),
 }));
 
 vi.mock('next/navigation', () => ({

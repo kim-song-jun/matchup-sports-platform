@@ -20,6 +20,9 @@ const api = vi.hoisted(() => ({
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()), ...api,
 }));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()), ...api,
+}));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/tournaments/tournament-1/my', useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),

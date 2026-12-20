@@ -425,6 +425,12 @@ export class ListLeagueMatchesQueryDto {
   @IsIn(['draft', 'active', 'completed'])
   state?: 'draft' | 'active' | 'completed';
 
+  /** 리그 이름·소속 체계 이름 부분 일치(대소문자 무시). 매치·팀 목록의 `query` 와 같은 길이 제한이다. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  query?: string;
+
   @IsOptional()
   @IsString()
   cursor?: string;

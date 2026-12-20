@@ -29,6 +29,9 @@ const sponsor: V1AdminTournamentSponsor = {
 };
 
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1UploadImages: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentSponsors: () => ({
     data: { items: listHolder.empty ? [] : [sponsor] },
     isPending: false,
@@ -39,7 +42,6 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1CreateTournamentSponsor: () => ({ mutate: createMutate, isPending: false }),
   useV1UpdateTournamentSponsor: () => ({ mutate: updateMutate, isPending: false }),
   useV1DeactivateTournamentSponsor: () => ({ mutate: deactivateMutate, isPending: false }),
-  useV1UploadImages: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 describe('TournamentSponsorsTab permissions', () => {

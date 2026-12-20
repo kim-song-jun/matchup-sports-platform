@@ -11,7 +11,7 @@ import {
   useV1AdminTournamentPlayers,
   useV1CarryOverPlayerEligibility,
   useV1UpdatePlayerEligibility,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminTournamentRegistration, V1UpdatePlayerEligibilityPayload } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatRosterBirthDate } from '@/lib/roster-birth-date';

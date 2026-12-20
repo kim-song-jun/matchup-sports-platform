@@ -2,12 +2,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import {
-  useV1ActivePopup,
-  useV1CreateLeagueMatch,
   useV1MasterRegions,
   useV1MasterSports,
   useV1Teams,
 } from '@/hooks/use-v1-api';
+import { useV1CreateLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1ActivePopup } from '@/hooks/use-v1-app-shell';
 import AdminLeagueMatchNewPage from './page';
 
 const { pushMock, savePeriodsMock, v1GetMock } = vi.hoisted(() => ({
@@ -36,14 +36,14 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1ActivePopup: vi.fn(),
-  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
-  useV1AuthMe: vi.fn(() => ({ data: undefined })),
-  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
-  useV1CreateLeagueMatch: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
   useV1Teams: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1CreateLeagueMatch: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   // Sport default periods (futsal 20/20) are what the form prefills.
   useV1LineupSizeOptions: vi.fn(() => ({
     data: {
@@ -60,6 +60,12 @@ vi.mock('@/hooks/use-v1-api', () => ({
       ],
     },
   })),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
+  useV1ActivePopup: vi.fn(),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   // Providers 안의 ThemeProvider가 전역으로 호출한다 — 이 테스트가 <Providers>로 렌더하는 한 필요.
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),

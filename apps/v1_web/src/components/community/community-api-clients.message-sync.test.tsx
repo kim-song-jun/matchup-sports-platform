@@ -224,6 +224,40 @@ describe('채팅 메시지 동기화 — 실제 화면·조회 훅·HTTP', () =>
     expect(posts).toBe(2);
   });
 
+  it('상대가 보낸 메시지의 전체 이벤트는 다시 받지 않고 화면에 붙이고, 그 메시지까지 읽음 처리한다', async () => {
+    // Given an open room whose cached history already holds the other member's earlier message.
+    const peer = { userId: 'user-b', displayName: '상대', profileImageUrl: null };
+    state.messages = [{ ...message('msg-peer-old', '상대의 이전 메시지'), sender: peer, mine: false }];
+    const readMarks: unknown[] = [];
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'PATCH' && request.url.endsWith('/chat/rooms/room-1/me')) {
+        readMarks.push(await request.clone().json());
+      }
+    });
+    renderPage('room');
+    await waitFor(() => expect(screen.getAllByText('상대의 이전 메시지').length).toBeGreaterThan(0));
+    await waitFor(() => expect(clients[0].isFetching()).toBe(0));
+    const reads = { ...state.reads };
+
+    // When the server's full chat:message payload arrives.
+    act(() => {
+      for (const listener of socket.listeners.get('chat:message') ?? []) {
+        listener({
+          roomId: 'room-1', messageId: 'msg-peer-new', messageType: 'text', content: '바로 붙는 메시지',
+          imageUrl: null, shareCard: null, file: null, status: 'sent', sentAt: '2026-10-08T10:05:00.000Z', senderUserId: 'user-b',
+        });
+      }
+    });
+
+    // Then the bubble renders from the cache, with no message or room refetch, and the read mark moves to it.
+    const thread = document.querySelector('.tm-chat-thread') as HTMLElement;
+    await waitFor(() => expect(within(thread).getByText('바로 붙는 메시지')).toBeInTheDocument());
+    await waitFor(() => expect(readMarks).toContainEqual({ lastReadMessageId: 'msg-peer-new' }));
+    await waitFor(() => expect(clients[0].isFetching()).toBe(0));
+    expect(state.reads).toEqual(reads);
+    server.events.removeAllListeners();
+  });
+
   it('발신자 메시지 이벤트만으로 열려 있는 본문과 사이드 목록 미리보기를 함께 갱신한다', async () => {
     // Given the same account's other tab has loaded the old message and preview, on a desktop-width split view.
     setDesktopViewport(true);

@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PublicProfilePageClient } from './public-profile-client';
-import { useV1AuthMe, useV1PublicProfile } from '@/hooks/use-v1-api';
+import { useV1PublicProfile } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import type { V1PublicProfile } from '@/types/api';
 
 // 이 화면은 useShellOverride로 backHref를 게시하지 않는다 — 뒤로가기 목적지는 AppBackLink가 정한다.
@@ -13,6 +14,8 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1PublicProfile: vi.fn(),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1AuthMe: vi.fn(),
 }));
 

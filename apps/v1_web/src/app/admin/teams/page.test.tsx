@@ -24,9 +24,13 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1MasterSports: () => ({ data: [], isPending: false }),
   useV1MasterRegions: () => ({ data: [], isPending: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: hooks.capabilities } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminTeams: (filters: unknown) => hooks.teams(filters),
   useV1ChangeTeamStatus: () => ({ mutate: hooks.mutate, isPending: false }),
-  useV1AdminMe: () => ({ data: { capabilities: hooks.capabilities } }),
   useV1RenameArchivedTeam: () => ({ mutate: vi.fn(), isPending: false }),
   useV1AdminTeam: () => ({
     data: {

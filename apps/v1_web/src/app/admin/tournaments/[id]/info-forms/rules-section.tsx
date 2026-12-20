@@ -12,7 +12,7 @@ import { SixTeamOrderEditor } from '@/components/admin/tournaments/six-team-orde
 import { StageTieBreakSettings } from '@/components/admin/tournaments/stage-tie-break-settings';
 import { TieBreakPresetPicker } from '@/components/admin/tournaments/tie-break-preset-picker';
 import type { TournamentPeriodPhase } from '@/hooks/use-tournament-period-settings';
-import { useV1AdminBracket, useV1AdminTournament, useV1LineupSizeOptions } from '@/hooks/use-v1-api';
+import { useV1AdminBracket, useV1AdminTournament, useV1LineupSizeOptions } from '@/hooks/admin/use-v1-admin-tournaments';
 import { josa } from '@/lib/korean';
 import { saveStep } from '@/lib/sequential-save';
 import { DEFAULT_TEAM_FOUL_THRESHOLD, parseTeamFoulThresholdInput, resolveTeamFoulThreshold, TEAM_FOUL_THRESHOLD_ERROR, TEAM_FOUL_THRESHOLD_HINT } from '@/lib/team-foul-counter';

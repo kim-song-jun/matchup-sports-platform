@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { useV1AuthMe, useV1MyTeams } from '@/hooks/use-v1-api';
+import { useV1MyTeams } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import type { V1TeamGameRosterView } from '@/hooks/use-v1-game-roster';
 import { V1ApiError, v1Get } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';

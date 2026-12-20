@@ -32,6 +32,9 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   useV1GameResultRevisions: () => ({ data: scenario.revisions, isError: false, isLoading: false, isFetching: false, refetch: vi.fn() }),
   useV1TeamMatchLineup: () => ({ data: lineup, isError: false, isLoading: false, isFetching: false, refetch: vi.fn() }),
   useV1GameLineups: () => ({ data: [], isError: false, isLoading: false, isFetching: false, refetch: vi.fn() }),
+}));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
   useV1NotificationUnreadSummary: () => ({ data: undefined, isPending: false }),
 }));
 

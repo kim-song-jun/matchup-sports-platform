@@ -28,11 +28,15 @@ vi.mock('next/navigation', () => ({
 // 개요의 동률 줄(단계 구성)은 overview-section.test.tsx 가 본다.
 vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: () => ({ data: undefined }) }));
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminTournament: () => ({ data: h.tournament, isPending: false, isError: false, error: null, refetch: vi.fn() }),
+  useV1TournamentStaffAssignments: () => ({ data: { items: [] }, isPending: false, isError: false, error: null }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'], adminRole: h.adminRole } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
+  useV1AdminTournament: () => ({ data: h.tournament, isPending: false, isError: false, error: null, refetch: vi.fn() }),
   useV1ChangeTournamentStatus: () => ({ mutate: h.statusMutate, isPending: h.statusPending }),
   useV1UpdateTournamentVisibility: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1TournamentStaffAssignments: () => ({ data: { items: [] }, isPending: false, isError: false, error: null }),
 }));
 
 const FILLED = {

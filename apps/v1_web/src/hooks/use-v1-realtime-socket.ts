@@ -2,11 +2,10 @@ import { hasMemberAccessHint } from '@/hooks/use-member-access';
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { QueryClient, Query } from '@tanstack/react-query';
-import type { Socket } from 'socket.io-client';
-import { getV1Socket } from '@/lib/v1-socket';
-import { isChatRoomListKey, v1Keys } from '@/lib/query-keys';
-import type { V1NotificationsPage } from '@/types/api';
+import { getV1Socket, type V1Socket } from '@/lib/v1-socket';
+import { v1Keys } from '@/lib/query-keys';
 import { isTransientFailure } from '@/lib/api-client';
+import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
 const MAX_RECENT_CHAT_MESSAGES = 100;
@@ -20,21 +19,70 @@ function chatMessageIdentity(payload: unknown): ChatMessageIdentity | null {
   return { roomId: payload.roomId, messageId: payload.messageId };
 }
 
-export function invalidateV1ChatMessageQueries(
+/** A `chat:message` payload (ChatService.sendMessage) complete enough to render without a refetch. */
+type ChatMessageEvent = ChatMessageIdentity & {
+  senderUserId: string;
+  messageType: 'text' | 'image' | 'share' | 'file';
+  content: string;
+  imageUrl: string | null;
+  shareCard: V1ChatShareCard | null;
+  file: V1ChatFile | null;
+  status: string;
+  sentAt: string;
+};
+
+const RENDERABLE_MESSAGE_TYPES: ReadonlySet<string> = new Set(['text', 'image', 'share', 'file']);
+
+function isObjectOrNull(value: unknown): value is object | null {
+  return value === null || typeof value === 'object';
+}
+
+// System lines and partial payloads return null: they change participants/contact state or lack rendered fields.
+function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
+  const identity = chatMessageIdentity(payload);
+  if (!identity || typeof payload !== 'object' || payload === null) return null;
+  const field = (key: string): unknown => (key in payload ? Reflect.get(payload, key) : undefined);
+  const senderUserId = field('senderUserId');
+  const messageType = field('messageType');
+  const content = field('content');
+  const imageUrl = field('imageUrl');
+  const shareCard = field('shareCard');
+  const file = field('file');
+  const status = field('status');
+  const sentAt = field('sentAt');
+  if (typeof senderUserId !== 'string' || typeof messageType !== 'string' || !RENDERABLE_MESSAGE_TYPES.has(messageType)
+    || typeof content !== 'string' || typeof status !== 'string'
+    || typeof sentAt !== 'string' || Number.isNaN(Date.parse(sentAt))
+    || !(imageUrl === null || typeof imageUrl === 'string') || !isObjectOrNull(shareCard) || !isObjectOrNull(file)) return null;
+  if ((messageType === 'image' && !imageUrl) || (messageType === 'share' && !shareCard) || (messageType === 'file' && !file)) return null;
+  return {
+    ...identity,
+    senderUserId,
+    messageType: messageType as ChatMessageEvent['messageType'],
+    content,
+    imageUrl,
+    shareCard: shareCard as V1ChatShareCard | null,
+    file: file as V1ChatFile | null,
+    status,
+    sentAt,
+  };
+}
+
+/**
+ * Refetches the selected chat queries for one message. The same message identity is refetched at most once per
+ * query (the POST response and the socket echo coalesce); a failed read stays retryable.
+ */
+function refreshChatQueriesForMessage(
   queryClient: QueryClient,
   message: ChatMessageIdentity,
-  scope: 'list' | 'room' | 'all' = 'all',
+  select: (query: Query) => boolean,
 ): void {
   const refreshedQueries = refreshedChatMessages.get(queryClient) ?? new WeakMap<object, Set<string>>();
   refreshedChatMessages.set(queryClient, refreshedQueries);
   const root = v1Keys.chatRooms();
   const refresh = new Set<object>();
   for (const query of queryClient.getQueryCache().findAll({ queryKey: root })) {
-    const isList = query.queryKey.length === root.length
-      || (query.queryKey.length === root.length + 2 && query.queryKey[root.length] === 'list'
-        && typeof query.queryKey[root.length + 1] === 'object');
-    const isRoom = query.queryKey[root.length] === message.roomId;
-    if (!((scope !== 'room' && isList) || (scope !== 'list' && isRoom))) continue;
+    if (!select(query)) continue;
     const recent = refreshedQueries.get(query) ?? new Set<string>();
     // A failed read remains visible and retryable; an in-flight/successful read coalesces the POST/event.
     if (recent.has(message.messageId)
@@ -55,10 +103,136 @@ export function invalidateV1ChatMessageQueries(
   void queryClient.invalidateQueries({ queryKey: root, predicate: (query) => refresh.has(query) });
 }
 
+/** A room list query: the unfiltered list or `list` + filters (room details and message pages are excluded). */
+export function isChatListKey(queryKey: readonly unknown[]): boolean {
+  const root = v1Keys.chatRooms();
+  return queryKey.length === root.length
+    || (queryKey.length === root.length + 2 && queryKey[root.length] === 'list' && typeof queryKey[root.length + 1] === 'object');
+}
+
+export function invalidateV1ChatMessageQueries(
+  queryClient: QueryClient,
+  message: ChatMessageIdentity,
+  scope: 'list' | 'room' | 'all' = 'all',
+): void {
+  const root = v1Keys.chatRooms();
+  refreshChatQueriesForMessage(queryClient, message, (query) => {
+    const isList = isChatListKey(query.queryKey);
+    const isRoom = query.queryKey[root.length] === message.roomId;
+    return (scope !== 'room' && isList) || (scope !== 'list' && isRoom);
+  });
+}
+
+/** A settled, non-refetching cache entry: a write now cannot be overwritten by an older in-flight response. */
+function hasSettledData(query: Query): boolean {
+  return query.state.status === 'success' && query.state.fetchStatus === 'idle' && query.state.data !== undefined;
+}
+
+function isCursorPage<T>(data: unknown): data is CursorPage<T> {
+  return typeof data === 'object' && data !== null && 'items' in data && Array.isArray(data.items);
+}
+
+// Server default when the page request names no limit (ChatService.messages).
+const DEFAULT_CHAT_MESSAGES_LIMIT = 30;
+
+/**
+ * Puts a message from another participant into the open room's newest page(s) instead of refetching them.
+ * Returns false when the cache cannot represent it exactly — the caller then refetches the room as before.
+ */
+function applyChatMessageToRoomCache(queryClient: QueryClient, event: ChatMessageEvent): boolean {
+  const messagesKey = v1Keys.chatMessages(event.roomId);
+  const pages = queryClient.getQueryCache().findAll({ queryKey: messagesKey });
+  if (pages.length === 0) return false;
+  let sender: V1ChatMessage | undefined;
+  for (const query of pages) {
+    const filters = query.queryKey[messagesKey.length];
+    // Only newest-first head pages take the message; a cursor/direction page or an unsettled read is refetched.
+    if (filters !== undefined && (typeof filters !== 'object' || filters === null || 'cursor' in filters || 'direction' in filters)) return false;
+    if (!hasSettledData(query) || !isCursorPage<V1ChatMessage>(query.state.data)) return false;
+    sender ??= query.state.data.items.find((item) => item.messageType !== 'system' && item.sender.userId === event.senderUserId);
+  }
+  // The payload carries no profile and no read count; own messages need the server's unreadCount.
+  if (!sender || sender.mine) return false;
+
+  const message: V1ChatMessage = {
+    messageId: event.messageId,
+    sender: sender.sender,
+    messageType: event.messageType,
+    systemEventType: null,
+    content: event.content,
+    imageUrl: event.messageType === 'image' ? event.imageUrl : null,
+    shareCard: event.shareCard,
+    file: event.messageType === 'file' ? event.file : null,
+    status: event.status,
+    sentAt: event.sentAt,
+    mine: false,
+    unreadCount: 0,
+  };
+  const sentAt = Date.parse(event.sentAt);
+  let inserted = false;
+  for (const query of pages) {
+    const filters = query.queryKey[messagesKey.length];
+    const limitValue = typeof filters === 'object' && filters !== null && 'limit' in filters ? filters.limit : undefined;
+    const limit = typeof limitValue === 'number' ? limitValue : DEFAULT_CHAT_MESSAGES_LIMIT;
+    queryClient.setQueryData<CursorPage<V1ChatMessage>>(query.queryKey, (page) => {
+      if (!page || page.items.some((item) => item.messageId === event.messageId)) return page;
+      const at = page.items.findIndex((item) => Date.parse(item.sentAt) < sentAt);
+      const items = [...page.items];
+      items.splice(at < 0 ? items.length : at, 0, message);
+      inserted = true;
+      if (items.length <= limit) return { ...page, items };
+      const kept = items.slice(0, limit);
+      return { ...page, items: kept, pageInfo: { hasNext: true, nextCursor: kept[kept.length - 1].messageId } };
+    });
+  }
+  // A reply moves other readers' read pointers; read counts on my messages only come from the server.
+  const outstandingReceipts = pages.some((query) => {
+    const data = query.state.data;
+    return isCursorPage<V1ChatMessage>(data) && data.items.some((item) => item.mine && (item.unreadCount ?? 0) > 0);
+  });
+  if (inserted && outstandingReceipts) {
+    refreshChatQueriesForMessage(queryClient, event, (query) => pages.includes(query));
+  }
+  return true;
+}
+
+/**
+ * Updates each cached room list's preview, unread count and order for a new message. Lists that cannot be
+ * updated exactly (room not on the page, unsettled read, unknown viewer, partial payload) are refetched.
+ */
+function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMessageIdentity, event: ChatMessageEvent | null): void {
+  const viewerId = queryClient.getQueryData<V1AuthMe>(v1Keys.authMe())?.user?.id;
+  const fallback = new Set<Query>();
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() })) {
+    if (!isChatListKey(query.queryKey)) continue;
+    const data = query.state.data;
+    const room = isCursorPage<V1ChatRoom>(data) ? data.items.find((item) => item.roomId === identity.roomId) : undefined;
+    const previous = room?.lastMessage;
+    if (!event || !viewerId || !hasSettledData(query) || !room
+      || (previous && previous.messageId !== event.messageId && Date.parse(previous.sentAt) > Date.parse(event.sentAt))) {
+      fallback.add(query);
+      continue;
+    }
+    if (previous?.messageId === event.messageId) continue;
+    queryClient.setQueryData<CursorPage<V1ChatRoom>>(query.queryKey, (page) => {
+      if (!page) return page;
+      const updated: V1ChatRoom = {
+        ...room,
+        // Same preview as ChatService.toRoomListItem.
+        lastMessage: { messageId: event.messageId, contentPreview: event.content.slice(0, 80), sentAt: event.sentAt },
+        unreadCount: room.unreadCount + (event.senderUserId === viewerId ? 0 : 1),
+      };
+      // The list is ordered by last message time, so the room that just received one comes first.
+      return { ...page, items: [updated, ...page.items.filter((item) => item.roomId !== identity.roomId)] };
+    });
+  }
+  if (fallback.size > 0) refreshChatQueriesForMessage(queryClient, identity, (query) => fallback.has(query));
+}
+
 const RESYNC_DEBOUNCE_MS = 1000;
 
 function isChatListQuery(query: Query): boolean {
-  return isChatRoomListKey(query.queryKey);
+  return isChatListKey(query.queryKey);
 }
 
 function isChatMessagesQuery(query: Query): boolean {
@@ -84,14 +258,14 @@ function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
 }
 
 type RetainedChatSync = { count: number; release: () => void };
-const retainedChatSync = new WeakMap<QueryClient, WeakMap<Socket, RetainedChatSync>>();
+const retainedChatSync = new WeakMap<QueryClient, WeakMap<V1Socket, RetainedChatSync>>();
 
 /**
  * Registers the socket-level chat listeners (block changes, resync after reconnect / tab return) once per
  * socket and query client, however many hooks ask for them. The returned function releases one hold.
  */
-function retainChatSync(queryClient: QueryClient, socket: Socket): () => void {
-  const sockets = retainedChatSync.get(queryClient) ?? new WeakMap<Socket, RetainedChatSync>();
+function retainChatSync(queryClient: QueryClient, socket: V1Socket): () => void {
+  const sockets = retainedChatSync.get(queryClient) ?? new WeakMap<V1Socket, RetainedChatSync>();
   retainedChatSync.set(queryClient, sockets);
   let entry = sockets.get(socket);
   if (!entry) {
@@ -219,7 +393,9 @@ export function useV1ChatRoomSocket(roomId: string): void {
     const socket = getV1Socket();
     const handler = (payload: unknown) => {
       const message = chatMessageIdentity(payload);
-      if (message?.roomId === roomId) invalidateV1ChatMessageQueries(queryClient, message, 'room');
+      if (message?.roomId !== roomId) return;
+      const event = chatMessageEvent(payload);
+      if (!event || !applyChatMessageToRoomCache(queryClient, event)) invalidateV1ChatMessageQueries(queryClient, message, 'room');
     };
     socket.on('chat:message', handler);
     // The global bridge is absent when the session began after page load; the room must still react itself.
@@ -241,7 +417,7 @@ export function useV1ChatListSocket(enabled = true): void {
     const socket = getV1Socket();
     const handler = (payload: unknown) => {
       const message = chatMessageIdentity(payload);
-      if (message) invalidateV1ChatMessageQueries(queryClient, message, 'list');
+      if (message) applyChatMessageToListCaches(queryClient, message, chatMessageEvent(payload));
     };
     socket.on('chat:message', handler);
     const releaseChatSync = retainChatSync(queryClient, socket);

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { AdminButton } from '@/components/admin';
-import { useV1UpdateFixture } from '@/hooks/use-v1-api';
+import { useV1UpdateFixture } from '@/hooks/admin/use-v1-admin-tournaments';
 import { useV1AssignTournamentSlot } from '@/hooks/use-v1-bracket-canvas';
 import { isFixtureLocked } from '@/lib/bracket-canvas-layout';
 import { pickableCandidates, type MobilePickCandidate } from '@/lib/bracket-canvas-mobile-model';

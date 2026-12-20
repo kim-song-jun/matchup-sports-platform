@@ -2,7 +2,7 @@ import { MatchListPageClient } from '@/components/matches/matches-client';
 import { JsonLd } from '@/components/seo/json-ld';
 import { hasListFilter, MATCH_LIST_FILTER_PARAMS, MATCH_LIST_SEED_PATH } from '@/lib/public-list-seed';
 import { buildPublicMetadata } from '@/lib/seo';
-import { fetchSeoMasterSports, fetchSeoSeed } from '@/lib/seo-list';
+import { fetchSeoMasterSports, fetchSeoSeedWithTime } from '@/lib/seo-list';
 import { buildItemListLd } from '@/lib/structured-data';
 import type { CursorPage, V1Match } from '@/types/api';
 
@@ -22,10 +22,11 @@ export const revalidate = 0;
 
 export default async function MatchesPage({ searchParams }: { searchParams: SearchParams }) {
   const filtered = hasListFilter(await searchParams, MATCH_LIST_FILTER_PARAMS);
-  const [page, sports] = await Promise.all([
-    fetchSeoSeed<CursorPage<V1Match>>(MATCH_LIST_SEED_PATH, 'matches'),
+  const [seeded, sports] = await Promise.all([
+    fetchSeoSeedWithTime<CursorPage<V1Match>>(MATCH_LIST_SEED_PATH, 'matches'),
     fetchSeoMasterSports(),
   ]);
+  const page = seeded?.data;
 
   // 카드와 같은 순서(클라이언트가 가용성순으로 다시 정렬한다)·같은 이름. 필터가 걸리면 화면이 seed 와 달라 내지 않는다.
   const ldItems = page && !filtered ? page.items : [];
@@ -41,7 +42,7 @@ export default async function MatchesPage({ searchParams }: { searchParams: Sear
           )}
         />
       ) : null}
-      <MatchListPageClient seed={page ? { page, sports } : undefined} />
+      <MatchListPageClient seed={page ? { page, sports, fetchedAt: seeded?.fetchedAt } : undefined} />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { fetchPublicV1 } from '@/lib/seo';
+import { fetchPublicV1, fetchPublicV1WithTime } from '@/lib/seo';
 import type { V1MasterSportsResponse, V1Sport } from '@/types/api';
 
 /**
@@ -14,10 +14,23 @@ export async function fetchSeoSeed<T>(
   label: string,
   options: { cache?: 'no-store' } = {},
 ): Promise<T | null> {
+  return readSeed(label, () => fetchPublicV1<T>(path, options));
+}
+
+/** `fetchSeoSeed` with the API response time, for list seeds the client may keep instead of fetching again. */
+export async function fetchSeoSeedWithTime<T>(
+  path: string,
+  label: string,
+  options: { cache?: 'no-store' } = {},
+): Promise<{ data: T; fetchedAt?: number } | null> {
+  return readSeed(label, () => fetchPublicV1WithTime<T>(path, options));
+}
+
+async function readSeed<R>(label: string, read: () => Promise<R | null>): Promise<R | null> {
   try {
-    const data = await fetchPublicV1<T>(path, options);
-    if (data === null) console.error(`[seo] ${label} 목록 서버 프리렌더 404 — 클라이언트 로딩으로 넘긴다`);
-    return data;
+    const result = await read();
+    if (result === null) console.error(`[seo] ${label} 목록 서버 프리렌더 404 — 클라이언트 로딩으로 넘긴다`);
+    return result;
   } catch (error) {
     console.error(`[seo] ${label} 목록 서버 프리렌더 실패 — 클라이언트 로딩으로 넘긴다`, error);
     return null;

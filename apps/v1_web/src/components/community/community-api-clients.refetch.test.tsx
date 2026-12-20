@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-api';
+import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-app-shell';
 import { useV1NotificationSocket } from '@/hooks/use-v1-realtime-socket';
 import { v1Keys } from '@/lib/query-keys';
 import type { CursorPage, V1ChatRoom } from '@/types/api';
@@ -175,6 +175,35 @@ describe('열어 둔 채팅방에 메시지가 들어올 때의 요청 수', () 
     expect(bodies).toEqual([{ lastReadMessageId: 'msg-3' }]);
     expect(count(GET_ROOMS)).toBe(0);
     expect(count(GET_MESSAGES)).toBeLessThanOrEqual(3);
+  });
+
+  it('폰: 상대 메시지의 전체 이벤트가 3건 연달아 와도 방 목록·메시지를 다시 받지 않고 읽음 처리는 한 번이다', async () => {
+    // 캐시된 대화에 같은 발신자의 이전 메시지가 있어야 이벤트만으로 말풍선을 붙일 수 있다.
+    const peer = { userId: 'user-b', displayName: '상대', profileImageUrl: null };
+    state.messages = [{ ...message('msg-old', '이전 메시지'), sender: peer, mine: false }];
+    const { client } = await openRoomAndReadReceipt();
+    const bodies: unknown[] = [];
+    server.use(http.patch('*/api/v1/chat/rooms/room-1/me', async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ status: 'success', timestamp, data: {
+        roomId: 'room-1', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: 'msg-3',
+      } });
+    }));
+
+    for (const [index, id] of ['msg-1', 'msg-2', 'msg-3'].entries()) {
+      emit('chat:message', {
+        roomId: 'room-1', messageId: id, messageType: 'text', content: `새 메시지 ${id}`, imageUrl: null, shareCard: null,
+        file: null, status: 'sent', sentAt: `2026-10-08T10:0${index + 1}:00.000Z`, senderUserId: 'user-b',
+      });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+    }
+    await waitFor(() => expect(count(PATCH_ME)).toBe(1), { timeout: 3000 });
+    await settle(client);
+
+    expect(screen.getAllByText('새 메시지 msg-3').length).toBeGreaterThan(0);
+    expect(bodies).toEqual([{ lastReadMessageId: 'msg-3' }]);
+    expect(count(GET_ROOMS)).toBe(0);
+    expect(count(GET_MESSAGES)).toBe(0);
   });
 
   it('폰: 목록 화면에서 받아 둔 캐시는 읽음 처리 응답으로 그 방만 0 으로 맞추고 목록을 다시 받지 않는다', async () => {

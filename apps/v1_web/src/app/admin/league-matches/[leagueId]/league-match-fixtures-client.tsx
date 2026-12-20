@@ -29,20 +29,20 @@ import { useLeagueToast } from './league-admin-context';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import { useV1Teams } from '@/hooks/use-v1-api';
 import {
   useV1AddLeagueTeam,
   useV1AdminLeagueMatch,
   useV1AdminLeagueTeams,
-  useV1AdminTeam,
   useV1CancelLeagueFixture,
   useV1GenerateLeagueFixtures,
   useV1PreviewLeagueFixtures,
   useV1RecordLeagueForfeit,
   useV1RegenerateLeagueFixtures,
   useV1RemoveLeagueTeam,
-  useV1Teams,
   useV1DeleteLeagueFixture,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-leagues';
+import { useV1AdminTeam } from '@/hooks/admin/use-v1-admin-moderation';
 import {
   useV1ApplyLeagueTemplateExtended,
   useV1CreateManualLeagueFixturesExtended,

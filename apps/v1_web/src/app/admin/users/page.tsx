@@ -6,7 +6,7 @@ import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import {
   useV1AdminUsers,
   useV1ChangeUserStatus,
-} from '@/hooks/use-v1-api';
+} from '@/hooks/admin/use-v1-admin-moderation';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAuthProviders, formatGender, formatUserTitleWithRealName } from '@/lib/format-user';
 import { formatAdminDate } from '@/lib/date-utils';

@@ -2,7 +2,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { TeamListPageClient } from '@/components/teams/teams-client';
 import { firstSearchParam, hasListFilter, TEAM_LIST_FILTER_PARAMS, teamListMetadataPath, teamListSeedPath } from '@/lib/public-list-seed';
 import { buildPublicMetadata } from '@/lib/seo';
-import { fetchSeoMasterSports, fetchSeoSeed } from '@/lib/seo-list';
+import { fetchSeoMasterSports, fetchSeoSeed, fetchSeoSeedWithTime } from '@/lib/seo-list';
 import { buildItemListLd } from '@/lib/structured-data';
 import type { CursorPage, V1Team } from '@/types/api';
 
@@ -25,12 +25,13 @@ export default async function TeamsPage({ searchParams }: { searchParams: Search
   const query = teamListSeedPath(params);
   const cursor = firstSearchParam(params.cursor) ?? undefined;
   const filtered = hasListFilter(params, TEAM_LIST_FILTER_PARAMS);
-  const [page, sports, metadata] = await Promise.all([
-    fetchSeoSeed<CursorPage<V1Team>>(query, 'teams'),
+  const [seeded, sports, metadata] = await Promise.all([
+    fetchSeoSeedWithTime<CursorPage<V1Team>>(query, 'teams'),
     fetchSeoMasterSports(),
     cursor ? fetchSeoSeed<CursorPage<V1Team>>(teamListMetadataPath(params), 'teams metadata') : Promise.resolve(null),
   ]);
 
+  const page = seeded?.data;
   // Filtered routes keep their matching SSR cards, but preserve the existing base-list-only ItemList contract.
   const ldItems = page && !filtered && query === teamListSeedPath() ? page.items : [];
 
@@ -45,7 +46,7 @@ export default async function TeamsPage({ searchParams }: { searchParams: Search
           )}
         />
       ) : null}
-      <TeamListPageClient seed={page ? { page, sports, query, metadata: metadata ?? undefined } : undefined} />
+      <TeamListPageClient seed={page ? { page, sports, query, metadata: metadata ?? undefined, fetchedAt: seeded?.fetchedAt } : undefined} />
     </>
   );
 }

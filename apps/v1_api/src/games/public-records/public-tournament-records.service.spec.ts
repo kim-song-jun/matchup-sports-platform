@@ -1629,3 +1629,42 @@ describe('PublicTournamentRecordsService.getMatch -- 선수 프로필 링크(pro
     expect(result.lineup?.home[0]).toEqual(expect.objectContaining({ profileHref: null }));
   });
 });
+
+describe('PublicTournamentRecordsService.getMatch -- round trips', () => {
+  // Every fake query yields one macrotask, so queries issued together overlap and serial ones do not.
+  function trackInFlight(prisma: PrismaService) {
+    const stats = { inFlight: 0, maxInFlight: 0 };
+    for (const model of Object.values(prisma as unknown as Record<string, Record<string, unknown>>)) {
+      for (const [name, method] of Object.entries(model)) {
+        if (typeof method !== 'function') continue;
+        model[name] = async (...args: unknown[]) => {
+          stats.inFlight += 1;
+          stats.maxInFlight = Math.max(stats.maxInFlight, stats.inFlight);
+          await new Promise((resolve) => setImmediate(resolve));
+          try {
+            return await (method as (...a: unknown[]) => Promise<unknown>)(...args);
+          } finally {
+            stats.inFlight -= 1;
+          }
+        };
+      }
+    }
+    return stats;
+  }
+
+  it('issues the independent follow-up lookups of a live fixture concurrently', async () => {
+    const prisma = buildFakePrisma({
+      scheduledAt: new Date(Date.now() - 10 * 60 * 1000),
+      consentLinks: [{ participantId: ELIGIBLE_PARTICIPANT.id, linkId: 'link-1', userId: 'user-1' }],
+      consentSnapshots: [],
+      events: [],
+      participants: [{ ...ELIGIBLE_PARTICIPANT, userId: 'user-1' }],
+    });
+    const stats = trackInFlight(prisma);
+
+    await new PublicTournamentRecordsService(prisma, NO_ASSIGNMENTS_ACCESS).getMatch(TOURNAMENT_ID, FIXTURE_ID, undefined);
+
+    // live score + consent links + name profiles + result history start together.
+    expect(stats.maxInFlight).toBeGreaterThanOrEqual(4);
+  });
+});

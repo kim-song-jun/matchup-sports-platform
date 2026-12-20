@@ -181,10 +181,13 @@ export class TournamentsReadService {
     // 말하는 "덜 된 것 같다" 가 정확히 그 인상이고, 그러면 우리가 그걸 직접 만드는 것이다.
     // 목록과 **같은 조건**이어야 한다. 목록에만 올리면 카드는 보이는데 누르면 "찾을 수 없어요" 가
     // 뜬다 — 안 보이는 것보다 나쁘다(2026-09-01 실측: draft 리그가 목록 밖인데 `/schedule` 은 200).
-    const row = await findPublicCompetitionDetail(this.prisma, {
-      where: { id: tournamentId },
-      include: TOURNAMENT_DETAIL_INCLUDE,
-    });
+    const [row, publicLiveEnabled] = await Promise.all([
+      findPublicCompetitionDetail(this.prisma, {
+        where: { id: tournamentId },
+        include: TOURNAMENT_DETAIL_INCLUDE,
+      }),
+      isPublicLiveEnabled(this.prisma),
+    ]);
 
     if (!row) {
       throw new NotFoundException({
@@ -193,17 +196,47 @@ export class TournamentsReadService {
       });
     }
 
-    const staffBypass = await this.resolveStaffBypass(user, tournamentId);
+    // 공동 순위·진출 팀은 조별+결선 대회의 공개된 대진표에만 있다 — 그 밖엔 읽지 않는다.
+    const now = new Date();
+    const bracketPublished = isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now);
+    const isLeague = row.kind === V1CompetitionKind.regular_league;
+
+    // No await between creating these promises and the join below: an early rejection would go unhandled.
+    const staffBypassPromise = this.resolveStaffBypass(user, tournamentId);
     // 거울 행에는 tournament-match Details가 없다 — 그 행을 만드는 코드가 전부
     // `TOURNAMENT_KINDS` 게이트 뒤에 있다. 그래서 대회 축 대진으로는 **빈 일정**이 나오고,
     // 화면은 "대진표 준비 중" 을 띄운다(진행 중인 리그 시즌에 뜨면 틀린 말이다).
     // 리그 축에서 같은 목록을 만들어 별도 필드로 싣는다.
     // 대진 목록과 `fixtures[].result` 가 **같은 플래그**를 봐야 한 화면 안에서 갈리지 않는다.
-    const publicLiveEnabled = await isPublicLiveEnabled(this.prisma);
-    const leagueFixtures =
-      row.kind === V1CompetitionKind.regular_league
-        ? await this.leagueCompetitionFixtures(tournamentId, publicLiveEnabled)
-        : [];
+    const leagueFixturesPromise = isLeague
+      ? this.leagueCompetitionFixtures(tournamentId, publicLiveEnabled)
+      : Promise.resolve([]);
+    const groupStandingSummariesPromise =
+      !isLeague && (row.format === 'group_knockout' || row.format === 'league_knockouts') && bracketPublished
+        ? loadGroupStandingSummaries(this.prisma, tournamentId)
+        : Promise.resolve(new Map<string, GroupStandingSummary>());
+    // 이어진 이전 시즌 — 공개 상세의 '이전 시즌 보기'(데스크톱 레일·모바일 본문 카드, 2026-11-06). 공개된 리그만 싣는다.
+    // 독립 리그는 `previousLeagueId` 로 이은 지난 시즌, 리그 체계로 전환해 만든 첫 시즌 티어는 원본 리그다.
+    // 다음 시즌은 다음 리그 안내(`GET /league-matches/:id` 의 nextRound·nextSeasonTiers)가 맡는다.
+    const previousSeasonPromise = (async () => {
+      const linkedPrevious = isLeague && row.previousLeagueId !== null
+        ? await findPublicTournamentOnSurface(this.prisma, ['regular_league'], {
+            where: { id: row.previousLeagueId, deletedAt: null },
+            select: { id: true, title: true },
+          })
+        : null;
+      return linkedPrevious ?? (isLeague ? await findConversionSourceLeague(this.prisma, row) : null);
+    })();
+    const stagePoolsPromise = row.stagePlan && bracketPublished
+      ? loadStageView(this.prisma, tournamentId, row.stagePlan as unknown as StoredStagePlan).then((view) => view.pools)
+      : Promise.resolve(undefined);
+    const [staffBypass, leagueFixtures, groupStandingSummaries, previousSeason, stagePools] = await Promise.all([
+      staffBypassPromise,
+      leagueFixturesPromise,
+      groupStandingSummariesPromise,
+      previousSeasonPromise,
+      stagePoolsPromise,
+    ]);
 
     // 공개 명단 — **참가팀 전부를 한 번에** 읽는다(팀마다 물으면 N+1). 명단과 등번호가 같은
     // 테이블이라 **한 쿼리**로 끝난다.
@@ -211,60 +244,36 @@ export class TournamentsReadService {
     // **감추는 상태면 아예 묻지 않는다.** 예전엔 기본 조회의 include 가 무조건 명단 행과
     // 닉네임 조인을 읽고 presenter 가 통째로 버렸다 — 숨김 상태에서 안 쓰는 PII 인접 필드를
     // 응답 경로에 싣는 것이라 include 에서 뺐다. 쿼리 수는 그대로다: 숨김 1개, 공개 2개.
-    const hideIdentity = row.kind === V1CompetitionKind.regular_league
+    const hideIdentity = isLeague
       ? shouldHideLeagueParticipants(row.status, staffBypass)
       : shouldHideParticipantIdentity(row.status, staffBypass);
-    const rosterByRegistrationId = hideIdentity
-      ? new Map<string, PublicRosterPlayer[]>()
-      : await readPublicRostersForRegistrations(
-          this.prisma,
-          // **화면에 그려지는 등록만** 읽는다. 조회에는 결제 진행 중 3개 상태까지 실리지만
-          // presenter 는 `confirmed`/`waitlisted` 두 개만 그린다 — 나머지 명단을 읽으면
-          // 이 변경이 없앤 "읽고 버린다" 가 규모만 작아진 채 남는다.
-          row.registrations
-            .filter((registration) => isPubliclyListedRegistration(registration.status))
-            .map((registration) => registration.id),
-        );
-
-    // 공동 순위·진출 팀은 조별+결선 대회의 공개된 대진표에만 있다 — 그 밖엔 읽지 않는다.
-    const now = new Date();
-    const bracketPublished = isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now);
-    const groupStandingSummaries =
-      row.kind !== V1CompetitionKind.regular_league &&
-      (row.format === 'group_knockout' || row.format === 'league_knockouts') &&
+    const [rosterByRegistrationId, hydratedByGameId] = await Promise.all([
+      hideIdentity
+        ? Promise.resolve(new Map<string, PublicRosterPlayer[]>())
+        : readPublicRostersForRegistrations(
+            this.prisma,
+            // **화면에 그려지는 등록만** 읽는다. 조회에는 결제 진행 중 3개 상태까지 실리지만
+            // presenter 는 `confirmed`/`waitlisted` 두 개만 그린다 — 나머지 명단을 읽으면
+            // 이 변경이 없앤 "읽고 버린다" 가 규모만 작아진 채 남는다.
+            row.registrations
+              .filter((registration) => isPubliclyListedRegistration(registration.status))
+              .map((registration) => registration.id),
+          ),
       bracketPublished
-        ? await loadGroupStandingSummaries(this.prisma, tournamentId)
-        : new Map<string, GroupStandingSummary>();
-
-    // 이어진 이전 시즌 — 공개 상세의 '이전 시즌 보기'(데스크톱 레일·모바일 본문 카드, 2026-11-06). 공개된 리그만 싣는다.
-    // 독립 리그는 `previousLeagueId` 로 이은 지난 시즌, 리그 체계로 전환해 만든 첫 시즌 티어는 원본 리그다.
-    // 다음 시즌은 다음 리그 안내(`GET /league-matches/:id` 의 nextRound·nextSeasonTiers)가 맡는다.
-    const isLeague = row.kind === V1CompetitionKind.regular_league;
-    const linkedPrevious = isLeague && row.previousLeagueId !== null
-      ? await findPublicTournamentOnSurface(this.prisma, ['regular_league'], {
-          where: { id: row.previousLeagueId, deletedAt: null },
-          select: { id: true, title: true },
-        })
-      : null;
-    const previousSeason = linkedPrevious ?? (isLeague ? await findConversionSourceLeague(this.prisma, row) : null);
-
-    const stagePools = row.stagePlan && bracketPublished
-      ? (await loadStageView(this.prisma, tournamentId, row.stagePlan as unknown as StoredStagePlan)).pools
-      : undefined;
+        ? hydrateTournamentGameRecords(
+            this.prisma,
+            row.tournamentMatchDetails.flatMap((detail) => {
+              const game = detail.teamMatch.game;
+              if (!game) return [];
+              const mode = effectivePublicVisibilityMode(game.visibilityPolicy?.mode ?? 'HIDDEN', publicLiveEnabled);
+              if (!staffBypass && (mode === 'hidden' || mode === 'status_only')) return [];
+              return [game];
+            }),
+          )
+        : Promise.resolve(new Map()),
+    ]);
     const stageProgress = stagePools?.map(pool => ({ poolKey: pool.key, assigned: pool.assigned, stale: pool.stale, complete: pool.complete, ...(pool.sixTeam ? { sixTeamBracket: { rounds: pool.sixTeam.rounds, bye: hideIdentity ? null : pool.sixTeam.bye, winners: {}, manual: pool.sixTeam.manual, needsReview: pool.sixTeam.needsReview } } : {}) }));
 
-    const hydratedByGameId = bracketPublished
-      ? await hydrateTournamentGameRecords(
-          this.prisma,
-          row.tournamentMatchDetails.flatMap((detail) => {
-            const game = detail.teamMatch.game;
-            if (!game) return [];
-            const mode = effectivePublicVisibilityMode(game.visibilityPolicy?.mode ?? 'HIDDEN', publicLiveEnabled);
-            if (!staffBypass && (mode === 'hidden' || mode === 'status_only')) return [];
-            return [game];
-          }),
-        )
-      : new Map();
     const hydratedRow =
       hydratedByGameId.size === 0
         ? row

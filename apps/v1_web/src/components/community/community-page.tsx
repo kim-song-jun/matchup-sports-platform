@@ -254,17 +254,20 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             </Link>
           ) : null}
         </div>
-        ) : null /* 방을 불러오기 전엔 연결 카드 칸을 만들지 않는다 */}
+        ) : model.status === 'loading' ? (
+          // Holds the context card's place so the thread does not jump when the room arrives.
+          model.loadingContact ? <ChatContactCardSkeleton withActions={model.loadingContact.withActions} /> : <ChatContextCardSkeleton />
+        ) : null}
         <div
           ref={threadRef}
-          className={`tm-chat-thread${model.messages.length === 0 ? ' tm-list-empty' : ''}`}
+          className={`tm-chat-thread${model.status !== 'loading' && model.messages.length === 0 ? ' tm-list-empty' : ''}`}
         >
           {model.historyNotice && model.status === 'ready' ? (
             <div className="tm-chat-system-message">
               <span>{model.historyNotice}</span>
             </div>
           ) : null}
-          {model.status === 'loading' ? <PageSkeleton variant="list" /> : null}
+          {model.status === 'loading' ? <ChatThreadSkeleton /> : null}
           {model.status === 'error' ? (
             <ErrorState
               title={model.emptyTitle ?? '메시지를 불러오지 못했어요'}
@@ -609,6 +612,59 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
       />
       {model.readAllToastVisible ? <div className="tm-notification-toast" role="status">모든 알림을 읽었어요</div> : null}
     </>
+  );
+}
+
+// Uses the real card classes and text line boxes so its height matches a one-line context card.
+function ChatContextCardSkeleton() {
+  return (
+    <div className="tm-chat-context tm-hide-desktop" aria-hidden="true">
+      <div className="tm-card tm-chat-context-card">
+        <div className="tm-skeleton" style={{ width: 40, height: 40, borderRadius: 'var(--radius-field)', flex: '0 0 auto' }} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="tm-text-body-lg">
+            <span className="tm-skeleton" style={{ display: 'inline-block', width: '45%', height: '1em', verticalAlign: 'middle' }} />
+          </div>
+          <div className="tm-text-caption" style={{ marginTop: 3 }}>
+            <span className="tm-skeleton" style={{ display: 'inline-block', width: '30%', height: '1em', verticalAlign: 'middle' }} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Mirrors TeamContactStatusCard: badge row, sentence, accept/decline or withdraw row while requested, report/block row.
+function ChatContactCardSkeleton({ withActions }: { withActions: boolean }) {
+  return (
+    <div className="tm-chat-context" aria-hidden="true">
+      <div className="tm-card tm-chat-contact-card" style={{ display: 'grid', gap: 12 }}>
+        <div className="tm-skeleton" style={{ width: 72, height: 24, borderRadius: 'var(--radius-pill)' }} />
+        <div className="tm-text-body"><span className="tm-skeleton" style={{ display: 'inline-block', width: '70%', height: '1em', verticalAlign: 'middle' }} /></div>
+        {withActions ? <div className="tm-skeleton" style={{ height: 44, borderRadius: 'var(--radius-field)' }} /> : null}
+        <div className="tm-skeleton" style={{ width: 88, height: 44, borderRadius: 'var(--radius-field)' }} />
+      </div>
+    </div>
+  );
+}
+
+const CHAT_THREAD_SKELETON_ROWS = [
+  { who: 'other', width: '58%' },
+  { who: 'other', width: '42%' },
+  { who: 'me', width: '50%' },
+  { who: 'other', width: '66%' },
+  { who: 'me', width: '38%' },
+] as const;
+
+function ChatThreadSkeleton() {
+  return (
+    <div aria-hidden="true">
+      {CHAT_THREAD_SKELETON_ROWS.map((row, index) => (
+        <div key={index} className={`tm-chat-message-row tm-chat-message-row-${row.who}`}>
+          <div className="tm-skeleton" style={{ width: row.width, height: 40, borderRadius: 'var(--radius-field)' }} />
+        </div>
+      ))}
+    </div>
   );
 }
 

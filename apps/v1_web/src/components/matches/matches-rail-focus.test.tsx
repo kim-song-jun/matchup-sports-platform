@@ -16,7 +16,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/link', () => ({ default: ({ href, onClick, prefetch: _prefetch, ...props }: ComponentProps<'a'> & { href: string; prefetch?: boolean }) => (
   <a {...props} href={href} onClick={(event) => { onClick?.(event); if (!event.defaultPrevented) { event.preventDefault(); navigation.push(href); } }} />
 ) }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1NotificationUnreadSummary: () => ({ data: { unreadCount: 0 } }) }));
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({ useV1NotificationUnreadSummary: () => ({ data: { unreadCount: 0 } }) }));
 
 const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
 const railRule = css.match(/\.tm-match-rail-h\s*\{([^}]*)\}/)?.[1] ?? '';

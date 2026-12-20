@@ -44,7 +44,8 @@ const idle = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 beforeEach(() => vi.clearAllMocks());
 
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => true }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminTerms: () => ({
     data: { items: [policy] },
     isPending: false,

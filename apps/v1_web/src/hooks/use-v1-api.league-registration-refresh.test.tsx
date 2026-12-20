@@ -8,9 +8,11 @@ import {
   useV1AdminLeagueMatch,
   useV1AdminLeagueMatchList,
   useV1AdminLeagueTeams,
+} from './admin/use-v1-admin-leagues';
+import {
   useV1CancelRegistrationAdmin,
   useV1ConfirmRegistration,
-} from './use-v1-api';
+} from './admin/use-v1-admin-tournaments';
 
 const api = 'http://localhost/api/v1';
 let confirmed = false;

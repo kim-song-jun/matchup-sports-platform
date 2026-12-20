@@ -27,6 +27,10 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
   ...apiMocks,
 }));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
+  ...apiMocks,
+}));
 
 vi.mock('@/lib/session-storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/session-storage')>()),

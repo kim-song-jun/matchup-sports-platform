@@ -376,12 +376,12 @@ export class ChatService {
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
-    // A newest or catch-up read tells the client whether blocks changed since its cached pages (an event it missed).
+    // Every page tells the client whether blocks changed since its cached pages (an event it missed).
     // The version is read before and after the messages; a block landing in between makes them differ, and the page is
     // read once more. Still unsettled, the version matches nothing, so a client holding pages resets.
-    let safetyVersion = !query.cursor || direction === 'after' ? await this.readChatSafetyVersion(user.id) : null;
+    let safetyVersion = await this.readChatSafetyVersion(user.id);
     let messages = await readPage();
-    for (let attempt = 1; safetyVersion !== null; attempt += 1) {
+    for (let attempt = 1; ; attempt += 1) {
       const after = await this.readChatSafetyVersion(user.id);
       if (after === safetyVersion) break;
       if (attempt === 2) {
@@ -436,7 +436,7 @@ export class ChatService {
       })),
       pageInfo: { nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null, hasNext },
       ...(receipts ? { receipts } : {}),
-      ...(safetyVersion !== null ? { safetyVersion } : {}),
+      safetyVersion,
     };
   }
 

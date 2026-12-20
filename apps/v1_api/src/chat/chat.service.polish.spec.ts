@@ -226,11 +226,14 @@ describe('ChatService room polish', () => {
       expect(page.safetyVersion).toMatch(/^[A-Za-z0-9_-]{22}$/);
     });
 
-    it('older pages carry no version and read no blocks', async () => {
-      prisma.v1ChatMessage.findMany.mockResolvedValue([]);
+    it('an older page follows the same rule, so a block made while scrolling up is noticed too', async () => {
+      prisma.v1ChatMessage.findMany.mockImplementation(async () => {
+        if (prisma.v1ChatMessage.findMany.mock.calls.length === 1) blocks.push(blockAt(1));
+        return [];
+      });
       const page = await service.messages(userA, 'room-1', { limit: 30, cursor: 'message-9' });
-      expect(page).not.toHaveProperty('safetyVersion');
-      expect(prisma.v1ChatUserBlock.findMany).not.toHaveBeenCalled();
+      expect(prisma.v1ChatMessage.findMany).toHaveBeenCalledTimes(2);
+      expect(page.safetyVersion).toBe(chatSafetyVersion(userA.id, [blockAt(1)]));
     });
   });
 

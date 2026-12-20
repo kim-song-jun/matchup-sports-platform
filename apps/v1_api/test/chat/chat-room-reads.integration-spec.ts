@@ -153,8 +153,8 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     const before = await version();
     expect(before).toEqual(expect.any(String));
     expect((await service.messages(as(ids.c), room.id, { direction: 'after', cursor: said.id, limit: 50 })).safetyVersion).toBe(before);
-    // An older page does not need it.
-    expect(await service.messages(as(ids.c), room.id, { cursor: said.id, limit: 50 })).not.toHaveProperty('safetyVersion');
+    // An older page carries it too.
+    expect((await service.messages(as(ids.c), room.id, { cursor: said.id, limit: 50 })).safetyVersion).toBe(before);
 
     // Someone else's block leaves it alone; a block on the viewer changes it; removing that block changes it again.
     await prisma.v1ChatUserBlock.create({ data: { blockerUserId: ids.outsider, blockedUserId: ids.b } });

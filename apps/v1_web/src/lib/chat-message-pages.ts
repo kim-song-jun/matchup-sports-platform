@@ -2,8 +2,8 @@ import type { InfiniteData } from '@tanstack/react-query';
 import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt } from '@/types/api';
 
 /**
- * One `GET /chat/rooms/:roomId/messages` page: newest first, `pageInfo.nextCursor` is its oldest message. The newest
- * page keeps the viewer's `safetyVersion` it was read with (newest and `direction=after` reads carry one).
+ * One `GET /chat/rooms/:roomId/messages` page: newest first, `pageInfo.nextCursor` is its oldest message. Every read
+ * carries the viewer's `safetyVersion`; the newest page keeps the one it was read with.
  */
 export type ChatMessagePage = CursorPage<V1ChatMessage> & { safetyVersion?: string };
 
@@ -82,7 +82,7 @@ export function olderChatPageFromCache(data: ChatMessagePages | undefined, curso
     if (!oldest) return null;
     const hasNext = (next ?? page).pageInfo?.hasNext ?? false;
     const nextCursor = hasNext ? oldest.messageId : null;
-    return { items, nextCursor, pageInfo: { hasNext, nextCursor } };
+    return { items, nextCursor, pageInfo: { hasNext, nextCursor }, ...(page.safetyVersion === undefined ? {} : { safetyVersion: page.safetyVersion }) };
   }
   return null;
 }

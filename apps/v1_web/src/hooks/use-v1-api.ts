@@ -2760,8 +2760,11 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
     queryFn: async ({ pageParam, queryKey, client }) => {
       const loaded = client.getQueryData<ChatMessagePages>(queryKey);
       if (pageParam !== null) {
-        return olderChatPageFromCache(loaded, pageParam)
-          ?? v1Get<ChatMessagePage>(path, { limit, cursor: pageParam, direction: 'before' });
+        const cut = olderChatPageFromCache(loaded, pageParam);
+        if (cut) return cut;
+        const older = await v1Get<ChatMessagePage>(path, { limit, cursor: pageParam, direction: 'before' });
+        if (chatSafetyVersions(loaded?.pages[0]?.safetyVersion).changed(older)) return resetAfterMissedSafetyChange(client, loaded);
+        return older;
       }
       const query = client.getQueryCache().find({ queryKey, exact: true });
       if (query && takeChatCatchUp(query) && loaded) {

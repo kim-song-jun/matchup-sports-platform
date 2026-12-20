@@ -32,10 +32,10 @@ const room: {
   listRequests: number;
   failAfter: boolean;
   failOlder: boolean;
-  /** The viewer's block version, sent on newest and `direction=after` pages like ChatService.messages. */
+  /** The viewer's block version, sent on every page like ChatService.messages. */
   safetyVersion: string;
-  /** Changes `safetyVersion` when the `afterRequest`-th `direction=after` request arrives (1-based). */
-  versionChange: { afterRequest: number; version: string } | null;
+  /** Changes `safetyVersion` when the `request`-th request in `direction` arrives (1-based). */
+  versionChange: { direction: 'after' | 'before'; request: number; version: string } | null;
   /** Holds `direction=before` responses (already read) until it resolves. */
   holdOlder: Promise<void> | null;
 } = { messages: [], requests: [], listRequests: 0, failAfter: false, failOlder: false, safetyVersion: '0.0', versionChange: null, holdOlder: null };
@@ -53,12 +53,13 @@ const server = setupServer(
       // An API that predates `receiptsFrom` rejects it (forbidNonWhitelisted): a 4xx, which the app never retries.
       return HttpResponse.json({ status: 'error', statusCode: 400, code: 'VALIDATION_FAILED', message: 'property receiptsFrom should not exist', timestamp }, { status: 400 });
     }
-    if (params.get('direction') === 'after' && room.versionChange
-      && room.requests.filter((request) => request.params.direction === 'after').length + 1 === room.versionChange.afterRequest) {
-      room.safetyVersion = room.versionChange.version;
+    const change = room.versionChange;
+    if (change && params.get('direction') === change.direction
+      && room.requests.filter((request) => request.params.direction === change.direction).length + 1 === change.request) {
+      room.safetyVersion = change.version;
     }
     const page = chatMessagesPage(room.messages, params);
-    const versioned = !params.has('cursor') || params.get('direction') === 'after' ? { ...page, safetyVersion: room.safetyVersion } : page;
+    const versioned = { ...page, safetyVersion: room.safetyVersion };
     const body = JSON.stringify({ status: 'success', data: versioned, timestamp });
     room.requests.push({ params: Object.fromEntries(params.entries()), bytes: new TextEncoder().encode(body).length });
     if (params.get('direction') === 'before' && room.holdOlder) await room.holdOlder;
@@ -389,6 +390,39 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     expect(flattenChatPages(cached()).find((item) => item.messageId === id(153))?.unreadCount).toBe(1);
   });
 
+  it('5분 다시 읽기 중 이전 쪽을 읽는 사이 차단이 바뀌면 다시 읽은 쪽을 저장하지 않고 방을 처음부터 다시 읽는다', async () => {
+    const { client, cached } = await openRoom(2);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CHAT_FULL_READ_MAX_AGE_MS);
+    room.messages = messages(1, 201);
+    room.versionChange = { direction: 'before', request: 1, version: '1.1766275200000' };
+
+    returnToTab();
+    await settleResync(client, 3);
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50' },
+      { limit: '50', cursor: id(152), direction: 'before' },
+      { limit: '50' },
+    ]);
+    expect(cached()?.pages).toHaveLength(1);
+    expect(cached()?.pages[0].safetyVersion).toBe('1.1766275200000');
+  });
+
+  it('위로 올려 이전 쪽을 받을 때 차단이 바뀌었으면 그 쪽을 붙이지 않고 방을 처음부터 다시 읽는다', async () => {
+    const { client, hook, cached } = await openRoom(1);
+    room.safetyVersion = '1.1766275200000';
+
+    await act(async () => { await hook.result.current.fetchNextPage(); });
+    await settleResync(client, 2);
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50', cursor: id(151), direction: 'before' },
+      { limit: '50' },
+    ]);
+    expect(cached()?.pages).toHaveLength(1);
+    expect(cached()?.pages[0].safetyVersion).toBe('1.1766275200000');
+  });
+
   it('다시 읽기가 실패하면 캐시를 그대로 두고 평소처럼 다시 받으며, 5분 창을 새로 열지 않아 다음 탭 복귀도 처음부터 다시 읽는다', async () => {
     const { client, cached } = await openRoom(2);
     const openedAt = Date.now();
@@ -419,7 +453,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
   it('증분 둘째 쪽에서 차단 버전이 바뀌어도 이어 붙이지 않고 방을 처음부터 다시 읽는다', async () => {
     const { client, cached } = await openRoom(1);
     room.messages = messages(1, 280);
-    room.versionChange = { afterRequest: 2, version: '1.1766275200000' };
+    room.versionChange = { direction: 'after', request: 2, version: '1.1766275200000' };
 
     returnToTab();
     await settleResync(client, 3);
@@ -468,7 +502,7 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
   it('다시 읽기가 빈틈을 채우는 둘째 쪽에서 차단 버전이 바뀌면 이어 붙이지 않고 방을 처음부터 다시 읽는다', async () => {
     const { client, hook, cached } = await openRoom(1);
     room.messages = messages(1, 330);
-    room.versionChange = { afterRequest: 2, version: '1.1766275200000' };
+    room.versionChange = { direction: 'after', request: 2, version: '1.1766275200000' };
 
     await act(async () => { await hook.result.current.refetch(); });
     await settleResync(client, 4);

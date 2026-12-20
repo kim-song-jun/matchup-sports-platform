@@ -645,8 +645,8 @@ export const gameSchemaSourceManifest = {
   // 2026-12-20: additive V1PolicyNoticeAcknowledgement (20261220120000_v1_policy_notice_acknowledgements); historical game migration unchanged.
   // 2026-12-20: additive v1_notifications (recipient_user_id, created_at DESC) index (20261220150000_v1_notification_recipient_created_at_idx); historical game migration unchanged.
   // 2026-12-20: V1ChatMessage index (chat_room_id, sent_at) widened to (chat_room_id, sent_at, id) (20261220140000_v1_chat_messages_room_sent_id_index); index only, historical game migration unchanged.
-  // 2026-12-20: additive V1Notification.mergedCount + pushDueAt (+ index) + pushedMergedCount (20261220170000_v1_notification_chat_merge, 20261220190000_v1_notification_chat_pushed); historical game migration unchanged.
-  schema: 'b27a0a15cac99aa4044a63e42588f4998846ff3dc9c639c49f3560150e04f421',
+  // 2026-12-20: additive V1Notification.mergedCount + pushDueAt (+ index) + pushedMergedCount + pushInFlightUntil (20261220170000_v1_notification_chat_merge, 20261220190000_v1_notification_chat_pushed, 20261221090000_v1_notification_chat_push_lease); historical game migration unchanged.
+  schema: '16c1e3ffcaf9afa5e70b168b82305ca3f779735b224e138e7c988f5a0ae56a93',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

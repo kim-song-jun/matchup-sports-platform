@@ -2,6 +2,8 @@ import type { GameOperationClaim } from '../jobs/v1-game-operations-worker.servi
 import { PUSH_REQUEST_TIMEOUT_MS } from '../notifications/native-push.types';
 import type { PushDeliverySummary } from '../notifications/web-push.service';
 import {
+  CHAT_PUSH_LEASE_MS,
+  CHAT_PUSH_LEASE_RECHECK_MS,
   CHAT_PUSH_RETRY_DELAYS_MS,
   CHAT_PUSH_SAFETY_NET_MS,
   CHAT_PUSH_SEND_DEADLINE_MS,
@@ -33,10 +35,14 @@ const row = (recipientUserId: string, extra: Record<string, unknown> = {}) => ({
   id: `n-${recipientUserId}`, recipientUserId, title: '심사 준비 QA 풋살팀', body: '최신 메시지', deepLink: '/chat/room-1',
   mergedCount: 3, readAt: null, ...extra,
 });
-const stored = (extra: Record<string, unknown> = {}) => ({ ...row('user-a'), targetId: 'room-1', pushDueAt: null, pushedMergedCount: null, ...extra });
+const stored = (extra: Record<string, unknown> = {}) => ({
+  ...row('user-a'), targetId: 'room-1', pushDueAt: null, pushedMergedCount: null, pushInFlightUntil: null, ...extra,
+});
 
 /** An in-memory outbox and notification row shared by the worker's transaction and its after-commit client. */
-function setup(options: { due?: unknown[]; listening?: string[]; disabled?: string[]; stored?: Record<string, unknown>; sendDeadlineMs?: number } = {}) {
+function setup(options: {
+  due?: unknown[]; listening?: string[]; disabled?: string[]; stored?: Record<string, unknown>; sendDeadlineMs?: number; clock?: () => Date;
+} = {}) {
   const outbox = new Map<string, { type: string; payload: unknown; availableAt: Date; status: string }>();
   const createMany = jest.fn(async ({ data }: { data: Array<{ businessKey: string; type: string; payload: unknown; availableAt: Date }> }) => {
     for (const event of data) if (!outbox.has(event.businessKey)) outbox.set(event.businessKey, { ...event, status: 'PENDING' });
@@ -49,14 +55,33 @@ function setup(options: { due?: unknown[]; listening?: string[]; disabled?: stri
     event.availableAt = data.availableAt;
     return { count: 1 };
   });
-  const notification = options.stored ? { ...options.stored } : null;
-  // UPDATE v1_notifications SET pushed_merged_count = <count> WHERE id = <id> AND merged_count = <count>
-  const record = jest.fn(async (sql: TemplateStringsArray, count: number, id: string, current: number) => {
-    expect(sql.join('?').replace(/\s+/g, ' ').trim())
-      .toBe('UPDATE v1_notifications SET pushed_merged_count = ? WHERE id = ? AND merged_count = ?');
-    if (!notification || notification.id !== id || notification.mergedCount !== current) return 0;
-    notification.pushedMergedCount = count;
-    return 1;
+  const notification: Record<string, unknown> | null = options.stored ? { ...options.stored } : null;
+  const record = jest.fn();
+  // The three row writes, run against the in-memory row by their exact SQL.
+  const raw = jest.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => {
+    const text = sql.join('?').replace(/\s+/g, ' ').trim();
+    if (text === 'UPDATE v1_notifications SET pushed_merged_count = ? WHERE id = ? AND merged_count = ?') {
+      record(...values);
+      const [count, id, current] = values;
+      if (!notification || notification.id !== id || notification.mergedCount !== current) return 0;
+      notification.pushedMergedCount = count;
+      return 1;
+    }
+    if (text === 'UPDATE v1_notifications SET push_in_flight_until = ? WHERE id = ? AND merged_count = ? AND (push_in_flight_until IS NULL OR push_in_flight_until <= ?)') {
+      const [lease, id, current, now] = values as [Date, string, number, Date];
+      const held = notification?.pushInFlightUntil as Date | null | undefined;
+      if (!notification || notification.id !== id || notification.mergedCount !== current || (held && held > now)) return 0;
+      notification.pushInFlightUntil = lease;
+      return 1;
+    }
+    if (text === 'UPDATE v1_notifications SET push_in_flight_until = NULL WHERE id = ? AND push_in_flight_until = ?') {
+      const [id, lease] = values as [string, Date];
+      const held = notification?.pushInFlightUntil as Date | null | undefined;
+      if (!notification || notification.id !== id || held?.getTime() !== lease.getTime()) return 0;
+      notification.pushInFlightUntil = null;
+      return 1;
+    }
+    throw new Error(`unexpected SQL: ${text}`);
   });
   const tx = {
     $queryRaw: jest.fn(async () => options.due ?? []),
@@ -64,10 +89,11 @@ function setup(options: { due?: unknown[]; listening?: string[]; disabled?: stri
     v1NotificationPreference: { findMany: jest.fn(async () => (options.disabled ?? []).map((userId) => ({ userId }))) },
     v1Notification: { findUnique: jest.fn(async () => (notification ? { ...notification } : null)) },
     v1OutboxEvent: { createMany },
+    $executeRaw: raw,
   };
-  const prisma = { v1OutboxEvent: { updateMany: pullForward }, $executeRaw: record };
+  const prisma = { v1OutboxEvent: { updateMany: pullForward }, $executeRaw: raw };
   const webPush = { sendToUser: jest.fn(async (_userId: string, _payload: unknown): Promise<PushDeliverySummary> => reached) };
-  const service = new ChatPushDeliveryService(prisma as never, webPush, () => NOW, options.sendDeadlineMs);
+  const service = new ChatPushDeliveryService(prisma as never, webPush, options.clock ?? (() => NOW), options.sendDeadlineMs);
   return { tx, outbox, createMany, pullForward, record, notification, webPush, service };
 }
 
@@ -177,19 +203,91 @@ describe('ChatPushDeliveryService.sendHandler', () => {
     expect(pullForward).not.toHaveBeenCalled();
     expect(outbox.get('chat-push-send:n-user-a:3:2')?.availableAt).toEqual(at(CHAT_PUSH_SAFETY_NET_MS));
     expect(notification?.pushedMergedCount).toBeNull();
+    expect(notification?.pushInFlightUntil).toEqual(at(CHAT_PUSH_LEASE_MS));
     land(reached);
     await new Promise(setImmediate);
     expect(notification?.pushedMergedCount).toBe(3);
+    expect(notification?.pushInFlightUntil).toBeNull();
   });
 
   it('커밋 뒤 보내기 전에 죽어도(커밋 뒤 작업이 돌지 않음) 다음 차수가 돌아 한 번 보낸다', async () => {
-    const { tx, outbox, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
+    let now = NOW;
+    const { tx, outbox, webPush, service } = setup({ stored: stored(), listening: ['user-a'], clock: () => now });
 
     await service.sendHandler(sendEvent(1), tx as never);
-    // crash: the first attempt's after-commit send never runs.
+    // crash: the first attempt's after-commit send never runs, so its lease is never released; it has expired by the
+    // time the next attempt is due.
     const retry = claim(CHAT_PUSH_SEND_TYPE, outbox.get('chat-push-send:n-user-a:3:2')!.payload);
+    now = outbox.get('chat-push-send:n-user-a:3:2')!.availableAt;
     await service.sendHandler(retry, tx as never);
     await runAfterCommit(retry);
+
+    expect(webPush.sendToUser).toHaveBeenCalledTimes(1);
+    expect(CHAT_PUSH_LEASE_MS).toBeGreaterThan(CHAT_PUSH_SEND_DEADLINE_MS);
+    expect(CHAT_PUSH_LEASE_MS).toBeLessThan(CHAT_PUSH_SAFETY_NET_MS);
+  });
+
+  it('보내는 동안 행을 잡아 두고, 끝나면(닿았든 실패했든) 놓는다', async () => {
+    const { tx, notification, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
+    webPush.sendToUser.mockResolvedValueOnce(missed);
+    const event = sendEvent(1);
+
+    await service.sendHandler(event, tx as never);
+    expect(notification?.pushInFlightUntil).toEqual(at(CHAT_PUSH_LEASE_MS));
+    await runAfterCommit(event);
+
+    expect(notification?.pushInFlightUntil).toBeNull();
+  });
+
+  it('늦게 끝나는 옛 내용의 발송이 있으면 새 내용의 발송은 기다렸다가 보내, 기기에는 늘 최신 글이 남는다', async () => {
+    let now = NOW;
+    const { tx, outbox, notification, webPush, service } = setup({ stored: stored(), listening: ['user-a'], clock: () => now, sendDeadlineMs: 20 });
+    // The device shows whichever push landed last (same notification id = same collapse id).
+    const landed: string[] = [];
+    let landOld!: () => void;
+    webPush.sendToUser.mockImplementation(async (_userId, payload) => {
+      landed.push((payload as { body: string }).body);
+      return reached;
+    });
+    webPush.sendToUser.mockImplementationOnce((_userId, payload) => new Promise((resolve) => {
+      landOld = () => { landed.push((payload as { body: string }).body); resolve(reached); };
+    }));
+    const old = sendEvent(1);
+    await service.sendHandler(old, tx as never);
+    await runAfterCommit(old); // past the deadline, still in flight
+
+    notification!.mergedCount = 4;
+    notification!.body = '더 새 메시지';
+    now = at(1_000);
+    const newer = claim(CHAT_PUSH_SEND_TYPE, { notificationId: 'n-user-a', mergedCount: 4, attempt: 1 });
+    await service.sendHandler(newer, tx as never);
+
+    expect(newer.afterCommit).toEqual([]);
+    expect(outbox.has('chat-push-send:n-user-a:4:2')).toBe(false);
+    const recheckKey = `chat-push-send:n-user-a:4:1:wait:${now.getTime()}`;
+    expect(outbox.get(recheckKey)).toMatchObject({
+      payload: { notificationId: 'n-user-a', mergedCount: 4, attempt: 1 }, availableAt: at(1_000 + CHAT_PUSH_LEASE_RECHECK_MS),
+    });
+
+    landOld();
+    await new Promise(setImmediate);
+    expect(notification?.pushInFlightUntil).toBeNull();
+    expect(notification?.pushedMergedCount).toBeNull(); // the old send carried 3, the row is at 4
+    now = outbox.get(recheckKey)!.availableAt;
+    const recheck = claim(CHAT_PUSH_SEND_TYPE, outbox.get(recheckKey)!.payload);
+    await service.sendHandler(recheck, tx as never);
+    await runAfterCommit(recheck);
+
+    expect(landed).toEqual(['최신 메시지', '더 새 메시지']);
+    expect(notification?.pushedMergedCount).toBe(4);
+  });
+
+  it('놓지 못하고 끝난 발송의 잡기는 시간이 지나면 풀려 새 발송이 보낸다', async () => {
+    const { tx, webPush, service } = setup({ stored: stored({ pushInFlightUntil: NOW }), listening: ['user-a'] });
+    const event = sendEvent(1);
+
+    await service.sendHandler(event, tx as never);
+    await runAfterCommit(event);
 
     expect(webPush.sendToUser).toHaveBeenCalledTimes(1);
   });
@@ -197,6 +295,7 @@ describe('ChatPushDeliveryService.sendHandler', () => {
   it.each([
     ['보내기가 던지면', (webPush: { sendToUser: jest.Mock }) => webPush.sendToUser.mockRejectedValueOnce(new Error('adapter crashed'))],
     ['어느 기기에도 닿지 않고 실패만 있으면', (webPush: { sendToUser: jest.Mock }) => webPush.sendToUser.mockResolvedValueOnce(missed)],
+    ['앱 기기를 조회하지 못했으면', (webPush: { sendToUser: jest.Mock }) => webPush.sendToUser.mockResolvedValueOnce({ ...noDevice, native: { ...noDevice.native, errored: true } })],
   ])('%s 보낸 기록 없이 다음 차수를 재시도 간격으로 당긴다', async (_name, arrange) => {
     const { tx, outbox, notification, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
     arrange(webPush);
@@ -268,5 +367,10 @@ describe('pushNeedsRetry', () => {
   it('한 채널이라도 닿았으면 다시 보내지 않는다(다른 기기에 같은 알림이 두 번 뜨지 않게)', () => {
     expect(pushNeedsRetry(summary({ delivered: 0, failed: 2 }, { delivered: 1, failed: 0 }))).toBe(false);
     expect(pushNeedsRetry(summary({ delivered: 0, failed: 0 }, { delivered: 0, failed: 1 }))).toBe(true);
+  });
+
+  it('기기 조회가 실패했으면(기기 없음과 달리) 다시 보낸다', () => {
+    expect(pushNeedsRetry({ ...noDevice, native: { ...noDevice.native, errored: true } })).toBe(true);
+    expect(pushNeedsRetry(noDevice)).toBe(false);
   });
 });

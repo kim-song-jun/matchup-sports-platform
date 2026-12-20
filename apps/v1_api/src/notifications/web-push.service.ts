@@ -156,7 +156,7 @@ export class WebPushService implements OnModuleInit {
     const nativeDelivery = this.sendNativeToUser(userId, tracked).catch(
       (err: unknown): NativeDeliverySummary => {
         this.logger.warn({ userId, err }, 'native push delivery failed');
-        return { devices: 0, delivered: 0, failed: 0, disabled: false };
+        return { devices: 0, delivered: 0, failed: 0, disabled: false, errored: true };
       },
     );
 
@@ -208,7 +208,7 @@ export class WebPushService implements OnModuleInit {
         { userId, platforms: adapters.map((adapter) => adapter.platform) },
         'push adapters are configured but V1_PUSH_ENVIRONMENT is unusable — devices were not notified',
       );
-      return { devices: 0, delivered: 0, failed: 0, disabled: false };
+      return { devices: 0, delivered: 0, failed: 0, disabled: false, errored: true };
     }
 
     const devices = await this.pushDevices.activeTokens(userId, environment);
@@ -255,6 +255,7 @@ export class WebPushService implements OnModuleInit {
         failed: total.failed + one.failed,
         // 하나라도 실제로 보냈으면 통로가 꺼진 상태가 아니다.
         disabled: total.disabled && one.disabled,
+        ...(total.errored || one.errored ? { errored: true as const } : {}),
       }),
       { devices: 0, delivered: 0, failed: 0, disabled: true },
     );

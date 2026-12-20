@@ -70,6 +70,10 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     }
     await Promise.all(started);
   };
+  /** Pretend the send lease of every row in the room has run out. */
+  const leaseEnds = (roomId: string) => prisma.v1Notification.updateMany({
+    where: { targetId: roomId, pushInFlightUntil: { not: null } }, data: { pushInFlightUntil: new Date(Date.now() - 1_000) },
+  });
   /** Pretend the coalescing window of every armed row in the room has passed. */
   const windowEnds = (roomId = ids.room) => prisma.v1Notification.updateMany({
     where: { targetId: roomId, pushDueAt: { not: null } }, data: { pushDueAt: new Date(Date.now() - 1_000) },
@@ -129,7 +133,7 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     const [rowA] = await rows(ids.a);
     expect(sentTo(webPush, ids.room).map(([userId]) => userId).sort()).toEqual([ids.a, ids.c].sort());
     expect(webPush.sendToUser).toHaveBeenCalledWith(ids.a, expect.objectContaining({ notificationId: rowA.id, body: '세 번째', url: `/chat/${ids.room}` }));
-    expect(rowA).toMatchObject({ pushDueAt: null, pushedMergedCount: rowA.mergedCount });
+    expect(rowA).toMatchObject({ pushDueAt: null, pushedMergedCount: rowA.mergedCount, pushInFlightUntil: null });
     expect(await prisma.v1OutboxEvent.count({ where: { aggregateId: ids.room, status: { notIn: ['COMPLETED'] } } })).toBe(0);
   });
 
@@ -273,18 +277,51 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     await send(otherRoom, ids.b, '죽기 직전');
     await windowEnds(otherRoom);
     await jobsDue(otherRoom);
+    // The row was pushed by the tests above, so it carries that earlier merged count; the crash must leave it there.
+    const [before] = (await rows(ids.a, otherRoom)).filter((r) => r.readAt === null);
+    expect(before.pushedMergedCount).not.toBe(before.mergedCount);
 
     await drainWorker(webPush, { crash: true });
     expect(sentTo(webPush, otherRoom)).toEqual([]);
     const [row] = (await rows(ids.a, otherRoom)).filter((r) => r.readAt === null);
-    expect(row.pushedMergedCount).toBeNull();
+    expect(row).toMatchObject({ id: before.id, mergedCount: before.mergedCount, pushedMergedCount: before.pushedMergedCount });
+    expect(row.pushInFlightUntil).not.toBeNull(); // taken in the send job's commit, never released
     const nextAttempt = await prisma.v1OutboxEvent.findUniqueOrThrow({ where: { businessKey: `chat-push-send:${row.id}:${row.mergedCount}:2` } });
     expect(nextAttempt.status).toBe('PENDING');
+    expect(nextAttempt.availableAt.getTime()).toBeGreaterThan(row.pushInFlightUntil!.getTime());
 
+    // The next attempt runs at the safety-net delay, after the lease has run out.
+    await leaseEnds(otherRoom);
     await jobsDue(otherRoom);
     await drainWorker(webPush);
     expect(sentTo(webPush, otherRoom)).toEqual([[ids.a, expect.objectContaining({ notificationId: row.id, body: '죽기 직전' })]]);
     expect((await prisma.v1Notification.findUniqueOrThrow({ where: { id: row.id } })).pushedMergedCount).toBe(row.mergedCount);
+  });
+
+  it('while an earlier send of the row is in flight, the newer content waits for it and then goes out', async () => {
+    const webPush = fakePush();
+    await send(otherRoom, ids.b, '잡힌 동안');
+    const [row] = (await rows(ids.a, otherRoom)).filter((r) => r.readAt === null);
+    const heldUntil = new Date(Date.now() + 40_000);
+    await prisma.v1Notification.update({ where: { id: row.id }, data: { pushInFlightUntil: heldUntil } });
+    await windowEnds(otherRoom);
+    await jobsDue(otherRoom);
+
+    await drainWorker(webPush);
+    expect(sentTo(webPush, otherRoom)).toEqual([]);
+    const waiting = await prisma.v1OutboxEvent.findMany({
+      where: { businessKey: { startsWith: `chat-push-send:${row.id}:${row.mergedCount}:1:wait:` }, status: 'PENDING' },
+    });
+    expect(waiting).toHaveLength(1);
+    expect((await prisma.v1Notification.findUniqueOrThrow({ where: { id: row.id } })).pushInFlightUntil).toEqual(heldUntil);
+
+    // The earlier send settles and releases the row; the re-check sends the newer content.
+    await prisma.v1Notification.update({ where: { id: row.id }, data: { pushInFlightUntil: null } });
+    await jobsDue(otherRoom);
+    await drainWorker(webPush);
+    expect(sentTo(webPush, otherRoom)).toEqual([[ids.a, expect.objectContaining({ notificationId: row.id, body: '잡힌 동안' })]]);
+    expect(await prisma.v1Notification.findUniqueOrThrow({ where: { id: row.id } }))
+      .toMatchObject({ pushedMergedCount: row.mergedCount, pushInFlightUntil: null });
   });
 
   it('in a team-contact room the keyless rows are left alone: the contact notification and a pre-merge chat row stay unread', async () => {

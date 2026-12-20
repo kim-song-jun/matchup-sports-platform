@@ -38,6 +38,11 @@ export interface NativeDeliverySummary {
   failed: number;
   /** True when the adapter has no credentials, so nothing was even attempted. */
   disabled: boolean;
+  /**
+   * Set when the user's devices could not be looked up or routed (not "no devices"): devices may exist that were never
+   * tried, so a caller that retries must treat this as a failure.
+   */
+  errored?: true;
 }
 
 /**

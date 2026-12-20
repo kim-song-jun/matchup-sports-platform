@@ -2452,6 +2452,8 @@ model V1Notification {
   pushDueAt       DateTime?                @map("push_due_at")
   /// 이 행의 채팅 푸시가 기기에 닿았을(또는 받을 기기가 없던) 때의 합친 수. 같은 내용을 다시 보내지 않게 다음 발송 시도가 본다.
   pushedMergedCount Int?                   @map("pushed_merged_count")
+  /// 이 행의 채팅 푸시가 보내지는 중이면 그 발송이 끝날(늦어도 풀릴) 시각. 새 내용의 발송은 이전 발송이 끝난 뒤에 보내 기기에 옛 글이 남지 않게 한다.
+  pushInFlightUntil DateTime?              @map("push_in_flight_until")
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
 

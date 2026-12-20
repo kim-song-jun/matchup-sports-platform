@@ -77,8 +77,8 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-20: additive V1PolicyNoticeAcknowledgement (20261220120000_v1_policy_notice_acknowledgements); M11 remains unchanged.
 # 2026-12-20: additive v1_notifications (recipient_user_id, created_at DESC) index (20261220150000_v1_notification_recipient_created_at_idx); M11 remains unchanged.
 # 2026-12-20: V1ChatMessage index (chat_room_id, sent_at) widened to (chat_room_id, sent_at, id) (20261220140000_v1_chat_messages_room_sent_id_index); M11 remains unchanged.
-# 2026-12-20: additive V1Notification.mergedCount + pushDueAt (+ index) + pushedMergedCount (20261220170000_v1_notification_chat_merge, 20261220190000_v1_notification_chat_pushed); M11 remains unchanged.
-[[ ( "$schema_sha" == b27a0a15cac99aa4044a63e42588f4998846ff3dc9c639c49f3560150e04f421 \
+# 2026-12-20: additive V1Notification.mergedCount + pushDueAt (+ index) + pushedMergedCount + pushInFlightUntil (20261220170000_v1_notification_chat_merge, 20261220190000_v1_notification_chat_pushed, 20261221090000_v1_notification_chat_push_lease); M11 remains unchanged.
+[[ ( "$schema_sha" == 16c1e3ffcaf9afa5e70b168b82305ca3f779735b224e138e7c988f5a0ae56a93 \
   || "$schema_sha" == f1209caebaeb9b5b7f9c7d655b9e64659455da3f5d73daa9eaebab460efba937 \
   || "$schema_sha" == af2188381f21e5e62809fbbcfbbb729ac8a89c5cb529ddced842dff8f7e5ed84 \
   || "$schema_sha" == 8f992c73e56e5112c6805e47e2316d7db0553ba8c14dc7d60db0949923d0f616 \

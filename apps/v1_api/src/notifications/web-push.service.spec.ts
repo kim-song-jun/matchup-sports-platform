@@ -575,6 +575,29 @@ describe('WebPushService native fan-out', () => {
     expect(result.delivered).toBe(0);
   });
 
+  // A caller that retries (chat push) must tell "this user has no device" (done) from "the devices were never tried".
+  it('marks a failed device lookup as errored, unlike a user with no device', async () => {
+    prisma.v1PushSubscription.findMany.mockResolvedValue([]);
+    const service = await build();
+
+    pushDevices.activeTokens.mockRejectedValueOnce(new Error('connection reset'));
+    const failedLookup = await service.sendToUser('user-1', { notificationId: 'n-4', title: '채팅' });
+    pushDevices.activeTokens.mockResolvedValueOnce([]);
+    const noDevice = await service.sendToUser('user-1', { notificationId: 'n-5', title: '채팅' });
+
+    expect(failedLookup.native).toEqual({ devices: 0, delivered: 0, failed: 0, disabled: false, errored: true });
+    expect(noDevice.native).toEqual({ devices: 0, delivered: 0, failed: 0, disabled: false });
+  });
+
+  it('marks an unusable push environment as errored', async () => {
+    delete process.env.V1_PUSH_ENVIRONMENT;
+    const service = await build();
+
+    const result = await service.sendToUser('user-1', { notificationId: 'n-6', title: '채팅' });
+
+    expect(result.native.errored).toBe(true);
+  });
+
   it('sends each device to the service that owns its platform', async () => {
     pushDevices.activeTokens.mockResolvedValue([
       { id: 'a1', token: 'android-token-1', platform: 'android' },

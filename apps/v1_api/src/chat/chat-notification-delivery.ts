@@ -21,6 +21,14 @@ export const CHAT_PUSH_SAFETY_NET_MS = 60_000;
  * net. A send that still runs late is recorded when it lands, and the next attempt stays at the safety-net delay.
  */
 export const CHAT_PUSH_SEND_DEADLINE_MS = 45_000;
+/**
+ * A send holds its row for this long (or until it settles), so a newer merged count's send never overtakes an older one
+ * still in flight and leaves the older text on the device (both use the row id as collapse id). Longer than the deadline
+ * and the slowest send; shorter than the safety net, so a crash's next attempt is not held up by its own lease.
+ */
+export const CHAT_PUSH_LEASE_MS = 50_000;
+/** How soon a send that found the row held looks again. */
+export const CHAT_PUSH_LEASE_RECHECK_MS = 2_000;
 /** The next attempt is pulled forward to these delays when a send threw or reached no device. */
 export const CHAT_PUSH_RETRY_DELAYS_MS = [5_000, 30_000, 120_000] as const;
 /** Marks the rows this module merges into; team-contact notifications share targetType 'chat' but are never merged. */
@@ -240,9 +248,13 @@ function readSendPayload(payload: unknown): SendPayload | null {
   return { notificationId, mergedCount, attempt };
 }
 
-/** Nothing reached any device and something failed — worth another try. No device at all is not a failure. */
+/**
+ * Nothing reached any device and something failed (or the devices could not be looked up) — worth another try. No device
+ * at all is not a failure.
+ */
 export function pushNeedsRetry(summary: PushDeliverySummary): boolean {
-  return summary.delivered + summary.native.delivered === 0 && summary.failed + summary.native.failed > 0;
+  return summary.delivered + summary.native.delivered === 0
+    && (summary.failed + summary.native.failed > 0 || summary.native.errored === true);
 }
 
 /**
@@ -253,7 +265,8 @@ export function pushNeedsRetry(summary: PushDeliverySummary): boolean {
  * per recipient still listening. Nothing is sent there, so a crash after that commit loses nothing.
  *
  * `sendHandler` re-checks the row (read, a newer message merged in, or this content already pushed makes it stale)
- * and the recipient, commits the next attempt's job `CHAT_PUSH_SAFETY_NET_MS` ahead, and sends after commit. A send
+ * and the recipient, takes the row's in-flight lease (held by an earlier send: it looks again shortly instead), commits
+ * the next attempt's job `CHAT_PUSH_SAFETY_NET_MS` ahead, and sends after commit, releasing the lease when it settles. A send
  * that reached a device (or found none) records the pushed merged count on the row, so the next attempt finds it done;
  * a thrown send or one that reached no device pulls the next attempt forward to the retry delay; a crash leaves it at
  * the safety-net delay. Re-sends carry the same notification id, which devices use as the collapse id.
@@ -301,13 +314,36 @@ export class ChatPushDeliveryService {
     if (row.pushedMergedCount === row.mergedCount) return;
     const [wanted] = await this.stillWanted(tx, roomId, [row]);
     if (!wanted) return;
+    const now = this.clock();
+    const lease = new Date(now.getTime() + CHAT_PUSH_LEASE_MS);
+    // Raw so updated_at (the merge's ordering input) stays as the message set it.
+    const taken = await tx.$executeRaw`
+      UPDATE v1_notifications SET push_in_flight_until = ${lease}
+      WHERE id = ${row.id} AND merged_count = ${row.mergedCount}
+        AND (push_in_flight_until IS NULL OR push_in_flight_until <= ${now})
+    `;
+    if (taken === 0) {
+      // An earlier send of this row is in flight (or the row moved on, which the re-check finds stale).
+      await tx.v1OutboxEvent.createMany({
+        data: [{
+          businessKey: `${chatPushSendKey(row.id, row.mergedCount, payload.attempt)}:wait:${now.getTime()}`,
+          aggregateType: 'CHAT_ROOM',
+          aggregateId: roomId,
+          type: CHAT_PUSH_SEND_TYPE,
+          payload: { notificationId: row.id, mergedCount: row.mergedCount, attempt: payload.attempt },
+          availableAt: new Date(now.getTime() + CHAT_PUSH_LEASE_RECHECK_MS),
+        }],
+        skipDuplicates: true,
+      });
+      return;
+    }
     const safetyNet = payload.attempt <= CHAT_PUSH_RETRY_DELAYS_MS.length
       ? chatPushSendKey(row.id, row.mergedCount, payload.attempt + 1)
       : null;
     if (safetyNet) {
-      await this.enqueueSends(tx, roomId, [wanted], payload.attempt + 1, new Date(this.clock().getTime() + CHAT_PUSH_SAFETY_NET_MS));
+      await this.enqueueSends(tx, roomId, [wanted], payload.attempt + 1, new Date(now.getTime() + CHAT_PUSH_SAFETY_NET_MS));
     }
-    await this.afterCommit(claim, () => this.send(roomId, wanted, payload.attempt, safetyNet));
+    await this.afterCommit(claim, () => this.send(roomId, wanted, payload.attempt, safetyNet, lease));
   };
 
   /** Recipients who muted the room, left it, or turned chat notifications off since the message are dropped. */
@@ -348,7 +384,7 @@ export class ChatPushDeliveryService {
     else await effect();
   }
 
-  private async send(roomId: string, row: PushRow, attempt: number, safetyNet: string | null): Promise<void> {
+  private async send(roomId: string, row: PushRow, attempt: number, safetyNet: string | null, lease: Date): Promise<void> {
     const sending = this.deliver(roomId, row);
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<'late'>((resolve) => {
@@ -359,14 +395,15 @@ export class ChatPushDeliveryService {
     clearTimeout(timer);
     if (outcome === 'late') {
       logger.warn(`chat push for notification ${row.id} did not settle in ${this.sendDeadlineMs}ms; the next attempt stays at the safety-net delay`);
-      void sending.then((late) => (late === 'done' ? this.recordPushed(row) : undefined));
+      void sending.then(async (late) => {
+        if (late === 'done') await this.recordPushed(row);
+        await this.release(row, lease);
+      });
       return;
     }
-    if (outcome === 'done') {
-      await this.recordPushed(row);
-      return;
-    }
-    if (!safetyNet) return;
+    if (outcome === 'done') await this.recordPushed(row);
+    await this.release(row, lease);
+    if (outcome === 'done' || !safetyNet) return;
     try {
       // The outbox version trigger requires every update to bump the version.
       await this.prisma.v1OutboxEvent.updateMany({
@@ -391,6 +428,18 @@ export class ChatPushDeliveryService {
     } catch (error: unknown) {
       logger.warn(`chat push for notification ${row.id} failed; the next attempt will retry: ${String(error)}`);
       return 'retry';
+    }
+  }
+
+  /** Lets a newer send of the row go; a lease that expired and was taken by another send is not this one's to clear. */
+  private async release(row: PushRow, lease: Date): Promise<void> {
+    try {
+      await this.prisma.$executeRaw`
+        UPDATE v1_notifications SET push_in_flight_until = NULL
+        WHERE id = ${row.id} AND push_in_flight_until = ${lease}
+      `;
+    } catch (error: unknown) {
+      logger.warn(`chat push lease of notification ${row.id} was not released; newer sends wait for it to expire: ${String(error)}`);
     }
   }
 

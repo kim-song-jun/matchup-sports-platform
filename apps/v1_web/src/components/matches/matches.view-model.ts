@@ -10,7 +10,7 @@ import { describeDetailLoadError } from '@/lib/detail-load-error';
 
 /**
  * 매치 상세 '참가' CTA 라벨.
- * eligible(불리언)이 단일 진실원천 — eligible이면 항상 '참가 신청', 아니면 백엔드 차단 사유 메시지.
+ * eligible(불리언)이 단일 진실원천 — eligible이면 '참가 신청'(호스트가 거절한 신청자는 '다시 신청하기'), 아니면 백엔드 차단 사유 메시지.
  * OK 메시지를 문자열 비교로 거르던 방식은 카피 변경(합니다체→해요체)에 취약했음 (Copilot).
  */
 export function applyLabel(
@@ -26,7 +26,8 @@ export function applyLabel(
   // 통일한다 — 정원 마감·취소·완료·만료는 이유가 다르므로 기존 '신청 불가'를 유지한다.
   if (status === 'closed') return '신청 마감';
   if (status === 'cancelled' || status === 'completed' || status === 'expired' || status === 'full' || status === 'on_hold' || status === 'scheduled' || status === 'in_progress') return '신청 불가';
-  return !eligible && message ? message : '참가 신청';
+  if (!eligible && message) return message;
+  return viewerState === 'rejected' ? '다시 신청하기' : '참가 신청';
 }
 
 const matches = [
@@ -245,7 +246,7 @@ export function getMatchStateViewModel(state: MatchStateViewModel['state']): Mat
     },
     error: {
       title: '매치 목록을 불러오지 못했어요',
-      description: '일시적으로 목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+      description: '일시적으로 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
       matches: [],
     },
     joined: {

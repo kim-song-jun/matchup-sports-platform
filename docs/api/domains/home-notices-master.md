@@ -17,7 +17,6 @@
 | GET | `/api/v1/master/regions` | public | none | region tree/list |
 | POST | `/api/v1/master/regions/resolve-location` | public | `{ locationConsentAccepted: true, latitude, longitude }` | `{ region, source: 'kakao' \| 'nearest' \| 'none', distanceMeters? }` |
 | GET | `/api/v1/home` | optional user | `sportId?`, `regionId?` | aggregate with independent popup and notices |
-| GET | `/api/v1/home/recommendations` | optional user | `sportId?`, `regionId?`, `limit?` max 20 | recommendation list |
 | GET | `/api/v1/popups/active` | public | `screen`, `path?` | `{ popup: active popup or null }` |
 | GET | `/api/v1/notices` | public | service-defined list filters | published notice list |
 | GET | `/api/v1/notices/:noticeId` | visibility-dependent | path id | notice detail (includes `updatedAt`, used as Article `dateModified`) |

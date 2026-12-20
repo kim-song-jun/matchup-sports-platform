@@ -352,8 +352,8 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     backend.state.lineupOptionsStatus = 500;
     const view = renderInfoSheet(rulesSection, backend);
 
-    expect(await view.inSheet().findByText(/출전 인원 선택지를 불러오지 못했어요\. 잠시 뒤 다시 시도해 주세요\. 지금 6명이에요\./)).toBeInTheDocument();
-    expect(view.inSheet().getByText(/교체 선택지를 불러오지 못했어요\. 잠시 뒤 다시 시도해 주세요\. 지금 자유 교체예요\./)).toBeInTheDocument();
+    expect(await view.inSheet().findByText(/출전 인원 선택지를 불러오지 못했어요\. 잠시 후 다시 시도해 주세요\. 지금 6명이에요\./)).toBeInTheDocument();
+    expect(view.inSheet().getByText(/교체 선택지를 불러오지 못했어요\. 잠시 후 다시 시도해 주세요\. 지금 자유 교체예요\./)).toBeInTheDocument();
     type(view, '팀 파울 기준', '4');
     view.save();
     await view.saved();

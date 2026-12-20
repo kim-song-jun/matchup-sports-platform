@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 
 /**
  * Regression coverage for the live-QA incident (2026-08): 2 of 6 recorded
- * events failed with the console's generic "다시 시도해주세요" banner, and
+ * events failed with the console's generic "다시 시도해 주세요" banner, and
  * hitting the queue's "다시 시도" button re-emitted `game.event.append` with
  * the SAME stale `expectedVersion` the first attempt already failed with —
  * structurally guaranteed to fail again the exact same way. The backend

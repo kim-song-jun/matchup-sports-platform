@@ -543,6 +543,17 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
   });
 
+  it('표시 항목 칩은 보이는 크기는 그대로 두고 누를 영역만 44px 로 넓힌다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    renderEntry(tournament());
+    openSheet();
+    await waitForFieldsReady();
+
+    const chips = screen.getAllByRole('checkbox').map((box) => box.closest('label'));
+    expect(chips.length).toBeGreaterThan(1);
+    for (const chip of chips) expect(chip).toHaveClass('tm-tap-44');
+  });
+
   it('축구 조별리그 대회는 팀 파울을 빼고, 결선 토너먼트만 있으면 순위 · 골득실을 뺀다', async () => {
     const soccerGroup = tournament({
       sport: { code: 'soccer', name: '축구' },

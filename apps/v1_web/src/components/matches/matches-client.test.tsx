@@ -80,6 +80,7 @@ vi.mock('./matches-page', () => ({
       <div data-testid="applications-href">{model.match.applicationsHref}</div>
       <div data-testid="status-label">{model.statusLabel}</div>
       <div data-testid="ended-notice">{model.endedNotice ? `${model.endedNotice.title} | ${model.endedNotice.body}` : ''}</div>
+      <div data-testid="rejected-notice">{model.rejectedNotice ? `${model.rejectedNotice.title} | ${model.rejectedNotice.body ?? ''}` : ''}</div>
       <div data-testid="apply-label">{model.applyLabel}</div>
       <div data-testid="apply-pending">{String(model.applyPending)}</div>
       <div data-testid="starts-apply">{String(Boolean(model.startsApply))}</div>
@@ -925,5 +926,74 @@ describe('MatchDetailPageClient — 호스트가 승인을 취소한 신청자',
 
     expect(screen.getByTestId('ended-notice')).toBeEmptyDOMElement();
     expect(screen.getByTestId('status-label')).not.toHaveTextContent('승인 취소');
+  });
+});
+
+describe('MatchDetailPageClient — 호스트가 신청을 거절한 신청자', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    openColdTab('/matches/match-1');
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+  });
+
+  const rejected = (status: 'open' | 'cancelled' = 'open') => ({
+    ...baseMatch,
+    status,
+    viewer: { state: 'rejected', applicationId: 'app-1', participantId: null, canApply: false, rejectedAt: '2026-12-20T03:00:00.000Z' },
+  });
+
+  it('거절 날짜와 다시 신청할 수 있다는 안내를 보여 주고, 버튼은 다시 신청을 연다', () => {
+    useV1MatchMock.mockReturnValue({ data: rejected(), isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: true, applicationId: 'app-1', viewerState: 'rejected' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('rejected-notice')).toHaveTextContent('12월 20일 신청이 거절됐어요 | 다시 신청할 수 있어요. 호스트가 한 번 더 확인해요.');
+    expect(screen.getByTestId('apply-label')).toHaveTextContent('다시 신청하기');
+    expect(screen.getByTestId('starts-apply')).toHaveTextContent('true');
+    expect(screen.getByRole('button', { name: '참가 신청' })).toBeEnabled();
+    // 거절은 승인 취소 안내와 섞이지 않는다.
+    expect(screen.getByTestId('ended-notice')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('status-label')).toHaveTextContent('신청 가능');
+  });
+
+  it('신청할 수 없는 상태면 다시 신청하라고 말하지 않는다', () => {
+    useV1MatchMock.mockReturnValue({ data: rejected(), isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: false, message: '정원이 모두 찼어요', applicationId: 'app-1', viewerState: 'rejected' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('rejected-notice').textContent).not.toContain('다시 신청할 수 있어요');
+    expect(screen.getByTestId('rejected-notice')).toHaveTextContent('12월 20일 신청이 거절됐어요');
+    expect(screen.getByTestId('apply-label')).toHaveTextContent('정원이 모두 찼어요');
+    expect(screen.getByTestId('starts-apply')).toHaveTextContent('false');
+  });
+
+  it('신청 자격을 확인하는 중에는 제목만 보이고, 거절되지 않은 신청자에게는 안내가 없다', () => {
+    useV1MatchMock.mockReturnValue({ data: rejected(), isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: undefined });
+    const { unmount } = render(<MatchDetailPageClient matchId="match-1" />);
+    expect(screen.getByTestId('rejected-notice').textContent).toBe('12월 20일 신청이 거절됐어요 | ');
+    unmount();
+
+    for (const state of ['cancelled_by_host', 'withdrawn', 'expired', 'requested', 'none'] as const) {
+      useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewer: { state, applicationId: 'app-1', participantId: null, canApply: false } }, isError: false });
+      useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: true, applicationId: 'app-1', viewerState: state } });
+      const view = render(<MatchDetailPageClient matchId="match-1" />);
+      expect(screen.getByTestId('rejected-notice')).toBeEmptyDOMElement();
+      view.unmount();
+    }
+  });
+
+  it('매치가 취소됐으면 거절 안내를 만들지 않는다', () => {
+    useV1MatchMock.mockReturnValue({ data: { ...rejected('cancelled'), status: 'cancelled' }, isError: false });
+    useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: false, applicationId: 'app-1', viewerState: 'rejected' } });
+
+    render(<MatchDetailPageClient matchId="match-1" />);
+
+    expect(screen.getByTestId('rejected-notice')).toBeEmptyDOMElement();
   });
 });

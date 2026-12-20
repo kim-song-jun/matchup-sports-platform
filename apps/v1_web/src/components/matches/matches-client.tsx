@@ -24,7 +24,7 @@ import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/l
 import type { V1Match, V1MatchApiStatus, V1Sport, V1ViewerState } from '@/types/api';
 import { MatchLifecyclePanel } from './match-lifecycle-panel';
 import type { CursorListSeed } from '@/lib/public-list-seed';
-import { toDetailMode, toEndedNotice } from './matches.mode';
+import { toDetailMode, toEndedNotice, toRejectedNotice } from './matches.mode';
 import { MatchDetailPageSkeleton, MatchDetailPageView, MatchListPageView, MatchStatePageView } from './matches-page';
 import type { MatchCardModel, MatchDetailViewModel, MatchListViewModel } from './matches.types';
 import { applyLabel, getMatchDetailErrorViewModel, getMatchDetailViewModel, getMatchListViewModel, getMatchStateViewModel } from './matches.view-model';
@@ -372,6 +372,10 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
       reason: query.data.viewer?.endedReason,
       canReapply: eligibility.data?.eligible === true,
     }),
+    rejectedNotice: seeding ? null : toRejectedNotice(viewerState, getStatus(query.data), {
+      rejectedAt: query.data.viewer?.rejectedAt,
+      canReapply: eligibility.data?.eligible,
+    }),
     backHref: fromPath ?? '/matches',
     completed: getStatus(query.data) === 'completed',
     noShow: getStatus(query.data) === 'completed' && query.data.viewer?.participantStatus === 'no_show',
@@ -681,7 +685,7 @@ async function shareMatch(match: V1Match): Promise<string | null> {
   }
 
   // 최후 폴백: prompt로 URL 보여주기
-  window.prompt('링크를 복사해주세요', url);
+  window.prompt('링크를 복사해 주세요', url);
   return null;
 }
 

@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import { RequireAuth } from '@/components/auth/require-auth';
 import { CompetitionRosterManager } from '@/components/game-roster/competition-roster-manager';
+
+export const metadata: Metadata = { title: '참가 명단' };
 
 export default async function TournamentRosterPage({
   params,

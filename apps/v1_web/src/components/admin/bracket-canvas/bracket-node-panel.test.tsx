@@ -550,7 +550,7 @@ describe('BracketNodePanel — 결과 구역', () => {
         new V1ApiError({ statusCode: 409, code: 'QUICK_RESULT_ROSTER_SYNCING', message: 'x', details: null, requestId: 'r', timestamp: 't' } as unknown as ConstructorParameters<typeof V1ApiError>[0]),
       );
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.');
+    expect(screen.getByRole('alert')).toHaveTextContent('명단을 맞추는 중이에요. 잠시 후 다시 눌러 주세요.');
     expect(screen.getByLabelText('서울FC 점수')).toHaveValue('2');
   });
 

@@ -10,11 +10,12 @@ import { compressImagesForUpload, type CompressOptions } from '@/lib/image-compr
 import { earliestPublicLivePollDelay, leagueFixturesPollDelay } from '@/lib/public-live-polling';
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { v1Keys } from '@/lib/query-keys';
-import { invalidateV1ChatMessageQueries, isChatListKey } from './use-v1-realtime-socket';
+import { invalidateV1ChatMessageQueries, isChatListKey, refreshChatAfterSafetyChange } from './use-v1-realtime-socket';
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
-import { joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { catchUpNewestChatPage, chatSafetyVersions, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { recordChatFullRead, takeChatCatchUp } from '@/lib/chat-catch-up';
 import type { GameLineup } from '@/types/game-operations';
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import type {
@@ -2752,8 +2753,12 @@ export const CHAT_MESSAGES_PAGE_SIZE = 50;
  * A refetch reads the newest page from the server and serves the older pages from the cache
  * (`olderChatPageFromCache`), so sends and live events cost one request however far the viewer scrolled. When more
  * messages arrived than a page holds, the messages between are read with `direction=after` and joined into the
- * newest page, so the loaded older pages never shift (`joinNewestChatPage`).
- * Older pages keep the read counts and statuses they were loaded with; a block change resets the whole query.
+ * newest page, so the loaded older pages never shift (`joinNewestChatPage`). A resync the realtime bridge marked
+ * (`requestChatCatchUp`) reads only the messages after the newest loaded one instead (`catchUpNewestChatPage`); when
+ * every loaded page was last read more than `CHAT_FULL_READ_MAX_AGE_MS` ago the bridge replaces the pages with a
+ * server-only re-read instead (`rereadChatPages`), so moderation, names and photos in older pages catch up too.
+ * Between those, older pages keep the read counts and statuses they were loaded with. A block change resets the whole
+ * query, also one a newest or catch-up read reveals through `safetyVersion` (the event was missed while disconnected).
  * Failures follow the app's default retry (`createV1QueryClient`): a transient failure of any page, older ones
  * included, is sent once more after TanStack's 1s delay while the row still shows loading; then the failure row
  * shows and nothing is sent again until the viewer retries or a later refetch succeeds and clears the error.
@@ -2766,16 +2771,37 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
     queryFn: async ({ pageParam, queryKey, client }) => {
       const loaded = client.getQueryData<ChatMessagePages>(queryKey);
       if (pageParam !== null) {
-        return olderChatPageFromCache(loaded, pageParam)
-          ?? v1Get<ChatMessagePage>(path, { limit, cursor: pageParam, direction: 'before' });
+        const cut = olderChatPageFromCache(loaded, pageParam);
+        if (cut) return cut;
+        const older = await v1Get<ChatMessagePage>(path, { limit, cursor: pageParam, direction: 'before' });
+        if (chatSafetyVersions(loaded?.pages[0]?.safetyVersion).changed(older)) return resetAfterMissedSafetyChange(client, loaded);
+        return older;
       }
+      const query = client.getQueryCache().find({ queryKey, exact: true });
+      if (query && takeChatCatchUp(query) && loaded) {
+        // A failed catch-up (or an API that predates `receiptsFrom`, 400) falls through to the full read below, whose
+        // failure the query reports.
+        const caughtUp = await catchUpNewestChatPage(loaded, (params) => v1Get<ChatCatchUpPage>(path, params), limit)
+          .catch(() => null);
+        if (caughtUp === 'safety-changed') return resetAfterMissedSafetyChange(client, loaded);
+        if (caughtUp) return caughtUp;
+      }
+      const readAt = Date.now();
+      const versions = chatSafetyVersions(loaded?.pages[0]?.safetyVersion);
       const fresh = await v1Get<ChatMessagePage>(path, { limit });
-      if (!loaded || newestChatPageMeetsCache(loaded, fresh)) return fresh;
+      if (versions.changed(fresh)) return resetAfterMissedSafetyChange(client, loaded);
+      if (!loaded) {
+        // The first page is everything loaded.
+        if (query) recordChatFullRead(query, readAt);
+        return fresh;
+      }
+      if (newestChatPageMeetsCache(loaded, fresh)) return fresh;
       const freshOldest = fresh.items.at(-1)?.messageId;
       const gap: V1ChatMessage[] = [];
       let cursor: string | null = loaded.pages[0].items[0].messageId;
       while (cursor) {
         const page: ChatMessagePage = await v1Get<ChatMessagePage>(path, { limit, cursor, direction: 'after' });
+        if (versions.changed(page)) return resetAfterMissedSafetyChange(client, loaded);
         gap.push(...page.items);
         if (page.items.length === 0 || page.items.some((item) => item.messageId === freshOldest)) break;
         cursor = page.pageInfo?.hasNext ? page.pageInfo.nextCursor ?? null : null;
@@ -2785,6 +2811,16 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
     getNextPageParam: olderChatPageCursor,
     enabled: Boolean(roomId),
   });
+}
+
+/**
+ * A read that shows the viewer's blocks changed since the cached pages were read (a `chat:safety-changed` missed while
+ * disconnected): cached messages of a now-blocked sender must not stay, so the room is reset like that event does. The
+ * reset cancels this read, so what it returns is never stored.
+ */
+function resetAfterMissedSafetyChange(client: QueryClient, loaded: ChatMessagePages | undefined): ChatMessagePage {
+  refreshChatAfterSafetyChange(client);
+  return loaded?.pages[0] ?? { items: [], nextCursor: null };
 }
 
 /**

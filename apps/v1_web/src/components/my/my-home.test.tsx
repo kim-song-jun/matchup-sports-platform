@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MyActivityPageClient, MyHomePageClient, MyPlayerCardPageClient } from './my-api-clients';
+import { MY_TODO_SETTLE_CAP_MS } from './my-todo-section';
 import { SettingsPageView } from './my-page';
 import { settingsModel } from './my.view-model';
 import type { V1Profile } from '@/types/api';
@@ -156,6 +157,128 @@ describe('마이 첫 화면', () => {
     const { container } = render(<MyHomePageClient />);
 
     expect(hrefs(container).some((href) => href?.startsWith('/users/'))).toBe(false);
+  });
+});
+
+// 이 덩어리들은 도착하는 대로 그리면 바로가기·일정 카드를 도착마다 밀어 내린다(alpha /my CLS 0.16).
+describe('마이 첫 화면 — 자리 지키기', () => {
+  const clientRender = () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => <QueryClientProvider client={queryClient}><MyHomePageClient /></QueryClientProvider>;
+    const view = rtlRender(tree());
+    return { ...view, update: () => view.rerender(tree()) };
+  };
+
+  it('프로필 줄이 오기 전에도 같은 자리를 잡고, 도착하면 그 자리에서 실제 줄로 바뀐다', () => {
+    apiMocks.useV1Profile.mockReturnValue({ data: undefined, isError: false });
+    const { container, update } = clientRender();
+    const shortcuts = () => container.querySelector('nav.tm-my-shortcuts');
+
+    expect(shortcuts()?.previousElementSibling).toHaveClass('tm-my-profile-row');
+    expect(shortcuts()?.previousElementSibling).toHaveAttribute('aria-hidden', 'true');
+
+    apiMocks.useV1Profile.mockReturnValue({ data: profile, isError: false });
+    update();
+
+    expect(shortcuts()?.previousElementSibling).toHaveClass('tm-my-profile-row');
+    expect(shortcuts()?.previousElementSibling).toHaveAttribute('href', '/users/user-1');
+  });
+
+  it('일정·초대·후기 조회가 다 끝나기 전에는 처리할 것과 일정 카드를 그리지 않고, 끝나면 둘을 함께 그린다', () => {
+    window.localStorage.setItem('teameet.v1.userId', 'user-1');
+    const start = Date.now() + 3 * 86_400_000;
+    const answerable = {
+      id: 's1', teamId: 't1', teamName: 'FC 한강', myRole: 'member', myAttendanceStatus: null,
+      title: '팀 훈련', type: 'TRAINING', startAt: new Date(start).toISOString(), endAt: new Date(start + 3_600_000).toISOString(),
+      timezone: 'Asia/Seoul', capacity: null, rsvpDeadlineAt: null, visibility: 'TEAM', state: 'SCHEDULED', version: 1,
+      teamMatchId: null, linkedMatch: null, matchConfirmed: null, goingCount: 0, waitlistedCount: 0,
+    };
+    // 일정 응답이 먼저 오고 초대·후기는 아직이다.
+    apiMocks.useV1MySchedule.mockReturnValue({ data: { items: [answerable], nextCursor: null }, isPending: false, isLoading: false, isError: false });
+    apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: undefined, isPending: true });
+    apiMocks.useV1Reviews.mockReturnValue({ data: undefined, isPending: true });
+    apiMocks.useV1MySchedule.mockClear();
+    const { update } = clientRender();
+    const sectionHeadings = /이번 주 일정|지금 처리할 것/;
+
+    expect(screen.queryByRole('heading', { name: sectionHeadings })).not.toBeInTheDocument();
+    expect(screen.getByText('내 일정을 불러오는 중이에요.')).toBeInTheDocument();
+    // 그리기만 미룬다 — 일정 조회는 기다리는 동안에도 나가 있다.
+    expect(apiMocks.useV1MySchedule.mock.calls.some(([filters]) => filters?.status === undefined)).toBe(true);
+
+    apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: { items: [] }, isPending: false });
+    update();
+    expect(screen.queryByRole('heading', { name: sectionHeadings })).not.toBeInTheDocument();
+
+    apiMocks.useV1Reviews.mockReturnValue({ data: { items: [{ remainingCount: 1, completedAt: new Date().toISOString() }] }, isPending: false });
+    update();
+
+    const todo = screen.getByRole('heading', { name: /지금 처리할 것/ }).closest('section')!;
+    const week = screen.getByRole('heading', { name: '이번 주 일정' }).closest('section')!;
+    expect(todo.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('내 일정을 불러오는 중이에요.')).not.toBeInTheDocument();
+    window.localStorage.removeItem('teameet.v1.userId');
+  });
+
+  it('조회가 실패해도 기다림이 끝난 것으로 보고 일정 카드를 그린다', () => {
+    apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: undefined, isPending: false, isError: true });
+
+    render(<MyHomePageClient />);
+
+    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+  });
+
+  // 조회 하나만 늦어도 영역은 스켈레톤으로 남는다 — 하나라도 게이트에서 빠지면 그 조회가 도착할 때 줄이 늘어 일정 카드를 민다.
+  describe.each([
+    ['받은 초대', () => apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: undefined, isPending: true })],
+    ['참석 응답 일정', () => apiMocks.useV1MySchedule.mockImplementation((filters?: { status?: string }) => (
+      filters?.status === 'scheduled'
+        ? { data: undefined, isPending: true, isLoading: true, isError: false }
+        : { data: { items: [], nextCursor: null }, isPending: false, isLoading: false, isError: false }
+    ))],
+    ['경기 후기', () => apiMocks.useV1Reviews.mockReturnValue({ data: undefined, isPending: true })],
+    ['대회 후기', () => apiMocks.useV1PendingTournamentReviews.mockReturnValue({ data: undefined, isPending: true })],
+  ])('%s 조회만 늦을 때', (_name, holdBack) => {
+    it('스켈레톤을 유지하고 일정 카드도 그리지 않는다', () => {
+      window.localStorage.setItem('teameet.v1.userId', 'user-1');
+      holdBack();
+
+      render(<MyHomePageClient />);
+
+      expect(screen.getByText('내 일정을 불러오는 중이에요.')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: '이번 주 일정' })).not.toBeInTheDocument();
+      window.localStorage.removeItem('teameet.v1.userId');
+    });
+  });
+
+  it('한 번 그린 뒤 실패한 조회가 다시 불러오며 pending 으로 돌아와도 스켈레톤이 다시 서지 않는다', () => {
+    apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: undefined, isPending: false, isError: true });
+    const { update } = clientRender();
+    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+
+    apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: undefined, isPending: true, isError: false });
+    update();
+
+    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+    expect(screen.queryByText('내 일정을 불러오는 중이에요.')).not.toBeInTheDocument();
+  });
+
+  it('조회 하나가 끝내 답이 없어도 상한이 지나면 도착한 것만으로 그린다', () => {
+    vi.useFakeTimers();
+    try {
+      apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: undefined, isPending: true });
+      render(<MyHomePageClient />);
+      expect(screen.queryByRole('heading', { name: '이번 주 일정' })).not.toBeInTheDocument();
+
+      act(() => { vi.advanceTimersByTime(MY_TODO_SETTLE_CAP_MS - 1); });
+      expect(screen.queryByRole('heading', { name: '이번 주 일정' })).not.toBeInTheDocument();
+
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+      expect(screen.queryByText('내 일정을 불러오는 중이에요.')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

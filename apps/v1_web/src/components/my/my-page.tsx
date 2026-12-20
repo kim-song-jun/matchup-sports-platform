@@ -35,9 +35,8 @@ import { MyPlayerCardSection, useMyPlayerCardAbsent } from './my-player-card-sec
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { NotificationBellLink } from '@/components/v1-ui/notification-bell';
-import { MyTodoSection } from './my-todo-section';
+import { MyHomeMain, MyHomeMainSkeleton, MyProfileRowSkeleton } from './my-home-main';
 import { useV1PublicProfile } from '@/hooks/use-v1-api';
-import { MyScheduleCalendarCard } from './my-schedule-calendar-card';
 import type {
   MyActivityViewModel,
   MyHomeViewModel,
@@ -122,7 +121,7 @@ export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
                 </span>
                 <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
               </Link>
-            ) : null}
+            ) : <MyProfileRowSkeleton />}
             <nav className="tm-my-shortcuts" aria-label="바로가기">
               {shortcuts.map(({ option, label, href, Icon, badge, badgeLabel }) => (
                 <Link key={href} className="tm-my-shortcut tm-pressable" href={href} {...gaClick('my_shortcut', { option })}>
@@ -138,12 +137,7 @@ export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
             </div>
           </div>
           <div className="tm-my-desktop-main">
-            {model.userId !== null ? (
-              <>
-                <MyTodoSection phoneVerified={model.phoneVerified} />
-                <MyScheduleCalendarCard />
-              </>
-            ) : null}
+            {model.userId !== null ? <MyHomeMain phoneVerified={model.phoneVerified} /> : <MyHomeMainSkeleton />}
           </div>
         </div>
       </div>

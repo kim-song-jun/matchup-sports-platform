@@ -4,9 +4,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { QueryClient, Query } from '@tanstack/react-query';
 import { getV1Socket, type V1Socket } from '@/lib/v1-socket';
 import { v1Keys } from '@/lib/query-keys';
-import { isTransientFailure } from '@/lib/api-client';
+import { isTransientFailure, v1Get } from '@/lib/api-client';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
-import { insertIntoNewestChatPage, isChatMessagePages, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { insertIntoNewestChatPage, isChatMessagePages, rereadChatPages, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { canChatCatchUp, recordChatFullRead, requestChatCatchUp } from '@/lib/chat-catch-up';
 import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
@@ -264,7 +265,7 @@ function isChatRoomQuery(query: Query): boolean {
 // Block changes must not leave the other side's messages readable, even while the refetch is slow or fails:
 // message caches are reset (an open room falls back to its skeleton), the rest is dropped when unmounted
 // and refetched in place otherwise.
-function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
+export function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
   const root = v1Keys.chatRooms();
   void queryClient.cancelQueries({ queryKey: root }).then(() => {
     queryClient.removeQueries({ queryKey: root, type: 'inactive' });
@@ -272,6 +273,53 @@ function refreshChatAfterSafetyChange(queryClient: QueryClient): void {
     void queryClient.invalidateQueries({ queryKey: root, predicate: (query) => !isChatMessagesQuery(query) });
   });
   void queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'chat', 'blocked-users'] });
+}
+
+/**
+ * Starts replacing an open room's pages with a server-only re-read (`rereadChatPages`); false when the key does not name
+ * a room and page size. The pages are replaced at once, and only when the re-read succeeded and nothing changed them
+ * meanwhile (a live message, older history); otherwise (also when too many new messages stand in the way) the room is
+ * refetched as usual and the window stays closed.
+ */
+const rereading = new WeakMap<Query, { triggeredAgain: boolean }>();
+
+function rereadChatRoom(queryClient: QueryClient, query: Query): boolean {
+  const running = rereading.get(query);
+  if (running) {
+    // Its newest read may predate this trigger: catch up once it settles.
+    running.triggeredAgain = true;
+    return true;
+  }
+  const roomId = query.queryKey[v1Keys.chatRooms().length];
+  const settings = query.queryKey.at(-1);
+  const before = query.state.data;
+  if (typeof roomId !== 'string' || typeof settings !== 'object' || settings === null || !('limit' in settings)
+    || typeof settings.limit !== 'number' || !isChatMessagePages(before)) return false;
+  const limit = settings.limit;
+  const startedAt = Date.now();
+  const path = `/chat/rooms/${roomId}/messages`;
+  const state = { triggeredAgain: false };
+  rereading.set(query, state);
+  void rereadChatPages(before, (params) => v1Get<ChatMessagePage>(path, params), limit).then(
+    (pages) => {
+      if (queryClient.getQueryCache().get(query.queryHash) !== query) return;
+      if (pages === 'safety-changed') {
+        refreshChatAfterSafetyChange(queryClient);
+      } else if (pages && query.state.data === before && query.state.fetchStatus === 'idle') {
+        queryClient.setQueryData<ChatMessagePages>(query.queryKey, pages);
+        recordChatFullRead(query, startedAt);
+        if (state.triggeredAgain) {
+          requestChatCatchUp(query);
+          void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+        }
+      } else {
+        void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+      }
+    },
+    // The usual refetch, also the follow-up of a trigger that arrived meanwhile, reports a failure that persists.
+    () => { void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true }); },
+  ).finally(() => rereading.delete(query));
+  return true;
 }
 
 type RetainedChatSync = { count: number; release: () => void };
@@ -295,14 +343,20 @@ function retainChatSync(queryClient: QueryClient, socket: V1Socket): () => void 
       timer = setTimeout(() => {
         const withLists = includeLists;
         includeLists = false;
-        void queryClient.invalidateQueries({
-          queryKey: v1Keys.chatRooms(),
-          predicate: (query) => {
-            if (!(isChatMessagesQuery(query) || (withLists && (isChatListQuery(query) || isChatRoomQuery(query))))) return false;
-            // Permanent 4xx reads (e.g. a 404 room) stay as they are; transient failures are retried on recovery.
-            return !(query.state.status === 'error' && !isTransientFailure(query.state.error));
-          },
-        });
+        const resync = new Set<Query>();
+        for (const query of queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() })) {
+          if (!(isChatMessagesQuery(query) || (withLists && (isChatListQuery(query) || isChatRoomQuery(query))))) continue;
+          // Permanent 4xx reads (e.g. a 404 room) stay as they are; transient failures are retried on recovery.
+          if (query.state.status === 'error' && !isTransientFailure(query.state.error)) continue;
+          // Loaded message pages only need what came after them, or, once too old, a full re-read; the room list is one
+          // cheap request and is read again.
+          if (isChatMessagesQuery(query) && query.isActive() && isChatMessagePages(query.state.data)) {
+            if (!canChatCatchUp(query) && rereadChatRoom(queryClient, query)) continue;
+            requestChatCatchUp(query);
+          }
+          resync.add(query);
+        }
+        void queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => resync.has(query) });
       }, RESYNC_DEBOUNCE_MS);
     };
     // Events emitted before the socket joined are never replayed, and elapsed time cannot prove a message did

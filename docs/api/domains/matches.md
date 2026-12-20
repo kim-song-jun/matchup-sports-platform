@@ -133,6 +133,10 @@
 - 승인이 취소된 신청자의 `GET /matches/:id` `viewer`는 `state: 'cancelled_by_host'`이고 호스트가 남긴 사유를
   `endedReason: string | null`로 싣는다(본인 응답에만, 다른 상태에는 필드가 없다). 같은 신청서를 다시 보내면
   `requested`로 돌아가며 사유는 더 내려가지 않는다.
+- 호스트가 거절한 신청자의 `GET /matches/:id` `viewer`는 `state: 'rejected'`이고 거절 시각을
+  `rejectedAt: string | null`(ISO)로 싣는다(본인 응답에만, 다른 상태·호스트·비로그인에는 필드가 없다). 거절돼도
+  신청 가능 조건(`application-eligibility`)은 그대로 `eligible`이라 다시 신청할 수 있고, 다시 보내면
+  `requested`로 돌아가며 거절 시각은 더 내려가지 않는다.
 - 신청 목록은 `participantId`, `participantStatus`, `canCancelApproval`, `canMarkCancelled`를 반환한다.
   화면은 확정 명단의 참가자 관리 메뉴에서 사유와 확인 모달을 거쳐 실제 participantId로 요청한다.
   성공하면 v1 query를 무효화하고, 실패하면 오류와 입력 사유를 유지한다.
@@ -193,7 +197,9 @@
 
 ## Idempotency / Duplicate Behavior
 
-- `applications`: 활성 신청 중복은 실패; 취소 후 재신청은 기존 신청/참가자를 재사용한다.
+- `applications`: 활성 신청 중복은 실패; 취소 후 재신청은 기존 신청/참가자를 재사용한다. 재신청의 호스트 알림
+  (`match_application_received`)은 같은 신청자·같은 매치당 한국 날짜 기준 하루 한 번만 만든다(`businessKey`로 중복 생성 차단).
+  첫 신청 알림은 묶지 않는다.
 - `cancel`: 이미 종료 상태면 실패. `complete`: 호스트의 동일 완료 요청은 저장된 참석 상태와 일치할 때 성공으로 수렴하며, 알림과 참여 집계를 중복 생성하지 않는다. 이미 확정된 참가자의 상태와 다른 재요청은 `409 ALREADY_PROCESSED`다.
 - `close`: 이미 마감이면 `409 ALREADY_PROCESSED` / `reopen`: 이미 모집 중이면 `409 ALREADY_PROCESSED`
 

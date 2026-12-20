@@ -80,6 +80,16 @@ describe('PushCampaignDeliveryService', () => {
     expect([...w.notifications.values()][0]).toMatchObject({ pushCampaignId: CAMPAIGN_ID, targetType: 'notice', title: '공지' });
   });
 
+  it('구독·기기를 조회하지 못한 수신자는 그 채널의 실패로 센다(등록된 것이 없는 사람과 구분)', async () => {
+    const w = world({ users: 3 });
+    w.webPush.sendToUser
+      .mockResolvedValueOnce({ subscriptions: 0, delivered: 0, failed: 0, disabled: false, errored: true, native: { devices: 1, delivered: 1, failed: 0, disabled: false } } as never)
+      .mockResolvedValueOnce({ subscriptions: 1, delivered: 1, failed: 0, disabled: false, native: { devices: 0, delivered: 0, failed: 0, disabled: false, errored: true } } as never)
+      .mockResolvedValueOnce({ subscriptions: 0, delivered: 0, failed: 0, disabled: false, native: { devices: 0, delivered: 0, failed: 0, disabled: false } } as never);
+    await run(w, new PushCampaignDeliveryService(w.prisma as never, w.webPush as never, {}, daytime), { campaignId: CAMPAIGN_ID, version: 3, chunk: 0 });
+    expect(w.campaign).toMatchObject({ webSubscriptions: 1, webDelivered: 1, webFailed: 1, nativeDevices: 1, nativeDelivered: 1, nativeFailed: 1 });
+  });
+
   it('바로 보낸 발송(처음부터 sending)도 첫 청크에서 시작 시각을 한 번 고정하고, 다음 청크가 바꾸지 않는다', async () => {
     const w = world({ users: 150 });
     await run(w, new PushCampaignDeliveryService(w.prisma as never, w.webPush as never, {}, daytime), { campaignId: CAMPAIGN_ID, version: 3, chunk: 0 });

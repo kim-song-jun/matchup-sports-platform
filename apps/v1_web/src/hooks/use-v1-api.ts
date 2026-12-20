@@ -2756,6 +2756,9 @@ export const CHAT_MESSAGES_PAGE_SIZE = 50;
  * messages arrived than a page holds, the messages between are read with `direction=after` and joined into the
  * newest page, so the loaded older pages never shift (`joinNewestChatPage`).
  * Older pages keep the read counts and statuses they were loaded with; a block change resets the whole query.
+ * Failures follow the app's default retry (`createV1QueryClient`): a transient failure of any page, older ones
+ * included, is sent once more after TanStack's 1s delay while the row still shows loading; then the failure row
+ * shows and nothing is sent again until the viewer retries or a later refetch succeeds and clears the error.
  */
 export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_PAGE_SIZE) {
   const path = `/chat/rooms/${roomId}/messages`;

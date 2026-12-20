@@ -696,6 +696,7 @@ function toNotificationModel(notification: V1Notification): NotificationModel {
     title: notification.title,
     body: notification.body ?? '',
     time: formatRelative(notification.createdAt),
+    ...(notification.mergedCount > 1 ? { mergedLabel: `새 메시지 ${notification.mergedCount}개` } : {}),
     unread: notification.status !== 'read',
     href,
     actionLabel: notification.type === 'chat' ? '채팅 열기' : '보기',

@@ -426,7 +426,7 @@ The admin web team-match list sends `kind=friendly` when its URL has no `kind`, 
 | POST | `/admin/push-campaigns/:id/reject` | 승인과 같음 | `{ expectedVersion, reason(1..500) }`. 작성자 알림함에 사유가 간다. |
 | POST | `/admin/push-campaigns/:id/cancel` | 예약됨·발송 중: owner/ops(광고는 owner) · 초안·대기·반려: 작성자 | `{ expectedVersion }` 필수 — 화면이 본 판이 아니면 409 `CAMPAIGN_VERSION_CONFLICT`(그 사이 고쳐 다시 승인된 발송을 옛 버튼이 취소하지 못한다). 발송 중이면 남은 청크를 멈춘다(이미 만든 알림은 남는다). |
 | POST | `/admin/push-campaigns/:id/send-urgent` | 작성자 | `{ expectedVersion }`. 일반 공지만, 저장된 `urgentReason` 필수, 승인 없이 밤에도 바로. 다른 owner/ops 알림함에 사후 알림. 1명 대상은 `submit` 과 같은 10분 중복 방지를 거쳐 중복이면 첫 발송을 `replayed:true` 로 돌려준다. 만료 시각이 지난 승인 대기는 409 `CAMPAIGN_EXPIRED`. 분당 5회. |
-| POST | `/admin/push-campaigns/:id/test-send` | owner/ops(광고는 owner) | 내 기기로만 「[시험] 」 머리를 붙여 보낸다. 알림함 행을 만들지 않는다. 광고 틀 확인 전에도 된다. 분당 5회. |
+| POST | `/admin/push-campaigns/:id/test-send` | owner/ops(광고는 owner) | 내 기기로만 「[시험] 」 머리를 붙여 보낸다. 알림함 행을 만들지 않는다. 광고 틀 확인 전에도 된다. 분당 5회. 내 웹 구독·앱 기기를 조회하지 못하면 503 `PUSH_TEST_SEND_LOOKUP_FAILED`(일부 기기에 갔을 수 있음). |
 
 쓰기 본문(`POST /`, `PATCH`): `title(1..120)`, `body?(≤2000)`, `deepLink?(≤500, 단일 / 시작)`, `requestedSendAt?`(비우면 「승인되면 바로」),
 `urgentReason?(≤500)`, `isAdvertisement?`, 대상 `target: user|broadcast|competition`, `targetUserId?`(user), `competitionId?`(competition),

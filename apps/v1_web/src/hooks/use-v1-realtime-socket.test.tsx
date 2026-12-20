@@ -55,6 +55,57 @@ describe('useV1NotificationSocket', () => {
   });
 });
 
+describe('useV1NotificationSocket: 방 읽음과 합쳐진 알림', () => {
+  const summaryPage = (unreadCount: number) => ({ items: [], pageInfo: { hasNext: false, nextCursor: null }, unreadCount });
+  async function mount() {
+    const { useV1NotificationSocket } = await import('./use-v1-realtime-socket');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(v1Keys.notificationUnreadSummary(), summaryPage(3));
+    queryClient.setQueryData(v1Keys.notificationsInfinite(), { pages: [], pageParams: [] });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const view = renderHook(() => useV1NotificationSocket(), { wrapper: createWrapper(queryClient) });
+    const summary = () => queryClient.getQueryData<{ unreadCount: number }>(v1Keys.notificationUnreadSummary())?.unreadCount;
+    const summaryInvalidated = () => queryClient.getQueryState(v1Keys.notificationUnreadSummary())?.isInvalidated;
+    const listInvalidated = () => queryClient.getQueryState(v1Keys.notificationsInfinite())?.isInvalidated;
+    return { queryClient, invalidateSpy, summary, summaryInvalidated, listInvalidated, ...view };
+  }
+
+  it('notification:read 는 읽힌 행 수만큼 종 배지를 캐시에서 내리고(0 아래로는 안 감) 요약을 다시 받지 않는다', async () => {
+    const { summary, summaryInvalidated, listInvalidated, unmount } = await mount();
+
+    listeners['notification:read']({ targetType: 'chat', targetId: 'room-1', count: 2 });
+    await waitFor(() => expect(summary()).toBe(1));
+    expect(summaryInvalidated()).toBe(false);
+    expect(listInvalidated()).toBe(true);
+
+    listeners['notification:read']({ targetType: 'chat', targetId: 'room-1', count: 5 });
+    await waitFor(() => expect(summary()).toBe(0));
+
+    unmount();
+    expect(mockSocket.off).toHaveBeenCalledWith('notification:read', expect.any(Function));
+    expect(mockSocket.off).toHaveBeenCalledWith('notification:updated', expect.any(Function));
+  });
+
+  it('notification:read 에 읽힌 수가 없으면 요약을 다시 받는다', async () => {
+    const { summary, invalidateSpy } = await mount();
+
+    listeners['notification:read']({ targetType: 'chat', targetId: 'room-1' });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: v1Keys.notificationUnreadSummary() });
+    expect(summary()).toBe(3);
+  });
+
+  it('notification:updated 는 목록만 낡음으로 표시하고 종 배지는 건드리지 않는다', async () => {
+    const { summary, summaryInvalidated, listInvalidated } = await mount();
+
+    listeners['notification:updated']({ targetType: 'chat', targetId: 'room-1' });
+
+    expect(listInvalidated()).toBe(true);
+    expect(summaryInvalidated()).toBe(false);
+    expect(summary()).toBe(3);
+  });
+});
+
 describe('useV1ChatRoomSocket', () => {
   it('one message event refreshes the current detail and nested message query once', async () => {
     // Given active detail and message observers sharing the actual room key prefix.

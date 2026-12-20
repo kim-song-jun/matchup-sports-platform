@@ -20,6 +20,9 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 
+// Each case mounts the real route (layout + page) over MSW and walks panel → sheet → confirm; 5s is too tight on a loaded runner.
+vi.setConfig({ testTimeout: 20_000 });
+
 const clients: QueryClient[] = [];
 let restoreViewport: (() => void) | undefined;
 const recordedOfficialGame = makeGame({

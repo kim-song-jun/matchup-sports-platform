@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import { queryBoolean } from '../../common/query-boolean';
-import { IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class TeamMatchesQueryDto {
   @IsOptional()
@@ -113,7 +114,7 @@ export class MyTeamMatchesQueryDto {
 
   /** Keeps only matches starting at or after this instant. The list is oldest first, so without it past rows fill the first pages. */
   @IsOptional()
-  @IsDateString()
+  @IsTimestampWithOffset()
   from?: string;
 
   @IsOptional()

@@ -431,7 +431,9 @@ describe('TeamMatchesController rule-options HTTP boundary', () => {
     );
   });
 
-  it.each([{ from: 'tomorrow' }, { kind: 'league' }])('rejects %j before reaching the service', async (query) => {
+  it.each([
+    { from: 'tomorrow' }, { from: '2026-W01' }, { from: '20261221' }, { from: '2026-12-21' }, { from: '2026-12-21T09:00:00' }, { kind: 'league' },
+  ])('rejects %j before reaching the service', async (query) => {
     const response = await request(app.getHttpServer())
       .get('/api/v1/me/team-matches')
       .query(query)

@@ -2,11 +2,9 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
-  IsISO8601,
   IsObject,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
@@ -15,11 +13,8 @@ import {
 } from 'class-validator';
 import { MAX_PAGE_NUMBER } from '../../common/pagination/page-args';
 import { IsSafeImageUrl } from '../../common/safe-image-url';
+import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
 import { AD_LINK_MAX_LENGTH, IsSafeAdLinkUrl } from '../ad-link-url';
-
-/** A bare date or a timestamp without an offset would be read as UTC — the client must state the offset. */
-const TIMESTAMP_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-const TIMESTAMP_MESSAGE = '$property must be an ISO 8601 timestamp with a UTC offset, e.g. 2026-11-10T00:00:00+09:00';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -53,13 +48,11 @@ export class AdChannelCreativeDto {
   linkUrl?: string | null;
 
   @IsOptional()
-  @IsISO8601({ strict: true })
-  @Matches(TIMESTAMP_WITH_OFFSET, { message: TIMESTAMP_MESSAGE })
+  @IsTimestampWithOffset()
   startAt?: string | null;
 
   @IsOptional()
-  @IsISO8601({ strict: true })
-  @Matches(TIMESTAMP_WITH_OFFSET, { message: TIMESTAMP_MESSAGE })
+  @IsTimestampWithOffset()
   endAt?: string | null;
 }
 

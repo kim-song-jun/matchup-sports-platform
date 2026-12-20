@@ -61,7 +61,25 @@ export async function seedFixture(
   return teamMatch.id;
 }
 
-/** A team invite link and the token a member would paste. */
+/** A team with one owner. Gives a test its own invite-link slot (see `seedInviteLink`). */
+export async function seedTeam(
+  prisma: PrismaClient,
+  input: { sportId: string; regionId: string; ownerUserId: string; name: string; status?: 'active' | 'archived' },
+): Promise<string> {
+  const team = await prisma.v1Team.create({
+    data: {
+      sportId: input.sportId, regionId: input.regionId, ownerUserId: input.ownerUserId, memberCount: 1, name: input.name, status: input.status ?? 'active',
+      memberships: { create: [{ userId: input.ownerUserId, role: 'owner' }] },
+    },
+  });
+  return team.id;
+}
+
+/**
+ * A team invite link and the token a member would paste. The unique index `v1_team_invite_links_active_team_key` allows
+ * one row per team with `revokedAt` null, and an expired link still counts — reissuing revokes the old row first. So a
+ * live or expired link needs a team of its own; only revoked rows can pile up on one team.
+ */
 export async function seedInviteLink(
   prisma: PrismaClient,
   input: { teamId: string; createdByUserId: string; expiresAt?: Date; revokedAt?: Date | null },

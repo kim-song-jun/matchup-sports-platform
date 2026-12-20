@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { seedLeagueOnTournamentAxis } from '../fixtures/league-on-tournament-axis.fixture';
 import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
-import { seedCup, seedFixture, seedInviteLink, seedPlayer, type CompetitionAxis } from '../fixtures/chat-share-link';
+import { seedCup, seedFixture, seedInviteLink, seedPlayer, seedTeam, type CompetitionAxis } from '../fixtures/chat-share-link';
 import { createV1IntegrationApp } from '../integration/integration-app';
 
 /**
@@ -35,6 +36,10 @@ describe('chat share cards from pasted addresses with PostgreSQL', () => {
     viewer: { code: string } | null;
   };
   type Item = { messageId: string; messageType: string; content: string; shareCard: Card | null };
+  /** A team of its own for one invite link: a team holds at most one link that is not revoked. */
+  const inviteTeam = (name: string, status?: 'active' | 'archived') =>
+    seedTeam(prisma, { sportId: axis.sportId, regionId: axis.regionId, ownerUserId: ids.outsider, name: `${name} ${randomUUID().slice(0, 8)}`, status });
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
   const post = (userId: string, content: string) => http().post(roomPath).set('x-v1-user-id', userId).send({ content });
   const send = async (content: string, userId = ids.b) => (await post(userId, content).expect(201)).body.data as Item;
   const read = async (userId: string) => (await http().get(`${roomPath}?limit=100`).set('x-v1-user-id', userId).expect(200)).body.data.items as Item[];
@@ -184,11 +189,23 @@ describe('chat share cards from pasted addresses with PostgreSQL', () => {
       expect(preview).not.toContain(active.token);
     });
 
+    const owner = { createdByUserId: ids.outsider };
+    // The three ways the product leaves a dead link behind: it expires and nobody reissued (the row stays unrevoked), it expired and was
+    // revoked by a later reissue (revoked after its expiry), or a reissue replaced it before it expired (revoked before its expiry).
     it.each([
-      ['만료', () => seedInviteLink(prisma, { teamId: awayTeam, createdByUserId: ids.outsider, expiresAt: new Date(Date.now() - 60_000) })],
-      ['폐기', () => seedInviteLink(prisma, { teamId: awayTeam, createdByUserId: ids.outsider, revokedAt: new Date(Date.now() - 60_000) })],
-    ])('죽은 링크(%s)는 카드가 되지 않고 알림의 토큰은 가려진다', async (_label, seed) => {
-      const dead = await seed();
+      ['만료, 재발급 전', async (teamId: string) => seedInviteLink(prisma, { teamId, ...owner, expiresAt: minutesAgo(1) })],
+      ['만료 뒤 재발급', async (teamId: string) => {
+        const old = await seedInviteLink(prisma, { teamId, ...owner, expiresAt: minutesAgo(120), revokedAt: minutesAgo(60) });
+        await seedInviteLink(prisma, { teamId, ...owner });
+        return old;
+      }],
+      ['재발급으로 밀려남', async (teamId: string) => {
+        const old = await seedInviteLink(prisma, { teamId, ...owner, revokedAt: minutesAgo(1) });
+        await seedInviteLink(prisma, { teamId, ...owner });
+        return old;
+      }],
+    ])('죽은 링크(%s)는 카드가 되지 않고 알림의 토큰은 가려진다', async (label, seed) => {
+      const dead = await seed(await inviteTeam(`죽은 링크 ${label}`));
 
       const message = await send(`https://teameet.co.kr/invite/${dead.token}`);
 
@@ -197,9 +214,9 @@ describe('chat share cards from pasted addresses with PostgreSQL', () => {
     });
 
     it('해체된 팀의 링크는 카드가 되지 않는다', async () => {
-      const home = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } });
-      const closed = await prisma.v1Team.create({ data: { id: id('02'), sportId: home.sportId, regionId: home.regionId!, ownerUserId: ids.outsider, memberCount: 1, name: '해체 QA 팀', status: 'archived' } });
-      const link = await seedInviteLink(prisma, { teamId: closed.id, createdByUserId: ids.outsider });
+      // Dissolving a team revokes its live link in the same transaction.
+      const closed = await inviteTeam('해체 QA 팀', 'archived');
+      const link = await seedInviteLink(prisma, { teamId: closed, ...owner, revokedAt: minutesAgo(1) });
 
       expect((await send(`/invite/${link.token}`)).shareCard).toBeNull();
     });
@@ -267,25 +284,28 @@ describe('chat share cards from pasted addresses with PostgreSQL', () => {
     });
 
     it('초대: 쓸 수 있는 동안은 토큰이 든 경로, 폐기·해체 뒤에는 토큰 없는 접힌 카드이고 팀원 칩은 읽는 사람 기준이다', async () => {
-      const link = await seedInviteLink(prisma, { teamId: awayTeam, createdByUserId: ids.outsider });
+      const name = `초대 읽기 QA 팀 ${randomUUID().slice(0, 8)}`;
+      const readTeam = await seedTeam(prisma, { sportId: axis.sportId, regionId: axis.regionId, ownerUserId: ids.outsider, name });
+      const link = await seedInviteLink(prisma, { teamId: readTeam, createdByUserId: ids.outsider });
       const message = await send(`/invite/${link.token}`);
 
-      expect(await cardOf(message.messageId)).toMatchObject({ title: '천둥 QA 팀', route: `/invite/${link.token}`, viewer: null, live: { state: expect.stringMatching(/^(open|closing_soon)$/), collapsed: false } });
-      await prisma.v1TeamMembership.create({ data: { teamId: awayTeam, userId: ids.c, role: 'member' } });
+      expect(await cardOf(message.messageId)).toMatchObject({ title: name, route: `/invite/${link.token}`, viewer: null, live: { state: expect.stringMatching(/^(open|closing_soon)$/), collapsed: false } });
+      await prisma.v1TeamMembership.create({ data: { teamId: readTeam, userId: ids.c, role: 'member' } });
       expect((await cardOf(message.messageId))?.viewer).toEqual({ code: 'team_member' });
       expect((await cardOf(message.messageId, ids.a))?.viewer).toBeNull();
 
-      await prisma.v1TeamInviteLink.update({ where: { id: link.id }, data: { revokedAt: new Date(Date.now() - 1000), expiresAt: new Date(Date.now() + 86_400_000) } });
+      // A reissue revokes the old link and creates the next one.
+      await prisma.v1TeamInviteLink.update({ where: { id: link.id }, data: { revokedAt: minutesAgo(1) } });
+      await seedInviteLink(prisma, { teamId: readTeam, createdByUserId: ids.outsider });
       const revoked = await cardOf(message.messageId);
-      expect(revoked).toMatchObject({ title: '천둥 QA 팀', route: '/teams', live: { state: 'revoked', collapsed: true } });
+      expect(revoked).toMatchObject({ title: name, route: '/teams', live: { state: 'revoked', collapsed: true } });
       expect(JSON.stringify(revoked)).not.toContain(link.token);
 
-      await prisma.v1Team.update({ where: { id: awayTeam }, data: { status: 'archived' } });
+      await prisma.v1Team.update({ where: { id: readTeam }, data: { status: 'archived' } });
       const closed = await cardOf(message.messageId);
       expect(closed).toMatchObject({ title: '볼 수 없는 초대', route: '/teams', live: { state: 'unavailable' } });
-      expect(JSON.stringify(closed)).not.toContain('천둥');
+      expect(JSON.stringify(closed)).not.toContain(name);
       expect(JSON.stringify(closed)).not.toContain(link.token);
-      await prisma.v1Team.update({ where: { id: awayTeam }, data: { status: 'active' } });
     });
 
     it('선수 카드: 보낼 때의 수치로 열려 있다가 카드를 숨기면 이름·수치 없이 가려진다', async () => {

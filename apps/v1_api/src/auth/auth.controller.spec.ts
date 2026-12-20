@@ -6,6 +6,7 @@ import { ManagedTermsRuntimeService } from '../terms/managed-terms-runtime.servi
 import { AuthController } from './auth.controller';
 import { AppleIdentityService } from './apple-identity.service';
 import { setMemberAccessIdentity } from './request-identity-override';
+import type { V1AuthUser } from './v1-auth-user';
 import { createV1SessionToken, V1_SESSION_COOKIE_NAME } from './v1-session';
 
 /**
@@ -74,7 +75,7 @@ describe('AuthController', () => {
       ],
     }).compile();
     const controller = moduleRef.get(AuthController);
-    const user = { id: 'user-1', email: 'member@teameet.v1', accountStatus: 'active', onboardingStatus: 'completed' };
+    const user: V1AuthUser = { id: 'user-1', email: 'member@teameet.v1', accountStatus: 'active', onboardingStatus: 'completed' };
 
     const plain = { headers: { cookie: 'teameet_member_access=forged' } };
     await controller.me(user, plain as never);

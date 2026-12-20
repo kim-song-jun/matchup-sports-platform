@@ -250,7 +250,7 @@ export type TeamFormViewModel = {
     sports: Array<{ id: string; name: string }>;
     joinPolicy: 'approval_required' | 'closed';
     membersVisibilityEnabled?: boolean;
-    /** 팀 기록 공개(기본 켬). 끄면 팀원만 팀 기록·선수 기록을 본다. */
+    /** 팀 기록 공개(기본 켬). 끄면 팀원만 팀 전적·팀 선수 순위를 본다. 선수 개인 공개 기록과 대회·리그 결과는 영향이 없다. */
     recordsVisibilityEnabled?: boolean;
     /** 수정 화면에서 정원이 내려갈 수 있는 하한 — 지금 팀원 수. */
     minCapacity?: number;

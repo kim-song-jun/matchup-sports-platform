@@ -26,8 +26,12 @@ type SearchGroup = { section: SearchSection; items: SearchResultItem[]; hasMore:
 // 그다음 가입할 팀, 시즌 단위로 오래 가는 정규 리그를 마지막에 둔다.
 const GROUP_LABEL: Record<SearchSection, string> = { match: '매치', team_match: '팀매치', team: '팀', league: '정규 리그' };
 const VISIBLE_PER_GROUP = 3;
+type ExpandedGroups = { sections: SearchSection[]; focusHref: string | null };
+const COLLAPSED: ExpandedGroups = { sections: [], focusHref: null };
 // 종류마다 이만큼만 받는다 — 더 있으면 소제목 개수에 「이상」을 붙인다.
+// 리그는 목록이 짧고 이름으로만 찾을 수 있어 예전 화면이 훑던 30개 이상을 받는다.
 const FETCH_LIMIT_PER_GROUP = 5;
+const LEAGUE_FETCH_LIMIT = 30;
 
 // How the user started the search that is about to be reported. Submitting from /search/new replaces the
 // route with /search?q=…, which remounts this component, so the value cannot live in a ref. Only user
@@ -48,13 +52,14 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   const shouldSearch = state === 'results' && submittedQuery.trim().length > 0;
   const filters = useMemo(() => ({ query: submittedQuery.trim(), limit: FETCH_LIMIT_PER_GROUP, sort: 'recommended' }), [submittedQuery]);
   // 팀·리그 목록 API 는 recommended 정렬을 모른다(팀은 최근 등록순, 리그는 진행 중 → 시작 전 → 종료 순).
-  const unsortedFilters = useMemo(() => ({ query: submittedQuery.trim(), limit: FETCH_LIMIT_PER_GROUP }), [submittedQuery]);
+  const teamFilters = useMemo(() => ({ query: submittedQuery.trim(), limit: FETCH_LIMIT_PER_GROUP }), [submittedQuery]);
+  const leagueFilters = useMemo(() => ({ query: submittedQuery.trim(), limit: LEAGUE_FETCH_LIMIT }), [submittedQuery]);
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
   const matchesQuery = useV1Matches(filters, { enabled: shouldSearch });
   const teamMatchesQuery = useV1TeamMatches(filters, { enabled: shouldSearch });
-  const teamsQuery = useV1Teams(unsortedFilters, { enabled: shouldSearch });
-  const leagueMatchesQuery = useV1LeagueMatches(unsortedFilters, { enabled: shouldSearch });
+  const teamsQuery = useV1Teams(teamFilters, { enabled: shouldSearch });
+  const leagueMatchesQuery = useV1LeagueMatches(leagueFilters, { enabled: shouldSearch });
   const groups = useMemo<SearchGroup[]>(() => {
     if (!shouldSearch) return [];
     const ordered: SearchGroup[] = [
@@ -66,12 +71,10 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     return ordered.filter((group) => group.items.length > 0);
   }, [leagueMatchesQuery.data, matchesQuery.data, shouldSearch, teamMatchesQuery.data, teamsQuery.data]);
   const totalResultCount = groups.reduce((sum, group) => sum + group.items.length, 0);
-  // 펼침은 검색어에 묶는다 — 다른 검색어로 바꾸면 다시 3개씩 접힌 채로 시작해야 한다.
+  // 새 검색을 시작하는 모든 길(제출·최근 검색어·지우기)이 펼침을 접는다 — 나중에 같은 검색어로 돌아와도 3개씩 접힌 채여야 한다.
   // 「더 보기」 버튼은 눌리면 사라지므로 포커스는 새로 나타난 첫 결과로 옮긴다.
-  const [expanded, setExpanded] = useState<{ query: string; sections: SearchSection[]; focusHref: string | null }>({ query: '', sections: [], focusHref: null });
-  const isCurrentExpansion = expanded.query === submittedQuery.trim();
-  const expandedSections = isCurrentExpansion ? expanded.sections : [];
-  const focusHref = isCurrentExpansion ? expanded.focusHref : null;
+  const [expanded, setExpanded] = useState<ExpandedGroups>(COLLAPSED);
+  const { sections: expandedSections, focusHref } = expanded;
   const headingIdPrefix = useId();
   let nextPosition = 1;
   const groupViews = groups.map((group) => {
@@ -156,6 +159,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setExpanded(COLLAPSED);
     const nextQuery = query.trim();
     setSubmittedQuery(nextQuery);
     if (!nextQuery) {
@@ -168,12 +172,14 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   }
 
   function clear() {
+    setExpanded(COLLAPSED);
     setQuery('');
     setSubmittedQuery('');
     router.replace('/search/new');
   }
 
   function useChip(value: string) {
+    setExpanded(COLLAPSED);
     setQuery(value);
     setSubmittedQuery(value);
     markPendingSearch(value.trim(), 'recent');
@@ -182,7 +188,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   }
 
   function expand(group: SearchGroup) {
-    setExpanded({ query: submittedQuery.trim(), sections: [...expandedSections, group.section], focusHref: group.items[VISIBLE_PER_GROUP]?.href ?? null });
+    setExpanded({ sections: [...expandedSections, group.section], focusHref: group.items[VISIBLE_PER_GROUP]?.href ?? null });
   }
 
   function retry() {

@@ -15,10 +15,11 @@ const apiMocks = vi.hoisted(() => ({
   teams: { items: [] } as Page,
   leagues: { items: [] } as Page,
   leagueFilters: [] as unknown[],
+  recent: [] as unknown[],
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1RecentSearches: () => ({ data: { items: [] }, isLoading: false }),
+  useV1RecentSearches: () => ({ data: { items: apiMocks.recent }, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
   useV1Matches: () => ({ data: apiMocks.matches, isLoading: false, isError: false, refetch: vi.fn() }),
   useV1TeamMatches: () => ({ data: apiMocks.teamMatches, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -49,6 +50,7 @@ beforeEach(() => {
   apiMocks.teams = { items: teams(5) };
   apiMocks.leagues = { items: [league('l1', '수용 리그 1'), league('l2', '수용 리그 2'), league('l3', '수용 리그 3')] };
   apiMocks.leagueFilters = [];
+  apiMocks.recent = [];
 });
 
 describe('검색 결과를 종류별 소제목으로 묶는다', () => {
@@ -129,6 +131,35 @@ describe('검색 결과를 종류별 소제목으로 묶는다', () => {
     expect(screen.getByRole('button', { name: '팀 2개 더 보기' })).toBeInTheDocument();
   });
 
+  it('펼친 뒤 다른 검색어로 갔다가 처음 검색어로 돌아와도 접힌 채이고 포커스를 뺏지 않는다', () => {
+    render(<SearchExperience state="results" />);
+    const input = screen.getByLabelText('검색어');
+    const search = (value: string) => {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.submit(input.closest('form')!);
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: '팀 2개 더 보기' }));
+    search('풋살');
+    search('수용');
+
+    expect(cardsIn('팀')).toHaveLength(3);
+    expect(screen.getByRole('button', { name: '팀 2개 더 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /수용 테스트팀4/ })).not.toBeInTheDocument();
+    expect(document.activeElement?.closest('.tm-search-result-card')).toBeNull();
+  });
+
+  it('최근 검색어 칩으로 다시 검색해도 펼침이 풀린다', () => {
+    apiMocks.recent = [{ id: 'r1', query: '풋살' }];
+    render(<SearchExperience state="results" />);
+    fireEvent.click(screen.getByRole('button', { name: '팀 2개 더 보기' }));
+    expect(cardsIn('팀')).toHaveLength(5);
+
+    fireEvent.click(screen.getByRole('button', { name: '풋살' }));
+
+    expect(cardsIn('팀')).toHaveLength(3);
+  });
+
   it('GA 검색 이벤트의 resultCount 는 묶음 전체의 합이다(접힌 것 포함)', async () => {
     render(<SearchExperience state="results" />);
 
@@ -142,7 +173,21 @@ describe('리그 검색은 서버가 거른다', () => {
   it('검색어와 개수 제한을 리그 목록 요청에 싣고 정렬값은 싣지 않는다', () => {
     render(<SearchExperience state="results" />);
 
-    expect(apiMocks.leagueFilters.at(-1)).toEqual({ query: '수용', limit: 5 });
+    expect(apiMocks.leagueFilters.at(-1)).toEqual({ query: '수용', limit: 30 });
+  });
+
+  // The old screen filtered the 30 newest leagues itself; the search must reach at least as many.
+  it('리그가 8개 걸리면 8개 모두 닿는다 — 3개만 먼저 보이고 나머지는 「더 보기」로 펼친다', () => {
+    apiMocks.leagues = { items: Array.from({ length: 8 }, (_, i) => league(`l${i + 1}`, `수용 리그 ${i + 1}`)) };
+    render(<SearchExperience state="results" />);
+
+    expect(within(screen.getByRole('region', { name: '정규 리그' })).getByText('8개')).toBeInTheDocument();
+    expect(cardsIn('정규 리그')).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole('button', { name: '정규 리그 5개 더 보기' }));
+
+    expect(cardsIn('정규 리그')).toHaveLength(8);
+    expect(screen.getByRole('button', { name: /수용 리그 8/ })).toBeInTheDocument();
   });
 
   it('서버가 돌려준 리그는 제목에 검색어가 없어도(소속 체계 이름으로 걸린 경우) 그대로 보여 준다', () => {

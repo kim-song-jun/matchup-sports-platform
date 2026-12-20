@@ -123,9 +123,10 @@ describe('MD-QA #62 실제 통합 검색 경기 시각', () => {
   // The league list filters on the server: the typed text must reach it as `query`, and it takes no `sort`.
   it('리그 검색 요청에 검색어와 개수 제한을 싣는다', async () => {
     renderSearch();
+    await screen.findByRole('button', { name: /개인 검색 경기/ });
     await vi.waitFor(() => expect(leagueRequests).toHaveLength(1));
 
-    expect(Object.fromEntries(leagueRequests[0].searchParams)).toEqual({ query: SEARCH, limit: '5' });
+    expect(Object.fromEntries(leagueRequests[0].searchParams)).toEqual({ query: SEARCH, limit: '30' });
   });
 
   it.each(['invalid-date', '', null, undefined])('잘못되거나 빠진 HTTP 시각 %s는 기존처럼 날짜 조각만 생략한다', async (input) => {

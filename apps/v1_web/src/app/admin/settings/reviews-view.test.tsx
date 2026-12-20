@@ -116,7 +116,7 @@ describe('AdminReviewPolicySettingsPage', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('직접 입력 (시간)'), { target: { value: '99999' } });
     expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
-    expect(screen.getByText(/1~8760시간 사이의 정수로 입력해주세요/)).toBeInTheDocument();
+    expect(screen.getByText(/1~8760시간 사이의 정수로 입력해 주세요/)).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
   });
 

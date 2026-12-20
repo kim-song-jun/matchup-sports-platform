@@ -211,12 +211,12 @@ describe('LeagueFixturePanel — 결과', () => {
 
   it('빠른 결과가 거부되면 폼 아래에 사유를 남기고 폼을 유지한다 — 명단 동기화 중이면 다시 시도 안내', () => {
     mocks.quick.mockImplementation((_vars: unknown, handlers: { onError: (error: unknown) => void }) =>
-      handlers.onError(new Error('명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.')));
+      handlers.onError(new Error('명단을 맞추는 중이에요. 잠시 후 다시 눌러 주세요.')));
     renderPanel(nodeOf({ ...TEAMS_FILLED, game: READY_GAME }));
 
     fireEvent.click(screen.getByRole('button', { name: '점수 확정 폼' }));
 
-    expect(mocks.formProps[mocks.formProps.length - 1]).toMatchObject({ errorMessage: '명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.' });
+    expect(mocks.formProps[mocks.formProps.length - 1]).toMatchObject({ errorMessage: '명단을 맞추는 중이에요. 잠시 후 다시 눌러 주세요.' });
   });
 
   it('시작 전 경기에서도 라이브 콘솔 열기 링크를 제공한다', () => {

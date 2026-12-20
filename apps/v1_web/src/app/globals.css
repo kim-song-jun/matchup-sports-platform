@@ -8872,6 +8872,13 @@ textarea.tm-chat-input-placeholder::placeholder {
   font-weight: 800;
 }
 
+/* 실패 안내는 열려 있는 상세 시트(--z-modal) 위에도 보여야 한다. */
+.tm-notification-toast-error {
+  background: var(--red50);
+  color: var(--red700);
+  z-index: var(--z-modal-top);
+}
+
 .tm-notification-section {
   margin-bottom: 20px;
 }

@@ -338,14 +338,14 @@ describe('OperateConsole — 승부차기 (과제 2)', () => {
       const { unmount } = render(<OperateConsole tournamentId="t-1" fixtureId="f-1" />);
       fireEvent.click(screen.getByRole('button', { name: '경기 종료' }));
       const rolling = await screen.findByRole('dialog');
-      expect(rolling).toHaveTextContent('기록한 골·카드를 먼저 확인해주세요');
+      expect(rolling).toHaveTextContent('기록한 골·카드를 먼저 확인해 주세요');
       expect(rolling).not.toHaveTextContent('교체');
       unmount();
 
       setup({ isKnockoutFixture: false, substitutionPolicy: { mode: 'limited', maxSubstitutions: 5 } });
       render(<OperateConsole tournamentId="t-1" fixtureId="f-1" />);
       fireEvent.click(screen.getByRole('button', { name: '경기 종료' }));
-      expect(await screen.findByRole('dialog')).toHaveTextContent('기록한 골·카드·교체를 먼저 확인해주세요');
+      expect(await screen.findByRole('dialog')).toHaveTextContent('기록한 골·카드·교체를 먼저 확인해 주세요');
     });
   });
 

@@ -320,7 +320,7 @@ describe('MD-QA #135 — game detail authorization drives the actual socket hand
     expect(hook.hasTransport).toBe(false);
     act(() => hook.rerender({ gameId: GAME_A, detailStatus: 'error', rules }));
     expect(hook.hasTransport).toBe(false);
-    expect(hook.result.current.bannerMessage).toBe('이 경기의 실시간 권한을 확인하지 못했어요. 새로고침 후 다시 시도해주세요.');
+    expect(hook.result.current.bannerMessage).toBe('이 경기의 실시간 권한을 확인하지 못했어요. 새로고침 후 다시 시도해 주세요.');
   });
 
   it.each(['unscoped', 'platform_ops'] as const)('uses zero only for the explicit %s contract', async (kind) => {

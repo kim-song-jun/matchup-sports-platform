@@ -53,7 +53,7 @@ export function ReviewPolicyView() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!isValid) {
-      showToast(`작성 가능 기간은 ${settings?.minHours ?? 1}~${settings?.maxHours ?? 8760}시간 사이의 정수로 입력해주세요.`, 'error');
+      showToast(`작성 가능 기간은 ${settings?.minHours ?? 1}~${settings?.maxHours ?? 8760}시간 사이의 정수로 입력해 주세요.`, 'error');
       return;
     }
     if (!isDirty) {
@@ -155,7 +155,7 @@ export function ReviewPolicyView() {
                   />
                   <span id="review-window-help" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     {hoursInput && !isValid
-                      ? `${settings?.minHours ?? 1}~${settings?.maxHours ?? 8760}시간 사이의 정수로 입력해주세요.`
+                      ? `${settings?.minHours ?? 1}~${settings?.maxHours ?? 8760}시간 사이의 정수로 입력해 주세요.`
                       : hoursInput && isValid
                         ? `${describe(parsed)} 동안 후기를 쓸 수 있어요.`
                         : ' '}

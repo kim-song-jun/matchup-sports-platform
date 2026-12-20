@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { v1Get, v1Post } from '@/lib/api-client';
 import { clearV1IdentityCache } from '@/lib/query-keys';
+import { suppressAnalytics } from '@/lib/analytics';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 
 export type MemberAccessStatus = { active: false } | {
@@ -24,6 +25,7 @@ const detectionListeners = new Set<() => void>();
 export function markMemberAccessDetected() {
   if (detectedFromServer) return;
   detectedFromServer = true;
+  suppressAnalytics(); // An admin browsing as a member must not show up as a normal visitor in GA.
   detectionListeners.forEach((notify) => notify());
 }
 function subscribeToDetection(notify: () => void) {

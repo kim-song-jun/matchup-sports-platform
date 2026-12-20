@@ -35,9 +35,10 @@ function personalRecordText(record: PersonalRecord | null): string | null {
 }
 
 /**
- * "(경기명) · 마포 FC 2 : 1 합정 유나이티드 · 승리. 내 기록 1골이에요." — 승패는 받는 사람 팀 기준이고
+ * "승리 · 마포 FC 2 : 1 합정 유나이티드. 내 기록 1골이에요. (경기명)" — 승패는 받는 사람 팀 기준이고
  * 승부차기로 갈린 경기는 승부차기까지 반영한다(`resolveTeamRecordResult` 와 같은 판정). 개인 기록 문장은
- * 출전자에게 골·도움이 있을 때만 붙는다.
+ * 출전자에게 골·도움이 있을 때만 붙는다. 알림함 카드(2줄)와 푸시는 앞부분만 보이므로 결과·점수·내 기록을
+ * 앞에 두고, 길어지기 쉬운 경기명(대회명·단계·조·라운드)은 맨 뒤에 둔다.
  */
 export function officialResultNoticeBody(input: {
   label: string;
@@ -58,10 +59,10 @@ export function officialResultNoticeBody(input: {
     home ? score.penalties?.away : score.penalties?.home,
   );
   const shootout = score.penalties === undefined ? '' : ` (승부차기 ${score.penalties.home} : ${score.penalties.away})`;
-  const headline = `${input.label} · ${input.homeName} ${score.home} : ${score.away} ${input.awayName}${shootout} · ${outcomeLabel(outcome, input.isForfeit === true)}.`;
+  const headline = `${outcomeLabel(outcome, input.isForfeit === true)} · ${input.homeName} ${score.home} : ${score.away} ${input.awayName}${shootout}.`;
   const record = personalRecordText(input.record);
   // "골"·"도움" 모두 받침으로 끝나 조사는 항상 "이에요"다.
-  return record === null ? headline : `${headline} 내 기록 ${record}이에요.`;
+  return `${headline}${record === null ? '' : ` 내 기록 ${record}이에요.`} (${input.label})`;
 }
 
 /** 본문의 양 팀 이름. 팀이 비어 있는 사이드는 기존 대회 알림과 같은 이름으로 쓴다. */

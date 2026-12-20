@@ -3765,6 +3765,23 @@ label.tm-btn:focus-within {
   padding-top: 8px;
 }
 
+/* 상태 묶음 이름 — 날짜 머리줄보다 작고 옅게 둬서 묶음이 바뀌어도 날짜 줄의 무게는 그대로다. */
+.tm-team-match-schedule-group {
+  margin: 0;
+  padding: 28px 0 4px;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-caption);
+}
+
+.tm-team-match-schedule-group:first-child {
+  padding-top: 8px;
+}
+
+.tm-team-match-schedule-group + .tm-team-match-schedule-head {
+  padding-top: 4px;
+}
+
 .tm-team-match-sched-row {
   display: flex;
   gap: 12px;
@@ -3824,8 +3841,10 @@ label.tm-btn:focus-within {
   margin-top: 2px;
 }
 
-/* 끝난·마감 행은 채도만 낮춘다 — opacity 는 글자 대비까지 깎는다. */
+/* 끝난·마감 행은 채도만 낮춘다 — opacity 는 글자 대비까지 깎는다. 행에는 가로 여백이 없어 공용 .tm-card-closed 의
+   회색 면이 글자 바로 옆에서 시작하므로 면은 걷어 낸다. */
 .tm-team-match-sched-row.tm-card-closed {
+  background: transparent;
   filter: grayscale(0.35);
 }
 

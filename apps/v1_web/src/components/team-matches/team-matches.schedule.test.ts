@@ -7,6 +7,7 @@ import {
   kstDateKey,
 } from './team-matches.schedule';
 import { getTeamMatchListViewModel } from './team-matches.view-model';
+import type { V1TeamMatchListGroup } from '@/types/api';
 import type { TeamMatchModel } from './team-matches.types';
 
 const base = getTeamMatchListViewModel().matches[0];
@@ -70,35 +71,25 @@ describe('buildTeamMatchSchedule', () => {
     row('b', '2026-12-20T05:00:00Z'),
     row('c', '2026-12-22T05:00:00Z'),
   ];
+  const inGroup = (id: string, startsAt: string | null, listGroup: V1TeamMatchListGroup, listPreferredRegion = false): TeamMatchModel => ({
+    ...row(id, startsAt), listGroup, listPreferredRegion,
+  });
+  const outline = (items: ReturnType<typeof buildTeamMatchSchedule>) =>
+    items.map((item) => (item.kind === 'match' ? item.match.id : `${item.kind === 'group' ? 'G' : 'D'}:${item.label}`));
 
-  it('opens a group at the first row and again whenever the KST day changes', () => {
+  it('opens a day header at the first row and again whenever the KST day changes', () => {
     const items = buildTeamMatchSchedule(rows, { dateHeaders: true, now: NOW });
 
-    expect(items.map((item) => (item.kind === 'header' ? `H:${item.label}` : item.match.id))).toEqual([
-      expect.stringMatching(/^H:오늘 · /), 'a', 'b', 'H:12월 22일 (화)', 'c',
-    ]);
-  });
-
-  it('keeps the server order and repeats a day header when the server comes back to it', () => {
-    // The API orders by state group first, so a later group can start on an earlier day again.
-    const items = buildTeamMatchSchedule(
-      [row('a', '2026-12-22T01:00:00Z'), row('b', '2026-12-20T05:00:00Z'), row('c', '2026-12-22T09:00:00Z')],
-      { dateHeaders: true, now: NOW },
-    );
-
-    expect(items.filter((item) => item.kind === 'header')).toHaveLength(3);
-    expect(items.flatMap((item) => (item.kind === 'match' ? [item.match.id] : []))).toEqual(['a', 'b', 'c']);
+    expect(outline(items)).toEqual([expect.stringMatching(/^D:오늘 · /), 'a', 'b', 'D:12월 22일 (화)', 'c']);
   });
 
   it('groups rows without a start time under their own header', () => {
     const items = buildTeamMatchSchedule([row('a', null), row('b', null), row('c', '2026-12-22T05:00:00Z')], { dateHeaders: true, now: NOW });
 
-    expect(items.map((item) => (item.kind === 'header' ? item.label : item.match.id))).toEqual([
-      TEAM_MATCH_SCHEDULE_TBD, 'a', 'b', '12월 22일 (화)', 'c',
-    ]);
+    expect(outline(items)).toEqual([`D:${TEAM_MATCH_SCHEDULE_TBD}`, 'a', 'b', 'D:12월 22일 (화)', 'c']);
   });
 
-  it('draws no header at all for orders that are not by start time', () => {
+  it('draws no header at all for orders that are not by start time and carry no group', () => {
     const items = buildTeamMatchSchedule(rows, { dateHeaders: false, now: NOW });
 
     expect(items.every((item) => item.kind === 'match')).toBe(true);
@@ -106,18 +97,89 @@ describe('buildTeamMatchSchedule', () => {
   });
 
   it('numbers rows from 1 without counting headers', () => {
-    const items = buildTeamMatchSchedule(rows, { dateHeaders: true, now: NOW });
+    const items = buildTeamMatchSchedule(
+      [inGroup('a', '2026-12-20T05:00:00Z', 'open'), inGroup('b', '2026-12-22T05:00:00Z', 'open'), inGroup('c', '2026-12-21T05:00:00Z', 'closed')],
+      { dateHeaders: true, now: NOW },
+    );
 
     expect(items.flatMap((item) => (item.kind === 'match' ? [item.position] : []))).toEqual([1, 2, 3]);
   });
 
-  it('gives every header a distinct key even for the same day', () => {
-    const items = buildTeamMatchSchedule(
-      [row('a', '2026-12-22T01:00:00Z'), row('b', '2026-12-20T05:00:00Z'), row('c', '2026-12-22T09:00:00Z')],
-      { dateHeaders: true, now: NOW },
-    );
-    const keys = items.flatMap((item) => (item.kind === 'header' ? [item.key] : []));
+  describe('state groups', () => {
+    // The server orders by state group first, so the day sequence restarts (and an ended group runs backwards).
+    const serverOrder = [
+      inGroup('live', '2026-12-20T05:00:00Z', 'live'),
+      inGroup('open-a', '2026-12-21T05:00:00Z', 'open'),
+      inGroup('open-b', '2026-12-27T05:00:00Z', 'open'),
+      inGroup('closed', '2026-12-20T09:00:00Z', 'closed'),
+      inGroup('ended-a', '2026-12-19T05:00:00Z', 'ended'),
+      inGroup('ended-b', '2026-12-15T05:00:00Z', 'ended'),
+      inGroup('tbd', null, 'unscheduled'),
+    ];
 
-    expect(new Set(keys).size).toBe(keys.length);
+    it('opens a labelled run at every group change and restarts the day headers inside it', () => {
+      const items = buildTeamMatchSchedule(serverOrder, { dateHeaders: true, now: NOW });
+
+      expect(outline(items)).toEqual([
+        'G:진행 중', expect.stringMatching(/^D:오늘 · /), 'live',
+        'G:신청 가능', expect.stringMatching(/^D:내일 · /), 'open-a', 'D:12월 27일 (일)', 'open-b',
+        'G:신청 마감', expect.stringMatching(/^D:오늘 · /), 'closed',
+        'G:끝난 경기', expect.stringMatching(/^D:어제 · /), 'ended-a', 'D:12월 15일 (화)', 'ended-b',
+        'G:일정 미정', 'tbd',
+      ]);
+    });
+
+    it('keeps the server order and never merges rows of different groups under one day header', () => {
+      const items = buildTeamMatchSchedule(
+        [inGroup('a', '2026-12-22T01:00:00Z', 'open'), inGroup('b', '2026-12-22T05:00:00Z', 'closed')],
+        { dateHeaders: true, now: NOW },
+      );
+
+      expect(outline(items)).toEqual(['G:신청 가능', 'D:12월 22일 (화)', 'a', 'G:신청 마감', 'D:12월 22일 (화)', 'b']);
+    });
+
+    it('labels the groups without day headers for orders that are not by start time', () => {
+      const items = buildTeamMatchSchedule(serverOrder, { dateHeaders: false, now: NOW });
+
+      expect(outline(items).filter((entry) => entry.startsWith('D:'))).toEqual([]);
+      expect(outline(items).filter((entry) => entry.startsWith('G:'))).toEqual(['G:진행 중', 'G:신청 가능', 'G:신청 마감', 'G:끝난 경기', 'G:일정 미정']);
+    });
+
+    it('splits a group at the 내 지역 boundary and names the rest so the plain label does not claim them', () => {
+      const items = buildTeamMatchSchedule(
+        [
+          inGroup('open-mine', '2026-12-21T05:00:00Z', 'open', true),
+          inGroup('open-other', '2026-12-21T07:00:00Z', 'open'),
+          inGroup('closed-other', '2026-12-21T09:00:00Z', 'closed'),
+        ],
+        { dateHeaders: true, now: NOW },
+      );
+
+      expect(outline(items)).toEqual([
+        'G:신청 가능 · 내 지역', expect.stringMatching(/^D:내일 · /), 'open-mine',
+        'G:신청 가능 · 다른 지역', expect.stringMatching(/^D:내일 · /), 'open-other',
+        'G:신청 마감', expect.stringMatching(/^D:내일 · /), 'closed-other',
+      ]);
+    });
+
+    it('leaves a group that has no 내 지역 rows with its plain label', () => {
+      const items = buildTeamMatchSchedule(
+        [inGroup('live-mine', '2026-12-20T05:00:00Z', 'live', true), inGroup('closed-other', '2026-12-21T09:00:00Z', 'closed')],
+        { dateHeaders: false, now: NOW },
+      );
+
+      expect(outline(items)).toEqual(['G:진행 중 · 내 지역', 'live-mine', 'G:신청 마감', 'closed-other']);
+    });
+
+    it('gives every header a distinct key even for the same day or label', () => {
+      const items = buildTeamMatchSchedule(
+        [inGroup('a', '2026-12-22T01:00:00Z', 'open', true), inGroup('b', '2026-12-22T05:00:00Z', 'open'), inGroup('c', '2026-12-22T09:00:00Z', 'closed')],
+        { dateHeaders: true, now: NOW },
+      );
+      const keys = items.flatMap((item) => (item.kind === 'match' ? [] : [item.key]));
+
+      expect(keys).toHaveLength(6);
+      expect(new Set(keys).size).toBe(keys.length);
+    });
   });
 });

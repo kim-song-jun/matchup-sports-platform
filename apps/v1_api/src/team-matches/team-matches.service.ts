@@ -34,7 +34,7 @@ import { decodeReferenceTimeCursor, encodeReferenceTimeCursor } from '../common/
 import { recruitingNowWhere, startsTodayWhere, toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
 import { dropCursorRow, resumeAfterCursorArgs } from '../common/pagination/resume-after-cursor';
 import { isResumableStatePriorityCursor, paginateIdsByStatePriority } from '../league-matches/league-lifecycle-rules';
-import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor } from '../common/pagination/list-status-groups';
+import { baseListStatusGroup, groupIdsByListStatus, listGroupOrderBy, listStatusGroupsFor, placementByListId, type ListGroupPlacement } from '../common/pagination/list-status-groups';
 import { isInPreferredRegion, PREFERRED_REGION_SELECT } from '../common/region/preferred-region';
 import { teamMatchListGroup } from './team-match-list-group';
 import { PlaceProvider, PlaceView, resolvePlaceSnapshot, toPlaceColumns, toPlaceView } from '../places/place-snapshot';
@@ -157,6 +157,7 @@ export class TeamMatchesService {
       (row) => teamMatchListGroup(row, splitAt),
       preferRegionId === undefined ? undefined : (row) => isInPreferredRegion(row, preferRegionId),
     );
+    const placements = placementByListId(idsByGroup);
     const { items: teamMatches, hasNext, nextCursor } = await paginateIdsByStatePriority({
       stateGroups: statusGroups,
       limit,
@@ -200,7 +201,7 @@ export class TeamMatchesService {
 
     return {
       items: pageItems.map((teamMatch) =>
-        this.toListItem(teamMatch, user, teamMatch.hostTeamId ? winsByHostTeam.get(teamMatch.hostTeamId) ?? 0 : 0),
+        this.toListItem(teamMatch, user, teamMatch.hostTeamId ? winsByHostTeam.get(teamMatch.hostTeamId) ?? 0 : 0, placements.get(teamMatch.id)!),
       ),
       pageInfo: {
         nextCursor: encodeReferenceTimeCursor(nextCursor, splitAt),
@@ -1911,9 +1912,10 @@ export class TeamMatchesService {
     } satisfies Prisma.V1TeamMatchInclude;
   }
 
-  private toListItem(teamMatch: TeamMatchWithRelations, user: V1AuthUser | null, wins: number) {
+  private toListItem(teamMatch: TeamMatchWithRelations, user: V1AuthUser | null, wins: number, placement: ListGroupPlacement) {
     return {
       teamMatchId: teamMatch.id,
+      ...placement,
       title: teamMatch.title,
       descriptionPreview: teamMatch.description ? teamMatch.description.slice(0, 120) : null,
       imageUrl: teamMatch.imageUrl,

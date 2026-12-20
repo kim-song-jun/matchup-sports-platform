@@ -2,7 +2,7 @@ import type { TeamMatchRuleDraft } from './team-match-rules-draft';
 import type { ConfirmOptions, ConfirmReasonConfig } from '@/components/v1-ui/confirm-modal';
 import type { ListRegionNotice } from '@/lib/list-region-preference';
 import type { PlaceValue } from '@/lib/place';
-import type { V1PlaceView, V1RecentVenue, V1TeamMatchApiStatus, V1TeamMatchPeriod, V1TeamMatchPeriodInput } from '@/types/api';
+import type { V1PlaceView, V1RecentVenue, V1TeamMatchApiStatus, V1TeamMatchListGroup, V1TeamMatchPeriod, V1TeamMatchPeriodInput } from '@/types/api';
 
 export type TeamMatchModel = {
   id: string;
@@ -24,6 +24,10 @@ export type TeamMatchModel = {
   time: string;
   /** Raw start instant. Null when the schedule is not set yet; `date`/`time` are then meaningless. */
   startsAt: string | null;
+  /** State group the list API placed this row in; absent outside the list (mocks, detail). */
+  listGroup?: V1TeamMatchListGroup;
+  /** True for rows in the group's "내 지역" sub-group (region preference on). */
+  listPreferredRegion?: boolean;
   endTime?: string;
   format: string;
   grade: string;

@@ -84,7 +84,7 @@ export function createTeamMatchRulesStore(initial: readonly V1TeamMatch[]) {
       : periods ? pinForPeriods(host, periods) : null;
     const gameId = existing ? existing.gameId : `msw-team-match-game-${sequence}`;
     const detail: V1TeamMatch = {
-      ...existing?.detail, id, teamMatchId: id, gameId, periods,
+      listGroup: 'open', listPreferredRegion: false, ...existing?.detail, id, teamMatchId: id, gameId, periods,
       title: payload.title, description: payload.description, imageUrl: payload.imageUrl,
       listImageUrl: payload.listImageUrl, sportName: host.sportName,
       sport: { sportId: host.sportId, name: host.sportName },

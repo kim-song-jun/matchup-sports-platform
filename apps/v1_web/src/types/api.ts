@@ -1679,9 +1679,15 @@ export type V1MySchedulePage = {
   nextCursor: string | null;
 };
 
+/** 공개 목록이 행을 담는 상태 묶음(서버 순서: 진행 중 → 신청 가능 → 경기 예정 → 신청 마감 → 끝난 경기 → 일정 미정). */
+export type V1TeamMatchListGroup = 'live' | 'open' | 'scheduled' | 'closed' | 'ended' | 'unscheduled';
+
 export type V1TeamMatch = Omit<V1Match, 'status' | 'displayState'> & {
   status: V1TeamMatchApiStatus;
   listImageUrl?: string | null;
+  /** `GET /team-matches` 항목에만 실린다. 이 행이 든 상태 묶음과, 활동 지역 우선에서 그 안의 "내 지역" 하위 묶음 여부. */
+  listGroup?: V1TeamMatchListGroup;
+  listPreferredRegion?: boolean;
   /** Server-clock derived friendly-match progress; raw matched status remains the permission contract. */
   isLive?: boolean;
   teamMatchId?: string;

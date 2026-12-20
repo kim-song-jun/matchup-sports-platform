@@ -427,6 +427,8 @@ export const v1TeamMatchesFixture: V1TeamMatch[] = [
   {
     id: 'team-match-1',
     listImageUrl: null,
+    listGroup: 'open',
+    listPreferredRegion: false,
     title: '마포 FC 상대팀 모집',
     sportName: '축구',
     region: { regionId: 'region-seoul-mapo', name: '마포구', parentName: '서울' },

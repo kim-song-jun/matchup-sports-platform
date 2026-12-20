@@ -1086,6 +1086,20 @@ describe('TeamMatchesService', () => {
       expect(result.items.map((item: { teamMatchId: string }) => item.teamMatchId)).toEqual(['live', 'open', 'scheduled', 'closed', 'ended']);
     });
 
+    it('각 항목에 자기가 속한 묶음을 싣는다 — 지역을 주지 않으면 내 지역 표시는 모두 꺼져 있다', async () => {
+      serveList(rows);
+
+      const result = await service.list(null, {});
+
+      expect(result.items.map((item: { teamMatchId: string; listGroup: string; listPreferredRegion: boolean }) => [item.teamMatchId, item.listGroup, item.listPreferredRegion])).toEqual([
+        ['live', 'live', false],
+        ['open', 'open', false],
+        ['scheduled', 'scheduled', false],
+        ['closed', 'closed', false],
+        ['ended', 'ended', false],
+      ]);
+    });
+
     it('한 묶음을 끝까지 보낸 뒤 다음 묶음으로 넘어가고, 다음 페이지는 남은 묶음부터 이어 읽는다', async () => {
       serveList(rows);
 
@@ -1144,6 +1158,22 @@ describe('TeamMatchesService', () => {
       serveList(rows);
 
       expect(ids(await service.list(null, { preferRegionId: SEOUL }))).toEqual(['live-mine', 'live-other', 'open-district', 'open-other-a', 'open-other-b', 'ended-mine', 'ended-other']);
+    });
+
+    it('각 항목에 묶음과 내 지역 여부를 싣는다 — 같은 묶음 안에서 내 지역이 먼저다', async () => {
+      serveList(rows);
+
+      const result = await service.list(null, { preferRegionId: SEOUL });
+
+      expect(result.items.map((item: { teamMatchId: string; listGroup: string; listPreferredRegion: boolean }) => [item.teamMatchId, item.listGroup, item.listPreferredRegion])).toEqual([
+        ['live-mine', 'live', true],
+        ['live-other', 'live', false],
+        ['open-district', 'open', true],
+        ['open-other-a', 'open', false],
+        ['open-other-b', 'open', false],
+        ['ended-mine', 'ended', true],
+        ['ended-other', 'ended', false],
+      ]);
     });
 
     it('다른 지역의 진행 중 경기가 내 지역의 끝난 경기보다 위에 있다 — 묶음 순서가 지역보다 먼저다', async () => {

@@ -5,6 +5,7 @@ import {
   listGroupOrderBy,
   listStatusGroupsFor,
   PREFERRED_GROUP_SUFFIX,
+  placementByListId,
 } from './list-status-groups';
 
 describe('LIST_STATUS_GROUPS — 공개 목록 묶음 순서(2026-10-21 사용자 확정)', () => {
@@ -94,5 +95,14 @@ describe('활동 지역 우선 — 내 지역 하위 묶음', () => {
 
     expect(ids.get('open')).toEqual(['a']);
     expect(ids.has('open~region')).toBe(false);
+  });
+
+  it('id 별 위치는 원래 묶음과 내 지역 하위 묶음 여부를 돌려준다', () => {
+    const rows = [{ id: 'a', mine: false, group: 'open' as const }, { id: 'b', mine: true, group: 'open' as const }, { id: 'c', mine: true, group: 'ended' as const }];
+    const placements = placementByListId(groupIdsByListStatus(rows, (row) => row.group, (row) => row.mine));
+
+    expect(placements.get('a')).toEqual({ listGroup: 'open', listPreferredRegion: false });
+    expect(placements.get('b')).toEqual({ listGroup: 'open', listPreferredRegion: true });
+    expect(placements.get('c')).toEqual({ listGroup: 'ended', listPreferredRegion: true });
   });
 });

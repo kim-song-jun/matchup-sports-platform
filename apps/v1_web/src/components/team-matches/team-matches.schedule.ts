@@ -4,6 +4,7 @@
  */
 import { formatCardDate } from '@/lib/date-utils';
 import { DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
+import type { V1TeamMatchListGroup } from '@/types/api';
 import type { TeamMatchListViewModel, TeamMatchModel } from './team-matches.types';
 
 type ListSort = NonNullable<TeamMatchListViewModel['filterSheet']>['sort'];
@@ -36,25 +37,56 @@ export function describeScheduleDay(startsAt: string | null | undefined, now: Da
 }
 
 export type TeamMatchScheduleItem =
-  | { kind: 'header'; key: string; label: string }
+  | { kind: 'group'; key: string; label: string }
+  | { kind: 'day'; key: string; label: string }
   | { kind: 'match'; match: TeamMatchModel; position: number };
 
+const GROUP_LABEL: Record<V1TeamMatchListGroup, string> = {
+  live: '진행 중',
+  open: '신청 가능',
+  scheduled: '경기 예정',
+  closed: '신청 마감',
+  ended: '끝난 경기',
+  unscheduled: TEAM_MATCH_SCHEDULE_TBD,
+};
+
+/** "내 지역" rows lead their group; the rows after them say so, otherwise the plain label would claim the whole group. */
+function describeGroup(group: V1TeamMatchListGroup, preferred: boolean, followsPreferred: boolean): string {
+  if (preferred) return `${GROUP_LABEL[group]} · 내 지역`;
+  return followsPreferred ? `${GROUP_LABEL[group]} · 다른 지역` : GROUP_LABEL[group];
+}
+
 /**
- * Rows in the order the server sent them. With `dateHeaders`, a header is inserted whenever the KST day
- * changes from the previous row — never re-sorting, so a day can repeat when the server moves on to the
- * next state group. `position` is the 1-based row index (headers excluded) used for click analytics.
+ * Rows in the order the server sent them, never re-sorted. Every change of the server's state group (or its
+ * "내 지역" sub-group) opens a labelled run, and with `dateHeaders` the day headers restart inside it, so a day
+ * can repeat across runs. Rows without a `listGroup` form one unlabelled run. A run in the 일정 미정 group
+ * gets no day header because its label already says so. `position` is the 1-based row index (headers
+ * excluded) used for click analytics.
  */
 export function buildTeamMatchSchedule(
   matches: readonly TeamMatchModel[],
   { dateHeaders, now }: { dateHeaders: boolean; now: Date },
 ): TeamMatchScheduleItem[] {
   const items: TeamMatchScheduleItem[] = [];
+  let previousGroup: V1TeamMatchListGroup | null | undefined;
+  let previousPreferred = false;
   let previousDay: string | null | undefined;
   matches.forEach((match, index) => {
-    if (dateHeaders) {
+    const group = match.listGroup ?? null;
+    const preferred = match.listPreferredRegion === true;
+    if (index === 0 || group !== previousGroup || preferred !== previousPreferred) {
+      if (group !== null) {
+        const followsPreferred = group === previousGroup && previousPreferred;
+        items.push({ kind: 'group', key: `group-${group}-${index}`, label: describeGroup(group, preferred, followsPreferred) });
+      }
+      previousDay = undefined;
+    }
+    previousGroup = group;
+    previousPreferred = preferred;
+    if (dateHeaders && group !== 'unscheduled') {
       const day = kstDateKey(match.startsAt);
       if (previousDay === undefined || day !== previousDay) {
-        items.push({ kind: 'header', key: `${day ?? 'tbd'}-${index}`, label: describeScheduleDay(match.startsAt, now) });
+        items.push({ kind: 'day', key: `${day ?? 'tbd'}-${index}`, label: describeScheduleDay(match.startsAt, now) });
       }
       previousDay = day;
     }

@@ -9,7 +9,7 @@ import { TeamMatchCreatePageView, TeamMatchDetailPageView, TeamMatchListPageView
 import { getTeamMatchCreateViewModel, getTeamMatchDetailViewModel, getTeamMatchListViewModel } from './team-matches.view-model';
 import { TEAM_MATCH_WITHDRAW_CONFIRM } from './team-match-cancel-confirm';
 import type { TeamMatchDetailViewModel, TeamMatchModel } from './team-matches.types';
-import type { V1TeamMatchPeriod } from '@/types/api';
+import type { V1TeamMatchListGroup, V1TeamMatchPeriod } from '@/types/api';
 
 // routerPush를 vi.hoisted로 모듈 스코프에 고정 — useRouter()가 매 렌더 새 vi.fn()을
 // 반환하면 클릭 핸들러가 실제로 호출한 push를 테스트에서 단언할 방법이 없다.
@@ -517,6 +517,43 @@ describe('TeamMatchListPageView — 일정표 행', () => {
       expect(container.querySelector('.tm-team-match-schedule-head')).toHaveTextContent('일정 미정');
       expect(container.querySelector('.tm-team-match-sched-time')).toHaveTextContent('미정');
       expect(container.textContent).not.toContain('1월 1일');
+    });
+
+    describe('상태 묶음 이름', () => {
+      const grouped = (id: string, startsAt: string | null, listGroup: V1TeamMatchListGroup, listPreferredRegion = false): TeamMatchModel => ({ ...day(id, startsAt), listGroup, listPreferredRegion });
+      // 서버는 묶음을 먼저 나누므로 같은 날짜 순서가 묶음마다 다시 시작한다.
+      function listInGroups(sort: '' | 'deadline') {
+        return {
+          ...listSortedBy(sort),
+          matches: [
+            grouped('a', '2026-12-23T05:00:00Z', 'open', true),
+            grouped('b', '2026-12-25T05:00:00Z', 'open'),
+            grouped('c', '2026-12-22T05:00:00Z', 'closed'),
+            grouped('d', null, 'unscheduled'),
+          ],
+        };
+      }
+
+      it('묶음이 바뀔 때마다 묶음 이름이 서고 날짜 머리줄은 그 아래에서 다시 시작한다 — 묶음은 h3, 날짜는 h4', () => {
+        const { container } = renderPage(<TeamMatchListPageView model={listInGroups('')} />);
+
+        const outline = [...container.querySelectorAll('.tm-team-match-schedule > h3, .tm-team-match-schedule > h4, .tm-team-match-schedule > a')]
+          .map((el) => (el.matches('a') ? `row:${el.querySelector('.tm-match-row-title')?.textContent}` : `${el.tagName}:${el.textContent}`));
+        expect(outline).toEqual([
+          'H3:신청 가능 · 내 지역', 'H4:12월 23일 (수)', 'row:경기 a',
+          'H3:신청 가능 · 다른 지역', 'H4:12월 25일 (금)', 'row:경기 b',
+          'H3:신청 마감', 'H4:12월 22일 (화)', 'row:경기 c',
+          'H3:일정 미정', 'row:경기 d',
+        ]);
+      });
+
+      it('날짜 머리줄이 없는 정렬에서도 묶음 이름은 남는다', () => {
+        const { container } = renderPage(<TeamMatchListPageView model={listInGroups('deadline')} />);
+
+        expect([...container.querySelectorAll('.tm-team-match-schedule-group')].map((el) => el.textContent))
+          .toEqual(['신청 가능 · 내 지역', '신청 가능 · 다른 지역', '신청 마감', '일정 미정']);
+        expect(container.querySelector('.tm-team-match-schedule-head')).toBeNull();
+      });
     });
   });
 

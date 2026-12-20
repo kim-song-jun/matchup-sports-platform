@@ -81,16 +81,20 @@ function TeamMatchScheduleRow({ match, position, showDate }: { match: TeamMatchM
 }
 
 /**
- * /team-matches rows in server order. With `dateHeaders` each KST day gets a heading and the start time
- * is the lead column; without them (non-chronological sorts) the date moves into that column instead.
+ * /team-matches rows in server order. Each state group gets a quiet label; with `dateHeaders` each KST day
+ * inside it gets a heading and the start time is the lead column. Without them (non-chronological sorts)
+ * the date moves into that column instead.
  */
 export function TeamMatchScheduleList({ matches, dateHeaders }: { matches: readonly TeamMatchModel[]; dateHeaders: boolean }) {
   const items = buildTeamMatchSchedule(matches, { dateHeaders, now: new Date() });
+  const DayHeading = items.some((item) => item.kind === 'group') ? 'h4' : 'h3';
   return (
     <div className="tm-team-match-schedule">
-      {items.map((item) => item.kind === 'header'
-        ? <h3 key={item.key} className="tm-team-match-schedule-head">{item.label}</h3>
-        : <TeamMatchScheduleRow key={item.match.id} match={item.match} position={item.position} showDate={!dateHeaders} />)}
+      {items.map((item) => {
+        if (item.kind === 'group') return <h3 key={item.key} className="tm-team-match-schedule-group">{item.label}</h3>;
+        if (item.kind === 'day') return <DayHeading key={item.key} className="tm-team-match-schedule-head">{item.label}</DayHeading>;
+        return <TeamMatchScheduleRow key={item.match.id} match={item.match} position={item.position} showDate={!dateHeaders} />;
+      })}
     </div>
   );
 }

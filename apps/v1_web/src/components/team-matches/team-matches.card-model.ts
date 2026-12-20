@@ -57,6 +57,8 @@ export function toTeamMatch(match: V1TeamMatch, fallback: TeamMatchModel): TeamM
     date: formatDate(match.startsAt),
     time: formatTime(match.startsAt),
     startsAt: match.startsAt ?? null,
+    listGroup: match.listGroup,
+    listPreferredRegion: match.listPreferredRegion,
     endTime: match.endsAt ? formatTime(match.endsAt) : undefined,
     grade: match.levelLabel || '',
     format: match.matchFormat || '',

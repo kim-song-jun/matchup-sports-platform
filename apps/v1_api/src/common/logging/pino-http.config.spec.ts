@@ -1,12 +1,11 @@
+import { createServer, type Server } from 'http';
+import type { AddressInfo } from 'net';
 import { Writable } from 'stream';
 import pinoHttp from 'pino-http';
 import { buildPinoHttpOptions } from './pino-http.config';
 
 /**
- * app.module.ts 의 실제 pinoHttp 설정을 진짜 pino-http 인스턴스에 물려 로그 라인을 캡처하고,
- * redact.paths 가 죽은 설정이 아니라 실제로 동작하는지 end-to-end 로 검증한다.
- * (배경: 과거 req 커스텀 serializer 가 {id, method, url} 만 반환해 req.headers.* redact 경로가
- * 지울 대상이 없는 dead-config 였다 — 이 테스트는 그 회귀를 다시 잡아낸다.)
+ * app.module.ts 의 실제 pinoHttp 설정을 진짜 pino-http 인스턴스에 물려 로그 라인을 캡처한다.
  */
 function captureLogLines(): { stream: Writable; lines: () => Record<string, unknown>[] } {
   const chunks: string[] = [];
@@ -36,7 +35,7 @@ describe('buildPinoHttpOptions', () => {
     return rest;
   }
 
-  it('redacts sensitive req headers while preserving safe headers and stripping the query string', () => {
+  it('drops sensitive req headers, keeps allow-listed ones and strips the query string', () => {
     const { stream, lines } = captureLogLines();
     const { logger } = pinoHttp(optionsForTest(), stream);
 
@@ -50,6 +49,8 @@ describe('buildPinoHttpOptions', () => {
         'x-v1-user-email': 'me@example.com',
         'x-v1-user-id': 'user-123',
         'user-agent': 'jest-test-agent',
+        'x-forwarded-for': '203.0.113.7',
+        'accept-language': 'ko-KR',
       },
     };
 
@@ -58,6 +59,7 @@ describe('buildPinoHttpOptions', () => {
     const [entry] = lines();
     const loggedReq = entry.req as Record<string, unknown>;
     expect(loggedReq.url).toBe('/api/v1/auth/check-email');
+    expect(loggedReq.headers).toEqual({ 'user-agent': 'jest-test-agent', 'x-forwarded-for': '203.0.113.7' });
     expect(loggedReq.headers).not.toHaveProperty('authorization');
     expect(loggedReq.headers).not.toHaveProperty('cookie');
     expect(loggedReq.headers).not.toHaveProperty('x-v1-user-email');
@@ -91,7 +93,7 @@ describe('buildPinoHttpOptions', () => {
     ]);
   });
 
-  it('redacts req.headers.referer to prevent leaking OAuth code/state carried by same-origin Referer headers', () => {
+  it('drops req.headers.referer so OAuth code/state carried by same-origin Referer headers is not logged', () => {
     const { stream, lines } = captureLogLines();
     const { logger } = pinoHttp(optionsForTest(), stream);
 
@@ -116,7 +118,7 @@ describe('buildPinoHttpOptions', () => {
     expect((loggedReq.headers as Record<string, unknown>)['user-agent']).toBe('jest-test-agent');
   });
 
-  it('redacts res.headers["set-cookie"] while preserving other response headers', () => {
+  it('drops res.headers["set-cookie"] while keeping allow-listed response headers', () => {
     const { stream, lines } = captureLogLines();
     const { logger } = pinoHttp(optionsForTest(), stream);
 
@@ -133,5 +135,61 @@ describe('buildPinoHttpOptions', () => {
     expect(loggedRes.statusCode).toBe(200);
     expect(loggedRes.headers).not.toHaveProperty('set-cookie');
     expect((loggedRes.headers as Record<string, unknown>)['content-type']).toBe('application/json');
+  });
+
+  describe('automatic access log', () => {
+    let server: Server;
+    let baseUrl: string;
+    let capture: ReturnType<typeof captureLogLines>;
+
+    beforeAll(async () => {
+      capture = captureLogLines();
+      const middleware = pinoHttp(optionsForTest(), capture.stream);
+      server = createServer((req, res) => {
+        middleware(req, res);
+        const status = Number(new URL(req.url ?? '/', 'http://x').searchParams.get('status') ?? '200');
+        res.statusCode = status;
+        res.end('{}');
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    });
+
+    afterAll(async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+
+    async function loggedStatusesFor(method: string, path: string): Promise<number[]> {
+      const before = capture.lines().length;
+      await (await fetch(`${baseUrl}${path}`, { method })).arrayBuffer();
+      await new Promise((resolve) => setImmediate(resolve));
+      return capture
+        .lines()
+        .slice(before)
+        .map((entry) => (entry.res as Record<string, unknown>).statusCode as number);
+    }
+
+    it.each([
+      '/api/v1/health',
+      '/api/v1/game-operations-worker/health',
+      '/api/v1/tournaments/t-1/schedule',
+      '/api/v1/tournaments/t-1/matches/f-1',
+      '/api/v1/team-matches/tm-1/record?since=3',
+      '/api/v1/tournaments/t-1/matches/f-1?status=304',
+    ])('skips a successful polled read %s', async (path) => {
+      expect(await loggedStatusesFor('GET', path)).toEqual([]);
+    });
+
+    it.each([
+      ['GET', '/api/v1/tournaments/t-1/matches/f-1?status=500', 500],
+      ['GET', '/api/v1/team-matches/tm-1/record?status=401', 401],
+      ['GET', '/api/v1/health?status=503', 503],
+      ['POST', '/api/v1/team-matches/tm-1/record', 200],
+      ['GET', '/api/v1/tournaments/t-1', 200],
+      ['GET', '/api/v1/tournaments/t-1/matches/f-1/events', 200],
+      ['GET', '/api/v1/notifications', 200],
+    ])('still logs %s %s', async (method, path, status) => {
+      expect(await loggedStatusesFor(method, path)).toEqual([status]);
+    });
   });
 });

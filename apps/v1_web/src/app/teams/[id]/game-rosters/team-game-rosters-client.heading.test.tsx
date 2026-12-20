@@ -175,7 +175,7 @@ describe('QA51 실제 route consumer·셸·CSS의 명단 관리 맥락', () => {
   it.each([390, 768, 1188, 1440])('%spx 명단 본문 좌우 여백은 모바일 토큰과 데스크톱 헤더 기준을 따른다', async (width) => {
     renderAtWidth(width);
     await screen.findByRole('group', { name: '김민재 경기별 출전' });
-    const body = serializedParagraph('다가오는 대회·리그 경기 2개 · 칩을 누르면 그 경기에서 빠져요').parentElement;
+    const body = serializedParagraph('시작 전 대회·리그 경기 2개 · 칩을 누르면 그 경기에서 빠져요').parentElement;
     if (!body) throw new Error('실제 명단 본문 컨테이너가 없어요.');
     if (width >= 1024) {
       const heading = await screen.findByRole('heading', { level: 1, name: `${TEAM_NAME} · ${PAGE_TITLE}` });
@@ -204,7 +204,7 @@ describe('QA51 실제 route consumer·셸·CSS의 명단 관리 맥락', () => {
   ] as const)('%spx 경기 유무=%s에서 제목 하나와 현재 팀 복귀를 보존한다', async (width, hasGames) => {
     if (!hasGames) emptyRoster();
     const view = renderAtWidth(width);
-    await screen.findByText(`다가오는 대회·리그 경기 ${hasGames ? 2 : 0}개 · 칩을 누르면 그 경기에서 빠져요`);
+    await screen.findByText(`시작 전 대회·리그 경기 ${hasGames ? 2 : 0}개 · 칩을 누르면 그 경기에서 빠져요`);
 
     if (width >= 1024) {
       expect(await screen.findByRole('heading', { level: 1, name: `${TEAM_NAME} · ${PAGE_TITLE}` })).toBeVisible();

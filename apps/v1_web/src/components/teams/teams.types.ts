@@ -170,6 +170,8 @@ export type TeamDetailViewModel = {
   justCreated?: boolean;
   /** 팀장·매니저 바로가기 — 운영 메뉴 맨 아래에 묻혀 있던 두 가지를 히어로 바로 아래로(G12 F26). */
   manageShortcuts?: { membersHref: string; editHref: string; inviteHref: string };
+  /** 신고 진입(⋯)을 보일지 — 팀장·매니저이거나 뷰어 상태를 아직 모르면 false. 운영진에게는 팀 관리 메뉴가 그 자리다. */
+  reportable?: boolean;
   /** 팀장·매니저 — 다가오는 경기의 명단·참석명단 버튼(Task 179 팀 A). */
   canManageGameRosters?: boolean;
   /** 팀 내 경기 만들기 버튼 노출 — 팀장·매니저. 경기 명단 권한과 따로 둔다(서버가 최종 판정). */

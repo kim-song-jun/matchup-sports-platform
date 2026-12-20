@@ -24,6 +24,7 @@ import { useV1PublicTeamReviewSummary } from '@/hooks/use-v1-api';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamLogoPreset, TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { isTeamOperatorRole } from '@/lib/team-role';
+import { ReportMenu } from '@/components/report/report-menu';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
@@ -561,6 +562,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   ) : ctaButton;
   // P2: 완료 메시지 .tm-complete-check 마이크로인터랙션
   const heroStatus = heroMessage ? <div className="tm-text-caption tm-complete-check tm-team-hero-message" role="status">{heroMessage}</div> : null;
+  const reportMenu = model.reportable ? <ReportMenu target={{ type: 'team', id: team.id }} /> : undefined;
   // 팀원도 가입 전인 사람도 [홈 · 기록 · 정보] 탭으로 본다(2026-12-18 사용자 확정). 처음엔 모두 홈이다.
   // 홈 = (운영진 바로가기) · 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력 · (운영진 운영 메뉴), 정보 = 가입 조건 · 참가 경기 · 멤버.
   const manageMore = model.manageShortcuts ? (
@@ -615,7 +617,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         <div className="tm-team-detail-desktop-main">
           {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
           {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-          <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} />
+          <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} report={reportMenu} />
           <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} />
           <TeamDetailTabPanel tab={activeTab} ids={desktopTabIds}>{renderTab(activeTab, 'desktop')}</TeamDetailTabPanel>
         </div>
@@ -635,7 +637,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       <article ref={mobileBodyRef} className="tm-team-detail-body tm-hide-desktop tm-content-enter">
         {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
         {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} />
+        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} report={reportMenu} />
         {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
         {/* 이 화면은 데스크톱·모바일 JSX 를 따로 그린다 — 두 블록을 함께 고치는 것이 이 파일의 규약이다. */}
         {mode === 'mine' ? heroStatus : null}

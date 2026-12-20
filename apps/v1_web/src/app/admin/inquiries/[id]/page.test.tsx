@@ -127,6 +127,27 @@ describe('AdminInquiryDetailPage — 신고 대상 팀 롤업/조치', () => {
     expect(screen.getByRole('combobox', { name: '문의 처리 상태' })).toBeInTheDocument();
   });
 
+  it('신고 대상이 사용자면 어드민 사용자 상세로 가는 링크가 보인다', () => {
+    mockInquiryDetail({ relatedType: 'user', relatedId: 'user-77', reportedTeam: null });
+    render(<AdminInquiryDetailPage />);
+
+    expect(screen.getByRole('link', { name: '신고 대상 사용자 열기' })).toHaveAttribute('href', '/admin/users/user-77');
+  });
+
+  it('신고가 아닌 문의에 연결된 대상은 연결된 대상으로 부른다', () => {
+    mockInquiryDetail({ category: 'match', reportReason: null, relatedType: 'match', relatedId: 'match-5', reportedTeam: null });
+    render(<AdminInquiryDetailPage />);
+
+    expect(screen.getByRole('link', { name: '연결된 매치 열기' })).toHaveAttribute('href', '/admin/matches/match-5');
+  });
+
+  it('어드민에 상세가 없는 대상(팀 컨택)은 링크를 그리지 않는다', () => {
+    mockInquiryDetail();
+    render(<AdminInquiryDetailPage />);
+
+    expect(screen.queryByRole('link', { name: /열기$/ })).not.toBeInTheDocument();
+  });
+
   it('신고 상세에 대상 팀의 누적 요약이 보인다', () => {
     mockInquiryDetail();
     render(<AdminInquiryDetailPage />);

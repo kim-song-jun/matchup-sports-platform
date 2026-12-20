@@ -1125,6 +1125,13 @@ export const v1MswHandlers = [
   http.get(`${api}/chat/rooms/:roomId/messages`, ({ params }) => ok(v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture)),
   http.post(`${api}/chat/rooms/:roomId/messages`, async ({ params, request }) => {
     const body = await request.json() as { content?: string; imageUrl?: string; share?: { kind: 'team_schedule' | 'match'; targetId: string }; fileId?: string };
+    const clientMessageId = request.headers.get('x-client-message-id');
+    const roomMessages = v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture;
+    // Like the server: a resend of a stored attempt answers with that message instead of adding another.
+    const stored = clientMessageId ? roomMessages.items.find((item) => item.clientMessageId === clientMessageId) : undefined;
+    if (stored) {
+      return ok({ messageId: stored.messageId, roomId: params.roomId, senderUserId: stored.sender.userId, sender: stored.sender, messageType: stored.messageType, content: stored.content, imageUrl: stored.imageUrl, shareCard: stored.shareCard, file: stored.file, status: stored.status, sentAt: stored.sentAt, clientMessageId });
+    }
     const sentAt = new Date().toISOString();
     // 사진 메시지(Task 181)는 서버처럼 body '사진' + imageUrl 로 싣는다.
     const message = {
@@ -1150,15 +1157,15 @@ export const v1MswHandlers = [
       status: 'sent',
       sentAt,
       mine: true,
+      clientMessageId,
     };
-    const roomMessages = v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture;
     roomMessages.items.unshift(message);
     const room = v1ChatRoomsFixture.items.find((item) => item.roomId === params.roomId);
     if (room) {
       room.lastMessage = { messageId: message.messageId, contentPreview: `나: ${message.content}`, sentAt };
       room.unreadCount = 0;
     }
-    return ok({ messageId: message.messageId, roomId: params.roomId, messageType: message.messageType, content: message.content, imageUrl: message.imageUrl, shareCard: message.shareCard, file: message.file, status: 'sent', sentAt });
+    return ok({ messageId: message.messageId, roomId: params.roomId, senderUserId: message.sender.userId, sender: message.sender, messageType: message.messageType, content: message.content, imageUrl: message.imageUrl, shareCard: message.shareCard, file: message.file, status: 'sent', sentAt, clientMessageId });
   }),
   // 채팅 파일 업로드(Task 181 ③) — 공개 URL 없이 fileId 만 돌려준다.
   http.post(`${api}/uploads/files`, () => ok({ fileId: 'chat-file-1', name: '첨부 파일', size: 0, mimeType: 'application/octet-stream' })),

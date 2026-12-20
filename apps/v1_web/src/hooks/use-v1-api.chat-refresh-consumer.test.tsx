@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatListPageClient, ChatRoomPageClient } from '@/components/community/community-api-clients';
 import { createV1QueryClient } from '@/lib/query-client';
+import { v1Keys } from '@/lib/query-keys';
 import type { V1ChatRoomDetail } from '@/types/api';
 import {
   api, archived, deferredMatchCategoryHandler, failedRead, matchRoom, message, messages, room,
@@ -75,6 +76,8 @@ function renderConsumer(children: ReactNode) {
   const client = createV1QueryClient();
   const defaults = client.getDefaultOptions();
   client.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, staleTime: Infinity, retry: false } });
+  // The signed-in viewer is known, as when the app shell fetched it; a chat room sends nothing until it is.
+  client.setQueryData(v1Keys.authMe(), { user: { id: 'user-1' } });
   clients.push(client);
   return { ...render(<QueryClientProvider client={client}>{children}</QueryClientProvider>), client };
 }

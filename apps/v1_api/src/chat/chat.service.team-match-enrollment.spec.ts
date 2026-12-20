@@ -7,7 +7,6 @@
  */
 import { Test } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
-import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
@@ -103,6 +102,7 @@ function teamMatchWorld() {
     $queryRaw: jest.fn(async () => []),
     v1NotificationPreference: { findMany: jest.fn(async () => []) },
     v1Notification: { createMany: jest.fn(async ({ data }: { data: Row[] }) => { notifications.push(...data); }) },
+    v1OutboxEvent: { createMany: jest.fn(async () => ({ count: 1 })) },
     $transaction: jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
   };
   return { prisma, participants, notifications, messages, memberships, as: (id: string) => { caller = id; } };
@@ -112,7 +112,6 @@ describe('ChatService — 팀매치 방 참여자 등록 (MD-QA #111)', () => {
   let world: ReturnType<typeof teamMatchWorld>;
   let service: ChatService;
   const realtimeGateway = { emitToUser: jest.fn() };
-  const webPushService = { sendToUser: jest.fn().mockResolvedValue(undefined) };
   const logger = { warn: jest.fn() };
   const recipients = () => world.notifications.map((n) => n.recipientUserId).sort();
   const enrolled = () => world.participants.map((p) => p.userId).sort();
@@ -124,7 +123,6 @@ describe('ChatService — 팀매치 방 참여자 등록 (MD-QA #111)', () => {
         ChatService,
         { provide: PrismaService, useValue: world.prisma },
         { provide: RealtimeGateway, useValue: realtimeGateway },
-        { provide: WebPushService, useValue: webPushService },
         { provide: getLoggerToken(ChatService.name), useValue: logger },
       ],
     }).compile();

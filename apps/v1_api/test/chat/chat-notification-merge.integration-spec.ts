@@ -1,0 +1,137 @@
+import type { INestApplication } from '@nestjs/common';
+import request = require('supertest');
+import { CHAT_PUSH_TYPE, ChatPushDeliveryService } from '../../src/chat/chat-notification-delivery';
+import type { GameOperationClaim } from '../../src/jobs/v1-game-operations-worker.service';
+import type { PushDeliverySummary } from '../../src/notifications/web-push.service';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { createV1IntegrationApp } from '../integration/integration-app';
+import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
+
+const otherRoom = '9a190000-0000-4000-8000-0000000000a1';
+const otherTeam = '9a190000-0000-4000-8000-0000000000a2';
+const reached: PushDeliverySummary = {
+  subscriptions: 1, delivered: 1, failed: 0, disabled: false, native: { devices: 0, delivered: 0, failed: 0, disabled: false },
+};
+
+describe('chat notifications merge per room and push through the outbox (PostgreSQL)', () => {
+  let app: INestApplication;
+  let cleanup: () => Promise<void>;
+  let prisma: PrismaService;
+  beforeAll(async () => {
+    ({ app, cleanup } = await createV1IntegrationApp());
+    prisma = app.get(PrismaService);
+    await createChatSafetyFixture(prisma);
+    const team = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } });
+    await prisma.v1Team.create({ data: { id: otherTeam, ownerUserId: ids.a, sportId: team.sportId, regionId: team.regionId, name: '두 번째 QA 팀', memberCount: 2,
+      memberships: { create: [ids.a, ids.b].map((userId) => ({ userId, role: userId === ids.a ? 'owner' : 'member' })) } } });
+    await prisma.v1ChatRoom.create({ data: { id: otherRoom, teamId: otherTeam, lastMessageAt: new Date(), participants: { create: [ids.a, ids.b].map((userId) => ({ userId, visibleFromAt: new Date('2020-01-01') })) } } });
+  });
+  afterAll(async () => { await cleanup?.(); });
+
+  const send = (roomId: string, from: string, content: string) => request(app.getHttpServer())
+    .post(`/api/v1/chat/rooms/${roomId}/messages`).set('x-v1-user-id', from).send({ content }).expect(201);
+  const rows = (recipientUserId: string, roomId = ids.room) => prisma.v1Notification.findMany({
+    where: { recipientUserId, targetType: 'chat', targetId: roomId }, orderBy: { createdAt: 'asc' },
+  });
+  const pushEvents = (roomId = ids.room) => prisma.v1OutboxEvent.findMany({ where: { type: CHAT_PUSH_TYPE, aggregateId: roomId } });
+  /** Pretend the coalescing window of every armed row in the room has passed. */
+  const windowEnds = (roomId = ids.room) => prisma.v1Notification.updateMany({
+    where: { targetId: roomId, pushDueAt: { not: null } }, data: { pushDueAt: new Date(Date.now() - 1_000) },
+  });
+
+  it('first message: one unread row per recipient (not the sender) and one push event for the room', async () => {
+    await send(ids.room, ids.b, '첫 메시지');
+
+    for (const recipient of [ids.a, ids.c]) {
+      const [row, ...more] = await rows(recipient);
+      expect(more).toHaveLength(0);
+      expect(row).toMatchObject({ body: '첫 메시지', mergedCount: 1, readAt: null, deepLink: `/chat/${ids.room}` });
+      expect(row.pushDueAt).not.toBeNull();
+    }
+    expect(await rows(ids.b)).toHaveLength(0);
+    expect(await pushEvents()).toHaveLength(1);
+  });
+
+  it('a message inside the window updates the same unread row and joins the pending push', async () => {
+    const [before] = await rows(ids.a);
+    await prisma.v1Notification.updateMany({ where: { targetId: ids.room, pushDueAt: { not: null } }, data: { pushDueAt: new Date(Date.now() + 60_000) } });
+
+    await send(ids.room, ids.b, '두 번째');
+
+    const [after, ...more] = await rows(ids.a);
+    expect(more).toHaveLength(0);
+    expect(after).toMatchObject({ id: before.id, body: '두 번째', mergedCount: 2, readAt: null });
+    expect(after.createdAt.getTime()).toBeGreaterThan(before.createdAt.getTime());
+    expect(await pushEvents()).toHaveLength(1);
+  });
+
+  it('a message after the window passed re-arms the unread row with a new push event', async () => {
+    await windowEnds();
+
+    await send(ids.room, ids.b, '세 번째');
+
+    const [row] = await rows(ids.a);
+    expect(row).toMatchObject({ body: '세 번째', mergedCount: 3 });
+    expect(row.pushDueAt!.getTime()).toBeGreaterThan(Date.now() - 1_000);
+    expect(await pushEvents()).toHaveLength(2);
+  });
+
+  it('the worker pushes each due row once with its latest text; a duplicate event sends nothing', async () => {
+    const webPush = { sendToUser: jest.fn(async (_userId: string, _payload: unknown) => reached) };
+    const worker = new ChatPushDeliveryService(prisma, webPush);
+    const claim = { payload: { roomId: ids.room } } as GameOperationClaim;
+    await windowEnds();
+
+    await prisma.$transaction((tx) => worker.pushHandler(claim, tx));
+    await prisma.$transaction((tx) => worker.pushHandler(claim, tx));
+
+    const [rowA] = await rows(ids.a);
+    expect(webPush.sendToUser.mock.calls.map(([userId]) => userId).sort()).toEqual([ids.a, ids.c].sort());
+    expect(webPush.sendToUser).toHaveBeenCalledWith(ids.a, expect.objectContaining({ notificationId: rowA.id, body: '세 번째', url: `/chat/${ids.room}` }));
+    expect(rowA.pushDueAt).toBeNull();
+  });
+
+  it('after the recipient reads the row, the next message opens a new row; the other recipient keeps merging', async () => {
+    const [read] = await rows(ids.a);
+    await request(app.getHttpServer()).patch(`/api/v1/notifications/${read.id}/read`).set('x-v1-user-id', ids.a).expect(200);
+
+    await send(ids.room, ids.b, '읽은 뒤');
+
+    const rowsA = await rows(ids.a);
+    expect(rowsA).toHaveLength(2);
+    expect(rowsA[0]).toMatchObject({ id: read.id, body: '세 번째', mergedCount: 3 });
+    expect(rowsA[0].readAt).not.toBeNull();
+    expect(rowsA[1]).toMatchObject({ body: '읽은 뒤', mergedCount: 1, readAt: null });
+    expect(await rows(ids.c)).toEqual([expect.objectContaining({ body: '읽은 뒤', mergedCount: 4 })]);
+  });
+
+  it('another room keeps its own row', async () => {
+    await send(otherRoom, ids.b, '다른 방');
+
+    expect(await rows(ids.a, otherRoom)).toEqual([expect.objectContaining({ body: '다른 방', mergedCount: 1 })]);
+    expect(await rows(ids.a)).toHaveLength(2);
+  });
+
+  it('never merges into a team-contact notification that shares the room target', async () => {
+    const contact = await prisma.v1Notification.create({ data: { recipientUserId: ids.c, targetType: 'chat', targetId: ids.room, title: '컨택', body: '컨택을 수락했어요' } });
+
+    await send(ids.room, ids.b, '컨택 뒤');
+
+    expect(await prisma.v1Notification.findUniqueOrThrow({ where: { id: contact.id } })).toMatchObject({ body: '컨택을 수락했어요', mergedCount: 1 });
+    expect((await rows(ids.c)).filter((row) => row.body === '컨택 뒤')).toEqual([expect.objectContaining({ mergedCount: 5 })]);
+  });
+
+  it('a muted recipient and a recipient who blocked the sender get no row change; the others do', async () => {
+    await request(app.getHttpServer()).patch(`/api/v1/chat/rooms/${ids.room}/me`).set('x-v1-user-id', ids.c)
+      .send({ mutedUntil: new Date(Date.now() + 3_600_000).toISOString() }).expect(200);
+    await request(app.getHttpServer()).post(`/api/v1/chat/rooms/${ids.room}/messages/${ids.message}/block`).set('x-v1-user-id', ids.a).send({}).expect(201);
+    const before = { a: await rows(ids.a), c: await rows(ids.c) };
+
+    await send(ids.room, ids.b, '조용히');
+
+    expect(await rows(ids.a)).toEqual(before.a);
+    expect(await rows(ids.c)).toEqual(before.c);
+    await send(ids.room, ids.c, '음소거한 사람도 보낼 수는 있다');
+    expect((await rows(ids.b)).at(-1)).toMatchObject({ body: '음소거한 사람도 보낼 수는 있다', mergedCount: 1 });
+  });
+});

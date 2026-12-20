@@ -1338,6 +1338,7 @@ export class NotificationsService {
         },
         status: notification.readAt ? 'read' : 'created',
         readAt: notification.readAt,
+        mergedCount: notification.mergedCount,
         createdAt: notification.createdAt,
       })),
       unreadCount,

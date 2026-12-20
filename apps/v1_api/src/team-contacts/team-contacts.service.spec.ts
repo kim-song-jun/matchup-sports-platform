@@ -51,7 +51,7 @@ function makeNotifications() {
 
 // 응답 시스템 줄은 실제 ChatService 가 저장·전달한다 — 실시간 게이트웨이만 바꿔 끼운다.
 function makeService(prisma: any, notifications = makeNotifications(), realtime = { emitToUser: jest.fn() }) {
-  const chat = new ChatService(prisma, realtime as any, { sendToUser: jest.fn() } as any, { warn: jest.fn() } as any);
+  const chat = new ChatService(prisma, realtime as any, { warn: jest.fn() } as any);
   return new TeamContactsService(prisma, notifications, chat);
 }
 

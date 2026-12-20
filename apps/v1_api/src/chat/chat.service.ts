@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { INQUIRY_SLACK_NOTIFICATION_TYPE } from '../inquiries/inquiry-slack-notifier';
 import {
   BadRequestException,
@@ -10,7 +9,6 @@ import {
 import { Prisma, V1ChatRoomStatus, V1ChatSystemEventType } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { V1AuthUser } from '../auth/v1-auth-user';
-import { WebPushService } from '../notifications/web-push.service';
 import { maskContactNumbers } from '../common/public-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { hiddenTeamMatchIds, operatorTeamIds } from '../team-schedules/schedule-visibility';
@@ -20,6 +18,7 @@ import {
   matchChatSendBlock, matchChatHistoryParticipantWhere, teamMatchChatEntitlementWhere,
 } from './chat-entitlement';
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
+import { recordChatNotifications } from './chat-notification-delivery';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
 import {
@@ -177,7 +176,6 @@ export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtimeGateway: RealtimeGateway,
-    private readonly webPushService: WebPushService,
     @InjectPinoLogger(ChatService.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -596,7 +594,8 @@ export class ChatService {
         ? shareNotificationText(shareCard)
         : content.slice(0, 120);
 
-    const { message, recipientUserIds } = await this.prisma.$transaction(async (tx) => {
+    const roomTitle = getRoomTitle(room);
+    const { message, recipientUserIds, createdNotifications } = await this.prisma.$transaction(async (tx) => {
       const created = await tx.v1ChatMessage.create({
         data: image
           ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'image', attachmentAssetId: image.id }
@@ -606,13 +605,23 @@ export class ChatService {
             ? { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent', messageType: 'share', shareCard }
             : { chatRoomId: room.id, senderUserId: user.id, body, status: 'sent' },
       });
+      // Also the room row lock that serializes this room's sends, which recordChatNotifications relies on.
       await tx.v1ChatRoom.update({
         where: { id: room.id },
         data: { lastMessageAt: created.sentAt },
       });
       // 방을 한쪽만 열어 둔 채 쌓인 기존 방도 첫 메시지부터 상대 팀 운영진에게 알림이 가도록 보낼 때 등록한다.
       if (room.teamMatch) await enrollTeamMatchChatMembers(tx, room, room.teamMatch);
-      return { message: created, recipientUserIds: await this.messageRecipientIds(tx, room, user.id) };
+      const recipients = await this.messageRecipientIds(tx, room, user.id);
+      const notified = await recordChatNotifications(tx, {
+        roomId: room.id,
+        messageId: created.id,
+        sentAt: created.sentAt,
+        recipientUserIds: await this.chatNotificationEnabledRecipientIds(tx, recipients),
+        title: roomTitle,
+        body: notificationText,
+      });
+      return { message: created, recipientUserIds: recipients, createdNotifications: notified };
     });
 
     const chatMessagePayload = {
@@ -627,49 +636,12 @@ export class ChatService {
       sentAt: message.sentAt,
       senderUserId: user.id,
     };
-    // 메시지는 이미 위 트랜잭션에서 커밋됐다. 선호도 조회나 알림 부가 작업 실패가
-    // 성공한 채팅 전송을 500으로 되돌리면 안 되므로 알림만 건너뛴다.
-    let notificationEnabledRecipientIds: Set<string>;
-    try {
-      notificationEnabledRecipientIds = await this.chatNotificationEnabledRecipientIds(recipientUserIds);
-    } catch (err) {
-      this.logger.warn(
-        { roomId: room.id, err },
-        '채팅 알림 선호도 조회 실패 — 이 메시지는 알림함과 푸시 없이 처리됩니다',
-      );
-      notificationEnabledRecipientIds = new Set();
-    }
-    const roomTitle = getRoomTitle(room);
-    // Set only for rows that were actually stored, so a push link never names a missing row (`nid`).
-    const notificationIdByRecipient = new Map<string, string>();
-    if (notificationEnabledRecipientIds.size > 0) {
-      try {
-        const ids = new Map([...notificationEnabledRecipientIds].map((recipientUserId) => [recipientUserId, randomUUID()]));
-        await this.prisma.v1Notification.createMany({
-          data: [...ids].map(([recipientUserId, id]) => ({
-            id,
-            recipientUserId,
-            targetType: 'chat',
-            targetId: room.id,
-            title: roomTitle,
-            body: notificationText,
-            deepLink: `/chat/${room.id}`,
-          })),
-        });
-        for (const [recipientUserId, id] of ids) notificationIdByRecipient.set(recipientUserId, id);
-      } catch (err) {
-        this.logger.warn({ roomId: room.id, err }, '채팅 알림함 저장 실패');
-      }
-    }
-    // Fire-and-forget, matching NotificationsService's emitNotificationFireAndForget:
-    // the message and any notification rows are settled above, so realtime or push
-    // delivery failures must never surface as an error for a successful send.
-    // 같은 계정의 다른 탭도 저장된 메시지를 갱신해야 한다. 발신자는 메시지 변경만
-    // 받고, 알림함·배지·푸시는 위에서 계산한 다른 수신자 집합으로 제한한다.
+    // 같은 계정의 다른 탭도 저장된 메시지를 갱신해야 한다. 알림 배지는 이번에 새로 생긴 알림 행에만 알린다 —
+    // 안 읽은 행에 합쳐진 메시지는 안 읽은 알림 수를 바꾸지 않는다. 푸시는 워커가 보낸다(chat-notification-delivery.ts).
     for (const recipientUserId of [user.id, ...recipientUserIds]) {
       try {
         this.realtimeGateway.emitToUser(recipientUserId, 'chat:message', chatMessagePayload);
-        if (notificationEnabledRecipientIds.has(recipientUserId)) {
+        if (createdNotifications.has(recipientUserId)) {
           this.realtimeGateway.emitToUser(recipientUserId, 'notification:new', {
             targetType: 'chat',
             targetId: room.id,
@@ -678,17 +650,6 @@ export class ChatService {
       } catch (err) {
         this.logger.warn({ recipientUserId, roomId: room.id, err }, '실시간 채팅 알림 전송 실패');
       }
-      if (!notificationEnabledRecipientIds.has(recipientUserId)) continue;
-      void this.webPushService
-        .sendToUser(recipientUserId, {
-          notificationId: notificationIdByRecipient.get(recipientUserId),
-          title: roomTitle,
-          body: notificationText,
-          url: `/chat/${room.id}`,
-        })
-        .catch((err) => {
-          this.logger.warn({ recipientUserId, roomId: room.id, err }, '채팅 웹 푸시 발송 실패');
-        });
     }
 
     return chatMessagePayload;
@@ -815,16 +776,16 @@ export class ChatService {
    * and push. The chat message realtime event still reaches them while the room is open.
    * No preference row means enabled, matching NotificationsService.
    */
-  private async chatNotificationEnabledRecipientIds(recipientUserIds: string[]): Promise<Set<string>> {
-    if (recipientUserIds.length === 0) return new Set();
-    const preferences = await this.prisma.v1NotificationPreference.findMany({
+  private async chatNotificationEnabledRecipientIds(db: Prisma.TransactionClient, recipientUserIds: string[]): Promise<string[]> {
+    if (recipientUserIds.length === 0) return [];
+    const preferences = await db.v1NotificationPreference.findMany({
       where: { userId: { in: recipientUserIds } },
       select: { userId: true, chatEnabled: true },
     });
     const disabledUserIds = new Set(
       preferences.filter((preference) => !preference.chatEnabled).map((preference) => preference.userId),
     );
-    return new Set(recipientUserIds.filter((userId) => !disabledUserIds.has(userId)));
+    return recipientUserIds.filter((userId) => !disabledUserIds.has(userId));
   }
 
   async updateMe(user: V1AuthUser, roomId: string, dto: UpdateMyChatRoomDto) {

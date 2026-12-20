@@ -283,10 +283,16 @@ export type ScheduleFormDraft = {
   visibility: V1ScheduleVisibility;
 };
 
+/** 입력칸 옆에 보일 오류 — 칸 이름은 ScheduleFormDraft 와 같다. */
+export type ScheduleFormFieldErrors = Partial<Record<'startAt' | 'endAt' | 'capacity', string>>;
+
 export type ScheduleFormViewModel = {
   mode: ScheduleFormMode;
   backHref: string;
   draft: ScheduleFormDraft;
+  fieldErrors: ScheduleFormFieldErrors;
+  /** 값이 1씩 늘 때마다 폼이 첫 오류 칸으로 포커스를 옮긴다(제출 시도마다). */
+  errorFocusTick: number;
   onFieldChange: <K extends keyof ScheduleFormDraft>(field: K, value: ScheduleFormDraft[K]) => void;
   typeOptions: Array<{ value: V1ScheduleType; label: string }>;
   /** edit 모드에서는 false — 서버 `UpdateScheduleDto`가 type 변경을 지원하지 않는다 */

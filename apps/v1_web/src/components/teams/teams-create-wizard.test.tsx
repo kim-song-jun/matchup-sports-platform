@@ -5,13 +5,12 @@ import { TEAM_NAME_TAKEN_MESSAGE } from '@/lib/team-error-messages';
 import { TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { clickBack, clickNext } from '@/test/team-create-wizard';
 import {
-  TEAM_INTRODUCTION_MAX_LENGTH,
-  TEAM_NAME_MAX_LENGTH,
   TeamCreateWizardView,
   levelLabelFromRange,
   levelRangeFromLabel,
   toggleLevelRange,
 } from './teams-create-wizard';
+import { TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 
 vi.mock('next/navigation', () => ({
@@ -135,9 +134,9 @@ describe('팀 만들기 4단계', () => {
     });
 
     it.each([
-      { seed: {}, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
-      { seed: { sportId: 'sport-futsal' }, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
-      { seed: { regionId: 'seoul-seongdong' }, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
+      { seed: {}, hint: '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요' },
+      { seed: { sportId: 'sport-futsal' }, hint: '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요' },
+      { seed: { regionId: 'seoul-seongdong' }, hint: '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요' },
       { seed: { sportId: 'sport-futsal', regionId: 'seoul-seongdong' }, hint: '같은 종목·지역에 같은 이름이 있는지 바로 알려드려요' },
     ])('이름 확인 안내는 확인이 실제로 도는 때만 "바로 알려드려요"라고 한다 (%j)', ({ seed, hint }) => {
       setup(seed);

@@ -15,12 +15,15 @@ import {
   matchScheduleDisplay,
   myScheduleStateDisplay,
   scheduleCancelNoticeLine,
+  scheduleFieldErrorFromServer,
   scheduleOpponentTeamName,
   scheduleRsvpDeadlineLabel,
   scheduleStateLabel,
   scheduleTypeLabel,
   toScheduleListItemModel,
+  validateScheduleDraft,
 } from './team-schedules.view-model';
+import type { ScheduleFormDraft } from './team-schedules.types';
 
 /** fixture 일정(2026-08-10 종료)이 아직 안 끝난 시각 — 현재 시각에 기대지 않게 고정한다. */
 const BEFORE_FIXTURE_END = new Date('2026-08-10T00:00:00.000Z');
@@ -151,6 +154,81 @@ describe('team-schedules view-model — API failure / 409 conflict mapping', () 
   it('surfaces a real Error message instead of the fallback when one is present', () => {
     const thrown = new Error('일정 시간이 올바르지 않아요.');
     expect(mapScheduleErrorMessage(thrown, '기본 메시지')).toBe('일정 시간이 올바르지 않아요.');
+  });
+});
+
+function apiError(statusCode: number, code: string, message: string, details?: unknown) {
+  return new V1ApiError({ status: 'error', statusCode, code, message, details, timestamp: new Date().toISOString() });
+}
+
+describe('team-schedules view-model — 서버가 영어로 보낸 거절을 한국어 안내로', () => {
+  it.each([
+    ['SCHEDULE_CAPACITY_BELOW_GOING_COUNT', 409, { capacity: 3, goingCount: 5 }, '이미 참석을 확정한 5명보다 정원을 적게 줄일 수 없어요.'],
+    ['GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT', 409, { slots: 1, approvedCount: 2 }, '이미 승인한 용병 2명보다 모집 인원을 적게 줄일 수 없어요.'],
+  ])('%s 는 details 의 인원을 넣은 한국어 문구가 된다', (code, status, details, expected) => {
+    expect(mapScheduleErrorMessage(apiError(status, code, 'English server message', details), '실패했어요')).toBe(expected);
+  });
+
+  it.each([
+    ['SCHEDULE_CAPACITY_BELOW_GOING_COUNT', '이미 참석을 확정한 인원보다 정원을 적게 줄일 수 없어요.'],
+    ['GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT', '이미 승인한 용병 수보다 모집 인원을 적게 줄일 수 없어요.'],
+  ])('%s 는 details 가 없어도 영어 서버 문장을 내지 않는다', (code, expected) => {
+    expect(mapScheduleErrorMessage(apiError(409, code, 'English server message'), '실패했어요')).toBe(expected);
+  });
+
+  it('SCHEDULE_INVALID_TIME_RANGE 도 한국어 문구로 바꾼다', () => {
+    expect(mapScheduleErrorMessage(apiError(422, 'SCHEDULE_INVALID_TIME_RANGE', 'English server message'), '실패했어요'))
+      .toBe('종료 시각은 시작 시각보다 늦어야 해요.');
+  });
+
+  it('입력칸 하나를 가리키는 거절만 그 칸으로 보내고 나머지는 배너 몫으로 둔다', () => {
+    expect(scheduleFieldErrorFromServer(apiError(422, 'SCHEDULE_INVALID_TIME_RANGE', 'x'))).toEqual({
+      field: 'endAt', message: '종료 시각은 시작 시각보다 늦어야 해요.',
+    });
+    expect(scheduleFieldErrorFromServer(apiError(409, 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT', 'x', { goingCount: 4 }))).toEqual({
+      field: 'capacity', message: '이미 참석을 확정한 4명보다 정원을 적게 줄일 수 없어요.',
+    });
+    expect(scheduleFieldErrorFromServer(apiError(409, 'VERSION_CONFLICT', 'x'))).toBeNull();
+  });
+});
+
+describe('team-schedules view-model — 일정 폼 칸별 검사', () => {
+  const valid: ScheduleFormDraft = {
+    title: '정기 훈련', type: 'TRAINING', startAt: '2030-01-10T10:00', endAt: '2030-01-10T12:00',
+    capacity: '', rsvpDeadlineAt: '', visibility: 'TEAM',
+  };
+  const context = { currentCapacity: null, goingCount: 0 };
+
+  it('모든 칸이 맞으면 오류가 없다', () => {
+    expect(validateScheduleDraft(valid, context)).toEqual({});
+  });
+
+  it('비운 시각은 칸마다 따로 알린다', () => {
+    expect(validateScheduleDraft({ ...valid, startAt: '', endAt: '' }, context)).toEqual({
+      startAt: '시작 시각을 입력해 주세요.', endAt: '종료 시각을 입력해 주세요.',
+    });
+  });
+
+  it.each(['2030-01-10T09:00', '2030-01-10T10:00'])('종료 %s 는 시작보다 늦지 않아 종료 칸 오류다', (endAt) => {
+    expect(validateScheduleDraft({ ...valid, endAt }, context)).toEqual({ endAt: '종료 시각은 시작 시각보다 늦어야 해요.' });
+  });
+
+  it.each(['0', '-3', '2.5', 'abc'])('정원 %s 는 1명 이상의 숫자가 아니라 정원 칸 오류다', (capacity) => {
+    expect(validateScheduleDraft({ ...valid, capacity }, context)).toEqual({ capacity: '정원은 1명 이상의 숫자로 적어 주세요.' });
+  });
+
+  it('정원을 참석 확정 인원보다 적게 바꾸면 인원을 알려 준다', () => {
+    expect(validateScheduleDraft({ ...valid, capacity: '3' }, { currentCapacity: 8, goingCount: 5 })).toEqual({
+      capacity: '이미 참석을 확정한 5명보다 정원을 적게 줄일 수 없어요.',
+    });
+  });
+
+  it('정원을 안 바꿨으면 참석 확정 인원이 더 많아도 막지 않는다(서버도 바뀐 정원만 막는다)', () => {
+    expect(validateScheduleDraft({ ...valid, capacity: '4' }, { currentCapacity: 4, goingCount: 5 })).toEqual({});
+  });
+
+  it('참석 확정 인원과 같은 정원은 허용한다', () => {
+    expect(validateScheduleDraft({ ...valid, capacity: '5' }, { currentCapacity: 8, goingCount: 5 })).toEqual({});
   });
 });
 

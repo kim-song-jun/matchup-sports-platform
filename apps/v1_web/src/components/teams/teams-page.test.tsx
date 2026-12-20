@@ -13,6 +13,7 @@ import { resolveNextImageSrc } from '@/test/next-image';
 import { TeamMembersPageClient } from './teams-client';
 import { teamHashtagLabel } from './team-detail-profile';
 import { TeamDetailPageView, TeamFormPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import { getTeamDetailViewModel, getTeamListViewModel, getTeamMembersViewModel } from './teams.view-model';
 import type { TeamDetailViewModel, TeamFormViewModel, TeamListViewModel, TeamMembersViewModel, TeamStateViewModel } from './teams.types';
 
@@ -945,6 +946,20 @@ describe('TeamFormPageView — 수정 화면', () => {
       },
     };
   }
+
+  it('이름·소개·활동 메모는 서버 한도까지만 받고 남은 글자 수를 센다', () => {
+    const model = editModel();
+    model.team = { ...model.team, name: '성수 크루', description: '주말 모임', activityMemo: '우천 시 실내' };
+    render(<TeamFormPageView model={model} />);
+    fireEvent.click(screen.getByRole('button', { name: /활동 일정/ }));
+
+    expect(screen.getByRole('textbox', { name: '팀 이름' })).toHaveAttribute('maxLength', String(TEAM_NAME_MAX_LENGTH));
+    expect(screen.getByRole('textbox', { name: '팀 소개' })).toHaveAttribute('maxLength', String(TEAM_INTRODUCTION_MAX_LENGTH));
+    expect(screen.getByRole('textbox', { name: '활동 메모' })).toHaveAttribute('maxLength', String(TEAM_ACTIVITY_MEMO_MAX_LENGTH));
+    expect(screen.getByText('5/50')).toBeInTheDocument();
+    expect(screen.getByText('5/2000')).toBeInTheDocument();
+    expect(screen.getByText('7/500')).toBeInTheDocument();
+  });
 
   it('모든 항목을 접지 않고 바로 보인다', () => {
     render(<TeamFormPageView model={editModel()} />);

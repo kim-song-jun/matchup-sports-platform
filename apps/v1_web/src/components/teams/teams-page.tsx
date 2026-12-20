@@ -55,6 +55,7 @@ import {
 } from './team-detail-profile';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
 import { TeamRecruitmentOperationRow } from './team-recruitment-sheet';
@@ -1026,7 +1027,7 @@ export function TeamFormPageView({
     revealAndFocus(errorRef.current);
   }, [formError, submittedMissingRequired]);
   const coverField = <TeamCoverImageField coverImageUrl={team.coverImageUrl} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('coverImageUrl', url)} />;
-  const descriptionField = <CreateField label="팀 소개" value={team.description} placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요." multiline rows={4} inputClassName="tm-team-description-input" onChange={(value) => form?.onFieldChange('description', value)} />;
+  const descriptionField = <CreateField label="팀 소개" value={team.description} placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요." multiline rows={4} inputClassName="tm-team-description-input" maxLength={TEAM_INTRODUCTION_MAX_LENGTH} onChange={(value) => form?.onFieldChange('description', value)} />;
   const detailFields = (
     <>
       <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
@@ -1052,7 +1053,7 @@ export function TeamFormPageView({
       <div className="tm-team-form-grid tm-content-enter">
         <div ref={formFieldsRef} className="tm-create-shell tm-team-form-main" onFocusCapture={revealFocusedField}>
           {form?.error ? <div ref={errorRef} tabIndex={-1} role={displayedMissingRequired ? undefined : 'alert'}><Card pad={16} style={{ marginTop: 16, background: 'var(--red50)' }}><div className="tm-text-label">저장할 수 없어요</div><div className="tm-text-caption" style={{ marginTop: 4 }}>{form.error}</div></Card></div> : null}
-          <CreateField label="팀 이름" value={team.name} placeholder="예: 성수 풋살 크루" error={form?.nameError ?? (displayedMissingRequired === 'name' ? formError ?? undefined : undefined)} onChange={(value) => form?.onFieldChange('name', value)} />
+          <CreateField label="팀 이름" value={team.name} placeholder="예: 성수 풋살 크루" maxLength={TEAM_NAME_MAX_LENGTH} error={form?.nameError ?? (displayedMissingRequired === 'name' ? formError ?? undefined : undefined)} onChange={(value) => form?.onFieldChange('name', value)} />
           <TeamLogoField teamId={teamId} logoUrl={team.logoUrl} teamName={team.name} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
           {coverField}
           <div className="tm-create-field">
@@ -1286,7 +1287,7 @@ function TeamActivityFields({
           </label>
           <ActivityChipGroup label="활동 시간대" values={team.activityTimeSlots} options={ACTIVITY_TIME_SLOT_OPTIONS} onToggle={(value) => updateMulti('activityTimeSlots', value)} />
           <ActivityChipGroup label="활동 유형" values={team.activityTypes} options={ACTIVITY_TYPE_OPTIONS} onToggle={(value) => updateMulti('activityTypes', value)} />
-          <CreateField label="활동 메모" value={team.activityMemo} placeholder="예: 우천 시 실내 구장으로 변경" onChange={(value) => form?.onFieldChange('activityMemo', value)} />
+          <CreateField label="활동 메모" value={team.activityMemo} placeholder="예: 우천 시 실내 구장으로 변경" maxLength={TEAM_ACTIVITY_MEMO_MAX_LENGTH} onChange={(value) => form?.onFieldChange('activityMemo', value)} />
           <div className="tm-auth-soft-card" style={{ padding: 12 }}>
             <div className="tm-text-label">미리보기</div>
             <div className="tm-text-caption" style={{ marginTop: 4 }}>{summary || '활동 일정 미정'}</div>
@@ -2199,10 +2200,10 @@ export function TeamCapacityField({ value, editing, min, optional, onChange }: {
   );
 }
 
-function CreateField({ label, value, placeholder, suffix, multiline, rows, inputClassName, type = 'text', error, onChange }: { label: string; value: string; placeholder?: string; suffix?: string; multiline?: boolean; rows?: number; inputClassName?: string; type?: string; error?: string; onChange?: (value: string) => void }) {
+function CreateField({ label, value, placeholder, suffix, multiline, rows, inputClassName, type = 'text', error, maxLength, onChange }: { label: string; value: string; placeholder?: string; suffix?: string; multiline?: boolean; rows?: number; inputClassName?: string; type?: string; error?: string; maxLength?: number; onChange?: (value: string) => void }) {
   const errorId = useId();
-  const described = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
-  // 오류 문구는 label 밖에 둔다 — 안에 두면 입력칸 이름에 문구까지 섞여 읽힌다.
+  const described = { ...(error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {}), ...(maxLength !== undefined ? { maxLength } : {}) };
+  // 오류 문구·글자 수는 label 밖에 둔다 — 안에 두면 입력칸 이름에 문구까지 섞여 읽힌다.
   return (
     <>
       <label className="tm-create-field">
@@ -2212,6 +2213,7 @@ function CreateField({ label, value, placeholder, suffix, multiline, rows, input
           {suffix ? <span className="tm-text-caption">{suffix}</span> : null}
         </div>
       </label>
+      {maxLength !== undefined ? <div className="tm-text-caption" style={{ marginTop: 4, textAlign: 'right' }}>{value.length}/{maxLength}</div> : null}
       <FieldErrorText id={errorId} message={error} />
     </>
   );

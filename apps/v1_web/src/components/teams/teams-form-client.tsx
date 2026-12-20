@@ -9,7 +9,6 @@ import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-g
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useV1CreateTeam, useV1MasterRegions, useV1MasterSports, useV1Profile, useV1TeamDetail, useV1TeamNameAvailability, useV1UpdateTeam, useV1UploadImages } from '@/hooks/use-v1-api';
 import { trackEvent } from '@/lib/analytics';
-import { V1ApiError } from '@/lib/api-client';
 import { getCreatorProfilePrompt, profileEditHref } from '@/lib/creator-profile';
 import { isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
@@ -100,15 +99,6 @@ export function TeamCreatePageClient() {
     setJoinPolicy,
   });
 
-  const createTeamWithActivityCompatibility = async (payload: V1TeamMutationPayload, draft: TeamDraft) => {
-    try {
-      return await createTeam.mutateAsync(payload);
-    } catch (err) {
-      if (!isUnsupportedActivityFieldsError(err)) throw err;
-      return createTeam.mutateAsync(toLegacyActivityPayload(payload, draft));
-    }
-  };
-
   // 온보딩에서 고른 내 지역으로 채운다(F23). 프로필에 지역이 없으면 비워 두고 직접 고르게 한다.
   const profilePending = profile.isPending;
   const profileRegions = profile.data?.regions;
@@ -150,7 +140,7 @@ export function TeamCreatePageClient() {
         return;
       }
       submitLockRef.current = true;
-      void createTeamWithActivityCompatibility(payload, draft)
+      void createTeam.mutateAsync(payload)
         .then((result) => {
           const sportType = sports.data?.find((sport) => sport.id === selectedSportId)?.code ?? selectedSportId;
           trackEvent('team_create_complete', { sportType });
@@ -234,17 +224,6 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
   const submitLockRef = useRef(false);
   const regionOptions = toTeamRegionOptions(regions.data ?? []);
   const nameError = useTeamNameError({ name: draft.name, sportId, regionId }, teamId);
-  const updateTeamWithActivityCompatibility = async (
-    payload: V1TeamMutationPayload & { version: string; membersVisibilityEnabled?: boolean; recordsVisibilityEnabled?: boolean },
-    draft: TeamDraft,
-  ) => {
-    try {
-      return await updateTeam.mutateAsync(payload);
-    } catch (err) {
-      if (!isUnsupportedActivityFieldsError(err)) throw err;
-      return updateTeam.mutateAsync(toLegacyActivityPayload(payload, draft));
-    }
-  };
 
   useEffect(() => {
     if (!query.data) return;
@@ -350,7 +329,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
         payload.maxLevelCode = null;
       }
       submitLockRef.current = true;
-      void updateTeamWithActivityCompatibility({ ...payload, version, membersVisibilityEnabled, recordsVisibilityEnabled }, draft)
+      void updateTeam.mutateAsync({ ...payload, version, membersVisibilityEnabled, recordsVisibilityEnabled })
         .then((result) => router.push(result.detailRoute ?? `/teams/${teamId}`))
         .catch((err) => {
           if (isGloballyHandledError(err)) return;
@@ -587,64 +566,6 @@ function buildPayload(draft: TeamDraft, sportId: string, regionId: string, joinP
   };
 }
 
-function isUnsupportedActivityFieldsError(err: unknown) {
-  if (!(err instanceof V1ApiError) || err.code !== 'VALIDATION_ERROR') return false;
-  const details = JSON.stringify(err.details ?? '');
-  return ['activityDays', 'activityFrequency', 'activityTimeSlots', 'activityTypes', 'activityMemo'].some((field) => details.includes(field));
-}
-
-function toLegacyActivityPayload<T extends V1TeamMutationPayload>(payload: T, draft: TeamDraft): T {
-  const {
-    activityDays: _activityDays,
-    activityFrequency: _activityFrequency,
-    activityTimeSlots: _activityTimeSlots,
-    activityTypes: _activityTypes,
-    activityMemo: _activityMemo,
-    ...legacyPayload
-  } = payload;
-
-  return {
-    ...legacyPayload,
-    activityAreaText: formatLegacyActivitySummary(draft),
-  } as T;
-}
-
-function formatLegacyActivitySummary(draft: TeamDraft) {
-  const parts = [
-    formatActivityDays(draft.activityDays),
-    formatActivityLabels(draft.activityTimeSlots, {
-      morning: '오전',
-      lunch: '점심',
-      afternoon: '오후',
-      evening: '저녁',
-      late_night: '심야',
-    }).join('/'),
-    draft.activityFrequency
-      ? ({
-          weekly_1: '주 1회',
-          weekly_2: '주 2회',
-          weekly_3: '주 3회',
-          weekly_4_plus: '주 4회 이상',
-          biweekly_1: '격주 1회',
-          irregular: '비정기',
-        } as Record<string, string>)[draft.activityFrequency]
-      : null,
-    formatActivityLabels(draft.activityTypes, {
-      regular_meetup: '정기 모임',
-      friendly_match: '친선 경기',
-      team_match: '팀매치',
-      tournament_prep: '대회 준비',
-      training: '훈련/레슨',
-      free_participation: '자유 참여',
-      beginner_friendly: '초보 환영',
-      competitive: '실력 중심',
-    }).join('/'),
-    draft.activityMemo.trim(),
-  ].filter(Boolean);
-
-  return parts.join(' · ').slice(0, 500) || null;
-}
-
 function normalizeHydratedActivityMemo(profile: {
   activityAreaText?: string | null;
   activityDays?: string[] | null;
@@ -699,18 +620,6 @@ function isKnownActivitySummaryPart(value: string) {
   ]);
   if (known.has(value)) return true;
   return value.split(/[·/]/).map((part) => part.trim()).filter(Boolean).every((part) => known.has(part));
-}
-
-function formatActivityDays(days: string[]) {
-  const ordered = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].filter((day) => days.includes(day));
-  if (ordered.length === 7) return '매일';
-  if (ordered.join(',') === 'mon,tue,wed,thu,fri') return '평일';
-  if (ordered.join(',') === 'sat,sun') return '주말';
-  return formatActivityLabels(ordered, { mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토', sun: '일' }).join('·');
-}
-
-function formatActivityLabels(values: string[], labels: Record<string, string>) {
-  return values.map((value) => labels[value]).filter(Boolean);
 }
 
 function parseDraftLevelRange(value: string) {

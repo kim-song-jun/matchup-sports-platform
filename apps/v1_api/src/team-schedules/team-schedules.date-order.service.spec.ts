@@ -231,3 +231,24 @@ describe('TeamSchedulesService date order', () => {
     expectNoDataWrites(tx);
   });
 });
+
+describe('TeamSchedulesService capacity guard', () => {
+  it('rejects lowering capacity below the GOING count with a coded Korean message and the counts the web shows', async () => {
+    // Given a capacity-8 schedule that already has 5 attending members.
+    const { service, tx } = await setup({ capacity: 8 });
+    tx.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+      [{ id: 'locked-row', count: sql.join('').includes('COUNT(*)') ? BigInt(5) : BigInt(0) }]);
+    // When the manager lowers capacity to 3.
+    const operation = service.update(manager, 'team-1', 'schedule-1', { expectedVersion: 0, capacity: 3 }, 'patch-key');
+    // Then the 409 carries the domain code, details for the web copy, and a message that is not English.
+    await expect(operation).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT',
+        details: { capacity: 3, goingCount: 5 },
+        message: expect.stringMatching(/[가-힣]/),
+      },
+    });
+    expect(tx.$executeRaw.mock.calls.filter(([sql]) => /\bUPDATE\b/i.test(sql.join('')))).toHaveLength(0);
+  });
+});

@@ -20,12 +20,8 @@ import {
   TeamFormPreview,
   TeamMembershipFeeField,
 } from './teams-page';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
-
-/** 서버 MutateTeamDto 의 `@MaxLength` 와 같은 값이어야 한다. */
-export const TEAM_NAME_MAX_LENGTH = 50;
-export const TEAM_INTRODUCTION_MAX_LENGTH = 2000;
-export const TEAM_ACTIVITY_MEMO_MAX_LENGTH = 500;
 
 type WizardStep = 1 | 2 | 3 | 4;
 
@@ -281,10 +277,10 @@ type StepProps = { team: TeamFormViewModel['team']; form: TeamFormViewModel['for
 function StepNameLogo({ team, form }: StepProps) {
   const errorId = useId();
   const nameError = form?.nameError;
-  // 이름 중복 확인은 종목·지역이 있어야 돈다 — 아직 비어 있으면 사실대로 알린다.
+  // 이름 중복 확인은 종목·지역이 있어야 돈다 — 둘은 뒤 단계에서 고르므로, 그때 알려 준다고 사실대로 말한다.
   const nameCheckHint = form?.sportId && form.regionId
     ? '같은 종목·지역에 같은 이름이 있는지 바로 알려드려요'
-    : '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요';
+    : '같은 이름의 팀이 있으면 종목과 활동 지역을 고른 뒤 알려드려요';
   return (
     <>
       {nameError ? (

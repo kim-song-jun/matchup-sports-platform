@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AlertBanner, Card, EmptyState, ErrorState, ListItem, SectionTitle, TextField } from '@/components/v1-ui/primitives';
 import { Check, ChevronDown } from 'lucide-react';
@@ -12,7 +12,14 @@ import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
-import { scheduleTypeLabel, weekdayHeaders } from './team-schedules.view-model';
+import {
+  GUEST_APPLICANT_NAME_MAX_LENGTH,
+  GUEST_APPLICANT_NOTE_MAX_LENGTH,
+  GUEST_RECRUITMENT_NOTE_MAX_LENGTH,
+  SCHEDULE_TITLE_MAX_LENGTH,
+  scheduleTypeLabel,
+  weekdayHeaders,
+} from './team-schedules.view-model';
 import type {
   MyScheduleViewModel,
   ScheduleDetailViewModel,
@@ -734,6 +741,7 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
             optional
             multiline
             rows={2}
+            maxLength={GUEST_RECRUITMENT_NOTE_MAX_LENGTH}
             value={model.manage.editPanel.note}
             onChange={(e) => model.manage?.editPanel?.onNoteChange(e.target.value)}
             disabled={model.manage.editPanel.pending}
@@ -793,6 +801,7 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
               <div className="tm-text-caption" style={{ marginBottom: 8 }}>용병으로 신청하기</div>
               <TextField
                 label="표시 이름"
+                maxLength={GUEST_APPLICANT_NAME_MAX_LENGTH}
                 value={model.applicationForm.displayName}
                 onChange={(e) => model.applicationForm?.onDisplayNameChange(e.target.value)}
                 disabled={model.applicationForm.submitting}
@@ -802,6 +811,7 @@ function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['gu
                 optional
                 multiline
                 rows={2}
+                maxLength={GUEST_APPLICANT_NOTE_MAX_LENGTH}
                 value={model.applicationForm.note}
                 onChange={(e) => model.applicationForm?.onNoteChange(e.target.value)}
                 disabled={model.applicationForm.submitting}
@@ -957,6 +967,15 @@ function ScheduleVisibilityField({
 }
 
 export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const submitReasonId = useId();
+  const { errorFocusTick } = model;
+  // 제출이 거절될 때마다 첫 오류 칸으로 옮긴다. 오류를 고치는 중에는 포커스를 건드리지 않도록 제출 시도 횟수에만 묶는다.
+  useEffect(() => {
+    if (errorFocusTick === 0) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errorFocusTick]);
+
   // title은 더 이상 여기서 쓰지 않는다 — mode('create'|'edit')는 fetch가 아니라 라우트
   // (/schedules/new vs /schedules/:scheduleId/edit)로만 정해지므로, 정적 테이블
   // (fragments/team-schedules.ts)이 라우트별로 이미 "일정 만들기"/"일정 수정"을 갖고
@@ -973,7 +992,8 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
     return <PageSkeleton variant="detail" />;
   }
 
-  const { draft } = model;
+  const { draft, fieldErrors } = model;
+  const titleMissing = draft.title.trim().length === 0;
 
   return (
     <>
@@ -981,7 +1001,16 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
           나눴었지만, 그러면 흰 배경 위에 흰 카드가 세 번 반복돼 카드 자체가 하나의
           빈 여백 상자처럼 보인다(DESIGN.md: 카드마다 개별 보더 금지). 일정 상세 화면과
           같은 관례로 카드 하나 + 내부 구분선으로 합친다. */}
-      <div style={{ padding: '16px 20px 40px' }}>
+      {/* noValidate — 칸별 오류를 직접 보여 주므로 브라우저 기본 말풍선을 쓰지 않는다. */}
+      <form
+        ref={formRef}
+        noValidate
+        style={{ padding: '16px 20px 40px' }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          model.onSubmit();
+        }}
+      >
       <Card className="tm-schedule-form">
         <div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -989,7 +1018,7 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
               label="제목"
               value={draft.title}
               onChange={(e) => model.onFieldChange('title', e.target.value)}
-              maxLength={120}
+              maxLength={SCHEDULE_TITLE_MAX_LENGTH}
               placeholder="예: 주말 정기 훈련"
             />
 
@@ -1026,12 +1055,14 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
               label="시작 시각"
               type="datetime-local"
               value={draft.startAt}
+              error={fieldErrors.startAt}
               onChange={(e) => model.onFieldChange('startAt', e.target.value)}
             />
             <TextField
               label="종료 시각"
               type="datetime-local"
               value={draft.endAt}
+              error={fieldErrors.endAt}
               onChange={(e) => model.onFieldChange('endAt', e.target.value)}
             />
             <TextField
@@ -1042,6 +1073,7 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
               inputMode="numeric"
               placeholder="예: 12"
               value={draft.capacity}
+              error={fieldErrors.capacity}
               onChange={(e) => model.onFieldChange('capacity', e.target.value)}
               action={draft.capacity ? <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>명</span> : undefined}
             />
@@ -1067,16 +1099,23 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 16 }}>
         {model.error ? <AlertBanner tone="error" message={model.error} /> : null}
 
-        <button
-          type="button"
-          className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block"
-          disabled={model.submitting || draft.title.trim().length === 0}
-          onClick={model.onSubmit}
-        >
-          {model.submitting ? '저장하는 중…' : model.mode === 'edit' ? '저장' : '일정 만들기'}
-        </button>
+        <div>
+          <button
+            type="submit"
+            className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block"
+            disabled={model.submitting || titleMissing}
+            aria-describedby={titleMissing ? submitReasonId : undefined}
+          >
+            {model.submitting ? '저장하는 중…' : model.mode === 'edit' ? '저장' : '일정 만들기'}
+          </button>
+          {titleMissing ? (
+            <div id={submitReasonId} className="tm-text-caption" style={{ marginTop: 'var(--spacing-2)' }} role="status">
+              {model.mode === 'edit' ? '제목을 입력하면 저장할 수 있어요.' : '제목을 입력하면 일정을 만들 수 있어요.'}
+            </div>
+          ) : null}
+        </div>
       </div>
-      </div>
+      </form>
     </>
   );
 }

@@ -54,14 +54,11 @@ export function MemberAccessBanner() {
     return () => window.removeEventListener('storage', onStorage);
   }, [client, transition.isPending, transition.isSuccess]);
   const access = status.data;
-  // `unavailable` is the server's answer when the grant or the admin session behind it is gone. A failed
-  // status call (network, 5xx, or a 403 from the CDN/WAF in front of the API) says nothing, so the hint stays.
-  const ended = access?.active === false || (access?.active === true && access.unavailable === true);
   useEffect(() => {
     // A local stop owns its server returnPath; the watcher only recovers changes from elsewhere.
     if (returning.current || transition.isPending || transition.isSuccess) return;
-    if (!ended) { if (access?.active) wasActive.current = true; return; }
-    if (!wasActive.current && !hint) return;
+    if (access?.active) { wasActive.current = true; return; }
+    if (access?.active !== false || (!wasActive.current && !hint)) return;
     // Storage events may be unavailable: polling still detects another tab ending the shared cookie session.
     returning.current = true;
     wasActive.current = false;
@@ -70,7 +67,14 @@ export function MemberAccessBanner() {
     try { window.localStorage.removeItem(MEMBER_ACCESS_HINT); }
     catch { console.warn('회원 조회 표시를 정리하지 못했어요. 페이지를 새로 불러와요.'); }
     window.location.assign('/admin/users');
-  }, [access?.active, ended, client, hint, transition.isPending, transition.isSuccess]);
+  }, [access?.active, client, hint, transition.isPending, transition.isSuccess]);
+  const unavailable = access?.active === true && access.unavailable === true;
+  useEffect(() => {
+    // The banner stays so the return-to-admin button is still reachable, but the stored hint no longer describes a usable session.
+    if (!unavailable) return;
+    try { window.localStorage.removeItem(MEMBER_ACCESS_HINT); }
+    catch { console.warn('회원 조회 표시를 정리하지 못했어요.'); }
+  }, [unavailable]);
   const visible = Boolean(access?.active || (hint && !status.isSuccess));
   useEffect(() => {
     if (!visible) return;

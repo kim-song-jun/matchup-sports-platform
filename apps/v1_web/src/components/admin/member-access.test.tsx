@@ -152,15 +152,16 @@ describe('stored member-access hint vs. what the status endpoint answers', () =>
     return { ...navigation, unmount: () => { mounted.unmount(); client.clear(); } };
   }
 
-  it('drops the stored hint once the server says the member view can no longer be served', async () => {
+  it('drops only the stored hint when the server says the member view can no longer be served, and keeps the return guidance', async () => {
     const { assign, unmount } = await mountWithHint(
-      () => ok({ active: true, unavailable: true, message: '관리자 세션이 변경됐어요. 관리자 복귀를 눌러 주세요.' }),
+      () => ok({ active: true, unavailable: true, message: '회원 조회 시간이 만료됐어요. 관리자 복귀를 눌러 주세요.' }),
       'success',
     );
     try {
-      await waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/users'));
-      expect(assign).toHaveBeenCalledTimes(1);
-      expect(window.localStorage.getItem('teameet.member-access')).toBeNull();
+      expect(await screen.findByText('회원 조회 시간이 만료됐어요. 관리자 복귀를 눌러 주세요.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '관리자 복귀' })).toBeEnabled();
+      await waitFor(() => expect(window.localStorage.getItem('teameet.member-access')).toBeNull());
+      expect(assign).not.toHaveBeenCalled();
     } finally { unmount(); }
   });
 

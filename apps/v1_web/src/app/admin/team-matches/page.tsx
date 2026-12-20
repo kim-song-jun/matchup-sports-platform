@@ -49,11 +49,14 @@ const REASON_MODAL_STATUS_OPTIONS = [
 ];
 
 const KIND_OPTIONS = [
-  { value: '', label: '전체 경기' },
   { value: 'friendly', label: '친선 경기' },
+  { value: 'all', label: '전체 경기' },
   { value: 'league', label: '정규 리그' },
   { value: 'tournament', label: '대회' },
 ] as const;
+
+/** 친선 팀매치가 이 화면의 대상이라 URL 에 `kind` 가 없으면 친선이다. 전체는 `kind=all` 로 남긴다. */
+const DEFAULT_KIND = 'friendly';
 
 const SORT_OPTIONS = [
   { value: 'created_desc', label: '최신 등록순' },
@@ -90,7 +93,7 @@ function AdminTeamMatchesPageContent() {
   // ── Admin capabilities ─────────────────────────────────────────────
   const canWrite = useAdminCanWrite();
   const [activeKind, setActiveKind] = useState<(typeof KIND_OPTIONS)[number]['value']>(
-    KIND_OPTIONS.find((option) => option.value === searchParams.get('kind'))?.value ?? '',
+    KIND_OPTIONS.find((option) => option.value === searchParams.get('kind'))?.value ?? DEFAULT_KIND,
   );
 
   const [activeSort, setActiveSort] = useState<TeamMatchSort>(
@@ -125,7 +128,8 @@ function AdminTeamMatchesPageContent() {
 
   const { data, isPending, isFetching, isError, error, refetch } = useV1AdminTeamMatches({
     ...filters,
-    ...(activeKind ? { kind: activeKind } : {}),
+    // 서버는 kind 가 없으면 모든 종류를 돌려주므로 '전체'만 파라미터를 뺀다.
+    ...(activeKind !== 'all' ? { kind: activeKind } : {}),
     ...(activeRegionId ? { regionId: activeRegionId } : {}),
     // The default sort is omitted so existing cache keys and URLs stay unchanged.
     ...(activeSort !== 'created_desc' ? { sort: activeSort } : {}),
@@ -206,7 +210,7 @@ function AdminTeamMatchesPageContent() {
                     if (!next) return;
                     setActiveKind(next.value);
                     // 경기 유형도 URL에 남긴다 — 검색·상태와 함께 상세 왕복 뒤에 복원된다(MD-QA #21).
-                    writeQueryParam('kind', next.value);
+                    writeQueryParam('kind', next.value === DEFAULT_KIND ? '' : next.value);
                     resetToFirstPage();
                   }}
                   options={KIND_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}

@@ -17,7 +17,7 @@ import { TEAM_NAME_TAKEN_MESSAGE, teamErrorMessage } from '@/lib/team-error-mess
 import { labelToLevelCode } from '@/lib/v1-levels';
 import { formatProvinceWide, toTeamRegionOptions } from '@/lib/v1-regions';
 import type { V1TeamMutationPayload } from '@/types/api';
-import { TeamCreateWizardView } from './teams-create-wizard';
+import { TeamCreateWizardView, type WizardStep } from './teams-create-wizard';
 import { TeamDetailPageSkeleton, TeamFormPageView } from './teams-page';
 import { getRandomTeamLogoPreset } from '@/lib/team-logo-presets';
 import { teamTextLimitErrors } from './teams.limits';
@@ -86,7 +86,11 @@ export function TeamCreatePageClient() {
   const defaultSportId = sports.data?.find((sport) => sport.id === requestedSportId)?.id;
   const selectedSportId = sportId || defaultSportId || '';
   const [touched, setTouched] = useState(false);
-  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(touched);
+  const [wizardStep, setWizardStep] = useState<WizardStep>(1);
+  // Past step 1 the device back goes one step back; only on step 1 does it ask before leaving.
+  const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(touched, {
+    stepBack: wizardStep > 1 ? () => setWizardStep((current) => (current > 1 ? ((current - 1) as WizardStep) : current)) : undefined,
+  });
   const profile = useV1Profile();
   const [regionPrefilled, setRegionPrefilled] = useState(false);
   const nameError = useTeamNameError({ name: draft.name, sportId: selectedSportId, regionId });
@@ -187,7 +191,7 @@ export function TeamCreatePageClient() {
   return (
     <>
       {/* 종목 목록이 오는 동안에도 이름·로고는 입력할 수 있어야 한다 — form 을 비우지 않고 로딩만 따로 알린다. */}
-      <TeamCreateWizardView model={model} sportsLoading={sports.isPending && sports.data === undefined} cancelHref={teamMatchReturn ?? undefined} />
+      <TeamCreateWizardView model={model} step={wizardStep} onStepChange={setWizardStep} sportsLoading={sports.isPending && sports.data === undefined} cancelHref={teamMatchReturn ?? undefined} />
       {ConfirmModal}
       {UnsavedChangesModal}
     </>

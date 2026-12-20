@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Camera } from 'lucide-react';
 import { AlertBanner, Card, DatePickerTextInput } from '@/components/v1-ui/primitives';
+import { onRadioGroupKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import { PHONE_CONFLICT_CODE } from '@/lib/auth-error-codes';
 import { OtpCodeInput, OtpErrorBanner, OtpRemainingRow, otpInputId } from '@/components/auth/otp/otp-parts';
 import { OTP_CODE_LENGTH, useOtpVerification } from '@/components/auth/otp/use-otp-verification';
@@ -39,7 +40,7 @@ import { signupHrefFor } from './auth.view-model';
 import { AuthStepCta, type AuthStepAction } from './auth-step-cta';
 import { AuthStepHeader } from './auth-step-header';
 import { AuthVerifiedInset } from './auth-verified-inset';
-import { RequiredFieldsNote, RequiredMark } from './required-mark';
+import { RequiredFieldsNote, RequiredMark } from '@/components/v1-ui/required-mark';
 import { SignupPhoneRegisteredCard } from './signup-phone-registered-card';
 import { useDuplicateCheck, type DuplicateCheckStatus } from './use-duplicate-check';
 import {
@@ -515,6 +516,7 @@ export function SignupClient() {
       ) : null}
     </>
   );
+  const genderStops = rovingTabIndexes([{ selected: gender === 'male' }, { selected: gender === 'female' }]);
 
   return (
     <AuthFrame
@@ -696,12 +698,14 @@ export function SignupClient() {
                   role="radiogroup"
                   aria-labelledby="signup-gender-label"
                   aria-required="true"
+                  onKeyDown={onRadioGroupKeyDown}
                 >
                   <button
                     className={`tm-auth-segment ${gender === 'male' ? 'tm-auth-segment-active' : ''}`}
                     type="button"
                     role="radio"
                     aria-checked={gender === 'male'}
+                    tabIndex={genderStops[0]}
                     onClick={() => { setGender('male'); setProfileError(null); }}
                   >
                     남
@@ -711,6 +715,7 @@ export function SignupClient() {
                     type="button"
                     role="radio"
                     aria-checked={gender === 'female'}
+                    tabIndex={genderStops[1]}
                     onClick={() => { setGender('female'); setProfileError(null); }}
                   >
                     여

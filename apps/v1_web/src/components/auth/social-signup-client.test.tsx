@@ -530,6 +530,33 @@ describe('SocialSignupClient 카카오 자동 채움', () => {
     expect(screen.getByLabelText(/^이름/)).not.toHaveAttribute('readonly');
   });
 
+  it('성별 라디오는 탭 정지점이 하나이고 화살표 키가 포커스를 옮기며 선택까지 한다', async () => {
+    render(<SocialSignupClient />);
+    await passPhoneStep();
+    const male = screen.getByRole('radio', { name: '남' });
+    const female = screen.getByRole('radio', { name: '여' });
+    expect(male).toHaveAttribute('tabindex', '0');
+    expect(female).toHaveAttribute('tabindex', '-1');
+
+    male.focus();
+    fireEvent.keyDown(male, { key: 'ArrowRight' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    expect(male).not.toBeChecked();
+    expect(female).toHaveAttribute('tabindex', '0');
+    expect(male).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(female, { key: 'ArrowDown' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
+    fireEvent.keyDown(male, { key: 'ArrowLeft' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    fireEvent.keyDown(female, { key: 'ArrowUp' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
+  });
+
   it('카카오 제공 이름·성별은 확인 화면에 출처와 함께 보이고 편집 입력은 없다', () => {
     hooks.authMe.socialSignupPrefill = { name: '홍길동', phone: '01012345678', gender: 'female', birthDate: '20000229' };
     render(<SocialSignupClient />);

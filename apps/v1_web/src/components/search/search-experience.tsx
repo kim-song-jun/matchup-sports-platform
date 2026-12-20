@@ -4,8 +4,8 @@ import { Search, X, ChevronLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useV1LeagueMatches, useV1Matches, useV1RecentSearches, useV1RecordSearch, useV1TeamMatches, useV1Teams } from '@/hooks/use-v1-api';
-import type { V1Match, V1Team, V1TeamMatch } from '@/types/api';
+import { useV1LeagueMatches, useV1Matches, useV1RecentSearches, useV1RecordSearch, useV1TeamMatches, useV1Teams, useV1Tournaments } from '@/hooks/use-v1-api';
+import type { V1Match, V1Team, V1TeamMatch, V1TournamentListItem } from '@/types/api';
 import type { V1PublicLeagueListItem } from '@/types/league-match';
 import { formatTournamentDateRangeShort, formatTournamentDateTimeShort as formatDateTime } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
@@ -14,13 +14,15 @@ import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { AUTH_NOTICE_STAGE } from '@/components/auth/auth-page';
 import { josa } from '@/lib/korean';
 import { teamRecruitmentLabel } from '@/lib/v1-status-labels';
+import { getCompetitionCardStatus } from '@/lib/v1-tournament-status';
+import { resolveTournamentRegistrationBlock } from '@/lib/tournament-registration-availability';
 
 type SearchState = 'results' | 'new' | 'empty' | 'error' | 'stale';
 
-type SearchSection = 'match' | 'team_match' | 'team' | 'league';
+type SearchSection = 'tournament' | 'match' | 'team_match' | 'team' | 'league';
 type SearchSource = 'typed' | 'recent' | 'url';
 
-type SearchResultItem = { section: SearchSection; title: string; meta: string; href: string };
+type SearchResultItem = { section: SearchSection; title: string; meta: string; href: string; badge?: { label: string; badgeClass: string } };
 // loading/error 는 그 종류의 요청만 아직 오는 중이거나 실패한 상태 — 다른 종류의 결과는 그대로 보여 준다.
 type SearchGroupStatus = 'loading' | 'error' | 'ready';
 type SearchGroup = { section: SearchSection; items: SearchResultItem[]; hasMore: boolean; status: SearchGroupStatus; fetching: boolean; retry: () => void };
@@ -34,10 +36,11 @@ type SearchGroupQuery<T> = {
   refetch: () => unknown;
 };
 
-// 소제목 순서 = 지금 바로 참여할 수 있는 정도: 시간이 정해진 경기(개인 매치 → 팀매치)를 먼저,
-// 그다음 가입할 팀, 시즌 단위로 오래 가는 정규 리그를 마지막에 둔다.
-const GROUP_LABEL: Record<SearchSection, string> = { match: '매치', team_match: '팀매치', team: '팀', league: '정규 리그' };
-const SECTION_ORDER: readonly SearchSection[] = ['match', 'team_match', 'team', 'league'];
+// 소제목 순서: 이름을 들고 찾아오는 대회를 맨 위에 두고, 그다음 지금 바로 참여할 수 있는 정도 —
+// 시간이 정해진 경기(개인 매치 → 팀매치), 가입할 팀, 시즌 단위로 오래 가는 정규 리그 순이다.
+// 결과 칸의 그룹 순서(`groups`)와 같아야 한다.
+const GROUP_LABEL: Record<SearchSection, string> = { tournament: '대회', match: '매치', team_match: '팀매치', team: '팀', league: '정규 리그' };
+const SECTION_ORDER: readonly SearchSection[] = ['tournament', 'match', 'team_match', 'team', 'league'];
 // 처음 화면의 안내는 소제목과 같은 이름·순서에서 만든다 — 종류가 늘거나 이름이 바뀌어도 한 곳만 고친다.
 const SEARCH_SCOPE_SUB = `${josa(SECTION_ORDER.map((section) => GROUP_LABEL[section]).join('·'), ['을', '를'])} 한 번에 찾아요.`;
 const VISIBLE_PER_GROUP = 3;
@@ -69,14 +72,18 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
   // 팀·리그 목록 API 는 recommended 정렬을 모른다(팀은 최근 등록순, 리그는 진행 중 → 시작 전 → 종료 순).
   const teamFilters = useMemo(() => ({ query: submittedQuery.trim(), limit: FETCH_LIMIT_PER_GROUP }), [submittedQuery]);
   const leagueFilters = useMemo(() => ({ query: submittedQuery.trim(), limit: LEAGUE_FETCH_LIMIT }), [submittedQuery]);
+  // 대회 목록 API 는 리그를 `kind` 로 가르므로 정규 대회만 받는다 — 리그는 위의 리그 목록이 따로 맡는다.
+  const tournamentFilters = useMemo(() => ({ query: submittedQuery.trim(), kind: 'tournament' as const, limit: FETCH_LIMIT_PER_GROUP }), [submittedQuery]);
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
+  const tournamentsQuery = useV1Tournaments(tournamentFilters, { enabled: shouldSearch });
   const matchesQuery = useV1Matches(filters, { enabled: shouldSearch });
   const teamMatchesQuery = useV1TeamMatches(filters, { enabled: shouldSearch });
   const teamsQuery = useV1Teams(teamFilters, { enabled: shouldSearch });
   const leagueMatchesQuery = useV1LeagueMatches(leagueFilters, { enabled: shouldSearch });
   const groups: SearchGroup[] = shouldSearch
     ? [
+        toGroup('tournament', tournamentsQuery, toTournamentResult),
         toGroup('match', matchesQuery, toMatchResult),
         toGroup('team_match', teamMatchesQuery, toTeamMatchResult),
         toGroup('team', teamsQuery, toTeamResult),
@@ -98,13 +105,13 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     nextPosition += visibleItems.length;
     return view;
   });
-  // 화면 전체를 오류·로딩으로 바꾸는 것은 네 종류가 모두 실패했거나 모두 오는 중일 때뿐이다.
+  // 화면 전체를 오류·로딩으로 바꾸는 것은 모든 종류가 실패했거나 모두 오는 중일 때뿐이다.
   const allFailed = shouldSearch && groups.every((group) => group.status === 'error');
   const allLoading = shouldSearch && groups.every((group) => group.status === 'loading');
   const allSettled = shouldSearch && groups.every((group) => group.status === 'ready');
-  // 검색 기록(analytics)은 네 종류가 모두 끝나 결과 수가 확정된 뒤에만 남긴다.
+  // 검색 기록(analytics)은 모든 종류가 끝나 결과 수가 확정된 뒤에만 남긴다.
   const loading = groups.some((group) => group.status === 'loading');
-  const errored = shouldSearch && (matchesQuery.isError || teamMatchesQuery.isError || teamsQuery.isError || leagueMatchesQuery.isError);
+  const errored = shouldSearch && (tournamentsQuery.isError || matchesQuery.isError || teamMatchesQuery.isError || teamsQuery.isError || leagueMatchesQuery.isError);
 
   const viewState = useMemo<SearchState>(() => {
     if (state !== 'results') {
@@ -123,14 +130,12 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     setSubmittedQuery(next);
   }, [state]);
 
-  // 통합 검색(매치/팀매치/팀/리그)이 실제로 완료된 시점에만 1회 기록한다 — 같은 검색어로
+  // 통합 검색이 실제로 완료된 시점에만 1회 기록한다 — 같은 검색어로
   // 로딩 상태가 재렌더링되는 동안 중복 발화되지 않도록 마지막으로 기록한 검색어를 ref로 추적.
   const trackedSearchRef = useRef<string | null>(null);
-  const resultCountOf = (section: SearchSection) => groups.find((group) => group.section === section)?.items.length ?? 0;
-  const matchResultCount = resultCountOf('match');
-  const teamMatchResultCount = resultCountOf('team_match');
-  const teamResultCount = resultCountOf('team');
-  const leagueResultCount = resultCountOf('league');
+  // 결과가 있었던 종류만 결과 칸의 순서대로 콤마로 잇는다(전부 0건이면 빈 문자열 — "빈 검색" 세그먼트).
+  // 값 목록은 docs/superpowers/specs/2026-07-18-logging-ga-analytics-design.md 의 domain 과 같아야 한다.
+  const respondingDomains = groups.filter((group) => group.items.length > 0).map((group) => group.section).join(',');
   useEffect(() => {
     if (!shouldSearch || loading || errored) return;
     const trimmedQuery = submittedQuery.trim();
@@ -142,28 +147,13 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
     pendingSearch = null;
     // 이 이벤트에는 검색어 원문 대신 길이만 싣는다. 원문은 GA 향상된 측정의 사이트 검색이
     // /search?q= 에서 view_search_results 의 search_term 으로 따로 받는다(2026-12-20 결정: 인기 검색어는 그 보고서로 본다).
-    //
-    // domain: 설계 문서(docs/superpowers/specs/2026-07-18-logging-ga-analytics-design.md)의
-    // domain enum(match|team_match|team, tournament는 제외 명시)은 이제 이 통합검색 구현과
-    // 다시 어긋난다 — 그룹 C 리그 발견성 감사(Task 153 Wave 3)로 league 도메인이 추가됐다.
-    // 이 화면은 tournament는 여전히 조회하지 않고 match/teamMatch/team/league 4개 도메인을
-    // 항상 동시에 조회한다. 리터럴 'all'은 어떤 도메인이 실제로 결과를 낳았는지 알 수 없어
-    // 세그먼트 분석이 불가능하므로, 실제로 결과가 있었던 도메인만 콤마로 join해
-    // 기록한다(전부 0건이면 빈 문자열 — "빈 검색" 세그먼트로 식별 가능).
-    // 문서(2026-07-18-logging-ga-analytics-design.md)도 이 커밋에서 domain enum에 league를 반영했다.
-    const respondingDomains = [
-      matchResultCount > 0 ? 'match' : null,
-      teamMatchResultCount > 0 ? 'team_match' : null,
-      teamResultCount > 0 ? 'team' : null,
-      leagueResultCount > 0 ? 'league' : null,
-    ].filter((domain): domain is string => domain !== null);
     trackEvent('search', {
       queryLength: trimmedQuery.length,
       resultCount: totalResultCount,
-      domain: respondingDomains.join(','),
+      domain: respondingDomains,
       search_source: source,
     });
-  }, [errored, leagueResultCount, loading, matchResultCount, shouldSearch, submittedQuery, teamMatchResultCount, teamResultCount, totalResultCount]);
+  }, [errored, loading, respondingDomains, shouldSearch, submittedQuery, totalResultCount]);
 
   function goBack() {
     if (window.history.length > 1) {
@@ -323,7 +313,10 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
                               style={{ width: '100%', minHeight: 56, textAlign: 'left', border: 0, background: 'var(--bg)', padding: '12px 16px' }}
                               {...gaClick('search_result', { position: firstPosition + index, section: item.section })}
                             >
-                              <div className="tm-text-card-title">{item.title}</div>
+                              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                                <div className="tm-text-card-title" style={{ minWidth: 0 }}>{item.title}</div>
+                                {item.badge ? <span className={`tm-badge ${item.badge.badgeClass}`} style={{ flexShrink: 0 }}>{item.badge.label}</span> : null}
+                              </div>
                               <div className="tm-text-caption" style={{ marginTop: 4 }}>{item.meta}</div>
                             </button>
                           ))}
@@ -412,6 +405,22 @@ function getInitialQuery(state: SearchState) {
   if (state === 'new') return '';
   if (typeof window === 'undefined') return '';
   return new URLSearchParams(window.location.search).get('q') ?? '';
+}
+
+function toTournamentResult(item: V1TournamentListItem & { registrationOpen?: boolean }): SearchResultItem {
+  // 목록 카드와 같은 신청 게이트(서버 판정 + 마감·정원 재계산)로 접수 중/마감을 가른다.
+  const registrationOpen = item.registrationOpen !== false && item.teamCount !== undefined
+    && resolveTournamentRegistrationBlock({ ...item, teamCount: item.teamCount }, new Date()) === null;
+  const status = getCompetitionCardStatus(item.status, registrationOpen, false);
+  return {
+    section: 'tournament',
+    title: item.title,
+    meta: [item.sport.name, '정규 대회', formatTournamentDateRangeShort(item.scheduledAt, item.scheduledEndAt) ?? '일정 미정', item.venue]
+      .filter(Boolean)
+      .join(' · '),
+    href: `/tournaments/${item.id}`,
+    badge: { label: status.label, badgeClass: status.badgeClass },
+  };
 }
 
 function toMatchResult(item: V1Match): SearchResultItem {

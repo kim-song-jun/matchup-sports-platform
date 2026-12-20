@@ -930,7 +930,7 @@ export default function AdminOverviewPage() {
                       { label: '활성 회원', value: overview?.users.active ?? 0, unit: '명', href: '/admin/users?status=active' },
                       { label: '활성 매치', value: overview?.matches.recruiting ?? 0, unit: '건', href: '/admin/matches?status=recruiting' },
                       { label: '활성 팀', value: overview?.teams.active ?? 0, unit: '개', href: '/admin/teams?status=active' },
-                      { label: '모집 중 팀매치', value: overview?.teamMatches.recruiting ?? 0, unit: '건', href: '/admin/team-matches?status=recruiting' },
+                      { label: '모집 중 팀매치', value: overview?.teamMatches.recruiting ?? 0, unit: '건', href: '/admin/team-matches?status=recruiting&kind=all' },
                     ].map((stat, idx) => (
                       <Link
                         key={stat.label}
@@ -1005,7 +1005,7 @@ export default function AdminOverviewPage() {
               { label: '활성 팀', value: overview?.teams.active ?? 0, href: '/admin/teams?status=active' },
               { label: '활성 매치', value: overview?.matches.recruiting ?? 0, href: '/admin/matches?status=recruiting' },
               { label: '진행중 대회', value: inboxData?.tournamentsInProgress ?? 0, href: '/admin/tournaments?status=in_progress' },
-              { label: '모집 중 팀매치', value: overview?.teamMatches.recruiting ?? 0, href: '/admin/team-matches?status=recruiting' },
+              { label: '모집 중 팀매치', value: overview?.teamMatches.recruiting ?? 0, href: '/admin/team-matches?status=recruiting&kind=all' },
             ].map((item) => (
               <Link
                 key={item.label}

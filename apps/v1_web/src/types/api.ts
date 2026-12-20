@@ -5870,7 +5870,8 @@ export type V1TournamentStableWarningCode = 'NO_FIELD_ASSIGNED' | 'MISSING_SCORE
 export type V1TournamentTimeRelativeWarningCode =
   | 'NO_STAFF_ASSIGNED'
   | 'LINEUP_NOT_SUBMITTED'
-  | 'RESULT_REVIEW_OVERDUE';
+  | 'RESULT_REVIEW_OVERDUE'
+  | 'START_DELAYED';
 export type V1TournamentOperationsWarningCode = V1TournamentStableWarningCode | V1TournamentTimeRelativeWarningCode;
 
 /** GET /tournament-ops/tournaments/:tournamentId/operations 응답의 items[] 항목. */

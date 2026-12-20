@@ -64,7 +64,7 @@ const UI_CONTROLS = {
   detail_awards: {},
   tournament_apply_step: {},
   // Search
-  search_result: { sections: ['match', 'team_match', 'team', 'league'] },
+  search_result: { sections: ['tournament', 'match', 'team_match', 'team', 'league'] },
   // Chat
   chat_category: { options: ['all', 'personal_match', 'team_match', 'team', 'team_contact'] },
   chat_room_open: { sections: ['pinned', 'list', 'ended'] },
@@ -76,6 +76,8 @@ const UI_CONTROLS = {
   my_schedule: { options: ['prev', 'next', 'this_week', 'all'] },
   notification_go: {},
   notification_read_all: {},
+  notification_settings: {},
+  app_install_guide: {},
   // Public pages
   notice_filter: { options: ['all', 'update', 'info'] },
 } as const satisfies Record<string, ControlSpec>;

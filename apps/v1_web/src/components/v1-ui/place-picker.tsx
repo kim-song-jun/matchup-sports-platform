@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEve
 import { ChevronDown, MapPin, Pencil, Search } from 'lucide-react';
 import { AlertTriangleIcon } from '@/components/v1-ui/icons';
 import { RecentVenueChips } from '@/components/v1-ui/create-form-fields';
+import { RequiredMark } from '@/components/v1-ui/required-mark';
 import { KakaoMapPreview } from '@/components/v1-ui/kakao-map-preview';
 import { useV1PlaceSearch } from '@/hooks/use-v1-api';
 import { V1ApiError } from '@/lib/api-client';
@@ -55,6 +56,8 @@ export type PlacePickerProps = {
   /** 라벨 `htmlFor` 가 가리키는 입력 id. 생략하면 `useId()` 로 만든다. */
   id?: string;
   label: string;
+  /** 라벨 옆에 별표를 달고 입력에 aria-required 를 준다. 라벨의 접근 가능한 이름은 그대로다. */
+  required?: boolean;
   value: PlaceValue | null;
   onChange: (value: PlaceValue | null) => void;
   error?: string;
@@ -78,6 +81,7 @@ export type PlacePickerProps = {
 export function PlacePicker({
   id,
   label,
+  required = false,
   value,
   onChange,
   error,
@@ -264,7 +268,14 @@ export function PlacePicker({
 
   return (
     <div className={['tm-create-field', className].filter(Boolean).join(' ')}>
-      <label htmlFor={inputId} className="tm-text-label">{label}</label>
+      {required ? (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+          <label htmlFor={inputId} className="tm-text-label">{label}</label>
+          <RequiredMark />
+        </div>
+      ) : (
+        <label htmlFor={inputId} className="tm-text-label">{label}</label>
+      )}
       {value?.kind === 'picked' ? (
         <div
           style={{
@@ -319,6 +330,7 @@ export function PlacePicker({
               maxLength={maxLength}
               disabled={disabled}
               aria-invalid={error ? true : undefined}
+              aria-required={required || undefined}
               aria-describedby={describedBy}
               onChange={(event) => {
                 const name = event.target.value;
@@ -356,6 +368,7 @@ export function PlacePicker({
               aria-controls={listboxId}
               aria-activedescendant={listVisible && activeIndex >= 0 ? optionId(activeIndex) : undefined}
               aria-invalid={error ? true : undefined}
+              aria-required={required || undefined}
               aria-describedby={describedBy}
               autoComplete="off"
               value={query}

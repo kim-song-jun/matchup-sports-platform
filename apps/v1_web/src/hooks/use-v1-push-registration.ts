@@ -25,6 +25,12 @@ export interface V1PushRegistration {
   permission: NotificationPermission | 'unsupported';
   isSubscribed: boolean;
   /**
+   * `isSubscribed` starts out false and only becomes true when the device's real state arrives, so a screen
+   * that says "push is off on this device" must wait for this. It stays false where push is unsupported, and
+   * when the lookup failed (nothing is known then).
+   */
+  isSubscriptionKnown: boolean;
+  /**
    * 구독/해지가 진행 중인지. 권한 팝업 → 서비스워커 활성화 → 푸시 서비스 등록 →
    * 서버 저장까지 수 초가 걸리는데, 그동안 토글이 꿈쩍도 하지 않으면 사용자는
    * 눌리지 않은 줄 알고 다시 누르거나 떠난다. 화면이 "처리 중"을 표시할 수 있게
@@ -42,7 +48,9 @@ export interface UseV1PushRegistrationOptions {
 }
 
 export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationOptions = {}): V1PushRegistration {
-  const [isSubscribed, setIsSubscribed] = useState(false);
+  // null until the device has been asked once (browser subscription lookup or the app shell's push state).
+  const [subscription, setSubscription] = useState<boolean | null>(null);
+  const isSubscribed = subscription === true;
   const [isPending, setIsPending] = useState(false);
   const nativeSupported = enabled && isNativePushAvailable();
   const browserSupported = enabled && typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window;
@@ -56,7 +64,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
     void requestNativePush('get-push-state')
       .then((result) => {
         setPermission(result.permission);
-        setIsSubscribed(result.subscribed);
+        setSubscription(result.subscribed);
       })
       .catch((err) => {
         reportClientError({
@@ -96,7 +104,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
     navigator.serviceWorker
       .getRegistration()
       .then((registration) => registration?.pushManager.getSubscription() ?? null)
-      .then((subscription) => setIsSubscribed(subscription !== null))
+      .then((existing) => setSubscription(existing !== null))
       .catch((err) => {
         reportClientError({
           message: extractErrorMessage(err, '푸시 구독 상태를 확인하지 못했어요.'),
@@ -112,7 +120,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
       try {
         const result = await requestNativePush('request-notification-permission');
         setPermission(result.permission);
-        setIsSubscribed(result.subscribed);
+        setSubscription(result.subscribed);
         if (result.subscribed) trackEvent('push_subscribe_complete', { channel: 'native_fcm' });
         return result.subscribed;
       } catch (err) {
@@ -154,7 +162,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
 
       await v1Post('/notifications/push-subscribe', { endpoint: json.endpoint, keys: json.keys });
       trackEvent('push_subscribe_complete', {});
-      setIsSubscribed(true);
+      setSubscription(true);
       return true;
     } catch (err) {
       reportClientError({
@@ -174,7 +182,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
       try {
         const result = await requestNativePush('revoke-push-device', { reason: options.reason });
         setPermission(result.permission);
-        setIsSubscribed(result.subscribed);
+        setSubscription(result.subscribed);
         if (result.subscribed || result.errorCode === 'revocation-failed') {
           throw new Error('Native push device revocation was not confirmed by the server.');
         }
@@ -204,7 +212,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
       const registration = await navigator.serviceWorker.getRegistration();
       const subscription = registration ? await registration.pushManager.getSubscription() : null;
       if (!subscription) {
-        setIsSubscribed(false);
+        setSubscription(false);
         return true;
       }
 
@@ -222,7 +230,7 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
       }
 
       await subscription.unsubscribe();
-      setIsSubscribed(false);
+      setSubscription(false);
       return true;
     } catch (err) {
       reportClientError({
@@ -236,5 +244,5 @@ export function useV1PushRegistration({ enabled = true }: UseV1PushRegistrationO
     }
   }, [browserSupported, nativeSupported]);
 
-  return { subscribe, unsubscribe, permission, isSubscribed, isPending };
+  return { subscribe, unsubscribe, permission, isSubscribed, isSubscriptionKnown: subscription !== null, isPending };
 }

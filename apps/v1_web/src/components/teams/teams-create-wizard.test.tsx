@@ -6,6 +6,7 @@ import { TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { clickBack, clickNext } from '@/test/team-create-wizard';
 import {
   TeamCreateWizardView,
+  type WizardStep,
   levelLabelFromRange,
   levelRangeFromLabel,
   toggleLevelRange,
@@ -42,6 +43,7 @@ function Harness({ seed = {}, onSubmit }: { seed?: Seed; onSubmit: () => void })
   const [sportId, setSportId] = useState(seed.sportId ?? '');
   const [regionId, setRegionId] = useState(seed.regionId ?? '');
   const [prefilled, setPrefilled] = useState(seed.regionPrefilled ?? false);
+  const [step, setStep] = useState<WizardStep>(1);
   const model: TeamFormViewModel = {
     mode: 'create',
     team: { ...team, sports: SPORTS.filter((sport) => sport.id === sportId).map((sport) => sport.name) },
@@ -61,7 +63,7 @@ function Harness({ seed = {}, onSubmit }: { seed?: Seed; onSubmit: () => void })
       onSubmit,
     },
   };
-  return <TeamCreateWizardView model={model} sportsLoading={seed.sportsLoading} />;
+  return <TeamCreateWizardView model={model} step={step} onStepChange={setStep} sportsLoading={seed.sportsLoading} />;
 }
 
 function setup(seed: Seed = {}) {

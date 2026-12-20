@@ -32,6 +32,9 @@
 - **정적 하드코딩 id 금지** — 같은 컴포넌트가 다중 렌더되면 `aria-labelledby`/`htmlFor`가 깨진다.
   `useId()` 사용(WS11 Rank5).
 - 모달: `role="dialog"` + `aria-modal` + ESC + focus-trap(공유 Modal 컴포넌트 사용).
+- 탭·라디오 묶음(`role="tablist"`·`role="radiogroup"`): 탭 정지는 묶음당 하나(선택된 항목), 방향키·Home·End 로 이동한다.
+  `SegmentedTabs` 를 쓰고, 손으로 만든 묶음은 `components/v1-ui/roving-focus.ts`(`rovingTabIndexes` + `onRadioGroupKeyDown`/`onTabListKeyDown`)를 붙인다.
+- 필수·선택 표시: 생성 폼은 필수에 `RequiredMark`(별표, `aria-required`), 선택에 `OptionalMark`("(선택)")를 둔다 — `components/v1-ui/required-mark.tsx`, `CreateField`의 `requirement`.
 - 컬러만으로 정보 전달 금지(아이콘/텍스트 병행).
 
 ## 4. 카피 — 해요체 단일 어조

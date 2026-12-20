@@ -26,10 +26,9 @@ export interface SetAttendanceResponse {
 
 /**
  * Owns the "attendance" lane of Task 12 (team schedules): self-only RSVP with
- * capacity/waitlist enforcement under concurrent writers. Mirrors the optimistic-version
- * CAS + idempotency pattern established by
- * apps/v1_api/src/game-operations/result-escalation-mutation.service.ts (Task 9):
- * advisory-lock the idempotency scope, replay-check, then mutate under a row lock.
+ * capacity/waitlist enforcement under concurrent writers. Uses an optimistic-version CAS +
+ * idempotency pattern: advisory-lock the idempotency scope, replay-check, then mutate under a
+ * row lock.
  *
  * Capacity/waitlist race safety: the PARENT V1TeamSchedule row is locked FOR UPDATE at the
  * top of the transaction (mirrors teams.service.ts's leaveTeam lock-then-count pattern), which

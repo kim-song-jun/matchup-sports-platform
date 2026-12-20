@@ -63,6 +63,14 @@ describe('buildClickEvent', () => {
     expect(buildClickEvent(card, '/teams')?.params).toEqual({ screen: 'teams', control: 'list_card', position: 3, section: 'recruiting' });
   });
 
+  it('keeps the tournament section on unified search result clicks', () => {
+    const card = element(`<a ${attrs(gaClick('search_result', { position: 1, section: 'tournament' }))}>대회</a>`);
+    expect(buildClickEvent(card, '/search')).toEqual({
+      name: 'ui_click',
+      params: { screen: 'search', control: 'search_result', position: 1, section: 'tournament' },
+    });
+  });
+
   it('sends funnel entry buttons under their own event name', () => {
     const start = element(`<button ${attrs(gaClick('team_join_start', { option: 'signed_out' }))}>가입 신청</button>`);
     expect(buildClickEvent(start, '/teams/abc')).toEqual({ name: 'team_join_start', params: { screen: 'team_detail', option: 'signed_out' } });

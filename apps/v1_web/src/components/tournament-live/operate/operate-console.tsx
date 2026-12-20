@@ -10,6 +10,7 @@ import { useV1GameResultRevisions } from '@/hooks/use-v1-api';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { useV1GameOperationsConsole, gameOperationsErrorMessage, isRetryableGameOperationsErrorCode } from '@/hooks/use-v1-game-operations-console';
 import { useQueryClient } from '@tanstack/react-query';
+import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { OperateConsoleCore } from '@/shared/game-operations';
@@ -58,6 +59,7 @@ export function OperateConsole({ tournamentId, fixtureId, initialGameId = null }
         confirmModal: ConfirmModal,
         postGameCommand: postV1GameCommand,
         gameOperationsErrorMessage,
+        errorMessage: extractOperatorErrorMessage,
         isRetryableGameOperationsErrorCode,
         operations,
       }}

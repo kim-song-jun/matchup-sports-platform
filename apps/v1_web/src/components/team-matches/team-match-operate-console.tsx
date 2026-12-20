@@ -198,6 +198,7 @@ function TeamMatchOperateConsoleRuntime({
           confirmModal: ConfirmModal,
           postGameCommand: postV1GameCommand,
           gameOperationsErrorMessage,
+          errorMessage: extractErrorMessage,
           isRetryableGameOperationsErrorCode,
           operations,
         }}

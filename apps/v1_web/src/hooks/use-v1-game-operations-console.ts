@@ -1530,6 +1530,26 @@ export function gameOperationsErrorMessage(code: string): string {
       return '같은 요청 번호로 다른 내용이 이미 처리됐어요. 새로고침 후 다시 기록해 주세요.';
     case 'INVALID_ACTOR_SCOPE':
       return '이 작업을 수행할 권한이 없어요.';
+    // 서버가 영어 문장으로 거절하는 코드 — 팀매치 콘솔(일반 팀장·매니저)도 만나므로 코드별 한국어가 필요하다.
+    // 모두 같은 요청을 다시 보내도 같은 이유로 거절되므로(`NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES`) 재시도를 권하지 않는다.
+    case 'ASSIST_INVALID':
+      return '어시스트로 올릴 수 없는 선수예요. 골 기록과 같은 팀의 다른 선수를 골라 주세요.';
+    case 'EVENT_ALREADY_REVERSED':
+      return '이미 취소된 기록이에요. 기록 목록을 새로 확인해 주세요.';
+    case 'GAME_EVENT_NOT_FOUND':
+      return '기록을 찾을 수 없어요. 기록 목록을 새로 확인해 주세요.';
+    case 'GAME_PARTICIPANT_NOT_FOUND':
+      return '이 경기의 선수를 찾을 수 없어요. 명단을 새로 불러와 주세요.';
+    case 'GAME_SIDE_NOT_FOUND':
+      return '이 경기에 뛰는 팀이 아니에요. 화면을 새로 열어 주세요.';
+    case 'GAME_NOT_FOUND':
+      return '경기를 찾을 수 없어요. 목록에서 다시 열어 주세요.';
+    case 'GAME_OUTCOME_REASON_INVALID':
+      return '경기를 끝내는 사유가 올바르지 않아요. 화면을 새로고침한 뒤 종료해 주세요.';
+    case 'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN':
+      return '팀매치는 이 버튼으로 끝낼 수 없어요. 결과 입력 화면에서 결과를 보내 주세요.';
+    case 'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN':
+      return '친선 팀매치의 명단은 팀매치 화면에서 바꿔 주세요.';
     case 'COMMAND_CONCURRENCY_CONFLICT':
       return '다른 운영자가 동시에 처리하고 있어요. 잠시 후 다시 시도해 주세요.';
     case 'INTERNAL_ERROR':
@@ -1560,6 +1580,15 @@ const NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES = new Set<string>([
   'STAFF_SCOPE_DENIED',
   ACTIVITY_PROFILE_REQUIRED_CODE,
   'INVALID_ACTOR_SCOPE',
+  'ASSIST_INVALID',
+  'EVENT_ALREADY_REVERSED',
+  'GAME_EVENT_NOT_FOUND',
+  'GAME_PARTICIPANT_NOT_FOUND',
+  'GAME_SIDE_NOT_FOUND',
+  'GAME_NOT_FOUND',
+  'GAME_OUTCOME_REASON_INVALID',
+  'TEAM_MATCH_GENERIC_COMMAND_FORBIDDEN',
+  'TEAM_MATCH_GENERIC_LINEUP_FORBIDDEN',
   'TERMINAL_GAME_IMMUTABLE',
   'PERIOD_ALREADY_ENDED',
   'NO_NEXT_PERIOD',

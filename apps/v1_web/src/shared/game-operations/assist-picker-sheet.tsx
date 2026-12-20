@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/v1-ui/button';
-import { extractOperatorErrorMessageUnlessGated } from '@/lib/error-message';
 import { FOCUSABLE_SELECTOR, useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { formatMatchClock } from '@/lib/game-operations-clock';
 import { wasSentOffAt, type SentOffRedCard } from '@/lib/on-pitch-state';
@@ -28,8 +27,8 @@ export interface AssistPickerSheetProps {
   /** 정규 피리어드 수 — 확인 문구의 퇴장 시각 말머리("후반")에 쓴다. */
   readonly periodCount?: number | null;
   readonly onAttach: (assistParticipantId: string) => Promise<void>;
-  /** `onAttach` 실패를 시트 안 문구로 바꾼다. null 이면 안내 창이 따로 뜨는 오류라 시트에 그리지 않는다. 생략하면 운영자 화면 기본 문구. */
-  readonly failureMessage?: (err: unknown, fallback: string) => string | null;
+  /** `onAttach` 실패를 시트 안 문구로 바꾼다. null 이면 안내 창이 따로 뜨는 오류라 시트에 그리지 않는다. */
+  readonly failureMessage: (err: unknown, fallback: string) => string | null;
   readonly onClose: () => void;
 }
 
@@ -48,7 +47,7 @@ export function AssistPickerSheet({
   sentOffRedCards,
   periodCount,
   onAttach,
-  failureMessage = extractOperatorErrorMessageUnlessGated,
+  failureMessage,
   onClose,
 }: AssistPickerSheetProps) {
   const [pending, setPending] = useState<string | null>(null);

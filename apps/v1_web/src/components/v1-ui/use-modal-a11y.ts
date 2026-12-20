@@ -342,13 +342,18 @@ export function useModalA11y<
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      // 방향키로 옮겨 온 tabindex=-1 항목은 tab stop 이 아니어서 first/last 와 같지 않다 — 문서 위치로 가른다.
+      const stray = active !== null && active !== dialog && dialog.contains(active) && !focusable.includes(active as HTMLElement);
+      const strayAfterLast = stray && Boolean(last.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const strayBeforeFirst = stray && Boolean(first.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_PRECEDING);
       if (e.shiftKey) {
         // 패널 자체에 포커스가 있을 때(initialFocus 'dialog')의 Shift+Tab 도 패널 밖으로 새지 않게 한다.
-        if (document.activeElement === first || document.activeElement === dialog) {
+        if (active === first || active === dialog || strayBeforeFirst) {
           e.preventDefault();
           last.focus();
         }
-      } else if (document.activeElement === last) {
+      } else if (active === last || strayAfterLast) {
         e.preventDefault();
         first.focus();
       }

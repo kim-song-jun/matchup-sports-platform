@@ -7,7 +7,11 @@ import type { KeyboardEvent } from 'react';
  */
 type RovingRole = 'tab' | 'radio';
 
-const MOVE_KEYS = new Set(['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End']);
+// APG: tabs move with Left/Right only (a tablist is horizontal; Up/Down stay with the page), radios with all four arrows.
+const MOVE_KEYS: Record<RovingRole, ReadonlySet<string>> = {
+  tab: new Set(['ArrowRight', 'ArrowLeft', 'Home', 'End']),
+  radio: new Set(['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End']),
+};
 
 function enabledItems(group: HTMLElement, role: RovingRole): HTMLElement[] {
   return Array.from(group.querySelectorAll<HTMLElement>(`[role="${role}"]`)).filter(
@@ -21,7 +25,7 @@ function enabledItems(group: HTMLElement, role: RovingRole): HTMLElement[] {
 
 /** Moves focus for an arrow/Home/End keydown and returns where it landed; null when the key is not ours. */
 function moveRovingFocus(event: KeyboardEvent<HTMLElement>, role: RovingRole): HTMLElement | null {
-  if (!MOVE_KEYS.has(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  if (!MOVE_KEYS[role].has(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
   const items = enabledItems(event.currentTarget, role);
   const from = items.indexOf(event.target as HTMLElement);
   if (from < 0) return null;
@@ -47,7 +51,7 @@ export function onRadioFocusKeyDown(event: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * tablist: arrow keys move to the next tab and open it. A link tab only gets focus — opening it on every arrow
+ * tablist: Left/Right/Home/End move to the tab and open it. A link tab only gets focus — opening it on every arrow
  * press would navigate away — and Enter or Space opens it.
  */
 export function onTabListKeyDown(event: KeyboardEvent<HTMLElement>) {

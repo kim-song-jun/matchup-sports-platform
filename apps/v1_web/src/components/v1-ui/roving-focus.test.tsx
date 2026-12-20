@@ -57,17 +57,13 @@ describe.each(['tablist', 'radiogroup'] as const)('SegmentedTabs role=%s — 키
     expect(item('리그')).toHaveFocus();
   });
 
-  it('↓·↑ 도 같은 방향으로 움직이고 Home·End 는 처음·끝으로 간다', () => {
+  it('Home·End 는 처음·끝으로 간다', () => {
     render(<Stateful role={role} initial="tournament" />);
     item('대회').focus();
 
     press('End');
     expect(item('리그')).toHaveFocus();
     press('Home');
-    expect(item('전체')).toHaveFocus();
-    press('ArrowDown');
-    expect(item('대회')).toHaveFocus();
-    press('ArrowUp');
     expect(item('전체')).toHaveFocus();
   });
 
@@ -89,6 +85,33 @@ describe.each(['tablist', 'radiogroup'] as const)('SegmentedTabs role=%s — 키
     fireEvent.keyDown(item('전체'), { key: 'ArrowRight', altKey: true });
 
     expect(item('전체')).toHaveFocus();
+  });
+});
+
+// APG: a tablist is horizontal — Up/Down stay with the page; a radiogroup answers all four arrows.
+describe('SegmentedTabs — 위·아래 방향키', () => {
+  it('radiogroup 은 ↓·↑ 로도 옮기며 선택한다', () => {
+    render(<Stateful role="radiogroup" initial="tournament" />);
+    screen.getByRole('radio', { name: '대회' }).focus();
+
+    press('ArrowDown');
+    expect(screen.getByRole('radio', { name: '리그' })).toHaveFocus();
+    press('ArrowUp');
+    expect(screen.getByRole('radio', { name: '대회' })).toHaveFocus();
+  });
+
+  it('tablist 는 ↓·↑ 를 가로채지 않는다 — 포커스도 선택도 그대로, 기본 동작(스크롤)을 막지 않는다', () => {
+    render(<Stateful role="tablist" initial="tournament" />);
+    const tab = screen.getByRole('tab', { name: '대회' });
+    tab.focus();
+
+    for (const key of ['ArrowDown', 'ArrowUp']) {
+      const notPrevented = fireEvent.keyDown(tab, { key });
+      expect(notPrevented).toBe(true);
+    }
+
+    expect(tab).toHaveFocus();
+    expect(tab).toHaveAttribute('aria-selected', 'true');
   });
 });
 

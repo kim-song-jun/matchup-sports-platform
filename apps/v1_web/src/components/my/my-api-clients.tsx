@@ -2345,7 +2345,7 @@ const THEME_OPTIONS: { key: ThemePreference; label: string; sub: string }[] = [
 
 export function ThemeSettingsPageClient() {
   const { preference, setPreference, isSaving, saveError } = useTheme();
-  const themeStops = rovingTabIndexes(THEME_OPTIONS.map((option) => ({ selected: preference === option.key, disabled: isSaving })));
+  const themeStops = rovingTabIndexes(THEME_OPTIONS.map((option) => ({ selected: preference === option.key })));
 
   return (
       <div className="tm-my-shell tm-content-enter">
@@ -2371,7 +2371,9 @@ export function ThemeSettingsPageClient() {
                   <button
                     key={option.key}
                     className="tm-my-menu-row tm-pressable"
-                    onClick={() => setPreference(option.key)}
+                    onClick={() => {
+                      if (!isSaving) setPreference(option.key);
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={selected}
@@ -2379,7 +2381,8 @@ export function ThemeSettingsPageClient() {
                     // 저장 중엔 다른 옵션도 함께 막는다 — 선택된 행만 막으면 저장 대기 중에
                     // 다른 옵션을 눌러 PATCH 두 개가 동시에 날아갈 수 있고, 응답이 뒤바뀌어
                     // 도착하면 서버에 최종 저장되는 값이 마지막 클릭과 달라질 수 있다.
-                    disabled={isSaving}
+                    // `disabled` 는 쓰지 않는다 — 방향키로 고른 직후 포커스 중인 버튼이 비활성이 되면 포커스가 body 로 떨어진다.
+                    aria-disabled={isSaving || undefined}
                     style={{
                       width: '100%',
                       border: 'none',

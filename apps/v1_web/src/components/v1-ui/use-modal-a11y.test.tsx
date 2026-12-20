@@ -234,6 +234,56 @@ describe('useModalA11y', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '확인' }));
   });
 
+  it('방향키로 마지막 tab stop 뒤의 tabindex -1 항목에 가 있어도 Tab 은 처음으로 돌아간다(Shift+Tab 은 반대)', () => {
+    function Modal({ groupFirst }: { groupFirst: boolean }) {
+      const { dialogRef } = useModalA11y<HTMLElement, HTMLDivElement>({ open: true, onClose: () => {} });
+      const group = (
+        <div role="radiogroup" aria-label="공개 범위">
+          <button type="button" role="radio" aria-checked={groupFirst ? 'false' : 'true'} tabIndex={groupFirst ? -1 : 0}>가</button>
+          <button type="button" role="radio" aria-checked={groupFirst ? 'true' : 'false'} tabIndex={groupFirst ? 0 : -1}>나</button>
+        </div>
+      );
+      return (
+        <div ref={dialogRef} role="dialog" aria-modal="true">
+          {groupFirst ? group : null}
+          <button type="button">닫기</button>
+          {groupFirst ? null : group}
+        </div>
+      );
+    }
+
+    // 닫기 → [가(0) 나(-1)]: 마지막 tab stop 은 가, 나는 그 뒤에 있다
+    const after = render(<Modal groupFirst={false} />);
+    screen.getByRole('radio', { name: '나' }).focus();
+    expect(fireEvent.keyDown(document, { key: 'Tab' })).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '닫기' }));
+    after.unmount();
+
+    // [가(-1) 나(0)] → 닫기: 첫 tab stop 은 나, 가는 그 앞에 있다
+    render(<Modal groupFirst />);
+    screen.getByRole('radio', { name: '가' }).focus();
+    expect(fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '닫기' }));
+  });
+
+  it('tab stop 사이의 tabindex -1 항목에서는 Tab 을 가로채지 않는다', () => {
+    function Modal() {
+      const { dialogRef } = useModalA11y<HTMLElement, HTMLDivElement>({ open: true, onClose: () => {} });
+      return (
+        <div ref={dialogRef} role="dialog" aria-modal="true">
+          <button type="button">처음</button>
+          <button type="button" tabIndex={-1}>중간</button>
+          <button type="button">끝</button>
+        </div>
+      );
+    }
+    render(<Modal />);
+    screen.getByRole('button', { name: '중간' }).focus();
+
+    expect(fireEvent.keyDown(document, { key: 'Tab' })).toBe(true);
+    expect(fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })).toBe(true);
+  });
+
   it('닫힐 때 이전 포커스를 복원한다 (WCAG 2.4.3)', () => {
     const outside = document.createElement('button');
     outside.textContent = '열기';

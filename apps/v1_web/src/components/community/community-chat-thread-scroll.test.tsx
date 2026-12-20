@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CHAT_MESSAGE_MAX_LENGTH } from './chat-message-limit';
 import { ChatRoomPageView } from './community-page';
 import type { ChatListViewModel, ChatRoomViewModel } from './community.types';
 
@@ -241,6 +242,16 @@ describe('채팅 스레드 스크롤', () => {
     expect(room.thread.scrollTop).toBe(room.bottom());
     room.update(model([...messages(1, 20), ...messages(21, 21, 'me')], { draft: '', onSend }));
     expect(room.thread.scrollTop).toBe(room.bottom());
+  });
+
+  it('글자 수를 넘긴 글은 보내지 않으니, 위에서 읽던 자리도 그대로 둔다', () => {
+    const onSend = vi.fn();
+    const room = renderRoom(model(messages(1, 20), { draft: '가'.repeat(CHAT_MESSAGE_MAX_LENGTH + 1), onSend }));
+    room.scrollTo(300);
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '메시지 입력' }), { key: 'Enter' });
+
+    expect(room.thread.scrollTop).toBe(300);
   });
 
   it('스크롤하는 동안만 읽는 날짜를 띄우고, 멈추면 1.5초 뒤 감춘다', () => {

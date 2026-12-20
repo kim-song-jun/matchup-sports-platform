@@ -4,8 +4,9 @@
  * 반대로 아무것도 안 쓴 폼에서까지 확인창이 떠 떠나지 못하게 하는 것.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
+import { __resetNavigationHistoryForTests, installNavigationHistory, markAppInitiatedBack } from '@/lib/navigation-history';
 import { __resetOverlayHistoryForTests, openOverlay, overlayMarkerOf, releaseOverlay } from '@/lib/overlay-history';
 import { createHistoryRouter, currentPath, settleHistory } from '@/test/history-router';
 import { AppBackLink } from './app-back-link';
@@ -161,5 +162,72 @@ describe('입력 중인 폼 — 헤더 뒤로가기', () => {
     expect(leaveDialog()).toBeNull();
     expect(router.back).toHaveBeenCalledTimes(1);
     expect(currentPath()).toBe('/teams');
+  });
+});
+
+// 마법사: 첫 단계를 지났으면 브라우저·하드웨어 뒤로가기는 묻지 않고 이전 단계로 간다.
+function StepForm({ initialStep }: { initialStep: number }) {
+  const [step, setStep] = useState(initialStep);
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(true, {
+    stepBack: step > 1 ? () => setStep((current) => Math.max(1, current - 1)) : undefined,
+  });
+  return (
+    <>
+      <output data-testid="step">{step}</output>
+      <AppBackLink fallbackHref="/teams">뒤로</AppBackLink>
+      {UnsavedChangesModal}
+    </>
+  );
+}
+const stepNow = () => screen.getByTestId('step').textContent;
+
+describe('입력 중인 마법사 — 뒤로가기는 이전 단계로', () => {
+  it('3단계에서 뒤로가기는 묻지 않고 2단계로 간다 — 폼 항목은 그대로이고 Next 는 이동을 모른다', async () => {
+    render(<StepForm initialStep={3} />);
+
+    await run(() => window.history.back());
+
+    expect(stepNow()).toBe('2');
+    expect(leaveDialog()).toBeNull();
+    expect(currentPath()).toBe('/teams/new');
+    expect(nextRouterPop).not.toHaveBeenCalled();
+  });
+
+  it('한 단계씩 1단계까지 돌아오고, 1단계에서야 나갈지 묻는다 — 나가기를 고르면 그때 이전 화면으로 간다', async () => {
+    render(<StepForm initialStep={3} />);
+
+    await run(() => window.history.back());
+    await run(() => window.history.back());
+    expect(stepNow()).toBe('1');
+    expect(leaveDialog()).toBeNull();
+
+    await run(() => window.history.back());
+    expect(stepNow()).toBe('1');
+    expect(leaveDialog()).toBeTruthy();
+    expect(currentPath()).toBe('/teams/new');
+
+    await run(() => fireEvent.click(screen.getByRole('button', { name: '나가기' })), 10);
+    expect(currentPath()).toBe('/teams');
+  });
+
+  it('앱이 부른 뒤로가기(헤더·메뉴)는 단계를 되돌리지 않고 나갈지 묻는다', async () => {
+    render(<StepForm initialStep={3} />);
+
+    await run(() => {
+      markAppInitiatedBack();
+      window.history.back();
+    });
+
+    expect(stepNow()).toBe('3');
+    expect(leaveDialog()).toBeTruthy();
+  });
+
+  it('헤더 뒤로 링크는 그대로 나갈지 묻는다', async () => {
+    render(<StepForm initialStep={2} />);
+
+    await run(() => fireEvent.click(screen.getByRole('link', { name: '뒤로가기' })));
+
+    expect(stepNow()).toBe('2');
+    expect(leaveDialog()).toBeTruthy();
   });
 });

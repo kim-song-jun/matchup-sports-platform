@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PENDING_EMAIL_LINK_STORAGE_KEY, readPendingEmailLink, savePendingEmailLink } from '@/lib/pending-email-link';
 import { peekPendingSocialLink, savePendingSocialLink } from '@/lib/pending-social-link';
+import { getSavedRedirectPath } from '@/lib/session-storage';
 import { consumeSignupPhotoNotice } from '@/lib/signup-photo-notice';
 import { SignupClient } from './signup-client';
 import {
@@ -348,6 +349,18 @@ describe('SignupClient required profile contract', () => {
     expect(screen.queryByLabelText(/^이름/)).not.toBeInTheDocument();
   });
 
+  it('번호 칸은 브라우저 자동 채우기와 전화 입력 형식을 받는다', () => {
+    render(<SignupClient />);
+    expect(screen.getByLabelText(/^휴대폰 번호/)).toHaveAttribute('type', 'tel');
+    expect(screen.getByLabelText(/^휴대폰 번호/)).toHaveAttribute('autocomplete', 'tel-national');
+  });
+
+  it('이름 칸은 브라우저 자동 채우기를 받는다', async () => {
+    render(<SignupClient />);
+    await advanceToProfile();
+    expect(screen.getByLabelText(/^이름/)).toHaveAttribute('autocomplete', 'name');
+  });
+
   it('필수 항목은 별표만이 아니라 접근성 이름으로도 필수임을 알린다', async () => {
     // Given — 번호 칸은 첫 화면에, 닉네임·이메일 칸은 인증 뒤 화면에 있다
     render(<SignupClient />);
@@ -379,6 +392,36 @@ describe('SignupClient required profile contract', () => {
     const group = screen.getByRole('radiogroup');
     expect(group).toHaveAccessibleName(expect.stringContaining('(필수)'));
     expect(group).toHaveAttribute('aria-required', 'true');
+  });
+
+  it('성별 라디오는 탭 정지점이 하나이고 화살표 키가 포커스를 옮기며 선택까지 한다', async () => {
+    // Given — 아무것도 고르지 않으면 첫 라디오가 그룹의 유일한 탭 정지점이다
+    render(<SignupClient />);
+    await advanceToProfile();
+    const male = screen.getByRole('radio', { name: '남' });
+    const female = screen.getByRole('radio', { name: '여' });
+    expect(male).toHaveAttribute('tabindex', '0');
+    expect(female).toHaveAttribute('tabindex', '-1');
+
+    // When / Then — 오른쪽으로 옮기면 이웃을 선택하고 탭 정지점도 따라간다
+    male.focus();
+    fireEvent.keyDown(male, { key: 'ArrowRight' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    expect(male).not.toBeChecked();
+    expect(female).toHaveAttribute('tabindex', '0');
+    expect(male).toHaveAttribute('tabindex', '-1');
+
+    // 끝에서 한 칸 더 가면 처음으로 돌아가고, 위·왼쪽도 같은 규칙이다
+    fireEvent.keyDown(female, { key: 'ArrowDown' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
+    fireEvent.keyDown(male, { key: 'ArrowLeft' });
+    expect(female).toHaveFocus();
+    expect(female).toBeChecked();
+    fireEvent.keyDown(female, { key: 'ArrowUp' });
+    expect(male).toHaveFocus();
+    expect(male).toBeChecked();
   });
 
   it.each([
@@ -719,11 +762,11 @@ describe('SignupClient 가입 정보 단계 자동 완성 표시', () => {
     expect(screen.getByPlaceholderText('비밀번호 다시 입력')).toHaveAttribute('autocomplete', 'new-password');
   });
 
-  it('닉네임 칸에는 자동 완성 표시를 붙이지 않아요 — 닉네임이 로그인 아이디로 저장되지 않게', async () => {
+  it('닉네임 칸은 닉네임으로만 알려요 — 로그인 아이디(username)로 저장되지 않게', async () => {
     render(<SignupClient />);
     await advanceToAccount();
 
-    expect(screen.getByLabelText(/^닉네임/)).not.toHaveAttribute('autocomplete');
+    expect(screen.getByLabelText(/^닉네임/)).toHaveAttribute('autocomplete', 'nickname');
   });
 });
 
@@ -1298,5 +1341,80 @@ describe('SignupClient 이미 가입된 번호 안내', () => {
         }),
       );
     });
+  });
+});
+
+describe('SignupClient 가입 뒤 돌아갈 곳(redirect)', () => {
+  const TOURNAMENT = '/tournaments/t1/my';
+  const enterWith = (redirect: string) => window.history.replaceState({}, '', `/signup?redirect=${encodeURIComponent(redirect)}`);
+
+  async function submitSignup() {
+    render(<SignupClient />);
+    await advanceToProfile();
+    fillProfileStep();
+    fireEvent.click(screen.getByRole('button', { name: '가입하고 계속' }));
+  }
+
+  beforeEach(resetSignupMocks);
+  afterEach(() => window.history.replaceState({}, '', '/'));
+
+  it('계정이 만들어지기 전에는 저장하지 않아, 가입을 그만두면 아무것도 남지 않는다', async () => {
+    enterWith(TOURNAMENT);
+    render(<SignupClient />);
+    await advanceToProfile();
+    fillProfileStep();
+
+    expect(getSavedRedirectPath()).toBeNull();
+    expect(hooks.registerMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('가입 요청이 실패하면 저장하지 않는다', async () => {
+    enterWith(TOURNAMENT);
+    hooks.registerMutateAsync.mockRejectedValue(new Error('network'));
+
+    await submitSignup();
+
+    expect(await screen.findByText('network')).toBeInTheDocument();
+    expect(getSavedRedirectPath()).toBeNull();
+  });
+
+  it('가입을 마치면 완료 화면으로 가기 전에 원래 가려던 곳을 저장한다', async () => {
+    enterWith(TOURNAMENT);
+
+    await submitSignup();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/signup/complete'));
+    expect(getSavedRedirectPath()).toBe(TOURNAMENT);
+  });
+
+  it('허용되지 않는 주소는 저장하지 않는다', async () => {
+    window.history.replaceState({}, '', '/signup?redirect=%2F%2Fevil.invalid');
+
+    await submitSignup();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/signup/complete'));
+    expect(getSavedRedirectPath()).toBeNull();
+  });
+
+  it('돌아갈 곳이 없으면 앞서 저장된 값을 건드리지 않는다', async () => {
+    window.sessionStorage.setItem('teameet.v1.savedRedirect', '/teams/new');
+
+    await submitSignup();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/signup/complete'));
+    expect(getSavedRedirectPath()).toBe('/teams/new');
+  });
+
+  it('약관 화면으로 돌아가는 링크와 약관 재확인 이동이 돌아갈 곳을 이어 준다', async () => {
+    enterWith(TOURNAMENT);
+    const encoded = '%2Ftournaments%2Ft1%2Fmy';
+    render(<SignupClient />);
+
+    await waitFor(() => expect(screen.getAllByRole('link', { name: '뒤로가기' })[0]).toHaveAttribute('href', `/terms?mode=signup&redirect=${encoded}`));
+
+    window.sessionStorage.removeItem(TERMS_STORAGE_KEY);
+    router.replace.mockReset();
+    render(<SignupClient />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/terms?mode=signup&redirect=${encoded}`));
   });
 });

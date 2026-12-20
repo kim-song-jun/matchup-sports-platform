@@ -118,13 +118,13 @@ describe('TournamentFixtureCompletionNotificationService', () => {
       title: '대회 경기 결과가 확정됐어요',
       targetType: 'tournament',
       targetId: 'tour-1:fixture-1',
-      body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.',
+      body: '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
       deepLink: '/tournaments/tour-1/matches/fixture-1',
       businessKey: 'tournament-fixture-completed:fixture-1:captain-home',
     });
     // 승패는 받는 사람 팀 기준이다.
     expect(rows.find((row: { recipientUserId: string }) => row.recipientUserId === 'captain-away').body).toBe(
-      '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 패배.',
+      '패배 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
     );
   });
 
@@ -140,8 +140,8 @@ describe('TournamentFixtureCompletionNotificationService', () => {
     );
     const rows = createMany.mock.calls[0][0].data as Array<{ recipientUserId: string; body: string }>;
     const bodyOf = (userId: string) => rows.find((row) => row.recipientUserId === userId)?.body;
-    expect(bodyOf('captain-home')).toBe('테스트 대회 · 결승 · 홈팀FC 0 : 3 원정팀FC · 몰수패.');
-    expect(bodyOf('captain-away')).toBe('테스트 대회 · 결승 · 홈팀FC 0 : 3 원정팀FC · 몰수승.');
+    expect(bodyOf('captain-home')).toBe('몰수패 · 홈팀FC 0 : 3 원정팀FC. (테스트 대회 · 결승)');
+    expect(bodyOf('captain-away')).toBe('몰수승 · 홈팀FC 0 : 3 원정팀FC. (테스트 대회 · 결승)');
   });
 
   // W9-V2 — 알림도 화면과 같은 경기 이름("A조 · 조별리그 2라운드")을 쓴다. 예전엔 조 이름이 빠졌다.
@@ -154,7 +154,7 @@ describe('TournamentFixtureCompletionNotificationService', () => {
     });
     await new TournamentFixtureCompletionNotificationService().project(tx, revisionFixture());
     expect(createMany.mock.calls[0][0].data[0].body).toBe(
-      '테스트 대회 · A조 · 조별리그 2라운드 · 홈팀FC 2 : 1 원정팀FC · 승리.',
+      '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · A조 · 조별리그 2라운드)',
     );
   });
 
@@ -183,7 +183,7 @@ describe('TournamentFixtureCompletionNotificationService', () => {
       revisionFixture({ score: { home: 1, away: 1, penalties: { home: 4, away: 3 } } }),
     );
     const rows = createMany.mock.calls[0][0].data;
-    expect(rows[0].body).toBe('테스트 대회 · 결승 · 홈팀FC 1 : 1 원정팀FC (승부차기 4 : 3) · 승리.');
+    expect(rows[0].body).toBe('승리 · 홈팀FC 1 : 1 원정팀FC (승부차기 4 : 3). (테스트 대회 · 결승)');
   });
 
   it('공식 결과의 출전자도 받고, 골·도움이 있으면 내 기록을 붙인다 — 결과 행이 없는 팀원은 받지 않는다', async () => {
@@ -201,8 +201,8 @@ describe('TournamentFixtureCompletionNotificationService', () => {
 
     const rows = createMany.mock.calls[0][0].data as Array<{ recipientUserId: string; body: string }>;
     expect(rows.map((row) => [row.recipientUserId, row.body])).toEqual([
-      ['captain-home', '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.'],
-      ['scorer-away', '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 패배. 내 기록 1골이에요.'],
+      ['captain-home', '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)'],
+      ['scorer-away', '패배 · 홈팀FC 2 : 1 원정팀FC. 내 기록 1골이에요. (테스트 대회 · 결승)'],
     ]);
   });
 
@@ -277,12 +277,12 @@ describe('TournamentFixtureCompletionNotificationService', () => {
         title: '대회 경기 결과가 정정됐어요',
         targetType: 'tournament',
         targetId: 'tour-1:fixture-1',
-        body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.',
+        body: '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
         deepLink: '/tournaments/tour-1/matches/fixture-1',
         businessKey: 'tournament-fixture-corrected:fixture-1:revision-2:captain-home',
       });
       expect(rows.find((row) => row.recipientUserId === 'captain-away')).toMatchObject({
-        body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 패배.',
+        body: '패배 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
         businessKey: 'tournament-fixture-corrected:fixture-1:revision-2:captain-away',
       });
     });
@@ -300,7 +300,7 @@ describe('TournamentFixtureCompletionNotificationService', () => {
       expect(sendToUser).toHaveBeenCalledWith('captain-home', {
         notificationId: 'nid:tournament-fixture-corrected:fixture-1:revision-2:captain-home',
         title: '대회 경기 결과가 정정됐어요',
-        body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.',
+        body: '승리 · 홈팀FC 2 : 1 원정팀FC. (테스트 대회 · 결승)',
         url: '/tournaments/tour-1/matches/fixture-1',
       });
     });

@@ -24,6 +24,7 @@ import { useV1PublicTeamReviewSummary } from '@/hooks/use-v1-api';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamLogoPreset, TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { isTeamOperatorRole } from '@/lib/team-role';
+import { ReportMenu } from '@/components/report/report-menu';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
@@ -55,6 +56,8 @@ import {
 } from './team-detail-profile';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
+import { submittedTextLength } from '@/lib/create-form-limits';
+import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH, teamTextLimitErrors } from './teams.limits';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
 import { TeamRecruitmentOperationRow } from './team-recruitment-sheet';
@@ -249,7 +252,7 @@ export function TeamStatePageView({ model }: { model: TeamStateViewModel }) {
           <Card pad={16} className="tm-team-state-error-card tm-on-tint" style={{ marginTop: 20, background: 'var(--grey50)' }}>
             <div className="tm-text-label">목록에서 다시 확인해 주세요</div>
             <div className="tm-text-caption" style={{ marginTop: 8, lineHeight: 1.55 }}>
-              새로고침 후에도 같은 문제가 반복되면 잠시 뒤 다시 시도해 보세요.
+              새로고침 후에도 같은 문제가 반복되면 잠시 후 다시 시도해 보세요.
             </div>
             <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href="/teams" style={{ marginTop: 16 }}>목록으로 돌아가기</Link>
           </Card>
@@ -559,6 +562,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   ) : ctaButton;
   // P2: 완료 메시지 .tm-complete-check 마이크로인터랙션
   const heroStatus = heroMessage ? <div className="tm-text-caption tm-complete-check tm-team-hero-message" role="status">{heroMessage}</div> : null;
+  const reportMenu = model.reportable ? <ReportMenu target={{ type: 'team', id: team.id }} /> : undefined;
   // 팀원도 가입 전인 사람도 [홈 · 기록 · 정보] 탭으로 본다(2026-12-18 사용자 확정). 처음엔 모두 홈이다.
   // 홈 = (운영진 바로가기) · 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력 · (운영진 운영 메뉴), 정보 = 가입 조건 · 참가 경기 · 멤버.
   const manageMore = model.manageShortcuts ? (
@@ -613,7 +617,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         <div className="tm-team-detail-desktop-main">
           {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
           {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-          <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} />
+          <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} report={reportMenu} />
           <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} />
           <TeamDetailTabPanel tab={activeTab} ids={desktopTabIds}>{renderTab(activeTab, 'desktop')}</TeamDetailTabPanel>
         </div>
@@ -633,7 +637,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       <article ref={mobileBodyRef} className="tm-team-detail-body tm-hide-desktop tm-content-enter">
         {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
         {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} />
+        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} report={reportMenu} />
         {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
         {/* 이 화면은 데스크톱·모바일 JSX 를 따로 그린다 — 두 블록을 함께 고치는 것이 이 파일의 규약이다. */}
         {mode === 'mine' ? heroStatus : null}
@@ -985,6 +989,7 @@ export function TeamFormPageView({
     if (target instanceof HTMLElement) scheduleFieldReveal(target);
   }
   const formError = form?.error;
+  const limitErrors = teamTextLimitErrors(team);
   const missingRequired = !team.name.trim() ? 'name' : !form?.sportId ? 'sport' : !form?.regionId ? 'region' : null;
   type RequiredField = NonNullable<typeof missingRequired>;
   const [submittedMissingRequired, setSubmittedMissingRequired] = useState<RequiredField | null>(() => formError ? missingRequired : null);
@@ -1026,7 +1031,7 @@ export function TeamFormPageView({
     revealAndFocus(errorRef.current);
   }, [formError, submittedMissingRequired]);
   const coverField = <TeamCoverImageField coverImageUrl={team.coverImageUrl} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('coverImageUrl', url)} />;
-  const descriptionField = <CreateField label="팀 소개" value={team.description} placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요." multiline rows={4} inputClassName="tm-team-description-input" onChange={(value) => form?.onFieldChange('description', value)} />;
+  const descriptionField = <CreateField label="팀 소개" value={team.description} placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요." multiline rows={4} inputClassName="tm-team-description-input" lengthLimit={TEAM_INTRODUCTION_MAX_LENGTH} error={limitErrors.description} onChange={(value) => form?.onFieldChange('description', value)} />;
   const detailFields = (
     <>
       <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
@@ -1052,7 +1057,7 @@ export function TeamFormPageView({
       <div className="tm-team-form-grid tm-content-enter">
         <div ref={formFieldsRef} className="tm-create-shell tm-team-form-main" onFocusCapture={revealFocusedField}>
           {form?.error ? <div ref={errorRef} tabIndex={-1} role={displayedMissingRequired ? undefined : 'alert'}><Card pad={16} style={{ marginTop: 16, background: 'var(--red50)' }}><div className="tm-text-label">저장할 수 없어요</div><div className="tm-text-caption" style={{ marginTop: 4 }}>{form.error}</div></Card></div> : null}
-          <CreateField label="팀 이름" value={team.name} placeholder="예: 성수 풋살 크루" error={form?.nameError ?? (displayedMissingRequired === 'name' ? formError ?? undefined : undefined)} onChange={(value) => form?.onFieldChange('name', value)} />
+          <CreateField label="팀 이름" value={team.name} placeholder="예: 성수 풋살 크루" lengthLimit={TEAM_NAME_MAX_LENGTH} error={limitErrors.name ?? form?.nameError ?? (displayedMissingRequired === 'name' ? formError ?? undefined : undefined)} onChange={(value) => form?.onFieldChange('name', value)} />
           <TeamLogoField teamId={teamId} logoUrl={team.logoUrl} teamName={team.name} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
           {coverField}
           <div className="tm-create-field">
@@ -1113,7 +1118,7 @@ export function TeamFormPageView({
                 <div>
                   <div className="tm-text-label">기록 공개</div>
                   <div className="tm-text-caption" style={{ marginTop: 4 }}>
-                    팀 기록과 선수 기록을 보여요. 끄면 팀 전적 화면도 팀원만 볼 수 있어요.
+                    끄면 팀 전적 화면과 팀 선수 순위를 팀원만 볼 수 있어요. 선수가 직접 공개한 개인 기록과 대회·리그 결과는 꺼도 그대로 보여요.
                   </div>
                 </div>
                 <button
@@ -1286,7 +1291,7 @@ function TeamActivityFields({
           </label>
           <ActivityChipGroup label="활동 시간대" values={team.activityTimeSlots} options={ACTIVITY_TIME_SLOT_OPTIONS} onToggle={(value) => updateMulti('activityTimeSlots', value)} />
           <ActivityChipGroup label="활동 유형" values={team.activityTypes} options={ACTIVITY_TYPE_OPTIONS} onToggle={(value) => updateMulti('activityTypes', value)} />
-          <CreateField label="활동 메모" value={team.activityMemo} placeholder="예: 우천 시 실내 구장으로 변경" onChange={(value) => form?.onFieldChange('activityMemo', value)} />
+          <CreateField label="활동 메모" value={team.activityMemo} placeholder="예: 우천 시 실내 구장으로 변경" lengthLimit={TEAM_ACTIVITY_MEMO_MAX_LENGTH} error={teamTextLimitErrors(team).activityMemo} onChange={(value) => form?.onFieldChange('activityMemo', value)} />
           <div className="tm-auth-soft-card" style={{ padding: 12 }}>
             <div className="tm-text-label">미리보기</div>
             <div className="tm-text-caption" style={{ marginTop: 4 }}>{summary || '활동 일정 미정'}</div>
@@ -1731,11 +1736,27 @@ function ActionErrorNotice({ message }: { message?: string | null }) {
 }
 
 function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembersViewModel['invitations']> }) {
-  const { gatherHref, form, items, pastItems, listLoading, listError, onRetry } = invitations;
+  const { gatherHref, capacityFull, form, items, pastItems, listLoading, listError, onRetry } = invitations;
+  const capacityNoticeId = useId();
+  const formLocked = form.submitting || Boolean(capacityFull);
 
   return (
     <section className="tm-member-section">
-      {gatherHref ? (
+      {capacityFull ? (
+        <div id={capacityNoticeId} style={{ marginBottom: 16 }}>
+          <AlertBanner
+            tone="warning"
+            message={`정원 ${capacityFull.memberCount}/${capacityFull.memberGoalCount}명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.`}
+          />
+          <Link className="tm-btn tm-btn-md tm-btn-neutral" href={capacityFull.editHref} style={{ marginTop: 8, minHeight: 44 }}>정원 바꾸기</Link>
+        </div>
+      ) : null}
+      {gatherHref && capacityFull ? (
+        <div className="tm-card tm-team-shortcut" aria-disabled="true" style={{ marginBottom: 20, opacity: 0.55 }}>
+          <span className="tm-text-label">초대 링크·여러 명 초대</span>
+          <span className="tm-text-caption">정원이 다 차서 지금은 쓸 수 없어요.</span>
+        </div>
+      ) : gatherHref ? (
         <Link className="tm-card tm-pressable tm-team-shortcut" href={gatherHref} style={{ marginBottom: 20 }}>
           <span className="tm-text-label">초대 링크·여러 명 초대</span>
           <span className="tm-text-caption">단톡방에 링크를 올리거나 여러 명을 한 번에 불러요.</span>
@@ -1765,8 +1786,8 @@ function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembe
               placeholder="example@email.com"
               autoComplete="email"
               onChange={(event) => form.onEmailChange(event.target.value)}
-              disabled={form.submitting}
-              aria-describedby={form.error ? 'invite-email-error' : undefined}
+              disabled={formLocked}
+              aria-describedby={form.error ? 'invite-email-error' : capacityFull ? capacityNoticeId : undefined}
               aria-invalid={form.error ? true : undefined}
               style={{ minHeight: 44 }}
             />
@@ -1784,7 +1805,7 @@ function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembe
               rows={3}
               maxLength={INVITE_MESSAGE_MAX_LENGTH}
               onChange={(event) => form.onMessageChange(event.target.value)}
-              disabled={form.submitting}
+              disabled={formLocked}
               style={{ resize: 'none', lineHeight: 1.5 }}
             />
           </div>
@@ -1802,7 +1823,8 @@ function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembe
             <button
               className="tm-btn tm-btn-md tm-btn-primary"
               type="submit"
-              disabled={form.submitting}
+              disabled={formLocked}
+              aria-describedby={capacityFull ? capacityNoticeId : undefined}
               style={{ minHeight: 44, minWidth: 100 }}
             >
               {form.submitting ? '보내는 중…' : '초대 보내기'}
@@ -2199,10 +2221,12 @@ export function TeamCapacityField({ value, editing, min, optional, onChange }: {
   );
 }
 
-function CreateField({ label, value, placeholder, suffix, multiline, rows, inputClassName, type = 'text', error, onChange }: { label: string; value: string; placeholder?: string; suffix?: string; multiline?: boolean; rows?: number; inputClassName?: string; type?: string; error?: string; onChange?: (value: string) => void }) {
+function CreateField({ label, value, placeholder, suffix, multiline, rows, inputClassName, type = 'text', error, lengthLimit, onChange }: { label: string; value: string; placeholder?: string; suffix?: string; multiline?: boolean; rows?: number; inputClassName?: string; type?: string; error?: string; lengthLimit?: number; onChange?: (value: string) => void }) {
   const errorId = useId();
+  const length = lengthLimit !== undefined ? submittedTextLength(value) : 0;
+  const overLimit = lengthLimit !== undefined && length > lengthLimit;
   const described = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
-  // 오류 문구는 label 밖에 둔다 — 안에 두면 입력칸 이름에 문구까지 섞여 읽힌다.
+  // 오류 문구·글자 수는 label 밖에 둔다 — 안에 두면 입력칸 이름에 문구까지 섞여 읽힌다.
   return (
     <>
       <label className="tm-create-field">
@@ -2212,6 +2236,7 @@ function CreateField({ label, value, placeholder, suffix, multiline, rows, input
           {suffix ? <span className="tm-text-caption">{suffix}</span> : null}
         </div>
       </label>
+      {lengthLimit !== undefined ? <div className="tm-text-caption" style={{ marginTop: 4, textAlign: 'right', color: overLimit ? 'var(--orange700)' : undefined }}>{length}/{lengthLimit}</div> : null}
       <FieldErrorText id={errorId} message={error} />
     </>
   );

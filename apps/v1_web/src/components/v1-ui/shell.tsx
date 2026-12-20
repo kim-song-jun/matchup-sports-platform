@@ -64,6 +64,8 @@ type AppChromeProps = {
   showNotifications?: boolean;
   hasNewNotification?: boolean;
   topbarActions?: ReactNode;
+  /** 데스크톱 페이지 헤더(`desktopHead`) 오른쪽 끝 — 모바일 머리줄의 `topbarActions` 가 데스크톱에서 숨는 자리를 잇는다. */
+  desktopHeadAction?: ReactNode;
   bottomNav?: boolean;
   topBar?: boolean;
   /**
@@ -118,6 +120,7 @@ function AppChromeInner({
   showNotifications = true,
   hasNewNotification = false,
   topbarActions,
+  desktopHeadAction,
   bottomNav = true,
   topBar = true,
   desktopHead = false,
@@ -208,6 +211,7 @@ function AppChromeInner({
             ) : (
               <h1 className="tm-text-heading">{title}</h1>
             )}
+            {desktopHeadAction ? <div className="tm-desktop-page-head-action">{desktopHeadAction}</div> : null}
           </div>
         ) : null}
         {children}

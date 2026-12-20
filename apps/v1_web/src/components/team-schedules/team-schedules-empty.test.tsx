@@ -126,3 +126,37 @@ describe('#1547 빈 일정의 조회 범위', () => {
     expect(screen.queryByRole('button', { name: '날짜 필터 해제' })).not.toBeInTheDocument();
   });
 });
+
+describe('보기 방식 탭 — 키보드', () => {
+  const tabIndexes = () => screen.getAllByRole('tab').map((tab) => tab.getAttribute('tabindex'));
+  const press = (key: string) => fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+
+  it('선택한 보기만 Tab 정차점이다 — 나머지는 tabindex -1', () => {
+    page();
+    expect(screen.getByRole('tab', { name: '목록' })).toHaveAttribute('aria-selected', 'true');
+    expect(tabIndexes()).toEqual(['0', '-1']);
+  });
+
+  it('→ 는 다음 보기로 옮기며 연다 — 선택과 정차점이 함께 따라간다', () => {
+    page();
+    screen.getByRole('tab', { name: '목록' }).focus();
+
+    press('ArrowRight');
+
+    expect(screen.getByRole('tab', { name: '캘린더' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: '캘린더' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '목록' })).toHaveAttribute('aria-selected', 'false');
+    expect(tabIndexes()).toEqual(['-1', '0']);
+  });
+
+  it('끝에서 → 는 처음으로, 처음에서 ← 는 끝으로 돈다', () => {
+    page();
+    screen.getByRole('tab', { name: '목록' }).focus();
+    press('ArrowLeft');
+    expect(screen.getByRole('tab', { name: '캘린더' })).toHaveFocus();
+
+    press('ArrowRight');
+    expect(screen.getByRole('tab', { name: '목록' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: '목록' })).toHaveAttribute('aria-selected', 'true');
+  });
+});

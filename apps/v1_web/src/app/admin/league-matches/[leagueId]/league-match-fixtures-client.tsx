@@ -587,7 +587,7 @@ export default function LeagueMatchFixturesClient({
     // min/max 속성은 직접 타이핑을 막지 못한다.
     const inRange = (value: number | null, min: number, max: number) => value === null || (value >= min && value <= max);
     if (!inRange(durationValue, 5, 240) || !inRange(breakValue, 0, 120) || !inRange(gamesPerDayValue, 1, MAX_GAMES_PER_DAY)) {
-      showToast(`경기 시간은 5~240분, 휴식은 0~120분, 하루 경기 수는 1~${MAX_GAMES_PER_DAY} 사이로 입력해주세요.`, 'error');
+      showToast(`경기 시간은 5~240분, 휴식은 0~120분, 하루 경기 수는 1~${MAX_GAMES_PER_DAY} 사이로 입력해 주세요.`, 'error');
       return false;
     }
     return true;

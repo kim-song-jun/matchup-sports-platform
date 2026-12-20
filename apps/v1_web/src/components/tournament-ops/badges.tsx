@@ -115,6 +115,7 @@ export const WARNING_LABELS: Record<V1TournamentOperationsWarningCode, string> =
   RESULT_REVIEW_OVERDUE: '검토 기한 초과',
   NO_STAFF_ASSIGNED: '구장 담당자 없음',
   LINEUP_NOT_SUBMITTED: '라인업 미제출',
+  START_DELAYED: '시작 지연',
 };
 
 const WARNING_META: Record<V1TournamentOperationsWarningCode, { label: string; tone: Tone; icon: ReactNode }> = {
@@ -123,11 +124,13 @@ const WARNING_META: Record<V1TournamentOperationsWarningCode, { label: string; t
   RESULT_REVIEW_OVERDUE: { label: WARNING_LABELS.RESULT_REVIEW_OVERDUE, tone: 'red', icon: <ShieldAlert size={12} aria-hidden="true" /> },
   NO_STAFF_ASSIGNED: { label: WARNING_LABELS.NO_STAFF_ASSIGNED, tone: 'amber', icon: <UserX size={12} aria-hidden="true" /> },
   LINEUP_NOT_SUBMITTED: { label: WARNING_LABELS.LINEUP_NOT_SUBMITTED, tone: 'red', icon: <Clock size={12} aria-hidden="true" /> },
+  START_DELAYED: { label: WARNING_LABELS.START_DELAYED, tone: 'amber', icon: <Clock size={12} aria-hidden="true" /> },
 };
 
-export function WarningBadge({ code, onSelected = false }: { code: V1TournamentOperationsWarningCode; onSelected?: boolean }) {
+/** `label`: 코드 기본 라벨 대신 보여 줄 글(예: 얼마나 늦었는지가 든 「시작 18시간 15분 지남」). */
+export function WarningBadge({ code, label, onSelected = false }: { code: V1TournamentOperationsWarningCode; label?: string; onSelected?: boolean }) {
   const meta = WARNING_META[code];
-  return <Pill tone={meta.tone} icon={meta.icon} label={meta.label} onSelected={onSelected} />;
+  return <Pill tone={meta.tone} icon={meta.icon} label={label ?? meta.label} onSelected={onSelected} />;
 }
 
 // ── 스태프 역할 라벨 ───────────────────────────────────────────────────────

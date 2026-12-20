@@ -168,6 +168,16 @@ function teamDisplayName(name: string | null): { label: string; isPlaceholder: b
   return { label: name, isPlaceholder: false };
 }
 
+/** 이긴 팀 줄에 붙는 「승」 글자 배지 — 승패를 색(파란 바탕·글자)으로만 알리지 않는다. */
+function WinBadge() {
+  return <span className="tm-badge tm-badge-blue tm-bk2-win">승</span>;
+}
+
+/** 읽어 주는 이름에도 결과를 싣는다(「레드FC(승) 대 블루FC」). */
+function withWinMark(label: string, won: boolean): string {
+  return won ? `${label}(승)` : label;
+}
+
 function getChampion(rounds: RoundGroup[]): string | null {
   const finalRound = rounds.find((r) => r.key === 'final');
   const finalFixture = finalRound?.fixtures[0];
@@ -343,30 +353,36 @@ function AggregateMatchCard({ matchup }: { matchup: AggregateMatchup }) {
   const isMulti = legs.length > 1;
   const home = teamDisplayName(homeTeamName);
   const away = teamDisplayName(awayTeamName);
+  const homeWon = isDone && winner === 'home';
+  const awayWon = isDone && winner === 'away';
 
   return (
     <div
       className={`tm-bk2-card${isLive ? ' tm-bk2-card-live' : ''}`}
       role="group"
-      aria-label={`${home.label} 대 ${away.label}${isMulti ? ' 합산' : ''}`}
+      aria-label={`${withWinMark(home.label, homeWon)} 대 ${withWinMark(away.label, awayWon)}${isMulti ? ' 합산' : ''}`}
     >
       <div
         className="tm-bk2-row"
         data-winner={winner === 'home' ? 'true' : undefined}
-        data-loser={isDone && winner === 'away' ? 'true' : undefined}
+        data-won={homeWon ? 'true' : undefined}
+        data-loser={awayWon ? 'true' : undefined}
       >
         <TeamAvatar teamId={home.isPlaceholder ? null : homeTeamId} name={home.label} logoUrl={home.isPlaceholder ? null : homeTeamLogoUrl} size="sm" />
         <span className="tm-bk2-name" style={home.isPlaceholder ? { color: 'var(--text-caption)' } : undefined}>{home.label}</span>
+        {homeWon && <WinBadge />}
         <span className="tm-bk2-score tab-num">{homeAggScore}</span>
       </div>
       <div className="tm-bk2-divider" aria-hidden="true" />
       <div
         className="tm-bk2-row"
         data-winner={winner === 'away' ? 'true' : undefined}
-        data-loser={isDone && winner === 'home' ? 'true' : undefined}
+        data-won={awayWon ? 'true' : undefined}
+        data-loser={homeWon ? 'true' : undefined}
       >
         <TeamAvatar teamId={away.isPlaceholder ? null : awayTeamId} name={away.label} logoUrl={away.isPlaceholder ? null : awayTeamLogoUrl} size="sm" />
         <span className="tm-bk2-name" style={away.isPlaceholder ? { color: 'var(--text-caption)' } : undefined}>{away.label}</span>
+        {awayWon && <WinBadge />}
         <span className="tm-bk2-score tab-num">{awayAggScore}</span>
       </div>
       {isLive && <div className="tm-bk2-badge tm-bk2-badge-live">● LIVE</div>}
@@ -414,9 +430,9 @@ function slotCY(i: number) {
 
 /* ── 팀 행 ── */
 function MatchTeamRow({
-  teamId, name, logoUrl, score, isWinner, isLoser, isPending = false,
+  teamId, name, logoUrl, score, isWinner, isLoser, isWon, isPending = false,
 }: {
-  teamId: string | null; name: string | null; logoUrl: string | null; score: number | null; isWinner: boolean; isLoser: boolean; isPending?: boolean;
+  teamId: string | null; name: string | null; logoUrl: string | null; score: number | null; isWinner: boolean; isLoser: boolean; isWon: boolean; isPending?: boolean;
 }) {
   const { label, isPlaceholder } = teamDisplayName(name);
   const decided = !isPlaceholder && !isPending;
@@ -424,11 +440,13 @@ function MatchTeamRow({
     <div
       className="tm-bk2-row"
       data-winner={isWinner ? 'true' : undefined}
+      data-won={isWon ? 'true' : undefined}
       data-loser={isLoser ? 'true' : undefined}
       data-bracket-team-row
     >
       <TeamAvatar teamId={isPending || isPlaceholder ? null : teamId} name={label} logoUrl={isPending || isPlaceholder ? null : logoUrl} size="sm" />
       <span className="tm-bk2-name" title={label} style={!decided ? { color: 'var(--text-caption)' } : undefined}>{label}</span>
+      {isWon && <WinBadge />}
       {score !== null && <span className="tm-bk2-score tab-num">{score}</span>}
       {score === null && decided && <span className="tm-bk2-score" style={{ opacity: 0.25 }}>-</span>}
     </div>
@@ -452,8 +470,10 @@ export function MatchCard({ fixture, fluid = false }: { fixture: V1TournamentFix
   badges.push({ key: 'time', className: 'tm-bk2-badge tm-bk2-badge-time', label: timeLabel ?? '시간 미정' });
   if (isLive) badges.push({ key: 'live', className: 'tm-bk2-badge tm-bk2-badge-live', label: '● LIVE' });
   if (isDone && pk) badges.push({ key: 'pk', className: 'tm-bk2-badge', label: pk });
-  const homeLabel = teamDisplayName(fixture.homeTeamName).label;
-  const awayLabel = teamDisplayName(fixture.awayTeamName).label;
+  const homeWon = isDone && winner === 'home';
+  const awayWon = isDone && winner === 'away';
+  const homeLabel = withWinMark(teamDisplayName(fixture.homeTeamName).label, homeWon);
+  const awayLabel = withWinMark(teamDisplayName(fixture.awayTeamName).label, awayWon);
 
   return (
     <div
@@ -466,14 +486,14 @@ export function MatchCard({ fixture, fluid = false }: { fixture: V1TournamentFix
         teamId={fixture.homeTeamId} logoUrl={fixture.homeTeamLogoUrl}
         name={fixture.homeTeamName} score={hasResult ? fixture.result!.homeScore : null}
         isPending={fixture.homeRegistrationId === null && (fixture.bracketSources?.some((source) => source.side === 'HOME') || fixture.homeSlotLabel !== null)}
-        isWinner={winner === 'home'} isLoser={isDone && winner === 'away'}
+        isWinner={winner === 'home'} isWon={homeWon} isLoser={awayWon}
       />
       <div className="tm-bk2-divider" aria-hidden="true" />
       <MatchTeamRow
         teamId={fixture.awayTeamId} logoUrl={fixture.awayTeamLogoUrl}
         name={fixture.awayTeamName} score={hasResult ? fixture.result!.awayScore : null}
         isPending={fixture.awayRegistrationId === null && (fixture.bracketSources?.some((source) => source.side === 'AWAY') || fixture.awaySlotLabel !== null)}
-        isWinner={winner === 'away'} isLoser={isDone && winner === 'home'}
+        isWinner={winner === 'away'} isWon={awayWon} isLoser={homeWon}
       />
       <div className="tm-bk2-badge-row">
         {badges.map((badge) => <div key={badge.key} className={badge.className}>{badge.label}</div>)}

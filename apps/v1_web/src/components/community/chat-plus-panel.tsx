@@ -12,9 +12,6 @@ import type { ChatShareCandidate, ChatShareSheetModel } from './community.types'
 /** 한 번에 보낼 수 있는 사진 수 — 업로드 API 한도(`FilesInterceptor('files', 5)`)와 같다. */
 export const MAX_CHAT_IMAGES = 5;
 
-/** 글 한 통의 길이 한도 — 서버 `SendChatMessageDto.content` 의 `@MaxLength(2000)` 과 같다. */
-export const CHAT_MESSAGE_MAX_LENGTH = 2000;
-
 // iOS 는 accept 에 HEIC 가 없으면 고를 때 JPEG 로 바꿔 준다 — 서버가 받는 세 형식만 연다.
 const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp';
 // 서버 채팅 파일 표(CHAT_FILE_TYPES)와 같은 확장자 — 선택 창에서 먼저 거른다(내용 검사는 서버가 한다).

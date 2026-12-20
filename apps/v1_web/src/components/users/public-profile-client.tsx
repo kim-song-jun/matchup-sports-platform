@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { ReportMenu } from '@/components/report/report-menu';
+import { NotificationBellLink } from '@/components/v1-ui/notification-bell';
+import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { formatTournamentDateShort } from '@/lib/date-utils';
 import { displayInitials } from '@/lib/display-initials';
@@ -56,6 +59,23 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
    * 사라졌다. 세션 확인 실패(비로그인 4xx)는 곧 '본인 아님'이므로 재시도하지 않는다.
    */
   const authMe = useV1AuthMe({ retry: false });
+
+  // 모바일 머리줄은 알림 옆에, 데스크톱은 제목 줄 오른쪽에 같은 ⋯ 메뉴를 둔다. 머리줄 액션을 넘기면 셸의 기본 알림 버튼이
+  // 사라지므로 알림을 함께 넘긴다. 내 프로필이면 메뉴 스스로 그리지 않는다.
+  const reportMenu = <ReportMenu target={{ type: 'user', id: userId }} />;
+  useShellOverride(
+    profile.data
+      ? {
+          topbarActions: (
+            <>
+              <NotificationBellLink className="tm-btn tm-btn-icon tm-btn-ghost" prefetch={false} />
+              {reportMenu}
+            </>
+          ),
+          desktopHeadAction: reportMenu,
+        }
+      : {},
+  );
 
   if (profile.isLoading) {
     // 다른 상세 화면과 같은 공용 스켈레톤 — 이 화면만 자체 div 세 개를 쌓고 있었다(2026-09-04 감사).

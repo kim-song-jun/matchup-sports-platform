@@ -21,6 +21,7 @@ vi.mock('@/lib/analytics', () => ({
 }));
 
 const apiMocks = vi.hoisted(() => ({
+  tournaments: { items: [] } as { items: unknown[] },
   matches: { items: [{ id: 'match-1', title: '성수 저녁 풋살' }] } as { items: unknown[] },
   teamMatches: { items: [] } as { items: unknown[] },
   teams: { items: [] } as { items: unknown[] },
@@ -31,6 +32,7 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1RecentSearches: () => ({ data: apiMocks.recentSearches, isLoading: false }),
   useV1RecordSearch: () => ({ mutate: vi.fn() }),
+  useV1Tournaments: () => ({ data: apiMocks.tournaments, isLoading: false, isError: false }),
   useV1Matches: () => ({ data: apiMocks.matches, isLoading: false, isError: false }),
   useV1TeamMatches: () => ({ data: apiMocks.teamMatches, isLoading: false, isError: false }),
   useV1Teams: () => ({ data: apiMocks.teams, isLoading: false, isError: false }),
@@ -41,6 +43,7 @@ describe('SearchExperience GA events', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.history.pushState({}, '', '/search?q=futsal');
+    apiMocks.tournaments = { items: [] };
     apiMocks.matches = { items: [{ id: 'match-1', title: '성수 저녁 풋살' }] };
     apiMocks.teamMatches = { items: [] };
     apiMocks.teams = { items: [] };

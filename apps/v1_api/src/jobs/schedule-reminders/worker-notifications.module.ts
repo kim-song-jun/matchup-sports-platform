@@ -45,9 +45,7 @@ import { WorkerRealtimeNotifier } from './worker-realtime-notifier';
  * (v1-game-operations-worker.main.ts) and the HTTP app (main.ts) are two entirely separate
  * NestFactory.create() applications/processes, not two modules imported into one shared graph —
  * duplicate declarations across separate applications create separate instances in separate
- * processes, which is exactly what's wanted here, not the "same class registered twice inside
- * one app's module graph" hazard that motivated keeping V1GameOperationsWorkerModule's own
- * Task 9 declarations (ResultEscalationController etc.) out of the HTTP-side module.
+ * processes, which is exactly what's wanted here.
  */
 @Module({
   imports: [WebPushModule],

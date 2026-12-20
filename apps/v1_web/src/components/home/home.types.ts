@@ -86,6 +86,8 @@ export type HomeViewModel = {
   /** 채팅방 목록 조회 전용 재시도 — 전체 홈 데이터(retry)와 별도 쿼리이므로 분리한다. */
   chatRetry?: () => void;
   stats: HomeStats;
+  /** 대기 중인 신청이 있을 때만 — 이번 달 경기 부제(`대기 중인 신청 N건`)가 그 신청들을 보여 주는 화면으로 가는 링크가 된다. */
+  pendingApplicationsHref?: string;
   /** 홈 요약을 아직 못 받은 상태. true면 통계 자리에 스켈레톤을 그린다(목업 숫자·'-' 대신). */
   statsLoading?: boolean;
   /**
@@ -136,8 +138,16 @@ export type HomeViewModel = {
     latestRecord?: PendingRecordLine;
     /** 공개하면 득점·도움 순위에 이름이 오르는 사람인지. 오르지 않는데 오른다고 말하지 않기 위한 값. */
     mentionsRanking: boolean;
+    /** 공개하기·공개하지 않을래요 어느 쪽이든 저장 중이면 true — 두 버튼을 함께 잠근다. */
     saving: boolean;
+    /** 그중 공개하기를 저장하는 중일 때만 true — 공개하기 글자만 「적용 중」으로 바꾼다. */
+    granting: boolean;
+    /** 저장이 실패했을 때의 안내 문장(공개하기·공개하지 않을래요 각각의 문구). 다음 시도가 시작되면 사라진다. */
+    errorMessage?: string;
     onGrant: () => void;
+    /** 서버에 「공개 안 함」 응답을 남긴다 -- 새 경기가 생겨도 이 배너가 다시 뜨지 않는다. */
+    onDecline: () => void;
+    /** 지금 대기 중인 경기들만 넘긴다. 새 경기가 생기면 다시 뜬다. */
     onDismiss: () => void;
   };
   /**

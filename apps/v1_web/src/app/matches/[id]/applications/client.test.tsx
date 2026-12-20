@@ -133,6 +133,16 @@ describe('개인 매치 신청 관리', () => {
     ));
   });
 
+  it('사유가 참가자에게 알림으로 전달된다는 것을 입력칸과 확인창에서 미리 알린다', () => {
+    confirmedApplication();
+    fireEvent.click(screen.getByRole('button', { name: '참가자 참가자 관리' }));
+    const input = screen.getByLabelText('처리 사유 (필수)');
+    expect(input).toHaveAccessibleDescription('적은 사유는 참가자님에게 알림으로 전달돼요.');
+    fireEvent.change(input, { target: { value: '인원 조정' } });
+    fireEvent.click(screen.getByRole('button', { name: '승인 취소' }));
+    expect(within(screen.getByRole('dialog')).getByText(/알림으로 전달돼요\. 사유: 인원 조정/)).toBeInTheDocument();
+  });
+
   it('시작 후 불참 처리를 취소하면 요청을 보내지 않는다', async () => {
     confirmedApplication({ canCancelApproval: false, canMarkCancelled: true });
     fireEvent.click(screen.getByRole('button', { name: '참가자 참가자 관리' }));

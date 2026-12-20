@@ -252,7 +252,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
       },
       onError: (error) => {
         setPending(false);
-        setSubmitError(extractErrorMessage(error, '대회를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+        setSubmitError(extractErrorMessage(error, '대회를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'));
       },
     });
   };

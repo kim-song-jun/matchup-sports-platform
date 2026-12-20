@@ -4,11 +4,12 @@ import type { ReactNode } from 'react';
 import { useMyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
 import { MatchPageClient } from './match-page-client';
 
-const match = vi.hoisted(() => ({ unassigned: false }));
+const match = vi.hoisted(() => ({ unassigned: false, status: 'ended' }));
 vi.mock('@/components/public-game-records/use-public-game-records', () => ({
   usePublicMatch: () => ({
     data: {
       gameId: 'g1',
+      status: match.status,
       tournamentTitle: '대회',
       scheduledAt: '2026-09-08T10:00:00.000Z',
       home: match.unassigned ? null : { registrationId: 'r1', teamId: 'team-h', teamName: '홈' },
@@ -26,7 +27,7 @@ vi.mock('@/components/public-game-records/match-detail-content', () => ({
   ),
 }));
 vi.mock('@/components/public-game-records/attest-requests', () => ({ AttestRequestsSection: () => null }));
-vi.mock('@/components/public-game-records/claim-my-record', () => ({ ClaimMyRecordSection: () => null }));
+vi.mock('@/components/public-game-records/claim-my-record', () => ({ ClaimMyRecordSection: () => <div data-testid="claim-my-record" /> }));
 vi.mock('@/components/tournaments/tournament-inquiry-section', () => ({ TournamentInquirySection: () => null }));
 // 우리 팀 판별·카드 내부는 match-team-roster-card.test.tsx 가 실제 훅으로 검증한다.
 vi.mock('@/components/game-roster/use-my-match-roster-team', () => ({
@@ -49,5 +50,18 @@ describe('MatchPageClient', () => {
     render(<MatchPageClient tournamentId="t1" fixtureId="fx-1" />);
     expect(vi.mocked(useMyMatchRosterTeam)).toHaveBeenLastCalledWith({ teamIds: [null, null], gameId: 'g1', sidesUnassigned: true });
     match.unassigned = false;
+  });
+
+  // 뛰지도 않은 경기에 "뛰었는데 내 기록이 없나요?"를 묻지 않는다 — 기록이 쓰이기 시작하는 뒤(진행 중·종료)에만 입구가 있다(리그 `shouldOfferRecordClaim` 과 같은 기준).
+  it.each([
+    ['scheduled', false],
+    ['cancelled', false],
+    ['live', true],
+    ['ended', true],
+  ])('경기 상태 %s 에서 「내 기록 연결」 입구 노출: %s', (status, shown) => {
+    match.status = status;
+    render(<MatchPageClient tournamentId="t1" fixtureId="fx-1" />);
+    expect(screen.queryByTestId('claim-my-record') !== null).toBe(shown);
+    match.status = 'ended';
   });
 });

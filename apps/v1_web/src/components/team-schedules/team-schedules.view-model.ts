@@ -1,5 +1,7 @@
-import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
-import { toKstDateString } from '@/lib/kst-calendar';
+import { extractErrorCode, extractErrorDetails, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
+import { submittedTextLength } from '@/lib/create-form-limits';
+import { kstDatetimeLocalToIso, toKstDateString } from '@/lib/kst-calendar';
+import { matchPhaseLabel } from '@/lib/v1-status-labels';
 import { formatTournamentDateRangeWithTime, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import type {
   V1AttendanceStatus,
@@ -11,7 +13,29 @@ import type {
   V1TeamScheduleSummary,
 } from '@/types/api';
 import type { PublicMatchDetail } from '@/components/public-game-records/types';
-import type { ScheduleCalendarDayModel, ScheduleCalendarModel, ScheduleListItemModel } from './team-schedules.types';
+import type {
+  ScheduleCalendarDayModel,
+  ScheduleCalendarModel,
+  ScheduleFormDraft,
+  ScheduleFormFieldErrors,
+  ScheduleListItemModel,
+} from './team-schedules.types';
+
+// ── 입력 한도 ──────────────────────────────────────────────────────────────────
+// 서버 DTO 의 `@MaxLength` 와 같은 값이어야 한다(team-schedule.dto.ts · guest-recruitment.dto.ts).
+
+export const SCHEDULE_TITLE_MAX_LENGTH = 120;
+export const GUEST_RECRUITMENT_NOTE_MAX_LENGTH = 500;
+export const GUEST_APPLICANT_NAME_MAX_LENGTH = 50;
+export const GUEST_APPLICANT_NOTE_MAX_LENGTH = 300;
+
+/**
+ * 서버는 이모지를 한 글자로 세므로 입력칸은 막지 않고, 한도를 넘은 칸만 안내한다(저장·신청이 이것으로 막힌다).
+ * 서버는 보내는 값(앞뒤 공백을 뗀 값)을 잰다.
+ */
+export function scheduleTextLimitMessage(subject: string, value: string, max: number): string | undefined {
+  return submittedTextLength(value) > max ? `${subject} ${max}자 이내로 적어 주세요.` : undefined;
+}
 
 // ── 권한 판정 ──────────────────────────────────────────────────────────────────
 // V1TeamDetail.viewer.role은 'owner' | 'manager' | 'member' | 'none' 문자열이다
@@ -75,18 +99,27 @@ export function matchScheduleDisplay(
 }
 
 /**
- * 내 일정 목록의 상태 배지. 끝났는데도 「예정」으로 남은 일정(팀 매치·리그·대회 경기는 결과가 확정돼야 완료가 된다)은
- * 「예정」이라 하면 앞으로 올 일정과 헷갈려서 「지난」으로 보여 준다 — 서버가 이런 일정을 예정 맨 아래로 내려 준다.
- * 색만으로 구분하지 않게 글자도 바꾸고(회색 배지), 카드 전체를 흐리게(`isTentative` → opacity)는 하지 않는다 — 지난 일정도
+ * 내 일정 목록의 상태 배지. 끝났는데도 「예정」으로 남은 일정은 「예정」이라 하면 앞으로 올 일정과 헷갈리므로 글자를 바꾼다
+ * (서버 `status=past`, 화면 「지난」 칩과 같은 묶음). 무엇을 기다리는지에 따라 문구가 갈린다.
+ * - 경기와 묶인 일정(`teamMatchId`)은 결과가 확정돼야 완료가 된다 → 「결과 대기」.
+ * - 팀이 직접 만든 일정(훈련·모임)은 기록할 결과가 없고 끝난 지 24시간 뒤 자동 완료된다 → 중립 「종료」.
+ * - 상대팀이 확정되지 않은 채 끝난 경기(`matchConfirmed === false`)는 「상대팀 모집 중」 글자를 그대로 따른다.
+ * 색만으로 구분하지 않게 글자도 바꾸고(회색 배지), 끝난 일정은 카드를 흐리게(`isTentative` → opacity) 하지 않는다 — 지난 일정도
  * 읽어야 하는 기록이라 글자 대비를 유지한다.
  */
 export function myScheduleStateDisplay(
-  schedule: { type: V1ScheduleType; state: V1ScheduleState; matchConfirmed: boolean | null; endAt: string },
+  schedule: { type: V1ScheduleType; state: V1ScheduleState; matchConfirmed: boolean | null; endAt: string; teamMatchId: string | null },
   now: Date,
 ): { stateLabel: string; stateTone: 'default' | 'muted'; isTentative: boolean } {
   const ended = Date.parse(schedule.endAt) <= now.getTime();
-  if (schedule.state === 'SCHEDULED' && ended) return { stateLabel: '지난', stateTone: 'muted', isTentative: false };
-  return matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
+  const display = matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
+  if (schedule.state !== 'SCHEDULED' || !ended) return display;
+  if (schedule.matchConfirmed === false) return { ...display, isTentative: false };
+  return {
+    stateLabel: matchPhaseLabel(schedule.teamMatchId !== null ? 'awaiting_result' : 'ended'),
+    stateTone: 'muted',
+    isTentative: false,
+  };
 }
 
 /** 공개 범위 이름 — 공개 / 팀 내 공개 / 비공개(2026-12-18 팀 상세 개편). 옛 MEMBERS 값은 팀 내 공개와 같다. */
@@ -166,13 +199,74 @@ const SCHEDULE_ERROR_MESSAGES: Record<string, string> = {
   SCHEDULE_MATCH_SOURCE_REQUIRED: '경기 일정은 팀매치를 먼저 선택해야 해요.',
   SCHEDULE_TEAM_MATCH_NOT_ALLOWED: '경기가 아닌 일정에는 팀매치를 연결할 수 없어요.',
   TEAM_MATCH_NOT_FOUND_FOR_TEAM: '선택한 팀매치가 이 팀 소속이 아니에요.',
+  SCHEDULE_INVALID_TIME_RANGE: '종료 시각은 시작 시각보다 늦어야 해요.',
   VALIDATION_ERROR: '입력한 내용을 다시 확인해 주세요.',
 };
 
+/** 정원 거절 문구 — 서버(409)와 폼 검사가 같은 말을 쓴다. 인원은 서버 details 가 주는 최신 값이다. */
+export function capacityBelowGoingMessage(goingCount?: number): string {
+  return goingCount === undefined
+    ? '이미 참석을 확정한 인원보다 정원을 적게 줄일 수 없어요.'
+    : `이미 참석을 확정한 ${goingCount}명보다 정원을 적게 줄일 수 없어요.`;
+}
+
+/** 용병 모집 인원 거절 문구 — 서버(409)와 수정 패널 검사가 같은 말을 쓴다. */
+export function slotsBelowApprovedMessage(approvedCount?: number): string {
+  return approvedCount === undefined
+    ? '이미 승인한 용병 수보다 모집 인원을 적게 줄일 수 없어요.'
+    : `이미 승인한 용병 ${approvedCount}명보다 모집 인원을 적게 줄일 수 없어요.`;
+}
+
+function detailCount(err: unknown, key: string): number | undefined {
+  const details = extractErrorDetails(err);
+  if (typeof details !== 'object' || details === null) return undefined;
+  const value = (details as Record<string, unknown>)[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
 export function mapScheduleErrorMessage(err: unknown, fallback: string): string {
   const code = extractErrorCode(err);
+  if (code === 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT') return capacityBelowGoingMessage(detailCount(err, 'goingCount'));
+  if (code === 'GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT') return slotsBelowApprovedMessage(detailCount(err, 'approvedCount'));
   if (code && SCHEDULE_ERROR_MESSAGES[code]) return SCHEDULE_ERROR_MESSAGES[code];
   return extractErrorMessage(err, fallback);
+}
+
+/**
+ * 서버가 거절한 이유 중 입력칸 하나를 가리키는 것 — 폼은 그 칸 옆에 보이고 배너를 쓰지 않는다.
+ * 폼의 사전 검사와 같은 규칙이지만, 화면의 인원 수가 낡았을 때(그 사이 참석 확정이 늘어난 경우)는 서버만 안다.
+ */
+export function scheduleFieldErrorFromServer(err: unknown): { field: 'endAt' | 'capacity'; message: string } | null {
+  const code = extractErrorCode(err);
+  if (code === 'SCHEDULE_INVALID_TIME_RANGE') return { field: 'endAt', message: mapScheduleErrorMessage(err, '') };
+  if (code === 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT') return { field: 'capacity', message: mapScheduleErrorMessage(err, '') };
+  return null;
+}
+
+/**
+ * 일정 폼 제출 전 검사 — 칸별 오류 문구. 비어 있으면 보내도 된다. 제목은 비면 저장 버튼 자체가 막혀 여기서 보지 않는다.
+ * 정원은 바꿨을 때만 현재 참석 확정 인원과 비교한다(서버도 바뀐 정원만 막는다).
+ */
+export function validateScheduleDraft(
+  draft: ScheduleFormDraft,
+  context: { currentCapacity: number | null; goingCount: number },
+): ScheduleFormFieldErrors {
+  const errors: ScheduleFormFieldErrors = {};
+  const titleError = scheduleTextLimitMessage('제목은', draft.title, SCHEDULE_TITLE_MAX_LENGTH);
+  if (titleError) errors.title = titleError;
+  const startAtIso = kstDatetimeLocalToIso(draft.startAt);
+  const endAtIso = kstDatetimeLocalToIso(draft.endAt);
+  if (!startAtIso) errors.startAt = '시작 시각을 입력해 주세요.';
+  if (!endAtIso) errors.endAt = '종료 시각을 입력해 주세요.';
+  else if (startAtIso && Date.parse(endAtIso) <= Date.parse(startAtIso)) errors.endAt = '종료 시각은 시작 시각보다 늦어야 해요.';
+
+  const capacityText = draft.capacity.trim();
+  if (capacityText) {
+    const capacity = Number(capacityText);
+    if (!Number.isInteger(capacity) || capacity < 1) errors.capacity = '정원은 1명 이상의 숫자로 적어 주세요.';
+    else if (capacity !== context.currentCapacity && capacity < context.goingCount) errors.capacity = capacityBelowGoingMessage(context.goingCount);
+  }
+  return errors;
 }
 
 /** 사용자가 직접 누른 쓰기의 화면 안 오류 문구. 전역 안내 창이 뜨는 게이트 오류면 null — 같은 뜻을 한 번 더 그리지 않는다. */

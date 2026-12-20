@@ -2,7 +2,7 @@
 
 <!-- API_CONTRACT_SECTION_BEGIN:Canonical actor-action matrix -->
 ### Canonical actor-action matrix
-| Actor | Team schedule/lineup/result | Tournament operate | Officialize/correct | Staff/escalation | Public |
+| Actor | Team schedule/lineup/result | Tournament operate | Officialize/correct | Staff | Public |
 |---|---|---|---|---|---|
 | `public` | permitted public reads only | none | none | none | visibility-filtered read |
 | `authenticated_user` | self guest application only; no member read | none | none | none | read |
@@ -10,9 +10,9 @@
 | `team_manager`/`team_owner` | manage own schedule/lineup/result submission | none unless separate staff assignment | none | none | read |
 | `opponent_manager` | request opponent lineup change before lock; approve/change-request opponent result | none | approve/change-request team result only | none | read |
 | `field_operator` | none | assigned fixture/field commands and event input | none | own warnings read | read |
-| `support_readonly` | none | assigned board read | none | list/detail/ack due `REMINDER`, never resolve | read |
-| `tournament_director` | none | assigned tournament/field operations | correction, officialize/void and quick result for assigned tournaments; league officialize/void remains flag-gated | manage subordinate staff; list/detail/ack due `REMINDER`, never resolve | read |
-| `platform_ops` | audit/read | all tournaments | officialize/correct/void | bootstrap director and revoke; list/detail/ack/resolve due `ESCALATION` | read |
+| `support_readonly` | none | assigned board read | none | none | read |
+| `tournament_director` | none | assigned tournament/field operations | correction, officialize/void and quick result for assigned tournaments; league officialize/void remains flag-gated | manage subordinate staff | read |
+| `platform_ops` | audit/read | all tournaments | officialize/correct/void | bootstrap director and revoke | read |
 
 <!-- API_CONTRACT_SECTION_END:Canonical actor-action matrix -->
 

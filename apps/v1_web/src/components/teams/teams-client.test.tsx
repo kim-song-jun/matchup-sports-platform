@@ -207,6 +207,7 @@ describe('TeamMembersPageClient GA events', () => {
       data: {
         name: '성수 풋살 크루',
         canViewMembers: true,
+        profile: { memberGoalCount: null },
         viewer: { role: 'owner', membershipId: 'membership-owner' },
       },
       isError: false,
@@ -360,7 +361,7 @@ describe('TeamMembersPageClient GA events', () => {
   it('권한 없는 사람이 tab=requests 로 들어와도 멤버 목록만 본다', () => {
     navigationMocks.searchParams = new URLSearchParams('tab=requests');
     teamApiMocks.useV1TeamDetail.mockReturnValue({
-      data: { name: '성수 풋살 크루', canViewMembers: true, viewer: { role: 'member', membershipId: 'membership-owner' } },
+      data: { name: '성수 풋살 크루', canViewMembers: true, profile: { memberGoalCount: null }, viewer: { role: 'member', membershipId: 'membership-owner' } },
       isError: false,
     });
     render(<TeamMembersPageClient teamId="team-1" />);
@@ -449,11 +450,13 @@ describe('TeamMembersPageClient GA events', () => {
     const ownerDetail = {
       name: '성수 풋살 크루',
       canViewMembers: true,
+      profile: { memberGoalCount: null },
       viewer: { role: 'owner', membershipId: 'membership-owner' },
     };
     const memberDetail = {
       name: '성수 풋살 크루',
       canViewMembers: true,
+      profile: { memberGoalCount: null },
       viewer: { role: 'member', membershipId: 'membership-owner' },
     };
     teamApiMocks.useV1TeamDetail
@@ -732,7 +735,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(rows.map((row) => row.querySelector('.tm-text-label')?.textContent)).toEqual(['경기 명단 관리', '팀매치 만들기', '받은 컨택', '컨택 설정']);
     expect(rows.map((row) => row.getAttribute('href'))).toEqual([
       '/teams/team-1/game-rosters',
-      '/team-matches/new/team',
+      '/team-matches/new/team?teamId=team-1',
       '/chat?category=team_contact',
       '/teams/team-1/contact/settings',
     ]);
@@ -745,7 +748,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(screen.queryByText('팀 정보와 멤버 운영을 이 화면에서 이어서 관리해요.')).toBeNull();
   });
 
-  it('"팀매치 만들기" 는 꼬리 없는 생성 주소로 간다', () => {
+  it('"팀매치 만들기" 는 이 팀의 id 를 실어 생성 주소로 간다', () => {
     navigationMocks.searchParams = new URLSearchParams('tab=home');
     teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
     teamApiMocks.useV1TeamDetail.mockReturnValue({
@@ -758,7 +761,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
 
     const links = screen.getAllByRole('link', { name: /팀매치 만들기/ });
     expect(links.length).toBeGreaterThan(0);
-    links.forEach((link) => expect(link).toHaveAttribute('href', '/team-matches/new/team'));
+    links.forEach((link) => expect(link).toHaveAttribute('href', '/team-matches/new/team?teamId=team-1'));
   });
 
   // G12(F25·F26·F24·F33): 만든 직후 성공·다음 할 일, 운영 바로가기는 히어로 아래, 팀원에게 관리 안내 없음.
@@ -1816,6 +1819,79 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
   });
 });
 
+// 신고 ⋯ 는 팀을 운영하지 않는 사람에게만 보인다. 팀 상세는 모바일·데스크톱 두 벌을 그리므로 메뉴도 두 개다.
+describe('TeamDetailPageClient — 신고 진입 노출', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    navigationMocks.searchParams = new URLSearchParams();
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined });
+    teamApiMocks.useV1TeamJoinEligibility.mockReturnValue({ data: undefined });
+    teamApiMocks.useV1CreateTeamJoinApplication.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    teamApiMocks.useV1WithdrawTeamJoinApplication.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    teamApiMocks.useV1ResolveChatRoom.mockReturnValue({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
+    teamApiMocks.useV1TeamMatches.mockReturnValue({ data: { items: [] }, isLoading: false });
+  });
+
+  function detailFor(role: string) {
+    return {
+      teamId: 'team-1',
+      name: '성수 풋살 크루',
+      status: 'active',
+      visibility: 'public',
+      sport: { sportId: 'sport-futsal', name: '풋살' },
+      region: { regionId: 'region-seoul', name: '서울', parentName: null },
+      regionName: '서울 성동구',
+      joinPolicy: 'approval_required',
+      membersVisibilityEnabled: true,
+      canViewMembers: true,
+      memberCount: 4,
+      managerCount: 1,
+      profile: { logoUrl: null, coverImageUrl: null, introduction: '', activityAreaText: null, activityDays: [], activityFrequency: null, activityTimeSlots: [], ageRange: null, genderRule: null, memberGoalCount: null },
+      membersPreview: [],
+      owner: null,
+      trust: null,
+      trustState: null,
+      viewer: { role, membershipId: role === 'none' ? null : 'membership-1', joinState: 'none', canRequestJoin: false, disabledReason: null, manageRoute: null },
+    };
+  }
+
+  const reportMenus = () => screen.queryAllByRole('button', { name: '더보기' });
+
+  it.each([
+    ['로그인 전 방문자', 'none'],
+    ['일반 팀원', 'member'],
+  ])('%s 에게는 신고 ⋯ 가 두 벌 모두에 있다', (_who, role) => {
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: detailFor(role), isError: false, isPlaceholderData: false });
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(reportMenus()).toHaveLength(2);
+  });
+
+  it.each(['owner', 'manager'])('팀 운영진(%s)에게는 신고 ⋯ 가 없다', (role) => {
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'user-1', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: detailFor(role), isError: false, isPlaceholderData: false });
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(reportMenus()).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: '팀 관리 메뉴' }).length).toBeGreaterThan(0);
+  });
+
+  it('운영진의 로그인 확인이 끝나기 전에도 신고 ⋯ 가 잠깐 비쳤다 사라지지 않는다', () => {
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: true, isFetching: true, isError: false });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: detailFor('owner'), isError: false, isPlaceholderData: false });
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(reportMenus()).toHaveLength(0);
+  });
+
+  it('뷰어를 아직 모르는 서버 seed 로 그리는 동안은 숨긴다', () => {
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: detailFor('none'), isError: false, isPlaceholderData: true });
+    render(<TeamDetailPageClient teamId="team-1" />);
+
+    expect(reportMenus()).toHaveLength(0);
+  });
+});
+
 describe('TeamMembersPageClient 초대 폼', () => {
   const inviteMutate = vi.fn();
 
@@ -1826,6 +1902,7 @@ describe('TeamMembersPageClient 초대 폼', () => {
       data: {
         name: '성수 풋살 크루',
         canViewMembers: true,
+        profile: { memberGoalCount: null },
         viewer: { role: 'owner', membershipId: 'membership-owner' },
       },
       isError: false,
@@ -1903,6 +1980,50 @@ describe('TeamMembersPageClient 초대 폼', () => {
     });
   });
 
+  describe('정원', () => {
+    function openInviteTab(counts: { memberCount: number; memberGoalCount: number | null }) {
+      teamApiMocks.useV1TeamDetail.mockReturnValue({
+        data: {
+          name: '성수 풋살 크루',
+          canViewMembers: true,
+          memberCount: counts.memberCount,
+          profile: { memberGoalCount: counts.memberGoalCount },
+          viewer: { role: 'owner', membershipId: 'membership-owner' },
+        },
+        isError: false,
+      });
+      render(<TeamMembersPageClient teamId="team-1" />);
+      fireEvent.click(screen.getByRole('tab', { name: /^초대/ }));
+    }
+
+    it('정원이 찬 팀은 이메일 초대와 초대 링크를 보내기 전에 막고 이유와 정원 바꾸는 길을 보여 준다', () => {
+      openInviteTab({ memberCount: 14, memberGoalCount: 14 });
+
+      expect(screen.getByText('정원 14/14명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '정원 바꾸기' })).toHaveAttribute('href', '/teams/team-1/edit');
+      expect(screen.getByLabelText('이메일')).toBeDisabled();
+      expect(screen.getByRole('button', { name: '초대 보내기' })).toBeDisabled();
+      expect(screen.queryByRole('link', { name: /초대 링크·여러 명 초대/ })).toBeNull();
+      expect(screen.getByText('정원이 다 차서 지금은 쓸 수 없어요.')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '초대 보내기' }));
+      expect(inviteMutate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['정원이 아직 남은 팀', { memberCount: 13, memberGoalCount: 14 }],
+      ['정원을 정하지 않은 팀', { memberCount: 40, memberGoalCount: null }],
+    ])('%s 은 초대를 그대로 연다', (_name, counts) => {
+      openInviteTab(counts);
+
+      expect(screen.queryByText(/다 찼어요/)).toBeNull();
+      expect(screen.queryByRole('link', { name: '정원 바꾸기' })).toBeNull();
+      expect(screen.getByLabelText('이메일')).toBeEnabled();
+      expect(screen.getByRole('button', { name: '초대 보내기' })).toBeEnabled();
+      expect(screen.getByRole('link', { name: /초대 링크·여러 명 초대/ })).toHaveAttribute('href', '/teams/team-1/invite');
+    });
+  });
+
   it('메시지 필드가 거절되면 이메일 탓으로 돌리지 않는다', async () => {
     rejectWithValidationError('message');
 
@@ -1929,7 +2050,7 @@ describe('TeamMembersPageClient — 결장 기간(Task 179 팀 C)', () => {
 
   function setup(viewerRole: 'owner' | 'member') {
     teamApiMocks.useV1TeamDetail.mockReturnValue({
-      data: { name: '성수 풋살 크루', canViewMembers: true, viewer: { role: viewerRole, membershipId: 'membership-me' } },
+      data: { name: '성수 풋살 크루', canViewMembers: true, profile: { memberGoalCount: null }, viewer: { role: viewerRole, membershipId: 'membership-me' } },
       isError: false,
     });
     teamApiMocks.useV1TeamMembers.mockReturnValue({
@@ -2032,6 +2153,7 @@ describe('TeamMembersPageClient — 매니저 5명 한도', () => {
       data: {
         name: '성수 풋살 크루',
         canViewMembers: true,
+        profile: { memberGoalCount: null },
         managerCount,
         viewer: { role: 'owner', membershipId: 'membership-owner' },
       },
@@ -2162,7 +2284,7 @@ describe('TeamMembersPageClient — 확인 강도 (H2)', () => {
     vi.clearAllMocks();
     Element.prototype.scrollIntoView = vi.fn();
     teamApiMocks.useV1TeamDetail.mockReturnValue({
-      data: { name: '성수 풋살 크루', canViewMembers: true, managerCount: 1, viewer: { role: 'owner', membershipId: 'membership-owner' } },
+      data: { name: '성수 풋살 크루', canViewMembers: true, profile: { memberGoalCount: null }, managerCount: 1, viewer: { role: 'owner', membershipId: 'membership-owner' } },
       isError: false,
     });
     const row = (membershipId: string, displayName: string, role: string) => ({

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
+import { onRadioGroupKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import type { TeamRecordSeasonCount, TeamRecordTypeFilter } from '@/components/public-game-records/types';
 import { RECORD_TYPE_TABS } from '@/components/public-game-records/record-category-tabs';
@@ -122,6 +123,7 @@ function TeamRecordsFilterSheet({
   const [showOlder, setShowOlder] = useState(() => initial.season !== undefined && older.includes(initial.season));
   const options: readonly (string | undefined)[] = [undefined, ...(showOlder ? seasons : seasons.slice(0, VISIBLE_SEASON_COUNT))];
   const selectedIsOlder = draft.season !== undefined && older.includes(draft.season);
+  const seasonTabStops = rovingTabIndexes(options.map((season) => ({ selected: draft.season === season })));
   // 올해(KST) 시즌에만 '진행 중'을 붙인다 — 가장 최근 시즌이 작년이면 끝난 시즌이다.
   const currentSeason = toKstDateString(new Date()).slice(0, 4);
 
@@ -139,8 +141,8 @@ function TeamRecordsFilterSheet({
       </div>
       <div className="tm-team-records-sheet-section">
         <p className="tm-team-records-sheet-label">시즌</p>
-        <div className="tm-team-records-season-list" role="radiogroup" aria-label="시즌">
-          {options.map((season) => {
+        <div className="tm-team-records-season-list" role="radiogroup" aria-label="시즌" onKeyDown={onRadioGroupKeyDown}>
+          {options.map((season, index) => {
             const checked = draft.season === season;
             const count = seasonGameCount(seasonCounts, season, draft.type);
             return (
@@ -149,6 +151,7 @@ function TeamRecordsFilterSheet({
                 type="button"
                 role="radio"
                 aria-checked={checked}
+                tabIndex={seasonTabStops[index]}
                 className={`tm-team-records-season-row${checked ? ' is-checked' : ''}`}
                 onClick={() => setDraft((prev) => ({ ...prev, season }))}
               >

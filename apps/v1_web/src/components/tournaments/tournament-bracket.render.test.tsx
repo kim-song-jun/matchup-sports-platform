@@ -127,7 +127,7 @@ describe('MatchCard — 진행 중·종료 경기도 시각을 유지한다 (D-1
       },
     });
     render(<TournamentBracket fixtures={[fixture]} groups={[]} />);
-    const card = screen.getByRole('group', { name: '레드FC 대 블루FC' });
+    const card = screen.getByRole('group', { name: '레드FC(승) 대 블루FC' });
     expect(within(card).getByText('PK 5:4')).toBeInTheDocument();
     expect(within(card).getByText('PK 5:4').parentElement).toBe(within(card).getByText('8/7 (금) 20:00').parentElement);
     expect(within(card).getByText('8/7 (금) 20:00')).toBeInTheDocument();
@@ -297,4 +297,80 @@ it.each(['HOME', 'AWAY'] as const)('빈 부전승 타일에서 연결된 8강 %s
   expect(path).toBeDefined();
   expect(path?.getAttribute('d')).toMatch(/^M /);
   expect(screen.getByRole('region', { name: '12강 부전승' })).toHaveTextContent('미정');
+});
+
+
+describe('종료된 경기 결과 표시 — 이긴 팀은 색과 글자로, 진 팀은 흐림 없이 알린다', () => {
+  const finished = (overrides: Partial<V1TournamentFixture> & { home: number; away: number; pk?: [number, number] }): V1TournamentFixture => {
+    const { home, away, pk, ...rest } = overrides;
+    return makeFixture({
+      id: 'f-result',
+      fixtureNumber: 1,
+      status: 'completed',
+      result: {
+        homeScore: home,
+        awayScore: away,
+        hasPenalty: pk !== undefined,
+        homePenaltyScore: pk?.[0] ?? null,
+        awayPenaltyScore: pk?.[1] ?? null,
+        note: null,
+        recordedAt: '2026-08-07T13:00:00.000Z',
+        goals: [],
+      },
+      ...rest,
+    });
+  };
+  const rowOf = (card: HTMLElement, teamName: string) => within(card).getByText(teamName).closest('.tm-bk2-row') as HTMLElement;
+
+  it('이긴 팀 줄에만 「승」 배지와 읽는 이름의 「(승)」이 붙고, 진 팀 줄은 data-loser 로 표시된다', () => {
+    render(<TournamentBracket fixtures={[finished({ home: 2, away: 1 })]} groups={[]} />);
+    const card = screen.getByRole('group', { name: '레드FC(승) 대 블루FC' });
+    const winnerRow = rowOf(card, '레드FC');
+    const loserRow = rowOf(card, '블루FC');
+
+    expect(within(winnerRow).getByText('승')).toBeInTheDocument();
+    expect(winnerRow).toHaveAttribute('data-won', 'true');
+    expect(within(loserRow).queryByText('승')).not.toBeInTheDocument();
+    expect(loserRow).toHaveAttribute('data-loser', 'true');
+    expect(loserRow).not.toHaveAttribute('data-won');
+  });
+
+  it('원정팀이 이기면 원정 줄에 붙는다 (승부차기로 갈린 경기 포함)', () => {
+    render(<TournamentBracket fixtures={[finished({ home: 1, away: 1, pk: [3, 4] })]} groups={[]} />);
+    const card = screen.getByRole('group', { name: '레드FC 대 블루FC(승)' });
+    expect(within(rowOf(card, '블루FC')).getByText('승')).toBeInTheDocument();
+    expect(within(rowOf(card, '레드FC')).queryByText('승')).not.toBeInTheDocument();
+    expect(rowOf(card, '레드FC')).toHaveAttribute('data-loser', 'true');
+  });
+
+  it('비긴 경기(승부차기 없음)는 누구에게도 「승」을 붙이지 않고 흐리게도 하지 않는다', () => {
+    render(<TournamentBracket fixtures={[finished({ home: 1, away: 1 })]} groups={[]} />);
+    const card = screen.getByRole('group', { name: '레드FC 대 블루FC' });
+    expect(within(card).queryByText('승')).not.toBeInTheDocument();
+    expect(card.querySelector('[data-loser]')).toBeNull();
+  });
+
+  it('아직 끝나지 않은 경기는 점수가 앞서도 「승」·진 팀 표시를 하지 않는다', () => {
+    render(<TournamentBracket fixtures={[finished({ home: 2, away: 0, status: 'scheduled', liveStatus: 'live' })]} groups={[]} />);
+    const card = screen.getByRole('group', { name: '레드FC 대 블루FC' });
+    expect(within(card).queryByText('승')).not.toBeInTheDocument();
+    expect(card.querySelector('[data-loser]')).toBeNull();
+    expect(card.querySelector('[data-won]')).toBeNull();
+  });
+
+  it('2차전 합산 카드도 합산 승자 줄에만 「승」과 「(승)」이 붙는다', () => {
+    const leg = (id: string, legNumber: number, homeScore: number, awayScore: number, reversed: boolean) => finished({
+      id, legNumber, fixtureNumber: 1, round: 'semi', home: homeScore, away: awayScore,
+      homeRegistrationId: reversed ? 'reg-blue' : 'reg-red',
+      awayRegistrationId: reversed ? 'reg-red' : 'reg-blue',
+      homeTeamName: reversed ? '블루FC' : '레드FC',
+      awayTeamName: reversed ? '레드FC' : '블루FC',
+    });
+    // 1차전 레드 1:0 블루, 2차전(홈·원정 바뀜) 블루 0:0 레드 → 합산 레드 1:0.
+    render(<TournamentBracket fixtures={[leg('leg-1', 1, 1, 0, false), leg('leg-2', 2, 0, 0, true)]} groups={[]} />);
+    const card = screen.getByRole('group', { name: '레드FC(승) 대 블루FC 합산' });
+    expect(within(rowOf(card, '레드FC')).getByText('승')).toBeInTheDocument();
+    expect(within(rowOf(card, '블루FC')).queryByText('승')).not.toBeInTheDocument();
+    expect(rowOf(card, '블루FC')).toHaveAttribute('data-loser', 'true');
+  });
 });

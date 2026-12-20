@@ -68,7 +68,7 @@ function setTeam(viewerRole: 'owner' | 'manager' | 'member', roles: Array<'owner
   const items = roles.map((role, index) => member(role, index + 1));
   const viewer = items.find((item) => item.role === viewerRole) ?? items[0];
   hooks.useV1TeamDetail.mockReturnValue({
-    data: { name: 'QA0929 팀관리 테스트', canViewMembers: true, managerCount: 0, viewer: { role: viewerRole, membershipId: viewer.membershipId } },
+    data: { name: 'QA0929 팀관리 테스트', canViewMembers: true, profile: { memberGoalCount: null }, managerCount: 0, viewer: { role: viewerRole, membershipId: viewer.membershipId } },
     isError: false,
   });
   hooks.useV1TeamMembers.mockReturnValue({

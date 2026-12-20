@@ -137,7 +137,7 @@ export class TeamMatchCompletionNotificationService {
     return recipients.map((userId) => ({
       userId,
       title: copy.title,
-      body: `${officialResultNoticeBody({ label: `"${teamMatch.title}"`, ...names, score, side: sideOf(userId), record: null, isForfeit })} ${copy.defaultBody}`,
+      body: `${officialResultNoticeBody({ label: teamMatch.title, ...names, score, side: sideOf(userId), record: null, isForfeit })} ${copy.defaultBody}`,
       deepLink: copy.deepLink,
     }));
   }

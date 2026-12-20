@@ -283,10 +283,16 @@ export type ScheduleFormDraft = {
   visibility: V1ScheduleVisibility;
 };
 
+/** 입력칸 옆에 보일 오류 — 칸 이름은 ScheduleFormDraft 와 같다. */
+export type ScheduleFormFieldErrors = Partial<Record<'title' | 'startAt' | 'endAt' | 'capacity', string>>;
+
 export type ScheduleFormViewModel = {
   mode: ScheduleFormMode;
   backHref: string;
   draft: ScheduleFormDraft;
+  fieldErrors: ScheduleFormFieldErrors;
+  /** 값이 1씩 늘 때마다 폼이 첫 오류 칸으로 포커스를 옮긴다(제출 시도마다). */
+  errorFocusTick: number;
   onFieldChange: <K extends keyof ScheduleFormDraft>(field: K, value: ScheduleFormDraft[K]) => void;
   typeOptions: Array<{ value: V1ScheduleType; label: string }>;
   /** edit 모드에서는 false — 서버 `UpdateScheduleDto`가 type 변경을 지원하지 않는다 */
@@ -318,14 +324,22 @@ export type MyScheduleItemModel = {
   href: string;
 };
 
+/** 「지난」 = 끝났는데 아직 예정으로 남은 일정 — 경기는 결과 확정을, 팀 직접 일정은 자동 완료를 기다린다(서버 `status=past`). */
+export type MyScheduleStatusFilter = 'all' | 'scheduled' | 'past' | 'cancelled' | 'completed';
+
 export type MyScheduleViewModel = {
-  statusFilter: 'all' | 'scheduled' | 'cancelled' | 'completed';
-  onStatusFilterChange: (value: 'all' | 'scheduled' | 'cancelled' | 'completed') => void;
-  statusOptions: Array<{ value: 'all' | 'scheduled' | 'cancelled' | 'completed'; label: string }>;
+  statusFilter: MyScheduleStatusFilter;
+  onStatusFilterChange: (value: MyScheduleStatusFilter) => void;
+  statusOptions: Array<{ value: MyScheduleStatusFilter; label: string }>;
   items: MyScheduleItemModel[];
   loading: boolean;
   error: boolean;
   onRetry: () => void;
+  hasNextPage: boolean;
+  loadMorePending: boolean;
+  /** 다음 쪽을 못 받았을 때 — 이미 받은 목록은 그대로 두고 버튼 위에서만 알린다. */
+  loadMoreError: boolean;
+  onLoadMore: () => void;
   emptyTitle: string;
   emptySub: string;
 };

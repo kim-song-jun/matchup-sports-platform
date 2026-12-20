@@ -1667,7 +1667,7 @@ describe('ProfileService withdrawal admin lockout', () => {
         findUnique: jest.fn().mockResolvedValue(activeAdmin ? { status: 'active' } : null),
       },
       v1MatchParticipant: {
-        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       v1TeamMembership: {
         findFirst: jest.fn().mockResolvedValue(null),
@@ -1831,7 +1831,7 @@ describe('ProfileService withdrawal admin lockout', () => {
 
   it('진행 중인 매치가 있으면 409 WITHDRAWAL_BLOCKED_ACTIVE_MATCH — 트랜잭션 진입 전 차단, soft-delete된 매치는 제외 조회', async () => {
     const prisma = createPrisma(null);
-    prisma.v1MatchParticipant.findFirst.mockResolvedValue({ id: 'participant-1' });
+    prisma.v1MatchParticipant.findMany.mockResolvedValue([{ role: 'participant' }]);
     const service = createProfileService(prisma as unknown as PrismaService);
 
     await expect(service.withdrawalRequest(user, { reason: 'leave' })).rejects.toMatchObject({
@@ -1840,13 +1840,33 @@ describe('ProfileService withdrawal admin lockout', () => {
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.v1User.update).not.toHaveBeenCalled();
-    expect(prisma.v1MatchParticipant.findFirst).toHaveBeenCalledWith(
+    expect(prisma.v1MatchParticipant.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
           match: expect.objectContaining({ deletedAt: null }),
         }),
       }),
     );
+  });
+
+  // 호스트와 참가자의 매치는 서로 다른 목록(만든 매치 / 신청·참여 매치)에 나와서, 클라이언트가 어느 쪽으로 보낼지 역할을 알아야 한다.
+  it.each([
+    ['호스트로만 막힘', [{ role: 'host' }], ['host']],
+    ['참가자로만 막힘', [{ role: 'participant' }], ['participant']],
+    ['호스트와 참가자 둘 다로 막힘(순서와 무관하게 정렬)', [{ role: 'participant' }, { role: 'host' }], ['host', 'participant']],
+  ])('WITHDRAWAL_BLOCKED_ACTIVE_MATCH 는 막는 역할을 details.roles 로 알린다: %s', async (_name, rows, roles) => {
+    const prisma = createPrisma(null);
+    prisma.v1MatchParticipant.findMany.mockResolvedValue(rows);
+    const service = createProfileService(prisma as unknown as PrismaService);
+
+    await expect(service.withdrawalRequest(user, { reason: 'leave' })).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'WITHDRAWAL_BLOCKED_ACTIVE_MATCH',
+        message: '진행 중인 매치가 있어 탈퇴할 수 없어요. 매치를 종료하거나 나간 뒤 다시 시도해주세요.',
+        details: { roles },
+      },
+    });
   });
 
   it('운영 중인 팀(owner/manager)이 있으면 409 WITHDRAWAL_BLOCKED_TEAM_AUTHORITY — 트랜잭션 진입 전 차단, soft-delete/비활성 팀은 제외 조회', async () => {

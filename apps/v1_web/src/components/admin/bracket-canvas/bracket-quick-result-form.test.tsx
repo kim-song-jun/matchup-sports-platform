@@ -95,8 +95,8 @@ describe('BracketQuickResultForm — 상태', () => {
   });
 
   it('서버가 거절한 이유를 입력을 지우지 않고 그대로 보여 준다', () => {
-    renderForm({ errorMessage: '명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.', initial: { home: 1, away: 0 } });
-    expect(screen.getByRole('alert')).toHaveTextContent('명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.');
+    renderForm({ errorMessage: '명단을 맞추는 중이에요. 잠시 후 다시 눌러 주세요.', initial: { home: 1, away: 0 } });
+    expect(screen.getByRole('alert')).toHaveTextContent('명단을 맞추는 중이에요. 잠시 후 다시 눌러 주세요.');
     expect(screen.getByLabelText('서울FC 점수')).toHaveValue('1');
   });
 

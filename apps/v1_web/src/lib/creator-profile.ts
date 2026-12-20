@@ -1,4 +1,5 @@
 import { V1ApiError } from './api-client';
+import { josa } from './korean';
 
 const fieldLabels: Record<string, string> = {
   realName: '이름',
@@ -16,7 +17,7 @@ export function getCreatorProfilePrompt(error: unknown, resourceLabel: string) {
   const labels = missingFields.map((field) => fieldLabels[field] ?? field);
   const missingLabel = labels.length > 0 ? labels.join(', ') : '프로필 정보';
 
-  return `${resourceLabel}을(를) 만들려면 ${missingLabel} 입력이 필요합니다. 프로필을 수정할까요?`;
+  return `${josa(resourceLabel, ['을', '를'])} 만들려면 ${josa(missingLabel, ['을', '를'])} 입력해 주세요. 프로필을 수정할까요?`;
 }
 
 export function profileEditHref(returnTo: string) {

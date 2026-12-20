@@ -142,7 +142,7 @@ export function getTeamStateViewModel(state: TeamStateViewModel['state']): TeamS
     },
     error: {
       title: '팀 목록을 불러오지 못했어요',
-      description: '목록을 일시적으로 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+      description: '목록을 일시적으로 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
       query: '풋살',
       teams: [],
     },

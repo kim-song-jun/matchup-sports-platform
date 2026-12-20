@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, Check, Download, FileText, MoreHorizontal, Pin, Send } from 'lucide-react';
+import { ArrowDown, Check, Download, FileText, MoreHorizontal, Pin, Send, Settings } from 'lucide-react';
 import { ActionSheet } from '@/components/v1-ui/action-sheet';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
@@ -15,7 +15,8 @@ import { optimizedCssUrl, optimizedImageSrc } from '@/lib/assets';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-message-time';
-import { CHAT_MESSAGE_MAX_LENGTH, ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
+import { CHAT_MESSAGE_COUNTER_FROM, CHAT_MESSAGE_MAX_LENGTH, chatMessageLength } from './chat-message-limit';
+import { ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
 import { NotificationDetailSheet } from './notification-detail-sheet';
 import { NotificationTypeIcon, notificationTypeLabel, notificationVisualType } from './notification-visual';
 import type { ChatListViewModel, ChatOlderHistoryModel, ChatRoomModel, ChatRoomViewModel, NotificationModel, NotificationsViewModel } from './community.types';
@@ -205,6 +206,9 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const composerDisabled = model.status !== 'ready' || Boolean(model.inputLockedMessage);
   const plusDisabled = composerDisabled || !model.onPickImages;
+  const draftLength = chatMessageLength(model.draft ?? '');
+  const overLimit = draftLength > CHAT_MESSAGE_MAX_LENGTH;
+  const counterId = useId();
 
   const older = model.status === 'ready' ? model.olderHistory : undefined;
   // The day each message belongs to, for the floating date while scrolling.
@@ -229,7 +233,8 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
       action(...args);
     } : undefined;
   // An empty draft sends nothing, so it moves nothing.
-  const onSend = model.onSend && model.draft?.trim() ? sendAndFollow(model.onSend) : model.onSend;
+  // A refused send (empty or over the limit) stays where the viewer is reading.
+  const onSend = model.onSend && model.draft?.trim() && !overLimit ? sendAndFollow(model.onSend) : model.onSend;
   const onPickImages = sendAndFollow(model.onPickImages);
   const onPickFile = sendAndFollow(model.onPickFile);
   const share = model.share ? { ...model.share, onPick: sendAndFollow(model.share.onPick) ?? model.share.onPick } : undefined;
@@ -492,6 +497,13 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
         {model.sendingImages ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '4px 16px' }}>사진을 보내는 중이에요…</div> : null}
         {model.sendingFile ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '4px 16px' }}>파일을 보내는 중이에요…</div> : null}
         {model.imageNotice ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--orange700)', padding: '4px 16px' }}>{model.imageNotice}</div> : null}
+        {!model.readOnlyNotice && draftLength >= CHAT_MESSAGE_COUNTER_FROM ? (
+          <div id={counterId} className="tm-text-caption" role="status" style={{ textAlign: 'center', color: overLimit ? 'var(--orange700)' : 'var(--text-muted)', padding: '4px 16px' }}>
+            {overLimit
+              ? `${draftLength - CHAT_MESSAGE_MAX_LENGTH}자 넘었어요. 글을 줄이면 보낼 수 있어요.`
+              : `남은 ${CHAT_MESSAGE_MAX_LENGTH - draftLength}자`}
+          </div>
+        ) : null}
         {/* [P2 마이크로인터랙션] justSent: Send → Check 아이콘 + tm-complete-check 애니메이션 (0.4s) */}
         {model.readOnlyNotice ? (
           <p className="tm-chat-readonly-notice tm-text-label" role="note">{model.readOnlyNotice}</p>
@@ -518,7 +530,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             onChange={(event) => model.onDraftChange?.(event.target.value)}
             placeholder={model.inputLockedMessage ?? '메시지 입력'}
             aria-label="메시지 입력"
-            maxLength={CHAT_MESSAGE_MAX_LENGTH}
+            aria-describedby={draftLength >= CHAT_MESSAGE_COUNTER_FROM ? counterId : undefined}
             disabled={model.status !== 'ready' || Boolean(model.inputLockedMessage)}
             onKeyDown={(event) => {
               // Enter 전송 · Shift+Enter 줄바꿈(카카오톡 PC 와 같다). 한글 조합 중 Enter(isComposing,
@@ -537,7 +549,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             type="button"
             aria-label={justSent ? '전송 완료' : '전송'}
             aria-busy={model.sending}
-            disabled={!model.onSend || model.sending || model.status !== 'ready' || Boolean(model.inputLockedMessage) || !model.draft?.trim()}
+            disabled={!model.onSend || model.sending || model.status !== 'ready' || Boolean(model.inputLockedMessage) || !model.draft?.trim() || overLimit}
             onClick={onSend}
             {...gaClick('chat_send')}
           >
@@ -626,15 +638,18 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
   useShellOverride({
     title: <span>알림 <span className={`tm-notification-count ${allRead ? 'tm-notification-count-muted' : ''}`}>{model.unreadCount}</span></span>,
     topbarActions: (
-      <button
-        className="tm-btn tm-btn-sm tm-btn-ghost"
-        type="button"
-        disabled={allRead || !model.onReadAll || model.readAllPending}
-        onClick={model.onReadAll}
-        {...gaClick('notification_read_all')}
-      >
-        {model.readAllPending ? '읽는 중' : '모두 읽기'}
-      </button>
+      <>
+        <NotificationSettingsLink />
+        <button
+          className="tm-btn tm-btn-sm tm-btn-ghost"
+          type="button"
+          disabled={allRead || !model.onReadAll || model.readAllPending}
+          onClick={model.onReadAll}
+          {...gaClick('notification_read_all')}
+        >
+          {model.readAllPending ? '읽는 중' : '모두 읽기'}
+        </button>
+      </>
     ),
   });
   return (
@@ -659,6 +674,7 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
             </h1>
           </div>
           <div className="tm-notifications-desktop-head-actions">
+            <NotificationSettingsLink />
             <button
               className="tm-btn tm-btn-sm tm-btn-ghost"
               type="button"
@@ -708,7 +724,11 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
                       <NotificationCard
                         key={notification.id}
                         notification={notification}
-                        onOpen={(opened) => {
+                        onOpen={(opened, openSheet) => {
+                          if (!openSheet) {
+                            model.onGo?.(opened);
+                            return;
+                          }
                           model.onOpen?.(opened);
                           setDetail(opened);
                         }}
@@ -743,6 +763,9 @@ export function NotificationsPageView({ model }: { model: NotificationsViewModel
         }}
       />
       {model.readAllToastVisible ? <div className="tm-notification-toast" role="status">모든 알림을 읽었어요</div> : null}
+      {model.readErrorVisible ? (
+        <div className="tm-notification-toast tm-notification-toast-error" role="alert">읽음 처리하지 못했어요. 다시 눌러 주세요</div>
+      ) : null}
     </>
   );
 }
@@ -983,19 +1006,51 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
   );
 }
 
+/** Where a notification with no destination falls back to (see normalizeNotificationHref) — the page itself. */
+const NO_DESTINATION_HREF = '/notifications';
+
 /**
- * 알림 카드. 탭하면 곧바로 이동하지 않고 상세 시트를 연다(본문이 2줄로 잘리므로
- * 전문·수신 시각·이동 CTA를 시트에서 제공). 이동 자체는 시트의 CTA가 담당하므로
- * 링크가 아니라 다이얼로그를 여는 버튼이 정확한 시맨틱이다.
+ * The detail sheet only adds the full body text, so it opens only when the card cuts that text short.
+ * Otherwise a tap goes straight to the target. A notification with no destination keeps the sheet:
+ * there is nowhere to go, and the sheet is the only place its text is readable.
  */
-function NotificationCard({ notification, onOpen }: { notification: NotificationModel; onOpen: (notification: NotificationModel) => void }) {
+function opensDetailSheet(notification: NotificationModel, bodyEl: HTMLElement | null): boolean {
+  if (notification.href === NO_DESTINATION_HREF) return true;
+  const body = notification.body.trim();
+  if (body === '' || body === notification.title.trim()) return false;
+  // The card clamps the body to 2 lines (line-clamp-2); a 1px slack absorbs sub-pixel rounding.
+  return bodyEl !== null && bodyEl.scrollHeight > bodyEl.clientHeight + 1;
+}
+
+function NotificationSettingsLink() {
+  return (
+    <Link
+      className="tm-btn tm-btn-icon tm-btn-ghost"
+      href="/my/settings/notifications"
+      aria-label="알림 설정"
+      prefetch={false}
+      {...gaClick('notification_settings')}
+    >
+      <Settings size={21} strokeWidth={2} aria-hidden="true" />
+    </Link>
+  );
+}
+
+/**
+ * Opens the detail sheet only when it has more text than the card shows; otherwise goes straight to the
+ * target. Which one is decided at tap time from how the card actually rendered, so the button carries no
+ * aria-haspopup.
+ */
+function NotificationCard({ notification, onOpen }: { notification: NotificationModel; onOpen: (notification: NotificationModel, openSheet: boolean) => void }) {
   const visualType = notificationVisualType(notification.type, notification.href);
   return (
     <button
       type="button"
       className={`tm-notification-card ${notification.unread ? 'tm-notification-card-unread' : ''}`}
-      aria-haspopup="dialog"
-      onClick={() => onOpen(notification)}
+      onClick={(event) => {
+        const bodyEl = event.currentTarget.querySelector<HTMLElement>('[data-notification-body]');
+        onOpen(notification, opensDetailSheet(notification, bodyEl));
+      }}
     >
       <div className="tm-notification-icon" aria-hidden="true">
         <NotificationTypeIcon type={visualType} size={18} />
@@ -1010,7 +1065,7 @@ function NotificationCard({ notification, onOpen }: { notification: Notification
           <span className="tm-text-body-lg">{notification.title}</span>
           {notification.unread ? <span className="tm-notification-dot" aria-hidden="true" /> : null}
         </div>
-        <div className="tm-text-caption line-clamp-2" style={{ marginTop: 3 }}>{notification.body}</div>
+        <div data-notification-body className="tm-text-caption line-clamp-2" style={{ marginTop: 3 }}>{notification.body}</div>
         <div className="tm-notification-meta">{notification.time}</div>
       </div>
     </button>

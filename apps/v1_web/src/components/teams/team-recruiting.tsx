@@ -196,6 +196,27 @@ export function TeamRecruitingStrip({ strip }: { readonly strip: RecruitingStrip
   );
 }
 
+/**
+ * 모집 줄이 도착하기 전의 자리 — 머리(44px)와 타일 한 줄을 같은 칸으로 잡아, 도착하며 아래 목록을 밀지 않게 한다.
+ * `recommended` 는 「추천 팀부터 보여 줘요」 줄 자리다(내 정보로 추천이 붙을 수 있는 사람에게만).
+ * 지난 방문에 줄이 비어 있었다면 `<html>` 속성이 이 자리를 숨긴다(`lib/teams-recruit-strip-hint.ts`).
+ */
+export function TeamRecruitingStripSkeleton({ recommended }: { readonly recommended: boolean }) {
+  return (
+    <div className="tm-my-team-section tm-recruit-strip tm-recruit-strip-reserve" aria-hidden="true">
+      <div className="tm-recruit-strip-head">
+        <div className="tm-skeleton tm-recruit-strip-title-skeleton" />
+      </div>
+      {recommended ? (
+        <p className="tm-text-caption tm-recruit-strip-sub"><span className="tm-skeleton tm-recruit-strip-sub-skeleton" /></p>
+      ) : null}
+      <div className="tm-recruit-strip-row">
+        {[0, 1].map((index) => <div key={index} className="tm-skeleton tm-recruit-tile-skeleton" />)}
+      </div>
+    </div>
+  );
+}
+
 export type TeamRecruitStripModel = {
   /** 구하는 포지션 이름. 빈 배열은 '포지션 무관'. */
   positionLabels: string[];

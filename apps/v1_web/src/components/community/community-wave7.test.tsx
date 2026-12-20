@@ -328,6 +328,35 @@ describe('채팅방 공유 시트 (Task 181 ②, 20261220)', () => {
   });
 });
 
+describe('채팅방 주소가 카드가 된 글', () => {
+  const link = (body: string, extra: Partial<ChatRoomViewModel['messages'][number]> = {}): ChatRoomViewModel['messages'] => [{
+    id: 'l1', who: 'other', senderId: 'u2', label: '서연', body, sentAt: '2026-10-01T01:00:00Z',
+    share: toChatShareCardModel(chatShareCardFixture('team_invite', 'open', { title: '강남 FC' }), NOW), ...extra,
+  }];
+
+  it('글과 카드는 한 묶음이고 글 말풍선이 카드 위에 온다 — 시각·신고 단추는 묶음 옆에 한 번만', () => {
+    const { container } = renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, messages: link('우리 팀이에요 /invite/x'), onMessageSafety: vi.fn() }} roomId="room-1" />);
+
+    const stack = container.querySelector('.tm-chat-bubble-stack') as HTMLElement;
+    const bubbles = [...stack.children];
+    expect(bubbles).toHaveLength(2);
+    expect(bubbles[0]).toHaveTextContent('우리 팀이에요 /invite/x');
+    expect(bubbles[0]).not.toHaveClass('tm-chat-bubble-card');
+    expect(bubbles[1]).toHaveClass('tm-chat-bubble-card');
+    expect(within(bubbles[1] as HTMLElement).getByRole('article', { name: '강남 FC' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /메시지 신고·차단/ })).toHaveLength(1);
+  });
+
+  it('글이 주소뿐이면 카드 말풍선 하나만 있고 주소 글자는 어디에도 없다', () => {
+    const { container } = renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, messages: link('/invite/x', { textIsAddress: true }) }} roomId="room-1" />);
+
+    const stack = container.querySelector('.tm-chat-bubble-stack') as HTMLElement;
+    expect(stack.children).toHaveLength(1);
+    expect(stack.children[0]).toHaveClass('tm-chat-bubble-card');
+    expect(container.textContent).not.toContain('/invite/x');
+  });
+});
+
 describe('채팅방 연달아 보낸 공유 카드', () => {
   const card = (
     id: string,

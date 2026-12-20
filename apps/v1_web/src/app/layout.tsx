@@ -14,6 +14,7 @@ import { fetchPublicSiteInfo } from '@/lib/public-site/site-info';
 import { buildSiteIdentityLd } from '@/lib/structured-data';
 import { THEME_INIT_SCRIPT } from '@/lib/theme';
 import { HOME_LAYOUT_INIT_SCRIPT } from '@/lib/home-layout-init-script';
+import { TEAMS_RECRUIT_STRIP_INIT_SCRIPT } from '@/lib/teams-recruit-strip-hint';
 import './pretendard-variable.css';
 import './globals.css';
 import './desktop/index.css';
@@ -54,6 +55,8 @@ export default async function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         {/* 홈 불러오는 중 화면이 로그인/손님 모양 중 무엇을 보일지 첫 페인트 전에 정한다(lib/home-layout-hint.ts). 상수 문자열이다. */}
         <script dangerouslySetInnerHTML={{ __html: HOME_LAYOUT_INIT_SCRIPT }} />
+        {/* 팀 목록의 모집 줄 자리를 잡을지 첫 페인트 전에 정한다(lib/teams-recruit-strip-hint.ts). 상수 문자열이다. */}
+        <script dangerouslySetInnerHTML={{ __html: TEAMS_RECRUIT_STRIP_INIT_SCRIPT }} />
         {/* Organization·WebSite 엔티티는 사이트 전체에서 여기 한 번만 선언한다 —
             페이지마다 다시 선언하면 같은 실체가 검색엔진 안에서 쪼개진다. 개별 페이지의
             구조화 데이터는 @id로 이 선언을 참조한다(src/lib/structured-data.ts 참고). */}

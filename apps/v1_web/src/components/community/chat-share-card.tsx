@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState, type ReactNode } from 'react';
-import { Ban, CalendarDays, Clock, EyeOff, Lock, MapPin, User, UserPlus, Users, XCircle, type LucideIcon } from 'lucide-react';
+import { Activity, Ban, CalendarDays, Clock, EyeOff, Goal, Lock, MapPin, Trophy, User, UserPlus, Users, XCircle, type LucideIcon } from 'lucide-react';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { SportGlyph } from '@/components/v1-ui/sport-glyph';
 import { StatusChip } from '@/components/v1-ui/status-chip';
@@ -23,6 +23,9 @@ const FACT_ICON: Record<ChatShareFactIcon, LucideIcon> = {
   sub: Users,
   people: User,
   guest: UserPlus,
+  score: Goal,
+  competition: Trophy,
+  stat: Activity,
 };
 
 const LINE_ICON: Record<ChatShareCollapsedState, LucideIcon> = {
@@ -71,7 +74,10 @@ function ChatShareCardFull({ model }: { model: ChatShareCardModel }) {
         <img className="tm-chat-share-card-media" src={optimizedImageSrc(wide.url, CARD_IMAGE_WIDTH)} alt="" loading="lazy" onError={onError} />
       ) : null}
       <div className={`tm-chat-share-card-head${wide ? ' tm-chat-share-card-head-over-media' : ''}`}>
-        {wide ? null : image ? (
+        {wide ? null : model.kind === 'player_card' ? (
+          // A person has no sport glyph: without a photo the avatar's own person icon stands in.
+          <AvatarImage kind="user" imageUrl={image?.url ?? null} size={AVATAR_SIZE} />
+        ) : image ? (
           <AvatarImage kind="team" imageUrl={image.url} size={AVATAR_SIZE} radius="var(--radius-control)" />
         ) : (
           <SportTile code={model.sport?.code ?? null} size={20} tile="head" />
@@ -98,7 +104,7 @@ function ChatShareCardFull({ model }: { model: ChatShareCardModel }) {
             {model.facts.map((fact) => {
               const Icon = FACT_ICON[fact.icon];
               return (
-                <li key={`${fact.icon}:${fact.text}`} className="tm-chat-share-card-fact">
+                <li key={`${fact.icon}:${fact.text}`} className={`tm-chat-share-card-fact${fact.icon === 'score' ? ' tm-chat-share-card-fact-score' : ''}`}>
                   <Icon size={14} strokeWidth={2} aria-hidden="true" />
                   <span>{fact.text}</span>
                 </li>
@@ -106,6 +112,7 @@ function ChatShareCardFull({ model }: { model: ChatShareCardModel }) {
             })}
           </ul>
         ) : null}
+        {model.caption ? <p className="tm-chat-share-card-caption">{model.caption}</p> : null}
       </div>
       {model.href ? (
         <div className="tm-chat-share-card-action">
@@ -124,7 +131,9 @@ function ChatShareCardRow({ model }: { model: ChatShareCardModel }) {
   const content = (
     <>
       <span className="tm-chat-share-thumb">
-        {image ? (
+        {model.kind === 'player_card' ? (
+          <AvatarImage kind="user" imageUrl={image?.url ?? null} size={THUMB_SIZE} radius="var(--radius-control)" />
+        ) : image ? (
           // eslint-disable-next-line @next/next/no-img-element -- keeps a plain <img>; only src is shrunk through optimizedImageSrc.
           <img className="tm-chat-share-thumb-img" src={optimizedImageSrc(image.url, THUMB_SIZE)} alt="" loading="lazy" onError={onError} />
         ) : (

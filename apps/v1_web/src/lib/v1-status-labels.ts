@@ -581,6 +581,20 @@ export const COMPETITION_STAGE_LABEL: Record<CompetitionStage, string> = {
  */
 export const TOURNAMENT_ONGOING_CARD_LABEL = '대회 진행 중';
 
+/** Player card tier names (`PlayerCard.tier`); the card face and the chat card read the same words. */
+export const PLAYER_CARD_TIER_LABEL = {
+  bronze: '브론즈',
+  silver: '실버',
+  gold: '골드',
+  legend: '레전드',
+  special: '스페셜',
+} as const;
+
+/** Tier name for a tier code that arrives as a plain string; a code this build does not know has no name (null). */
+export function playerCardTierLabel(tier: string | null): string | null {
+  return tier !== null && Object.hasOwn(PLAYER_CARD_TIER_LABEL, tier) ? PLAYER_CARD_TIER_LABEL[tier as keyof typeof PLAYER_CARD_TIER_LABEL] : null;
+}
+
 // ── Chat share cards ────────────────────────────────────────────────────────
 // The server sends state, kind and viewer relation as codes only; the wording lives here so the card, the one-liner and
 // the accessible name say the same thing.
@@ -591,6 +605,11 @@ const CHAT_SHARE_KIND_NOUN: Record<V1ChatShareKind, { noun: string; copula: stri
   match: { noun: '매치', copula: '예요' },
   team_match: { noun: '팀 매치', copula: '예요' },
   team: { noun: '팀', copula: '이에요' },
+  team_invite: { noun: '팀 초대', copula: '예요' },
+  // A card cannot tell a tournament from a league once it is hidden, so both are named.
+  tournament: { noun: '대회·리그', copula: '이에요' },
+  fixture: { noun: '경기', copula: '예요' },
+  player_card: { noun: '선수 카드', copula: '예요' },
 };
 
 const CHAT_SHARE_KIND_HEAD: Record<V1ChatShareKind, string> = {
@@ -598,6 +617,10 @@ const CHAT_SHARE_KIND_HEAD: Record<V1ChatShareKind, string> = {
   match: '매치',
   team_match: '팀 매치',
   team: '팀',
+  team_invite: '팀 초대',
+  tournament: '대회·리그',
+  fixture: '경기',
+  player_card: '선수 카드',
 };
 
 /** Kind label in the card head: "매치 공유". */
@@ -607,11 +630,15 @@ export function chatShareKindLabel(kind: V1ChatShareKind): string {
 
 /** State chip text of an expanded card; collapsed states are drawn as one line, so they have no chip (null). */
 export function chatShareStateLabel(kind: V1ChatShareKind, state: V1ChatShareLiveState): string | null {
+  // null: this kind has nothing to say in that state (a player card is always there; a fixture has no sign-up).
   switch (state) {
     case 'open':
-      return { team_schedule: '예정', match: '모집 중', team_match: '상대 모집 중', team: '팀원 모집 중' }[kind];
+      return {
+        team_schedule: '예정', match: '모집 중', team_match: '상대 모집 중', team: '팀원 모집 중',
+        team_invite: '초대 유효', tournament: tournamentStatusLabel('open'), fixture: null, player_card: null,
+      }[kind];
     case 'closing_soon':
-      return '마감 임박';
+      return kind === 'team_invite' ? '만료 임박' : '마감 임박';
     case 'matched':
       return '상대 확정';
     case 'live':
@@ -619,7 +646,10 @@ export function chatShareStateLabel(kind: V1ChatShareKind, state: V1ChatShareLiv
     case 'ended':
       return matchPhaseLabel('ended');
     case 'scheduled':
-      return { team_schedule: matchPhaseLabel('scheduled'), match: '진행 확정', team_match: '일정 미정', team: '예정' }[kind];
+      return {
+        team_schedule: matchPhaseLabel('scheduled'), match: '진행 확정', team_match: '일정 미정', team: '예정',
+        team_invite: null, tournament: COMPETITION_STAGE_LABEL.preparing, fixture: matchPhaseLabel('scheduled'), player_card: null,
+      }[kind];
     case 'dissolved':
       return '해체된 팀';
     case 'closed':

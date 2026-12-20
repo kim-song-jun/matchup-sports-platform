@@ -2646,6 +2646,9 @@ export type V1ChatRoom = {
   mutedUntil?: string | null;
 };
 
+/** `GET .../messages?direction=after&receiptsFrom=` — one of the viewer's own messages and its current unread count. */
+export type V1ChatMessageReceipt = { messageId: string; unreadCount: number };
+
 export type V1ChatMessage = {
   messageId: string;
   sender: {
@@ -2658,7 +2661,10 @@ export type V1ChatMessage = {
   content: string | null;
   /** 사진 메시지의 업로드 경로(`/uploads/...`). 숨김·삭제 메시지이거나 업로드가 지워졌으면 null (Task 181). */
   imageUrl?: string | null;
-  /** Share card: the stored snapshot with the read-time state (`live`) on top. Null for a hidden or deleted message. */
+  /**
+   * Share card: the stored snapshot with the read-time state (`live`) on top. Null for a hidden or deleted message.
+   * A `text` message carries one too when its address became a card (`source: 'link'`); `content` is then the original text.
+   */
   shareCard?: V1ChatShareCard | null;
   /** 파일 메시지(이름·크기만). 받기는 참여자 인증 경로 — `chatMessageFileUrl`. 숨김·삭제면 null (Task 181 ③). */
   file?: V1ChatFile | null;
@@ -2703,8 +2709,11 @@ export type V1ChatRoomResolveResult = {
   route: string;
 };
 
-/** What the + panel can send. Mirrors the server's `ChatShareKind` (`chat/share-cards/share-card.types.ts`). */
-export type V1ChatShareKind = 'team_schedule' | 'match' | 'team_match' | 'team';
+/** What the + panel can send (`share: { kind, targetId }`). */
+export type V1ChatSharePickableKind = 'team_schedule' | 'match' | 'team_match' | 'team';
+
+/** Every kind a card can have. Mirrors the server's `ChatShareKind`; the last four exist only from a pasted Teameet address. */
+export type V1ChatShareKind = V1ChatSharePickableKind | 'team_invite' | 'tournament' | 'fixture' | 'player_card';
 
 export type V1ChatFile = { name: string; size: number; mimeType: string };
 
@@ -2724,11 +2733,15 @@ export type V1ChatShareCardLive = {
   capacity: { filled: number; total: number | null } | null;
   /** Application, recruitment or RSVP deadline. */
   deadlineAt: string | null;
-  /** Official result of a competition match only; no kind sent today carries one. */
+  /** Official result of a competition fixture only; null when its public policy hides scores. */
   score: { home: number; away: number } | null;
   recruitment: { positions: string[]; ageGroups: string[]; message: string | null; endsAt: string } | null;
   guest: { state: 'OPEN' | 'CLOSED' | 'FILLED'; slots: number; closesAt: string } | null;
-  extra: null;
+  /**
+   * `player_card`: the numbers as of sharing (`expiresAt` null). `team_invite`: only `expiresAt` is meaningful, the numbers
+   * are placeholders. Null on every other kind.
+   */
+  extra: { overall: number | null; appearances: number; tier: string | null; expiresAt: string | null } | null;
 };
 
 export type V1ChatShareViewerCode = 'host' | 'participant' | 'requested' | 'approved' | 'rejected' | 'team_member' | 'team_operator';
@@ -2746,7 +2759,7 @@ export type V1ChatShareCard = {
   place: string | null;
   sub: string | null;
   route: string;
-  source: 'pick';
+  source: 'pick' | 'link';
   sport: { code: string } | null;
   image: { url: string; shape: 'wide' | 'avatar' } | null;
   live: V1ChatShareCardLive | null;

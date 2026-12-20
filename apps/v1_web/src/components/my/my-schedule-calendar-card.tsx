@@ -36,13 +36,18 @@ const SWIPE_PX = 40;
 const monthDay = (dateKey: string) => `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
 
 /** 마이페이지의 일정 — 내가 속한 모든 팀의 일정(`/me/schedule`). 폰·앱은 한 주, 넓은 화면은 월 달력. */
-export function MyScheduleCalendarCard({ now }: { /** 시험용 — 오늘을 고정한다. */ now?: Date }) {
+export function MyScheduleCalendarCard({ now, reveal = true }: {
+  /** 시험용 — 오늘을 고정한다. */
+  now?: Date;
+  /** false 면 조회만 하고 아무것도 그리지 않는다 — 위의 덩어리가 자리를 잡은 뒤에 그려 밀리지 않게 한다. */
+  reveal?: boolean;
+}) {
   const wide = useMediaQuery(LG_UP_MEDIA_QUERY);
-  return wide ? <MyScheduleMonthCard now={now} /> : <MyScheduleWeek now={now} />;
+  return wide ? <MyScheduleMonthCard now={now} reveal={reveal} /> : <MyScheduleWeek now={now} reveal={reveal} />;
 }
 
 /** 한 주 보기. 옆으로 밀거나 화살표로 주를 넘긴다. */
-function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
+function MyScheduleWeek({ now: nowProp, reveal }: { now?: Date; reveal: boolean }) {
   const now = useMemo(() => nowProp ?? new Date(), [nowProp]);
   const today = todayKey(now);
   const [anchor, setAnchor] = useState(today);
@@ -74,6 +79,7 @@ function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
   const helpId = useId();
   const [helpOpen, setHelpOpen] = useState(false);
 
+  if (!reveal) return null;
   return (
     <section className="tm-my-block" aria-labelledby={titleId}>
       <div className="tm-my-block-head">

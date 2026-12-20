@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { buildPhoneVerifyHref } from '@/components/auth/phone-verification/phone-verify-route';
 import { AnswerButtons } from '@/components/teams/team-schedule-calendar';
@@ -27,13 +27,17 @@ const NO_DEADLINE = Number.MAX_SAFE_INTEGER;
 const reviewDue = (completedAt: string | null | undefined) =>
   completedAt ? Date.parse(completedAt) + REVIEW_WINDOW_MS : NO_DEADLINE;
 
+/** 조회가 아직 답이 없어도 이만큼 지나면 도착한 것만으로 그린다 — 요청 하나가 멎어도 영역이 비지 않게. */
+export const MY_TODO_SETTLE_CAP_MS = 2500;
+
 /**
- * 마이페이지 「지금 처리할 것」 — 본인인증, 참석 응답, 남은 후기, 받은 초대를 급한 순으로 모은다.
- * 본인인증(안 하면 신청이 막힌다)이 맨 위, 그다음 마감이 빠른 순, 마감이 없는 초대가 맨 아래.
- * 처리할 것이 하나도 없으면 섹션 자체를 그리지 않는다.
+ * 「지금 처리할 것」이 기대는 조회 셋(일정·초대·후기). 호출 지점을 하나로 둔다 — 호출마다 `now` 가 달라
+ * 일정 조회 키(`to`)가 갈라져 같은 요청이 한 번 더 나간다.
+ * `settled` 는 셋 모두 답(실패 포함)이 오면 마운트 동안 켜진 채 유지된다(래치) — 실패한 조회가 다시 불러오며 pending 으로
+ * 돌아가거나 세션 힌트(`hasStoredV1Session`)가 바뀌어도 스켈레톤이 다시 서지 않는다. 답이 늦어도 상한 뒤에는 켠다.
  */
-export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?: boolean; /** 시험용 */ now?: Date }) {
-  const now = useMemo(() => nowProp ?? new Date(), [nowProp]);
+export function useMyTodoSources() {
+  const now = useMemo(() => new Date(), []);
   const schedule = useV1MySchedule({
     from: new Date(`${todayKey(now)}T00:00:00+09:00`).toISOString(),
     // 렌더마다 값이 바뀌지 않게 `now`(고정)에서 계산한다.
@@ -41,10 +45,32 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
     status: 'scheduled',
     limit: 100,
   });
-  const invitationQuery = useV1ReceivedInvitations();
+  const invitations = useV1ReceivedInvitations();
+  const reviews = usePendingReviewsSummary();
+  const [latched, setLatched] = useState(false);
+  const answered = !schedule.isPending && !invitations.isPending && !reviews.loading;
+  // 렌더 중 상태 갱신 — effect 로 미루면 답이 온 렌더가 스켈레톤으로 한 번 더 그려진다.
+  if (answered && !latched) setLatched(true);
+  useEffect(() => {
+    if (latched) return undefined;
+    const timer = setTimeout(() => setLatched(true), MY_TODO_SETTLE_CAP_MS);
+    return () => clearTimeout(timer);
+  }, [latched]);
+  return { now, schedule, invitations, reviews, settled: latched };
+}
+
+export type MyTodoSources = ReturnType<typeof useMyTodoSources>;
+
+/**
+ * 마이페이지 「지금 처리할 것」 — 본인인증, 참석 응답, 남은 후기, 받은 초대를 급한 순으로 모은다.
+ * 본인인증(안 하면 신청이 막힌다)이 맨 위, 그다음 마감이 빠른 순, 마감이 없는 초대가 맨 아래.
+ * 처리할 것이 하나도 없으면 섹션 자체를 그리지 않는다.
+ */
+export function MyTodoSection({ phoneVerified, sources }: { phoneVerified?: boolean; sources: MyTodoSources }) {
+  const { now, schedule, invitations: invitationQuery, reviews } = sources;
   const invitations = invitationQuery.data?.items ?? [];
   const wide = useMediaQuery(LG_UP_MEDIA_QUERY);
-  const { eventRemaining, eventItems, tournamentItems } = usePendingReviewsSummary();
+  const { eventRemaining, eventItems, tournamentItems } = reviews;
   const [showAll, setShowAll] = useState(false);
   const titleId = useId();
   const listId = useId();

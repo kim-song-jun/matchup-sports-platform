@@ -357,6 +357,7 @@ type AdminListSummary = {
 `POST /admin/team-matches/:id/status` (owner/ops) rejects fixtures with either `leagueId` or `tournamentId` with HTTP 409 `COMPETITION_TEAM_MATCH_STATUS_MANAGED`, after locking and loading the target and before any status/audit write. Manage those fixtures through competition operations; generic status updates would bypass Game/schedule consistency. Friendly updates retain both action and status-change logs. Direct `completed` remains independently forbidden with `TEAM_MATCH_COMPLETION_ADMIN_FORBIDDEN`.
 
 Admin team-match list also accepts optional `kind=friendly|league|tournament`; DTO whitelist rejects other values. Friendly means both IDs null; league means non-null `leagueId`; tournament means null `leagueId` and non-null `tournamentId`. Pagination totals and status facets share this category filter (status itself remains excluded from status facets).
+The admin web team-match list sends `kind=friendly` when its URL has no `kind`, and omits `kind` only for its explicit 전체 choice; the API itself is unchanged and a request without `kind` still returns every category.
 
 ### Team-match status changes (2026-10-13, Task 181)
 - owner/ops only; existing service authorization and row locking remain. League/tournament fixtures return `COMPETITION_TEAM_MATCH_STATUS_MANAGED` (409).

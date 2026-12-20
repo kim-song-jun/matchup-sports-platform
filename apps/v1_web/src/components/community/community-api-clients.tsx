@@ -41,7 +41,8 @@ import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
 import { chatRoomContextSub, chatRoomDestinationLabel, chatRoomTypeLabel } from '@/lib/chat-route';
 import { displayInitials } from '@/lib/display-initials';
-import { CHAT_MESSAGE_MAX_LENGTH, MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
+import { MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
+import { CHAT_MESSAGE_MAX_LENGTH, chatMessageLength } from './chat-message-limit';
 import { composerBlockFromSendError, describeChatComposerBlock, describeChatRoomLoadError, pickChatRoomLoadError } from './chat-room-load-error';
 
 type ChatCategory = ChatRoomModel['type'] | '전체';
@@ -326,7 +327,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
     // Until the viewer is known there is no sender to file the bubble under, so sending waits (the button stays disabled).
     onSend: outbox.ready ? () => {
       const content = draft.trim();
-      if (!content) return;
+      if (!content || chatMessageLength(content) > CHAT_MESSAGE_MAX_LENGTH) return;
       // 말풍선이 바로 뜨므로 입력칸도 바로 비운다. 실패하면 그 말풍선에서 다시 보내거나 지운다.
       if (outbox.send(content)) setDraft('');
     } : undefined,
@@ -337,7 +338,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
       const entry = failedTexts.find((candidate) => candidate.clientId === id);
       if (!entry) return;
       const restored = draft.trim() ? `${draft.trimEnd()}\n${entry.content}` : entry.content;
-      if (restored.length > CHAT_MESSAGE_MAX_LENGTH) {
+      if (chatMessageLength(restored) > CHAT_MESSAGE_MAX_LENGTH) {
         setRestoreNotice('쓰던 글과 합치면 너무 길어요. 쓰던 글을 먼저 보내거나 줄인 뒤 다시 눌러 주세요.');
         return;
       }

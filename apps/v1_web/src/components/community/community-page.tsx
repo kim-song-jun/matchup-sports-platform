@@ -15,7 +15,8 @@ import { optimizedCssUrl, optimizedImageSrc } from '@/lib/assets';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-message-time';
-import { CHAT_MESSAGE_MAX_LENGTH, ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
+import { CHAT_MESSAGE_COUNTER_FROM, CHAT_MESSAGE_MAX_LENGTH, chatMessageLength } from './chat-message-limit';
+import { ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
 import { NotificationDetailSheet } from './notification-detail-sheet';
 import { NotificationTypeIcon, notificationTypeLabel, notificationVisualType } from './notification-visual';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, NotificationModel, NotificationsViewModel } from './community.types';
@@ -156,6 +157,9 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   const composerDisabled = model.status !== 'ready' || Boolean(model.inputLockedMessage);
   const plusDisabled = composerDisabled || !model.onPickImages;
   const lastMessageId = model.messages.at(-1)?.id;
+  const draftLength = chatMessageLength(model.draft ?? '');
+  const overLimit = draftLength > CHAT_MESSAGE_MAX_LENGTH;
+  const counterId = useId();
 
   useLayoutEffect(() => {
     const thread = threadRef.current;
@@ -412,6 +416,13 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
         {model.sendingImages ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '4px 16px' }}>사진을 보내는 중이에요…</div> : null}
         {model.sendingFile ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '4px 16px' }}>파일을 보내는 중이에요…</div> : null}
         {model.imageNotice ? <div className="tm-text-caption" role="status" style={{ textAlign: 'center', color: 'var(--orange700)', padding: '4px 16px' }}>{model.imageNotice}</div> : null}
+        {!model.readOnlyNotice && draftLength >= CHAT_MESSAGE_COUNTER_FROM ? (
+          <div id={counterId} className="tm-text-caption" role="status" style={{ textAlign: 'center', color: overLimit ? 'var(--orange700)' : 'var(--text-muted)', padding: '4px 16px' }}>
+            {overLimit
+              ? `${draftLength - CHAT_MESSAGE_MAX_LENGTH}자 넘었어요. 글을 줄이면 보낼 수 있어요.`
+              : `남은 ${CHAT_MESSAGE_MAX_LENGTH - draftLength}자`}
+          </div>
+        ) : null}
         {/* [P2 마이크로인터랙션] justSent: Send → Check 아이콘 + tm-complete-check 애니메이션 (0.4s) */}
         {model.readOnlyNotice ? (
           <p className="tm-chat-readonly-notice tm-text-label" role="note">{model.readOnlyNotice}</p>
@@ -438,7 +449,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             onChange={(event) => model.onDraftChange?.(event.target.value)}
             placeholder={model.inputLockedMessage ?? '메시지 입력'}
             aria-label="메시지 입력"
-            maxLength={CHAT_MESSAGE_MAX_LENGTH}
+            aria-describedby={draftLength >= CHAT_MESSAGE_COUNTER_FROM ? counterId : undefined}
             disabled={model.status !== 'ready' || Boolean(model.inputLockedMessage)}
             onKeyDown={(event) => {
               // Enter 전송 · Shift+Enter 줄바꿈(카카오톡 PC 와 같다). 한글 조합 중 Enter(isComposing,
@@ -457,7 +468,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             type="button"
             aria-label={justSent ? '전송 완료' : '전송'}
             aria-busy={model.sending}
-            disabled={!model.onSend || model.sending || model.status !== 'ready' || Boolean(model.inputLockedMessage) || !model.draft?.trim()}
+            disabled={!model.onSend || model.sending || model.status !== 'ready' || Boolean(model.inputLockedMessage) || !model.draft?.trim() || overLimit}
             onClick={model.onSend}
             {...gaClick('chat_send')}
           >

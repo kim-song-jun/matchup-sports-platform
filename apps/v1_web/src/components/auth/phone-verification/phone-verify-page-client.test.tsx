@@ -112,7 +112,9 @@ describe('PhoneVerifyPageClient — 인증 대상 번호 확인·수정', () => 
 
     wrap(<PhoneVerifyPageClient />);
 
-    expect(screen.getByLabelText('휴대폰 번호')).toBeInTheDocument();
+    const phone = screen.getByLabelText('휴대폰 번호');
+    expect(phone).toHaveAttribute('type', 'tel');
+    expect(phone).toHaveAttribute('autocomplete', 'tel-national');
     expect(screen.queryByText('인증번호를 받을 번호')).not.toBeInTheDocument();
   });
 });

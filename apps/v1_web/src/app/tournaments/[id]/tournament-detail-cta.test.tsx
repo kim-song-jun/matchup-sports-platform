@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OtherTeamApplicationLink, ApplyCTA, TournamentDetailView, getBracketEntryCtaLabel, showsNextLeagueInvite } from './tournament-detail-client';
-import type { V1TournamentDetail, V1TournamentGroup, V1TournamentRegistration, V1TournamentStatus } from '@/types/api';
+import type { V1TournamentDetail, V1TournamentFixture, V1TournamentGroup, V1TournamentRegistration, V1TournamentStatus } from '@/types/api';
 import { makeDetailFixture } from '@/test/msw/scoreboard-fixtures';
 
 /**
@@ -256,6 +256,50 @@ describe('정규 리그 LIVE — 한국 시간 경기 당일', () => {
     expect(cancel).toHaveBeenCalledWith(midnightTimer);
     schedule.mockRestore();
     cancel.mockRestore();
+  });
+});
+
+describe('대회 LIVE — 뛰는 대진이 있거나 한국 시간 경기 당일일 때만', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function fixture(scheduledAt: string | null, liveStatus: V1TournamentFixture['liveStatus'] = 'scheduled'): V1TournamentFixture {
+    return {
+      id: 'fx-1', groupId: null, round: 'R1', fixtureNumber: 1, legNumber: 1, scheduledAt, venue: null,
+      status: 'scheduled', liveStatus,
+      homeRegistrationId: null, homeTeamId: 'a', homeTeamName: 'A팀', homeTeamLogoUrl: null,
+      awayRegistrationId: null, awayTeamId: 'b', awayTeamName: 'B팀', awayTeamLogoUrl: null,
+      homeSlotLabel: null, awaySlotLabel: null, result: null, videos: [],
+    };
+  }
+  const tournament = (...fixtures: V1TournamentFixture[]) =>
+    makeTournament({ id: 'cup-day', status: 'in_progress', format: 'knockout', fixtures });
+
+  it.each([
+    { name: '남은 경기가 다른 날 하나뿐', fixtures: [fixture('2026-10-27T01:00:00.000Z')], live: false },
+    { name: '대진이 아직 없다', fixtures: [], live: false },
+    { name: '오늘 경기가 있다(KST 19일 21:00)', fixtures: [fixture('2026-10-19T12:00:00.000Z')], live: true },
+    { name: 'KST 20일 00:00 경기는 오늘이 아니다', fixtures: [fixture('2026-10-19T15:00:00.000Z')], live: false },
+    { name: '오늘 경기라도 취소됐다', fixtures: [fixture('2026-10-19T05:00:00.000Z', 'cancelled')], live: false },
+    { name: '날짜가 없는 대진', fixtures: [fixture(null)], live: false },
+    { name: '자정을 넘겨 지금 뛰는 대진(다른 날 시작)', fixtures: [fixture('2026-10-18T14:00:00.000Z', 'live')], live: true },
+  ])('$name: LIVE $live', ({ fixtures, live }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-19T03:00:00Z') });
+    render(<TournamentDetailView tournament={tournament(...fixtures)} myRegistration={null} />);
+    // 모바일 상단 입구와 데스크톱 레일, 둘 다 같은 판정이다. 문구는 그대로 두고 LIVE 칩만 뺀다.
+    expect(screen.queryAllByText('LIVE')).toHaveLength(live ? 2 : 0);
+    expect(screen.getAllByText('진행 중인 대회 보기')).toHaveLength(2);
+  });
+
+  // 본문의 참가비 줄은 데스크톱에서 숨겨져 레일이 유일한 자리다 — LIVE 가 아니어도 레일에 남아야 한다.
+  it.each([
+    { name: '오늘 경기 없음(중립 레일)', fixtures: [] as V1TournamentFixture[] },
+    { name: '오늘 경기 있음(LIVE 레일)', fixtures: [fixture('2026-10-19T05:00:00.000Z')] },
+  ])('$name: 데스크톱 레일에 참가비가 있다', ({ fixtures }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-19T03:00:00Z') });
+    render(<TournamentDetailView tournament={{ ...tournament(...fixtures), entryFee: 30000 }} myRegistration={null} />);
+    const rail = screen.getByRole('complementary', { name: '대회 진행 상태' });
+    expect(within(rail).getByText('참가비')).toBeInTheDocument();
+    expect(within(rail).getByText('30,000원')).toBeInTheDocument();
   });
 });
 

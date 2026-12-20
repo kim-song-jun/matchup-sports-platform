@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
@@ -492,15 +491,16 @@ describe('텍스트 낙관적 전송', () => {
     expect(posts).toEqual(['내 글']);
   });
 
-  it('입력칸은 서버 한도(2000자)를 넘겨 받지 않는다', async () => {
-    const user = userEvent.setup();
-    await openRoom();
-    const input = screen.getByLabelText('메시지 입력');
+  it('서버 한도(2000자)를 넘긴 글은 입력창에 그대로 두고 보내지 않는다 — 말풍선도 만들지 않는다', async () => {
+    acceptPosts();
+    const client = await openRoom();
 
-    await user.click(input);
-    await user.paste('가'.repeat(2100));
+    const input = type('가'.repeat(2001));
 
-    expect(input).toHaveValue('가'.repeat(2000));
+    expect(input).toHaveValue('가'.repeat(2001));
+    expect(screen.getByRole('button', { name: '전송' })).toBeDisabled();
+    expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0);
+    expect(posts).toEqual([]);
   });
 
   it('실패한 말풍선이 여럿이어도 이름으로 어느 글인지 가려 지울 수 있다', async () => {
@@ -598,11 +598,26 @@ describe('실패한 말풍선의 동작은 다시 보내 볼 만한 실패인지
 
     fireEvent.click(within(failed).getByRole('button', { name: '고쳐서 다시 보내기' }));
 
-    expect(screen.getByRole('status')).toHaveTextContent('쓰던 글과 합치면 너무 길어요.');
+    // The length counter is a status line too; the notice is its own one.
+    expect(screen.getByText(/^쓰던 글과 합치면 너무 길어요\./)).toHaveAttribute('role', 'status');
     // 아무것도 잃지 않는다: 말풍선도, 쓰던 글도 그대로다.
     expect(failedGroups()).toHaveLength(1);
     expect(input).toHaveValue('가'.repeat(1999));
     fireEvent.change(input, { target: { value: '' } });
+    expect(screen.queryByText(/쓰던 글과 합치면/)).not.toBeInTheDocument();
+  });
+
+  it('합친 길이는 서버처럼 센다 — 이모지는 한 글자라 UTF-16 으로 2000을 넘어도 되돌린다', async () => {
+    const failed = await failWith(() => failure(400, 'VALIDATION_FAILED', '글이 너무 길어요.'));
+    const input = screen.getByLabelText('메시지 입력');
+    // 1000 emoji: 2000 UTF-16 units, 1000 characters for the API.
+    const emoji = '😀'.repeat(1000);
+    fireEvent.change(input, { target: { value: emoji } });
+
+    fireEvent.click(within(failed).getByRole('button', { name: '고쳐서 다시 보내기' }));
+
+    expect(input).toHaveValue(`${emoji}\n고칠 글`);
+    expect(failedGroups()).toHaveLength(0);
     expect(screen.queryByText(/쓰던 글과 합치면/)).not.toBeInTheDocument();
   });
 });

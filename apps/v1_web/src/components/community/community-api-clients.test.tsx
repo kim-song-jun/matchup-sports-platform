@@ -808,6 +808,28 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     expect(mutateAsync).toHaveBeenCalledWith({ content: '안녕\n반가워요', clientMessageId: expect.stringMatching(/^[A-Za-z0-9-]{1,64}$/) });
   });
 
+  it('Enter 는 2000자까지만 보내고 그보다 길면 서버 호출 없이 멈춘다', () => {
+    // Text goes out through the outbox, which posts with mutateAsync as soon as the bubble is added.
+    const mutate = vi.fn().mockResolvedValue({ messageId: 'msg-1', sentAt: '2026-12-20T10:00:00.000Z', status: 'sent' });
+    hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn(), mutateAsync: mutate });
+    hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
+    renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
+    const input = screen.getByLabelText('메시지 입력');
+
+    fireEvent.change(input, { target: { value: '가'.repeat(2001) } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mutate).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '가'.repeat(2000) } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mutate).toHaveBeenCalledTimes(1);
+
+    // ❤️ is 2 UTF-16 units but 1 character for the API validator, so 1001 of them are accepted.
+    fireEvent.change(input, { target: { value: '❤️'.repeat(1001) } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mutate).toHaveBeenCalledTimes(2);
+  });
+
   describe('사진 보내기 (Task 181)', () => {
     const photos = (count: number) => Array.from({ length: count }, (_, i) => new File([`p${i}`], `p${i}.jpg`, { type: 'image/jpeg' }));
     function arrange(uploadMutateAsync: ReturnType<typeof vi.fn>) {

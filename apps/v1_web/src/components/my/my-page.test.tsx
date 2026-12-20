@@ -61,6 +61,7 @@ describe('MyInvitationsPageView — 받은 초대 아이템별 처리 상태', (
           message: null,
           dateLabel: '7월 1일',
           actionPending: true,
+          actionError: null,
         },
         {
           invitationId: 'inv-b',
@@ -71,6 +72,7 @@ describe('MyInvitationsPageView — 받은 초대 아이템별 처리 상태', (
           message: null,
           dateLabel: '7월 2일',
           actionPending: false,
+          actionError: null,
         },
       ],
       onAccept,

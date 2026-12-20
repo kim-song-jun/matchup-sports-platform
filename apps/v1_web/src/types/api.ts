@@ -771,6 +771,8 @@ export type V1Match = {
     applicationId: string | null;
     participantId: string | null;
     participantStatus?: 'active' | 'completed' | 'no_show' | 'cancelled' | 'removed' | null;
+    /** 호스트가 승인을 취소했을 때(`state: 'cancelled_by_host'`) 호스트가 남긴 사유. 상세 응답에만 있다. */
+    endedReason?: string | null;
     canApply: boolean;
     ctaLabel?: string;
     disabledReason?: string | null;

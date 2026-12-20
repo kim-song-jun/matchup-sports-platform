@@ -1,4 +1,5 @@
-import type { V1ChatRoomTeamContact } from '@/types/api';
+import type { ChatShareCardModel } from '@/lib/chat-share-card';
+import type { V1ChatRoomTeamContact, V1ChatShareKind } from '@/types/api';
 
 export type ChatRoomModel = {
   id: string;
@@ -55,26 +56,17 @@ export type ChatListViewModel = {
   };
 };
 
-/** 말풍선에 그리는 공유 카드. href 는 서버가 준 대상 화면 경로다. */
-export type ChatShareCardModel = {
-  label: string;
-  title: string;
-  when: string | null;
-  place: string | null;
-  sub: string | null;
-  href: string;
-};
-
-/** 공유 선택 시트의 한 줄. */
+/** One row of the share sheet. With `blockedReason` the row cannot be sent to this room and shows the reason instead. */
 export type ChatShareCandidate = {
-  kind: 'team_schedule' | 'match';
+  kind: V1ChatShareKind;
   targetId: string;
   title: string;
   when: string | null;
   sub: string | null;
+  blockedReason?: string;
 };
 
-/** 공유 선택 시트 — 열릴 때만 내 팀 일정·내 매치를 불러온다. */
+/** Share sheet; the four lists load only while it is open. */
 export type ChatShareSheetModel = {
   open: boolean;
   onOpen: () => void;
@@ -82,6 +74,8 @@ export type ChatShareSheetModel = {
   status: 'loading' | 'error' | 'ready';
   schedules: ChatShareCandidate[];
   matches: ChatShareCandidate[];
+  teamMatches: ChatShareCandidate[];
+  teams: ChatShareCandidate[];
   onPick: (candidate: ChatShareCandidate) => void;
   onRetry?: () => void;
 };
@@ -123,7 +117,7 @@ export type ChatRoomViewModel = {
     /** 사진 메시지. `imageUrl` 이 null 이면 볼 수 없는 사진(숨김·삭제·업로드 삭제). */
     kind?: 'image' | 'share' | 'file';
     imageUrl?: string | null;
-    /** 일정·매치 공유 카드. 없으면(숨김·삭제) body 대체 문구만 보인다. */
+    /** Share card; without it (hidden or deleted) only the body's placeholder text shows. */
     share?: ChatShareCardModel | null;
     /** 파일 메시지 — 이름·크기·받기 경로(참여자 인증). 없으면(숨김·삭제) body 대체 문구만 보인다. */
     file?: { name: string; sizeLabel: string; href: string } | null;
@@ -155,7 +149,7 @@ export type ChatRoomViewModel = {
   sendingFile?: boolean;
   /** 사진·공유 전송 실패·안내 문구. */
   imageNotice?: string;
-  /** + 패널의 "일정·매치" — 없으면 칸이 안 보인다. */
+  /** The + panel's "공유" tile; without it the tile is hidden. */
   share?: ChatShareSheetModel;
   onRetry?: () => void;
   /** 다시 불러와도 소용없는 막힘(권한 없음)일 때 재시도 대신 돌아갈 곳. */

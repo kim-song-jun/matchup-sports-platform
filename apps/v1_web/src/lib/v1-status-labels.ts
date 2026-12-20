@@ -7,7 +7,7 @@
  * 값도 안전한 한글 fallback으로 떨어지게 한다. 새 상태값 추가 시 여기만 갱신한다.
  */
 
-import type { V1InquiryReportReason, V1PlayerEligibilityMethod, V1PlayerEligibilityStatus, V1RegistrationCancelOutcome, V1TournamentRegistrationStatus, V1TournamentStatus } from '@/types/api';
+import type { V1ChatShareKind, V1ChatShareLiveState, V1ChatShareViewerCode, V1InquiryReportReason, V1PlayerEligibilityMethod, V1PlayerEligibilityStatus, V1RegistrationCancelOutcome, V1TournamentRegistrationStatus, V1TournamentStatus } from '@/types/api';
 
 /**
  * 팀 가입 신청 상태 — **관리자(검토자) 관점** 라벨.
@@ -580,3 +580,88 @@ export const COMPETITION_STAGE_LABEL: Record<CompetitionStage, string> = {
  * 필터의 상태 이름(`COMPETITION_STAGE_LABEL.ongoing`)은 두 종류가 같이 쓰므로 그대로 '진행 중'이다(2026-11-05).
  */
 export const TOURNAMENT_ONGOING_CARD_LABEL = '대회 진행 중';
+
+// ── Chat share cards ────────────────────────────────────────────────────────
+// The server sends state, kind and viewer relation as codes only; the wording lives here so the card, the one-liner and
+// the accessible name say the same thing.
+
+/** Kind noun for the one-liner plus the copula that attaches to it ("일정이에요" · "매치예요"). */
+const CHAT_SHARE_KIND_NOUN: Record<V1ChatShareKind, { noun: string; copula: string }> = {
+  team_schedule: { noun: '일정', copula: '이에요' },
+  match: { noun: '매치', copula: '예요' },
+  team_match: { noun: '팀 매치', copula: '예요' },
+  team: { noun: '팀', copula: '이에요' },
+};
+
+const CHAT_SHARE_KIND_HEAD: Record<V1ChatShareKind, string> = {
+  team_schedule: '팀 일정',
+  match: '매치',
+  team_match: '팀 매치',
+  team: '팀',
+};
+
+/** Kind label in the card head: "매치 공유". */
+export function chatShareKindLabel(kind: V1ChatShareKind): string {
+  return `${CHAT_SHARE_KIND_HEAD[kind]} 공유`;
+}
+
+/** State chip text of an expanded card; collapsed states are drawn as one line, so they have no chip (null). */
+export function chatShareStateLabel(kind: V1ChatShareKind, state: V1ChatShareLiveState): string | null {
+  switch (state) {
+    case 'open':
+      return { team_schedule: '예정', match: '모집 중', team_match: '상대 모집 중', team: '팀원 모집 중' }[kind];
+    case 'closing_soon':
+      return '마감 임박';
+    case 'matched':
+      return '상대 확정';
+    case 'live':
+      return matchPhaseLabel('live');
+    case 'ended':
+      return matchPhaseLabel('ended');
+    case 'scheduled':
+      return { team_schedule: matchPhaseLabel('scheduled'), match: '진행 확정', team_match: '일정 미정', team: '예정' }[kind];
+    case 'dissolved':
+      return '해체된 팀';
+    case 'closed':
+    case 'cancelled':
+    case 'expired':
+    case 'revoked':
+    case 'unavailable':
+      return null;
+  }
+}
+
+const CHAT_SHARE_COLLAPSED_LEAD = {
+  closed: '마감된',
+  cancelled: '취소된',
+  expired: '만료된',
+  revoked: '회수된',
+  unavailable: '볼 수 없는',
+} as const;
+
+/** States the server marks `collapsed: true`; drawn as one line instead of a chip. */
+export type ChatShareCollapsedState = keyof typeof CHAT_SHARE_COLLAPSED_LEAD;
+
+export function isChatShareCollapsedState(state: V1ChatShareLiveState): state is ChatShareCollapsedState {
+  return Object.hasOwn(CHAT_SHARE_COLLAPSED_LEAD, state);
+}
+
+/** Bold lead of the one-liner: "취소된 매치예요". */
+export function chatShareCollapsedLabel(kind: V1ChatShareKind, state: ChatShareCollapsedState): string {
+  const { noun, copula } = CHAT_SHARE_KIND_NOUN[kind];
+  return `${CHAT_SHARE_COLLAPSED_LEAD[state]} ${noun}${copula}`;
+}
+
+const CHAT_SHARE_VIEWER_LABEL: Record<V1ChatShareViewerCode, string> = {
+  host: '내가 연 매치',
+  participant: '참가 중',
+  requested: '신청했어요',
+  approved: '승인됐어요',
+  rejected: '거절됐어요',
+  team_member: '내 팀',
+  team_operator: '내가 운영하는 팀',
+};
+
+export function chatShareViewerLabel(code: V1ChatShareViewerCode): string {
+  return CHAT_SHARE_VIEWER_LABEL[code];
+}

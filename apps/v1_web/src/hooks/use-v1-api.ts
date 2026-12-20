@@ -730,17 +730,20 @@ export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { e
   });
 }
 
+/** `status` narrows to matches still ahead of us — the list is oldest first, so an unfiltered first page can be all past matches. */
 export function useV1MyTeamMatchesInfinite(
-  scope: 'applied' | 'created',
-  options?: { enabled?: boolean },
+  scope: 'applied' | 'created' | 'all',
+  options?: { enabled?: boolean; status?: 'recruiting' | 'matched' },
 ) {
+  const status = options?.status;
   return useInfiniteQuery({
-    queryKey: [...v1Keys.all, 'me', 'team-matches', 'infinite', scope] as const,
+    queryKey: [...v1Keys.all, 'me', 'team-matches', 'infinite', scope, ...(status ? [status] : [])] as const,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       v1Get<CursorPage<V1MyTeamMatch>>('/me/team-matches', {
         scope,
         limit: 50,
+        ...(status ? { status } : {}),
         ...(pageParam ? { cursor: pageParam } : {}),
       }),
     getNextPageParam: (last) =>

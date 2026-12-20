@@ -1,6 +1,6 @@
 # Task 20261220: 채팅 공유 카드 v2 (서버 계약부터)
 
-Status: In Progress (PR1 서버 계약)
+Status: In Progress (PR1 서버 계약 머지 · PR2 웹 카드 리뷰 중)
 **Owner**: Planning team → backend-data-dev (PR1) → frontend-ui-dev (PR2)
 **Created**: 2026-12-20
 
@@ -17,7 +17,8 @@ Status: In Progress (PR1 서버 계약)
 - [x] #2829 가 넣은 것(방 청중 가림·손상 스냅숏 일반 문구·신고 스냅숏·팀 일정 알림 무제목·전화번호 가림·방 목록 미리보기)을 그대로 유지하고 옛 함수는 같은 PR 에서 지운다.
 - [x] 읽기 질의 상한: 카드가 있는 페이지에 종류별 한 묶음, 메시지 수와 무관(Prisma 호출 ≤ 9). 카드가 없는 페이지에는 0.
 - [x] `chat:message` 소켓·POST 응답은 방 기준 스냅숏(per-reader 값 없음)이고, 웹이 목록을 다시 받아야 하는 신호는 `shareCard.live === null`.
-- [ ] (PR2) 웹 카드 컴포넌트·접힌 줄·피커 4탭, (PR3) 주소 해석·4종 추가, (PR4) 팀 방 참석 응답.
+- [x] (PR2) 웹 카드 컴포넌트·접힌 줄·피커 4탭.
+- [ ] (PR3) 주소 해석·4종 추가, (PR4) 팀 방 참석 응답.
 
 ## User Scenarios
 ### Scenario 1: 팀 매치·팀 카드 보내기
@@ -45,7 +46,7 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 - [x] 취소·삭제 팀 매치, 리그·대회 경기, 정지·없는 팀, 알 수 없는 kind 는 400 `share`.
 ### Mock data updates needed
 - [x] `ChatService` 생성자·테스트 모듈에 `ShareCardResolver`·`ShareCardOverlay` 추가, 공유 카드 mock 행에 `sport`·`startAt`·`state` 칸 추가.
-- [ ] (PR2) `apps/v1_web/src/test/msw/` 채팅 카드 핸들러·타입.
+- [x] (PR2) `apps/v1_web/src/test/msw/` 채팅 카드 핸들러·타입(`chat-share-cards.ts`).
 
 ## Parallel Work Breakdown
 ### Backend
@@ -53,7 +54,7 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 - [ ] PR3: 주소 해석 + 주소 전용 4종(대회·경기·팀 초대·선수 카드).
 - [ ] PR4: 팀 방 참석 응답(`rsvp`).
 ### Frontend
-- [ ] PR2: 카드 컴포넌트·접힌 줄·피커 4탭 — UI 는 「3안 → 선택」이 끝난 결정 페이지(2026-12-20)를 따른다. 머지는 PR1 뒤.
+- [x] PR2: 카드 컴포넌트·접힌 줄·피커 4탭 — UI 는 「3안 → 선택」이 끝난 결정 페이지(2026-12-20)를 따른다. 머지는 PR1 뒤. 연달아 보낸 둘째 카드는 결정 페이지(M)의 작은 행으로 그린다(명세 4.3 의 「와이드 사진 → 아이콘 머리」 대신).
 ### Sequential
 - [ ] 머지 후 alpha 실측(상태 전이·청중), 갤러리는 PR2 에서.
 

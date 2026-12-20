@@ -7,6 +7,7 @@ import { chatOutboxFor } from '@/lib/chat-outbox-store';
 import { V1ApiError } from '@/lib/api-client';
 import { olderChatPageCursor, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
 import { chatMessagesPage } from '@/test/msw/handlers';
+import { chatShareCardFixture, chatShareRoomSnapshot, legacyChatShareCardFixture } from '@/test/msw/chat-share-cards';
 import type { CursorPage, V1ChatMessage, V1ChatRoom } from '@/types/api';
 
 const listeners: Record<string, (payload: unknown) => void> = {};
@@ -593,6 +594,9 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     ['입장·퇴장 줄', event('s-1', '2026-12-20T10:01:00.000Z', { messageType: 'system', systemEventType: 'joined' })],
     ['본문 없는 이벤트', { roomId: 'room-1', messageId: 'x-1', senderUserId: other.userId }],
     ['주소 없는 사진', event('i-1', '2026-12-20T10:01:00.000Z', { messageType: 'image' })],
+    // The room-level snapshot has no per-viewer `live`/`viewer`; only a read can overlay the card for this viewer.
+    ['상태가 덧입혀지기 전의 공유 카드', event('sh-1', '2026-12-20T10:01:00.000Z', { messageType: 'share', content: '[공유]', shareCard: chatShareRoomSnapshot(chatShareCardFixture('match')) })],
+    ['옛 서버의 일곱 칸짜리 공유 카드', event('sh-2', '2026-12-20T10:01:00.000Z', { messageType: 'share', content: '[공유]', shareCard: legacyChatShareCardFixture('match') })],
   ])('%s 은 그 메시지만 예전처럼 방을 다시 받는다', async (_name, payload) => {
     const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
     const { page, settle, cleanup } = await mountRoom(server);
@@ -602,6 +606,19 @@ describe('chat:message 를 캐시에 바로 반영', () => {
 
     expect(server.reads).toEqual({ detail: 2, messages: 2 });
     expect(page()?.items.map((item) => item.messageId)).toEqual(['b-0']);
+    cleanup();
+  });
+
+  it('상태가 덧입혀진 공유 카드는 다른 메시지처럼 바로 넣고 다시 받지 않는다', async () => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const { page, settle, cleanup } = await mountRoom(server);
+    const card = chatShareCardFixture('match', 'closing_soon');
+
+    listeners['chat:message'](event('sh-3', '2026-12-20T10:01:00.000Z', { messageType: 'share', content: '[공유]', shareCard: card }));
+    await settle();
+
+    expect(page()?.items[0]).toMatchObject({ messageId: 'sh-3', messageType: 'share', shareCard: card });
+    expect(server.reads).toEqual({ detail: 1, messages: 1 });
     cleanup();
   });
 

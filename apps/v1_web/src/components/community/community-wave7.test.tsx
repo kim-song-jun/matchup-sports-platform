@@ -6,6 +6,10 @@ import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './com
 import { resolveNextImageSrc } from '@/test/next-image';
 import { formatFileSize } from './chat-plus-panel';
 import type { ChatListViewModel, ChatRoomViewModel, NotificationsViewModel } from './community.types';
+import { toChatShareCardModel } from '@/lib/chat-share-card';
+import { chatShareCardFixture } from '@/test/msw/chat-share-cards';
+
+const NOW = new Date('2026-12-21T03:00:00.000Z');
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/chat',
@@ -221,34 +225,40 @@ describe('채팅방 + 패널 · 사진 (Task 181)', () => {
   });
 });
 
-describe('채팅방 일정·매치 공유 (Task 181 ②)', () => {
+describe('채팅방 공유 시트 (Task 181 ②, 20261220)', () => {
   const shareModel = (overrides: Partial<NonNullable<ChatRoomViewModel['share']>> = {}): NonNullable<ChatRoomViewModel['share']> => ({
     open: false,
     onOpen: vi.fn(),
     onClose: vi.fn(),
     status: 'ready',
-    schedules: [{ kind: 'team_schedule', targetId: 'sch-1', title: '토요일 친선', when: '10/4 (토) 19:00', sub: '번개 FC' }],
+    schedules: [
+      { kind: 'team_schedule', targetId: 'sch-1', title: '토요일 친선', when: '10/4 (토) 19:00', sub: '번개 FC' },
+      { kind: 'team_schedule', targetId: 'sch-2', title: '팀 전용 훈련', when: '10/5 (일) 10:00', sub: '번개 FC', blockedReason: '팀 채팅방에서만 보낼 수 있어요' },
+    ],
     matches: [{ kind: 'match', targetId: 'm-1', title: '수요일 저녁 풋살', when: '10/8 (수) 20:00', sub: '성수 풋살파크' }],
+    teamMatches: [{ kind: 'team_match', targetId: 'tm-1', title: '번개 FC 친선 경기', when: '10/11 (토) 15:00', sub: '번개 FC' }],
+    teams: [{ kind: 'team', targetId: 't-1', title: '번개 FC', when: null, sub: '풋살 · 서울 강남구' }],
     onPick: vi.fn(),
     onRetry: vi.fn(),
     ...overrides,
   });
 
-  it('+ 패널의 "일정·매치" 칸은 공유 시트를 열고 패널을 닫는다', () => {
+  it('+ 패널의 "공유" 칸은 공유 시트를 열고 패널을 닫는다', () => {
     const share = shareModel();
     renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, onPickImages: vi.fn(), share }} roomId="room-1" />);
     fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '일정·매치' }));
+    fireEvent.click(screen.getByRole('button', { name: '공유' }));
 
     expect(share.onOpen).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('group', { name: '보내기 메뉴' })).not.toBeInTheDocument();
   });
 
-  it('시트에서 팀 일정·매치 탭을 바꿔 고르면 그 항목을 넘긴다', () => {
+  it('시트의 네 탭에서 각 종류를 골라 그 항목을 넘긴다', () => {
     const share = shareModel({ open: true });
     renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, onPickImages: vi.fn(), share }} roomId="room-1" />);
-    const sheet = screen.getByRole('dialog', { name: '일정·매치 공유' });
+    const sheet = screen.getByRole('dialog', { name: '공유하기' });
+    expect(within(sheet).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['팀 일정', '매치', '팀 매치', '팀']);
 
     fireEvent.click(within(sheet).getByRole('button', { name: /토요일 친선/ }));
     expect(share.onPick).toHaveBeenCalledWith(share.schedules[0]);
@@ -257,13 +267,44 @@ describe('채팅방 일정·매치 공유 (Task 181 ②)', () => {
     expect(within(sheet).getByText('10/8 (수) 20:00 · 성수 풋살파크')).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: /수요일 저녁 풋살/ }));
     expect(share.onPick).toHaveBeenLastCalledWith(share.matches[0]);
+
+    fireEvent.click(within(sheet).getByRole('tab', { name: '팀 매치' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: /번개 FC 친선 경기/ }));
+    expect(share.onPick).toHaveBeenLastCalledWith(share.teamMatches[0]);
+
+    fireEvent.click(within(sheet).getByRole('tab', { name: '팀' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: /번개 FC/ }));
+    expect(share.onPick).toHaveBeenLastCalledWith(share.teams[0]);
   });
 
-  it('비었거나·불러오는 중이거나·실패하면 그 상태를 알리고 실패는 다시 불러온다', () => {
+  it('이 방에 보낼 수 없는 일정은 눌리지 않고 이유가 보인다', () => {
+    const share = shareModel({ open: true });
+    renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, onPickImages: vi.fn(), share }} roomId="room-1" />);
+    const sheet = screen.getByRole('dialog', { name: '공유하기' });
+
+    const blocked = within(sheet).getByRole('button', { name: /팀 전용 훈련/ });
+    expect(blocked).toBeDisabled();
+    expect(blocked).toHaveTextContent('팀 채팅방에서만 보낼 수 있어요');
+    fireEvent.click(blocked);
+    expect(share.onPick).not.toHaveBeenCalled();
+  });
+
+  it('탭마다 비었으면 그 종류에 맞는 안내를, 불러오는 중이거나 실패하면 그 상태를 알리고 실패는 다시 불러온다', () => {
     const { unmount } = renderWithClient(
-      <ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, onPickImages: vi.fn(), share: shareModel({ open: true, schedules: [] }) }} roomId="room-1" />,
+      <ChatRoomPageView
+        listModel={emptyChatList}
+        model={{ ...emptyRoom, onPickImages: vi.fn(), share: shareModel({ open: true, schedules: [], matches: [], teamMatches: [], teams: [] }) }}
+        roomId="room-1"
+      />,
     );
-    expect(screen.getByText('다가오는 팀 일정이 없어요.')).toBeInTheDocument();
+    const sheet = screen.getByRole('dialog', { name: '공유하기' });
+    expect(within(sheet).getByText('다가오는 팀 일정이 없어요.')).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('tab', { name: '매치' }));
+    expect(within(sheet).getByText('다가오는 매치가 없어요.')).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('tab', { name: '팀 매치' }));
+    expect(within(sheet).getByText('다가오는 팀 매치가 없어요.')).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('tab', { name: '팀' }));
+    expect(within(sheet).getByText('공유할 수 있는 팀이 없어요.')).toBeInTheDocument();
     unmount();
 
     const failing = shareModel({ open: true, status: 'error' });
@@ -276,14 +317,42 @@ describe('채팅방 일정·매치 공유 (Task 181 ②)', () => {
   it('공유 카드는 종류·제목·일시·장소를 보여 주고 누르면 그 화면으로 간다', () => {
     const messages: ChatRoomViewModel['messages'] = [{
       id: 's1', who: 'me', senderId: 'u1', label: '나', body: '[매치] 수요일 저녁 풋살', sentAt: '2026-10-01T01:00:00Z', kind: 'share',
-      share: { label: '매치', title: '수요일 저녁 풋살', when: '10/8 (수) 20:00', place: '성수 풋살파크', sub: null, href: '/matches/m-1' },
+      share: toChatShareCardModel(chatShareCardFixture('match', 'open', { title: '수요일 저녁 풋살', place: '성수 풋살파크' }), NOW),
     }];
     renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, messages }} roomId="room-1" />);
 
-    const card = screen.getByRole('link', { name: /매치 공유/ });
-    expect(card).toHaveAttribute('href', '/matches/m-1');
-    expect(within(card).getByText('수요일 저녁 풋살')).toBeInTheDocument();
-    expect(within(card).getByText('성수 풋살파크')).toBeInTheDocument();
+    const card = screen.getByRole('link', { name: '신청하러 가기, 수요일 저녁 풋살' });
+    expect(card).toHaveAttribute('href', '/matches/match-1');
+    const article = screen.getByRole('article', { name: '수요일 저녁 풋살' });
+    expect(within(article).getByText('성수 풋살파크')).toBeInTheDocument();
+  });
+});
+
+describe('채팅방 연달아 보낸 공유 카드', () => {
+  const card = (id: string, title: string, sender: { who: 'me' | 'other'; senderId: string } = { who: 'me', senderId: 'u1' }): ChatRoomViewModel['messages'][number] => ({
+    id, ...sender, label: '나', body: '[매치]', sentAt: '2026-10-01T01:00:00Z', kind: 'share',
+    share: toChatShareCardModel(chatShareCardFixture('match', 'open', { targetId: id, title, route: `/matches/${id}` }), NOW),
+  });
+
+  it('같은 사람의 연속 카드는 첫 카드만 크게 그리고 둘째부터 작은 행으로 줄인다', () => {
+    const messages = [card('a', '첫째 매치'), card('b', '둘째 매치'), card('c', '셋째 매치')];
+    renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, messages }} roomId="room-1" />);
+
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('article', { name: '첫째 매치' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /둘째 매치/ })).toHaveAttribute('href', '/matches/b');
+    expect(screen.getByRole('link', { name: /셋째 매치/ })).toHaveAttribute('href', '/matches/c');
+  });
+
+  it('다른 사람의 말이 끼면 다시 큰 카드로 시작한다', () => {
+    const messages = [
+      card('a', '첫째 매치'),
+      card('b', '둘째 매치', { who: 'other', senderId: 'u2' }),
+      card('c', '셋째 매치'),
+    ];
+    renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, messages }} roomId="room-1" />);
+
+    expect(screen.getAllByRole('article')).toHaveLength(3);
   });
 });
 

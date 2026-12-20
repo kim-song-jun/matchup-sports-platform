@@ -49,6 +49,11 @@ function isChatSender(value: unknown): value is V1ChatMessage['sender'] {
     && 'profileImageUrl' in value && (value.profileImageUrl === null || typeof value.profileImageUrl === 'string');
 }
 
+/** The room-level snapshot of a share card has `live`/`viewer` null — the overlaid card is per viewer, so it must be read. */
+function hasLiveOverlay(card: object | null): boolean {
+  return card !== null && 'live' in card && typeof card.live === 'object' && card.live !== null;
+}
+
 // System lines and partial payloads return null: they change participants/contact state or lack rendered fields.
 function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
   const identity = chatMessageIdentity(payload);
@@ -70,6 +75,7 @@ function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
     || typeof sentAt !== 'string' || Number.isNaN(Date.parse(sentAt))
     || !(imageUrl === null || typeof imageUrl === 'string') || !isObjectOrNull(shareCard) || !isObjectOrNull(file)) return null;
   if ((messageType === 'image' && !imageUrl) || (messageType === 'share' && !shareCard) || (messageType === 'file' && !file)) return null;
+  if (messageType === 'share' && !hasLiveOverlay(shareCard)) return null;
   return {
     ...identity,
     senderUserId,

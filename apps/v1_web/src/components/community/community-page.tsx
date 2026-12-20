@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, Check, Download, FileText, MoreHorizontal, Pin, Send, Settings } from 'lucide-react';
 import { ActionSheet } from '@/components/v1-ui/action-sheet';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
@@ -133,12 +133,22 @@ function failedMessageLabel(body: string): string {
  */
 function ChatOlderHistoryRow({ older, sentinelRef, onStart }: { older: ChatOlderHistoryModel; sentinelRef: (node: HTMLDivElement | null) => void; onStart: () => void }) {
   const pressedRef = useRef(false);
+  const leftFocusedRef = useRef(false);
+  // React detaches the ref before removing the node, so this still sees whether the button held focus as it left.
+  const buttonRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) return undefined;
+    return () => { leftFocusedRef.current = node.ownerDocument.activeElement === node; };
+  }, []);
   const status = older.status;
   useEffect(() => {
-    // The button leaves at the beginning; focus stays in the thread instead of falling to the page.
-    if (status !== 'start' || !pressedRef.current) return;
+    // The button leaves at the beginning, also when the automatic load reached it while a keyboard user sat on it:
+    // focus goes to the thread instead of the page, unless it already moved somewhere else.
+    if (status !== 'start') return;
+    const lost = pressedRef.current || leftFocusedRef.current;
     pressedRef.current = false;
-    onStart();
+    leftFocusedRef.current = false;
+    const active = document.activeElement;
+    if (lost && (!active || active === document.body)) onStart();
   }, [status, onStart]);
   if (status === 'start') {
     return (
@@ -159,6 +169,7 @@ function ChatOlderHistoryRow({ older, sentinelRef, onStart }: { older: ChatOlder
         </span>
       ) : null}
       <button
+        ref={buttonRef}
         type="button"
         className={`tm-btn tm-btn-md tm-btn-neutral${failed ? '' : ' tm-chat-older-skip'}`}
         aria-busy={status === 'loading' || undefined}

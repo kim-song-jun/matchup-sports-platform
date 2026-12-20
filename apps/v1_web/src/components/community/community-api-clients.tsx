@@ -11,7 +11,7 @@ import { normalizeNotificationHref } from '@/lib/notification-route';
 import { v1Keys } from '@/lib/query-keys';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
-import { isUnauthenticatedError } from '@/lib/api-client';
+import { isTransientFailure, isUnauthenticatedError } from '@/lib/api-client';
 import { replaceDocument } from '@/lib/navigation-history';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 import { ChatSafetyDialog, type ChatSafetyTarget } from './chat-safety-dialog';
@@ -41,7 +41,7 @@ import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
 import { chatRoomContextSub, chatRoomDestinationLabel, chatRoomTypeLabel } from '@/lib/chat-route';
 import { displayInitials } from '@/lib/display-initials';
-import { MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
+import { CHAT_MESSAGE_MAX_LENGTH, MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
 import { composerBlockFromSendError, describeChatComposerBlock, describeChatRoomLoadError, pickChatRoomLoadError } from './chat-room-load-error';
 
 type ChatCategory = ChatRoomModel['type'] | '전체';
@@ -193,6 +193,8 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   // 채팅 사진은 크기와 무관하게 다시 그려 촬영 위치(EXIF GPS)·기기 정보를 지운다.
   const uploadImages = useV1UploadImages({ stripMetadata: true });
   const [draft, setDraft] = useState('');
+  // 실패한 글을 입력창으로 되돌리려는데 쓰던 글과 합치면 한도를 넘을 때의 안내.
+  const [restoreNotice, setRestoreNotice] = useState<string>();
   const [sendingImages, setSendingImages] = useState(false);
   const uploadFile = useV1UploadChatFile();
   const [sendingFile, setSendingFile] = useState(false);
@@ -270,7 +272,9 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   // 보내기 실패 안내. 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 그리지 않는다.
   const textFailure = failedTexts.findLast((entry) => !composerBlockFromSendError(entry.error));
   const sendError =
-    textFailure
+    restoreNotice
+      ? restoreNotice
+      : textFailure
       ? (extractErrorMessageUnlessGated(textFailure.error, SEND_FAILURE_FALLBACK) ?? undefined)
       : send.isError && !composerBlockFromSendError(send.error)
         ? (extractErrorMessageUnlessGated(send.error, SEND_FAILURE_FALLBACK) ?? undefined)
@@ -311,7 +315,10 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
     sendError,
     sendGated: send.isError && isGloballyHandledError(send.error),
     sentSignal: outbox.confirmedCount,
-    onDraftChange: setDraft,
+    onDraftChange: (value) => {
+      setRestoreNotice(undefined);
+      setDraft(value);
+    },
     onSend: () => {
       const content = draft.trim();
       if (!content) return;
@@ -321,6 +328,19 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
     },
     onRetryMessage: outbox.retry,
     onDiscardMessage: outbox.discard,
+    // 다시 보내도 같은 답인 실패(4xx)는 글을 입력창으로 돌려 고치게 한다. 쓰던 글이 있으면 그 뒤에 붙인다.
+    onRestoreMessage: (id) => {
+      const entry = failedTexts.find((candidate) => candidate.clientId === id);
+      if (!entry) return;
+      const restored = draft.trim() ? `${draft.trimEnd()}\n${entry.content}` : entry.content;
+      if (restored.length > CHAT_MESSAGE_MAX_LENGTH) {
+        setRestoreNotice('쓰던 글과 합치면 너무 길어요. 쓰던 글을 먼저 보내거나 줄인 뒤 다시 눌러 주세요.');
+        return;
+      }
+      setRestoreNotice(undefined);
+      setDraft(restored);
+      outbox.discard(id);
+    },
     // 사진마다 "올리기 → 보내기"를 차례로 한다 — 말풍선이 사진별로 올라가고(카카오톡처럼), 중간에 실패해도
     // 몇 장이 갔는지 정확히 알려 다시 고를 때 앞 사진이 중복되지 않으며, 올리기만 되고 안 보내진 사진이 쌓이지 않는다.
     onPickImages: async (files) => {
@@ -524,7 +544,13 @@ function toOutboxMessageModel(entry: ChatOutboxEntry): ChatRoomViewModel['messag
     body: entry.content,
     sentAt: entry.sentAt,
     delivery: entry.status === 'sent' ? undefined : entry.status,
+    retryable: entry.status === 'failed' ? isRetryableFailure(entry.error) : undefined,
   };
+}
+
+/** 같은 글을 다시 보내 볼 만한 실패인가. 막힌 방·게이트 안내는 글이 아니라 바깥에서 풀리므로 원래 동작(다시 보내기)을 둔다. */
+function isRetryableFailure(error: unknown): boolean {
+  return isTransientFailure(error) || isGloballyHandledError(error) || composerBlockFromSendError(error) !== null;
 }
 /** 서버 채팅 파일 한도(CHAT_FILE_MAX_BYTES)와 같게. */
 const CHAT_FILE_MAX_BYTES = 10 * 1024 * 1024;

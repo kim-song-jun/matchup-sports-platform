@@ -5,9 +5,10 @@ import type { QueryClient } from '@tanstack/react-query';
  * `sending` and `failed` have no server id; `sent` has one and waits for the list to catch up.
  */
 export type ChatOutboxEntry = {
+  /** Also the `X-Client-Message-Id` of every request for this entry, so the server's echo names the entry it belongs to. */
   clientId: string;
   roomId: string;
-  /** The viewer's id when submitted; a socket echo only settles entries of its own sender. */
+  /** The viewer's id when submitted; only that viewer sees the entry, and only an echo from that sender settles it. */
   senderUserId: string | null;
   content: string;
   status: 'sending' | 'sent' | 'failed';
@@ -16,8 +17,8 @@ export type ChatOutboxEntry = {
   error: unknown;
 };
 
-/** The part of a `chat:message` text event that identifies an entry's echo. */
-export type ChatOutboxEcho = { roomId: string; senderUserId: string; content: string; messageId: string; sentAt: string };
+/** The part of a `chat:message` event that identifies the outbox entry it echoes. */
+export type ChatOutboxEcho = { roomId: string; senderUserId: string; clientMessageId: string; messageId: string; sentAt: string };
 
 type Listener = () => void;
 
@@ -39,6 +40,7 @@ export class ChatOutbox {
   }
 
   private patch(clientId: string, change: Partial<ChatOutboxEntry>): void {
+    if (!this.entries.some((entry) => entry.clientId === clientId)) return;
     this.commit(this.entries.map((entry) => (entry.clientId === clientId ? { ...entry, ...change } : entry)));
   }
 
@@ -71,6 +73,11 @@ export class ChatOutbox {
     return retrying;
   }
 
+  /** Drops every entry — the viewer changed, and a failed bubble must not reach the next account. */
+  clear(): void {
+    if (this.entries.length > 0) this.commit([]);
+  }
+
   /** Forgets failure reasons that said nothing but "the room is blocked"; the room detail is the authority again. */
   clearErrors(predicate: (error: unknown) => boolean): void {
     if (!this.entries.some((entry) => entry.status === 'failed' && predicate(entry.error))) return;
@@ -78,16 +85,18 @@ export class ChatOutbox {
   }
 
   /**
-   * Binds a text echo to the oldest still-unanswered send with the same text from the same sender, so the
-   * list never shows the bubble twice when the echo beats the POST response. False when no send matches.
+   * Binds an echo to the entry whose request carried its `clientMessageId`, whether that request is still
+   * pending or already reported a failure the server did not share. An entry the response already confirmed
+   * keeps its id, and a message id some entry already holds is never bound again. False when nothing binds.
    */
   claimEcho(echo: ChatOutboxEcho): boolean {
-    const entry = this.entries.find((candidate) => candidate.status === 'sending'
+    if (this.entries.some((candidate) => candidate.messageId === echo.messageId)) return false;
+    const entry = this.entries.find((candidate) => candidate.clientId === echo.clientMessageId
+      && candidate.status !== 'sent'
       && candidate.roomId === echo.roomId
-      && candidate.senderUserId === echo.senderUserId
-      && candidate.content === echo.content);
+      && candidate.senderUserId === echo.senderUserId);
     if (!entry) return false;
-    this.patch(entry.clientId, { status: 'sent', messageId: echo.messageId, sentAt: echo.sentAt });
+    this.patch(entry.clientId, { status: 'sent', messageId: echo.messageId, sentAt: echo.sentAt, error: null });
     return true;
   }
 }

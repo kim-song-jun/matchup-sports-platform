@@ -3,27 +3,29 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { chatOutboxFor, type ChatOutboxEntry } from '@/lib/chat-outbox-store';
-import { v1Keys } from '@/lib/query-keys';
 import { randomUuid } from '@/lib/uuid';
-import type { V1AuthMe } from '@/types/api';
 import { useV1SendChatMessage } from './use-v1-api';
+import { useV1AuthMe } from './use-v1-app-shell';
 
 /**
  * Text messages of one room that the viewer sent but the message list does not show yet: sending, failed, or
  * confirmed and waiting for the list. `serverMessageIds` is what the list already contains — an entry whose
- * server id is there is dropped, so the bubble is never drawn twice.
+ * server id is there is dropped, so the bubble is never drawn twice. Entries of another sender are never shown.
  */
 export function useChatOutbox(roomId: string, serverMessageIds: ReadonlySet<string>) {
   const queryClient = useQueryClient();
   const outbox = chatOutboxFor(queryClient);
   const snapshot = useSyncExternalStore(outbox.subscribe, outbox.getSnapshot, outbox.getSnapshot);
   const { mutateAsync } = useV1SendChatMessage(roomId);
+  // Read only: the app shell owns the fetch; this subscribes so an account switch re-filters the entries.
+  const viewerId = useV1AuthMe({ enabled: false }).data?.user?.id ?? null;
   // Bumped each time the server accepts one of this screen's messages.
   const [confirmedCount, setConfirmedCount] = useState(0);
 
   const entries = useMemo(
-    () => snapshot.filter((entry) => entry.roomId === roomId && !(entry.messageId && serverMessageIds.has(entry.messageId))),
-    [snapshot, roomId, serverMessageIds],
+    () => snapshot.filter((entry) => entry.roomId === roomId && entry.senderUserId === viewerId
+      && !(entry.messageId && serverMessageIds.has(entry.messageId))),
+    [snapshot, roomId, viewerId, serverMessageIds],
   );
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export function useChatOutbox(roomId: string, serverMessageIds: ReadonlySet<stri
   }, [outbox, snapshot, roomId, serverMessageIds]);
 
   const post = useCallback((entry: ChatOutboxEntry) => {
-    mutateAsync({ content: entry.content }).then(
+    mutateAsync({ content: entry.content, clientMessageId: entry.clientId }).then(
       (result) => {
         outbox.confirm(entry.clientId, result.messageId, result.sentAt);
         setConfirmedCount((count) => count + 1);
@@ -46,7 +48,7 @@ export function useChatOutbox(roomId: string, serverMessageIds: ReadonlySet<stri
     const entry: ChatOutboxEntry = {
       clientId: randomUuid(),
       roomId,
-      senderUserId: queryClient.getQueryData<V1AuthMe>(v1Keys.authMe())?.user?.id ?? null,
+      senderUserId: viewerId,
       content,
       status: 'sending',
       messageId: null,
@@ -55,7 +57,7 @@ export function useChatOutbox(roomId: string, serverMessageIds: ReadonlySet<stri
     };
     outbox.add(entry);
     post(entry);
-  }, [outbox, post, queryClient, roomId]);
+  }, [outbox, post, roomId, viewerId]);
 
   const retry = useCallback((clientId: string) => {
     const entry = outbox.beginRetry(clientId, new Date().toISOString());

@@ -2727,6 +2727,8 @@ export type V1ChatMessageSendResult = {
   senderUserId: string;
   /** Same shape as the message list's `sender`, so a recipient can draw the bubble without reading the room. */
   sender: V1ChatMessage['sender'];
+  /** The `X-Client-Message-Id` of the request that sent it; null when the request named none. */
+  clientMessageId: string | null;
   messageType?: 'text' | 'image' | 'share' | 'file';
   content: string;
   imageUrl?: string | null;

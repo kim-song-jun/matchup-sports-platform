@@ -129,6 +129,6 @@ export async function renderSender() {
 export function sendResult(messageId = 'msg-new', content = '보낸 메시지') {
   return HttpResponse.json({ status: 'success', data: {
     messageId, roomId: 'room-1', messageType: 'text', content, status: 'sent', sentAt: timestamp,
-    senderUserId: 'user-a', sender: { userId: 'user-a', displayName: '나', profileImageUrl: null },
+    senderUserId: 'user-a', sender: { userId: 'user-a', displayName: '나', profileImageUrl: null }, clientMessageId: null,
   }, timestamp });
 }

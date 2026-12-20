@@ -24,6 +24,8 @@ function chatMessageIdentity(payload: unknown): ChatMessageIdentity | null {
 type ChatMessageEvent = ChatMessageIdentity & {
   senderUserId: string;
   sender: V1ChatMessage['sender'];
+  /** Names the sender's own request (`X-Client-Message-Id`); null for a request that sent none. */
+  clientMessageId: string | null;
   messageType: 'text' | 'image' | 'share' | 'file';
   content: string;
   imageUrl: string | null;
@@ -53,6 +55,7 @@ function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
   const field = (key: string): unknown => (key in payload ? Reflect.get(payload, key) : undefined);
   const senderUserId = field('senderUserId');
   const sender = field('sender');
+  const clientMessageId = field('clientMessageId');
   const messageType = field('messageType');
   const content = field('content');
   const imageUrl = field('imageUrl');
@@ -70,6 +73,7 @@ function chatMessageEvent(payload: unknown): ChatMessageEvent | null {
     ...identity,
     senderUserId,
     sender,
+    clientMessageId: typeof clientMessageId === 'string' ? clientMessageId : null,
     messageType: messageType as ChatMessageEvent['messageType'],
     content,
     imageUrl,
@@ -415,8 +419,10 @@ export function useV1ChatRoomSocket(roomId: string): void {
       const message = chatMessageIdentity(payload);
       if (message?.roomId !== roomId) return;
       const event = chatMessageEvent(payload);
-      // The echo of this viewer's own text settles its outbox entry (it can beat the POST response).
-      if (event?.messageType === 'text') chatOutboxFor(queryClient).claimEcho(event);
+      // The echo of this viewer's own send settles its outbox entry (it can beat the POST response).
+      if (event?.clientMessageId) {
+        chatOutboxFor(queryClient).claimEcho({ ...event, clientMessageId: event.clientMessageId });
+      }
       if (!event || !applyChatMessageToRoomCache(queryClient, event)) invalidateV1ChatMessageQueries(queryClient, message, 'room');
     };
     socket.on('chat:message', handler);

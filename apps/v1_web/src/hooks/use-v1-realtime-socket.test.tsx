@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { v1Keys } from '@/lib/query-keys';
+import { chatOutboxFor } from '@/lib/chat-outbox-store';
 import { V1ApiError } from '@/lib/api-client';
 import type { CursorPage, V1ChatMessage, V1ChatRoom } from '@/types/api';
 
@@ -493,6 +494,29 @@ describe('chat:message 를 캐시에 바로 반영', () => {
 
     expect(page()?.items[0]).toMatchObject({ messageId: 'c-1', sender: newcomer, mine: false });
     expect(server.reads).toEqual({ detail: 1, messages: 1 });
+    cleanup();
+  });
+
+  it('내 전송 id 를 단 이벤트는 그 보관함 항목만 확정하고, 같은 글이어도 id 가 없거나 다르면 건드리지 않는다', async () => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const { queryClient, settle, cleanup } = await mountRoom(server);
+    const outbox = chatOutboxFor(queryClient);
+    const pending = (clientId: string) => ({
+      clientId, roomId: 'room-1', senderUserId: me.userId, content: 'same', status: 'sending' as const,
+      messageId: null, sentAt: '2026-12-20T10:00:00.000Z', error: null,
+    });
+    outbox.add(pending('first'));
+    outbox.add(pending('second'));
+    const statuses = () => outbox.getSnapshot().map((entry) => [entry.clientId, entry.status, entry.messageId]);
+
+    listeners['chat:message'](event('m-a', '2026-12-20T10:01:00.000Z', { senderUserId: me.userId, sender: me, content: 'same' }));
+    listeners['chat:message'](event('m-b', '2026-12-20T10:01:00.000Z', { senderUserId: me.userId, sender: me, content: 'same', clientMessageId: 'unknown' }));
+    await settle();
+    expect(statuses()).toEqual([['first', 'sending', null], ['second', 'sending', null]]);
+
+    listeners['chat:message'](event('m-c', '2026-12-20T10:01:00.000Z', { senderUserId: me.userId, sender: me, content: 'same', clientMessageId: 'second' }));
+    await settle();
+    expect(statuses()).toEqual([['first', 'sending', null], ['second', 'sent', 'm-c']]);
     cleanup();
   });
 

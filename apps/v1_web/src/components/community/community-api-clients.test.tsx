@@ -801,7 +801,8 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     fireEvent.change(input, { target: { value: ' 안녕\n반가워요 ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(mutateAsync).toHaveBeenCalledTimes(1);
-    expect(mutateAsync).toHaveBeenCalledWith({ content: '안녕\n반가워요' });
+    // 전송 id 는 서버 헤더 검증(1~64자의 영문·숫자·하이픈)을 통과하는 모양이어야 한다.
+    expect(mutateAsync).toHaveBeenCalledWith({ content: '안녕\n반가워요', clientMessageId: expect.stringMatching(/^[A-Za-z0-9-]{1,64}$/) });
   });
 
   describe('사진 보내기 (Task 181)', () => {
@@ -1047,7 +1048,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
 
       expect(await screen.findByText(V1_OFFLINE_WRITE_MESSAGE)).toBeInTheDocument();
       expect(screen.queryByText(FALLBACK)).not.toBeInTheDocument();
-      const failed = await screen.findByRole('group', { name: '전송하지 못한 메시지' });
+      const failed = await screen.findByRole('group', { name: /^전송하지 못한 메시지/ });
       expect(within(failed).getByRole('button', { name: '다시 보내기' })).toBeInTheDocument();
       expect(screen.getAllByText('안녕').length).toBeGreaterThan(0);
     });
@@ -1070,7 +1071,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       });
 
       expect(screen.queryByText(FALLBACK)).toBeInTheDocument();
-      expect(screen.getByRole('group', { name: '전송하지 못한 메시지' })).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: /^전송하지 못한 메시지/ })).toBeInTheDocument();
     });
   });
 });

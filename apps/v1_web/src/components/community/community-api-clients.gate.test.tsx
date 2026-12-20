@@ -154,11 +154,11 @@ describe('채팅방 보내기의 게이트 안내', () => {
     await dismissGateModal(user, GATES[0]);
 
     expect(screen.getByLabelText('메시지 입력')).toHaveValue('');
-    const failed = await screen.findByRole('group', { name: '전송하지 못한 메시지' });
+    const failed = await screen.findByRole('group', { name: /^전송하지 못한 메시지/ });
     expect(screen.getAllByText('안녕하세요').length).toBeGreaterThan(0);
     server.use(http.post(SEND, () => sendResult()));
     await user.click(within(failed).getByRole('button', { name: '다시 보내기' }));
-    await waitFor(() => expect(screen.queryByRole('group', { name: '전송하지 못한 메시지' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('group', { name: /^전송하지 못한 메시지/ })).not.toBeInTheDocument());
     expect(screen.getAllByText('안녕하세요').length).toBeGreaterThan(0);
   });
 

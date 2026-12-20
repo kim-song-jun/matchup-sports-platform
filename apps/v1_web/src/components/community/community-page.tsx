@@ -15,7 +15,7 @@ import { optimizedCssUrl, optimizedImageSrc } from '@/lib/assets';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-message-time';
-import { ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
+import { CHAT_MESSAGE_MAX_LENGTH, ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
 import { NotificationDetailSheet } from './notification-detail-sheet';
 import { NotificationTypeIcon, notificationTypeLabel, notificationVisualType } from './notification-visual';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, NotificationModel, NotificationsViewModel } from './community.types';
@@ -115,6 +115,12 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
   );
 }
 
+/** 실패한 말풍선이 여럿일 때 어느 글인지 읽히도록 글머리를 이름에 싣는다. */
+function failedMessageLabel(body: string): string {
+  const letters = Array.from(body.replace(/\s+/g, ' ').trim());
+  return `전송하지 못한 메시지: ${letters.slice(0, 20).join('')}${letters.length > 20 ? '…' : ''}`;
+}
+
 /** `listModel` 이 null 이면 방 목록이 화면에 없는 폭(폰)이다 — 서버 렌더·하이드레이션 전에 데스크톱 칸이 비어 보이지 않게 스켈레톤만 둔다. */
 export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoomViewModel; listModel: ChatListViewModel | null; roomId: string }) {
   /* [P2 마이크로인터랙션] 전송 완료 순간 체크 애니메이션 — sending true→false 전환 감지 */
@@ -123,6 +129,11 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const plusButtonRef = useRef<HTMLButtonElement>(null);
   const plusPanelId = useId();
+  // 눌린 버튼은 사라진다(다시 보내기→보내는 중, 삭제→말풍선째 제거) — 포커스가 body 로 떨어지지 않게 입력창으로 보낸다.
+  const failedAction = (action: ((id: string) => void) | undefined, id: string) => {
+    action?.(id);
+    inputRef.current?.focus();
+  };
   const [justSent, setJustSent] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // 카카오톡식 + 패널(Task 181 A안)과 사진 전체 화면 보기.
@@ -364,10 +375,14 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                       {message.who === 'other' && model.onMessageSafety ? <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost shrink-0" style={{ minWidth: 44, minHeight: 44 }} aria-label={`${message.label} 메시지 신고·차단`} onClick={() => model.onMessageSafety?.({ id: message.id, label: message.label })}>⋯</button> : null}
                     </div>
                     {message.delivery === 'failed' ? (
-                      <div className="tm-chat-failed-actions" role="group" aria-label="전송하지 못한 메시지">
+                      <div className="tm-chat-failed-actions" role="group" aria-label={failedMessageLabel(message.body)}>
                         <span className="tm-text-caption tm-chat-failed-label">전송 실패</span>
-                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => model.onRetryMessage?.(message.id)}>다시 보내기</button>
-                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => model.onDiscardMessage?.(message.id)}>삭제</button>
+                        {message.retryable === false ? (
+                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => failedAction(model.onRestoreMessage, message.id)}>고쳐서 다시 보내기</button>
+                        ) : (
+                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => failedAction(model.onRetryMessage, message.id)}>다시 보내기</button>
+                        )}
+                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => failedAction(model.onDiscardMessage, message.id)}>삭제</button>
                       </div>
                     ) : null}
                   </div>
@@ -406,6 +421,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             onChange={(event) => model.onDraftChange?.(event.target.value)}
             placeholder={model.inputLockedMessage ?? '메시지 입력'}
             aria-label="메시지 입력"
+            maxLength={CHAT_MESSAGE_MAX_LENGTH}
             disabled={model.status !== 'ready' || Boolean(model.inputLockedMessage)}
             onKeyDown={(event) => {
               // Enter 전송 · Shift+Enter 줄바꿈(카카오톡 PC 와 같다). 한글 조합 중 Enter(isComposing,

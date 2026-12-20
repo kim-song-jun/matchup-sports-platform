@@ -110,6 +110,8 @@ export type ChatRoomViewModel = {
     unreadCount?: number;
     /** 내가 보낸 텍스트 중 서버가 아직 받지 않은 말풍선 — 보내는 중이거나 전송에 실패한 것. 서버에 있는 메시지에는 없다. */
     delivery?: 'sending' | 'failed';
+    /** 실패한 말풍선(`delivery: 'failed'`)에서, 같은 글을 그대로 다시 보내 볼 만한 실패(네트워크·서버·요청 시간·요청량)인가. false 면 입력창으로 되돌려 고친 뒤 보낸다. */
+    retryable?: boolean;
     /** 사진 메시지. `imageUrl` 이 null 이면 볼 수 없는 사진(숨김·삭제·업로드 삭제). */
     kind?: 'image' | 'share' | 'file';
     imageUrl?: string | null;
@@ -131,9 +133,10 @@ export type ChatRoomViewModel = {
   sentSignal?: number;
   onDraftChange?: (value: string) => void;
   onSend?: () => void;
-  /** 전송에 실패한 말풍선(`delivery: 'failed'`)을 같은 내용으로 다시 보낸다 / 지운다. */
+  /** 전송에 실패한 말풍선(`delivery: 'failed'`)을 같은 내용으로 다시 보낸다 / 지운다 / 입력창으로 되돌린다. */
   onRetryMessage?: (id: string) => void;
   onDiscardMessage?: (id: string) => void;
+  onRestoreMessage?: (id: string) => void;
   /** + 패널에서 고른 사진(앨범·카메라). 없으면 + 가 비활성이다. */
   onPickImages?: (files: File[]) => void;
   /** 사진 업로드·전송 중. */

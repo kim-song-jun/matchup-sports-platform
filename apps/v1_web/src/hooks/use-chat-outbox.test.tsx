@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { chatOutboxFor, type ChatOutboxEntry } from '@/lib/chat-outbox-store';
+import { v1Keys } from '@/lib/query-keys';
 import { useChatOutbox } from './use-chat-outbox';
 
 const sent = (clientId: string, messageId: string, roomId = 'room-1'): ChatOutboxEntry => ({
@@ -10,8 +11,9 @@ const sent = (clientId: string, messageId: string, roomId = 'room-1'): ChatOutbo
   sentAt: '2026-12-20T10:00:00.000Z', error: null,
 });
 
-function setup(entries: ChatOutboxEntry[], serverIds: string[]) {
+function setup(entries: ChatOutboxEntry[], serverIds: string[], viewerId = 'user-a') {
   const client = new QueryClient();
+  client.setQueryData(v1Keys.authMe(), { user: { id: viewerId } });
   for (const entry of entries) chatOutboxFor(client).add(entry);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const ids = new Set(serverIds);
@@ -42,5 +44,23 @@ describe('useChatOutbox', () => {
 
     expect(rendered.at(-1)).toEqual([]);
     expect(chatOutboxFor(client).getSnapshot()).toHaveLength(1);
+  });
+
+  it('다른 계정이 보낸 항목은 실패한 것이어도 보여 주지 않는다', async () => {
+    const failed: ChatOutboxEntry = { ...sent('theirs', 'msg-1'), status: 'failed', messageId: null, error: new Error('x') };
+    const { rendered } = setup([failed, sent('mine', 'msg-2')], [], 'user-b');
+
+    await waitFor(() => expect(rendered.length).toBeGreaterThan(0));
+
+    expect(rendered.every((ids) => ids.length === 0)).toBe(true);
+  });
+
+  it('로그인한 사람이 바뀌면 그 순간부터 이전 사람의 항목이 가려진다', async () => {
+    const { rendered, client } = setup([sent('mine', 'msg-1')], []);
+    expect(rendered.at(-1)).toEqual(['mine']);
+
+    act(() => { client.setQueryData(v1Keys.authMe(), { user: { id: 'user-b' } }); });
+
+    await waitFor(() => expect(rendered.at(-1)).toEqual([]));
   });
 });

@@ -4,6 +4,7 @@ import { Prisma, V1ScheduleGuestRecruitment } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { enqueueAutoGuestRecruitmentCloseReminder } from './schedule-auto-reminders';
 import type {
   CreateGuestApplicationDto,
   CreateGuestRecruitmentDto,
@@ -195,6 +196,8 @@ export class GuestRecruitmentService {
         },
       });
 
+      await enqueueAutoGuestRecruitmentCloseReminder(tx, scheduleId, created.closesAt);
+
       const response: RecruitmentResponse = { ...this.toView(created, { applicantCount: 0, approvedCount: 0 }), replayed: false };
       await tx.v1IdempotencyRecord.create({
         data: {
@@ -349,6 +352,8 @@ export class GuestRecruitmentService {
       if (updated !== 1) {
         throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Guest recruitment version changed during the write' });
       }
+
+      if (nextState === 'OPEN') await enqueueAutoGuestRecruitmentCloseReminder(tx, scheduleId, nextClosesAt);
 
       // Closing recruitment (state -> CLOSED) never cascades onto existing V1ScheduleGuestApplication
       // rows: they remain in whatever state they were in (PENDING/APPROVED/REJECTED/WITHDRAWN) and
@@ -565,9 +570,9 @@ export class GuestRecruitmentService {
       // this transaction's commit and that detached promise's execution could lose the
       // notification forever, with no retry path (and the old test suite never asserted the mock
       // was even called, so deleting the whole side effect stayed green). Recording a durable
-      // outbox row in the SAME transaction that inserts the application (mirrors
-      // team-schedules.service.ts's triggerReminder — an identical INSERT INTO v1_outbox_events
-      // with a business key) makes the notification's existence atomic with the application it
+      // outbox row in the SAME transaction that inserts the application (the same business-key
+      // outbox pattern as the schedule reminders in schedule-auto-reminders.ts)
+      // makes the notification's existence atomic with the application it
       // describes: if this transaction rolls back, the outbox row rolls back with it; if it
       // commits, the durable worker handler
       // (ScheduleReminderService.guestApplicationManagerNotificationHandler, registered in

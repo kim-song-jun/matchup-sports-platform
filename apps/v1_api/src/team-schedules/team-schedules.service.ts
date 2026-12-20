@@ -1,4 +1,3 @@
-import { randomUUID, createHash } from 'node:crypto';
 import {
   ConflictException,
   ForbiddenException,
@@ -9,14 +8,13 @@ import {
 import { Prisma, V1GuestRecruitmentState, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { hiddenTeamMatchIds, operatorTeamIds, privateScheduleHiddenWhere } from './schedule-visibility';
-import { pullBackToDaytime } from '../common/quiet-hours';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MyScheduleQueryDto } from './dto/my-schedule-query.dto';
-import { TriggerReminderDto } from './dto/reminder.dto';
 import { CancelScheduleDto } from './dto/cancel-schedule.dto';
 import { CompleteScheduleDto } from './dto/complete-schedule.dto';
 import { CreateScheduleDto, ScheduleListQueryDto, UpdateScheduleDto } from './dto/team-schedule.dto';
+import { enqueueAutoRsvpReminder } from './schedule-auto-reminders';
 import { MATCH_SCHEDULE_DEFAULT_DURATION_MS } from './team-match-schedule';
 export { createTeamMatchScheduleInTx } from './team-match-schedule';
 
@@ -74,9 +72,10 @@ function parseMyScheduleCursor(
   return groups.some((group) => group.key === key) ? [key, cursor.slice(colon + 1)] : [first, null];
 }
 
-/** 일정 생성·취소 알림(H1-schedule-*) outbox 종류 — 워커의 ScheduleReminderService 가 받아 팀원에게 쓴다. */
+/** 일정 생성·취소·시간 변경 알림(H1-schedule-*) outbox 종류 — 워커의 ScheduleReminderService 가 받아 팀원에게 쓴다. */
 export const SCHEDULE_CREATED_NOTIFICATION_TYPE = 'SCHEDULE_CREATED_NOTIFICATION';
 export const SCHEDULE_CANCELLED_NOTIFICATION_TYPE = 'SCHEDULE_CANCELLED_NOTIFICATION';
+export const SCHEDULE_CHANGED_NOTIFICATION_TYPE = 'SCHEDULE_CHANGED_NOTIFICATION';
 
 /** 같은 트랜잭션에 알림 outbox 행을 넣는다 — 일정이 롤백되면 알림도 없고, 커밋되면 워커가 반드시 보낸다. */
 async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', scheduleId: string, actorUserId: string): Promise<void> {
@@ -93,31 +92,39 @@ async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', sche
     skipDuplicates: true,
   });
 }
-/** 응답 마감 3시간 전에 아직 응답하지 않은 팀원에게 가는 자동 리마인더. 수동 트리거(triggerReminder)와 같은 키를 써서 한 마감에 한 번만 간다. */
-const RSVP_AUTO_REMINDER_LEAD_MS = 3 * 60 * 60 * 1000;
 
 /**
- * 마감이 있는 일정을 만들거나 마감을 바꿀 때, 같은 트랜잭션에서 "마감 3시간 전" 리마인더를 예약한다.
- * 마감이 3시간 안으로 가까우면(방금 올린 일정이면 새 일정 알림이 이미 응답을 요청했다) 예약하지 않는다.
- * 마감을 다시 바꾸면 새 마감 값으로 새 행이 생기고, 옛 행은 워커가 마감 값 불일치로 건너뛴다.
- * 예약 시각이 밤(21~09시 KST)이면 푸시가 걸러져 한 번도 안 가므로 직전 저녁 20:30 으로 앞당긴다(이미 지난 시각이면 그대로 두고 알림함에만 남는다).
+ * 시작·종료 시각이 바뀐 수정만 알린다. 이미 끝난 일정으로 바뀌면 헛걸음이 생기지 않으니 보내지 않는다.
+ * 키에 새 버전이 들어가 수정마다 한 건씩이고, 옛 시각은 워커가 일정 행에서 다시 읽을 수 없어 payload 에 싣는다.
  */
-async function enqueueAutoRsvpReminder(tx: Tx, scheduleId: string, rsvpDeadlineAt: Date | null): Promise<void> {
-  if (rsvpDeadlineAt === null) return;
-  const lead = new Date(rsvpDeadlineAt.getTime() - RSVP_AUTO_REMINDER_LEAD_MS);
-  if (lead.getTime() <= Date.now()) return;
-  const daytime = pullBackToDaytime(lead);
-  const availableAt = daytime.getTime() > Date.now() ? daytime : lead;
-  const deadlineIso = rsvpDeadlineAt.toISOString();
+async function enqueueScheduleChangedNotice(
+  tx: Tx,
+  input: {
+    scheduleId: string;
+    actorUserId: string;
+    version: number;
+    previous: { startAt: Date; endAt: Date };
+    next: { startAt: Date; endAt: Date };
+  },
+): Promise<void> {
+  const { previous, next } = input;
+  const changed = previous.startAt.getTime() !== next.startAt.getTime() || previous.endAt.getTime() !== next.endAt.getTime();
+  if (!changed || next.endAt.getTime() <= Date.now()) return;
   await tx.v1OutboxEvent.createMany({
     data: [
       {
-        businessKey: `schedule:${scheduleId}:reminder:rsvp_deadline:${deadlineIso}`,
+        businessKey: `schedule:${input.scheduleId}:changed-notification:${input.version}`,
         aggregateType: RESOURCE_TYPE,
-        aggregateId: scheduleId,
-        type: 'SCHEDULE_RSVP_DEADLINE_REMINDER',
-        payload: { scheduleId, kind: 'rsvp_deadline', expectedRsvpDeadlineAt: deadlineIso, auto: true },
-        availableAt,
+        aggregateId: input.scheduleId,
+        type: SCHEDULE_CHANGED_NOTIFICATION_TYPE,
+        payload: {
+          scheduleId: input.scheduleId,
+          actorUserId: input.actorUserId,
+          previousStartAt: previous.startAt.toISOString(),
+          previousEndAt: previous.endAt.toISOString(),
+          startAt: next.startAt.toISOString(),
+          endAt: next.endAt.toISOString(),
+        },
       },
     ],
     skipDuplicates: true,
@@ -770,6 +777,13 @@ export class TeamSchedulesService {
         throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Schedule version changed during the write' });
       }
       await enqueueAutoRsvpReminder(tx, scheduleId, nextRsvpDeadlineAt);
+      await enqueueScheduleChangedNotice(tx, {
+        scheduleId,
+        actorUserId: user.id,
+        version: dto.expectedVersion + 1,
+        previous: { startAt: schedule.startAt, endAt: schedule.endAt },
+        next: { startAt: nextStartAt, endAt: nextEndAt },
+      });
 
       // P1-10 fix (continued): capacity genuinely changed and already passed the reject-check
       // above. Two sub-cases actually free slots and require promoting from the front of the
@@ -986,134 +1000,6 @@ export class TeamSchedulesService {
         replayed: false,
       };
       await this.storeIdempotency(tx, user.id, 'SCHEDULE_COMPLETE', scheduleId, idempotencyKey, payloadHash, 200, response);
-      return response;
-    });
-  }
-
-  // ---------------------------------------------------------------------------------------
-  // Reminders
-  // ---------------------------------------------------------------------------------------
-
-  async triggerReminder(
-    user: V1AuthUser,
-    teamId: string,
-    scheduleId: string,
-    dto: TriggerReminderDto,
-    idempotencyKey: string,
-  ) {
-    this.assertActiveAccount(user);
-    const payloadHash = canonicalGameCommandPayloadHash({ dto });
-
-    return this.prisma.$transaction(async (tx) => {
-      await this.lockIdempotencyScope(tx, user.id, 'SCHEDULE_REMINDER_TRIGGER', scheduleId, idempotencyKey);
-      const replay = await this.checkReplay(
-        tx,
-        user.id,
-        'SCHEDULE_REMINDER_TRIGGER',
-        scheduleId,
-        idempotencyKey,
-        payloadHash,
-      );
-      if (replay) return replay;
-
-      await this.assertManageableTeam(tx, user, teamId);
-      // W5 fix: this previously used an unlocked findFirst(), racing against cancel()'s FOR UPDATE
-      // lock on the same row — a concurrent cancel could commit between this read and the outbox
-      // insert below, letting a reminder be scheduled for a schedule that is (or is about to be)
-      // terminal. lockSchedule() takes the same FOR UPDATE lock, in the same lock order, that
-      // cancel()/update()/complete() already take on this row, so this transaction now either
-      // observes the post-cancel state or blocks until the concurrent cancel commits.
-      const schedule = await this.lockSchedule(tx, teamId, scheduleId);
-
-      // W5 fix: this terminal check previously only guarded the rsvp_deadline branch. A cancelled
-      // schedule's attached OPEN guest-recruitment is closed in the same transaction as cancel()
-      // (see cancel() above), but nothing stopped a `guest_recruitment_close` trigger from racing
-      // in and reading the recruitment before that close landed, or from firing right after a
-      // schedule was cancelled without ever checking schedule.state at all. Hoisting this check
-      // above the branch makes both reminder kinds reject once the parent schedule is terminal.
-      if (schedule.state !== V1ScheduleState.SCHEDULED) {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
-      }
-
-      let outboxType: string;
-      let availableAt: Date;
-      // P1-2 fix: `generationKey` is folded into the outbox business key below, and the matching
-      // `expectedState` fields are folded into the outbox payload, so the worker handler
-      // (schedule-reminder.service.ts) can no-op a stale-but-still-pending row. Before this fix,
-      // the business key was permanently `schedule:{id}:reminder:{kind}` regardless of what the
-      // reminder was actually FOR — once any reminder of a given kind had ever been triggered for
-      // this schedule, every later trigger (even after the deadline/recruitment it targets had
-      // since changed) hit `ON CONFLICT (business_key) DO NOTHING` and silently did nothing: a
-      // rescheduled RSVP deadline could never get its own reminder (it would still fire, if at
-      // all, at the OLD deadline time), and a reopened/edited recruitment's close reminder could
-      // not be told apart from a stale one for a since-superseded closesAt. Scoping the key by the
-      // rsvpDeadlineAt value itself (rsvp_deadline) or the recruitment's own version
-      // (guest_recruitment_close, which bumps on every mutation of that row — see
-      // guest-recruitment.service.ts's updateRecruitment) makes each genuinely distinct
-      // deadline/generation get its own outbox row, and lets the handler recognize + skip a row
-      // whose generation the target has since moved past.
-      let generationKey: string;
-      let expectedState: Record<string, unknown>;
-      if (dto.kind === 'rsvp_deadline') {
-        outboxType = 'SCHEDULE_RSVP_DEADLINE_REMINDER';
-        availableAt = schedule.rsvpDeadlineAt ?? new Date();
-        generationKey = schedule.rsvpDeadlineAt ? schedule.rsvpDeadlineAt.toISOString() : 'none';
-        expectedState = { expectedRsvpDeadlineAt: schedule.rsvpDeadlineAt ? schedule.rsvpDeadlineAt.toISOString() : null };
-      } else {
-        const recruitment = await tx.v1ScheduleGuestRecruitment.findUnique({ where: { scheduleId } });
-        if (!recruitment) {
-          throw new NotFoundException({
-            code: 'GUEST_RECRUITMENT_NOT_FOUND',
-            message: 'No guest recruitment is attached to this schedule',
-          });
-        }
-        // W5 fix: the guest_recruitment_close branch previously accepted and enqueued a reminder
-        // regardless of the recruitment's own state, so a CLOSED/FILLED recruitment could still
-        // get a "closing soon" reminder scheduled against it. Mirrors the rsvp_deadline branch's
-        // schedule-terminal guard above, one level down.
-        if (recruitment.state !== 'OPEN') {
-          throw new ConflictException({
-            code: 'GUEST_RECRUITMENT_TERMINAL',
-            message: 'Guest recruitment is already terminal',
-          });
-        }
-        outboxType = 'SCHEDULE_GUEST_RECRUITMENT_CLOSE_REMINDER';
-        availableAt = recruitment.closesAt;
-        generationKey = String(recruitment.version);
-        expectedState = { expectedRecruitmentVersion: recruitment.version };
-      }
-
-      const businessKey = `schedule:${scheduleId}:reminder:${dto.kind}:${generationKey}`;
-      const jobId = createHash('sha256').update(businessKey).digest('hex').slice(0, 32);
-      const outboxPayload = JSON.stringify({ scheduleId, kind: dto.kind, ...expectedState });
-
-      await tx.$executeRaw`
-        INSERT INTO v1_outbox_events (
-          id, business_key, aggregate_type, aggregate_id, type, payload,
-          available_at, status, attempts, retry_generation, version, created_at, updated_at
-        ) VALUES (
-          ${randomUUID()}, ${businessKey}, 'V1_TEAM_SCHEDULE', ${scheduleId}, ${outboxType}, ${outboxPayload}::jsonb,
-          ${availableAt}, 'PENDING'::"V1OutboxStatus", 0, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-        )
-        ON CONFLICT (business_key) DO NOTHING
-      `;
-
-      const rows = await tx.$queryRaw<Array<{ status: string }>>`
-        SELECT status FROM v1_outbox_events WHERE business_key = ${businessKey}
-      `;
-      const liveStatus = rows[0]?.status ?? 'PENDING';
-
-      const response = { jobId, kind: dto.kind, status: liveStatus, replayed: false };
-      await this.storeIdempotency(
-        tx,
-        user.id,
-        'SCHEDULE_REMINDER_TRIGGER',
-        scheduleId,
-        idempotencyKey,
-        payloadHash,
-        200,
-        response,
-      );
       return response;
     });
   }

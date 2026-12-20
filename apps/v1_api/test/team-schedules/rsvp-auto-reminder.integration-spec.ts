@@ -1,9 +1,13 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ScheduleReminderService } from '../../src/jobs/schedule-reminders/schedule-reminder.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { GuestRecruitmentService } from '../../src/team-schedules/guest-recruitment.service';
 import { TeamSchedulesService } from '../../src/team-schedules/team-schedules.service';
 
-/** 응답 마감 자동 리마인더: 마감 3시간 전에 예약되고, 아직 응답하지 않은 팀원에게만 간다. */
+/**
+ * 자동 리마인더: 응답 마감은 3시간 전에 예약되어 아직 응답하지 않은 팀원에게, 용병 모집 마감도 3시간 전에
+ * 예약되어 팀원 전체에게 간다.
+ */
 const ids = {
   team: '6e000000-0000-4000-8000-000000000020',
   sport: '6e000000-0000-4000-8000-000000000010',
@@ -21,8 +25,9 @@ const authUser = (id: string) => ({ id, email: `${id}@example.test`, accountStat
 const HOUR = 60 * 60 * 1_000;
 const at = (hoursFromNow: number) => new Date(Date.now() + hoursFromNow * HOUR);
 
-describe('응답 마감 자동 리마인더', () => {
+describe('자동 리마인더', () => {
   let service: TeamSchedulesService;
+  let recruitments: GuestRecruitmentService;
   let moduleRef: TestingModule | undefined;
   let keySeq = 0;
 
@@ -35,6 +40,10 @@ describe('응답 마감 자동 리마인더', () => {
     ) as Promise<{ id: string; version: number }>;
   const reminderRows = (scheduleId: string) =>
     prisma.v1OutboxEvent.findMany({ where: { aggregateId: scheduleId, type: 'SCHEDULE_RSVP_DEADLINE_REMINDER' }, orderBy: { createdAt: 'asc' } });
+  const recruitmentRows = (scheduleId: string) =>
+    prisma.v1OutboxEvent.findMany({ where: { aggregateId: scheduleId, type: 'SCHEDULE_GUEST_RECRUITMENT_CLOSE_REMINDER' }, orderBy: { createdAt: 'asc' } });
+  const openRecruitment = (scheduleId: string, closesAt: Date) =>
+    recruitments.createRecruitment(authUser(ids.owner), ids.team, scheduleId, { slots: 2, closesAt: closesAt.toISOString() }, `auto-recruitment-${(keySeq += 1)}-${Date.now()}`);
   const claimOf = (row: { id: string; businessKey: string; aggregateType: string; aggregateId: string; type: string; payload: unknown }) => ({
     id: row.id, businessKey: row.businessKey, aggregateType: row.aggregateType, aggregateId: row.aggregateId, revisionId: null,
     type: row.type, payload: row.payload, attempts: 0, retryGeneration: 0, version: 0, leaseOwner: 'test', leaseUntil: new Date(),
@@ -59,8 +68,9 @@ describe('응답 마감 자동 리마인더', () => {
         { teamId: ids.team, userId: ids.memberSilent, role: 'member', status: 'active' },
       ],
     });
-    moduleRef = await Test.createTestingModule({ providers: [TeamSchedulesService, { provide: PrismaService, useValue: prisma }] }).compile();
+    moduleRef = await Test.createTestingModule({ providers: [TeamSchedulesService, GuestRecruitmentService, { provide: PrismaService, useValue: prisma }] }).compile();
     service = moduleRef.get(TeamSchedulesService);
+    recruitments = moduleRef.get(GuestRecruitmentService);
   });
 
   afterAll(async () => {
@@ -79,7 +89,7 @@ describe('응답 마감 자동 리마인더', () => {
 
     expect(row).toBeDefined();
     expect(Math.abs(row.availableAt.getTime() - (deadline.getTime() - 3 * HOUR))).toBeLessThan(1_000);
-    expect(row.payload).toEqual({ scheduleId: id, kind: 'rsvp_deadline', expectedRsvpDeadlineAt: deadline.toISOString(), auto: true });
+    expect(row.payload).toEqual({ scheduleId: id, kind: 'rsvp_deadline', expectedRsvpDeadlineAt: deadline.toISOString() });
   });
 
   it('마감 3시간 전이 밤(21~09시 KST)이면 직전 저녁 20:30 KST 로 앞당겨 예약한다', async () => {
@@ -132,12 +142,11 @@ describe('응답 마감 자동 리마인더', () => {
     expect(await recipientsOf(row.id)).toEqual([ids.owner, ids.manager, ids.memberSilent].sort());
   });
 
-  it('같은 마감에 수동 트리거를 불러도 새 행이 생기지 않고 자동 행의 상태만 돌아온다', async () => {
+  it('마감을 그대로 두고 다른 항목만 고쳐도 같은 마감의 예약이 늘어나지 않는다', async () => {
     const created = await create({ rsvpDeadlineAt: at(24).toISOString() });
-    const result = (await service.triggerReminder(authUser(ids.owner), ids.team, created.id, { kind: 'rsvp_deadline' }, `auto-reminder-manual-${Date.now()}`)) as { status: string };
+    await service.update(authUser(ids.owner), ids.team, created.id, { expectedVersion: created.version, title: '이름만 바꿔요' }, `auto-reminder-title-${Date.now()}`);
 
     expect(await reminderRows(created.id)).toHaveLength(1);
-    expect(result.status).toBe('PENDING');
   });
 
   it('전원이 응답했으면 아무에게도 보내지 않는다', async () => {
@@ -151,5 +160,61 @@ describe('응답 마감 자동 리마인더', () => {
     await prisma.$transaction((tx) => worker.rsvpDeadlineReminderHandler(claimOf(row) as never, tx));
 
     expect(await recipientsOf(row.id)).toEqual([]);
+  });
+
+  describe('용병 모집 마감', () => {
+    // 모집 마감 = 현재 기준 1~2일 뒤의 15:00 KST. 3시간 전은 12:00 KST 라 낮이다.
+    const daytimeClose = () => {
+      const base = new Date(Date.now() + 48 * HOUR);
+      return new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), 6, 0));
+    };
+
+    it('모집을 만들면 마감 3시간 전에 팀원 전체에게 갈 리마인더가 예약된다', async () => {
+      const { id } = await create();
+      const closesAt = daytimeClose();
+      await openRecruitment(id, closesAt);
+      const [row] = await recruitmentRows(id);
+
+      expect(row).toBeDefined();
+      expect(Math.abs(row.availableAt.getTime() - (closesAt.getTime() - 3 * HOUR))).toBeLessThan(1_000);
+      expect(row.payload).toEqual({ scheduleId: id, kind: 'guest_recruitment_close', expectedRecruitmentClosesAt: closesAt.toISOString() });
+    });
+
+    it('마감이 3시간 안으로 가까우면 예약하지 않는다', async () => {
+      const { id } = await create();
+      await openRecruitment(id, at(2));
+
+      expect(await recruitmentRows(id)).toHaveLength(0);
+    });
+
+    it('마감을 바꾸면 새 마감으로 새로 예약하고, 옛 예약은 워커가 건너뛴다', async () => {
+      const { id } = await create();
+      const first = daytimeClose();
+      await openRecruitment(id, first);
+      const second = new Date(first.getTime() + 24 * HOUR);
+      await recruitments.updateRecruitment(authUser(ids.owner), ids.team, id, { expectedVersion: 0, closesAt: second.toISOString() }, `auto-recruitment-update-${Date.now()}`);
+
+      const rows = await recruitmentRows(id);
+      expect(rows.map((row) => (row.payload as { expectedRecruitmentClosesAt: string }).expectedRecruitmentClosesAt)).toEqual([first.toISOString(), second.toISOString()]);
+
+      const worker = new ScheduleReminderService({} as never);
+      await prisma.$transaction((tx) => worker.guestRecruitmentCloseReminderHandler(claimOf(rows[0]) as never, tx));
+      expect(await recipientsOf(rows[0].id)).toEqual([]);
+
+      await prisma.$transaction((tx) => worker.guestRecruitmentCloseReminderHandler(claimOf(rows[1]) as never, tx));
+      expect(await recipientsOf(rows[1].id)).toEqual([...everyone].sort());
+    });
+
+    it('모집을 닫으면 예약이 남아 있어도 워커가 아무에게도 보내지 않는다', async () => {
+      const { id } = await create();
+      await openRecruitment(id, daytimeClose());
+      await recruitments.updateRecruitment(authUser(ids.owner), ids.team, id, { expectedVersion: 0, state: 'closed' }, `auto-recruitment-close-${Date.now()}`);
+      const [row] = await recruitmentRows(id);
+
+      const worker = new ScheduleReminderService({} as never);
+      await prisma.$transaction((tx) => worker.guestRecruitmentCloseReminderHandler(claimOf(row) as never, tx));
+
+      expect(await recipientsOf(row.id)).toEqual([]);
+    });
   });
 });

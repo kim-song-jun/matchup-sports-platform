@@ -15,6 +15,7 @@ import {
   mapScheduleErrorMessage,
   matchScheduleDisplay,
   myScheduleStateDisplay,
+  scheduleAutoReminderNotice,
   scheduleCancelNoticeLine,
   scheduleFieldErrorFromServer,
   scheduleOpponentTeamName,
@@ -263,61 +264,49 @@ describe('team-schedules view-model — list item / labels', () => {
   });
 });
 
-// 매치 ↔ 팀일정 연동(레인 schedule): "가확정(상대팀 모집 중, 반투명) vs 확정(상대팀 확정)"은
+// 매치 ↔ 팀일정 연동(레인 schedule): "가확정(상대팀 모집 중) vs 확정(상대팀 확정)"은
 // type==='MATCH' && state==='SCHEDULED'인 스케줄에만 적용되는 파생 라벨/톤 오버라이드다.
 describe('team-schedules view-model — match schedule confirmation display', () => {
-  it('shows the tentative label/tone/opacity trigger for an unconfirmed MATCH schedule', () => {
-    const display = matchScheduleDisplay('MATCH', 'SCHEDULED', false);
-    expect(display.stateLabel).toBe('상대팀 모집 중');
-    expect(display.stateTone).toBe('muted');
-    expect(display.isTentative).toBe(true);
+  it('shows the tentative label and muted tone for an unconfirmed MATCH schedule', () => {
+    expect(matchScheduleDisplay('MATCH', 'SCHEDULED', false)).toEqual({ stateLabel: '상대팀 모집 중', stateTone: 'muted' });
   });
 
-  it('shows the confirmed label/tone with no opacity trigger once the opponent is locked in', () => {
-    const display = matchScheduleDisplay('MATCH', 'SCHEDULED', true);
-    expect(display.stateLabel).toBe('상대팀 확정');
-    expect(display.stateTone).toBe('default');
-    expect(display.isTentative).toBe(false);
+  it('shows the confirmed label and default tone once the opponent is locked in', () => {
+    expect(matchScheduleDisplay('MATCH', 'SCHEDULED', true)).toEqual({ stateLabel: '상대팀 확정', stateTone: 'default' });
   });
 
   it('falls back to the generic state label for a non-MATCH schedule regardless of matchConfirmed', () => {
     const display = matchScheduleDisplay('TRAINING', 'SCHEDULED', false);
     expect(display.stateLabel).toBe(scheduleStateLabel('SCHEDULED'));
     expect(display.stateTone).toBe('default');
-    expect(display.isTentative).toBe(false);
   });
 
   it('falls back to the generic terminal label for a CANCELLED/COMPLETED MATCH schedule (confirmation is moot once terminal)', () => {
     expect(matchScheduleDisplay('MATCH', 'CANCELLED', false)).toEqual({
       stateLabel: scheduleStateLabel('CANCELLED'),
       stateTone: 'muted',
-      isTentative: false,
     });
     expect(matchScheduleDisplay('MATCH', 'COMPLETED', true)).toEqual({
       stateLabel: scheduleStateLabel('COMPLETED'),
       stateTone: 'muted',
-      isTentative: false,
     });
   });
 
   it('falls back to the generic label for a MATCH schedule whose confirmation could not be resolved (matchConfirmed: null)', () => {
     const display = matchScheduleDisplay('MATCH', 'SCHEDULED', null);
     expect(display.stateLabel).toBe(scheduleStateLabel('SCHEDULED'));
-    expect(display.isTentative).toBe(false);
   });
 
-  it('끝났는데 예정으로 남은 일정은 팀 일정 목록에서도 「종료」(흐리게 하지 않는다)', () => {
+  it('끝났는데 예정으로 남은 일정은 팀 일정 목록에서도 「종료」', () => {
     const item = toScheduleListItemModel(schedule(), 'team-1', new Date('2026-08-20T00:00:00.000Z'));
     expect(item.stateLabel).toBe('종료');
     expect(item.stateTone).toBe('muted');
-    expect(item.isTentative).toBe(false);
   });
 
-  it('threads the tentative flag through toScheduleListItemModel for an unconfirmed MATCH schedule', () => {
+  it('carries the 「상대팀 모집 중」 label through toScheduleListItemModel for an unconfirmed MATCH schedule', () => {
     const item = toScheduleListItemModel(schedule({ type: 'MATCH', matchConfirmed: false }), 'team-1', BEFORE_FIXTURE_END);
     expect(item.stateLabel).toBe('상대팀 모집 중');
     expect(item.stateTone).toBe('muted');
-    expect(item.isTentative).toBe(true);
   });
 });
 
@@ -337,6 +326,54 @@ describe('team-schedules view-model — deadline helpers', () => {
   it('formats a present deadline with a trailing 마감 label, and returns null for a missing one', () => {
     expect(scheduleRsvpDeadlineLabel(null)).toBeNull();
     expect(scheduleRsvpDeadlineLabel('2026-08-09T10:00:00.000Z')).toMatch(/마감$/);
+  });
+});
+
+describe('scheduleAutoReminderNotice — 운영 관리 카드의 자동 알림 안내', () => {
+  const NOW = Date.parse('2026-12-20T03:00:00.000Z');
+  const HOUR = 60 * 60 * 1000;
+  const at = (hours: number) => new Date(NOW + hours * HOUR).toISOString();
+  const none = { rsvpDeadlineAt: null, guestRecruitment: null };
+
+  it('마감도 용병 모집도 없으면 말할 게 없다', () => {
+    expect(scheduleAutoReminderNotice(none, NOW)).toEqual([]);
+  });
+
+  it('투표 마감이 3시간보다 멀면 자동 알림이 간다고 알린다', () => {
+    expect(scheduleAutoReminderNotice({ ...none, rsvpDeadlineAt: at(24) }, NOW)).toEqual([
+      '응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.',
+    ]);
+  });
+
+  it('투표 마감이 3시간 안이면 예약이 없다고 알린다(서버는 딱 3시간부터 예약하지 않는다)', () => {
+    const line = '투표 마감이 3시간 안이라 더 보낼 자동 알림은 없어요.';
+    expect(scheduleAutoReminderNotice({ ...none, rsvpDeadlineAt: at(2) }, NOW)).toEqual([line]);
+    expect(scheduleAutoReminderNotice({ ...none, rsvpDeadlineAt: at(3) }, NOW)).toEqual([line]);
+    expect(scheduleAutoReminderNotice({ ...none, rsvpDeadlineAt: at(3.01) }, NOW)).toEqual([
+      '응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.',
+    ]);
+  });
+
+  it('이미 지난 투표 마감은 말하지 않는다', () => {
+    expect(scheduleAutoReminderNotice({ ...none, rsvpDeadlineAt: at(-1) }, NOW)).toEqual([]);
+  });
+
+  it('열린 용병 모집만 다룬다 — 마감이 멀면 예약, 3시간 안이면 예약 없음, 닫힘·가득 참·지난 마감은 침묵', () => {
+    const recruitment = (state: 'OPEN' | 'CLOSED' | 'FILLED', hours: number) => ({ rsvpDeadlineAt: null, guestRecruitment: { state, closesAt: at(hours) } });
+    expect(scheduleAutoReminderNotice(recruitment('OPEN', 30), NOW)).toEqual(['용병 모집도 마감 3시간 전쯤 팀원에게 자동으로 알려 드려요.']);
+    expect(scheduleAutoReminderNotice(recruitment('OPEN', 1), NOW)).toEqual(['용병 모집 마감이 3시간 안이라 더 보낼 자동 알림은 없어요.']);
+    expect(scheduleAutoReminderNotice(recruitment('CLOSED', 30), NOW)).toEqual([]);
+    expect(scheduleAutoReminderNotice(recruitment('FILLED', 30), NOW)).toEqual([]);
+    expect(scheduleAutoReminderNotice(recruitment('OPEN', -2), NOW)).toEqual([]);
+  });
+
+  it('투표 마감과 용병 모집이 함께 있으면 두 줄을 이 순서로 낸다', () => {
+    expect(
+      scheduleAutoReminderNotice({ rsvpDeadlineAt: at(24), guestRecruitment: { state: 'OPEN', closesAt: at(48) } }, NOW),
+    ).toEqual([
+      '응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.',
+      '용병 모집도 마감 3시간 전쯤 팀원에게 자동으로 알려 드려요.',
+    ]);
   });
 });
 
@@ -467,26 +504,25 @@ describe('myScheduleStateDisplay — 끝났는데 예정으로 남은 일정', (
   const past = { ...base, endAt: '2026-11-20T02:00:00.000Z' };
 
   it('아직 안 끝난 예정은 그대로 「예정」', () => {
-    expect(myScheduleStateDisplay(base, NOW)).toEqual({ stateLabel: '예정', stateTone: 'default', isTentative: false });
+    expect(myScheduleStateDisplay(base, NOW)).toEqual({ stateLabel: '예정', stateTone: 'default' });
   });
 
   it('경기와 묶인 일정은 결과를 기다리므로 「결과 대기」(상대 확정 여부를 모르는 null 도 포함)', () => {
     const linked = { ...past, type: 'MATCH' as const, teamMatchId: 'tm-1' };
-    expect(myScheduleStateDisplay({ ...linked, matchConfirmed: true }, NOW)).toEqual({ stateLabel: matchPhaseLabel('awaiting_result'), stateTone: 'muted', isTentative: false });
+    expect(myScheduleStateDisplay({ ...linked, matchConfirmed: true }, NOW)).toEqual({ stateLabel: matchPhaseLabel('awaiting_result'), stateTone: 'muted' });
     expect(myScheduleStateDisplay(linked, NOW).stateLabel).toBe('결과 대기');
   });
 
   it('팀이 직접 만든 훈련·모임·연결 없는 경기는 기록할 결과가 없어서 중립 「종료」', () => {
-    expect(myScheduleStateDisplay(past, NOW)).toEqual({ stateLabel: matchPhaseLabel('ended'), stateTone: 'muted', isTentative: false });
+    expect(myScheduleStateDisplay(past, NOW)).toEqual({ stateLabel: matchPhaseLabel('ended'), stateTone: 'muted' });
     expect(myScheduleStateDisplay({ ...past, type: 'EVENT' }, NOW).stateLabel).toBe('종료');
     expect(myScheduleStateDisplay({ ...past, type: 'MATCH' }, NOW).stateLabel).toBe('종료');
   });
 
-  it('상대팀이 확정되지 않은 채 끝난 경기는 「결과 대기」가 아니라 상대팀 모집 글자를 따르되 흐리게 하지 않는다', () => {
+  it('상대팀이 확정되지 않은 채 끝난 경기는 「결과 대기」가 아니라 상대팀 모집 글자를 따른다', () => {
     const open = { ...past, type: 'MATCH' as const, teamMatchId: 'tm-1', matchConfirmed: false };
-    expect(myScheduleStateDisplay(open, NOW)).toEqual({ stateLabel: '상대팀 모집 중', stateTone: 'muted', isTentative: false });
-    // 아직 안 끝난 같은 경기는 기존대로 흐리게 보인다.
-    expect(myScheduleStateDisplay({ ...open, endAt: base.endAt }, NOW).isTentative).toBe(true);
+    expect(myScheduleStateDisplay(open, NOW)).toEqual({ stateLabel: '상대팀 모집 중', stateTone: 'muted' });
+    expect(myScheduleStateDisplay({ ...open, endAt: base.endAt }, NOW)).toEqual({ stateLabel: '상대팀 모집 중', stateTone: 'muted' });
   });
 
   it('완료·취소는 지난 일정이어도 원래 라벨', () => {

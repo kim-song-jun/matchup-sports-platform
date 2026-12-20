@@ -6,18 +6,16 @@ import { ScheduleAttendanceService } from './attendance.service';
 import { GuestRecruitmentController } from './guest-recruitment.controller';
 import { GuestRecruitmentService } from './guest-recruitment.service';
 import { MyScheduleController } from './my-schedule.controller';
-import { ScheduleRemindersController } from './reminders.controller';
 import { TeamSchedulesController } from './team-schedules.controller';
 import { TeamSchedulesService } from './team-schedules.service';
 
-// Task 12 (team schedules) is split into five standalone controllers so concurrent edits never
+// Task 12 (team schedules) is split into four standalone controllers so concurrent edits never
 // collide on the same file, all delegating to the one shared TeamSchedulesService (list/create/
-// detail/update/cancel/complete/triggerReminder/mySchedule) plus two dedicated services for their
+// detail/update/cancel/complete/mySchedule) plus two dedicated services for their
 // own lanes (ScheduleAttendanceService, GuestRecruitmentService):
 //   - TeamSchedulesController: GET/POST .../schedules, GET/PATCH/cancel/complete .../schedules/:id
 //   - ScheduleAttendanceController: PUT .../attendance/me
 //   - GuestRecruitmentController: GET/POST/PATCH .../guest-recruitment + POST .../applications
-//   - ScheduleRemindersController: POST .../reminders
 //   - MyScheduleController: GET me/schedule
 // No two controllers register the same method+path (Nest/Express silently shadows on collision
 // rather than erroring, so this was verified route-by-route against docs/api/global-contract.md).
@@ -31,7 +29,6 @@ import { TeamSchedulesService } from './team-schedules.service';
     TeamSchedulesController,
     ScheduleAttendanceController,
     GuestRecruitmentController,
-    ScheduleRemindersController,
     MyScheduleController,
   ],
   providers: [

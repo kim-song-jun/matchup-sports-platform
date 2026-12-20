@@ -5,13 +5,14 @@ import type { GameOperationClaim } from '../../src/jobs/v1-game-operations-worke
 import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   SCHEDULE_CANCELLED_NOTIFICATION_TYPE,
+  SCHEDULE_CHANGED_NOTIFICATION_TYPE,
   SCHEDULE_CREATED_NOTIFICATION_TYPE,
   TeamSchedulesService,
 } from '../../src/team-schedules/team-schedules.service';
 
 /**
- * Task 180 H1-schedule-created·cancelled — 일정 생성·취소가 같은 트랜잭션에 outbox 행을 남기고,
- * 워커 핸들러가 그 행으로 발송 시점의 팀원(만든·취소한 본인, '불참' 응답자 제외)에게 알림을 쓰는지.
+ * Task 180 H1-schedule-created·cancelled·changed — 일정 생성·취소·시간 변경이 같은 트랜잭션에 outbox 행을 남기고,
+ * 워커 핸들러가 그 행으로 발송 시점의 팀원(만든·취소한·고친 본인, '불참' 응답자 제외)에게 알림을 쓰는지.
  */
 const prisma = new PrismaService();
 const service = new TeamSchedulesService(prisma);
@@ -40,7 +41,7 @@ async function noticesFor(scheduleId: string, title: string) {
   return rows;
 }
 
-describe('Task 180 H1 — 일정 생성·취소 알림(outbox → 워커 핸들러)', () => {
+describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox → 워커 핸들러)', () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for schedule notification integration verification');
     await prisma.$connect();
@@ -94,5 +95,59 @@ describe('Task 180 H1 — 일정 생성·취소 알림(outbox → 워커 핸들�
     // 같은 outbox 행을 다시 처리해도(재시도) 알림이 늘지 않는다.
     await runOutbox(cancelKey, (claim, tx) => handlers.scheduleCancelledNotificationHandler(claim, tx));
     expect(await noticesFor(created.id, '일정이 취소됐어요')).toHaveLength(2);
+  });
+
+  it('시작·종료 시각을 바꾼 수정만 시간 변경 알림을 남기고, 고친 본인과 불참 응답자를 뺀 팀원에게 간다', async () => {
+    const DAY = 24 * 60 * 60 * 1_000;
+    const HOUR = 60 * 60 * 1_000;
+    const startAt = new Date(Date.now() + 7 * DAY);
+    const endAt = new Date(startAt.getTime() + 2 * HOUR);
+    const created = (await service.create(
+      authUser(ids.owner),
+      ids.team,
+      { title: '목요 연습', type: 'TRAINING', startAt: startAt.toISOString(), endAt: endAt.toISOString(), timezone: 'Asia/Seoul' },
+      `h1-change-create-${randomUUID()}`,
+    )) as { id: string };
+    await prisma.v1ScheduleAttendance.create({ data: { scheduleId: created.id, userId: ids.notGoing, status: 'NOT_GOING' } });
+    const changedRows = () => prisma.v1OutboxEvent.findMany({ where: { aggregateId: created.id, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE } });
+    const edit = (expectedVersion: number, patch: Record<string, string>) =>
+      service.update(authUser(ids.owner), ids.team, created.id, { expectedVersion, ...patch }, `h1-change-${randomUUID()}`);
+
+    // 제목만 바꾸면 헛걸음이 생기지 않으니 알리지 않는다.
+    await edit(0, { title: '목요 풋살 연습' });
+    expect(await changedRows()).toHaveLength(0);
+
+    const nextStart = new Date(startAt.getTime() + 2 * HOUR);
+    const nextEnd = new Date(endAt.getTime() + 2 * HOUR);
+    await edit(1, { startAt: nextStart.toISOString(), endAt: nextEnd.toISOString() });
+    const [row, ...rest] = await changedRows();
+    expect(rest).toHaveLength(0);
+    expect(row).toMatchObject({
+      businessKey: `schedule:${created.id}:changed-notification:2`,
+      payload: {
+        scheduleId: created.id,
+        actorUserId: ids.owner,
+        previousStartAt: startAt.toISOString(),
+        previousEndAt: endAt.toISOString(),
+        startAt: nextStart.toISOString(),
+        endAt: nextEnd.toISOString(),
+      },
+    });
+
+    await runOutbox(row.businessKey, (claim, tx) => handlers.scheduleChangedNotificationHandler(claim, tx));
+    const notices = await noticesFor(created.id, '일정 시간이 바뀌었어요');
+    expect(notices.map((notice) => notice.recipientUserId).sort()).toEqual([ids.manager, ids.going].sort());
+    expect(notices[0].body).toContain('"마포 FC" · 목요 풋살 연습 · ');
+    expect(notices[0].body).toContain(' → ');
+    expect(notices[0].deepLink).toBe(`/teams/${ids.team}/schedules/${created.id}`);
+
+    // 같은 outbox 행을 다시 처리해도(재시도) 알림이 늘지 않는다.
+    await runOutbox(row.businessKey, (claim, tx) => handlers.scheduleChangedNotificationHandler(claim, tx));
+    expect(await noticesFor(created.id, '일정 시간이 바뀌었어요')).toHaveLength(2);
+
+    // 이미 끝난 시각으로 바꾸면 알리지 않는다.
+    const pastStart = new Date(Date.now() - 2 * DAY);
+    await edit(2, { startAt: pastStart.toISOString(), endAt: new Date(pastStart.getTime() + HOUR).toISOString() });
+    expect(await changedRows()).toHaveLength(1);
   });
 });

@@ -5,15 +5,16 @@ import { nightPushAllowed } from '../../common/quiet-hours';
 import { NotificationsService, notificationCopyFor, type NotificationEventType } from '../../notifications/notifications.service';
 import { WebPushService } from '../../notifications/web-push.service';
 import { isScheduleOutsideLiveCompetition } from '../../common/competition/competition-visibility';
+import { scheduleTimeChangeText, type ScheduleTimeChange } from './schedule-time-change';
 
 type LockedSchedule = {
   id: string;
   teamId: string;
   state: string;
-  // P1-2 fix: needed so rsvpDeadlineReminderHandler can compare it against the outbox payload's
-  // `expectedRsvpDeadlineAt` and no-op a row whose generation the schedule has since moved past.
+  // Compared against the outbox payload's `expectedRsvpDeadlineAt` so a row whose deadline the
+  // schedule has since moved past is a no-op.
   rsvpDeadlineAt: Date | null;
-  /** 자동 리마인더가 밤에 푸시를 보낼지 가리는 데 쓴다. */
+  /** 리마인더가 밤에 푸시를 보낼지 가리는 데 쓴다. */
   startAt?: Date | null;
   /** 비공개(PRIVATE) 일정은 팀장·매니저에게만 알린다. */
   visibility?: string;
@@ -24,12 +25,13 @@ type LockedRecruitment = {
   scheduleId: string;
   teamId: string;
   state: string;
-  // P1-2 fix: needed so guestRecruitmentCloseReminderHandler can compare it against the outbox
-  // payload's `expectedRecruitmentVersion` and no-op a stale generation.
-  version: number;
+  /** 알림이 만들어진 뒤 마감이 바뀌었는지 payload 의 `expectedRecruitmentClosesAt` 과 견주는 데 쓴다. */
+  closesAt: Date;
   // P1-3 fix: needed so guestRecruitmentCloseReminderHandler can independently confirm the parent
   // schedule is still SCHEDULED — see that handler's own P1-3 comment.
   scheduleState: string;
+  /** 밤 푸시 판정(`nightPushAllowed`)에 쓴다. */
+  scheduleStartAt: Date;
 };
 
 type GuestApplicationNotificationPayload = {
@@ -38,8 +40,9 @@ type GuestApplicationNotificationPayload = {
   displayName: string;
 };
 
-/** 일정 생성·취소 알림(H1-schedule-*) outbox 행의 payload — team-schedules.service.ts 가 같은 트랜잭션에서 넣는다. */
+/** 일정 생성·취소·시간 변경 알림(H1-schedule-*) outbox 행의 payload — team-schedules.service.ts 가 같은 트랜잭션에서 넣는다. */
 type ScheduleNoticePayload = { scheduleId: string; actorUserId: string };
+type ScheduleChangePayload = ScheduleNoticePayload & ScheduleTimeChange;
 
 type ScheduleForNotice = {
   id: string;
@@ -122,13 +125,9 @@ export class ScheduleReminderService {
     // 삭제·보류된 대회·리그 경기의 일정이면 응답 마감 알림을 보내지 않는다.
     if (await isScheduleOutsideLiveCompetition(tx, scheduleId)) return;
 
-    // P1-2 fix: team-schedules.service.ts's triggerReminder() now folds the rsvpDeadlineAt value
-    // that was current at trigger-time into both the outbox business key AND this payload field
-    // (`expectedRsvpDeadlineAt`). A row enqueued from BEFORE this fix (or a genuinely different,
-    // still-pending row whose target schedule has been rescheduled again since) carries a
-    // generation this schedule has since moved past — firing it would notify with a deadline that
-    // no longer matches reality. `undefined` (the field is absent entirely, e.g. a pre-fix row)
-    // means "no expectation recorded" and is treated exactly like the pre-fix behavior: proceed.
+    // Each reminder row carries the deadline it was scheduled for (`expectedRsvpDeadlineAt`); a row
+    // whose deadline the schedule has since moved past is stale and must not notify. `undefined`
+    // (field absent) means no expectation was recorded, and the row is treated as current.
     const expectedRsvpDeadlineAt = this.expectedRsvpDeadlineAt(claim.payload);
     if (expectedRsvpDeadlineAt !== undefined) {
       const currentRsvpDeadlineAt = schedule.rsvpDeadlineAt === null ? null : schedule.rsvpDeadlineAt.toISOString();
@@ -139,10 +138,8 @@ export class ScheduleReminderService {
     const recipients = await this.activeTeamMemberIds(tx, schedule.teamId, schedule.id, schedule.visibility === 'PRIVATE');
     if (recipients.length === 0) return;
 
-    // 자동 예약(payload.auto)은 팀장이 누른 게 아니라 밤에도 울리면 안 된다 — 알림함에는 남기고 푸시만 낮 시간에 보낸다.
-    // 수동 트리거는 팀장이 직접 요청했으므로 지금까지처럼 항상 푸시한다.
-    const auto = (claim.payload as { auto?: unknown } | null)?.auto === true;
-    const push = auto ? nightPushAllowed(new Date(), schedule.startAt ?? null) : true;
+    // 알림함에는 남기고 푸시만 낮 시간에 보낸다(밤에는 그 밤에 시작하는 일정일 때만).
+    const push = nightPushAllowed(new Date(), schedule.startAt ?? null);
     await this.deliverDurableReminder(tx, claim, recipients, scheduleNotice('schedule_rsvp_deadline_reminder', schedule.teamId, schedule.id), push);
   };
 
@@ -162,12 +159,10 @@ export class ScheduleReminderService {
     if (recruitment.scheduleState !== 'SCHEDULED') return;
     if (await isScheduleOutsideLiveCompetition(tx, scheduleId)) return;
 
-    // P1-2 fix: same generation check as rsvpDeadlineReminderHandler above, scoped to the
-    // recruitment's own `version` (which bumps on every mutation of that row — see
-    // guest-recruitment.service.ts's updateRecruitment) instead of a specific field, since any
-    // mutation of the recruitment can invalidate a previously-scheduled close reminder.
-    const expectedRecruitmentVersion = this.expectedRecruitmentVersion(claim.payload);
-    if (expectedRecruitmentVersion !== undefined && recruitment.version !== expectedRecruitmentVersion) return;
+    // Same generation check as rsvpDeadlineReminderHandler above, keyed on the recruitment's own
+    // closing time: a row whose closesAt the recruitment has since moved past is stale.
+    const expectedClosesAt = this.expectedRecruitmentClosesAt(claim.payload);
+    if (expectedClosesAt !== undefined && recruitment.closesAt.toISOString() !== expectedClosesAt) return;
 
     const recipients = await this.activeTeamMemberIds(tx, recruitment.teamId);
     if (recipients.length === 0) return;
@@ -177,7 +172,7 @@ export class ScheduleReminderService {
       claim,
       recipients,
       scheduleNotice('schedule_guest_recruitment_close_reminder', recruitment.teamId, recruitment.scheduleId),
-      true,
+      nightPushAllowed(new Date(), recruitment.scheduleStartAt),
     );
   };
 
@@ -226,24 +221,45 @@ export class ScheduleReminderService {
     await this.deliverScheduleNotice(tx, claim, 'team_schedule_created', schedule, recipients);
   };
 
-  /**
-   * 일정 취소(H1-schedule-cancelled): '불참'이라고 답한 사람과 취소한 본인을 뺀 활성 멤버 + 승인된 용병.
-   * 용병(비멤버)은 공개 일정일 때만 넣는다 — 비공개 일정 상세는 비멤버에게 404 라 알림이 막다른 길이 된다.
-   */
+  /** 일정 취소(H1-schedule-cancelled): 받는 사람은 {@link scheduleAudience} 다. */
   readonly scheduleCancelledNotificationHandler: GameOperationHandler = async (claim, tx) => {
     const { scheduleId, actorUserId } = this.scheduleNoticePayload(claim.payload);
     const schedule = await this.loadScheduleForNotice(tx, scheduleId);
     if (schedule === null || schedule.state !== 'CANCELLED') return;
 
+    const recipients = await this.scheduleAudience(tx, schedule, actorUserId);
+    await this.deliverScheduleNotice(tx, claim, 'team_schedule_cancelled', schedule, recipients);
+  };
+
+  /**
+   * 일정 시간 변경: 시작·종료 시각이 바뀐 수정마다 한 건. 받는 사람은 취소 알림과 같다. 워커가 받기 전에
+   * 취소됐거나 삭제·보류된 대회·리그 경기의 일정이면 보내지 않는다. 본문은 payload 의 옛 값 → 새 값이라
+   * 연달아 고쳐도 각 알림이 그 수정의 변화를 말한다.
+   */
+  readonly scheduleChangedNotificationHandler: GameOperationHandler = async (claim, tx) => {
+    const change = this.scheduleChangePayload(claim.payload);
+    const schedule = await this.loadScheduleForNotice(tx, change.scheduleId);
+    if (schedule === null || schedule.state !== 'SCHEDULED') return;
+    if (await isScheduleOutsideLiveCompetition(tx, schedule.id)) return;
+
+    const recipients = await this.scheduleAudience(tx, schedule, change.actorUserId);
+    await this.deliverScheduleNotice(tx, claim, 'team_schedule_changed', schedule, recipients, scheduleTimeChangeText(change));
+  };
+
+  /**
+   * 일정 취소·시간 변경을 알릴 사람: '불참'이라고 답한 사람과 일정을 고친 본인을 뺀 활성 멤버 + 승인된 용병.
+   * 용병(비멤버)은 공개 일정일 때만 넣는다 — 비공개 일정 상세는 비멤버에게 404 라 알림이 막다른 길이 된다.
+   */
+  private async scheduleAudience(tx: Prisma.TransactionClient, schedule: ScheduleForNotice, actorUserId: string): Promise<string[]> {
     const members = await this.activeTeamMemberIds(tx, schedule.teamId, undefined, schedule.visibility === 'PRIVATE');
     const declined = await tx.v1ScheduleAttendance.findMany({
-      where: { scheduleId, status: 'NOT_GOING' },
+      where: { scheduleId: schedule.id, status: 'NOT_GOING' },
       select: { userId: true },
     });
     const guests =
       schedule.visibility === 'PUBLIC'
         ? await tx.v1ScheduleGuestApplication.findMany({
-            where: { state: 'APPROVED', recruitment: { scheduleId } },
+            where: { state: 'APPROVED', recruitment: { scheduleId: schedule.id } },
             select: { userId: true },
           })
         : [];
@@ -252,19 +268,20 @@ export class ScheduleReminderService {
       select: { id: true },
     });
     const excluded = new Set([actorUserId, ...declined.map((row) => row.userId)]);
-    const recipients = [...new Set([...members, ...activeGuests.map((guest) => guest.id)])].filter((userId) => !excluded.has(userId));
-    await this.deliverScheduleNotice(tx, claim, 'team_schedule_cancelled', schedule, recipients);
-  };
+    return [...new Set([...members, ...activeGuests.map((guest) => guest.id)])].filter((userId) => !excluded.has(userId));
+  }
 
   private async deliverScheduleNotice(
     tx: Prisma.TransactionClient,
     claim: GameOperationClaim,
-    type: 'team_schedule_created' | 'team_schedule_cancelled',
+    type: 'team_schedule_created' | 'team_schedule_cancelled' | 'team_schedule_changed',
     schedule: ScheduleForNotice,
     recipients: string[],
+    /** `team_schedule_changed` 의 `{when}`(옛 → 새 시각). 나머지는 일정 시작 시각을 쓴다. */
+    changeText?: string,
   ): Promise<void> {
     if (recipients.length === 0) return;
-    const when = formatKstMonthDayTime(schedule.startAt);
+    const when = changeText ?? formatKstMonthDayTime(schedule.startAt);
     const vars = type === 'team_schedule_cancelled'
       ? { team: schedule.teamName, title: schedule.title, when, reason: schedule.cancelReason ?? undefined }
       : { team: schedule.teamName, title: schedule.title, when };
@@ -398,9 +415,8 @@ export class ScheduleReminderService {
     return (payload as { scheduleId: string }).scheduleId.trim();
   }
 
-  // P1-2 fix: `undefined` means the field is absent entirely (a pre-fix outbox row, or any other
-  // payload shape that never set it) — callers treat that as "no expectation recorded" and proceed
-  // exactly like the pre-fix behavior. `null` is a real, valid expected value (no rsvp deadline).
+  // `undefined` means the field is absent entirely — callers treat that as "no expectation recorded"
+  // and proceed. `null` is a real, valid expected value (no rsvp deadline).
   private expectedRsvpDeadlineAt(payload: unknown): string | null | undefined {
     if (typeof payload !== 'object' || payload === null || !('expectedRsvpDeadlineAt' in payload)) {
       return undefined;
@@ -410,14 +426,13 @@ export class ScheduleReminderService {
     throw new Error('Schedule reminder payload has an invalid expectedRsvpDeadlineAt');
   }
 
-  // P1-2 fix: same "absent means no expectation, proceed" contract as expectedRsvpDeadlineAt above.
-  private expectedRecruitmentVersion(payload: unknown): number | undefined {
-    if (typeof payload !== 'object' || payload === null || !('expectedRecruitmentVersion' in payload)) {
+  private expectedRecruitmentClosesAt(payload: unknown): string | undefined {
+    if (typeof payload !== 'object' || payload === null || !('expectedRecruitmentClosesAt' in payload)) {
       return undefined;
     }
-    const value = (payload as { expectedRecruitmentVersion: unknown }).expectedRecruitmentVersion;
-    if (typeof value !== 'number') {
-      throw new Error('Schedule reminder payload has an invalid expectedRecruitmentVersion');
+    const value = (payload as { expectedRecruitmentClosesAt: unknown }).expectedRecruitmentClosesAt;
+    if (typeof value !== 'string') {
+      throw new Error('Schedule reminder payload has an invalid expectedRecruitmentClosesAt');
     }
     return value;
   }
@@ -428,6 +443,26 @@ export class ScheduleReminderService {
       throw new Error('Schedule notice payload requires scheduleId and actorUserId');
     }
     return { scheduleId, actorUserId };
+  }
+
+  private scheduleChangePayload(payload: unknown): ScheduleChangePayload {
+    const base = this.scheduleNoticePayload(payload);
+    const raw = payload as Record<string, unknown>;
+    const instant = (key: string): Date => {
+      const value = raw[key];
+      const parsed = typeof value === 'string' ? new Date(value) : null;
+      if (parsed === null || Number.isNaN(parsed.getTime())) {
+        throw new Error(`Schedule change payload requires a valid ${key}`);
+      }
+      return parsed;
+    };
+    return {
+      ...base,
+      previousStartAt: instant('previousStartAt'),
+      previousEndAt: instant('previousEndAt'),
+      startAt: instant('startAt'),
+      endAt: instant('endAt'),
+    };
   }
 
   private guestApplicationPayload(payload: unknown): GuestApplicationNotificationPayload {
@@ -463,8 +498,8 @@ export class ScheduleReminderService {
   ): Promise<LockedRecruitment | null> {
     const rows = await tx.$queryRaw<LockedRecruitment[]>`
       SELECT recruitment.id, recruitment.schedule_id AS "scheduleId", recruitment.state::text AS state,
-             recruitment.version AS "version", schedule.team_id AS "teamId",
-             schedule.state::text AS "scheduleState"
+             recruitment.closes_at AS "closesAt", schedule.team_id AS "teamId",
+             schedule.state::text AS "scheduleState", schedule.start_at AS "scheduleStartAt"
       FROM v1_schedule_guest_recruitments recruitment
       INNER JOIN v1_team_schedules schedule ON schedule.id = recruitment.schedule_id
       WHERE recruitment.schedule_id = ${scheduleId}

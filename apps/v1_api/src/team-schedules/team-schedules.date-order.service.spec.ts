@@ -252,3 +252,65 @@ describe('TeamSchedulesService capacity guard', () => {
     expect(tx.$executeRaw.mock.calls.filter(([sql]) => /\bUPDATE\b/i.test(sql.join('')))).toHaveLength(0);
   });
 });
+
+describe('TeamSchedulesService time-change notice', () => {
+  const FIXED_NOW = Date.parse('2026-10-01T00:00:00Z');
+  const changedRows = (tx: Awaited<ReturnType<typeof setup>>['tx']) =>
+    tx.v1OutboxEvent.createMany.mock.calls
+      .flatMap(([args]) => args.data as Array<{ type: string; businessKey: string; payload: unknown }>)
+      .filter((row) => row.type === 'SCHEDULE_CHANGED_NOTIFICATION');
+
+  async function update(patch: Partial<UpdateScheduleDto>, next: { startAt?: string; endAt?: string } = {}) {
+    const { service, tx, schedule } = await setup();
+    tx.v1TeamSchedule.findUniqueOrThrow.mockResolvedValueOnce(schedule).mockResolvedValue({
+      ...schedule, ...(next.startAt ? { startAt: new Date(next.startAt) } : {}), ...(next.endAt ? { endAt: new Date(next.endAt) } : {}), version: 1,
+    });
+    await service.update(manager, 'team-1', 'schedule-1', { expectedVersion: 0, ...patch }, 'patch-key');
+    return { tx, schedule };
+  }
+
+  beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(FIXED_NOW));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('시작·종료 시각을 바꾸면 옛 시각과 새 시각을 담은 알림 행을 같은 트랜잭션에 남긴다', async () => {
+    const patch = { startAt: '2026-10-08T12:00:00+09:00', endAt: '2026-10-08T13:00:00+09:00' };
+    const { tx, schedule } = await update(patch, patch);
+
+    expect(changedRows(tx)).toEqual([
+      {
+        businessKey: 'schedule:schedule-1:changed-notification:1',
+        aggregateType: 'V1_TEAM_SCHEDULE',
+        aggregateId: 'schedule-1',
+        type: 'SCHEDULE_CHANGED_NOTIFICATION',
+        payload: {
+          scheduleId: 'schedule-1',
+          actorUserId: 'manager-1',
+          previousStartAt: schedule.startAt.toISOString(),
+          previousEndAt: schedule.endAt.toISOString(),
+          startAt: new Date(patch.startAt).toISOString(),
+          endAt: new Date(patch.endAt).toISOString(),
+        },
+      },
+    ]);
+  });
+
+  it('종료 시각만 바꿔도 알린다', async () => {
+    const { tx } = await update({ endAt: '2026-10-08T12:00:00+09:00' });
+
+    expect(changedRows(tx)).toHaveLength(1);
+  });
+
+  it('시각이 그대로인 수정(제목)과 같은 시각을 다시 보낸 수정은 알리지 않는다', async () => {
+    const renamed = await update({ title: '이름만 바꿔요' });
+    const same = await update({ startAt: createDto.startAt, endAt: createDto.endAt });
+
+    expect(changedRows(renamed.tx)).toHaveLength(0);
+    expect(changedRows(same.tx)).toHaveLength(0);
+  });
+
+  it('새 종료 시각이 이미 지난 수정은 알리지 않는다', async () => {
+    const { tx } = await update({ startAt: '2026-09-20T10:00:00+09:00', endAt: '2026-09-20T11:00:00+09:00' });
+
+    expect(changedRows(tx)).toHaveLength(0);
+  });
+});

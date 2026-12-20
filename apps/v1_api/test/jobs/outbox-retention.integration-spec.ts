@@ -43,7 +43,7 @@ describe('completed outbox retention', () => {
       await insertEvent({ name: 'old-retry', type: 'INQUIRY_SLACK_NOTIFICATION', status: 'RETRY', availableDaysAgo: 40 }),
       await insertEvent({ name: 'old-processing', type: 'LINEUP_REMINDER_SCAN', status: 'PROCESSING', availableDaysAgo: 40 }),
       await insertEvent({ name: 'old-poisoned', type: 'INQUIRY_SLACK_NOTIFICATION', status: 'POISONED', availableDaysAgo: 40 }),
-      // Manual reminders can re-insert the same key and dedupe notifications by row id.
+      // Editing a schedule re-inserts the same reminder key, and notification dedupe is tied to the row id.
       await insertEvent({ name: 'old-rsvp-reminder', type: 'SCHEDULE_RSVP_DEADLINE_REMINDER', status: 'COMPLETED', availableDaysAgo: 400 }),
       await insertEvent({
         name: 'old-recruitment-reminder', type: 'SCHEDULE_GUEST_RECRUITMENT_CLOSE_REMINDER', status: 'COMPLETED', availableDaysAgo: 400,

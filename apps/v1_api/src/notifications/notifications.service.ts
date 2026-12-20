@@ -74,9 +74,10 @@ export type NotificationEventType =
   // 워커(jobs/team-recruitment)가 직접 쓴다 — targetId 는 teamId, {reason} 은 끝난 이유 문장이다.
   | 'team_recruitment_ending'
   | 'team_recruitment_closed'
-  // 팀 일정 생성·취소(H1-schedule-*). 워커(jobs/schedule-reminders)가 outbox 로 받아 쓴다 — targetId "${teamId}:${scheduleId}".
+  // 팀 일정 생성·취소·시간 변경(H1-schedule-*). 워커(jobs/schedule-reminders)가 outbox 로 받아 쓴다 — targetId "${teamId}:${scheduleId}".
   | 'team_schedule_created'
   | 'team_schedule_cancelled'
+  | 'team_schedule_changed'
   | 'team_contact_received'
   | 'team_contact_accepted'
   | 'team_contact_declined'
@@ -101,7 +102,7 @@ export type NotificationEventType =
   // H3: 팀장·어드민이 팀을 보관(해체)하면 팀원 전원과 가입 신청자에게 한 번 알린다. 도착지는 해체된 팀 페이지.
   | 'team_dissolved'
   // Task 12, reminders lane: fired by the durable worker (jobs/schedule-reminders/schedule-reminder.service.ts)
-  // once the reminder's outbox row (inserted by TeamSchedulesService.triggerReminder) is claimed.
+  // once the reminder's outbox row (inserted by schedule-auto-reminders.ts) is claimed.
   // (P1-4 fix: 'schedule_guest_application_received' — the interactive, GuestRecruitmentService-
   // emitted sibling of these two — was removed from this union entirely. That event's own delivery
   // moved to the same durable-outbox-worker pattern as these two (see
@@ -224,6 +225,7 @@ const SCHEDULE_TARGET_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'schedule_guest_recruitment_close_reminder',
   'team_schedule_created',
   'team_schedule_cancelled',
+  'team_schedule_changed',
 ]);
 
 /** 경기 일정 알림 — 설정 축은 teamMatch 이고, 대상(리그 경기 / 대회 경기)은 발송 쪽이 알려 준다. */
@@ -715,6 +717,7 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_recruitment_closed: '팀원 모집이 끝났어요',
   team_schedule_created: '새 일정이 올라왔어요',
   team_schedule_cancelled: '일정이 취소됐어요',
+  team_schedule_changed: '일정 시간이 바뀌었어요',
   inquiry_answered: '문의에 답변이 등록됐어요',
   social_identity_linked: '로그인 수단이 연결됐어요',
   social_identity_unlinked: '로그인 수단이 해제됐어요',
@@ -820,6 +823,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_schedule_created: '"{team}" · {title} · {when}. 참석 여부를 알려 주세요.',
   // 취소 사유는 팀장·매니저가 적은 문장 그대로다.
   team_schedule_cancelled: '"{team}" · {title}({when}) · {reason}',
+  // {when} 은 바뀐 시각을 "옛 → 새"로 적은 문장이다(워커가 만든다).
+  team_schedule_changed: '"{team}" · {title} · {when}. 참석 여부를 다시 확인해 주세요.',
   inquiry_answered: '답변 내용을 확인해 주세요.',
   social_identity_linked: '{name} 로그인이 연결됐어요. 본인이 아니라면 고객센터로 문의해 주세요.',
   social_identity_unlinked: '{name} 로그인이 해제됐어요. 다른 기기는 로그아웃됐어요. 본인이 아니라면 고객센터로 문의해 주세요.',

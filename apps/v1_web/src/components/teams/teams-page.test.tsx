@@ -68,6 +68,7 @@ function mockOwnerMembersPage(activeOwnerCount: number, { memberCount = activeOw
     data: {
       name: '성수 풋살 크루',
       canViewMembers: true,
+      profile: { memberGoalCount: null },
       viewer: { role: 'owner', membershipId: 'membership-owner' },
     },
     isError: false,

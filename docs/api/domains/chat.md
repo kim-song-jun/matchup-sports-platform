@@ -11,7 +11,7 @@ V1 session authentication and current room entitlement are required. Development
 | POST | `/chat/rooms/resolve` | `{ targetType: match \| team \| team_match \| team_contact, targetId }`; checks domain membership |
 | GET | `/chat/rooms/:roomId` | room, linked target, current participant and context |
 | GET | `/chat/rooms/:roomId/messages` | `cursor`, `limit` (1–100), `direction: before \| after`; cursor page ordered by `(sentAt, messageId)` (desc for `before`, asc for `after`), so messages sharing a millisecond keep a stable cursor boundary; only messages since the participant's visibility boundary |
-| POST | `/chat/rooms/:roomId/messages` | exactly one of `{ content }` (nonblank, max 2,000), `{ imageUrl }` (sender's own image upload from `POST /uploads`, else 400 `VALIDATION_FAILED` field `imageUrl`), `{ share: { kind: team_schedule \| match, targetId } }` (object; sender must be able to view the target, else 400 field `share`) or `{ fileId }` (sender's own chat file from `POST /uploads/files`, else 400 field `fileId`); several/none → 400; active room, accepted team contact if applicable. Returns `{ messageId, roomId, messageType, content, imageUrl, shareCard, file, status, sentAt, senderUserId }` |
+| POST | `/chat/rooms/:roomId/messages` | exactly one of `{ content }` (nonblank, max 2,000), `{ imageUrl }` (sender's own image upload from `POST /uploads`, else 400 `VALIDATION_FAILED` field `imageUrl`), `{ share: { kind: team_schedule \| match \| team_match \| team, targetId } }` (object; sender must be able to view the target, else 400 field `share`) or `{ fileId }` (sender's own chat file from `POST /uploads/files`, else 400 field `fileId`); several/none → 400; active room, accepted team contact if applicable. Returns `{ messageId, roomId, messageType, content, imageUrl, shareCard, file, status, sentAt, senderUserId }` |
 | GET | `/chat/rooms/:roomId/messages/:messageId/file` | download a file message — same visibility rules as the message list (entered active participant, message at/after the visibility boundary, not blocked, `status = sent`); 403 non-participant, 404 otherwise. Raw file body (not the JSON envelope), `Content-Disposition: attachment; filename*=UTF-8''…`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store` |
 | PATCH | `/chat/rooms/:roomId/me` | optional `pinned`, `lastReadMessageId`, `mutedUntil` |
 | POST | `/chat/rooms/:roomId/leave` | optional `reason`, max 500 |
@@ -149,8 +149,8 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   body-only readers stay readable), `imageUrl` = the referenced `V1UploadAsset.url`. `imageUrl` is `null` when the
   message is hidden/deleted (same rule as `content`) or the upload was deleted (FK `ON DELETE SET NULL`).
   Notification/push body is "사진을 보냈어요". Room-list `unreadCount` counts every non-system message.
-- Share messages (Task 181 ②): `messageType = "share"`, `content = "[일정] 제목" | "[매치] 제목"`, `shareCard` =
-  `{ kind, targetId, title, startAt, place, sub, route }` snapshotted at send time. Visibility is checked against the
+- Share messages (Task 181 ②): `messageType = "share"`, `content = "[일정] 제목" | "[매치] 제목" | "[팀매치] 제목" | "[팀] 제목"`, `shareCard`
+  = `ChatShareCardView` (below), whose title/place/sub are snapshotted at send time and whose state is overlaid on read. Visibility is checked against the
   **sender** with the same rules as the target's own detail page: a team schedule needs an active, non-deleted team and
   either `visibility = PUBLIC` or an active membership; a match must not be deleted. A team-match schedule's card routes
   to the match page the opposing team can open — a friendly to `/team-matches/:id`, a regular-league fixture to
@@ -158,8 +158,77 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   `/teams/:teamId/schedules/:id`; matches route to `/matches/:id`. Cards stored earlier with `/team-matches/:id` for a
   league/tournament match are returned with the competition route on read (the stored snapshot is unchanged). The
   target page enforces the recipient's own access. `shareCard` is `null` when hidden/deleted or when
-  the stored JSON is malformed (`route` must be a same-origin path). Notification body "일정을 공유했어요 · 제목" /
-  "매치를 공유했어요 · 제목".
+  the stored JSON is malformed (`route` must be a same-origin path). Notification/push body "일정을 공유했어요" (a team schedule's title is never
+  stored in the inbox — its audience can narrow later) / "매치를 공유했어요 · 제목". A message report's inquiry body carries the card
+  as the reporter saw it in that room (`내용: [일정] 팀 일정` when redacted) plus a `카드: <kind> <targetId>` evidence line.
+  **Audience of a team-schedule card** (the readers of a card must be a subset of who may see the schedule). Schedule
+  `visibility` values: `PUBLIC` — any room; `TEAM` / `MEMBERS` (team members) — only the chat room of that same team
+  (`room.teamId = schedule.teamId`), any other room (match, team match, contact, another team) gets 400
+  `VALIDATION_FAILED` field `share` ("이 일정은 팀 채팅방에서만 공유할 수 있어요."), checked after the sender's own view check so
+  a non-member never learns the schedule exists; `PRIVATE` (owner/manager only) — never shareable, not even into the
+  team's own room (it has ordinary members), rejected with the same 400 as an unreadable schedule ("공유할 일정을 찾을 수
+  없어요."). Match shares go to any room. The same rule applies when reading stored cards (`GET .../messages`, and the
+  room-list `lastMessage.contentPreview`): a card whose schedule is not `PUBLIC` is returned with `title = "팀 일정"`,
+  `startAt = null`, `place = null` and `content = "[일정] 팀 일정"` unless the room is that schedule's team room — and for
+  `PRIVATE` unless the viewer is also an active owner/manager of that team; a schedule that no longer exists, or that the
+  schedule detail page itself would 404 (its team is not `active` or is soft-deleted; it is linked to a cancelled/archived/
+  deleted team match or a deleted/on-hold league or tournament match), is treated the same — even when it is `PUBLIC`. Sending
+  such a schedule is rejected with the same 400 as an unreadable one. `kind`/`targetId`/`route` stay so a team member can
+  still open it (the schedule page checks access). The schedule audience is read with one schedule `findMany` per page plus
+  one batched team lookup (and one batched team-match lookup only when a schedule is linked to a team match, one team-role
+  lookup only when the page holds a `PRIVATE` card). Phone-number shapes in a card's `title`/`place` are masked (`***-****-****`, same pattern as the web's
+  `maskContactNumbers`) both in the stored snapshot and on read.
+- Share cards v2 (Task 20261220, `src/chat/share-cards/`). **Stored** `V1ChatMessage.shareCard` (JSONB, no migration) is a
+  snapshot `{ v: 2, kind, targetId, route, title, startAt, place, sub, sportCode, imageUrl, avatar, source: 'pick' }`;
+  rows without `v` (written before v2) are read as v2 with defaults, an unknown `v` or a malformed row is `shareCard: null`.
+  **Response** `ChatShareCardView` = `{ kind, targetId, title, startAt, place, sub, route, source, sport: { code } | null,
+  image: { url, shape: 'wide' | 'avatar' } | null, live, viewer, rsvp }` — the first seven keys keep the old names and meanings.
+  - Kinds: `team_schedule`, `match`, `team_match` (a friendly only — a league/tournament fixture is not a `team_match` card),
+    `team`. The send check uses the target page's own predicate: `teamMatchPublicWhere` (the public team-match detail
+    filter) plus `leagueId`/`tournamentId` null, `publicTeamWhere({ includeDissolved: true })` for a team (active or dissolved
+    can be shared, suspended/deleted cannot), a match that is not deleted/cancelled/archived. Failures are the same 400 field
+    `share` that does not reveal the target ("공유할 팀 매치를 찾을 수 없어요." / "공유할 팀을 찾을 수 없어요." / "공유할 매치를 찾을 수 없어요.").
+    Notification/push body: "일정을 공유했어요" (no title) | "매치를|팀매치를|팀을 공유했어요 · 제목".
+  - `live` (read-time overlay, one batched query set per kind per page — never per message): `{ state, collapsed, capacity:
+    { filled, total: number | null } | null, deadlineAt, score: null, recruitment, guest, extra: null }`. `state` ∈ `open |
+    closing_soon | closed | matched | live | ended | scheduled | cancelled | expired | revoked | dissolved | unavailable`;
+    `collapsed` is true for `closed · expired · cancelled · revoked · unavailable` (the web draws those as one line).
+    `closing_soon` = at most 2 slots left or the deadline within 24 h. Match: from the list-group rule (`matchApiStatus`),
+    a full recruiting match is `closed`; `capacity` = confirmed participants / `maxParticipants`. Team match: `live`
+    (game LIVE/PAUSED or inside its time window), `open` (recruiting, no opponent, before the deadline), `matched`
+    (opponent set, before kickoff), `closed`, `ended`, `scheduled` (no kickoff time yet). Team: `open` (with `recruitment` when a
+    recruitment is open and `capacity` = member count / goal, `total: null` when the team has no goal), `dissolved` (archived,
+    not collapsed). Team schedule: `scheduled | ended | cancelled`, `deadlineAt` = RSVP deadline, `startAt` is the live
+    schedule time, `guest` = the schedule's guest recruitment shown only in that team's own room or when it is `PUBLIC`.
+  - `unavailable` (target deleted, cancelled/archived team match, suspended/deleted team, or hidden from this room/viewer):
+    one collapsed line with a generic title (`볼 수 없는 매치 | 볼 수 없는 팀 매치 | 볼 수 없는 팀 | 팀 일정`), `startAt`/`place`/
+    `image`/`sport`/`viewer` null and `sub: null` — except a team-schedule card hidden only by the room/viewer audience, which keeps
+    its stored `sub` (the team name, phone shapes masked) and route so team members can still open it. A schedule that is gone for
+    everyone (deleted, its team archived/suspended/deleted, or its team match hidden) also drops `sub` and points at `/teams`.
+    **`route` is always a non-null same-origin path string** (the web renders it straight into a link, and a bundle already open
+    in a tab must not break): an unavailable match / team match / team card points at the kind's list page (`/matches`,
+    `/team-matches`, `/teams`), never at the hidden target.
+  - Safety of what a card carries: `route` must be a same-origin path (no `//`, backslash, whitespace or control character —
+    browsers read `/\host` and `/<TAB>/host` as another host) and an image must be a local `/uploads/` path
+    (`isSafeImageUrl(..., { localUploadsOnly: true })`); a stored row that breaks either is read as `shareCard: null`, a live
+    target image that breaks it is dropped. Free text from the live target (title, place, team name, region, recruitment message)
+    has phone shapes masked.
+  - `viewer` (match: `host | participant | requested | approved | rejected`; team: `team_member | team_operator`; else null) is
+    per-reader, so it exists only on the overlaid card. `rsvp` is always `null` until the team-room RSVP stage.
+  - **Audience.** A card is only shown in full to someone who could open the target: public targets (a public schedule, a
+    match, a friendly team match, a team) in any room; a `TEAM`/`MEMBERS` schedule only in that team's room; `PRIVATE`
+    (owner/manager) only to an owner/manager of that team in that team's room (never shareable at send time). A card that
+    fails this on read is `unavailable` (schedule: title `팀 일정`). The room-list preview and reports use the same overlay in
+    `lite` mode (existence/audience and live title only — no counts, viewer chips, recruitment or guest).
+  - **Query ceiling.** The overlay adds at most 9 Prisma calls to a `GET .../messages` page that holds every kind
+    (matches 2 · schedules 1 · schedule teams 1 · hidden team matches 1 · team matches 1 · teams 1 · team roles 1 · private-schedule
+    operators 1), independent of the number of messages; a page with no share cards adds none. Text-only pages keep the
+    existing `messages ≤ 8` / `rooms ≤ 15` budgets.
+  - **Realtime and the POST response.** `chat:message` and the `POST .../messages` response carry the **room-level snapshot**
+    card (`snapshotShareCardView`): `live: null`, `viewer: null`, `rsvp: null`, phone shapes masked, no per-reader data (the
+    audience was validated against the room at send time). A client that appends a message whose `shareCard !== null &&
+    shareCard.live === null` must refetch (or invalidate) the room's messages page to replace it with the overlaid card; a
+    card with `live !== null` came from the messages page and is final.
 - File messages (Task 181 ③): `messageType = "file"`, `content = "[파일] 이름"`, `file = { name, size, mimeType }` (never
   the storage path; `null` when hidden/deleted or the upload was deleted). Notification body "파일을 보냈어요 · 이름".
   Files live outside the public `/uploads` path and are readable only through the download route above. Reports append

@@ -3061,6 +3061,23 @@ label.tm-btn:focus-within {
   align-items: flex-start;
 }
 
+/* 이번 달 경기 부제의 「대기 중인 신청 N건」 링크 — 글자 줄(16px)은 그대로 두고 누르는 영역만 44px 로 넓힌다. */
+.tm-home-pending-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--spacing-11);
+  margin: calc((16px - var(--spacing-11)) / 2) 0;
+  color: var(--blue700);
+  font-weight: 600;
+}
+
+.tm-home-pending-link:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
 .tm-featured-media {
   /* 고정 height 대신 비율 고정 — 카드 폭이 breakpoint별로 달라져도 동일한 crop 유지 */
   aspect-ratio: var(--tm-featured-media-ratio);
@@ -5293,6 +5310,30 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-vs-row > :nth-child(2) {
   align-self: center;
   text-align: center;
+}
+
+.tm-hero-team {
+  display: block;
+}
+
+/* Label / name / details rows are shared by both team cells, so a name that wraps on one side keeps the other
+   side's rating line level with it. Engines without subgrid keep the stacked layout above. */
+@supports (grid-template-rows: subgrid) {
+  .tm-team-vs-row.tm-team-vs-row-paired {
+    grid-template-rows: auto auto auto;
+    row-gap: 0;
+  }
+
+  .tm-team-vs-row-paired > .tm-hero-team {
+    display: grid;
+    grid-row: 1 / span 3;
+    grid-template-rows: subgrid;
+    align-self: stretch;
+  }
+
+  .tm-team-vs-row-paired > :nth-child(1) { grid-column: 1; }
+  .tm-team-vs-row-paired > :nth-child(2) { grid-column: 2; grid-row: 1 / span 3; }
+  .tm-team-vs-row-paired > :nth-child(3) { grid-column: 3; }
 }
 
 .tm-team-match-images-grid { display: grid; gap: 12px; margin-top: 12px; }

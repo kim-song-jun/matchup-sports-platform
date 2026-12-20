@@ -123,7 +123,7 @@ function start(scenario: Scenario, respond: Parameters<typeof http.post>[1]) {
   server = setupServer(
     http.get('*/api/v1/teams/team-1', () =>
       ok({
-        teamId: 'team-1', name: '성수 풋살 크루', canViewMembers: true, membersVisibilityEnabled: true, managerCount: 0, memberCount: 2,
+        teamId: 'team-1', name: '성수 풋살 크루', canViewMembers: true, profile: { memberGoalCount: null }, membersVisibilityEnabled: true, managerCount: 0, memberCount: 2,
         viewer: { role: scenario.viewer, membershipId: viewerMembershipId },
       }),
     ),

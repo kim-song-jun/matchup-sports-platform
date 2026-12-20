@@ -438,6 +438,15 @@ describe('ProfileEditPageClient 이메일은 직접 고치지 않고 변경 화�
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/my/profile/edit/email'));
   });
 
+  it('이름·닉네임·번호 칸은 브라우저 자동 채우기와 전화 입력 형식을 받는다', () => {
+    renderWithClient(<ProfileEditPageClient />);
+    expect(screen.getByRole('textbox', { name: '이름' })).toHaveAttribute('autocomplete', 'name');
+    expect(screen.getByLabelText('닉네임')).toHaveAttribute('autocomplete', 'nickname');
+    const phone = screen.getByLabelText('휴대폰 번호');
+    expect(phone).toHaveAttribute('type', 'tel');
+    expect(phone).toHaveAttribute('autocomplete', 'tel-national');
+  });
+
   it('이름은 필수라 라벨에 선택 표시가 없고, 비우면 저장 버튼이 막히며 이유를 알린다', () => {
     renderWithClient(<ProfileEditPageClient />);
     expect(screen.queryByText('(선택)')).not.toBeInTheDocument();

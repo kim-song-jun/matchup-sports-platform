@@ -22,3 +22,21 @@ export function toDetailMode(viewerState: V1ViewerState, status: V1MatchApiStatu
   if (status === 'closed' || status === 'completed' || status === 'expired' || status === 'full' || status === 'in_progress' || status === 'completion_pending' || status === 'on_hold' || status === 'scheduled') return 'closed';
   return 'default';
 }
+
+/**
+ * 호스트가 내 신청·참가를 끝낸 뒤 본인에게 보여 줄 안내. 상태가 끝난 줄 모르고 경기 당일 나가는 일을 막으려는
+ * 것이라 확정 안내(승인 완료 카드)와 같은 자리에 둔다. 매치 자체가 취소됐을 때의 `cancelled_by_host` 는
+ * 매치 취소 안내가 이미 말하므로 제외한다.
+ */
+export function toEndedNotice(
+  viewerState: V1ViewerState,
+  status: V1MatchApiStatus,
+  options: { reason?: string | null; canReapply?: boolean } = {},
+): MatchDetailViewModel['endedNotice'] {
+  if (viewerState !== 'cancelled_by_host' || status === 'cancelled') return null;
+  const reason = options.reason?.trim();
+  return {
+    title: '호스트가 참가 승인을 취소했어요',
+    body: `이제 이 경기의 참가자가 아니에요.${reason ? ` 사유: ${reason}` : ''}${options.canReapply ? ' 다시 참가하고 싶다면 다시 신청해 주세요.' : ''}`,
+  };
+}

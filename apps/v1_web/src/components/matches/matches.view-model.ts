@@ -6,6 +6,7 @@ import type {
   MatchStateViewModel,
 } from './matches.types';
 import type { V1MatchApiStatus, V1ViewerState } from '@/types/api';
+import { describeDetailLoadError } from '@/lib/detail-load-error';
 
 /**
  * 매치 상세 '참가' CTA 라벨.
@@ -266,6 +267,12 @@ export function getMatchStateViewModel(state: MatchStateViewModel['state']): Mat
       count: copy.matches.length,
     },
   };
+}
+
+/** 매치 한 건을 못 불러왔을 때의 화면 모델 — 목록 오류 문구를 그대로 쓰지 않고 오류 종류별로 안내한다. */
+export function getMatchDetailErrorViewModel(error: unknown, retry: () => void): MatchStateViewModel {
+  const { title, description, retryable } = describeDetailLoadError(error, '매치');
+  return { ...getMatchStateViewModel('error'), title, description, retry: retryable ? retry : undefined };
 }
 
 export function getMatchDetailViewModel(mode: MatchDetailViewModel['mode'] = 'default'): MatchDetailViewModel {

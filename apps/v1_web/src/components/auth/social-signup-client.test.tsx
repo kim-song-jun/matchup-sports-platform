@@ -273,6 +273,16 @@ describe('SocialSignupClient required profile contract', () => {
     expect(screen.getByLabelText(/^생년월일/)).toBeRequired();
   });
 
+  it('번호·이름 칸은 브라우저 자동 채우기와 전화 입력 형식을 받는다', async () => {
+    render(<SocialSignupClient />);
+    expect(await screen.findByLabelText(/^휴대폰 번호/)).toHaveAttribute('type', 'tel');
+    expect(phoneInput()).toHaveAttribute('autocomplete', 'tel-national');
+    await passPhoneStep();
+    fireEvent.click(screen.getByRole('radio', { name: '여' }));
+    fireEvent.click(nextButton());
+    expect(screen.getByLabelText(/^이름/)).toHaveAttribute('autocomplete', 'name');
+  });
+
   it('가입 폼은 공개 선택을 덮어쓰지 않고 서버 기본값을 사용한다', async () => {
     render(<SocialSignupClient />);
     await reachReview();

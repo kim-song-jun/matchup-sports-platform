@@ -17,6 +17,8 @@ import { WebPushService } from '../notifications/web-push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { ShareCardOverlay } from './share-cards/share-card.overlay';
+import { ShareCardResolver } from './share-cards/share-card.resolve';
 
 const userU1 = { id: 'u1', email: 'u1@teameet.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const userU2 = { id: 'u2', email: 'u2@teameet.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
@@ -68,6 +70,8 @@ describe('ChatService — team_contact', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ChatService,
+        ShareCardResolver,
+        ShareCardOverlay,
         { provide: PrismaService, useValue: prisma },
         { provide: RealtimeGateway, useValue: realtimeGateway },
         { provide: WebPushService, useValue: webPushService },

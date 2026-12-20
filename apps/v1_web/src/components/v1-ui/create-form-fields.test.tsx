@@ -86,6 +86,43 @@ describe('CreateField', () => {
     expect(container.querySelector('label')?.tagName).toBe('LABEL');
   });
 
+  it('lengthLimit 가 있으면 `현재/한도` 를 세어 입력칸의 설명으로 이어 주고, 네이티브 maxlength 는 걸지 않는다', () => {
+    render(
+      <>
+        <CreateField id="field-title" label="제목" value="풋살" lengthLimit={80} onChange={() => {}} />
+        <CreateField id="field-memo" label="설명" value="" lengthLimit={2000} multiline onChange={() => {}} />
+      </>,
+    );
+
+    const title = screen.getByLabelText('제목');
+    expect(title).not.toHaveAttribute('maxlength');
+    expect(screen.getByText('2/80')).toBeInTheDocument();
+    expect(title).toHaveAccessibleDescription('2/80');
+    expect(title).not.toBeInvalid();
+    expect(screen.getByLabelText('설명')).not.toHaveAttribute('maxlength');
+    expect(screen.getByText('0/2000')).toBeInTheDocument();
+  });
+
+  it('글자 수는 서버가 세는 대로 센다 — 이모지는 한 글자, 앞뒤 공백은 빼고', () => {
+    render(<CreateField id="field-title" label="제목" value={`  ${'😀'.repeat(80)}  `} lengthLimit={80} onChange={() => {}} />);
+
+    expect(screen.getByText('80/80')).toBeInTheDocument();
+    expect(screen.getByLabelText('제목')).not.toBeInvalid();
+  });
+
+  it('한도를 넘으면 입력칸을 오류로 알린다', () => {
+    render(<CreateField id="field-title" label="제목" value={'가'.repeat(81)} lengthLimit={80} onChange={() => {}} />);
+
+    expect(screen.getByText('81/80')).toBeInTheDocument();
+    expect(screen.getByLabelText('제목')).toBeInvalid();
+  });
+
+  it('lengthLimit 가 없으면 글자 수 줄을 붙이지 않는다', () => {
+    render(<CreateField id="field-name" label="이름" value="가나다" onChange={() => {}} />);
+
+    expect(screen.queryByText(/\d+\/\d+/)).not.toBeInTheDocument();
+  });
+
   // max 가 없으면 네이티브 date 입력이 연도를 6자리까지 받아 `202609-03-01` 같은 값이 나간다.
   it('날짜 입력만 연도 4자리 상한(max)을 걸고, 다른 입력에는 max 를 붙이지 않는다', () => {
     render(

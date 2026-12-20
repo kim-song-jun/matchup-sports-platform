@@ -8,8 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, V1GuestRecruitmentState, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
-import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
-import { operatorTeamIds, privateScheduleHiddenWhere } from './schedule-visibility';
+import { hiddenTeamMatchIds, operatorTeamIds, privateScheduleHiddenWhere } from './schedule-visibility';
 import { pullBackToDaytime } from '../common/quiet-hours';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -28,15 +27,8 @@ type Tx = Prisma.TransactionClient;
 
 // 취소된 팀매치와 삭제·보류된 대회·리그 경기의 일정은 운영 이력으로만 남긴다. 일반 팀 일정의 취소 표시는 유지한다.
 export async function visibleTeamMatchScheduleWhere(prisma: PrismaService, teamIds: string[]): Promise<Prisma.V1TeamScheduleWhereInput> {
-  // teamMatchId에는 Prisma relation이 없어 현재 팀의 숨길 매치 ID를 배치 조회해서 제외한다.
-  const hidden = await prisma.v1TeamMatch.findMany({
-    where: { AND: [
-      { OR: [{ status: { in: ['cancelled', 'archived'] } }, { deletedAt: { not: null } }, { NOT: LIVE_COMPETITION_TEAM_MATCH_WHERE }] },
-      { OR: [{ hostTeamId: { in: teamIds } }, { approvedApplicantTeamId: { in: teamIds } }] },
-    ] },
-    select: { id: true },
-  });
-  return hidden.length ? { OR: [{ teamMatchId: null }, { teamMatchId: { notIn: hidden.map((match) => match.id) } }] } : {};
+  const hidden = await hiddenTeamMatchIds(prisma, teamIds);
+  return hidden.length ? { OR: [{ teamMatchId: null }, { teamMatchId: { notIn: hidden } }] } : {};
 }
 
 /**

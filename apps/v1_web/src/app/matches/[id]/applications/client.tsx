@@ -168,7 +168,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
     const label = action === 'cancel-approval' ? '승인 취소' : '불참 처리';
     const ok = await confirm({
       title: label,
-      message: `${application.displayName}님을 ${label}할까요? 참가 인원에서 제외되며 채팅과 참여 리뷰를 이용할 수 없어요. 사유: ${reason.trim()}`,
+      message: `${application.displayName}님을 ${label}할까요? 참가 인원에서 제외되며 채팅과 참여 리뷰를 이용할 수 없어요. 아래 사유는 ${application.displayName}님에게 알림으로 전달돼요. 사유: ${reason.trim()}`,
       confirmLabel: label,
       tone: 'danger',
     });
@@ -513,8 +513,12 @@ function ApplicationRow({
           {actionsOpen && canChangeParticipant ? (
             <div style={{ marginTop: 12 }}>
               <label className="tm-text-caption" htmlFor={`participant-reason-${application.applicationId}`}>처리 사유 (필수)</label>
+              <p className="tm-text-caption" id={`participant-reason-hint-${application.applicationId}`} style={{ marginTop: 4, color: 'var(--text-muted)' }}>
+                적은 사유는 {application.displayName}님에게 알림으로 전달돼요.
+              </p>
               <textarea
                 id={`participant-reason-${application.applicationId}`}
+                aria-describedby={`participant-reason-hint-${application.applicationId}`}
                 className="tm-input"
                 style={{ width: '100%', marginTop: 8 }}
                 rows={3}

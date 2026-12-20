@@ -335,6 +335,8 @@ export type TeamMembersViewModel = {
   invitations?: {
     /** 초대 링크·여러 명 초대 화면(멤버 모으기) 입구 */
     gatherHref?: string;
+    /** 정원이 찬 팀 — 이메일 초대와 초대 링크를 미리 막고 이유를 보여 준다(서버도 같은 규칙으로 409 TEAM_FULL). */
+    capacityFull?: { memberCount: number; memberGoalCount: number; editHref: string };
     /** 이메일 입력 폼 */
     form: {
       email: string;

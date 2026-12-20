@@ -128,6 +128,12 @@
   비호스트 403, 참가자 없음 404, 시점/상태 위반·재처리 409. 실패를 성공으로 처리하지 않는다.
 - 매치 행 잠금 안에서 참가자·신청(`cancelled_by_host`)·두 상태 변경 로그를 함께 저장한다.
   로그에 처리자와 사유를 남기며 정원·채팅·완료 활동·후기 자격에서 해당 참가자를 제외한다.
+- 처리가 커밋되면 당사자에게 호스트가 남긴 사유를 담은 알림을 보낸다(매치 알림 설정을 따르고 `/matches/:id`로 연결).
+  `cancel-approval`은 `match_participant_removed`, `mark-cancelled`는 `match_no_show`다. 같은 참가자의
+  불참은 이때 한 번만 알리고, 이후 `complete`는 이미 불참인 참가자에게 `match_no_show`를 다시 보내지 않는다.
+- 승인이 취소된 신청자의 `GET /matches/:id` `viewer`는 `state: 'cancelled_by_host'`이고 호스트가 남긴 사유를
+  `endedReason: string | null`로 싣는다(본인 응답에만, 다른 상태에는 필드가 없다). 같은 신청서를 다시 보내면
+  `requested`로 돌아가며 사유는 더 내려가지 않는다.
 - 신청 목록은 `participantId`, `participantStatus`, `canCancelApproval`, `canMarkCancelled`를 반환한다.
   화면은 확정 명단의 참가자 관리 메뉴에서 사유와 확인 모달을 거쳐 실제 participantId로 요청한다.
   성공하면 v1 query를 무효화하고, 실패하면 오류와 입력 사유를 유지한다.
@@ -177,7 +183,10 @@
 - 신청자는 `requested` 신청을 철회할 수 있다. `approved` 신청도 매치 시작 전에는 철회할 수 있으며,
   같은 트랜잭션에서 연결 참가자를 `cancelled`로 바꿔 정원, 채팅 권한, 완료 집계에서 즉시 제외한다.
   시작 이후 또는 완료/취소 상태에서는 승인 참가 철회를 `409 STATE_CONFLICT`로 거절한다.
-- `GET /me/matches`는 `mode=joined|created`, `cursor`, `limit`을 지원한다. 각 항목의 `viewer`에는
+- `GET /me/matches`는 `mode=joined|created`, `cursor`, `limit`, `includeRemoved`를 지원한다.
+  `includeRemoved=true`(`mode=joined`)는 호스트가 최근 30일 안에 승인을 취소한 매치를 `viewer.state: 'cancelled_by_host'`
+  항목으로 함께 돌려준다. 매치 자체가 취소돼 접수 중 신청이 닫힌 경우는 포함하지 않고, 기본값(`false`)에서는
+  목록이 바뀌지 않는다. 각 항목의 `viewer`에는
   현재 사용자의 `participantId`와 `participantStatus(active|completed|no_show|null)`가 포함되어
   완료 경기의 실제 참여와 불참을 구분할 수 있다. 공개 목록·상세의 참가자 집계에는 `no_show`를
   포함하지 않는다. 화면은 `pageInfo`를 따라

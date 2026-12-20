@@ -61,6 +61,19 @@ const selectionKey = 'teameet:v1:team-match-selection';
 type TeamMatchDraft = TeamMatchCreateViewModel['draft'];
 type TeamMatchSelection = { teamId: string; sportId: string; regionId: string };
 
+/**
+ * The team a team screen asked to create the match for (`?teamId=`). Removed from the address once read so a
+ * later refresh restores the persisted selection instead of overriding a team the user picked since.
+ */
+function takeRequestedTeamId(): string | null {
+  const url = new URL(window.location.href);
+  const teamId = url.searchParams.get('teamId');
+  if (teamId === null) return null;
+  url.searchParams.delete('teamId');
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  return teamId || null;
+}
+
 export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCreateStep, 'edit' | 'edit-rules'> }) {
   const router = useRouter();
   // 마법사에 들어온 화면(origin, 예: 팀 상세) — 첫 단계 취소가 그 화면으로 돌아간다.
@@ -84,6 +97,8 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
   });
   const [selectionHydrated, setSelectionHydrated] = useState(false);
   const [selectionTouched, setSelectionTouched] = useState(false);
+  // undefined until read; a ref so a StrictMode effect re-run sees the value the first run already stripped from the URL.
+  const requestedTeamIdRef = useRef<string | null | undefined>(undefined);
   const defaultDraftJson = useMemo(() => JSON.stringify(buildDefaultDraft()), []);
   // 마법사 단계는 모두 /team-matches/new 아래 — 단계 사이 이동은 묻지 않는다.
   const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(
@@ -106,8 +121,13 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
     // 만료됐거나 깨진 값은 readExpiringDraft가 지우고 null을 준다 → 아래 기본값(첫 팀·첫 지역)
     // 으로 시작한다. 예전에는 만료가 없어 지난번 팀·지역이 새 작성에 그대로 복원됐다.
     const stored = readExpiringDraft<{ teamId?: string; sportId?: string; regionId?: string }>(selectionKey) ?? {};
-    const teamId =
-      stored.teamId && creatableTeams.some((team) => team.teamId === stored.teamId)
+    // A team's own screen links here with ?teamId=. It wins over the stored selection; one that cannot host
+    // a match selects nothing, so Next stays blocked instead of defaulting to a different team.
+    if (requestedTeamIdRef.current === undefined) requestedTeamIdRef.current = takeRequestedTeamId();
+    const requestedTeamId = requestedTeamIdRef.current;
+    const teamId = requestedTeamId
+      ? creatableTeams.some((team) => team.teamId === requestedTeamId) ? requestedTeamId : ''
+      : stored.teamId && creatableTeams.some((team) => team.teamId === stored.teamId)
         ? stored.teamId
         : creatableTeams[0]?.teamId ?? '';
     const selectedTeam = creatableTeams.find((team) => team.teamId === teamId);

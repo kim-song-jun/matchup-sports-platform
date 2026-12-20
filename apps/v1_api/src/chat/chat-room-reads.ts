@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 
 type RawReader = Pick<Prisma.TransactionClient, '$queryRaw'>;
 
-export type ChatRoomLastMessage = { id: string; body: string; sentAt: Date };
+export type ChatRoomLastMessage = { id: string; body: string; sentAt: Date; messageType: string; shareCard: Prisma.JsonValue | null };
 
 /**
  * The viewer's last visible message for each listed room, in one statement.
@@ -17,10 +17,11 @@ export async function chatRoomLastMessages(
 ): Promise<Map<string, ChatRoomLastMessage>> {
   if (roomIds.length === 0) return new Map();
   const rows = await db.$queryRaw<Array<{ chatRoomId: string } & ChatRoomLastMessage>>`
-    SELECT p.chat_room_id AS "chatRoomId", last.id, last.body, last.sent_at AS "sentAt"
+    SELECT p.chat_room_id AS "chatRoomId", last.id, last.body, last.sent_at AS "sentAt",
+           last.message_type AS "messageType", last.share_card AS "shareCard"
     FROM v1_chat_room_participants p
     CROSS JOIN LATERAL (
-      SELECT m.id, m.body, m.sent_at
+      SELECT m.id, m.body, m.sent_at, m.message_type, m.share_card
       FROM v1_chat_messages m
       WHERE m.chat_room_id = p.chat_room_id
         AND m.sent_at >= p.visible_from_at

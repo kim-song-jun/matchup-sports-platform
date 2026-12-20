@@ -1733,11 +1733,27 @@ function ActionErrorNotice({ message }: { message?: string | null }) {
 }
 
 function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembersViewModel['invitations']> }) {
-  const { gatherHref, form, items, pastItems, listLoading, listError, onRetry } = invitations;
+  const { gatherHref, capacityFull, form, items, pastItems, listLoading, listError, onRetry } = invitations;
+  const capacityNoticeId = useId();
+  const formLocked = form.submitting || Boolean(capacityFull);
 
   return (
     <section className="tm-member-section">
-      {gatherHref ? (
+      {capacityFull ? (
+        <div id={capacityNoticeId} style={{ marginBottom: 16 }}>
+          <AlertBanner
+            tone="warning"
+            message={`정원 ${capacityFull.memberCount}/${capacityFull.memberGoalCount}명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.`}
+          />
+          <Link className="tm-btn tm-btn-md tm-btn-neutral" href={capacityFull.editHref} style={{ marginTop: 8, minHeight: 44 }}>정원 바꾸기</Link>
+        </div>
+      ) : null}
+      {gatherHref && capacityFull ? (
+        <div className="tm-card tm-team-shortcut" aria-disabled="true" style={{ marginBottom: 20, opacity: 0.55 }}>
+          <span className="tm-text-label">초대 링크·여러 명 초대</span>
+          <span className="tm-text-caption">정원이 다 차서 지금은 쓸 수 없어요.</span>
+        </div>
+      ) : gatherHref ? (
         <Link className="tm-card tm-pressable tm-team-shortcut" href={gatherHref} style={{ marginBottom: 20 }}>
           <span className="tm-text-label">초대 링크·여러 명 초대</span>
           <span className="tm-text-caption">단톡방에 링크를 올리거나 여러 명을 한 번에 불러요.</span>
@@ -1767,8 +1783,8 @@ function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembe
               placeholder="example@email.com"
               autoComplete="email"
               onChange={(event) => form.onEmailChange(event.target.value)}
-              disabled={form.submitting}
-              aria-describedby={form.error ? 'invite-email-error' : undefined}
+              disabled={formLocked}
+              aria-describedby={form.error ? 'invite-email-error' : capacityFull ? capacityNoticeId : undefined}
               aria-invalid={form.error ? true : undefined}
               style={{ minHeight: 44 }}
             />
@@ -1786,7 +1802,7 @@ function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembe
               rows={3}
               maxLength={INVITE_MESSAGE_MAX_LENGTH}
               onChange={(event) => form.onMessageChange(event.target.value)}
-              disabled={form.submitting}
+              disabled={formLocked}
               style={{ resize: 'none', lineHeight: 1.5 }}
             />
           </div>
@@ -1804,7 +1820,8 @@ function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembe
             <button
               className="tm-btn tm-btn-md tm-btn-primary"
               type="submit"
-              disabled={form.submitting}
+              disabled={formLocked}
+              aria-describedby={capacityFull ? capacityNoticeId : undefined}
               style={{ minHeight: 44, minWidth: 100 }}
             >
               {form.submitting ? '보내는 중…' : '초대 보내기'}

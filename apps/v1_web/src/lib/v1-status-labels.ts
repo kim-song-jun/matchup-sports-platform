@@ -43,15 +43,15 @@ export function teamRoleLabel(role: string | null | undefined): '팀장' | '매�
 // '모집 마감'은 예전 '가입 닫힘'이다 — 배지로 어색하다는 지적에 사용자가 골랐다(2026-11-27). 정원이 찬 것은 '정원 마감'.
 export type TeamRecruitmentLabel = '가입 가능' | '모집 마감' | '정원 마감';
 
-/**
- * 팀이 가입을 받는 상태 — 폼·배지·표·목록이 이 세 낱말만 쓴다(H2). 팀장이 닫은 것(모집 마감)과
- * 정원이 찬 것(정원 마감)은 다른 상태다. 정원은 memberGoalCount 가 있을 때만 찬다.
- */
 /** Same rule as the API's isTeamFull: invites, invite links and join approvals all stop once members reach the goal. */
 export function isTeamAtCapacity(team: { memberCount: number; memberGoalCount?: number | null }): boolean {
   return team.memberGoalCount != null && team.memberCount >= team.memberGoalCount;
 }
 
+/**
+ * 팀이 가입을 받는 상태 — 폼·배지·표·목록이 이 세 낱말만 쓴다(H2). 팀장이 닫은 것(모집 마감)과
+ * 정원이 찬 것(정원 마감)은 다른 상태다. 정원은 memberGoalCount 가 있을 때만 찬다.
+ */
 export function teamRecruitmentLabel(team: { joinPolicy?: string | null; memberCount: number; memberGoalCount?: number | null }): TeamRecruitmentLabel {
   if (team.joinPolicy === 'closed') return '모집 마감';
   if (isTeamAtCapacity(team)) return '정원 마감';

@@ -285,15 +285,14 @@ function HeroTeamChevron() {
   return <ChevronRightIcon size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginLeft: 2, color: 'var(--overlay-white-90)' }} />;
 }
 
-// A linked name's chevron must stay on the line of the name's last characters. Gluing is capped so a long
-// unspaced name can still wrap inside the narrow hero column instead of overflowing it.
-const HERO_NAME_GLUE_MAX_CHARS = 6;
+// A linked name's chevron must stay on the line of the name's last characters. Only the last two stay glued:
+// gluing a whole word leaves single-character orphans and overflows the narrow hero column.
+const HERO_NAME_GLUE_CHARS = 2;
 
 function HeroLinkedTeamName({ name }: { name: string }) {
   const chars = Array.from(name.trimEnd());
-  let wordStart = chars.length;
-  while (wordStart > 0 && !/\s/.test(chars[wordStart - 1])) wordStart -= 1;
-  const glueStart = Math.max(wordStart, chars.length - HERO_NAME_GLUE_MAX_CHARS);
+  let glueStart = Math.max(0, chars.length - HERO_NAME_GLUE_CHARS);
+  if (/\s/.test(chars[glueStart] ?? '')) glueStart += 1;
   return (
     <>
       {chars.slice(0, glueStart).join('')}

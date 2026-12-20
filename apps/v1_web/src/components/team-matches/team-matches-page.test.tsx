@@ -1447,10 +1447,13 @@ describe('TeamMatchDetailPageView — 히어로가 두 팀을 요약한다 (#142
   });
 
   // The chevron is an inline icon, so without a no-wrap span it can wrap to a line of its own under the name.
+  // Only the last two characters are glued: more leaves one-character orphans in the narrow hero column.
   it.each([
-    ['띄어쓴 이름은 마지막 낱말', '마포 레인저스', '레인저스'],
-    ['띄어쓰기 없는 긴 이름은 끝 6글자만 (나머지는 좁은 칸에서 줄바꿈할 수 있게)', '서울강남유나이티드풋살클럽', '티드풋살클럽'],
-  ])('팀 이름 끝의 화살표는 이름 끝과 한 덩어리로 줄바꿈된다 — %s', (_label, hostTeam, glued) => {
+    ['띄어쓴 이름', '마포 레인저스', '저스'],
+    ['띄어쓰기 없는 긴 이름', '서울강남유나이티드풋살클럽', '클럽'],
+    ['두 글자 이름', '레인', '레인'],
+    ['끝 낱말이 한 글자인 이름', '마포 A', 'A'],
+  ])('팀 이름 끝 두 글자와 화살표는 한 덩어리로 줄바꿈된다 — %s', (_label, hostTeam, glued) => {
     const { container } = renderPage(<TeamMatchDetailPageView model={confirmedModel({ hostTeam })} />);
     const hostCell = container.querySelectorAll<HTMLElement>('.tm-team-vs-row > .tm-hero-team')[0];
     const chevron = hostCell.querySelector('.tm-text-subhead svg') as SVGElement;

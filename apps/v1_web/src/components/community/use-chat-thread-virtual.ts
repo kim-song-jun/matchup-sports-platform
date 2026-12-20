@@ -40,8 +40,8 @@ function measureRenderedRows(thread: HTMLElement): Map<string, number> {
     if (!key) return;
     const style = getComputedStyle(element);
     const rect = element.getBoundingClientRect();
-    // Older rows usually arrive above, so none of these stays the list's first row.
-    const ownTop = Math.max(0, (parseFloat(style.marginTop) || 0) - CHAT_BLOCK_GAP);
+    // The first row's top margin moves to the list (globals.css); the others keep what exceeds the block gap.
+    const ownTop = rows.length === 0 ? 0 : Math.max(0, (parseFloat(style.marginTop) || 0) - CHAT_BLOCK_GAP);
     rows.push({ key, start: rect.top - ownTop, end: rect.bottom + (parseFloat(style.marginBottom) || 0) });
   });
   const sizes = new Map<string, number>();
@@ -49,14 +49,19 @@ function measureRenderedRows(thread: HTMLElement): Map<string, number> {
   return sizes;
 }
 
-/** Where the list will start in the thread's content: below whatever precedes the first message row (the history row). */
+/**
+ * Where the list will start in the thread's content: below whatever precedes the first message row (the history row),
+ * by the larger of that row's bottom margin and the first row's top margin, which the list takes over and collapses.
+ */
 function listTopIn(thread: HTMLElement): number {
   const threadRect = thread.getBoundingClientRect();
   const children = Array.from(thread.children) as HTMLElement[];
   const first = children.findIndex((element) => element.dataset.chatItem || element.classList.contains('tm-chat-date-divider'));
+  const firstTop = first >= 0 ? parseFloat(getComputedStyle(children[first]).marginTop) || 0 : 0;
   const before = first > 0 ? children[first - 1] : null;
-  if (!before) return parseFloat(getComputedStyle(thread).paddingTop) || 0;
-  return before.getBoundingClientRect().bottom - threadRect.top + thread.scrollTop + (parseFloat(getComputedStyle(before).marginBottom) || 0);
+  if (!before) return (parseFloat(getComputedStyle(thread).paddingTop) || 0) + firstTop;
+  const gap = Math.max(parseFloat(getComputedStyle(before).marginBottom) || 0, firstTop);
+  return before.getBoundingClientRect().bottom - threadRect.top + thread.scrollTop + gap;
 }
 
 /** What the switch must keep: the bottom, or the message being read and where it sits. */

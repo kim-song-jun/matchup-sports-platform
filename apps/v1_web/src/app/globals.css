@@ -8679,12 +8679,19 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-top: 0;
 }
 
-.tm-chat-virtual-row.is-first > .tm-chat-date-divider {
-  margin-top: 20px;
+/* 첫 줄의 위 여백은 목록이 대신 가진다. 목록은 보통 흐름의 블록이라 위 줄(이전 대화 줄·대화 처음 안내)의 아래 여백과
+   겹쳐, 평소 스레드처럼 둘 중 큰 값만큼 띄운다. 값은 .tm-chat-date-divider·.tm-chat-system-message 의 위 여백과 같다. */
+.tm-chat-virtual-list.starts-with-date {
+  margin-top: var(--spacing-5);
 }
 
+.tm-chat-virtual-list.starts-with-system {
+  margin-top: var(--spacing-3);
+}
+
+.tm-chat-virtual-row.is-first > .tm-chat-date-divider,
 .tm-chat-virtual-row.is-first > .tm-chat-system-message {
-  margin-top: 12px;
+  margin-top: 0;
 }
 
 /* 상대방 그룹의 첫 메시지 위에만 이름 노출 — 내 메시지는 정렬·색상으로 이미 구분되므로 라벨 생략 */

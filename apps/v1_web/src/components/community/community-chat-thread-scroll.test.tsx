@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MESSAGE_MAX_LENGTH } from './chat-message-limit';
 import { ChatRoomPageView } from './community-page';
@@ -388,6 +390,17 @@ describe('많이 불러온 대화의 가상화', () => {
     expect(rendered()).toBeLessThan(40);
   }, 60_000);
 
+  it('가상 목록은 첫 줄의 종류(날짜·시스템)를 클래스로 달아, 위 줄과 여백이 겹치는 규칙을 고른다', () => {
+    const room = renderRoom(model(messages(1, 350)));
+    expect(document.querySelector('.tm-chat-virtual-list')).toHaveClass('starts-with-date');
+
+    // A first message without a usable date has no date row: the system line is the list's first row.
+    const [first, ...rest] = messages(1, 350);
+    room.update(model([{ ...first, who: 'system', sentAt: '' }, ...rest]));
+    expect(document.querySelector('.tm-chat-virtual-list')).toHaveClass('starts-with-system');
+    expect(document.querySelector('.tm-chat-virtual-list')).not.toHaveClass('starts-with-date');
+  }, 60_000);
+
   it('키보드 초점이 있는 말풍선은 스크롤로 멀어져도 그려 둬 초점을 잃지 않고, 초점이 떠나면 놓는다', () => {
     const room = renderRoom(model(messages(1, 350), { onMessageSafety: () => {} }));
     act(() => { fireEvent.scroll(room.thread); });
@@ -409,3 +422,32 @@ describe('많이 불러온 대화의 가상화', () => {
     expect(document.querySelector('[data-chat-item="m350"]')).toBeNull();
   }, 60_000);
 });
+
+describe('가상 목록 첫 줄의 위 간격', () => {
+  // jsdom does not collapse margins: these pin the rule that makes the virtual list collapse like the normal thread.
+  const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokens = readFileSync(resolve(process.cwd(), 'src/app/tokens.css'), 'utf8');
+  const declaration = (selector: string, property: string) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const block = css.match(new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+    return block.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`))?.[1].trim();
+  };
+  const px = (value: string | undefined) => {
+    const token = value?.match(/^var\((--[\w-]+)\)$/)?.[1];
+    const resolved = token ? tokens.match(new RegExp(`${token}:\\s*([^;]+);`))?.[1].trim() : value;
+    return resolved?.endsWith('px') ? Number.parseFloat(resolved) : Number.NaN;
+  };
+  const marginTop = (selector: string) => {
+    const margin = declaration(selector, 'margin')?.split(/\s+/)[0];
+    return px(declaration(selector, 'margin-top') ?? margin);
+  };
+
+  it('목록이 첫 줄(날짜·시스템)의 위 여백을 그대로 갖고, 첫 줄 자신은 위 여백이 없다', () => {
+    expect(marginTop('.tm-chat-virtual-list.starts-with-date')).toBe(marginTop('.tm-chat-date-divider'));
+    expect(marginTop('.tm-chat-virtual-list.starts-with-system')).toBe(marginTop('.tm-chat-system-message'));
+    expect(marginTop('.tm-chat-date-divider')).toBe(20);
+    expect(marginTop('.tm-chat-system-message')).toBe(12);
+    expect(declaration('.tm-chat-virtual-row.is-first > .tm-chat-date-divider,\n.tm-chat-virtual-row.is-first > .tm-chat-system-message', 'margin-top')).toBe('0');
+  });
+});
+

@@ -233,6 +233,8 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   const { virtual, rows, items: virtualItems, virtualizer, listRef, scrollVirtual } = useChatThreadVirtual({
     threadRef, messages: model.messages, days: messageDays,
   });
+  // The list carries its first row's top margin so it collapses with the row above, as in the normal thread.
+  const virtualListStart = rows[0]?.kind === 'date' ? ' starts-with-date' : model.messages[0]?.who === 'system' ? ' starts-with-system' : '';
   const scroll = useChatThreadScroll({ threadRef, messages: model.messages, status: model.status ?? 'ready', olderStatus: older?.status, virtual: scrollVirtual });
   // Older pages load about one screen before the top is reached; the keyboard path is the button in the same row.
   const olderSentinelRef = useInfiniteScroll({
@@ -488,7 +490,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             />
           ) : null}
           {virtual ? (
-            <div ref={listRef} className="tm-chat-virtual-list" style={{ height: virtualizer.getTotalSize() }}>
+            <div ref={listRef} className={`tm-chat-virtual-list${virtualListStart}`} style={{ height: virtualizer.getTotalSize() }}>
               {virtualItems.map((item) => {
                 const row = rows[item.index];
                 const parts = messageParts(row.message);

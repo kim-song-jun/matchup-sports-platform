@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -66,6 +66,56 @@ describe('ThemeSettingsPageClient', () => {
     await user.click(screen.getByRole('radio', { name: /기기 설정/ }));
 
     expect(setPreference).toHaveBeenCalledWith('system');
+  });
+
+  it('테마 라디오는 선택된 값이 유일한 탭 정지점이고 화살표 키가 포커스를 옮기며 그 값을 저장한다', () => {
+    const setPreference = vi.fn();
+    hooks.useTheme.mockReturnValue({
+      preference: 'dark',
+      effectiveTheme: 'dark',
+      setPreference,
+      isSaving: false,
+      saveError: false,
+    });
+
+    renderWithClient(<ThemeSettingsPageClient />);
+    const light = screen.getByRole('radio', { name: /라이트/ });
+    const dark = screen.getByRole('radio', { name: /다크/ });
+    const system = screen.getByRole('radio', { name: /기기 설정/ });
+    expect([light, dark, system].map((radio) => radio.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+
+    dark.focus();
+    fireEvent.keyDown(dark, { key: 'ArrowRight' });
+    expect(system).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('system');
+
+    // 끝에서 다음으로 가면 처음으로, 처음에서 이전으로 가면 끝으로 돌아간다
+    fireEvent.keyDown(system, { key: 'ArrowDown' });
+    expect(light).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('light');
+    fireEvent.keyDown(light, { key: 'ArrowUp' });
+    expect(system).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('system');
+    fireEvent.keyDown(system, { key: 'Home' });
+    expect(light).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('light');
+    fireEvent.keyDown(light, { key: 'End' });
+    expect(system).toHaveFocus();
+    expect(setPreference).toHaveBeenLastCalledWith('system');
+  });
+
+  it('저장 중에는 모든 테마 라디오가 비활성이라 탭 정지점이 없다', () => {
+    hooks.useTheme.mockReturnValue({
+      preference: 'dark',
+      effectiveTheme: 'dark',
+      setPreference: vi.fn(),
+      isSaving: true,
+      saveError: false,
+    });
+
+    renderWithClient(<ThemeSettingsPageClient />);
+
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('tabindex', '-1');
   });
 
   it('저장 실패 시 실패 안내를 보여준다', () => {

@@ -13,6 +13,7 @@ import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon, InfoCircleIcon } from '@/components/v1-ui/icons';
 import { AlertBanner, Card, DatePickerTextInput, ListItem } from '@/components/v1-ui/primitives';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
+import { onRadioGroupKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import { useToast } from '@/components/v1-ui/toast';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
@@ -662,6 +663,7 @@ export function ProfileEditPageClient() {
       setFieldErrors({ form: extractErrorMessage(nextError, '저장하지 못했어요. 다시 시도해 주세요.') });
     }
   };
+  const genderStops = rovingTabIndexes([{ selected: gender === 'male' }, { selected: gender === 'female' }]);
 
   return (
     <>
@@ -874,14 +876,15 @@ export function ProfileEditPageClient() {
             aria-label="성별"
             aria-invalid={fieldErrors.gender ? true : undefined}
             aria-describedby={fieldErrors.gender ? 'profile-gender-error' : undefined}
+            onKeyDown={onRadioGroupKeyDown}
           >
-            <button className={`tm-auth-segment ${gender === 'male' ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === 'male'} onClick={() => {
+            <button className={`tm-auth-segment ${gender === 'male' ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === 'male'} tabIndex={genderStops[0]} onClick={() => {
               setGender('male');
               setFieldErrors((current) => ({ ...current, gender: undefined }));
             }}>
               남
             </button>
-            <button className={`tm-auth-segment ${gender === 'female' ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === 'female'} onClick={() => {
+            <button className={`tm-auth-segment ${gender === 'female' ? 'tm-auth-segment-active' : ''}`} type="button" role="radio" aria-checked={gender === 'female'} tabIndex={genderStops[1]} onClick={() => {
               setGender('female');
               setFieldErrors((current) => ({ ...current, gender: undefined }));
             }}>
@@ -2346,6 +2349,7 @@ const THEME_OPTIONS: { key: ThemePreference; label: string; sub: string }[] = [
 
 export function ThemeSettingsPageClient() {
   const { preference, setPreference, isSaving, saveError } = useTheme();
+  const themeStops = rovingTabIndexes(THEME_OPTIONS.map((option) => ({ selected: preference === option.key, disabled: isSaving })));
 
   return (
       <div className="tm-my-shell tm-content-enter">
@@ -2364,8 +2368,8 @@ export function ThemeSettingsPageClient() {
                 <div className="tm-text-caption" style={{ marginTop: 4 }}>잠시 후 다시 시도해 주세요. 이 화면에서는 그대로 적용돼요.</div>
               </Card>
             ) : null}
-            <div className="tm-card" style={{ padding: 0 }} role="radiogroup" aria-label="화면 테마 선택">
-              {THEME_OPTIONS.map((option) => {
+            <div className="tm-card" style={{ padding: 0 }} role="radiogroup" aria-label="화면 테마 선택" onKeyDown={onRadioGroupKeyDown}>
+              {THEME_OPTIONS.map((option, index) => {
                 const selected = preference === option.key;
                 return (
                   <button
@@ -2375,6 +2379,7 @@ export function ThemeSettingsPageClient() {
                     type="button"
                     role="radio"
                     aria-checked={selected}
+                    tabIndex={themeStops[index]}
                     // 저장 중엔 다른 옵션도 함께 막는다 — 선택된 행만 막으면 저장 대기 중에
                     // 다른 옵션을 눌러 PATCH 두 개가 동시에 날아갈 수 있고, 응답이 뒤바뀌어
                     // 도착하면 서버에 최종 저장되는 값이 마지막 클릭과 달라질 수 있다.

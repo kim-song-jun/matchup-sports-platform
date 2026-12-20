@@ -681,6 +681,60 @@ describe('MatchCreatePageView — 정보 단계 글자 수 한도', () => {
   });
 });
 
+describe('MatchCreatePageView — 필수·선택 표시', () => {
+  const formOf = (model: ReturnType<typeof getMatchCreateViewModel>) => {
+    model.form = {
+      selectedSportId: 'sport-futsal',
+      regionId: '',
+      regions: [{ id: 'region-gangnam', name: '강남구' }],
+      onSelectSport: vi.fn(),
+      onFieldChange: vi.fn(),
+      onRegionChange: vi.fn(),
+      onBack: vi.fn(),
+      onNext: vi.fn(),
+      onSubmit: vi.fn(),
+    };
+    return model;
+  };
+
+  it('정보 단계: 제목만 필수(별표), 설명·참가비·규칙·대표 이미지는 (선택), 기본값이 있는 칸은 표시가 없다', () => {
+    render(<MatchCreatePageView model={formOf(getMatchCreateViewModel('info'))} />);
+
+    expect(screen.getByText(/표시는 필수 입력이에요\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('제목')).toHaveAttribute('aria-required', 'true');
+    for (const name of ['설명', '참가비', '규칙']) {
+      expect(screen.getByLabelText(name)).not.toHaveAttribute('aria-required');
+    }
+    // 제목 1개는 필수 표시, 선택 표시는 설명·참가비·규칙 3개 + 대표 이미지 배지 1개.
+    expect(screen.getAllByText('(필수)')).toHaveLength(1);
+    expect(screen.getAllByText('(선택)')).toHaveLength(3);
+    expect(screen.getByText('대표 이미지 (선택)')).toBeInTheDocument();
+    expect(screen.getByLabelText('최대 인원 선택').closest('.tm-create-field')).not.toHaveTextContent(/필수|선택됨|\(선택\)/);
+  });
+
+  it('장소와 시간 단계: 지역·장소·날짜·시작 시간이 필수, 종료·마감 칸은 (선택)', () => {
+    render(<MatchCreatePageView model={formOf(getMatchCreateViewModel('place-time'))} />);
+
+    expect(screen.getAllByText('(필수)')).toHaveLength(4);
+    expect(screen.getByLabelText('지역')).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByRole('combobox', { name: /장소/ })).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByLabelText('날짜')).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByLabelText('시작 시간')).toHaveAttribute('aria-required', 'true');
+    for (const name of ['종료 시간', '종료 날짜', '신청 마감일', '신청 마감시간']) {
+      expect(screen.getByLabelText(name)).not.toHaveAttribute('aria-required');
+    }
+    expect(screen.getAllByText('(선택)')).toHaveLength(4);
+  });
+
+  it('종목 단계와 확인 단계에는 별표 안내를 두지 않는다', () => {
+    const { unmount } = render(<MatchCreatePageView model={formOf(getMatchCreateViewModel('sport'))} />);
+    expect(screen.queryByText(/표시는 필수 입력이에요\./)).not.toBeInTheDocument();
+    unmount();
+    render(<MatchCreatePageView model={formOf(getMatchCreateViewModel('confirm'))} />);
+    expect(screen.queryByText(/표시는 필수 입력이에요\./)).not.toBeInTheDocument();
+  });
+});
+
 describe('MatchCreatePageView — 주최자 참가 선택', () => {
   it('기본값은 참가이며 스위치를 끄면 hostParticipates=false를 전달한다', () => {
     const model = getMatchCreateViewModel('info');

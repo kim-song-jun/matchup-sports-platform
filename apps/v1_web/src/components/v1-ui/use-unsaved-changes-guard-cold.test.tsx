@@ -283,3 +283,40 @@ describe('계속 작성 on the buffer, then submit', () => {
     expect(currentPath()).toBe('/landing');
   });
 });
+
+function StepForm() {
+  const [name, setName] = useState('');
+  const [step, setStep] = useState(1);
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(name !== '', {
+    stepBack: step > 1 ? () => setStep((current) => Math.max(1, current - 1)) : undefined,
+  });
+  return (
+    <>
+      <label htmlFor="name">팀 이름</label>
+      <input id="name" value={name} onChange={(event) => setName(event.target.value)} />
+      <output data-testid="step">{step}</output>
+      <button type="button" onClick={() => setStep((current) => current + 1)}>다음</button>
+      {UnsavedChangesModal}
+    </>
+  );
+}
+
+describe('cold entry — wizard past its first step', () => {
+  it('back goes one step back without asking and keeps the buffer, so the next back on step 1 asks', async () => {
+    bootAt({ previousDocument: false });
+    render(<StepForm />);
+    await type('풋살팀');
+    await run(() => fireEvent.click(screen.getByRole('button', { name: '다음' })));
+
+    await run(() => window.history.back());
+    expect(screen.getByTestId('step').textContent).toBe('1');
+    expect(leaveDialog()).toBeNull();
+    expect(input().value).toBe('풋살팀');
+    expect(currentPath()).toBe(FORM);
+    expect(currentEntryIsBuffer()).toBe(true);
+
+    await run(() => window.history.back());
+    expect(leaveDialog()).not.toBeNull();
+    expect(nextRouterPop).not.toHaveBeenCalled();
+  });
+});

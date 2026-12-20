@@ -211,6 +211,29 @@ describe('useModalA11y', () => {
     expect(document.activeElement).toBe(confirm);
   });
 
+  it('방향키로만 이동하는 묶음(tabindex -1)이 마지막에 있어도 Tab 이 밖으로 새지 않는다', () => {
+    // 손으로 만든 radiogroup 은 선택된 버튼만 tab stop 이다. tabindex=-1 인 나머지가 last 가 되면 되감기가 안 걸린다.
+    function ArrowGroupModal() {
+      const { dialogRef } = useModalA11y<HTMLElement, HTMLDivElement>({
+        open: true,
+        onClose: () => {},
+      });
+      return (
+        <div ref={dialogRef} role="dialog" aria-modal="true">
+          <button type="button">확인</button>
+          <div role="radiogroup" aria-label="공개 범위">
+            <button type="button" role="radio" aria-checked="true" tabIndex={0}>전체</button>
+            <button type="button" role="radio" aria-checked="false" tabIndex={-1}>팀원</button>
+          </div>
+        </div>
+      );
+    }
+    render(<ArrowGroupModal />);
+    screen.getByRole('radio', { name: '전체' }).focus(); // the real last tab stop
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '확인' }));
+  });
+
   it('닫힐 때 이전 포커스를 복원한다 (WCAG 2.4.3)', () => {
     const outside = document.createElement('button');
     outside.textContent = '열기';

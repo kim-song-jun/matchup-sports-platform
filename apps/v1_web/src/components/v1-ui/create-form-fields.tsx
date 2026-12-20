@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangleIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
 import { Card } from '@/components/v1-ui/primitives';
+import { OptionalMark, RequiredMark } from '@/components/v1-ui/required-mark';
 import { submittedTextLength } from '@/lib/create-form-limits';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 import { GENDER_RULE_OPTIONS, matchGenderRuleLabel } from '@/lib/v1-status-labels';
@@ -33,6 +34,7 @@ export function CreateField({
   id,
   error,
   description,
+  requirement,
   onFocus,
   onBlur,
   children,
@@ -56,6 +58,11 @@ export function CreateField({
   error?: string;
   /** 일반 children과 달리 입력의 접근 가능한 설명으로도 연결할 안내 문구. */
   description?: string;
+  /**
+   * 라벨 옆에 별표('required') 또는 "(선택)"('optional')을 단다. 생략하면 아무 표시도 없다 — 기본값이 늘 채워져 있는 칸용.
+   * 표시는 `<label>` 밖에 둬서 입력의 접근 가능한 이름은 그대로고, 필수는 aria-required 로 알린다.
+   */
+  requirement?: 'required' | 'optional';
   /** #3: 포커스 시 최근 사용 장소 칩(RecentVenueChips) 등 보조 UI를 열고 싶을 때. */
   onFocus?: () => void;
   onBlur?: () => void;
@@ -79,16 +86,19 @@ export function CreateField({
   const length = lengthLimit !== undefined ? submittedTextLength(value ?? '') : 0;
   const overLimit = lengthLimit !== undefined && length > lengthLimit;
   const describedBy = [descriptionId, counterId, errorId].filter(Boolean).join(' ') || undefined;
+  const ariaRequired = requirement === 'required' ? true : undefined;
+  const requirementMark = requirement === 'required' ? <RequiredMark /> : requirement === 'optional' ? <OptionalMark /> : null;
   return (
     // div(label 아님): children(RecentVenueChips 등)에 버튼이 섞여 들어올 수 있는데,
     // <label>이 연결 대상 컨트롤 외의 labelable 요소(button)까지 감싸면 유효하지 않은
     // 마크업이 되어 클릭 시 예기치 않게 포커스/클릭이 전파될 수 있다 — 텍스트 라벨만
     // htmlFor로 명시 연결한다.
     <div className="tm-create-field">
-      {counterId ? (
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+      {counterId || requirementMark ? (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
           <label htmlFor={fieldId} className="tm-text-label">{label}</label>
-          <span id={counterId} className="tm-text-caption" style={{ marginLeft: 'auto', color: overLimit ? 'var(--orange700)' : undefined }}>{length}/{lengthLimit}</span>
+          {requirementMark}
+          {counterId ? <span id={counterId} className="tm-text-caption" style={{ marginLeft: 'auto', color: overLimit ? 'var(--orange700)' : undefined }}>{length}/{lengthLimit}</span> : null}
         </div>
       ) : (
         <label htmlFor={fieldId} className="tm-text-label">{label}</label>
@@ -102,6 +112,7 @@ export function CreateField({
               value={value ?? ''}
               placeholder={placeholder}
               aria-invalid={error || overLimit ? true : undefined}
+              aria-required={ariaRequired}
               aria-describedby={describedBy}
               onChange={(event) => onChange(event.target.value)}
               onFocus={onFocus}
@@ -118,6 +129,7 @@ export function CreateField({
               value={value ?? ''}
               placeholder={placeholder}
               aria-invalid={error || overLimit ? true : undefined}
+              aria-required={ariaRequired}
               aria-describedby={describedBy}
               onChange={(event) => onChange(event.target.value)}
               onFocus={onFocus}

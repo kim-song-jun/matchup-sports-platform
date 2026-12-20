@@ -27,7 +27,7 @@ export const TEAM_NAME_MAX_LENGTH = 50;
 export const TEAM_INTRODUCTION_MAX_LENGTH = 2000;
 export const TEAM_ACTIVITY_MEMO_MAX_LENGTH = 500;
 
-type WizardStep = 1 | 2 | 3 | 4;
+export type WizardStep = 1 | 2 | 3 | 4;
 
 const STEPS: ReadonlyArray<{ title: string; sub: string }> = [
   { title: '팀 기본 정보', sub: '팀 이름과 로고를 정해주세요' },
@@ -104,21 +104,25 @@ function normalizeRegions(regions: RegionOption[]): Array<RegionOption & { paren
 /**
  * 팀 만들기 — 한 화면에 한 묶음씩 4단계로 나눠 받는다.
  * 1 이름·로고 → 2 종목·소개 → 3 활동 지역·일정 → 4 멤버 정보(마지막 버튼이 "팀 만들기").
- * 필수는 이름·종목·활동 지역뿐이다. 값은 부모(TeamCreatePageClient)가 쥐고 있고 여기서는 단계만 관리한다.
+ * 필수는 이름·종목·활동 지역뿐이다. 값과 현재 단계는 부모(TeamCreatePageClient)가 쥐고 있다 — 뒤로가기가
+ * 이전 단계로 가려면 입력 보호 장치(부모)가 단계를 알아야 해서다.
  */
 export function TeamCreateWizardView({
   model,
+  step,
+  onStepChange,
   sportsLoading = false,
   cancelHref = '/teams',
 }: {
   model: TeamFormViewModel;
+  step: WizardStep;
+  onStepChange: (step: WizardStep) => void;
   /** 종목 목록을 아직 받는 중 — 2단계의 종목 칸만 자리표시로 둔다. */
   sportsLoading?: boolean;
   cancelHref?: string;
 }) {
   const team = model.team;
   const form = model.form;
-  const [step, setStep] = useState<WizardStep>(1);
   const [regionSheetOpen, setRegionSheetOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const fixedCtaRef = useRef<HTMLDivElement>(null);
@@ -131,8 +135,8 @@ export function TeamCreateWizardView({
   const nameTakenByServer = submitError === TEAM_NAME_TAKEN_MESSAGE;
 
   useEffect(() => {
-    if (nameTakenByServer) setStep(1);
-  }, [nameTakenByServer, submitError]);
+    if (nameTakenByServer) onStepChange(1);
+  }, [nameTakenByServer, submitError, onStepChange]);
 
   useEffect(() => {
     // 처음 그릴 때는 건드리지 않는다 — 단계가 바뀔 때만 맨 위로 올리고 제목에 초점을 옮겨 읽어 준다.
@@ -156,22 +160,22 @@ export function TeamCreateWizardView({
   function goNext() {
     if (primaryDisabled) return;
     if (step === 3 && nameTaken) {
-      setStep(1);
+      onStepChange(1);
       return;
     }
     if (step < 4) {
-      setStep((step + 1) as WizardStep);
+      onStepChange((step + 1) as WizardStep);
       return;
     }
     if (nameTaken) {
-      setStep(1);
+      onStepChange(1);
       return;
     }
     form?.onSubmit();
   }
 
   function goBack() {
-    if (step > 1) setStep((step - 1) as WizardStep);
+    if (step > 1) onStepChange((step - 1) as WizardStep);
   }
 
   // 키보드가 올라오거나 하단 버튼이 있어도 입력 중인 칸이 가리지 않게 가운데로 끌어온다.

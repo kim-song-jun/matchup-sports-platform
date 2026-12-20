@@ -223,7 +223,7 @@ describe('Task 12 reminders — real worker composition root (T1 regression)', (
       const guestOutboxId = randomUUID();
       const guestBusinessKey = `t1-wiring:${scheduleId}:guest:${randomUUID()}`;
 
-      // Real outbox rows, inserted exactly like TeamSchedulesService.triggerReminder() does —
+      // Real outbox rows, shaped like the ones schedule-auto-reminders.ts inserts —
       // this is the ONLY thing the test constructs; everything downstream (claiming, handler
       // dispatch, transaction, completion) runs through the real, running worker process.
       await prisma.$executeRaw`

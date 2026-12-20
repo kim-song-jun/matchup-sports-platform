@@ -25,8 +25,8 @@ type LockedFixture = {
 /**
  * 대진 생성(generateFixtures/regenerateFixtures)과 시작 시각 변경(updateFixture) 때
  * 호출한다. 세대(startAt) 를 business key 에 접어 넣는 스케줄 패턴은
- * team-schedules.service.ts 의 triggerReminder()(RSVP 마감 리마인더 — 자세한 이유는
- * 그쪽 P1-2 fix 주석 참고)를 그대로 따른다: 시작 시각이 바뀌면 새 세대의 행을 하나 더
+ * team-schedules/schedule-auto-reminders.ts 의 enqueueAutoRsvpReminder()(RSVP 마감
+ * 리마인더)를 그대로 따른다: 시작 시각이 바뀌면 새 세대의 행을 하나 더
  * 예약할 뿐, 기존 행을 지우거나 UPDATE 하지 않는다. 옛 세대 행은 발화 시점에
  * `expectedStartAt` 이 현재 값과 달라 스스로 no-op 한다(핸들러 참고) — 그래서 대진을
  * 여러 번 고쳐도 중복 알림도, 유령 행 정리도 필요 없다.

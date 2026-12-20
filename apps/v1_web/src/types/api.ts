@@ -1595,17 +1595,6 @@ export type V1CompleteScheduleResult = {
   replayed: boolean;
 };
 
-export type V1TriggerScheduleReminderDto = {
-  kind: 'rsvp_deadline' | 'guest_recruitment_close';
-};
-
-export type V1TriggerScheduleReminderResult = {
-  jobId: string;
-  kind: 'rsvp_deadline' | 'guest_recruitment_close';
-  status: string;
-  replayed: boolean;
-};
-
 export type V1SetScheduleAttendanceDto = {
   status: V1ClientSettableAttendanceStatus;
   expectedVersion: number;

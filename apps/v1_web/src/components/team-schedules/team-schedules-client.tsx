@@ -17,7 +17,6 @@ import {
   useV1TeamMatchLineup,
   useV1TeamSchedule,
   useV1TeamSchedules,
-  useV1TriggerScheduleReminder,
   useV1UpdateGuestRecruitment,
   useV1UpdateTeamSchedule,
 } from '@/hooks/use-v1-api';
@@ -83,6 +82,7 @@ import {
   slotsBelowApprovedMessage,
   validateScheduleDraft,
   myScheduleStateDisplay,
+  scheduleAutoReminderNotice,
   scheduleCancelNoticeLine,
   scheduleCreatableTypeOptions,
   scheduleLinkedMatchKind,
@@ -259,7 +259,6 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
   const setAttendance = useV1SetMyScheduleAttendance(teamId, scheduleId);
   const cancelSchedule = useV1CancelTeamSchedule(teamId, scheduleId);
   const completeSchedule = useV1CompleteTeamSchedule(teamId, scheduleId);
-  const triggerReminder = useV1TriggerScheduleReminder(teamId, scheduleId);
   const createRecruitment = useV1CreateGuestRecruitment(teamId, scheduleId);
   const updateRecruitment = useV1UpdateGuestRecruitment(teamId, scheduleId);
   const applyRecruitment = useV1ApplyGuestRecruitment(teamId, scheduleId);
@@ -681,22 +680,10 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
           : null,
       cancelPending: cancelSchedule.isPending,
       completePending: completeSchedule.isPending,
-      reminders: [
-        {
-          kind: 'rsvp_deadline',
-          label: triggerReminder.isPending ? '전송 중…' : '투표 마감 알림 보내기',
-          onTrigger: () => triggerReminder.mutate({ kind: 'rsvp_deadline' }),
-          pending: triggerReminder.isPending,
-          visible: Boolean(schedule?.rsvpDeadlineAt),
-        },
-        {
-          kind: 'guest_recruitment_close',
-          label: '모집 마감 알림 보내기',
-          onTrigger: () => triggerReminder.mutate({ kind: 'guest_recruitment_close' }),
-          pending: triggerReminder.isPending,
-          visible: Boolean(recruitment && recruitment.state === 'OPEN'),
-        },
-      ],
+      autoReminderNotice: scheduleAutoReminderNotice({
+        rsvpDeadlineAt: schedule?.rsvpDeadlineAt ?? null,
+        guestRecruitment: recruitment ? { state: recruitment.state, closesAt: recruitment.closesAt } : null,
+      }),
     },
     cancelModal: {
       open: cancelOpen,
@@ -994,7 +981,6 @@ export function MySchedulePageClient() {
         typeLabel: scheduleTypeLabel(item.type),
         stateLabel: display.stateLabel,
         stateTone: display.stateTone,
-        isTentative: display.isTentative,
         dateTimeLabel: formatTournamentDateRangeWithTime(item.startAt, item.endAt) ?? '일정 미정',
         myAttendanceLabel: item.myAttendanceStatus ? attendanceStatusLabel(item.myAttendanceStatus) : null,
         href: `/teams/${item.teamId}/schedules/${item.id}`,

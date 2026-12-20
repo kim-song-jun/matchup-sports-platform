@@ -10,6 +10,14 @@ function insertedRows(existingBusinessKeys: string[]) {
 }
 
 describe('ScheduleReminderService', () => {
+  // KST 12:00 — 낮. 푸시 가능 시간이 실제 시계에 좌우되지 않게 고정한다(밤 시험은 각자 시각을 바꾼다).
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date('2026-11-20T03:00:00.000Z') });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   function fakeNotifications() {
     // Kept only because the constructor still accepts a NotificationsService for compatibility
     // with the un-owned main.ts call site — it is never invoked by the durable delivery path.
@@ -55,6 +63,19 @@ describe('ScheduleReminderService', () => {
     leaseUntil: new Date(),
   });
 
+  const CLOSES_AT = new Date('2026-11-25T09:00:00.000Z');
+  const recruitmentRow = (overrides: Record<string, unknown> = {}) => ({
+    id: 'r1',
+    scheduleId: 's1',
+    teamId: 't1',
+    state: 'OPEN',
+    closesAt: CLOSES_AT,
+    scheduleState: 'SCHEDULED',
+    scheduleStartAt: new Date('2026-11-28T10:00:00.000Z'),
+    scheduleVisibility: 'TEAM',
+    ...overrides,
+  });
+
   function txWith(overrides: {
     lockRows?: unknown[];
     memberRows?: Array<{ userId: string }>;
@@ -71,6 +92,7 @@ describe('ScheduleReminderService', () => {
       .mockResolvedValueOnce(overrides.memberRows ?? []);
     return {
       $queryRaw: queryRaw,
+      $executeRaw: jest.fn().mockResolvedValue(1),
       v1TeamSchedule: { findUnique: jest.fn().mockResolvedValue({ teamMatchId: overrides.teamMatchId ?? null }) },
       v1TeamMatch: { count: jest.fn().mockResolvedValue(overrides.heldLeague ? 1 : 0) },
       v1NotificationPreference: {
@@ -208,7 +230,7 @@ describe('ScheduleReminderService', () => {
     it('guestRecruitmentCloseReminderHandler 는 응답 여부로 거르지 않는다(팀원 전체)', async () => {
       const service = new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never);
       const tx = txWith({
-        lockRows: [{ id: 'r1', scheduleId: 's1', teamId: 't1', state: 'OPEN', version: 0, scheduleState: 'SCHEDULED' }],
+        lockRows: [recruitmentRow()],
         memberRows: [{ userId: 'u3' }],
       });
 
@@ -218,36 +240,50 @@ describe('ScheduleReminderService', () => {
       expect(fragments.some((value) => typeof value?.sql === 'string' && value.sql.includes('NOT EXISTS'))).toBe(false);
     });
 
-    describe('자동 리마인더의 야간 푸시', () => {
-      afterEach(() => jest.useRealTimers());
-      const autoClaim = () => ({ ...claim('s1'), payload: { scheduleId: 's1', kind: 'rsvp_deadline', auto: true } });
+    it('guestRecruitmentCloseReminderHandler 는 일정 행을 모집보다 먼저 잠근다(일정을 고치는 쪽과 같은 순서)', async () => {
+      const service = new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never);
+      const tx = txWith({ lockRows: [recruitmentRow()], memberRows: [{ userId: 'u1' }] });
+
+      await service.guestRecruitmentCloseReminderHandler(guestClaim('s1') as never, tx as never);
+
+      const [scheduleLock] = (tx.$executeRaw as jest.Mock).mock.calls as Array<[TemplateStringsArray, string]>;
+      expect(scheduleLock[0].join('?')).toContain('FROM v1_team_schedules WHERE id = ? FOR UPDATE');
+      expect(scheduleLock[1]).toBe('s1');
+      expect((tx.$executeRaw as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((tx.$queryRaw as jest.Mock).mock.invocationCallOrder[0]);
+    });
+
+    it('guestRecruitmentCloseReminderHandler 는 비공개 일정이면 팀장·매니저에게만 보낸다', async () => {
+      const service = new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never);
+      const privateTx = txWith({ lockRows: [recruitmentRow({ scheduleVisibility: 'PRIVATE' })], memberRows: [{ userId: 'manager' }] });
+      const teamTx = txWith({ lockRows: [recruitmentRow({ scheduleVisibility: 'TEAM' })], memberRows: [{ userId: 'm1' }] });
+
+      await service.guestRecruitmentCloseReminderHandler(guestClaim('s1') as never, privateTx as never);
+      await service.guestRecruitmentCloseReminderHandler(guestClaim('s1') as never, teamTx as never);
+
+      const restrictsToOperators = (tx: typeof privateTx) =>
+        ((tx.$queryRaw as jest.Mock).mock.calls[1].slice(1) as Array<{ sql?: string }>).some(
+          (value) => typeof value?.sql === 'string' && value.sql.includes("IN ('owner', 'manager')"),
+        );
+      expect(restrictsToOperators(privateTx)).toBe(true);
+      expect(restrictsToOperators(teamTx)).toBe(false);
+    });
+
+    describe('리마인더의 야간 푸시', () => {
       const row = (startAt: string) => ({ id: 's1', teamId: 't1', state: 'SCHEDULED', rsvpDeadlineAt: null, startAt: new Date(startAt) });
 
       it('밤(한국 23시)에는 알림함에만 남기고 푸시는 보내지 않는다', async () => {
-        jest.useFakeTimers().setSystemTime(new Date('2026-11-20T14:00:00.000Z')); // KST 23:00
+        jest.setSystemTime(new Date('2026-11-20T14:00:00.000Z')); // KST 23:00
         const webPush = fakeWebPush();
         const service = new ScheduleReminderService(fakeNotifications() as never, webPush as never);
         const tx = txWith({ lockRows: [row('2026-11-25T01:00:00.000Z')], memberRows: [{ userId: 'u1' }] });
 
-        await service.rsvpDeadlineReminderHandler(autoClaim() as never, tx as never);
+        await service.rsvpDeadlineReminderHandler(claim('s1') as never, tx as never);
 
         expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
         expect(webPush.sendToUser).not.toHaveBeenCalled();
       });
 
       it('낮(한국 12시)에는 푸시도 보낸다', async () => {
-        jest.useFakeTimers().setSystemTime(new Date('2026-11-20T03:00:00.000Z')); // KST 12:00
-        const webPush = fakeWebPush();
-        const service = new ScheduleReminderService(fakeNotifications() as never, webPush as never);
-        const tx = txWith({ lockRows: [row('2026-11-25T01:00:00.000Z')], memberRows: [{ userId: 'u1' }] });
-
-        await service.rsvpDeadlineReminderHandler(autoClaim() as never, tx as never);
-
-        expect(webPush.sendToUser).toHaveBeenCalledWith('u1', expect.anything());
-      });
-
-      it('팀장이 직접 누른 수동 트리거(auto 아님)는 밤에도 지금까지처럼 푸시한다', async () => {
-        jest.useFakeTimers().setSystemTime(new Date('2026-11-20T14:00:00.000Z'));
         const webPush = fakeWebPush();
         const service = new ScheduleReminderService(fakeNotifications() as never, webPush as never);
         const tx = txWith({ lockRows: [row('2026-11-25T01:00:00.000Z')], memberRows: [{ userId: 'u1' }] });
@@ -255,6 +291,29 @@ describe('ScheduleReminderService', () => {
         await service.rsvpDeadlineReminderHandler(claim('s1') as never, tx as never);
 
         expect(webPush.sendToUser).toHaveBeenCalledWith('u1', expect.anything());
+      });
+
+      it('용병 모집 마감 알림도 밤에는 알림함에만 남기고, 그 밤이 끝나기 전에 시작하는 일정이면 푸시한다', async () => {
+        jest.setSystemTime(new Date('2026-11-20T14:00:00.000Z')); // KST 23:00
+        const later = fakeWebPush();
+        const laterTx = txWith({ lockRows: [recruitmentRow()], memberRows: [{ userId: 'u1' }] });
+        await new ScheduleReminderService(fakeNotifications() as never, later as never).guestRecruitmentCloseReminderHandler(
+          guestClaim('s1') as never,
+          laterTx as never,
+        );
+        expect(laterTx.v1Notification.createManyAndReturn).toHaveBeenCalled();
+        expect(later.sendToUser).not.toHaveBeenCalled();
+
+        const early = fakeWebPush();
+        const earlyTx = txWith({
+          lockRows: [recruitmentRow({ scheduleStartAt: new Date('2026-11-20T22:00:00.000Z') })], // 다음 날 07:00
+          memberRows: [{ userId: 'u1' }],
+        });
+        await new ScheduleReminderService(fakeNotifications() as never, early as never).guestRecruitmentCloseReminderHandler(
+          guestClaim('s1') as never,
+          earlyTx as never,
+        );
+        expect(early.sendToUser).toHaveBeenCalledWith('u1', expect.anything());
       });
     });
 
@@ -265,7 +324,7 @@ describe('ScheduleReminderService', () => {
       // (`scheduleState`) — this fixture must supply it as 'SCHEDULED' for this positive-path test
       // to keep passing under the new guard.
       const tx = txWith({
-        lockRows: [{ id: 'r1', scheduleId: 's1', teamId: 't1', state: 'OPEN', version: 0, scheduleState: 'SCHEDULED' }],
+        lockRows: [recruitmentRow()],
         memberRows: [{ userId: 'u3' }],
       });
 
@@ -469,15 +528,12 @@ describe('ScheduleReminderService', () => {
       expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
     });
 
-    it('guestRecruitmentCloseReminderHandler no-ops when expectedRecruitmentVersion no longer matches the recruitment\'s current version', async () => {
+    it('guestRecruitmentCloseReminderHandler no-ops when expectedRecruitmentClosesAt no longer matches the recruitment\'s current closesAt', async () => {
       const service = new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never);
-      const tx = txWith({
-        lockRows: [{ id: 'r1', scheduleId: 's1', teamId: 't1', state: 'OPEN', version: 2, scheduleState: 'SCHEDULED' }],
-        memberRows: [{ userId: 'u3' }],
-      });
+      const tx = txWith({ lockRows: [recruitmentRow()], memberRows: [{ userId: 'u3' }] });
       const staleClaim = {
         ...guestClaim('s1'),
-        payload: { scheduleId: 's1', kind: 'guest_recruitment_close', expectedRecruitmentVersion: 0 },
+        payload: { scheduleId: 's1', kind: 'guest_recruitment_close', expectedRecruitmentClosesAt: '2026-11-24T09:00:00.000Z' },
       };
 
       await service.guestRecruitmentCloseReminderHandler(staleClaim as never, tx as never);
@@ -486,15 +542,12 @@ describe('ScheduleReminderService', () => {
       expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
-    it('guestRecruitmentCloseReminderHandler still fires when expectedRecruitmentVersion matches the recruitment\'s current version', async () => {
+    it('guestRecruitmentCloseReminderHandler still fires when expectedRecruitmentClosesAt matches the recruitment\'s current closesAt', async () => {
       const service = new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never);
-      const tx = txWith({
-        lockRows: [{ id: 'r1', scheduleId: 's1', teamId: 't1', state: 'OPEN', version: 2, scheduleState: 'SCHEDULED' }],
-        memberRows: [{ userId: 'u3' }],
-      });
+      const tx = txWith({ lockRows: [recruitmentRow()], memberRows: [{ userId: 'u3' }] });
       const currentClaim = {
         ...guestClaim('s1'),
-        payload: { scheduleId: 's1', kind: 'guest_recruitment_close', expectedRecruitmentVersion: 2 },
+        payload: { scheduleId: 's1', kind: 'guest_recruitment_close', expectedRecruitmentClosesAt: CLOSES_AT.toISOString() },
       };
 
       await service.guestRecruitmentCloseReminderHandler(currentClaim as never, tx as never);
@@ -510,7 +563,7 @@ describe('ScheduleReminderService', () => {
       // the exact drift team-schedules.service.ts's complete()/cancel() fixes now prevent going
       // forward, but this handler must not depend on that alone.
       const tx = txWith({
-        lockRows: [{ id: 'r1', scheduleId: 's1', teamId: 't1', state: 'OPEN', version: 0, scheduleState: 'COMPLETED' }],
+        lockRows: [recruitmentRow({ scheduleState: 'COMPLETED' })],
         memberRows: [{ userId: 'u3' }],
       });
 
@@ -629,6 +682,7 @@ describe('ScheduleReminderService', () => {
       teamId: 't1',
       title: '화요일 정기 훈련',
       startAt: new Date('2026-06-16T10:00:00Z'),
+      endAt: new Date('2026-06-16T12:00:00Z'),
       state: 'SCHEDULED',
       visibility: 'TEAM',
       cancelReason: null as string | null,
@@ -647,12 +701,16 @@ describe('ScheduleReminderService', () => {
       notGoing?: string[];
       approvedGuests?: string[];
       activeAccounts?: string[];
+      /** 아직 안 나간 시간 변경 알림 행(PENDING·RETRY). */
+      unsentChanges?: Array<{ payload: unknown }>;
     }) {
       const activeAccounts = options.activeAccounts ?? options.approvedGuests ?? [];
       return {
         $queryRaw: jest.fn().mockResolvedValue((options.members ?? []).map((userId) => ({ userId }))),
+        $executeRaw: jest.fn().mockResolvedValue(1),
         v1TeamSchedule: { findUnique: jest.fn().mockResolvedValue({ ...baseSchedule, ...options.schedule }) },
         v1Team: { findUnique: jest.fn().mockResolvedValue({ name: '마포 FC' }) },
+        v1OutboxEvent: { findMany: jest.fn().mockResolvedValue(options.unsentChanges ?? []) },
         v1ScheduleAttendance: {
           findMany: jest.fn(({ where }: { where: { status: string } }) =>
             Promise.resolve(where.status === 'NOT_GOING' ? (options.notGoing ?? []).map((userId) => ({ userId })) : []),
@@ -782,6 +840,140 @@ describe('ScheduleReminderService', () => {
       );
 
       expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    describe('시간 변경 알림', () => {
+      // 6/16 (화) 19:00 → 21:00 (KST)
+      const NEW_TIMES = { startAt: '2026-06-16T12:00:00.000Z', endAt: '2026-06-16T14:00:00.000Z' };
+      const changedClaim = (actorUserId = 'owner', payload: Record<string, unknown> = {}) => ({
+        ...noticeClaim('SCHEDULE_CHANGED_NOTIFICATION', actorUserId),
+        payload: {
+          scheduleId: 's1',
+          actorUserId,
+          version: 2,
+          previousStartAt: '2026-06-16T10:00:00.000Z',
+          previousEndAt: '2026-06-16T12:00:00.000Z',
+          ...NEW_TIMES,
+          ...payload,
+        },
+      });
+      /** 워커가 받는 시점의 일정은 이 알림의 새 시각과 같다(기본). */
+      const changedTx = (options: Parameters<typeof noticeTx>[0]) =>
+        noticeTx({ ...options, schedule: { startAt: new Date(NEW_TIMES.startAt), endAt: new Date(NEW_TIMES.endAt), ...options.schedule } });
+      const handle = (tx: ReturnType<typeof noticeTx>, claim: ReturnType<typeof changedClaim> = changedClaim(), webPush = fakeWebPush()) =>
+        new ScheduleReminderService(fakeNotifications() as never, webPush as never).scheduleChangedNotificationHandler(claim as never, tx as never);
+
+      it('고친 본인과 "불참"이라고 답한 사람을 빼고, 참석·미정·응답 안 한 팀원에게 옛 시각 → 새 시각을 일정 상세 링크로 보낸다', async () => {
+        const tx = changedTx({
+          members: ['owner', 'going', 'no-answer', 'not-going'],
+          notGoing: ['not-going'],
+          schedule: { startAt: new Date('2026-06-16T12:00:00.000Z') },
+        });
+        await handle(tx);
+
+        expect(sentRows(tx).map((row) => row.recipientUserId)).toEqual(['going', 'no-answer']);
+        expect(sentRows(tx)[0]).toMatchObject({
+          targetType: 'team',
+          targetId: 't1:s1',
+          title: '일정 시간이 바뀌었어요',
+          body: '"마포 FC" · 화요일 정기 훈련 · 6/16 (화) 19:00 → 21:00. 참석 여부를 다시 확인해 주세요.',
+          deepLink: '/teams/t1/schedules/s1',
+        });
+      });
+
+      it('팀 알림을 끈 팀원은 받지 않는다', async () => {
+        const tx = changedTx({ members: ['owner', 'on', 'off'] });
+        tx.v1NotificationPreference.findMany.mockResolvedValue([{ userId: 'off', teamEnabled: false }]);
+        await handle(tx);
+
+        expect(sentRows(tx).map((row) => row.recipientUserId)).toEqual(['on']);
+      });
+
+      it('비공개 일정은 팀장·매니저에게만, 공개 일정은 승인된 용병에게도 간다', async () => {
+        const privateTx = changedTx({ members: ['manager'], schedule: { visibility: 'PRIVATE' } });
+        await handle(privateTx);
+        expect(sentRows(privateTx).map((row) => row.recipientUserId)).toEqual(['manager']);
+        const operatorsOnly = (privateTx.$queryRaw as jest.Mock).mock.calls[0].slice(1) as Array<{ sql?: string }>;
+        expect(operatorsOnly.some((value) => typeof value?.sql === 'string' && value.sql.includes("IN ('owner', 'manager')"))).toBe(true);
+
+        const publicTx = changedTx({
+          members: ['m1'],
+          approvedGuests: ['guest-active'],
+          schedule: { visibility: 'PUBLIC' },
+        });
+        await handle(publicTx);
+        expect(sentRows(publicTx).map((row) => row.recipientUserId)).toEqual(['m1', 'guest-active']);
+      });
+
+      it('워커가 받기 전에 취소된 일정이면 보내지 않는다', async () => {
+        const tx = changedTx({ members: ['m1'], schedule: { state: 'CANCELLED' } });
+        await handle(tx);
+
+        expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
+      });
+
+      it('삭제·보류된 대회·리그 경기의 일정이면 보내지 않는다', async () => {
+        const tx = changedTx({ members: ['m1'] }) as ReturnType<typeof noticeTx> & { v1TeamMatch: { count: jest.Mock } };
+        tx.v1TeamSchedule.findUnique.mockResolvedValue({ ...baseSchedule, teamMatchId: 'tm-1' });
+        tx.v1TeamMatch = { count: jest.fn().mockResolvedValue(1) };
+        await handle(tx);
+
+        expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
+      });
+
+      it('밤에는 알림함에만 남기고, 새 시작 시각이 그 밤이 끝나기 전이면 푸시한다', async () => {
+        jest.setSystemTime(new Date('2026-06-14T14:00:00Z')); // KST 23:00
+        const held = fakeWebPush();
+        await handle(changedTx({ members: ['m1'] }), changedClaim(), held);
+        expect(held.sendToUser).not.toHaveBeenCalled();
+
+        const sent = fakeWebPush();
+        const early = { startAt: '2026-06-14T22:00:00.000Z', endAt: '2026-06-15T00:00:00.000Z' };
+        await handle(
+          changedTx({ members: ['m1'], schedule: { startAt: new Date(early.startAt), endAt: new Date(early.endAt) } }),
+          changedClaim('owner', early),
+          sent,
+        );
+        expect(sent.sendToUser).toHaveBeenCalledWith('m1', expect.objectContaining({ title: '일정 시간이 바뀌었어요' }));
+      });
+
+      it('일정 행을 잠근 뒤에 읽는다 — 겹친 수정이 커밋된 뒤의 시각·알림 행으로 판단한다', async () => {
+        const tx = changedTx({ members: ['m1'] });
+        await handle(tx);
+
+        expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+        expect((tx.$executeRaw as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(tx.v1TeamSchedule.findUnique.mock.invocationCallOrder[0]);
+      });
+
+      it('받기 전에 일정 시각이 다시 바뀌었으면(되돌림·추가 수정) 이 알림은 건너뛴다', async () => {
+        const reverted = changedTx({ members: ['m1'], schedule: { startAt: new Date('2026-06-16T10:00:00.000Z'), endAt: new Date('2026-06-16T12:00:00.000Z') } });
+        await handle(reverted);
+        expect(reverted.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
+
+        const endMoved = changedTx({ members: ['m1'], schedule: { endAt: new Date('2026-06-16T15:00:00.000Z') } });
+        await handle(endMoved);
+        expect(endMoved.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
+      });
+
+      it('더 나중 수정의 알림이 아직 안 나갔으면 앞선 알림은 건너뛰고, 가장 마지막 알림만 보낸다', async () => {
+        const superseded = changedTx({ members: ['m1'], unsentChanges: [{ payload: { version: 3 } }] });
+        await handle(superseded);
+        expect(superseded.v1OutboxEvent.findMany).toHaveBeenCalledWith({
+          where: { aggregateId: 's1', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: { in: ['PENDING', 'RETRY', 'PROCESSING'] } },
+          select: { payload: true },
+        });
+        expect(superseded.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
+
+        // 자기 자신(version 2)과 더 앞선 행(version 1)은 막지 않는다.
+        const latest = changedTx({ members: ['m1'], unsentChanges: [{ payload: { version: 2 } }, { payload: { version: 1 } }] });
+        await handle(latest);
+        expect(sentRows(latest).map((row) => row.recipientUserId)).toEqual(['m1']);
+      });
+
+      it('payload 에 시각이 없으면 조용히 넘기지 않고 실패시켜 재시도하게 한다', async () => {
+        const tx = changedTx({ members: ['m1'] });
+        await expect(handle(tx, noticeClaim('SCHEDULE_CHANGED_NOTIFICATION') as never)).rejects.toThrow('requires a valid previousStartAt');
+      });
     });
   });
 });

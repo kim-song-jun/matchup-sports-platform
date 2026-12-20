@@ -120,6 +120,19 @@ describe('MySchedulePage — 빈 상태 / 데이터 렌더링', () => {
     expect(container.querySelector('.tm-my-list-stack [style*="opacity"]')).toBeNull();
   });
 
+  it('앞으로 올 경기 중 상대팀을 아직 못 구한 줄도 「상대팀 모집 중」 글자만 달고 흐리게 하지 않는다', () => {
+    const DAY = 24 * 60 * 60 * 1_000;
+    const at = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY).toISOString();
+    myScheduleApiMocks.useV1MyScheduleInfinite.mockReturnValue(queryResult([
+      myScheduleItem({ id: 'open', title: '상대 구하는 경기', type: 'MATCH', teamMatchId: 'tm-3', matchConfirmed: false, startAt: at(3), endAt: at(3.1) }),
+    ]));
+
+    const { container } = render(MySchedulePage());
+
+    expect(screen.getByRole('link', { name: /상대 구하는 경기/ })).toHaveTextContent('상대팀 모집 중');
+    expect(container.querySelector('.tm-my-list-stack [style*="opacity"]')).toBeNull();
+  });
+
   it('내 참석 상태가 미정/불참이면 (본인 응답이므로) 그 라벨을 그대로 보여준다', () => {
     // 주의: 이건 팀 전체 미정/불참 "합계"를 지어내는 것과는 다르다 — 여기서는 서버가
     // 실제로 반환하는 이 사용자 본인의 myAttendanceStatus 필드를 그대로 라벨링할 뿐이다.

@@ -86,7 +86,7 @@ function buildModel(
       completeDisabledReason: null,
       cancelPending: false,
       completePending: false,
-      reminders: [],
+      autoReminderNotice: [],
       ...overrides,
     },
     cancelModal: {

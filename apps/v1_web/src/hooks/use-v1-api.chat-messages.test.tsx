@@ -100,6 +100,25 @@ describe('useV1ChatMessages', () => {
     client.clear();
   });
 
+  it('keeps the rest of the old newest page when the fresh one overlaps it: the next page starts at the fresh oldest', async () => {
+    const { client, hook, cached, hasOlder } = mount();
+    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+    await act(async () => { await hook.result.current.fetchNextPage(); });
+    // [m008, m007, m006], [m005, m004, m003] — m001 and m002 are still on the server.
+    expect(cached()?.pages.map((page) => page.items.map((item) => item.messageId))).toEqual([['m008', 'm007', 'm006'], ['m005', 'm004', 'm003']]);
+    room.requests = [];
+
+    room.messages = messages(1, 10);
+    await act(async () => { await hook.result.current.refetch(); });
+
+    // The fresh page [m010, m009, m008] is followed by m007..m003 cut from the cache, cursor m008 — not the old m006.
+    expect(cached()?.pages.map((page) => page.items.map((item) => item.messageId))).toEqual([['m010', 'm009', 'm008'], ['m007', 'm006', 'm005', 'm004', 'm003']]);
+    expect(cached()?.pageParams).toEqual([null, 'm008']);
+    expect(room.requests.map(describeRequest)).toEqual([{ limit: '3' }]);
+    expect(hasOlder()).toBe(true);
+    client.clear();
+  });
+
   it('reads the messages between with direction=after when more arrived than a page holds, keeping every loaded page', async () => {
     const { client, hook, cached, hasOlder } = mount();
     await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));

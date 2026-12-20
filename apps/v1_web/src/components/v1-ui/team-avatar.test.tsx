@@ -51,19 +51,54 @@ describe('TeamAvatar', () => {
     expect(container.firstElementChild).toHaveStyle({ background: 'var(--card-surface)' });
   });
 
-  it('resets the fallback when a loaded logo changes, recovers after failure, and clears a removed logo', async () => {
+  it('resets the fallback when a loaded logo changes, falls back to the default logo after failure, and clears a removed logo', async () => {
     const { container, rerender } = render(<TeamAvatar teamId="team-1" name="팀" logoUrl="/uploads/first.png" />);
     fireEvent.load(container.querySelector('img') as HTMLImageElement);
     await waitFor(() => expect(container.querySelector('svg')).toBeNull());
     rerender(<TeamAvatar teamId="team-1" name="팀" logoUrl="/uploads/broken.png" />);
     expect(container.querySelector('svg')).toHaveClass('lucide-users-round');
     fireEvent.error(container.querySelector('img') as HTMLImageElement);
-    expect(container.querySelector('img')).toBeNull();
+    expect(resolveNextImageSrc(container.querySelector('img'))).toMatch(/^\/images\/team-logos\/team-logo-\d{2}\.jpg$/);
     rerender(<TeamAvatar teamId="team-1" name="팀" logoUrl="/uploads/fixed.png" />);
     fireEvent.load(container.querySelector('img') as HTMLImageElement);
     await waitFor(() => expect(container.querySelector('svg')).toBeNull());
     rerender(<TeamAvatar teamId="team-1" name="팀" logoUrl={null} />);
     expect(resolveNextImageSrc(container.querySelector('img'))).toMatch(/^\/images\/team-logos\/team-logo-\d{2}\.jpg$/);
+  });
+
+  it('falls back to the same default logo a logo-less team gets when the upload fails to load', () => {
+    const { container: noLogo } = render(<TeamAvatar teamId="team-fallback-1" name="팀" logoUrl={null} />);
+    const defaultLogo = resolveNextImageSrc(noLogo.querySelector('img'));
+
+    const { container } = render(<TeamAvatar teamId="team-fallback-1" name="팀" logoUrl="/uploads/2026/07/missing-a.jpg" />);
+    expect(resolveNextImageSrc(container.querySelector('img'))).toBe('/uploads/2026/07/missing-a.jpg');
+    fireEvent.error(container.querySelector('img') as HTMLImageElement);
+    expect(resolveNextImageSrc(container.querySelector('img'))).toBe(defaultLogo);
+  });
+
+  it('keeps the neutral icon when both the upload and the default logo fail, or there is no team identity', () => {
+    const { container } = render(<TeamAvatar teamId="team-fallback-2" name="팀" logoUrl="/uploads/2026/07/missing-b.jpg" />);
+    fireEvent.error(container.querySelector('img') as HTMLImageElement);
+    fireEvent.error(container.querySelector('img') as HTMLImageElement);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('svg')).toHaveClass('lucide-users-round');
+
+    const { container: anonymous } = render(<TeamAvatar name="팀" logoUrl="/uploads/2026/07/missing-c.jpg" />);
+    fireEvent.error(anonymous.querySelector('img') as HTMLImageElement);
+    expect(anonymous.querySelector('img')).toBeNull();
+    expect(anonymous.querySelector('svg')).toHaveClass('lucide-users-round');
+  });
+
+  it('does not request an already failed logo URL again when the avatar is remounted', () => {
+    const url = '/uploads/2026/07/missing-d.jpg';
+    const first = render(<TeamAvatar teamId="team-fallback-3" name="팀" logoUrl={url} />);
+    fireEvent.error(first.container.querySelector('img') as HTMLImageElement);
+    first.unmount();
+
+    const { container } = render(<TeamAvatar teamId="team-fallback-3" name="팀" logoUrl={url} />);
+    const sources = Array.from(container.querySelectorAll('img')).map((img) => resolveNextImageSrc(img));
+    expect(sources).not.toContain(url);
+    expect(sources).toHaveLength(1);
   });
 
   it('keeps an external logo URL as-is because the optimizer cannot fetch it', () => {

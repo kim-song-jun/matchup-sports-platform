@@ -24,14 +24,24 @@ export interface TeamAvatarProps {
   className?: string;
 }
 
-/** 이미지가 로드되기 전과 로드에 실패한 경우에는 중립 팀 아이콘을 표시한다. */
+/** Logo URLs that already failed, so a remounted avatar never requests them again. Cleared on page reload. */
+const failedLogoUrls = new Set<string>();
+
+/**
+ * Neutral icon until an image arrives. A failed upload falls back to the default logo a logo-less team gets;
+ * if that fails too (or there is no teamId) the neutral icon stays.
+ * next/image re-assigns `src` after hydration when `onError` is set, so a URL that failed during SSR is requested once more.
+ */
 function TeamAvatarContent({ teamId, logoUrl, size = 'md', className }: TeamAvatarProps) {
   const { px, radius } = SIZE_MAP[size];
-  const url = resolveTeamLogoUrl({ teamId, logoUrl });
-  // URL 단위로 도착/실패를 기억해야 로고 교체·삭제 때 이전 이미지 상태가 남지 않는다.
+  const requested = resolveTeamLogoUrl({ teamId, logoUrl });
+  const defaultLogo = resolveTeamLogoUrl({ teamId, logoUrl: null });
+  const candidates = [requested, defaultLogo].filter((candidate, index, all): candidate is string => candidate !== null && all.indexOf(candidate) === index);
+  // Tracked per URL so a replaced or removed logo does not inherit the previous image's state.
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const loaded = url !== null && loadedUrl === url && failedUrl !== url;
+  const [, setFailureCount] = useState(0);
+  const url = candidates.find((candidate) => !failedLogoUrls.has(candidate)) ?? null;
+  const loaded = url !== null && loadedUrl === url;
   return (
     <div
       className={className}
@@ -41,7 +51,7 @@ function TeamAvatarContent({ teamId, logoUrl, size = 'md', className }: TeamAvat
         flexShrink: 0, overflow: 'hidden', display: 'grid', placeItems: 'center' }}
     >
       {!loaded ? <AvatarFallback kind="team" size={Math.round(px / 2)} /> : null}
-      {url && failedUrl !== url ? (
+      {url ? (
         <Image
           key={url}
           src={publicAssetPath(url)}
@@ -51,7 +61,10 @@ function TeamAvatarContent({ teamId, logoUrl, size = 'md', className }: TeamAvat
           height={px}
           loading="lazy"
           onLoad={() => setLoadedUrl(url)}
-          onError={() => setFailedUrl(url)}
+          onError={() => {
+            failedLogoUrls.add(url);
+            setFailureCount((count) => count + 1);
+          }}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: loaded ? 1 : 0 }}
         />
       ) : null}

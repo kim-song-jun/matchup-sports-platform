@@ -160,7 +160,7 @@ async function applicationJourney(browser, viewport, base) {
   await applicantPage.getByRole('button', { name: '공유' }).first().click();
   if (!(await applicantPage.evaluate(() => window.__teamMatchShared === true))) throw new Error('공유 버튼이 navigator.share를 호출하지 않았습니다.');
   await ready(applicantPage, '/team-matches');
-  const listCard = applicantPage.locator('a.tm-match-row').first();
+  const listCard = applicantPage.locator('a.tm-team-match-sched-row').first();
   const listCardHref = await listCard.getAttribute('href');
   const listNav = await verifyNavigation(applicantPage, listCard, `**${listCardHref}`, '목록 경기 카드');
   await shot(applicantPage, viewport, 'list-card-detail-click', '목록 경기 카드 클릭 상세', { actor: OPPONENT_EMAIL, ...listNav });

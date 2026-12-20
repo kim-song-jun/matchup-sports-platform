@@ -179,7 +179,7 @@ describe('MD-QA #30 팀매치 건수 — 서버가 센 전체 건수', () => {
   it('첫 로딩 중에는 실제 카드·빈 상태를 만들어내지 않는다', () => {
     response = () => new Promise(() => {});
     mount();
-    expect(document.querySelector('.tm-skeleton-page')).toBeInTheDocument();
+    expect(document.querySelector('.tm-team-match-schedule-skeleton')).toBeInTheDocument();
     expect(matchLinks()).toHaveLength(0);
     expect(screen.queryByText('조건에 맞는 팀매치가 없어요')).not.toBeInTheDocument();
   });

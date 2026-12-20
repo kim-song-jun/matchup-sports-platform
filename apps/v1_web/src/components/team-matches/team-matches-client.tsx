@@ -353,7 +353,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   };
   // 로딩 중(items === undefined)에는 mock matches를 렌더하지 않는다.
   // base.matches는 존재하지 않는 ID(team-match-1~4)를 가리켜, 로딩 중에 클릭하면 404로 이어진다.
-  // #5: isLoading=true를 넘겨 TeamMatchListPageView가 EmptyState 대신 PageSkeleton을 렌더하게 한다.
+  // #5: isLoading=true를 넘겨 TeamMatchListPageView가 EmptyState 대신 행 스켈레톤을 렌더하게 한다.
   const model: TeamMatchListViewModel = items
     ? {
         ...base,
@@ -714,6 +714,7 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
       : null,
     // 진행 체크리스트와 같은 편 판정 — 호스트 팀도 관리하면 호스트 편이다.
     viewerOnApplicantSide: !canManageHostTeam && (canManageOpponentTeam || viewerState === 'approved'),
+    viewerIsParticipant: seeding ? undefined : isParticipantMember || canManageHostTeam || canManageOpponentTeam || viewerState === 'approved',
     applyTeamPicker,
     resultAction,
     operateAction: !seeding &&

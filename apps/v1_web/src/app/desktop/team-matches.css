@@ -77,8 +77,17 @@
      Redefining them here caused cross-domain bleed — matches.css values win
      the cascade and apply to both pages identically, so no override is needed. */
 
-  /* 팀매치 목록 카드는 개인 탭과 같은 .tm-match-row 를 쓴다 — 데스크톱 그리드도
-     matches.css 의 .tm-match-card-stack 이 공통으로 맡으므로 여기서 따로 덮지 않는다. */
+  /* 팀매치 일정표는 날짜 머리줄이 한 줄 전체를 쓰고, 그 아래 행이 두 열로 흐른다. */
+  .tm-team-match-schedule {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+    margin-top: 20px;
+  }
+
+  .tm-team-match-schedule-head {
+    grid-column: 1 / -1;
+  }
 
   /* Desktop page-head: use the shared .tm-desktop-page-head + .tm-desktop-back
      primitives from _shell.css. The JSX uses tm-desktop-page-head/tm-desktop-back

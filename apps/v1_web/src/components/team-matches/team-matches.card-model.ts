@@ -56,6 +56,7 @@ export function toTeamMatch(match: V1TeamMatch, fallback: TeamMatchModel): TeamM
     region: match.region?.name ?? match.regionName ?? '지역 미정',
     date: formatDate(match.startsAt),
     time: formatTime(match.startsAt),
+    startsAt: match.startsAt ?? null,
     endTime: match.endsAt ? formatTime(match.endsAt) : undefined,
     grade: match.levelLabel || '',
     format: match.matchFormat || '',
@@ -237,4 +238,52 @@ export function summarizeTeamMatches(items: V1TeamMatch[]): TeamMatchListViewMod
     }).length,
     urgent: items.filter((item) => statusToCardStatus(getStatus(item)) === 'open').length,
   };
+}
+
+export type TeamMatchRowBadge = {
+  label: string;
+  tone: 'blue' | 'green' | 'orange' | 'grey';
+  /** Leading dot so the state never rests on colour alone. */
+  dot?: boolean;
+};
+
+/**
+ * Row badges split by where they sit. `state` is everything that says where this match stands for the
+ * viewer — the match's own state, then the viewer's relation — and goes under the start time. `extra` is
+ * the operator and the league and goes above the title. A host's own match can be closed too, so `state`
+ * can hold two badges.
+ *
+ * League fixtures have no application: `closed` there only means the opponent is already fixed, and the
+ * viewer's relation to the away team is not in the list payload, so only the host-manager relation stays.
+ * `closed` is decided from the API status, never from the viewer relation, so the host sees it too.
+ */
+export function buildTeamMatchRowBadges(match: TeamMatchModel): { state: TeamMatchRowBadge[]; extra: TeamMatchRowBadge[]; closed: boolean } {
+  const isLeagueFixture = match.league != null;
+  const relation: TeamMatchRowBadge | null = match.status === 'mine'
+    ? { label: '내 매치', tone: 'blue', dot: true }
+    : isLeagueFixture
+      ? null
+      : match.status === 'pending'
+        ? { label: '승인 대기', tone: 'orange', dot: true }
+        : match.status === 'approved'
+          ? { label: '승인 완료', tone: 'green', dot: true }
+          : null;
+  const isEnded = match.apiStatus === 'completed' || match.apiStatus === 'cancelled' || match.apiStatus === 'expired';
+  const closed = isEnded || (match.closed && !isLeagueFixture && !match.live && !match.completionPending);
+  const open = !relation && !closed && !isLeagueFixture && !match.live && !match.completionPending
+    ? { label: match.platformManaged ? '팀 모집 중' : '상대 모집 중', tone: 'blue' as const, dot: true }
+    : null;
+
+  const state: TeamMatchRowBadge[] = [];
+  if (match.live) state.push({ label: '진행 중', tone: 'green' });
+  if (match.completionPending) state.push({ label: '종료 확인 중', tone: 'orange' });
+  if (closed) state.push({ label: match.apiStatus === 'completed' ? '경기 종료' : '신청 마감', tone: 'grey', dot: true });
+  if (open) state.push(open);
+  if (relation) state.push(relation);
+
+  const extra: TeamMatchRowBadge[] = [];
+  if (match.platformManaged) extra.push({ label: '플랫폼 주관', tone: 'grey' });
+  if (match.league) extra.push({ label: '정규 리그', tone: 'grey' });
+
+  return { state, extra, closed };
 }

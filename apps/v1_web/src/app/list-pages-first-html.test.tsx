@@ -175,7 +175,7 @@ describe('공개 목록 첫 HTML — seed 성공', () => {
     expect(html).toContain('주말 풋살 친선전 상대 구해요');
     expect(html).toContain('href="/team-matches/tm-1"');
     expect(html).toContain('sportId=sport-futsal-uuid');
-    expect(html).not.toContain('tm-skeleton-page');
+    expect(html).not.toContain('tm-team-match-schedule-skeleton');
     expect(ldPaths(html)).toEqual(['/team-matches/tm-1']);
     expect(ldPaths(html)).toEqual(detailPaths(html, '/team-matches'));
     // 이름은 팀매치 제목만 — 호스트 팀 이름 같은 다른 입력이 섞이지 않는다.
@@ -273,7 +273,7 @@ describe('공개 목록 첫 HTML — API 실패', () => {
   it('/team-matches 는 빈 상태 대신 로딩 스켈레톤을 낸다', async () => {
     const html = await serverHtml(TeamMatchesPage);
 
-    expect(html).toContain('tm-skeleton-page');
+    expect(html).toContain('tm-team-match-schedule-skeleton');
     expect(html).not.toContain('조건에 맞는 팀매치가 없어요');
     expect(html).not.toContain('application/ld+json');
   });

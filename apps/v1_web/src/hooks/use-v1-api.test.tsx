@@ -8,23 +8,27 @@ import { v1Keys } from '@/lib/query-keys';
 import type { V1Profile } from '@/types/api';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 import {
-  useV1AdminTournamentReviews,
   useV1ChatRooms,
-  useV1HideReview,
   useV1MyRegistration,
   useV1ResolveChatRoom,
-  useV1RosterDeadlineOverrideGrant,
-  useV1RosterDeadlineOverrideRevoke,
   useV1SubmitReview,
-  useV1UnhideReview,
   useV1UpdateProfile,
+} from './use-v1-api';
+import {
   useV1UpdateLeagueVisibility,
   useV1CloseLeagueRegistration,
   useV1OpenLeagueRegistration,
   useV1UpdateLeagueCoverImage,
   useV1UpdateLeagueEntryFee,
+} from './admin/use-v1-admin-leagues';
+import {
+  useV1AdminTournamentReviews,
+  useV1HideReview,
+  useV1RosterDeadlineOverrideGrant,
+  useV1RosterDeadlineOverrideRevoke,
+  useV1UnhideReview,
   useV1SetTournamentAwardSets,
-} from './use-v1-api';
+} from './admin/use-v1-admin-tournaments';
 
 vi.mock('@/lib/api-client', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api-client')>('@/lib/api-client');

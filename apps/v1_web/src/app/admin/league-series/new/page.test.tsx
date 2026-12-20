@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
-import { useV1CreateLeagueSeries, useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1MasterRegions, useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1CreateLeagueSeries } from '@/hooks/admin/use-v1-admin-leagues';
 import AdminLeagueSeriesNewPage from './page';
 
 vi.mock('next/navigation', () => ({
@@ -15,10 +16,16 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
-  useV1CreateLeagueSeries: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1CreateLeagueSeries: vi.fn(),
+}));
+vi.mock('@/hooks/use-v1-app-shell', () => ({
   useV1ActivePopup: vi.fn(() => ({ data: undefined, isPending: false })),
   // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
   useV1AuthMe: vi.fn(() => ({ data: undefined })),

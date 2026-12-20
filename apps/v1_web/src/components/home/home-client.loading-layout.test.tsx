@@ -53,6 +53,15 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
       state.chatRooms.push({ enabled: options?.enabled, expectUnauthenticated: options?.expectUnauthenticated });
       return { data: undefined, isPending: true, isError: false, refetch: vi.fn() };
     },
+    useV1PendingTournamentReviews: () => ({ data: state.tournamentReviews, isPending: state.tournamentReviews === undefined }),
+    useV1Reviews: () => ({ data: state.reviews, isPending: state.reviews === undefined }),
+  };
+});
+
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-v1-app-shell')>();
+  return {
+    ...actual,
     useV1AuthMe: () => {
       // 앱 셸의 세션 게이트도 이 훅을 부른다 — 확인이 끝난 계정으로 돌려줘야 홈이 그려진다.
       return {
@@ -69,8 +78,6 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
         refetch: vi.fn(),
       };
     },
-    useV1PendingTournamentReviews: () => ({ data: state.tournamentReviews, isPending: state.tournamentReviews === undefined }),
-    useV1Reviews: () => ({ data: state.reviews, isPending: state.reviews === undefined }),
   };
 });
 

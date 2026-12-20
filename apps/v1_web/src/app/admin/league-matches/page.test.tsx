@@ -8,9 +8,12 @@ const leagueListMock = vi.fn();
 const seriesListMock = vi.fn();
 const visibilityMutateAsync = vi.fn();
 let canWrite = true;
-vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminLeagueMatchList: (...args: unknown[]) => leagueListMock(...args),
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: canWrite ? ['status:write'] : [] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1AdminLeagueMatchList: (...args: unknown[]) => leagueListMock(...args),
   useV1UpdateLeagueVisibility: (leagueId: string) => ({
     mutateAsync: (body: { isPublic: boolean }) => visibilityMutateAsync(leagueId, body),
     isPending: false,

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminIntegrationSettings, useV1UpdateIntegrationSettings } from '@/hooks/use-v1-api';
+import { useV1AdminIntegrationSettings, useV1UpdateIntegrationSettings } from '@/hooks/admin/use-v1-admin-console';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1IntegrationKeySource } from '@/types/api';
 

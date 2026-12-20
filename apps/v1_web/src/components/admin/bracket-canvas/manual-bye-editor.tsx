@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AdminButton } from '@/components/admin';
-import { useV1CreateBracketBye } from '@/hooks/use-v1-api';
+import { useV1CreateBracketBye } from '@/hooks/admin/use-v1-admin-tournaments';
 import { extractErrorMessage } from '@/lib/error-message';
 import { byeRound } from '@/lib/tournament-bracket-rounds';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketGroupTeam } from '@/types/api';

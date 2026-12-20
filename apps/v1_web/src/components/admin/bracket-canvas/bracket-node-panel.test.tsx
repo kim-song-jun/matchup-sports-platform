@@ -29,6 +29,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1TournamentFields: () => ({ data: { items: [{ id: 'field-a', name: '등록 A구장', active: true }] }, isPending: false, isError: false }),
   useV1PlaceSearch: () => ({ data: undefined, isFetching: false, isError: false, error: null }),
   useV1PublicKakaoMapsKey: () => ({ data: { kakaoMapsJsKey: null }, isLoading: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1UpdateFixture: () => ({ mutate: mocks.updateFixture, mutateAsync: mocks.updateFixture, isPending: false }),
   useV1DeleteFixture: () => ({ mutate: mocks.deleteFixture, isPending: false }),
 }));

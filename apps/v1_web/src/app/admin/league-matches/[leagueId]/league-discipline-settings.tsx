@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useV1UpdateLeagueDiscipline } from '@/hooks/use-v1-api';
+import { useV1UpdateLeagueDiscipline } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 

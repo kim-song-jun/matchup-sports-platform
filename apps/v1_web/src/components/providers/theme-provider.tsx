@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useV1Settings, useV1UpdateSettings } from '@/hooks/use-v1-api';
+import { useV1Settings, useV1UpdateSettings } from '@/hooks/use-v1-app-shell';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import {
   DEFAULT_THEME_PREFERENCE,

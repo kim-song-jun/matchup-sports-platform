@@ -19,7 +19,7 @@ import { BracketNodePanel } from '@/components/admin/bracket-canvas/bracket-node
 import { OperationsBoardClient } from '@/components/tournament-live/operations-board-client';
 import { StaffClient } from '@/components/tournament-live/staff-client';
 import { TournamentOpsRoleProvider } from '@/components/tournament-ops/role-context';
-import { useV1AdminBracket, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useV1AdminBracket, useV1AdminTournamentRegistrations } from '@/hooks/admin/use-v1-admin-tournaments';
 import { ADMIN_DEMO_ID, ADMIN_DEMO_STORAGE_KEY, createAdminDemoState, restoreAdminDemo } from '@/lib/tournament-admin-demo';
 
 const nav = vi.hoisted(() => ({ pathname: '/tournament-ops-demo/registrations', search: '', push: vi.fn(), replace: vi.fn() }));

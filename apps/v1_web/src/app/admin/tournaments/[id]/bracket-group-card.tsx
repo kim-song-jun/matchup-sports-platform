@@ -7,7 +7,7 @@ import { AdminButton, AdminDataTable, AdminEmpty, type AdminTableColumn } from '
 import { byeRound } from '@/lib/tournament-bracket-rounds';
 import { extractErrorMessage } from '@/lib/error-message';
 import { registrationIdsBlockedForGroup, registrationIdsInOppositeFinalStage } from '@/lib/bracket-group-enrollment';
-import type { useV1AssignGroupTeam, useV1CreateFixture, useV1CreateBracketBye } from '@/hooks/use-v1-api';
+import type { useV1AssignGroupTeam, useV1CreateFixture, useV1CreateBracketBye } from '@/hooks/admin/use-v1-admin-tournaments';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketStanding, V1AdminBracketSlot } from '@/types/api';
 import { ByeSideControl } from '@/components/admin/bracket-canvas/bye-side-control';
 import { computeQualifyingShortlist, groupAssignedTeamIds, isGroupReady } from './bracket-group-helpers';

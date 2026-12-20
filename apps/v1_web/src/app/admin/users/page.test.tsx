@@ -16,8 +16,11 @@ vi.mock('next/navigation', () => ({
 
 const changeUserStatusMutateMock = vi.fn();
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1ChangeUserStatus: () => ({ mutate: changeUserStatusMutateMock, isPending: false }),
   useV1AdminUsers: (filters: unknown) => {
     usersQueryMock(filters);

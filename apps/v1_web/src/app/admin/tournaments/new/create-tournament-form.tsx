@@ -12,7 +12,8 @@ import {
 } from '@/components/admin/tournaments/tournament-gender-choice-field';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1CreateTournament, useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1MasterSports } from '@/hooks/use-v1-api';
+import { useV1CreateTournament } from '@/hooks/admin/use-v1-admin-tournaments';
 import { formatAdminKstDateTimeShort, formatAmountNumber } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { TOURNAMENT_TITLE_MAX_LENGTH } from '@/lib/tournament-limits';

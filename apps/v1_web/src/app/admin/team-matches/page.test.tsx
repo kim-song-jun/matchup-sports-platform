@@ -26,6 +26,18 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: routerPush }),
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1MasterRegions: () => ({
+    data: [
+      { id: 'region-seoul', name: '서울', parentId: null },
+      { id: 'region-seongdong', name: '성동구', parentId: 'region-seoul' },
+      { id: 'region-busan', name: '부산', parentId: null },
+    ],
+  }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-moderation', () => ({
   useV1AdminTeamMatches: (filters: Record<string, unknown>) => {
     hooks.filters = filters;
     return ({
@@ -41,15 +53,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
     refetch: vi.fn(),
   });
   },
-  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
   useV1ChangeTeamMatchStatus: () => ({ mutate: vi.fn(), isPending: false }),
-  useV1MasterRegions: () => ({
-    data: [
-      { id: 'region-seoul', name: '서울', parentId: null },
-      { id: 'region-seongdong', name: '성동구', parentId: 'region-seoul' },
-      { id: 'region-busan', name: '부산', parentId: null },
-    ],
-  }),
 }));
 
 const BASE: V1AdminTeamMatchRow = {

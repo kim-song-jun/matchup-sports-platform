@@ -38,7 +38,8 @@ vi.mock('@/hooks/use-temporary-content-assets', () => ({
 }));
 vi.mock('@/components/content/rich-text-editor', () => ({ RichTextEditor: () => <div data-testid="rich-text-editor" /> }));
 vi.mock('@/components/admin/admin-content-preview', () => ({ AdminContentPreview: () => null }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminNotices: () => ({
     data: {
       items: [notice],

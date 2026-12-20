@@ -7,7 +7,7 @@
 1. `apps/v1_api/src/admin/admin.controller.ts`
 2. `apps/v1_api/src/admin/dto/admin.dto.ts`
 3. `apps/v1_api/src/admin/admin.service.ts`
-4. `apps/v1_web/src/hooks/use-v1-api.ts`
+4. `apps/v1_web/src/hooks/admin/*.ts`
 5. `apps/v1_api/src/admin/admin-ops.controller.ts`, `admin-ops.service.ts`, `push-campaigns.controller.ts`, `admin-push-history.service.ts`
 
 ## 공통 인증/권한
@@ -340,7 +340,7 @@ type AdminListSummary = {
 - `apps/v1_api/src/admin/admin-terms.service.ts`
 - `apps/v1_api/src/admin/dto/admin-terms.dto.ts`
 - `apps/v1_api/prisma/migrations/20260719043000_v1_admin_active_account_invariant/migration.sql`
-- `apps/v1_web/src/hooks/use-v1-api.ts`
+- `apps/v1_web/src/hooks/admin/*.ts`
 
 ## 대시보드 신청 집계
 
@@ -476,7 +476,7 @@ Admin team-match list also accepts optional `kind=friendly|league|tournament`; D
 - 종료는 원본 start 기록을 바꾸지 않고 `user.member_access.end`를 추가한다. `accessId/endReason/endedAt`를 기록한다. 명시 종료·권한/epoch 변경·만료 판정 후 기존 marker를 다시 보내도 사용할 수 없다. 만료의 유효 종료 시각은 start의 expiresAt이며, 다음 조회에서 end 이벤트를 남길 때도 그 시각을 보존한다. 브라우저가 닫혀 이후 요청이 없으면 start의 만료 시각이 유효기간 종료 근거다(별도 만료 cron 없음).
 - 전역 `MemberAccessGuard`가 매 요청에 현재 관리자·대상 계정·양쪽 epoch·원래 세션 결합·종료 기록을 재확인한다. 검증된 HTTP Request 객체만 임시 회원 신원으로 해석한다. 요청 헤더나 body로 신원을 주입할 수 없다.
 - 조회 중 모든 POST/PUT/PATCH/DELETE는 `403 MEMBER_ACCESS_READ_ONLY`이며, 운영 경로(`/admin`, `/tournament-ops`)와 인증 발급/변경 경로의 GET도 차단한다(`MEMBER_ACCESS_SCOPE_DENIED`). 예외는 상태 확인 GET와 복귀 POST 두 개뿐이다. Socket.IO 신원 해석도 marker가 있으면 거부하며, 웹은 알림/채팅 소켓 구독을 중단한다. 실제 회원의 원래 권한·가입·약관 게이트는 유지한다.
-- `/auth/me`는 대리 조회 때 기존 이메일 설정 플래그를 수정하지 않는다. 회원 세션 발급 인터셉터의 우회 경로도 열지 않는다. 대리 조회 시작·종료 시 웹의 개인화 쿼리/지속 캐시·소켓을 비우고 전체 이동한다. 다른 탭의 marker 표시 변경도 캐시를 비운 뒤 새로고침한다.
+- `/auth/me`는 대리 조회 때 `memberAccess: true`를 싣는다. 웹은 브라우저 저장 표시가 없어도 이 값으로 복귀 배너와 상태 조회를 켠다(차단 판정은 계속 가드가 한다). `/auth/me`는 대리 조회 때 기존 이메일 설정 플래그를 수정하지 않는다. 회원 세션 발급 인터셉터의 우회 경로도 열지 않는다. 대리 조회 시작·종료 시 웹의 개인화 쿼리/지속 캐시·소켓을 비우고 전체 이동한다. 다른 탭의 marker 표시 변경도 캐시를 비운 뒤 새로고침한다.
 - 대표 오류: `401 UNAUTHENTICATED`, `403 RECENT_LOGIN_REQUIRED`, `MEMBER_ACCESS_UNAVAILABLE`, `MEMBER_ACCESS_INVALID`, `MEMBER_ACCESS_EXPIRED`, `MEMBER_ACCESS_ENDED`, `MEMBER_ACCESS_REVOKED`, `MEMBER_ACCESS_READ_ONLY`, `MEMBER_ACCESS_SCOPE_DENIED`; 중첩 시작은 `409 MEMBER_ACCESS_ACTIVE`. 소켓/HTTP 실제 경계와 위조·재사용·만료·권한 회수·복귀를 테스트한다.
 - 회원 목록은 상태 변경 선택지에서 deleted를 제거한다. 기존 상태만 deleted인 계정은 상세에서 최종 삭제할 수 있고, deletedAt이 기록된 최종 삭제 계정은 복구/중복 삭제할 수 없다. 목록에도 deletedAt과 adminAccessStatus를 반환해 삭제 상태와 활성 관리자 여부를 구분한다. 과거 클라이언트의 상태 전이 API 계약은 보존한다.
 - DB 스키마·migration 변경 없음. MSW는 실제 연결 필요 오류를 반환하며 대리 접속 성공을 흉내 내지 않는다. UI는 기존 표·상세·확인 모달을 확장하며 상단에 조회 전용 안내/복귀 버튼을 유지한다.

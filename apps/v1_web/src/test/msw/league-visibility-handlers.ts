@@ -116,10 +116,16 @@ export const v1LeagueVisibilityMswHandlers = [
     v1LeagueVisibilityFixture.adminDetail.isPublic = body.isPublic;
     return envelope({ leagueId, isPublic: body.isPublic });
   }),
-  http.get(`${api}/league-matches`, () => envelope({
-    items: v1LeagueVisibilityFixture.isPublic ? [v1LeagueVisibilityFixture.publicListItem] : [],
-    pageInfo: { nextCursor: null, hasNext: false },
-  })),
+  // Mirrors GET /league-matches?query= : case-insensitive match on the league title or its series title.
+  http.get(`${api}/league-matches`, ({ request }) => {
+    const text = new URL(request.url).searchParams.get('query')?.trim().toLowerCase();
+    const item = v1LeagueVisibilityFixture.publicListItem;
+    const matches = !text || item.title.toLowerCase().includes(text) || (item.seriesTitle?.toLowerCase().includes(text) ?? false);
+    return envelope({
+      items: v1LeagueVisibilityFixture.isPublic && matches ? [item] : [],
+      pageInfo: { nextCursor: null, hasNext: false },
+    });
+  }),
   http.get(`${api}/league-matches/:leagueId`, ({ params }) => {
     if (params.leagueId !== leagueId || !v1LeagueVisibilityFixture.isPublic) return notFound();
     return envelope(v1LeagueVisibilityFixture.publicDetail);

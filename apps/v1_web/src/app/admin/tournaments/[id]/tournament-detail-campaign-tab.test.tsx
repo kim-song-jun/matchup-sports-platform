@@ -32,13 +32,25 @@ vi.mock('@/hooks/use-v1-api', async () => {
   const actual = await vi.importActual<typeof import('@/hooks/use-v1-api')>('@/hooks/use-v1-api');
   return {
     ...actual,
+    useV1MasterSports: () => ({ data: [] }),
+    useV1UploadImages: () => ({ ...hookMocks.mutation, mutateAsync: vi.fn() }),
+  };
+});
+vi.mock('@/hooks/admin/use-v1-admin-console', async () => {
+  const actual = await vi.importActual<typeof import('@/hooks/admin/use-v1-admin-console')>('@/hooks/admin/use-v1-admin-console');
+  return {
+    ...actual,
     useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
+  };
+});
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', async () => {
+  const actual = await vi.importActual<typeof import('@/hooks/admin/use-v1-admin-tournaments')>('@/hooks/admin/use-v1-admin-tournaments');
+  return {
+    ...actual,
     useV1AdminTournament: () => hookMocks.tournamentQuery,
     useV1AdminTournamentRegistrations: () => ({ data: { items: [] } }),
     useV1ChangeTournamentStatus: () => hookMocks.mutation,
-    useV1MasterSports: () => ({ data: [] }),
     useV1UpdateTournament: () => hookMocks.mutation,
-    useV1UploadImages: () => ({ ...hookMocks.mutation, mutateAsync: vi.fn() }),
   };
 });
 

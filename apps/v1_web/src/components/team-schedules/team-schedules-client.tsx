@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   useV1ApplyGuestRecruitment,
-  useV1AuthMe,
   useV1CancelTeamSchedule,
   useV1CompleteTeamSchedule,
   useV1CreateGuestRecruitment,
@@ -22,6 +21,7 @@ import {
   useV1UpdateGuestRecruitment,
   useV1UpdateTeamSchedule,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 // guest-recruitment applications 목록·승인/거절 전용 훅은 아직 hooks/use-v1-api.ts에 없다(이
 // 배치의 ownedFiles가 그 파일을 포함하지 않아 새 훅을 그쪽에 추가할 수 없음) — 같은 파일이
 // 이미 쓰는 저수준 클라이언트(v1Get/v1Patch)를 이 컴포넌트 안에서 직접 useQuery/useMutation과

@@ -21,9 +21,9 @@ import {
   useV1Registration,
   useV1CreateRegistration,
   useV1SubmitRegistration,
-  useV1AuthMe,
   useV1CurrentTerms,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { trackEvent } from '@/lib/analytics';
 import { gaClick } from '@/lib/click-analytics';
 import { extractErrorMessage } from '@/lib/error-message';

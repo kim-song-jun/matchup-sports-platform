@@ -30,6 +30,10 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
   ...api,
 }));
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-app-shell')>()),
+  ...api,
+}));
 
 const schedule: V1MyScheduleItem = {
   id: 'sched-1', title: '정기 훈련', type: 'TRAINING',

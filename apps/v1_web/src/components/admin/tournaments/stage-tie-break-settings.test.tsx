@@ -6,7 +6,8 @@ import { StageTieBreakSettings } from './stage-tie-break-settings';
 const hooks = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1SetStageTieBreakOrder: () => ({ mutate: hooks.mutate, isPending: hooks.isPending }),
 }));
 

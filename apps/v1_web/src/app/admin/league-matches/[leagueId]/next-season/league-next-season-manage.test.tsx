@@ -17,7 +17,8 @@ const candidatesQuery = vi.hoisted(() => ({ value: {} as Record<string, unknown>
 const linkMutation = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const unlinkMutation = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => canWrite.value }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueMatch: () => ({ ...leagueQuery.value, refetch: leagueQuery.refetch }),
   useV1NextSeasonCandidates: () => ({ ...candidatesQuery.value, refetch: candidatesQuery.refetch }),
   useV1LinkNextSeason: () => linkMutation,

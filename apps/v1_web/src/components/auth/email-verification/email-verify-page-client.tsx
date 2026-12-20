@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
-import { useV1AuthMe } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { AuthedEmailVerificationCard } from './authed-email-verification-card';
 import { readEmailVerifyReturnPath } from './email-verify-route';
 

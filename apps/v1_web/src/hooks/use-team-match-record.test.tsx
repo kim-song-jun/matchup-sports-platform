@@ -91,3 +91,60 @@ describe('공동 기록이 바뀌면 늦게 온 선수 추가 창을 다시 읽�
     expect(lineupFetches()).toBe(1);
   });
 });
+
+describe('기록 폴링 주기', () => {
+  const NOW = Date.parse('2026-12-20T12:00:00Z');
+  const recordFetches = () => v1Get.mock.calls.filter(([path]) => path === `/team-matches/${MATCH}/record`).length;
+  const setHidden = (hidden: boolean) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  function renderRecord(startsAt: string) {
+    v1Get.mockReset();
+    v1Get.mockImplementation(async () => ({ ...record(3), startsAt }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+    return renderHook(() => useTeamMatchRecord(MATCH), { wrapper });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(NOW);
+    return () => {
+      act(() => setHidden(false));
+      vi.useRealTimers();
+    };
+  });
+
+  it('진행 중인 경기는 2초마다 다시 읽는다', async () => {
+    const { unmount } = renderRecord(new Date(NOW - 10 * 60_000).toISOString());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(recordFetches()).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(recordFetches()).toBe(4);
+    unmount();
+  });
+
+  it('시작 6시간이 지나도 진행 중으로 남은 경기는 1분마다만 읽는다', async () => {
+    const { unmount } = renderRecord('2026-09-22T11:15:00Z');
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await act(() => vi.advanceTimersByTimeAsync(59_000));
+    expect(recordFetches()).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(recordFetches()).toBe(2);
+    unmount();
+  });
+
+  it('탭이 가려져 있는 동안은 읽지 않고, 다시 보이면 이어서 읽는다', async () => {
+    const { unmount } = renderRecord(new Date(NOW - 10 * 60_000).toISOString());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => setHidden(true));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(recordFetches()).toBe(1);
+    act(() => setHidden(false));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(recordFetches()).toBeGreaterThan(1);
+    unmount();
+  });
+});

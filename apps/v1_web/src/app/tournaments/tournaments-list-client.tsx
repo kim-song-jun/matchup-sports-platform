@@ -191,6 +191,8 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
       ...(isDesktop ? { page } : { cursor }),
     },
     seedMatches ? seed.page : undefined,
+    // The seed is the cursor request; a numbered page answers with page counts the seed does not have.
+    seedMatches && !isDesktop && !regionPreference.preferRegionId ? seed.fetchedAt : undefined,
   );
   const promoTournaments = useV1AllTournaments({
     status: 'open',

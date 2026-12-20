@@ -3,7 +3,7 @@
 import { AdminToasts } from '@/components/admin';
 import { TournamentPeriodSettingsEditor } from '@/components/admin/tournament-period-settings-editor';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
+import { useV1AdminLeagueMatch } from '@/hooks/admin/use-v1-admin-leagues';
 import { useLeagueToast } from '../league-admin-context';
 import { LeagueDisciplineSettings } from '../league-discipline-settings';
 import { LeagueTeamFoulThresholdSettings } from '../league-team-foul-threshold-settings';

@@ -175,11 +175,8 @@ describe('HomePageView — 오늘의 추천에 리그·팀매치', () => {
     expect(screen.queryByRole('link', { name: /리그 league-closed/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /토요일 친선전/ })).toHaveAttribute('href', '/team-matches/tm-1');
     expect(screen.getByText('마포 풋살장 · FC 번개')).toBeInTheDocument();
-    // 홈 방문자마다 팀매치 목록을 15초마다 다시 받지 않는다.
-    expect(useV1TeamMatchesMock).toHaveBeenCalledWith(
-      { status: 'recruiting', kind: 'friendly', sort: 'recommended', limit: 1 },
-      { refetchInterval: false },
-    );
+    // 홈 방문자마다 팀매치 목록을 15초마다 다시 받지 않는다 — 폴링을 켜는 옵션 없이 부른다(훅 기본값이 꺼짐).
+    expect(useV1TeamMatchesMock).toHaveBeenCalledWith({ status: 'recruiting', kind: 'friendly', sort: 'recommended', limit: 1 });
   });
 });
 

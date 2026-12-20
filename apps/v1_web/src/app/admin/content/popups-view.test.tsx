@@ -38,12 +38,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => searchParamsMock.value,
 }));
 
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-console', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
-  useV1AdminTournaments: () => ({
-    data: { items: [{ id: 'tournament-1', title: '서울 풋살 챔피언십' }] },
-    isPending: false,
-  }),
   useV1AdminPopups: () => ({
     data: {
       items: [popup],
@@ -66,6 +63,12 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1DeleteAdminPopup: () => ({ mutate: deleteMutate, isPending: false }),
   useV1UploadAdminContentAsset: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useV1DeleteAdminContentAsset: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
+  useV1AdminTournaments: () => ({
+    data: { items: [{ id: 'tournament-1', title: '서울 풋살 챔피언십' }] },
+    isPending: false,
+  }),
 }));
 
 describe('AdminPopupsPage', () => {

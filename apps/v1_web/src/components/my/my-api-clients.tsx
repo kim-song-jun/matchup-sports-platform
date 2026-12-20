@@ -37,7 +37,6 @@ import { myJoinApplicationStatusLabel, teamJoinApplicationStatusLabel, teamMembe
 import {
   useV1AcceptTeamInvitation,
   useV1ApproveTeamJoinApplication,
-  useV1AuthMe,
   useV1CheckNickname,
   useV1ChangeTeamMembershipRole,
   useV1DeclineTeamInvitation,
@@ -55,7 +54,6 @@ import {
   useV1RemoveTeamMembership,
   useV1ResolveLocation,
   useV1Reviews,
-  useV1Settings,
   useV1TeamJoinApplications,
   useV1TeamContactSummary,
   useV1TeamMembers,
@@ -67,7 +65,6 @@ import {
   useV1UpdateMyRegion,
   useV1UpdateProfile,
   useV1UpdateRecordConsent,
-  useV1UpdateSettings,
   useV1UpdateMarketingConsent,
   useV1UpdatePlayerCardHidden,
   useV1PlayerCardShape,
@@ -76,6 +73,11 @@ import {
   useV1WithdrawalRequest,
   useV1WithdrawMyJoinApplication,
 } from '@/hooks/use-v1-api';
+import {
+  useV1AuthMe,
+  useV1Settings,
+  useV1UpdateSettings,
+} from '@/hooks/use-v1-app-shell';
 import { usePendingIds } from '@/hooks/use-pending-ids';
 import { formatKstDotDate, formatKstKoreanDate, formatKstKoreanYearMonth, formatKstTime, formatMonthDay, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { isV1NetworkError, v1Api, V1ApiError } from '@/lib/api-client';

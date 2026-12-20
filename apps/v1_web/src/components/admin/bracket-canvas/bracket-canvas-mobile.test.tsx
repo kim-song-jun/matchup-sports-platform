@@ -29,6 +29,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1TournamentFields: () => ({ data: { items: [{ id: 'field-a', name: '등록 A구장', active: true }] }, isPending: false, isError: false }),
   useV1AssignFixtureField: () => ({ mutate: assignField, isPending: false }),
   useV1ClearFixtureField: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1UpdateFixture: () => ({ mutateAsync: updateFixture, isPending: false }),
   useV1DeleteFixture: () => ({ mutate: deleteFixture, isPending: false }),
 }));

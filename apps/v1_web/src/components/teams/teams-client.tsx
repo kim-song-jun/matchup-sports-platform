@@ -4,7 +4,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useV1ApproveTeamJoinApplication,
-  useV1AuthMe,
   useV1CancelTeamInvitation,
   useV1ChangeMembershipJersey,
   useV1ChangeTeamMembershipRole,
@@ -34,6 +33,7 @@ import {
   useV1Tournaments,
   useV1WithdrawTeamJoinApplication,
 } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { usePendingIds } from '@/hooks/use-pending-ids';
 import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { trackEvent } from '@/lib/analytics';
@@ -199,6 +199,8 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   const seedMatchesCurrentQuery = seed?.query === seedQuery && seedQuery === urlSeedQuery;
   const query = useV1TeamPages(listFilters, {
     seed: seedMatchesCurrentQuery ? seed.page : undefined,
+    // The seed was read with the URL's region order; once the saved region changes the request it is only a stand-in.
+    seedFetchedAt: seedMatchesCurrentQuery && (preferRegionId ?? null) === (urlNear ?? null) ? seed.fetchedAt : undefined,
     initialCursor: cursorForCurrentFilters,
     metadataSeed: seedMatchesCurrentQuery ? seed.metadata : undefined,
   });
@@ -455,7 +457,8 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const autoResolvedChatRef = useRef<string | null>(null);
   const openMatchesQuery = useV1TeamMatches(
     { teamId, limit: 10 },
-    { enabled: Boolean(query.data) },
+    // Rows are grouped by upcoming/live/ended, so they are re-read while the page is open.
+    { enabled: Boolean(query.data), refetchInterval: 60_000, refetchOnWindowFocus: true },
   );
   // 취소된 매치는 뺀다. 시작 전(모집 중·확정)이 위, 진행 중·끝난 매치는 아래로 — 서버가 준 순서는 묶음 안에서 그대로 둔다.
   const matchRows = (openMatchesQuery.data?.items ?? [])

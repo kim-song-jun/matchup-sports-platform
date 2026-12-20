@@ -5,9 +5,11 @@ import { LeagueVenueControl } from './league-venue-control';
 const { saveMutate, canWrite } = vi.hoisted(() => ({ saveMutate: vi.fn(), canWrite: { value: true } }));
 vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => canWrite.value }));
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1UpdateLeagueVenue: () => ({ mutate: saveMutate, isPending: false }),
   useV1PlaceSearch: () => ({ data: undefined, isFetching: false, isError: false, error: null }),
   useV1PublicKakaoMapsKey: () => ({ data: { kakaoMapsJsKey: null }, isLoading: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
+  useV1UpdateLeagueVenue: () => ({ mutate: saveMutate, isPending: false }),
 }));
 
 const SANGAM = {

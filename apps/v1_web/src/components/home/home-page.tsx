@@ -72,10 +72,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
     .sort((a, b) => (a.registrationDeadlineAt ?? '').localeCompare(b.registrationDeadlineAt ?? ''))[0];
   const featuredLeague = featuredLeagueItem ? toFeaturedLeague(featuredLeagueItem) : null;
   // 상대 팀을 구하는 일반 팀매치(리그 대진 제외) 중 시작이 가장 가까운 것. 서버가 모집 중·시작 전·마감 전만 준다.
-  const teamMatches = useV1TeamMatches(
-    { status: 'recruiting', kind: 'friendly', sort: 'recommended', limit: 1 },
-    { refetchInterval: false },
-  );
+  const teamMatches = useV1TeamMatches({ status: 'recruiting', kind: 'friendly', sort: 'recommended', limit: 1 });
   const featuredTeamMatchItem = teamMatches.data?.items[0];
   const featuredTeamMatch = featuredTeamMatchItem
     && Date.parse(featuredTeamMatchItem.startsAt) > now

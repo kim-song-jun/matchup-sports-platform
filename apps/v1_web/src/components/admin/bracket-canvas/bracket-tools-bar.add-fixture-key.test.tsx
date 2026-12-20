@@ -14,7 +14,8 @@ import { useBracketViewControls } from './use-bracket-view-controls';
 // 도구 줄·대화상자·훅·api-client 는 진짜이고 네트워크만 MSW 다 — 대화상자가 열 때마다 새로 마운트되는 실제 배선과
 // 응답 모양(본문 없는 4xx·5xx, 연결 끊김)이 키 수명 판정에 어떻게 닿는지 본다.
 vi.mock('next/navigation', () => ({ usePathname: () => '/admin/tournaments/t-1/bracket', useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminBracket: () => ({ data: bracketData, isPending: false, isError: false, error: null, refetch: vi.fn() }),
   useV1PublishTournamentBracket: () => ({ mutate: vi.fn(), isPending: false }),
   useV1UnpublishTournamentBracket: () => ({ mutate: vi.fn(), isPending: false }),

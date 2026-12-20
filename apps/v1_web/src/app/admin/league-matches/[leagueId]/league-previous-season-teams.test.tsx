@@ -5,9 +5,12 @@ import { LeaguePreviousSeasonTeams } from './league-previous-season-teams';
 const mutate = vi.hoisted(() => vi.fn());
 const previousTeams = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 const registrations = vi.hoisted(() => ({ items: [] as Array<{ teamId: string; status: string }> }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-leagues', () => ({
   useV1AdminLeagueTeams: (leagueId: string) => (leagueId === 'league-0' ? previousTeams.value : { data: undefined, isPending: true }),
   useV1AddPreviousSeasonTeams: () => ({ mutate, isPending: false }),
+}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournamentRegistrations: () => ({ data: { items: registrations.items, truncated: false } }),
 }));
 

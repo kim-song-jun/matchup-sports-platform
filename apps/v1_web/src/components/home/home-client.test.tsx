@@ -48,6 +48,12 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1Home: () => ({ data: homeData, isError: false, refetch: vi.fn() }),
     useV1ChatRooms: () => ({ data: { items: [] }, isPending: false, isError: false }),
     useV1PendingTournamentReviews: () => ({ data: undefined }),
+  };
+});
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-v1-app-shell')>();
+  return {
+    ...actual,
     useV1AuthMe: () => authMeMock(),
   };
 });

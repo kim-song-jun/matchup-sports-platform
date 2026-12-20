@@ -32,6 +32,10 @@ vi.mock('@/lib/client-error-reporter', () => reporter);
 // useV1AuthMe 는 retry 를 명시적 undefined 로 넘겨 테스트 클라이언트의 retry:false 를 덮는다 — 실패 시험이 백오프를 기다리지 않게 한다.
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-v1-api')>();
+  return { ...actual, };
+});
+vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/use-v1-app-shell')>();
   return { ...actual, useV1AuthMe: () => actual.useV1AuthMe({ retry: false }) };
 });
 

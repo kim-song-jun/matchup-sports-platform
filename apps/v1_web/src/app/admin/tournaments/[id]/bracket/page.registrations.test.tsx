@@ -27,7 +27,8 @@ vi.mock('../tournament-admin-context', () => ({
 }));
 // 단계 구성(동률)은 page.test.tsx 가 본다 — 여기서는 단계형이 아니다.
 vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: () => ({ data: undefined }) }));
-vi.mock('@/hooks/use-v1-api', () => ({
+vi.mock('@/hooks/use-v1-api', () => ({}));
+vi.mock('@/hooks/admin/use-v1-admin-tournaments', () => ({
   useV1AdminTournament: () => ({ data: { format: 'knockout' } }),
   useV1AdminTournamentRegistrations: () => mocks.registrations,
   useSwitchV1AdminTournamentFormat: () => ({ mutateAsync: vi.fn(), isPending: false }),

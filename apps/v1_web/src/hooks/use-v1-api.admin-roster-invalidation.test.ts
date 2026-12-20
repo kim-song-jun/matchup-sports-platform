@@ -31,13 +31,15 @@ vi.mock('@/lib/api-client', async () => {
 });
 
 import {
-  useV1AdminAddPlayer,
-  useV1AdminRemovePlayer,
-  useV1AdminRosterEligibleMembers,
   useV1AddPlayer,
   useV1MyRegistrations,
   useV1TournamentPlayers,
 } from './use-v1-api';
+import {
+  useV1AdminAddPlayer,
+  useV1AdminRemovePlayer,
+  useV1AdminRosterEligibleMembers,
+} from './admin/use-v1-admin-tournaments';
 
 const REGISTRATION_ID = 'registration-1';
 const TOURNAMENT_ID = 'tournament-1';

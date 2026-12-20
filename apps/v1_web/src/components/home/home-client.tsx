@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useV1AuthMe, useV1ChatRooms, useV1Home } from '@/hooks/use-v1-api';
+import { useV1ChatRooms, useV1Home } from '@/hooks/use-v1-api';
+import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { useV1ChatListSocket } from '@/hooks/use-v1-realtime-socket';
-import { hasMemberAccessHint, useMemberAccessStatus } from '@/hooks/use-member-access';
+import { hasMemberAccessHint, useMemberAccessExpected, useMemberAccessStatus } from '@/hooks/use-member-access';
 import { v1Post } from '@/lib/api-client';
 import { trackEvent } from '@/lib/analytics';
 import { observeHomeNavigation } from '@/lib/home-analytics';
@@ -39,7 +40,7 @@ export function HomePageClient() {
   const signedIn = query.data ? isAuthenticated : sessionHint === true;
   const authPending = !query.data;
   const authMe = useV1AuthMe({ enabled: signedIn });
-  const memberAccess = useMemberAccessStatus();
+  const memberAccess = useMemberAccessStatus({ enabled: useMemberAccessExpected() });
   const [memberAccessHint, setMemberAccessHint] = useState(false);
   useEffect(() => { setMemberAccessHint(hasMemberAccessHint()); }, []);
   const chatRestricted = memberAccessHint || memberAccess.data?.active === true;

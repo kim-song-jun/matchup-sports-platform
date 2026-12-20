@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1UpdateLeagueEntryFee } from '@/hooks/use-v1-api';
+import { useV1UpdateLeagueEntryFee } from '@/hooks/admin/use-v1-admin-leagues';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { formatWithComma, onlyDigits } from '@/lib/number-format';
 import type { V1AdminLeagueDetail, V1UpdateLeagueEntryFeePayload } from '@/types/league-match';

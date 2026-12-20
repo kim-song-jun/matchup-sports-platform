@@ -205,4 +205,46 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
     await deliver(keys[0]);
     expect(await noticesFor(reverted.id, '일정 시간이 바뀌었어요')).toHaveLength(0);
   });
+
+  it('워커가 이미 집은(PROCESSING) 행도 아직 안 나간 것으로 보고 옛 시각을 이어받는다', async () => {
+    const HOUR = 60 * 60 * 1_000;
+    const make = async (title: string) => {
+      const startAt = new Date(Date.now() + 9 * 24 * HOUR);
+      const created = (await service.create(
+        authUser(ids.owner),
+        ids.team,
+        { title, type: 'TRAINING', startAt: startAt.toISOString(), endAt: new Date(startAt.getTime() + 2 * HOUR).toISOString(), timezone: 'Asia/Seoul' },
+        `h1-claimed-create-${randomUUID()}`,
+      )) as { id: string };
+      return { id: created.id, startAt };
+    };
+    const move = (scheduleId: string, expectedVersion: number, startAt: Date) =>
+      service.update(
+        authUser(ids.owner),
+        ids.team,
+        scheduleId,
+        { expectedVersion, startAt: startAt.toISOString(), endAt: new Date(startAt.getTime() + 2 * HOUR).toISOString() },
+        `h1-claimed-${randomUUID()}`,
+      );
+    const claim = (scheduleId: string, version: number) =>
+      prisma.v1OutboxEvent.update({ where: { businessKey: `schedule:${scheduleId}:changed-notification:${version}` }, data: { status: 'PROCESSING' } });
+    const changedKeys = async (scheduleId: string) =>
+      (await prisma.v1OutboxEvent.findMany({ where: { aggregateId: scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE } })).map((row) => row.businessKey).sort();
+
+    // A→B 알림을 워커가 집은 뒤 B→C: 알린 적 없는 B 가 아니라 A 에서 출발한다.
+    const moved = await make('집은 뒤 다시 수정');
+    await move(moved.id, 0, new Date(moved.startAt.getTime() + HOUR));
+    await claim(moved.id, 1);
+    await move(moved.id, 1, new Date(moved.startAt.getTime() + 2 * HOUR));
+    expect((await prisma.v1OutboxEvent.findUniqueOrThrow({ where: { businessKey: `schedule:${moved.id}:changed-notification:2` } })).payload).toMatchObject({
+      previousStartAt: moved.startAt.toISOString(),
+    });
+
+    // 집은 뒤 B→A: 알릴 변화가 없어 새 행을 만들지 않는다.
+    const reverted = await make('집은 뒤 되돌림');
+    await move(reverted.id, 0, new Date(reverted.startAt.getTime() + HOUR));
+    await claim(reverted.id, 1);
+    await move(reverted.id, 1, reverted.startAt);
+    expect(await changedKeys(reverted.id)).toEqual([`schedule:${reverted.id}:changed-notification:1`]);
+  });
 });

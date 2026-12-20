@@ -34,7 +34,7 @@ describe('자동 리마인더 예약 보충', () => {
   };
   const makeRecruitment = (scheduleId: string, closesAt: Date, state: 'OPEN' | 'CLOSED' = 'OPEN') =>
     db.v1ScheduleGuestRecruitment.create({ data: { scheduleId, slots: 2, closesAt, state } });
-  const backfill = (batchSize?: number) => db.$transaction((tx) => enqueueMissingAutoReminders(tx, batchSize));
+  const backfill = (batchSize?: number) => db.$transaction((tx) => enqueueMissingAutoReminders(tx, new Date(), batchSize));
   // 밀리초가 0 이 아닌 마감 — SQL 이 만드는 키가 JS 의 toISOString() 과 같아야 같은 마감으로 알아본다.
   const inDays = (days: number) => new Date(Math.floor(Date.now() / 1_000) * 1_000 + days * DAY + 123);
 

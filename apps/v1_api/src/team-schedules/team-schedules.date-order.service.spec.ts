@@ -310,7 +310,7 @@ describe('TeamSchedulesService time-change notice', () => {
     const { tx } = await update(patch, patch, { ...original, startAt: b.startAt.toISOString(), endAt: b.endAt.toISOString() }, b);
 
     expect(tx.v1OutboxEvent.findFirst).toHaveBeenCalledWith({
-      where: { aggregateId: 'schedule-1', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: { in: ['PENDING', 'RETRY'] } },
+      where: { aggregateId: 'schedule-1', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: { in: ['PENDING', 'RETRY', 'PROCESSING'] } },
       orderBy: { createdAt: 'asc' },
       select: { payload: true },
     });

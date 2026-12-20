@@ -98,6 +98,9 @@ const SCHEDULE_CHANGE_NOTICE_DELAY_MS = 60_000;
 
 const sameInstant = (a: Date, b: Date): boolean => a.getTime() === b.getTime();
 
+/** 워커가 이미 집었어도(PROCESSING) 알림이 아직 나갔다고 볼 수 없다 — 그 행을 건너뛰면 알린 적 없는 시각에서 출발하게 된다. */
+export const SCHEDULE_CHANGE_UNSENT_STATUSES: Array<'PENDING' | 'RETRY' | 'PROCESSING'> = ['PENDING', 'RETRY', 'PROCESSING'];
+
 /** 아직 안 나간 시간 변경 알림 행에 실린 「알리기 전 시각」. 형식이 맞지 않으면 null. */
 function announcedPrevious(payload: unknown): { startAt: Date; endAt: Date } | null {
   const raw = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, unknown>;
@@ -127,7 +130,7 @@ async function enqueueScheduleChangedNotice(
   if (sameInstant(previous.startAt, next.startAt) && sameInstant(previous.endAt, next.endAt)) return;
   if (next.endAt.getTime() <= Date.now()) return;
   const unsent = await tx.v1OutboxEvent.findFirst({
-    where: { aggregateId: input.scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE, status: { in: ['PENDING', 'RETRY'] } },
+    where: { aggregateId: input.scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE, status: { in: SCHEDULE_CHANGE_UNSENT_STATUSES } },
     orderBy: { createdAt: 'asc' },
     select: { payload: true },
   });

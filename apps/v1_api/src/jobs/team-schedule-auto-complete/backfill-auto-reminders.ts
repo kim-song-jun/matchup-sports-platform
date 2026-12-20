@@ -18,14 +18,15 @@ const BACKFILL_BATCH_SIZE = 100;
  */
 export async function enqueueMissingAutoReminders(
   tx: Prisma.TransactionClient,
+  now: Date,
   batchSize: number = BACKFILL_BATCH_SIZE,
 ): Promise<{ rsvp: number; guest: number }> {
-  const leadSeconds = AUTO_REMINDER_LEAD_MS / 1000;
+  const leadFloor = new Date(now.getTime() + AUTO_REMINDER_LEAD_MS);
   const rsvpRows = await tx.$queryRaw<Array<{ scheduleId: string; deadlineAt: Date }>>`
     SELECT schedule.id AS "scheduleId", schedule.rsvp_deadline_at AS "deadlineAt"
     FROM v1_team_schedules schedule
     WHERE schedule.state::text = 'SCHEDULED'
-      AND schedule.rsvp_deadline_at > CURRENT_TIMESTAMP + (${leadSeconds}::int * INTERVAL '1 second')
+      AND schedule.rsvp_deadline_at > ${leadFloor}
       AND NOT EXISTS (
         SELECT 1 FROM v1_outbox_events reminder
         WHERE reminder.business_key = 'schedule:' || schedule.id || ':reminder:rsvp_deadline:'
@@ -42,7 +43,7 @@ export async function enqueueMissingAutoReminders(
     INNER JOIN v1_team_schedules schedule ON schedule.id = recruitment.schedule_id
     WHERE recruitment.state::text = 'OPEN'
       AND schedule.state::text = 'SCHEDULED'
-      AND recruitment.closes_at > CURRENT_TIMESTAMP + (${leadSeconds}::int * INTERVAL '1 second')
+      AND recruitment.closes_at > ${leadFloor}
       AND NOT EXISTS (
         SELECT 1 FROM v1_outbox_events reminder
         WHERE reminder.business_key = 'schedule:' || recruitment.schedule_id || ':reminder:guest_recruitment_close:'

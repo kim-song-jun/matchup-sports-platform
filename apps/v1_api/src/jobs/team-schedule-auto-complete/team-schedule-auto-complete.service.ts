@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { GameOperationHandler } from '../v1-game-operations-worker.service';
@@ -22,15 +23,29 @@ export const AUTO_COMPLETE_GRACE_MS = 24 * 60 * 60 * 1000;
  * 같은 스캔이 예약 행이 빠진 마감의 자동 리마인더도 채운다({@link enqueueMissingAutoReminders}).
  */
 export class TeamScheduleAutoCompleteService {
+  private readonly logger = new Logger(TeamScheduleAutoCompleteService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** 다음 스캔 예약을 스캔과 다른 트랜잭션으로 먼저 커밋한다 — 스캔이 실패해도 체인이 끊기지 않는다. */
   readonly scanHandler: GameOperationHandler = async (_claim, tx) => {
     const now = new Date();
     await this.prisma.$transaction((scheduleTx) => scheduleNextScheduleAutoCompleteScan(scheduleTx, now));
+    await this.backfillAutoReminders(now);
     await completeEndedSchedules(tx, now);
-    await enqueueMissingAutoReminders(tx);
   };
+
+  /**
+   * 보충은 스캔 트랜잭션과 따로 커밋한다 — 같은 트랜잭션에서 SQL 이 실패하면 트랜잭션이 중단돼 자동 완료까지 되돌아간다.
+   * 실패해도 자동 완료를 막지 않고 기록만 남기며, 다음 스캔이 다시 시도한다.
+   */
+  private async backfillAutoReminders(now: Date): Promise<void> {
+    try {
+      await this.prisma.$transaction((backfillTx) => enqueueMissingAutoReminders(backfillTx, now));
+    } catch (error) {
+      this.logger.error('Auto reminder backfill failed', error instanceof Error ? error.stack : String(error));
+    }
+  }
 }
 
 /** 완료로 바꾼 건수를 돌려준다. */

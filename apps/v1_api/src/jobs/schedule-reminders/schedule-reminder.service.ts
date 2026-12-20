@@ -5,6 +5,7 @@ import { nightPushAllowed } from '../../common/quiet-hours';
 import { NotificationsService, notificationCopyFor, type NotificationEventType } from '../../notifications/notifications.service';
 import { WebPushService } from '../../notifications/web-push.service';
 import { isScheduleOutsideLiveCompetition } from '../../common/competition/competition-visibility';
+import { SCHEDULE_CHANGE_UNSENT_STATUSES } from '../../team-schedules/team-schedules.service';
 import { scheduleTimeChangeText, type ScheduleTimeChange } from './schedule-time-change';
 
 type LockedSchedule = {
@@ -253,7 +254,7 @@ export class ScheduleReminderService {
 
   private async hasLaterUnsentChange(tx: Prisma.TransactionClient, type: string, change: ScheduleChangePayload): Promise<boolean> {
     const unsent = await tx.v1OutboxEvent.findMany({
-      where: { aggregateId: change.scheduleId, type, status: { in: ['PENDING', 'RETRY'] } },
+      where: { aggregateId: change.scheduleId, type, status: { in: SCHEDULE_CHANGE_UNSENT_STATUSES } },
       select: { payload: true },
     });
     return unsent.some((row) => {

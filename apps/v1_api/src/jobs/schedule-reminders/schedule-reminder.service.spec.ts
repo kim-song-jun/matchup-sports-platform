@@ -937,7 +937,7 @@ describe('ScheduleReminderService', () => {
         const superseded = changedTx({ members: ['m1'], unsentChanges: [{ payload: { version: 3 } }] });
         await handle(superseded);
         expect(superseded.v1OutboxEvent.findMany).toHaveBeenCalledWith({
-          where: { aggregateId: 's1', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: { in: ['PENDING', 'RETRY'] } },
+          where: { aggregateId: 's1', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: { in: ['PENDING', 'RETRY', 'PROCESSING'] } },
           select: { payload: true },
         });
         expect(superseded.v1Notification.createManyAndReturn).not.toHaveBeenCalled();

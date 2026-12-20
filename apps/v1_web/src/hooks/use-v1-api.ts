@@ -14,7 +14,7 @@ import { invalidateV1ChatMessageQueries, isChatListKey, refreshChatAfterSafetyCh
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
-import { catchUpNewestChatPage, chatSafetyChanged, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { catchUpNewestChatPage, chatSafetyVersions, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
 import { recordChatFullRead, takeChatCatchUp } from '@/lib/chat-catch-up';
 import type { GameLineup } from '@/types/game-operations';
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
@@ -2786,8 +2786,9 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
         if (caughtUp) return caughtUp;
       }
       const readAt = Date.now();
+      const versions = chatSafetyVersions(loaded?.pages[0]?.safetyVersion);
       const fresh = await v1Get<ChatMessagePage>(path, { limit });
-      if (chatSafetyChanged(loaded?.pages[0]?.safetyVersion, fresh.safetyVersion)) return resetAfterMissedSafetyChange(client, loaded);
+      if (versions.changed(fresh)) return resetAfterMissedSafetyChange(client, loaded);
       if (!loaded) {
         // The first page is everything loaded.
         if (query) recordChatFullRead(query, readAt);
@@ -2799,6 +2800,7 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
       let cursor: string | null = loaded.pages[0].items[0].messageId;
       while (cursor) {
         const page: ChatMessagePage = await v1Get<ChatMessagePage>(path, { limit, cursor, direction: 'after' });
+        if (versions.changed(page)) return resetAfterMissedSafetyChange(client, loaded);
         gap.push(...page.items);
         if (page.items.length === 0 || page.items.some((item) => item.messageId === freshOldest)) break;
         cursor = page.pageInfo?.hasNext ? page.pageInfo.nextCursor ?? null : null;

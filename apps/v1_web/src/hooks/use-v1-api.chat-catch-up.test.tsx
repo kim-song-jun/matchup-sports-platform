@@ -397,6 +397,25 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     expect(flattenChatPages(cached()).every((item) => item.mine)).toBe(true);
   });
 
+  it('다시 읽기가 빈틈을 채우는 둘째 쪽에서 차단 버전이 바뀌면 이어 붙이지 않고 방을 처음부터 다시 읽는다', async () => {
+    const { client, hook, cached } = await openRoom(1);
+    room.messages = messages(1, 330);
+    room.versionChange = { afterRequest: 2, version: '1.1766275200000' };
+
+    await act(async () => { await hook.result.current.refetch(); });
+    await settleResync(client, 4);
+
+    expect(room.requests.map((request) => request.params)).toEqual([
+      { limit: '50' },
+      { limit: '50', cursor: id(200), direction: 'after' },
+      { limit: '50', cursor: id(250), direction: 'after' },
+      { limit: '50' },
+    ]);
+    expect(cached()?.pages).toHaveLength(1);
+    expect(loadedIds(cached())).toEqual(messages(281, 330).map((item) => item.messageId).reverse());
+    expect(cached()?.pages[0].safetyVersion).toBe('1.1766275200000');
+  });
+
   it('차단이 바뀌면 증분이 아니라 처음부터 다시 읽고, 그 뒤 탭 복귀는 다시 증분이다', async () => {
     const { client, cached } = await openRoom(2);
     room.messages = messages(1, 201);

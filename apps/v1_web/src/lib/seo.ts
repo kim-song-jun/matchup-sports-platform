@@ -473,7 +473,7 @@ export function buildTeamRecordsDescription(
 
 // A fetch carrying an AbortSignal opts out of Next's per-render request memoization, so the
 // de-duplication generateMetadata and the page body relied on is done here, keyed by primitives.
-const readPublicV1 = cache(async (path: string, noStore: boolean): Promise<{ data: unknown; fetchedAt?: number } | null> => {
+const readPublicV1 = cache(async (path: string, noStore: boolean, routeLabel: string): Promise<{ data: unknown; fetchedAt?: number } | null> => {
   const response = await fetch(`${getInternalApiOrigin()}/api/v1${path}`, {
     headers: { accept: 'application/json' },
     signal: serverFetchSignal(),
@@ -482,7 +482,7 @@ const readPublicV1 = cache(async (path: string, noStore: boolean): Promise<{ dat
 
   if (isAbsentStatus(response.status) || !response.ok) await response.body?.cancel();
   if (isAbsentStatus(response.status)) return null;
-  if (!response.ok) throw new Error(`SEO metadata request failed: ${path} (${response.status})`);
+  if (!response.ok) throw new Error(`SEO metadata request failed: ${routeLabel} (${response.status})`);
 
   const envelope = (await response.json()) as ApiEnvelope<unknown>;
   const fetchedAt = Date.parse(envelope.timestamp);
@@ -494,8 +494,17 @@ function isAbsentStatus(status: number): boolean {
   return status === 404 || status === 410;
 }
 
-export async function fetchPublicV1<T>(path: string, options: { cache?: 'no-store' } = {}): Promise<T | null> {
-  return ((await readPublicV1(path, options.cache === 'no-store'))?.data ?? null) as T | null;
+type PublicReadOptions = {
+  cache?: 'no-store';
+  /**
+   * Names the route in the error a failed read throws, in place of the request path. A path that carries a
+   * secret (an invite token) must pass one, since that error ends up in server logs.
+   */
+  routeLabel?: string;
+};
+
+export async function fetchPublicV1<T>(path: string, options: PublicReadOptions = {}): Promise<T | null> {
+  return ((await readPublicV1(path, options.cache === 'no-store', options.routeLabel ?? path))?.data ?? null) as T | null;
 }
 
 /**
@@ -504,9 +513,9 @@ export async function fetchPublicV1<T>(path: string, options: { cache?: 'no-stor
  */
 export async function fetchPublicV1WithTime<T>(
   path: string,
-  options: { cache?: 'no-store' } = {},
+  options: PublicReadOptions = {},
 ): Promise<{ data: T; fetchedAt?: number } | null> {
-  const result = await readPublicV1(path, options.cache === 'no-store');
+  const result = await readPublicV1(path, options.cache === 'no-store', options.routeLabel ?? path);
   return result && result.data != null ? (result as { data: T; fetchedAt?: number }) : null;
 }
 

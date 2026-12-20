@@ -111,6 +111,18 @@ describe('fetchPublicV1 cache policy', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
+  it('names the failed route in the error, using the request path unless a route label replaces it', async () => {
+    vi.stubEnv('INTERNAL_API_ORIGIN', 'http://api.test');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 503, ok: false, body: { cancel: vi.fn() } }));
+
+    await expect(fetchPublicV1('/matches/m-1')).rejects.toThrow('SEO metadata request failed: /matches/m-1 (503)');
+
+    const secretPath = '/team-invite-links/secret-token';
+    const failure = await fetchPublicV1(secretPath, { routeLabel: '/team-invite-links/:token' }).catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toBe('SEO metadata request failed: /team-invite-links/:token (503)');
+  });
+
   it('gives up on an API that never answers instead of waiting for the server default', async () => {
     vi.stubEnv('INTERNAL_API_ORIGIN', 'http://api.test');
     const real = AbortSignal.timeout.bind(AbortSignal);

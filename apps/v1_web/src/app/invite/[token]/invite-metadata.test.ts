@@ -11,7 +11,21 @@ const preview = {
   viewer: null,
 };
 
+const secret = 'sec ret/tok';
+const encodedSecret = encodeURIComponent(secret);
+
 type Route = { status: number; data?: unknown };
+
+/** console 로 나간 인자를 이름·메시지·스택·cause 까지 펼친 문자열로 만든다 — 토큰이 어디에 실려 나가는지 놓치지 않으려는 것이다. */
+function describeLogged(value: unknown): string {
+  if (typeof value === 'string') return value;
+  // jsdom 의 DOMException 은 이 실행 환경의 Error 를 상속하지 않아 duck typing 으로 읽는다.
+  if (value && typeof value === 'object' && 'message' in value) {
+    const { name, message, stack, cause } = value as { name?: string; message?: string; stack?: string; cause?: unknown };
+    return [name, message, stack, cause === undefined ? '' : describeLogged(cause)].join('\n');
+  }
+  return JSON.stringify(value) ?? String(value);
+}
 
 /** 경로별 응답. 요청은 fetch 인자로 그대로 기록한다. */
 function serve(routes: Record<string, Route>) {
@@ -70,14 +84,43 @@ describe('초대 링크 페이지 메타데이터', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('요청 한도(429)·장애여도 페이지를 깨지 않고 일반 미리보기로 낮추며 원인은 로그로 남긴다', async () => {
-    serve({ '/team-invite-links/tok-abc': { status: 429 } });
+  // 토큰이 곧 접근 수단이라 서버 로그 어디에도 남으면 안 된다 — 원문과 주소용 인코딩 둘 다 본다.
+  describe.each([
+    ['요청 한도(429)', '(429)', () => serve({ [`/team-invite-links/${encodedSecret}`]: { status: 429 } })],
+    ['서버 장애(503)', '(503)', () => serve({ [`/team-invite-links/${encodedSecret}`]: { status: 503 } })],
+    [
+      '응답 시간 초과',
+      'TimeoutError',
+      () => {
+        vi.stubGlobal('fetch', vi.fn(async () => {
+          throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        }));
+      },
+    ],
+  ])('%s', (_label, cause, arrange) => {
+    it('페이지를 깨지 않고 일반 미리보기로 낮추며, 원인은 토큰 없이 로그로 남긴다', async () => {
+      arrange();
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      const meta = await generateMetadata({ params: Promise.resolve({ token: secret }) });
+
+      expect(meta.title).toBe('팀 초대');
+      const output = [...logged.mock.calls, ...warned.mock.calls].flat().map(describeLogged).join('\n');
+      expect(output).toContain('[invite-metadata]');
+      expect(output).toContain(cause);
+      expect(output).not.toContain(secret);
+      expect(output).not.toContain(encodedSecret);
+    });
+  });
+
+  it('실패 로그는 토큰 대신 고정 라우트 라벨로 어느 읽기였는지 알려 준다', async () => {
+    serve({ [`/team-invite-links/${encodedSecret}`]: { status: 429 } });
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    const meta = await generateMetadata({ params });
+    await generateMetadata({ params: Promise.resolve({ token: secret }) });
 
-    expect(meta.title).toBe('팀 초대');
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining('invite-metadata'), expect.any(Error));
+    expect(logged.mock.calls.flat().map(describeLogged).join('\n')).toContain('/team-invite-links/:token (429)');
   });
 
   it('멤버 수만 못 읽으면 나머지 미리보기는 그대로 내고 그 조각만 뺀다', async () => {

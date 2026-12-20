@@ -82,6 +82,24 @@ describe('팀 일정 상세 메타데이터', () => {
     expect((await generateMetadata({ params })).description).toContain('탄천 종합운동장');
   });
 
+  it('리그 경기 일정은 대회 경기 주소가 아니라 팀 매치의 장소를 붙인다 — 리그 대진은 tournamentId 에도 리그 id 가 들어 있다', async () => {
+    const fetchMock = serve({
+      '/teams/team-1': { status: 200, data: team },
+      '/teams/team-1/schedules/sch-1': {
+        status: 200,
+        data: { ...schedule, type: 'MATCH', matchConfirmed: true, linkedMatch: { teamMatchId: 'tm-lg', tournamentId: 'lg-1', leagueId: 'lg-1' } },
+      },
+      '/team-matches/tm-lg': { status: 200, data: { place: { name: '송파 리그구장' } } },
+      // 리그 id 로 대회 경기 주소를 부르면 이 구장이 아니라 다른 값이 돌아오게 해 둔다.
+      '/tournaments/lg-1/matches/tm-lg': { status: 200, data: { venue: '엉뚱한 대회 구장' } },
+    });
+
+    const meta = await generateMetadata({ params });
+
+    expect(meta.description).toBe('12월 26일 (토) 18:00 · 송파 리그구장 · 한강 FC 경기 일정');
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/tournaments/'))).toBe(false);
+  });
+
   it('상대가 아직 정해지지 않은 경기 일정은 장소를 읽지 않는다', async () => {
     const fetchMock = serve({
       '/teams/team-1': { status: 200, data: team },
@@ -162,8 +180,52 @@ describe('팀 일정 상세 메타데이터', () => {
     expect(meta.robots).toMatchObject({ index: false });
   });
 
-  it('조회 장애를 일정 없음으로 오인하지 않는다', async () => {
-    serve({ '/teams/team-1': { status: 200, data: team }, '/teams/team-1/schedules/sch-1': { status: 503 } });
-    await expect(generateMetadata({ params })).rejects.toThrow('503');
+  describe('조회 장애·요청 한도 — 화면 본문은 클라이언트가 그리므로 페이지가 500 이 되면 안 된다', () => {
+    it('일정만 못 읽으면 팀 일반 미리보기로 낮추고, 일정 없음으로 오인하지 않고 원인을 남긴다', async () => {
+      serve({ '/teams/team-1': { status: 200, data: team }, '/teams/team-1/schedules/sch-1': { status: 503 } });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const meta = await generateMetadata({ params });
+
+      expect(meta.title).toBe('한강 FC 일정');
+      expect(meta.robots).toMatchObject({ index: false });
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('team-schedule-metadata'), expect.any(Error));
+    });
+
+    it('팀을 못 읽으면 팀 이름 없는 일반 제목에 색인만 막고, 팀 없음 안내로 굳히지 않는다', async () => {
+      serve({ '/teams/team-1': { status: 429 }, '/teams/team-1/schedules/sch-1': { status: 200, data: schedule } });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const meta = await generateMetadata({ params });
+
+      expect(meta.title).toBe('팀 일정');
+      expect(meta.robots).toMatchObject({ index: false });
+      expect(JSON.stringify(meta)).not.toContain('토요 정기 훈련');
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('team-schedule-metadata'), expect.any(Error));
+    });
+
+    it('시간 초과도 같은 경로로 낮춘다', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      }));
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const meta = await generateMetadata({ params });
+
+      expect(meta.title).toBe('팀 일정');
+      expect(logged).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('해체된 팀 이름의 전화번호는 제목에서 가린다', async () => {
+    serve({
+      '/teams/team-1': { status: 200, data: { ...team, name: '한강 FC 010-1234-5678', dissolution: { dissolvedAt: '2026-10-01T00:00:00Z' } } },
+      '/teams/team-1/schedules/sch-1': { status: 200, data: schedule },
+    });
+
+    const meta = await generateMetadata({ params });
+
+    expect(JSON.stringify(meta)).not.toContain('1234');
+    expect(meta.title).toBe('한강 FC ***-****-**** 일정 (해체된 팀)');
   });
 });

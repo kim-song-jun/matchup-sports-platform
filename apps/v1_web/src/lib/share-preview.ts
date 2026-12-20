@@ -32,6 +32,11 @@ export function buildTeamSchedulesTitle(teamName: string): string {
   return `${plain(teamName)} 일정`;
 }
 
+/** 해체된 팀의 일정 화면 제목. 색인은 막지만 탭·미리보기 제목으로는 나가므로 이름도 같은 가림을 거친다. */
+export function buildDissolvedTeamSchedulesTitle(teamName: string): string {
+  return `${plain(teamName)} 일정 (해체된 팀)`;
+}
+
 export function buildTeamSchedulesDescription(teamName: string): string {
   return `${plain(teamName)}의 공개된 훈련·경기·행사 일정을 한눈에 확인하세요.`;
 }

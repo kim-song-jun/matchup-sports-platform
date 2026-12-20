@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   formatAdminDate,
   formatAdminDateTimeShort,
@@ -196,6 +196,26 @@ describe('formatTournamentDateTimeMedium (공유 미리보기용 일시)', () =>
   it('KST 자정은 다음 날 00:00 이고 직전 1분은 같은 날 23:59 다 — 24:00 으로 적지 않는다', () => {
     expect(formatTournamentDateTimeMedium('2026-12-20T15:00:00.000Z')).toBe('12월 21일 (월) 00:00');
     expect(formatTournamentDateTimeMedium('2026-12-20T14:59:00.000Z')).toBe('12월 20일 (일) 23:59');
+  });
+
+  // hour12:false 는 ICU 버전에 따라 자정을 '24' 로 내는데, 최신 Node 는 둘 다 '00' 이라 출력만으로는 되돌림을 못 잡는다.
+  it('시각 포맷터에 hourCycle h23 을 지정한다 — hour12 를 쓰면 구버전 Node 에서 자정이 24:00 이 된다', () => {
+    const RealDateTimeFormat = Intl.DateTimeFormat;
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (...args: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+      return new RealDateTimeFormat(...args);
+    } as unknown as typeof Intl.DateTimeFormat);
+    try {
+      expect(formatTournamentDateTimeMedium('2026-12-20T15:00:00.000Z')).toBe('12월 21일 (월) 00:00');
+
+      const kstClockOptions = spy.mock.calls
+        .map(([, options]) => options)
+        .filter((options) => options?.timeZone === 'Asia/Seoul' && options.hour !== undefined);
+      expect(kstClockOptions).toHaveLength(1);
+      expect(kstClockOptions[0]).toMatchObject({ hourCycle: 'h23' });
+      expect(kstClockOptions[0]).not.toHaveProperty('hour12');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('값이 없거나 invalid 이면 null', () => {

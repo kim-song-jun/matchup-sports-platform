@@ -14,7 +14,7 @@ describe('HomeService', () => {
     const popupsService = { findActive: jest.fn().mockResolvedValue(null) };
     const service = new HomeService(prisma as never, popupsService as never, teamActivityService);
 
-    await service.getRecommendations(null, {});
+    await service.getHome(null, {});
 
     expect(prisma.v1Match.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
@@ -22,6 +22,7 @@ describe('HomeService', () => {
         startAt: { gte: expect.any(Date) },
         OR: [{ deadlineAt: null }, { deadlineAt: { gte: expect.any(Date) } }],
       }),
+      take: 5,
     }));
   });
 
@@ -69,7 +70,7 @@ describe('HomeService', () => {
     ]);
   });
 
-  it('추천 매치 목록에도 참가 인원과 정원을 함께 내려준다', async () => {
+  it('추천 매치 목록과 대표 카드에 참가 인원과 정원을 함께 내려준다', async () => {
     // 홈 카드는 "1/6명"처럼 인원을 그린다. 이 두 값이 응답에서 빠지면 프론트가 값을 지어내
     // 모든 카드가 "0/1명 · 마감 임박"으로 보인다(2026-09-07 프로덕션 제보).
     const startAt = new Date('2026-09-11T11:00:00.000Z');
@@ -84,7 +85,6 @@ describe('HomeService', () => {
             sport: { name: '풋살' },
             region: { name: '광진구' },
             participants: [{ id: 'participant-1' }],
-            hostUser: { reputationSummary: { trustState: 'verified' } },
           },
         ]),
       },
@@ -107,6 +107,14 @@ describe('HomeService', () => {
         capacity: 6,
       },
     ]);
+    // 홈 대표 카드는 첫 추천 매치이고 사유 문구는 항상 같다.
+    expect(result.featuredMatch).toEqual({
+      matchId: 'match-1',
+      title: '평일 저녁 풋살',
+      reason: '최근 모집 중인 매치',
+      participantCount: 1,
+      capacity: 6,
+    });
   });
 
   // F85: 홈 "이번 달 경기"와 마이 "이번 달 경기"가 같은 데이터에서 같은 숫자여야 한다. 대조군으로 신청만 한

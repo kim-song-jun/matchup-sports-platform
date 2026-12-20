@@ -664,9 +664,9 @@ function RecordConsentNudgeBanner({
           </div>
         </div>
       ) : null}
-      {recordConsentNudge.declineErrorMessage ? (
+      {recordConsentNudge.errorMessage ? (
         <div style={{ marginTop: 12 }}>
-          <AlertBanner tone="error" message={recordConsentNudge.declineErrorMessage} />
+          <AlertBanner tone="error" message={recordConsentNudge.errorMessage} />
         </div>
       ) : null}
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
@@ -688,7 +688,7 @@ function RecordConsentNudgeBanner({
           onClick={recordConsentNudge.onGrant}
           {...gaClick('home_record_consent', { option: 'open' })}
         >
-          {recordConsentNudge.saving ? '적용 중' : '공개하기'}
+          {recordConsentNudge.granting ? '적용 중' : '공개하기'}
         </button>
       </div>
       <button

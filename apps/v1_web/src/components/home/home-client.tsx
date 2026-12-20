@@ -63,6 +63,7 @@ export function HomePageClient() {
   const recordConsentNudge = useRecordConsentNudge({
     enabled: isAuthenticated && onboardingCompleted,
     userId: authMe.data?.user.id ?? null,
+    onGranted: () => showToast('공개했어요 · 설정의 경기 기록 공개에서 언제든 끌 수 있어요'),
     onDeclined: () => showToast('공개하지 않기로 했어요. 설정에서 바꿀 수 있어요'),
   });
 

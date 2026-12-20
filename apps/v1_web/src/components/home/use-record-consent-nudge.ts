@@ -31,11 +31,14 @@ import type { HomeViewModel } from './home.types';
 export function useRecordConsentNudge({
   enabled,
   userId,
+  onGranted,
   onDeclined,
 }: {
   enabled: boolean;
   userId: string | null;
-  /** 「공개 안 함」이 저장된 직후. 배너는 저장 응답으로 곧바로 사라지므로 확인 안내는 배너 밖에서 띄운다. */
+  /** 공개가 저장된 직후. 배너는 저장 응답으로 곧바로 사라지므로 확인 안내는 배너 밖에서 띄운다. */
+  onGranted?: () => void;
+  /** 「공개 안 함」이 저장된 직후. 위와 같은 이유로 배너 밖에서 띄운다. */
   onDeclined?: () => void;
 }): HomeViewModel['recordConsentNudge'] {
   // /me/* 라 손님은 부르지 않는다(401).
@@ -72,12 +75,20 @@ export function useRecordConsentNudge({
     latestRecord: latest === undefined ? undefined : describePendingRecord(latest),
     mentionsRanking: firstPage !== undefined && appearsInRanking(firstPage.summary),
     saving: updateConsent.isPending,
-    declineErrorMessage:
-      updateConsent.isError && updateConsent.variables?.granted === false
-        ? extractErrorMessage(updateConsent.error, '공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
-        : undefined,
+    granting: updateConsent.isPending && updateConsent.variables?.granted === true,
+    errorMessage: updateConsent.isError
+      ? extractErrorMessage(
+          updateConsent.error,
+          updateConsent.variables?.granted === false
+            ? '공개 안 함을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
+            : '공개하지 못했어요. 잠시 후 다시 시도해 주세요.',
+        )
+      : undefined,
     onGrant: () => {
-      updateConsent.mutate({ granted: true, policyHash: RECORD_CONSENT_POLICY_HASH });
+      updateConsent.mutate(
+        { granted: true, policyHash: RECORD_CONSENT_POLICY_HASH },
+        { onSuccess: () => onGranted?.() },
+      );
     },
     onDecline: () => {
       updateConsent.mutate(

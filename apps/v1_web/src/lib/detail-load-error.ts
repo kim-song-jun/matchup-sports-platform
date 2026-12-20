@@ -27,7 +27,7 @@ export function describeDetailLoadError(error: unknown, noun: '매치' | '팀매
   return {
     title: `${noun} 정보를 불러오지 못했어요`,
     description: isTransientFailure(error)
-      ? `일시적으로 ${noun} 정보를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.`
+      ? `일시적으로 ${noun} 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.`
       : `${noun} 정보를 불러오지 못했어요. 목록으로 돌아가 다시 열어 주세요.`,
     retryable: isTransientFailure(error),
   };

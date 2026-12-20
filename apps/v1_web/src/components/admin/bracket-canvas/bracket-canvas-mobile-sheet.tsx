@@ -283,7 +283,7 @@ async function runAssign(
     showToast(registrationId === null ? '자리를 비웠어요.' : '팀을 넣었어요.');
     onBack();
   } catch (err) {
-    showToast(describeBracketCanvasError(err, '팀을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.'), 'error');
+    showToast(describeBracketCanvasError(err, '팀을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'), 'error');
   }
 }
 

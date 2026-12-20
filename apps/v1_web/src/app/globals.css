@@ -5590,7 +5590,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin: -8px 0 0;
 }
 
-/* 가로 줄 타일은 모든 폭에서 136px 고정이다 — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
+/* 가로 줄 타일은 모든 폭에서 160px 고정이다(2026-12-21 나이대를 한 줄에 담으려고 136→160) — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
 /* 키보드 포커스 링(2px + 간격 2px)이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고,
  * 같은 만큼 바깥 여백을 당겨 타일이 놓이는 자리는 그대로 둔다(2026-12-17 alpha에서 아래·왼쪽이 잘린 것 확인). */
 .tm-recruit-strip-row {
@@ -5607,7 +5607,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-recruit-tile {
-  flex: 0 0 136px;
+  flex: 0 0 160px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -5673,7 +5673,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   overflow-wrap: anywhere;
 }
 
-/* 구하는 포지션 줄은 타일 맨 아래에 맞춘다 — 설명이 없거나 한 줄인 타일도 줄 높이가 같다. */
+/* 구하는 포지션·나이대 줄은 타일 맨 아래에 맞춘다 — 설명이 없거나 한 줄인 타일도 줄 높이가 같다. */
 .tm-recruit-tile-pos {
   margin-top: auto;
   display: flex;
@@ -5682,11 +5682,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   min-width: 0;
   color: var(--text-body);
   font-weight: 600;
-}
-
-.tm-recruit-tile-pos-icon {
-  flex: none;
-  color: var(--blue500);
 }
 
 .tm-recruit-card {
@@ -6304,6 +6299,111 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   box-shadow: none;
 }
 
+/* 배너 왼쪽 위 "상단 이미지" 버튼(팀장·매니저만). 사진·로고 번짐 위에서도 읽히게 어두운 반투명 바탕에 흰 글씨를 쓴다.
+ * z-index 를 주지 않는다 — .tm-team-profile-corner 주석과 같은 이유(쌓임 맥락이 생기면 시트가 갇힌다). */
+.tm-team-profile-cover-action {
+  position: absolute;
+  top: var(--spacing-3);
+  left: var(--spacing-3);
+}
+
+.tm-team-cover-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: var(--spacing-8);
+  padding: 0 var(--spacing-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--scrim-dark-72);
+  color: var(--static-white);
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 눈에 보이는 높이는 32px 이고 눌리는 영역은 44px 를 채운다. */
+.tm-team-cover-pill::after,
+.tm-team-cover-nudge-action::after,
+.tm-team-cover-nudge-close::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--spacing-1) * -1.5) 0;
+}
+
+/* 팀을 막 만든 팀장에게 — 상단 이미지가 아직 없을 때 한 줄. 제목 한 줄, 올리기는 글자만, ×로 닫는다. */
+.tm-team-cover-nudge {
+  display: flex;
+  align-items: center;
+  min-height: var(--spacing-8);
+  margin-top: var(--spacing-2);
+  padding: 0 var(--spacing-1) 0 var(--spacing-3);
+  border-radius: var(--radius-field);
+  background: var(--blue50);
+}
+
+.tm-team-cover-nudge-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-cover-nudge-action,
+.tm-team-cover-nudge-close {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--spacing-8);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tm-team-cover-nudge-action {
+  padding: 0 var(--spacing-2);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--blue500);
+}
+
+.tm-team-cover-nudge-close {
+  width: var(--spacing-7);
+  color: var(--text-caption);
+}
+
+/* 상단 이미지 시트 — 설명 · 미리보기 · 버튼. */
+.tm-team-cover-sheet-desc {
+  margin: 0 0 var(--spacing-3);
+}
+
+.tm-team-cover-sheet-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 120px;
+  margin-bottom: var(--spacing-3);
+  border-radius: var(--radius-field);
+  border: 1px solid var(--border-strong);
+  background: var(--grey50) center / cover no-repeat;
+}
+
+.tm-team-cover-sheet-hint {
+  margin: var(--spacing-2) 0 0;
+  text-align: center;
+}
+
+.tm-team-cover-sheet-error {
+  margin: var(--spacing-2) 0 0;
+  color: var(--red700);
+}
+
 .tm-team-profile-chips {
   display: flex;
   flex-wrap: wrap;
@@ -6453,17 +6553,59 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 500;
 }
 
-/* 팀 상세 '팀원 모집 중' 한 줄 띠 — 홈 맨 위(2026-12-18). 큰 카드 대신 포지션과 지원 수만 한 줄로 알린다. 파란 틴트는 다크에서도 같은 토큰으로 맞는다. */
+/* 팀 상세 '팀원 모집 중' 띠 — 홈 맨 위(2026-12-18). 큰 카드 대신 포지션·나이대·지원 수를 한 줄로 알리고,
+ * 그 아래에 팀장이 적은 한 줄 소개 전문을 둔다(목록 타일에서 잘린 글을 여기서 끝까지 본다, 2026-12-21).
+ * 가입하지 않은 사람에게만 보인다 — 팀원에게는 띠 자체가 없다. 파란 틴트는 다크에서도 같은 토큰으로 맞는다. */
 .tm-team-recruit-strip {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   gap: var(--spacing-2);
   min-height: 44px;
   margin-top: var(--spacing-4);
-  padding: 0 var(--spacing-4);
+  padding: var(--spacing-3) var(--spacing-4);
   border-radius: var(--radius-field);
   background: var(--tint-blue);
   font-size: var(--font-size-label);
+}
+
+.tm-team-recruit-strip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.tm-team-recruit-strip-link {
+  padding: 0;
+}
+
+/* 팀장·매니저 띠는 통째로 누르는 링크다 — 44px 높이를 링크가 채운다. */
+.tm-team-recruit-strip-anchor {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--spacing-4);
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-team-recruit-strip-anchor .tm-team-recruit-strip-row {
+  flex: 1;
+}
+
+.tm-team-recruit-strip-chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-caption);
+}
+
+.tm-team-recruit-strip-message {
+  margin: 0;
+  color: var(--text-body);
+  font-size: var(--font-size-body);
+  overflow-wrap: anywhere;
 }
 
 .tm-team-recruit-strip-title {

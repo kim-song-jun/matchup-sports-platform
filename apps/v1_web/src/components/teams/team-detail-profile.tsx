@@ -76,6 +76,7 @@ export function TeamDetailHeader({
   alertChip,
   action,
   report,
+  coverAction,
 }: {
   team: HeaderTeam;
   chips: string[];
@@ -94,6 +95,8 @@ export function TeamDetailHeader({
   action?: ReactNode;
   /** 공유 버튼 옆에 둘 신고 ⋯ 메뉴 — `action` 이 있으면(운영진) 그리지 않는다. */
   report?: ReactNode;
+  /** 배너 왼쪽 위 "상단 이미지" 버튼 — 팀장·매니저에게만 넘긴다. */
+  coverAction?: ReactNode;
   /** 데스크톱은 h2, 모바일은 sr-only h1 과 겹치지 않게 aria-hidden div. */
   nameAs?: 'h2' | 'div';
   headerRef?: RefObject<HTMLElement | null>;
@@ -119,6 +122,7 @@ export function TeamDetailHeader({
       )}
       {/* 공유(운영진은 ⋯ 팀 관리 메뉴) — 이름 줄이 아니라 배너 오른쪽 위에 둔다. 이름 줄에 두면 360 폭에서 이름 칸이
           138px만 남아 7글자 이름도 두 줄로 밀렸다(2026-11-30 alpha 실측, 사용자 확정 B안). */}
+      {coverAction ? <div className="tm-team-profile-cover-action">{coverAction}</div> : null}
       <div className="tm-team-profile-corner">
         {action ?? (
           <>

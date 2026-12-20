@@ -326,16 +326,17 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
 });
 
 describe('TeamDetailPageView — 팀원 모집 중 한 줄 띠', () => {
-  it('팀원도 가입 전인 사람도 홈 맨 위에서 모바일·데스크톱 두 곳에 한 줄로 본다 — 포지션과 지원 수만', () => {
+  it('홈 맨 위 모바일·데스크톱 두 곳에 포지션·나이대·지원 수와 한 줄 소개를 보여 준다', () => {
     const base = getTeamDetailViewModel('default');
-    render(<TeamDetailPageView model={{ ...base, recruitStrip: { positionLabels: ['골키퍼', '공격수'], applicantCount: 3 } }} />);
+    render(<TeamDetailPageView model={{ ...base, recruitStrip: { positionLabels: ['골키퍼', '공격수'], applicantCount: 3, ageLabel: '20~30대', message: '주말 아침 같이 뛰어요' } }} />);
 
     const strips = screen.getAllByRole('region', { name: '팀원 모집' });
     expect(strips).toHaveLength(2);
     for (const strip of strips) {
       expect(strip).toHaveTextContent('팀원 모집 중');
-      expect(strip).toHaveTextContent('골키퍼·공격수 · 3명 지원');
-      // 예전 큰 카드의 남은 일수·한 줄 소개는 보이지 않는다.
+      expect(strip).toHaveTextContent('골키퍼·공격수 · 20~30대 · 3명 지원');
+      expect(strip).toHaveTextContent('주말 아침 같이 뛰어요');
+      // 남은 일수는 보이지 않는다.
       expect(strip).not.toHaveTextContent('일 남음');
     }
   });

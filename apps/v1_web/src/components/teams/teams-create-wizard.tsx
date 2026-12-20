@@ -17,6 +17,7 @@ import {
   ACTIVITY_DAY_OPTIONS,
   ACTIVITY_TIME_SLOT_OPTIONS,
   TeamCapacityField,
+  TeamCoverImageField,
   TeamFormPreview,
   TeamMembershipFeeField,
 } from './teams-page';
@@ -318,6 +319,8 @@ function StepNameLogo({ team, form }: StepProps) {
         {nameError ? null : <div className="tm-text-caption" style={{ marginTop: 8 }}>{nameCheckHint}</div>}
       </div>
       <LogoSection teamName={team.name} logoUrl={team.logoUrl} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
+      {/* 팀 정보 수정과 같은 칸 — 안 고르면 기본(팀 로고가 흐리게 깔리는 배경)이다(팀장·매니저는 나중에 팀 상세에서도 바꾼다). */}
+      <TeamCoverImageField coverImageUrl={team.coverImageUrl ?? null} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('coverImageUrl', url)} />
     </>
   );
 }

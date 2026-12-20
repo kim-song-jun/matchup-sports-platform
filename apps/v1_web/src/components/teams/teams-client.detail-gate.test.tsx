@@ -61,8 +61,12 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
+/** 팀 상세 응답에 덧붙일 값(모집 띠 테스트가 recruitment 를 싣는다). */
+let detailExtra: Record<string, unknown> = {};
+
 function teamDetail(scenario: Scenario) {
   return {
+    ...detailExtra,
     teamId: 'team-1', name: '성수 풋살 크루', status: 'active', visibility: 'public',
     sport: { sportId: 'sport-futsal', name: '풋살', code: 'futsal' },
     region: { regionId: 'region-seoul', name: '서울', parentName: null },
@@ -119,6 +123,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  detailExtra = {};
   cleanup();
   server.close();
   vi.unstubAllEnvs();
@@ -190,5 +195,47 @@ describe('팀 상세 — 히어로 버튼의 클릭 이름표', () => {
       expect(button.getAttribute('data-ga')).toBe(ga);
       expect(button.getAttribute('data-ga-option')).toBe(option);
     }
+  });
+});
+
+// 팀원 모집 띠는 가입하지 않은 사람에게만 보이고, 목록 타일에서 잘린 한 줄 소개 전문과 나이대를 담는다(2026-12-21 사용자 결정).
+describe('팀 상세 — 팀원 모집 띠', () => {
+  const message = '주말 아침 강서구에서 같이 뛸 아라 피보 한 분씩 구해요 초보도 환영이에요';
+  const renderDetail = () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamDetailPageClient teamId="team-1" />
+      </QueryClientProvider>,
+    );
+  };
+  beforeEach(() => {
+    detailExtra = { recruitment: { positions: [], ageGroups: ['20s', '30s'], message, startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', applicantCount: 2 } };
+  });
+
+  it('가입하지 않은 사람은 나이대·지원 수와 한 줄 소개 전문을 본다', async () => {
+    start(SCENARIOS[0], () => ok({}));
+    renderDetail();
+    const [strip] = await screen.findAllByRole('region', { name: '팀원 모집' });
+    expect(strip).toHaveTextContent('포지션 무관 · 20~30대 · 2명 지원');
+    expect(within(strip).getByText(message)).toHaveClass('tm-team-recruit-strip-message');
+  });
+
+  it('팀장·매니저는 예전처럼 한 줄만 보고, 누르면 가입 신청 관리로 간다', async () => {
+    start({ ...SCENARIOS[2], role: 'manager' as Scenario['role'] }, () => ok({}));
+    renderDetail();
+    const link = await screen.findAllByRole('link', { name: /가입 신청 관리로 가기/ });
+    expect(link[0]).toHaveAttribute('href', '/teams/team-1/members?tab=requests');
+    const strip = screen.getAllByRole('region', { name: '팀원 모집' })[0];
+    expect(strip).toHaveTextContent('포지션 무관 · 2명 지원');
+    expect(strip).not.toHaveTextContent('20~30대');
+    expect(strip).not.toHaveTextContent(message);
+  });
+
+  it('팀원에게는 띠가 없다', async () => {
+    start(SCENARIOS[2], () => ok({}));
+    renderDetail();
+    await screen.findAllByRole('button', { name: SCENARIOS[2].button });
+    expect(screen.queryByRole('region', { name: '팀원 모집' })).not.toBeInTheDocument();
   });
 });

@@ -22,6 +22,7 @@ import {
   isPeriodDateSelectable,
   pickPeriodDate,
   periodDays,
+  recruitmentAgeLabel,
   recruitmentDaysLeft,
   recruitmentRowSub,
   selectionToAgeGroups,
@@ -93,6 +94,17 @@ const requests = (method: string, suffix = '') =>
   mock.state.requests.filter((r) => r.method === method && r.path === `/api/v1/teams/${teamId}/recruitment${suffix}`);
 
 describe('모집 규칙 도우미', () => {
+  it('나이대를 짧게 쓴다 — 이어지면 ~, 떨어지면 ·, 무관이면 쓰지 않는다', () => {
+    expect(recruitmentAgeLabel([])).toBeNull();
+    expect(recruitmentAgeLabel(['teens', '20s', '30s', '40s', '50_plus'])).toBeNull();
+    expect(recruitmentAgeLabel(['20s'])).toBe('20대');
+    expect(recruitmentAgeLabel(['50_plus'])).toBe('50대+');
+    expect(recruitmentAgeLabel(['30s', '20s'])).toBe('20~30대');
+    expect(recruitmentAgeLabel(['40s', '50_plus'])).toBe('40대 이상');
+    expect(recruitmentAgeLabel(['teens', '20s', '40s'])).toBe('10·20·40대');
+    expect(recruitmentAgeLabel(['20s', '50_plus'])).toBe('20·50대+');
+  });
+
   it('포지션 무관은 다른 포지션과 함께 고를 수 없다', () => {
     expect(toggleRecruitmentPosition(null, 'ala')).toEqual(['ala']);
     expect(toggleRecruitmentPosition(['ala'], 'any')).toBe('any');

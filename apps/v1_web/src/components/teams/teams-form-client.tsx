@@ -16,7 +16,7 @@ import { rememberApplyTeamId } from '@/components/team-matches/team-match-next-s
 import { TEAM_NAME_TAKEN_MESSAGE, teamErrorMessage } from '@/lib/team-error-messages';
 import { labelToLevelCode } from '@/lib/v1-levels';
 import { formatProvinceWide, toTeamRegionOptions } from '@/lib/v1-regions';
-import type { V1TeamMutationPayload } from '@/types/api';
+import type { V1TeamDetail, V1TeamMutationPayload } from '@/types/api';
 import { TeamCreateWizardView, type WizardStep } from './teams-create-wizard';
 import { TeamDetailPageSkeleton, TeamFormPageView } from './teams-page';
 import { getRandomTeamLogoPreset } from '@/lib/team-logo-presets';
@@ -237,36 +237,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
 
   useEffect(() => {
     if (!query.data) return;
-    const hydratedRegionName = formatTeamRegionName(query.data.region);
-    setDraft({
-      ...EMPTY_TEAM_DRAFT,
-      name: query.data.name,
-      logoUrl: query.data.profile.logoUrl ?? null,
-      coverImageUrl: query.data.profile.coverImageUrl ?? null,
-      sport: query.data.sport.name,
-      region: query.data.region?.name ?? '지역 미정',
-      description: query.data.profile.introduction ?? '',
-      sports: [query.data.sport.name],
-      city: query.data.region?.name ?? '',
-      county: '',
-      level: query.data.profile.levelLabel ?? query.data.profile.skillLevelText ?? '',
-      // 저장값이 없는 팀은 선택하지 않은 상태로 연다 — '성별 무관'으로 보여 주면 설정된 줄 알고 넘어간다.
-      genderRule: query.data.profile.genderRule ?? '',
-      activityDays: query.data.profile.activityDays ?? [],
-      activityFrequency: query.data.profile.activityFrequency ?? '',
-      activityTimeSlots: query.data.profile.activityTimeSlots ?? [],
-      activityTypes: query.data.profile.activityTypes ?? [],
-      activityMemo: normalizeHydratedActivityMemo(query.data.profile),
-      // 미정 정원을 숫자 하한으로 바꾸면 소개만 저장해도 모집 조건이 달라진다.
-      capacity: query.data.profile.memberGoalCount == null ? 0 : Math.max(2, query.data.profile.memberGoalCount, query.data.memberCount),
-      membershipFee: query.data.profile.membershipFee ?? null,
-    });
-    setDraft((current) => ({
-      ...current,
-      region: hydratedRegionName ?? current.region,
-      city: getTeamRegionCity(query.data.region),
-      county: getTeamRegionCounty(query.data.region),
-    }));
+    setDraft(teamDraftFromDetail(query.data));
     setSportId(query.data.sport.sportId);
     setRegionId(query.data.region?.regionId ?? '');
     setJoinPolicy(query.data.profile.joinPolicy === 'closed' ? 'closed' : 'approval_required');
@@ -553,6 +524,65 @@ function getTeamRegionOptionCounty(region: { name: string; shortName?: string; p
   if (region.parentName) return region.shortName ?? region.name;
   const [city, ...countyParts] = region.name.trim().split(/\s+/);
   return countyParts.length ? countyParts.join(' ') : region.shortName ?? city;
+}
+
+/** 팀 상세 응답을 수정 폼의 초안으로 바꾼다. 수정 화면과 팀 상세의 상단 이미지 바로 바꾸기가 같이 쓴다. */
+function teamDraftFromDetail(detail: V1TeamDetail): TeamDraft {
+  const profile = detail.profile;
+  return {
+    ...EMPTY_TEAM_DRAFT,
+    name: detail.name,
+    logoUrl: profile.logoUrl ?? null,
+    coverImageUrl: profile.coverImageUrl ?? null,
+    sport: detail.sport.name,
+    region: formatTeamRegionName(detail.region) ?? detail.region?.name ?? '지역 미정',
+    description: profile.introduction ?? '',
+    sports: [detail.sport.name],
+    city: getTeamRegionCity(detail.region),
+    county: getTeamRegionCounty(detail.region),
+    level: profile.levelLabel ?? profile.skillLevelText ?? '',
+    // 저장값이 없는 팀은 선택하지 않은 상태로 연다 — '성별 무관'으로 보여 주면 설정된 줄 알고 넘어간다.
+    genderRule: profile.genderRule ?? '',
+    activityDays: profile.activityDays ?? [],
+    activityFrequency: profile.activityFrequency ?? '',
+    activityTimeSlots: profile.activityTimeSlots ?? [],
+    activityTypes: profile.activityTypes ?? [],
+    activityMemo: normalizeHydratedActivityMemo(profile),
+    // 미정 정원을 숫자 하한으로 바꾸면 소개만 저장해도 모집 조건이 달라진다.
+    capacity: profile.memberGoalCount == null ? 0 : Math.max(2, profile.memberGoalCount, detail.memberCount),
+    membershipFee: profile.membershipFee ?? null,
+  };
+}
+
+/**
+ * 팀 상세에서 상단 이미지만 바꿀 때 보내는 수정 요청. 수정 API 는 프로필 전체를 저장하므로 지금 값을 그대로 싣고
+ * 상단 이미지만 바꾼다(레벨 코드·정원은 화면용 값으로 다시 만들지 않고 저장된 값을 그대로 둔다).
+ * 지역이 없거나 버전을 모르면 null — 그런 팀은 팀 정보 수정에서 먼저 고쳐야 한다.
+ */
+export function buildCoverOnlyUpdatePayload(
+  detail: V1TeamDetail,
+  coverImageUrl: string | null,
+): (V1TeamMutationPayload & { version: string; membersVisibilityEnabled?: boolean; recordsVisibilityEnabled?: boolean }) | null {
+  const regionId = detail.region?.regionId;
+  if (!regionId || !detail.version) return null;
+  const profile = detail.profile;
+  const payload = buildPayload(
+    { ...teamDraftFromDetail(detail), coverImageUrl },
+    detail.sport.sportId,
+    regionId,
+    profile.joinPolicy === 'closed' ? 'closed' : 'approval_required',
+  );
+  if (!payload) return null;
+  return {
+    ...payload,
+    skillLevelText: profile.skillLevelText ?? null,
+    minLevelCode: profile.minLevel?.code ?? null,
+    maxLevelCode: profile.maxLevel?.code ?? null,
+    memberGoalCount: profile.memberGoalCount ?? null,
+    version: detail.version,
+    membersVisibilityEnabled: detail.membersVisibilityEnabled,
+    recordsVisibilityEnabled: detail.recordsVisibilityEnabled ?? true,
+  };
 }
 
 function buildPayload(draft: TeamDraft, sportId: string, regionId: string, joinPolicy: 'approval_required' | 'closed'): V1TeamMutationPayload | null {

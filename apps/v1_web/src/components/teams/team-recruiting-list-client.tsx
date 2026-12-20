@@ -19,7 +19,7 @@ const LOCATION_SETTINGS_HREF = '/my/settings/location';
 export const RECRUITING_VIA_TEAMS = 'teams';
 
 const SORT_OPTIONS: ReadonlyArray<{ value: V1RecruitingSort; label: string }> = [
-  { value: 'my_position', label: '내 포지션 먼저' },
+  { value: 'my_position', label: '추천 먼저' },
   { value: 'ending_soon', label: '마감 임박' },
   { value: 'recent', label: '최근 시작' },
 ];
@@ -113,9 +113,7 @@ export function TeamRecruitingListPageClient() {
   const prefs = recruitingPreferences({
     profileSports: signedIn ? profile.data?.sports : undefined,
     birthDate: signedIn ? profile.data?.profile?.birthDate : undefined,
-    masterSports: sports.data ?? [],
     provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
-    sportId: state.sportId,
   });
   const prefsLoading = recruitingPreferencesLoading({
     authPending: authMe.isPending,
@@ -146,7 +144,7 @@ export function TeamRecruitingListPageClient() {
   const filterHref = buildRecruitingHref(params, { filter: '1' });
   const resetHref = buildRecruitingHref(params, { sportId: null, via: null, regionId: null, positions: null, deadline: null, filter: null });
   const loading = prefsLoading || query.isPending;
-  const showMyPositionNote = state.sort === 'my_position' && prefs.myPositionLabel && cards.some((card) => card.myPosition);
+  const showRecommendedNote = state.sort === 'my_position' && cards.some((card) => card.myPosition);
 
   return (
     <>
@@ -176,7 +174,7 @@ export function TeamRecruitingListPageClient() {
       <div className={`tm-team-list${!loading && !query.isError && cards.length === 0 ? ' tm-list-empty' : ''}`}>
         {typeof total === 'number' ? (
           <p className="tm-text-caption tab-num tm-recruit-count" role="status">
-            {total}팀{showMyPositionNote ? ` · 내 포지션(${prefs.myPositionLabel})을 구하는 팀부터` : ''}
+            {total}팀{showRecommendedNote ? ' · 추천 팀부터' : ''}
           </p>
         ) : null}
         {loading ? (

@@ -222,6 +222,8 @@ export interface RecruitingPreference {
   readonly positions: ReadonlySet<string>;
   /** 내 나이대. 생년월일이 없으면 undefined — 나이로는 거르지 않는다. */
   readonly ageGroup?: string;
+  /** 내 활동 지역(시/도)을 보냈는가. 안 보냈으면 지역으로는 거르지 않는다. */
+  readonly regionKnown?: boolean;
 }
 
 /**
@@ -229,11 +231,13 @@ export interface RecruitingPreference {
  * - 포지션: 내 주 포지션을 콕 집어 구하거나, '포지션 무관'이면서 내 종목 팀이다(2026-12-19 사용자 결정 — 무관 팀은 같은 종목이면 추천).
  *   내 종목을 안 보낸 예전 화면은 콕 집은 포지션만 본다.
  * - 나이대: 팀이 나이대를 정했고 내 나이대를 알면, 그 안에 들어야 한다.
+ * - 지역: 내 활동 지역(시/도)을 알면 팀이 그 시/도(하위 구/군 포함)에 있어야 한다(2026-12-21 사용자 결정 — 모르면 지역은 빼고 판단).
  */
 export function matchesRecruitingPreference(
-  team: { readonly sportId: string; readonly positions: readonly string[]; readonly ageGroups: readonly string[] },
+  team: { readonly sportId: string; readonly positions: readonly string[]; readonly ageGroups: readonly string[]; readonly inPreferredRegion: boolean },
   pref: RecruitingPreference,
 ): boolean {
+  if (pref.regionKnown && !team.inPreferredRegion) return false;
   const positionOk = team.positions.length === 0
     ? pref.sportIds.has(team.sportId)
     : matchesPreferredPosition(team.positions, pref.positions) && (pref.sportIds.size === 0 || pref.sportIds.has(team.sportId));

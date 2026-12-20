@@ -2,13 +2,12 @@
 
 import Link from 'next/link';
 import { useId } from 'react';
-import { UserPlus } from 'lucide-react';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { gaClick } from '@/lib/click-analytics';
 import { toKstDateString } from '@/lib/kst-calendar';
 import type { V1Profile, V1RecruitmentAgeGroup, V1RecruitingTeam, V1Sport, V1TeamDetail } from '@/types/api';
-import { ageGroupFromBirthDate, recruitmentDaysLeft, recruitmentPositionsLabel } from './team-recruitment-sheet';
+import { ageGroupFromBirthDate, recruitmentAgeLabel, recruitmentDaysLeft, recruitmentPositionsLabel } from './team-recruitment-sheet';
 
 /** 마감이 이만큼(일) 남으면 남은 날을 주황으로 알린다. */
 export const RECRUITING_ENDING_SOON_DAYS = 3;
@@ -28,43 +27,32 @@ export type RecruitingPreferences = {
   preferAgeGroup?: V1RecruitmentAgeGroup;
   /** 내 활동 지역(시/도). 없으면 undefined. */
   preferRegionId?: string;
-  /** '내 포지션(아라)을 구하는 팀부터' 의 괄호 안 — 고른 종목(없으면 주 종목)의 주 포지션 이름. */
-  myPositionLabel?: string;
 };
 
 /**
  * 모집 목록의 '추천 먼저' 기준. 서버는 사용자 설정을 읽지 않으므로 화면이 프로필에서 꺼내 쿼리로 보낸다.
- * 종목마다 주 포지션이 따로 있어 전부 보내고, 안내 문구의 이름은 고른 종목(없으면 주 종목) 것을 쓴다.
+ * 종목마다 주 포지션이 따로 있어 전부 보낸다.
  * 2026-12-19: 내 종목(같은 종목의 포지션 무관 팀도 추천)과 나이대(팀이 정한 나이대 안일 때만 추천)도 보낸다.
  */
-export function recruitingPreferences({ profileSports, birthDate, masterSports, provinceId, sportId, now = new Date() }: {
+export function recruitingPreferences({ profileSports, birthDate, provinceId, now = new Date() }: {
   profileSports: V1Profile['sports'] | undefined;
   birthDate?: string | null;
   now?: Date;
-  masterSports: ReadonlyArray<V1Sport>;
   provinceId?: string;
-  sportId?: string;
 }): RecruitingPreferences {
   const withPosition = (profileSports ?? []).filter((sport) => Boolean(sport.preferredPosition));
   const codes = [...new Set(withPosition.map((sport) => sport.preferredPosition as string))];
-  const labelSource = sportId
-    ? withPosition.find((sport) => sport.sportId === sportId)
-    : withPosition.find((sport) => sport.primary) ?? withPosition[0];
-  const myPositionLabel = labelSource
-    ? masterSports.find((sport) => sport.id === labelSource.sportId)?.positionOptions?.find((option) => option.code === labelSource.preferredPosition)?.label
-    : undefined;
   const sportIds = [...new Set((profileSports ?? []).map((sport) => sport.sportId))];
   return {
     preferPositions: codes.length ? codes.join(',') : undefined,
     preferSportIds: sportIds.length ? sportIds.join(',') : undefined,
     preferAgeGroup: ageGroupFromBirthDate(birthDate, toKstDateString(now)),
     preferRegionId: provinceId,
-    myPositionLabel,
   };
 }
 
 /**
- * '내 포지션·내 지역 먼저' 기준을 아직 읽는 중인지. 읽는 동안만 기다려 모집 목록을 한 번만 부른다.
+ * '추천·내 지역 먼저' 기준을 아직 읽는 중인지. 읽는 동안만 기다려 모집 목록을 한 번만 부른다.
  * 프로필 조회 실패·저장 지역을 마스터에서 못 찾음은 기다리지 않는다 — 그 기준만 빼고 기본 순서로 읽는다
  * (공개 목록이 내 정보 때문에 막히면 안 된다).
  */
@@ -83,6 +71,8 @@ export type RecruitingCardModel = {
   logoUrl: string | null;
   myPosition: boolean;
   positionsLabel: string;
+  /** 구하는 나이대(예: '20~30대'). 무관이면 null. */
+  ageLabel: string | null;
   daysLeft: number;
   endingSoon: boolean;
   /** 셋째 줄 — 한 줄 소개, 비었으면 팀 소개. */
@@ -102,6 +92,7 @@ export function toRecruitingCard(team: V1RecruitingTeam, masterSports: ReadonlyA
     logoUrl: team.logoUrl ?? null,
     myPosition: team.recruitment.myPositionMatch,
     positionsLabel: recruitmentPositionsLabel(team.recruitment.positions, options),
+    ageLabel: recruitmentAgeLabel(team.recruitment.ageGroups),
     daysLeft,
     endingSoon: daysLeft <= RECRUITING_ENDING_SOON_DAYS,
     note: team.recruitment.message?.trim() || team.introductionPreview?.trim() || '',
@@ -126,8 +117,11 @@ export function RecruitingTeamCard({ card, position }: { readonly card: Recruiti
           <span className={`tm-text-caption tm-recruit-card-days tab-num${card.endingSoon ? ' tm-recruit-card-days-soon' : ''}`}>{card.daysLeft}일 남음</span>
         </span>
         <span className="tm-recruit-card-seek tm-text-caption">
-          {card.myPosition ? <span className="tm-badge tm-badge-green tm-recruit-card-mine">내 포지션</span> : null}
-          <span className="tm-recruit-card-seek-text">{recruitingSeekingText(card.positionsLabel)}</span>
+          {card.myPosition ? <span className="tm-badge tm-badge-green tm-recruit-card-mine">추천</span> : null}
+          <span className="tm-recruit-card-seek-text">
+            {recruitingSeekingText(card.positionsLabel)}
+            {card.ageLabel ? <span className="tab-num"> · {card.ageLabel}</span> : null}
+          </span>
         </span>
         <span className="tm-text-caption tm-recruit-card-note line-clamp-1">{card.note}</span>
       </span>
@@ -138,9 +132,10 @@ export function RecruitingTeamCard({ card, position }: { readonly card: Recruiti
 
 /**
  * /teams 가로 줄의 작은 세로 타일(폭 고정 — 팀이 하나여도 늘어나지 않는다). 로고·이름 한 줄·구하는 포지션 한 줄이고,
- * 오른쪽 위에 '추천'(내 포지션을 구하는 팀, 초록)과 마감 임박 D-N(주황, 7일 이하만) 배지를 세로로 쌓는다.
+ * 오른쪽 위에 '추천'(내 포지션·같은 종목 무관이고 나이대·활동 시/도가 맞는 팀, 초록)과 마감 임박 D-N(주황, 7일 이하만) 배지를 세로로 쌓는다.
  * 이름 아래에는 팀장이 모집을 켤 때 적은 설명을 두 줄까지 보여 준다 — 팀 소개로 대신 채우지 않고, 없으면 비워 둔다.
- * 구하는 포지션 줄은 파란 사람+ 아이콘을 앞에 두고 타일 맨 아래에 맞춘다(2026-12-17 사용자 선택).
+ * 맨 아래 줄은 '구하는 포지션 · 나이대'를 아이콘 없이 글로만 한 줄에 쓴다 — 나이대가 잘리지 않게 타일 폭을 160px 로 넓혔다
+ * (2026-12-21 사용자 선택, 이전엔 136px + 파란 사람+ 아이콘). 아주 길면 끝이 …로 잘린다.
  * 윗부분에 로고를 흐리게 깔던 방식은 보기에 별로라 걷어냈다(2026-12-17 사용자 피드백).
  */
 export function RecruitingStripTile({ card, position }: { readonly card: RecruitingCardModel; readonly position: number }) {
@@ -152,10 +147,7 @@ export function RecruitingStripTile({ card, position }: { readonly card: Recruit
         {card.myPosition || showDday ? (
           <span className="tm-recruit-tile-badges">
             {card.myPosition ? (
-              <span className="tm-badge tm-badge-green tm-recruit-tile-badge">
-                <span aria-hidden="true">추천</span>
-                <span className="sr-only">내 포지션 추천</span>
-              </span>
+              <span className="tm-badge tm-badge-green tm-recruit-tile-badge">추천</span>
             ) : null}
             {showDday ? (
               <span className="tm-badge tm-badge-orange tm-recruit-tile-badge tab-num">
@@ -169,8 +161,7 @@ export function RecruitingStripTile({ card, position }: { readonly card: Recruit
       <span className="tm-text-body tm-recruit-tile-name">{card.name}</span>
       {card.message ? <span className="tm-text-caption tm-recruit-tile-message">{card.message}</span> : null}
       <span className="tm-text-caption tm-recruit-tile-pos">
-        <UserPlus size={14} strokeWidth={2.4} aria-hidden="true" className="tm-recruit-tile-pos-icon" />
-        <span className="tm-recruit-tile-pos-text">{card.positionsLabel}</span>
+        <span className="tm-recruit-tile-pos-text tab-num">{card.ageLabel ? `${card.positionsLabel} · ${card.ageLabel}` : card.positionsLabel}</span>
       </span>
     </Link>
   );
@@ -180,7 +171,8 @@ export type RecruitingStripModel = {
   total: number;
   cards: RecruitingCardModel[];
   moreHref: string;
-  myPositionLabel?: string;
+  /** 추천 팀이 앞에 있으면 '추천 팀부터' 안내를 붙인다. */
+  recommendedFirst?: boolean;
 };
 
 /** /teams '팀원 모집 중' 가로 줄. 모집 중인 팀이 없으면 그리지 않는다(부르는 쪽이 판단). */
@@ -196,9 +188,7 @@ export function TeamRecruitingStrip({ strip }: { readonly strip: RecruitingStrip
           전체 보기<ChevronRightIcon size={14} aria-hidden="true" />
         </Link>
       </div>
-      {strip.myPositionLabel ? (
-        <p className="tm-text-caption tm-recruit-strip-sub">내 포지션({strip.myPositionLabel})을 구하는 팀부터 보여 줘요</p>
-      ) : null}
+      {strip.recommendedFirst ? <p className="tm-text-caption tm-recruit-strip-sub">추천 팀부터 보여 줘요</p> : null}
       <div className="tm-recruit-strip-row">
         {strip.cards.map((card, index) => <RecruitingStripTile key={card.id} card={card} position={index + 1} />)}
       </div>
@@ -211,6 +201,12 @@ export type TeamRecruitStripModel = {
   positionLabels: string[];
   /** 이번 모집을 시작한 뒤 들어온 가입 신청 수. 옛 응답에는 없을 수 있다(그때 지원 수는 숨긴다). */
   applicantCount?: number;
+  /** 구하는 나이대(예: '20~30대'). 무관이면 null. */
+  ageLabel?: string | null;
+  /** 팀장이 적은 한 줄 소개 전문. 없으면 빈 문자열. */
+  message?: string;
+  /** 있으면 띠 전체가 이 주소로 가는 링크다 — 팀장·매니저가 누르면 가입 신청 관리로 간다. */
+  href?: string;
 };
 
 /** 팀 상세 홈 맨 위 '팀원 모집 중' 띠에 쓸 값. 모집 중이 아니면 undefined. */
@@ -224,21 +220,38 @@ export function buildTeamRecruitStrip(
   return {
     positionLabels: recruitment.positions.map((code) => options.find((option) => option.code === code)?.label ?? code),
     applicantCount: recruitment.applicantCount,
+    ageLabel: recruitmentAgeLabel(recruitment.ageGroups ?? []),
+    message: recruitment.message?.trim() ?? '',
   };
 }
 
 /**
- * 팀 상세 홈 맨 위 한 줄 띠 — "팀원 모집 중 · 골키퍼·공격수 · 3명 지원"(2026-12-18 사용자 확정).
- * 큰 카드 대신 한 줄로만 알리고, 남은 일수는 보이지 않는다. 지원 수가 0이면 "지원 N명" 자리를 비운다.
+ * 팀 상세 홈 맨 위 띠 — "팀원 모집 중 · 골키퍼·공격수 · 20~30대 · 3명 지원"(2026-12-18 사용자 확정, 나이대는 12-21).
+ * 남은 일수는 보이지 않는다. 지원 수가 0이면 "지원 N명" 자리를 비운다.
+ * 아래에 한 줄 소개 전문을 둔다 — 목록 타일에서 두 줄로 잘린 글을 여기서 끝까지 본다(2026-12-21 사용자 선택).
+ * 누가 보는지는 부르는 쪽이 고른다(2026-12-21 사용자 결정): 가입하지 않은 사람 = 나이대·소개 전문까지,
+ * 팀장·매니저 = 예전처럼 포지션·지원 수 한 줄이고 누르면 가입 신청 관리로(href), 일반 팀원 = 띠 없음.
  */
 export function TeamRecruitStrip({ strip, bare = false }: { readonly strip: TeamRecruitStripModel; readonly bare?: boolean }) {
   const positions = strip.positionLabels.length === 0 ? '포지션 무관' : strip.positionLabels.join('·');
+  const age = strip.ageLabel ? ` · ${strip.ageLabel}` : '';
   const applicants = strip.applicantCount !== undefined && strip.applicantCount > 0 ? ` · ${strip.applicantCount}명 지원` : '';
-  return (
-    <section aria-label="팀원 모집" className={`tm-team-recruit-strip${bare ? ' tm-team-recruit-strip-bare' : ''}`}>
+  const row = (
+    <span className="tm-team-recruit-strip-row">
       <span className="tm-team-recruit-dot" aria-hidden="true" />
       <span className="tm-team-recruit-strip-title">팀원 모집 중</span>
-      <span className="tm-team-recruit-strip-sub tab-num">{positions}{applicants}</span>
+      <span className="tm-team-recruit-strip-sub tab-num">{positions}{age}{applicants}</span>
+      {strip.href ? <ChevronRightIcon size={16} aria-hidden="true" className="tm-team-recruit-strip-chevron" /> : null}
+    </span>
+  );
+  return (
+    <section aria-label="팀원 모집" className={`tm-team-recruit-strip${bare ? ' tm-team-recruit-strip-bare' : ''}${strip.href ? ' tm-team-recruit-strip-link' : ''}`}>
+      {strip.href ? (
+        <Link className="tm-team-recruit-strip-anchor tm-pressable" href={strip.href} aria-label={`팀원 모집 중 · ${positions}${applicants} · 가입 신청 관리로 가기`}>
+          {row}
+        </Link>
+      ) : row}
+      {strip.message ? <p className="tm-team-recruit-strip-message">{strip.message}</p> : null}
     </section>
   );
 }

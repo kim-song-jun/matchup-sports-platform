@@ -564,7 +564,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   const heroStatus = heroMessage ? <div className="tm-text-caption tm-complete-check tm-team-hero-message" role="status">{heroMessage}</div> : null;
   const reportMenu = model.reportable ? <ReportMenu target={{ type: 'team', id: team.id }} /> : undefined;
   // 팀원도 가입 전인 사람도 [홈 · 기록 · 정보] 탭으로 본다(2026-12-18 사용자 확정). 처음엔 모두 홈이다.
-  // 홈 = (운영진 바로가기) · 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력 · (운영진 운영 메뉴), 정보 = 가입 조건 · 참가 경기 · 멤버.
+  // 홈 = (운영진 바로가기) · (가입 안 한 사람에게만) 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력 · (운영진 운영 메뉴), 정보 = 가입 조건 · 참가 경기 · 멤버.
   const manageMore = model.manageShortcuts ? (
     <TeamManageMoreButton membersHref={model.manageShortcuts.membersHref} editHref={model.manageShortcuts.editHref} onShare={onShare} />
   ) : undefined;

@@ -134,14 +134,12 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   });
   const preferRegionId = regionPreference.status === 'ready' ? regionPreference.regionId : undefined;
   // '팀원 모집 중' 가로 줄 — 내 팀 줄과 같은 때(검색·필터·이어 보기가 아닐 때)만 싣는다. 고른 종목을 따르고,
-  // 내 포지션 → 내 지역 → 최근 시작 순서다. 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
+  // 추천 → 내 지역 → 최근 시작 순서다. 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
   const recruitingStripApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
   const recruitingPrefs = recruitingPreferences({
     profileSports: signedIn ? profile.data?.sports : undefined,
     birthDate: signedIn ? profile.data?.profile?.birthDate : undefined,
-    masterSports: sports.data ?? [],
     provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
-    sportId: selectedSportId,
   });
   const recruitingQuery = useV1RecruitingTeams({
     sportId: selectedSportId,
@@ -289,7 +287,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
         roleLabel: teamRoleLabel(team.role) ?? '멤버',
       }))
       : undefined,
-    recruitingStrip: recruitingStripApplicable ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], selectedSportId, recruitingPrefs.myPositionLabel) : undefined,
+    recruitingStrip: recruitingStripApplicable ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], selectedSportId) : undefined,
     search: searchModel,
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
     filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),
@@ -555,8 +553,15 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const detailMode = authVerified
     ? toDetailMode(query.data, eligibility.data)
     : query.data.profile.joinPolicy === 'closed' ? 'closed' : 'default';
-  // 팀원 모집 띠 — 팀원도 가입 전인 사람도 홈 맨 위에서 본다(2026-12-18).
-  const recruitStrip = buildTeamRecruitStrip(query.data, recruitSports.data ?? []);
+  // 팀원 모집 띠(2026-12-21 사용자 결정) — 가입하지 않은 사람은 나이대·한 줄 소개 전문까지,
+  // 팀장·매니저는 예전처럼 포지션·지원 수 한 줄이고 누르면 가입 신청 관리로 간다. 일반 팀원에게는 띠가 없다.
+  // 로그인 확인·seed 를 기다리는 동안은 그리지 않는다 — 팀원에게 띠가 잠깐 떴다 사라지지 않게.
+  const recruitStripBase = authPending || seeding ? undefined : buildTeamRecruitStrip(query.data, recruitSports.data ?? []);
+  const recruitStrip = !recruitStripBase
+    ? undefined
+    : authVerified && isTeamOperatorRole(query.data.viewer.role)
+      ? { ...recruitStripBase, ageLabel: null, message: '', href: `/teams/${teamId}/members?tab=requests` }
+      : detailMode === 'mine' ? undefined : recruitStripBase;
   const canViewMembers = query.data.canViewMembers && (query.data.membersVisibilityEnabled || authVerified);
 
   // 컨택 진입점 자체가 보이는 조건 — 여기서 서버의 canSendContact 로 보낼 수 있는지가 갈린다.
@@ -1714,7 +1719,6 @@ function buildRecruitingStrip(
   page: { items?: Parameters<typeof toRecruitingCard>[0][]; pageInfo?: { totalCount: number } } | undefined,
   masterSports: Parameters<typeof toRecruitingCard>[1],
   sportId: string | undefined,
-  myPositionLabel: string | undefined,
 ): TeamListViewModel['recruitingStrip'] {
   if (!page) return undefined;
   const now = new Date();
@@ -1725,7 +1729,7 @@ function buildRecruitingStrip(
     cards,
     // 종목은 싣고 가되 via=teams 로 표시해 모집 목록의 필터 수에 세지 않는다.
     moreHref: sportId ? `${RECRUITING_LIST_HREF}?sportId=${encodeURIComponent(sportId)}&via=teams` : RECRUITING_LIST_HREF,
-    // 내 포지션을 구하는 팀이 하나라도 앞에 있을 때만 안내한다.
-    myPositionLabel: myPositionLabel && cards.some((card) => card.myPosition) ? myPositionLabel : undefined,
+    // 추천 팀이 하나라도 앞에 있을 때만 안내한다.
+    recommendedFirst: cards.some((card) => card.myPosition),
   };
 }

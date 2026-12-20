@@ -68,14 +68,14 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
     });
   });
 
-  it('내 포지션·내 지역을 기준으로 읽어 가로 줄을 그리고, 전체 보기로 모집 목록에 간다', () => {
+  it('추천·내 지역을 기준으로 읽어 가로 줄을 그리고, 전체 보기로 모집 목록에 간다', () => {
     render(<TeamListPageClient />);
     expect(hookMocks.useV1RecruitingTeams).toHaveBeenLastCalledWith(
       { sportId: undefined, sort: 'my_position', preferPositions: 'ala', preferSportIds: 'sport-futsal', preferAgeGroup: undefined, preferRegionId: SEOUL.id, limit: 10 },
       { enabled: true },
     );
     const strip = screen.getByRole('region', { name: '팀원 모집 중 12' });
-    expect(within(strip).getByText('내 포지션(아라)을 구하는 팀부터 보여 줘요')).toBeInTheDocument();
+    expect(within(strip).getByText('추천 팀부터 보여 줘요')).toBeInTheDocument();
     expect(within(strip).getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/teams/recruiting');
     expect(within(strip).getByRole('link', { name: /종점FS/ })).toHaveTextContent('아라·피보');
   });

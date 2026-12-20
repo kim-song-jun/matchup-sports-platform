@@ -5590,7 +5590,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin: -8px 0 0;
 }
 
-/* 가로 줄 타일은 모든 폭에서 136px 고정이다 — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
+/* 가로 줄 타일은 모든 폭에서 160px 고정이다(2026-12-21 나이대를 한 줄에 담으려고 136→160) — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
 /* 키보드 포커스 링(2px + 간격 2px)이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고,
  * 같은 만큼 바깥 여백을 당겨 타일이 놓이는 자리는 그대로 둔다(2026-12-17 alpha에서 아래·왼쪽이 잘린 것 확인). */
 .tm-recruit-strip-row {
@@ -5607,7 +5607,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-recruit-tile {
-  flex: 0 0 136px;
+  flex: 0 0 160px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -5673,7 +5673,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   overflow-wrap: anywhere;
 }
 
-/* 구하는 포지션 줄은 타일 맨 아래에 맞춘다 — 설명이 없거나 한 줄인 타일도 줄 높이가 같다. */
+/* 구하는 포지션·나이대 줄은 타일 맨 아래에 맞춘다 — 설명이 없거나 한 줄인 타일도 줄 높이가 같다. */
 .tm-recruit-tile-pos {
   margin-top: auto;
   display: flex;
@@ -5682,11 +5682,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   min-width: 0;
   color: var(--text-body);
   font-weight: 600;
-}
-
-.tm-recruit-tile-pos-icon {
-  flex: none;
-  color: var(--blue500);
 }
 
 .tm-recruit-card {
@@ -6453,17 +6448,59 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 500;
 }
 
-/* 팀 상세 '팀원 모집 중' 한 줄 띠 — 홈 맨 위(2026-12-18). 큰 카드 대신 포지션과 지원 수만 한 줄로 알린다. 파란 틴트는 다크에서도 같은 토큰으로 맞는다. */
+/* 팀 상세 '팀원 모집 중' 띠 — 홈 맨 위(2026-12-18). 큰 카드 대신 포지션·나이대·지원 수를 한 줄로 알리고,
+ * 그 아래에 팀장이 적은 한 줄 소개 전문을 둔다(목록 타일에서 잘린 글을 여기서 끝까지 본다, 2026-12-21).
+ * 가입하지 않은 사람에게만 보인다 — 팀원에게는 띠 자체가 없다. 파란 틴트는 다크에서도 같은 토큰으로 맞는다. */
 .tm-team-recruit-strip {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   gap: var(--spacing-2);
   min-height: 44px;
   margin-top: var(--spacing-4);
-  padding: 0 var(--spacing-4);
+  padding: var(--spacing-3) var(--spacing-4);
   border-radius: var(--radius-field);
   background: var(--tint-blue);
   font-size: var(--font-size-label);
+}
+
+.tm-team-recruit-strip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.tm-team-recruit-strip-link {
+  padding: 0;
+}
+
+/* 팀장·매니저 띠는 통째로 누르는 링크다 — 44px 높이를 링크가 채운다. */
+.tm-team-recruit-strip-anchor {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--spacing-4);
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-team-recruit-strip-anchor .tm-team-recruit-strip-row {
+  flex: 1;
+}
+
+.tm-team-recruit-strip-chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-caption);
+}
+
+.tm-team-recruit-strip-message {
+  margin: 0;
+  color: var(--text-body);
+  font-size: var(--font-size-body);
+  overflow-wrap: anywhere;
 }
 
 .tm-team-recruit-strip-title {

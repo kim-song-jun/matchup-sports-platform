@@ -6,7 +6,7 @@ import { COMPETITION_ROSTER_RESYNC_TYPE } from '../../games/roster/roster-resync
 import { INQUIRY_SLACK_NOTIFICATION_TYPE } from '../../inquiries/inquiry-slack-notifier';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { LINEUP_INCLUDED_NOTIFICATION_TYPE } from '../../team-matches/team-match-lineup.service';
-import { SCHEDULE_CREATED_NOTIFICATION_TYPE } from '../../team-schedules/team-schedules.service';
+import { SCHEDULE_CHANGED_NOTIFICATION_TYPE, SCHEDULE_CREATED_NOTIFICATION_TYPE } from '../../team-schedules/team-schedules.service';
 import { WITHDRAWAL_FINALIZATION_REPORT_TYPE } from '../../users/withdrawal-finalization-report';
 import { EMAIL_DELIVERY_FAILED_TYPE } from '../../verification/email/email-delivery-failure';
 import { DAILY_METRICS_ROLLUP_SCAN_TYPE } from '../daily-metrics/daily-metrics-rollup.service';
@@ -35,7 +35,8 @@ const DEFAULT_MAX_BATCHES = 5;
 /**
  * COMPLETED 행을 지워도 되는 종류. business_key 를 다시 만드는 경로가 없거나(앞으로의 슬롯 시각, 같은
  * 트랜잭션의 새 행 id, 지금 시각의 창), 다시 만들어져도 알림·감사 쪽 고정 키가 중복을 막아야 한다. 일정 생성
- * 알림·용병 신청 알림은 알림 중복 방지가 행 id 에 묶여 있어, 같은 키를 다시 넣는 경로가 생기면 빼야 한다.
+ * 알림·시간 변경 알림(키에 일정 버전이 들어가 같은 키가 다시 만들어지지 않음)·용병 신청 알림은 알림 중복 방지가
+ * 행 id 에 묶여 있어, 같은 키를 다시 넣는 경로가 생기면 빼야 한다.
  * 목록 밖은 지우지 않는다 — 일정 리마인더(일정을 고칠 때마다 같은 키를 다시 넣음)·일정 취소 알림(대진 수정으로
  * 되살아난 일정이 다시 취소됨)은 지우면 같은 알림이 또 간다.
  */
@@ -63,6 +64,7 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   LEAGUE_ROSTER_AUTOCONFIRM_TYPE,
   LINEUP_INCLUDED_NOTIFICATION_TYPE,
   SCHEDULE_CREATED_NOTIFICATION_TYPE,
+  SCHEDULE_CHANGED_NOTIFICATION_TYPE,
   'SCHEDULE_GUEST_APPLICATION_MANAGER_NOTIFICATION',
   'GAME_RESULT_REVIEW_REMINDER',
   'GAME_RESULT_REVIEW_ESCALATION',

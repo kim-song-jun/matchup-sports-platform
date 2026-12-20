@@ -6,7 +6,7 @@ type Tx = Prisma.TransactionClient;
 const AGGREGATE_TYPE = 'V1_TEAM_SCHEDULE';
 
 /** 마감 3시간 전에 가는 자동 리마인더. 웹의 안내 문구(`scheduleAutoReminderNotice`)가 같은 값을 말한다. */
-const AUTO_REMINDER_LEAD_MS = 3 * 60 * 60 * 1000;
+export const AUTO_REMINDER_LEAD_MS = 3 * 60 * 60 * 1000;
 
 /**
  * 마감 3시간 전이 아직 오지 않았을 때만 예약 시각을 돌려준다. 마감이 3시간 안으로 가까우면 null —

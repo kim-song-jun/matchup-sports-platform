@@ -31,6 +31,7 @@ describe('completed outbox retention', () => {
     const doomed = [
       await insertEvent({ name: 'old-scan', type: 'LINEUP_REMINDER_SCAN', status: 'COMPLETED', availableDaysAgo: 40 }),
       await insertEvent({ name: 'old-inquiry', type: 'INQUIRY_SLACK_NOTIFICATION', status: 'COMPLETED', availableDaysAgo: 45 }),
+      await insertEvent({ name: 'old-schedule-changed', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: 'COMPLETED', availableDaysAgo: 400 }),
     ];
     const kept = [
       await insertEvent({ name: 'recent-scan', type: 'LINEUP_REMINDER_SCAN', status: 'COMPLETED', availableDaysAgo: 10 }),
@@ -43,7 +44,7 @@ describe('completed outbox retention', () => {
       await insertEvent({ name: 'old-retry', type: 'INQUIRY_SLACK_NOTIFICATION', status: 'RETRY', availableDaysAgo: 40 }),
       await insertEvent({ name: 'old-processing', type: 'LINEUP_REMINDER_SCAN', status: 'PROCESSING', availableDaysAgo: 40 }),
       await insertEvent({ name: 'old-poisoned', type: 'INQUIRY_SLACK_NOTIFICATION', status: 'POISONED', availableDaysAgo: 40 }),
-      // Editing a schedule re-inserts the same reminder key, and notification dedupe is tied to the row id.
+      // Editing a schedule or a backfill scan re-inserts the same reminder key, and notification dedupe is tied to the row id.
       await insertEvent({ name: 'old-rsvp-reminder', type: 'SCHEDULE_RSVP_DEADLINE_REMINDER', status: 'COMPLETED', availableDaysAgo: 400 }),
       await insertEvent({
         name: 'old-recruitment-reminder', type: 'SCHEDULE_GUEST_RECRUITMENT_CLOSE_REMINDER', status: 'COMPLETED', availableDaysAgo: 400,

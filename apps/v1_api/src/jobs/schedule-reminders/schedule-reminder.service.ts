@@ -32,6 +32,8 @@ type LockedRecruitment = {
   scheduleState: string;
   /** 밤 푸시 판정(`nightPushAllowed`)에 쓴다. */
   scheduleStartAt: Date;
+  /** 비공개(PRIVATE) 일정이면 팀장·매니저에게만 알린다. */
+  scheduleVisibility: string;
 };
 
 type GuestApplicationNotificationPayload = {
@@ -42,7 +44,7 @@ type GuestApplicationNotificationPayload = {
 
 /** 일정 생성·취소·시간 변경 알림(H1-schedule-*) outbox 행의 payload — team-schedules.service.ts 가 같은 트랜잭션에서 넣는다. */
 type ScheduleNoticePayload = { scheduleId: string; actorUserId: string };
-type ScheduleChangePayload = ScheduleNoticePayload & ScheduleTimeChange;
+type ScheduleChangePayload = ScheduleNoticePayload & ScheduleTimeChange & { version: number };
 
 type ScheduleForNotice = {
   id: string;
@@ -50,6 +52,7 @@ type ScheduleForNotice = {
   teamName: string;
   title: string;
   startAt: Date;
+  endAt: Date;
   state: string;
   visibility: string;
   cancelReason: string | null;
@@ -164,7 +167,7 @@ export class ScheduleReminderService {
     const expectedClosesAt = this.expectedRecruitmentClosesAt(claim.payload);
     if (expectedClosesAt !== undefined && recruitment.closesAt.toISOString() !== expectedClosesAt) return;
 
-    const recipients = await this.activeTeamMemberIds(tx, recruitment.teamId);
+    const recipients = await this.activeTeamMemberIds(tx, recruitment.teamId, undefined, recruitment.scheduleVisibility === 'PRIVATE');
     if (recipients.length === 0) return;
 
     await this.deliverDurableReminder(
@@ -232,19 +235,32 @@ export class ScheduleReminderService {
   };
 
   /**
-   * 일정 시간 변경: 시작·종료 시각이 바뀐 수정마다 한 건. 받는 사람은 취소 알림과 같다. 워커가 받기 전에
-   * 취소됐거나 삭제·보류된 대회·리그 경기의 일정이면 보내지 않는다. 본문은 payload 의 옛 값 → 새 값이라
-   * 연달아 고쳐도 각 알림이 그 수정의 변화를 말한다.
+   * 일정 시간 변경. 받는 사람은 취소 알림과 같다. 워커가 받기 전에 취소됐거나 삭제·보류된 대회·리그 경기의
+   * 일정이면 보내지 않는다. 연달아 고친 앞선 행은 건너뛴다 — 지금 일정 시각이 이 행의 새 시각과 다르거나(되돌림·
+   * 추가 수정), 더 나중 수정의 행이 아직 안 나갔으면 그 행이 옛 시각을 이어받아 알린다.
    */
   readonly scheduleChangedNotificationHandler: GameOperationHandler = async (claim, tx) => {
     const change = this.scheduleChangePayload(claim.payload);
     const schedule = await this.loadScheduleForNotice(tx, change.scheduleId);
     if (schedule === null || schedule.state !== 'SCHEDULED') return;
+    if (schedule.startAt.getTime() !== change.startAt.getTime() || schedule.endAt.getTime() !== change.endAt.getTime()) return;
+    if (await this.hasLaterUnsentChange(tx, claim.type, change)) return;
     if (await isScheduleOutsideLiveCompetition(tx, schedule.id)) return;
 
     const recipients = await this.scheduleAudience(tx, schedule, change.actorUserId);
     await this.deliverScheduleNotice(tx, claim, 'team_schedule_changed', schedule, recipients, scheduleTimeChangeText(change));
   };
+
+  private async hasLaterUnsentChange(tx: Prisma.TransactionClient, type: string, change: ScheduleChangePayload): Promise<boolean> {
+    const unsent = await tx.v1OutboxEvent.findMany({
+      where: { aggregateId: change.scheduleId, type, status: { in: ['PENDING', 'RETRY'] } },
+      select: { payload: true },
+    });
+    return unsent.some((row) => {
+      const version = (row.payload as { version?: unknown } | null)?.version;
+      return typeof version === 'number' && version > change.version;
+    });
+  }
 
   /**
    * 일정 취소·시간 변경을 알릴 사람: '불참'이라고 답한 사람과 일정을 고친 본인을 뺀 활성 멤버 + 승인된 용병.
@@ -292,7 +308,7 @@ export class ScheduleReminderService {
   private async loadScheduleForNotice(tx: Prisma.TransactionClient, scheduleId: string): Promise<ScheduleForNotice | null> {
     const schedule = await tx.v1TeamSchedule.findUnique({
       where: { id: scheduleId },
-      select: { id: true, teamId: true, title: true, startAt: true, state: true, visibility: true, cancelReason: true },
+      select: { id: true, teamId: true, title: true, startAt: true, endAt: true, state: true, visibility: true, cancelReason: true },
     });
     if (schedule === null) return null;
     const team = await tx.v1Team.findUnique({ where: { id: schedule.teamId }, select: { name: true } });
@@ -456,13 +472,17 @@ export class ScheduleReminderService {
       }
       return parsed;
     };
-    return {
-      ...base,
+    const times = {
       previousStartAt: instant('previousStartAt'),
       previousEndAt: instant('previousEndAt'),
       startAt: instant('startAt'),
       endAt: instant('endAt'),
     };
+    const version = raw.version;
+    if (typeof version !== 'number' || !Number.isInteger(version)) {
+      throw new Error('Schedule change payload requires an integer version');
+    }
+    return { ...base, ...times, version };
   }
 
   private guestApplicationPayload(payload: unknown): GuestApplicationNotificationPayload {
@@ -499,7 +519,8 @@ export class ScheduleReminderService {
     const rows = await tx.$queryRaw<LockedRecruitment[]>`
       SELECT recruitment.id, recruitment.schedule_id AS "scheduleId", recruitment.state::text AS state,
              recruitment.closes_at AS "closesAt", schedule.team_id AS "teamId",
-             schedule.state::text AS "scheduleState", schedule.start_at AS "scheduleStartAt"
+             schedule.state::text AS "scheduleState", schedule.start_at AS "scheduleStartAt",
+             schedule.visibility::text AS "scheduleVisibility"
       FROM v1_schedule_guest_recruitments recruitment
       INNER JOIN v1_team_schedules schedule ON schedule.id = recruitment.schedule_id
       WHERE recruitment.schedule_id = ${scheduleId}

@@ -93,9 +93,25 @@ async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', sche
   });
 }
 
+/** 연달아 고치는 동안 알림이 나가지 않게 늦춘다 — 마지막 수정만 알린다(앞선 행은 워커가 건너뛴다). */
+const SCHEDULE_CHANGE_NOTICE_DELAY_MS = 60_000;
+
+const sameInstant = (a: Date, b: Date): boolean => a.getTime() === b.getTime();
+
+/** 아직 안 나간 시간 변경 알림 행에 실린 「알리기 전 시각」. 형식이 맞지 않으면 null. */
+function announcedPrevious(payload: unknown): { startAt: Date; endAt: Date } | null {
+  const raw = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, unknown>;
+  const startAt = typeof raw.previousStartAt === 'string' ? new Date(raw.previousStartAt) : null;
+  const endAt = typeof raw.previousEndAt === 'string' ? new Date(raw.previousEndAt) : null;
+  if (startAt === null || endAt === null || Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) return null;
+  return { startAt, endAt };
+}
+
 /**
  * 시작·종료 시각이 바뀐 수정만 알린다. 이미 끝난 일정으로 바뀌면 헛걸음이 생기지 않으니 보내지 않는다.
  * 키에 새 버전이 들어가 수정마다 한 건씩이고, 옛 시각은 워커가 일정 행에서 다시 읽을 수 없어 payload 에 싣는다.
+ * 아직 안 나간 알림이 있으면 그 행의 옛 시각을 이어받아(A→B→C 는 A→C 한 건) 알리고, 처음 시각으로 되돌렸으면
+ * 알릴 변화가 없어 행을 만들지 않는다. 앞선 행은 워커가 건너뛴다.
  */
 async function enqueueScheduleChangedNotice(
   tx: Tx,
@@ -108,8 +124,15 @@ async function enqueueScheduleChangedNotice(
   },
 ): Promise<void> {
   const { previous, next } = input;
-  const changed = previous.startAt.getTime() !== next.startAt.getTime() || previous.endAt.getTime() !== next.endAt.getTime();
-  if (!changed || next.endAt.getTime() <= Date.now()) return;
+  if (sameInstant(previous.startAt, next.startAt) && sameInstant(previous.endAt, next.endAt)) return;
+  if (next.endAt.getTime() <= Date.now()) return;
+  const unsent = await tx.v1OutboxEvent.findFirst({
+    where: { aggregateId: input.scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE, status: { in: ['PENDING', 'RETRY'] } },
+    orderBy: { createdAt: 'asc' },
+    select: { payload: true },
+  });
+  const announced = (unsent === null ? null : announcedPrevious(unsent.payload)) ?? previous;
+  if (sameInstant(announced.startAt, next.startAt) && sameInstant(announced.endAt, next.endAt)) return;
   await tx.v1OutboxEvent.createMany({
     data: [
       {
@@ -120,11 +143,13 @@ async function enqueueScheduleChangedNotice(
         payload: {
           scheduleId: input.scheduleId,
           actorUserId: input.actorUserId,
-          previousStartAt: previous.startAt.toISOString(),
-          previousEndAt: previous.endAt.toISOString(),
+          version: input.version,
+          previousStartAt: announced.startAt.toISOString(),
+          previousEndAt: announced.endAt.toISOString(),
           startAt: next.startAt.toISOString(),
           endAt: next.endAt.toISOString(),
         },
+        availableAt: new Date(Date.now() + SCHEDULE_CHANGE_NOTICE_DELAY_MS),
       },
     ],
     skipDuplicates: true,

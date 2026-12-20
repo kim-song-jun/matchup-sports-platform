@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { GameOperationHandler } from '../v1-game-operations-worker.service';
+import { enqueueMissingAutoReminders } from './backfill-auto-reminders';
 
 export const TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE = 'TEAM_SCHEDULE_AUTO_COMPLETE_SCAN';
 
@@ -18,6 +19,7 @@ export const AUTO_COMPLETE_GRACE_MS = 24 * 60 * 60 * 1000;
  * - 직접 「완료 처리」할 때(`TeamSchedulesService.complete`)와 같이 열려 있는 용병 모집은 닫는다. 알림은 보내지 않는다.
  *
  * 라인업 리마인더·상대 없는 팀매치 취소와 같은 자기 예약 스캔이다 — 스캔이 끝날 때 다음 스캔을 outbox 행으로 예약한다.
+ * 같은 스캔이 예약 행이 빠진 마감의 자동 리마인더도 채운다({@link enqueueMissingAutoReminders}).
  */
 export class TeamScheduleAutoCompleteService {
   constructor(private readonly prisma: PrismaService) {}
@@ -27,6 +29,7 @@ export class TeamScheduleAutoCompleteService {
     const now = new Date();
     await this.prisma.$transaction((scheduleTx) => scheduleNextScheduleAutoCompleteScan(scheduleTx, now));
     await completeEndedSchedules(tx, now);
+    await enqueueMissingAutoReminders(tx);
   };
 }
 

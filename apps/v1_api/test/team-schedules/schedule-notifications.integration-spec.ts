@@ -133,6 +133,8 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
         endAt: nextEnd.toISOString(),
       },
     });
+    // 연달아 고치는 동안 나가지 않게 잠깐 늦춰서 예약한다.
+    expect(row.availableAt.getTime()).toBeGreaterThan(Date.now() + 30_000);
 
     await runOutbox(row.businessKey, (claim, tx) => handlers.scheduleChangedNotificationHandler(claim, tx));
     const notices = await noticesFor(created.id, '일정 시간이 바뀌었어요');
@@ -149,5 +151,57 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
     const pastStart = new Date(Date.now() - 2 * DAY);
     await edit(2, { startAt: pastStart.toISOString(), endAt: new Date(pastStart.getTime() + HOUR).toISOString() });
     expect(await changedRows()).toHaveLength(1);
+  });
+
+  it('연달아 고치면 한 건으로 합쳐 처음 시각 → 마지막 시각을 알리고, 처음 시각으로 되돌리면 알리지 않는다', async () => {
+    const DAY = 24 * 60 * 60 * 1_000;
+    const HOUR = 60 * 60 * 1_000;
+    const make = async (title: string) => {
+      const startAt = new Date(Date.now() + 8 * DAY);
+      const endAt = new Date(startAt.getTime() + 2 * HOUR);
+      const created = (await service.create(
+        authUser(ids.owner),
+        ids.team,
+        { title, type: 'TRAINING', startAt: startAt.toISOString(), endAt: endAt.toISOString(), timezone: 'Asia/Seoul' },
+        `h1-chain-create-${randomUUID()}`,
+      )) as { id: string };
+      return { id: created.id, startAt, endAt };
+    };
+    const move = (scheduleId: string, expectedVersion: number, startAt: Date) =>
+      service.update(
+        authUser(ids.owner),
+        ids.team,
+        scheduleId,
+        { expectedVersion, startAt: startAt.toISOString(), endAt: new Date(startAt.getTime() + 2 * HOUR).toISOString() },
+        `h1-chain-${randomUUID()}`,
+      );
+    const changedKeys = async (scheduleId: string) =>
+      (await prisma.v1OutboxEvent.findMany({ where: { aggregateId: scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE }, orderBy: { businessKey: 'asc' } })).map((row) => row.businessKey);
+    const deliver = (businessKey: string) => runOutbox(businessKey, (claim, tx) => handlers.scheduleChangedNotificationHandler(claim, tx));
+
+    // A→B→C: 앞선 행은 건너뛰고 마지막 행이 A→C 를 한 번 알린다.
+    const chain = await make('연속 수정');
+    await move(chain.id, 0, new Date(chain.startAt.getTime() + HOUR));
+    await move(chain.id, 1, new Date(chain.startAt.getTime() + 2 * HOUR));
+    const [first, last] = await changedKeys(chain.id);
+    expect(first).toBe(`schedule:${chain.id}:changed-notification:1`);
+    expect(last).toBe(`schedule:${chain.id}:changed-notification:2`);
+    expect((await prisma.v1OutboxEvent.findUniqueOrThrow({ where: { businessKey: last } })).payload).toMatchObject({
+      previousStartAt: chain.startAt.toISOString(),
+      startAt: new Date(chain.startAt.getTime() + 2 * HOUR).toISOString(),
+    });
+    await deliver(first);
+    expect(await noticesFor(chain.id, '일정 시간이 바뀌었어요')).toHaveLength(0);
+    await deliver(last);
+    expect(await noticesFor(chain.id, '일정 시간이 바뀌었어요')).toHaveLength(2);
+
+    // A→B→A: 되돌린 수정은 행을 만들지 않고, 앞선 행은 일정이 이미 처음 시각이라 건너뛴다.
+    const reverted = await make('되돌린 수정');
+    await move(reverted.id, 0, new Date(reverted.startAt.getTime() + HOUR));
+    await move(reverted.id, 1, reverted.startAt);
+    const keys = await changedKeys(reverted.id);
+    expect(keys).toHaveLength(1);
+    await deliver(keys[0]);
+    expect(await noticesFor(reverted.id, '일정 시간이 바뀌었어요')).toHaveLength(0);
   });
 });

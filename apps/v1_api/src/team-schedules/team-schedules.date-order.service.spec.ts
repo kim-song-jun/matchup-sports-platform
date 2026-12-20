@@ -32,7 +32,7 @@ async function setup(overrides: Partial<V1TeamSchedule> = {}) {
       create: jest.fn().mockResolvedValue(schedule),
       findUniqueOrThrow: jest.fn().mockResolvedValue(schedule),
     },
-    v1OutboxEvent: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    v1OutboxEvent: { createMany: jest.fn().mockResolvedValue({ count: 1 }), findFirst: jest.fn().mockResolvedValue(null) },
     v1IdempotencyRecord: {
       findUnique: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'record-1' }),
@@ -260,8 +260,15 @@ describe('TeamSchedulesService time-change notice', () => {
       .flatMap(([args]) => args.data as Array<{ type: string; businessKey: string; payload: unknown }>)
       .filter((row) => row.type === 'SCHEDULE_CHANGED_NOTIFICATION');
 
-  async function update(patch: Partial<UpdateScheduleDto>, next: { startAt?: string; endAt?: string } = {}) {
-    const { service, tx, schedule } = await setup();
+  /** `unsent`: 이 일정에 아직 안 나간 시간 변경 알림 행의 payload(없으면 처음 고치는 것). */
+  async function update(
+    patch: Partial<UpdateScheduleDto>,
+    next: { startAt?: string; endAt?: string } = {},
+    unsent?: unknown,
+    stored: Partial<V1TeamSchedule> = {},
+  ) {
+    const { service, tx, schedule } = await setup(stored);
+    tx.v1OutboxEvent.findFirst.mockResolvedValue(unsent === undefined ? null : { payload: unsent });
     tx.v1TeamSchedule.findUniqueOrThrow.mockResolvedValueOnce(schedule).mockResolvedValue({
       ...schedule, ...(next.startAt ? { startAt: new Date(next.startAt) } : {}), ...(next.endAt ? { endAt: new Date(next.endAt) } : {}), version: 1,
     });
@@ -285,13 +292,43 @@ describe('TeamSchedulesService time-change notice', () => {
         payload: {
           scheduleId: 'schedule-1',
           actorUserId: 'manager-1',
+          version: 1,
           previousStartAt: schedule.startAt.toISOString(),
           previousEndAt: schedule.endAt.toISOString(),
           startAt: new Date(patch.startAt).toISOString(),
           endAt: new Date(patch.endAt).toISOString(),
         },
+        availableAt: new Date(FIXED_NOW + 60_000),
       },
     ]);
+  });
+
+  it('아직 안 나간 알림이 있으면 그 행의 옛 시각을 이어받아 한 건으로 알린다(A→B→C 는 A→C)', async () => {
+    const original = { previousStartAt: '2026-10-08T01:00:00.000Z', previousEndAt: '2026-10-08T02:00:00.000Z' };
+    const patch = { startAt: '2026-10-09T12:00:00+09:00', endAt: '2026-10-09T13:00:00+09:00' };
+    const b = { startAt: new Date('2026-10-08T05:00:00.000Z'), endAt: new Date('2026-10-08T06:00:00.000Z') };
+    const { tx } = await update(patch, patch, { ...original, startAt: b.startAt.toISOString(), endAt: b.endAt.toISOString() }, b);
+
+    expect(tx.v1OutboxEvent.findFirst).toHaveBeenCalledWith({
+      where: { aggregateId: 'schedule-1', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: { in: ['PENDING', 'RETRY'] } },
+      orderBy: { createdAt: 'asc' },
+      select: { payload: true },
+    });
+    expect(changedRows(tx)).toHaveLength(1);
+    expect(changedRows(tx)[0].payload).toMatchObject({ ...original, startAt: new Date(patch.startAt).toISOString() });
+  });
+
+  it('처음 시각으로 되돌린 수정(A→B→A)은 알릴 변화가 없어 알림 행을 만들지 않는다', async () => {
+    const original = { previousStartAt: new Date(createDto.startAt).toISOString(), previousEndAt: new Date(createDto.endAt).toISOString() };
+    const b = { startAt: new Date('2026-10-09T03:00:00.000Z'), endAt: new Date('2026-10-09T04:00:00.000Z') };
+    const { tx } = await update(
+      { startAt: createDto.startAt, endAt: createDto.endAt },
+      {},
+      { ...original, startAt: b.startAt.toISOString(), endAt: b.endAt.toISOString() },
+      b,
+    );
+
+    expect(changedRows(tx)).toHaveLength(0);
   });
 
   it('종료 시각만 바꿔도 알린다', async () => {

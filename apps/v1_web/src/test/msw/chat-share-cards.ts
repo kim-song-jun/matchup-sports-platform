@@ -56,6 +56,60 @@ const BASE: Record<V1ChatShareKind, Omit<V1ChatShareCard, 'live' | 'viewer'>> = 
     image: { url: '/uploads/team-1-logo.png', shape: 'avatar' },
     rsvp: null,
   },
+  // The four kinds below exist only from a pasted address, so they are stored with `source: 'link'`.
+  team_invite: {
+    kind: 'team_invite',
+    targetId: 'invite-link-1',
+    title: '강남 FC',
+    startAt: null,
+    place: null,
+    sub: '서울 강남구',
+    // A placeholder, not a real token shape: nothing here may look like a live invite.
+    route: '/invite/test-token-not-a-real-invite',
+    source: 'link',
+    sport: { code: 'futsal' },
+    image: { url: '/uploads/team-1-logo.png', shape: 'avatar' },
+    rsvp: null,
+  },
+  tournament: {
+    kind: 'tournament',
+    targetId: 'tournament-1',
+    title: '제3회 팀밋컵 풋살 대회',
+    startAt: '2027-01-17T01:00:00.000Z',
+    place: '서울월드컵 보조구장',
+    sub: null,
+    route: '/tournaments/tournament-1',
+    source: 'link',
+    sport: { code: 'futsal' },
+    image: { url: '/uploads/tournament-1.jpg', shape: 'wide' },
+    rsvp: null,
+  },
+  fixture: {
+    kind: 'fixture',
+    targetId: 'fixture-1',
+    title: '강남 FC vs 송파 유나이티드',
+    startAt: '2027-01-17T03:00:00.000Z',
+    place: 'A구장',
+    sub: '제3회 팀밋컵 풋살 대회',
+    route: '/tournaments/tournament-1/matches/fixture-1',
+    source: 'link',
+    sport: { code: 'futsal' },
+    image: null,
+    rsvp: null,
+  },
+  player_card: {
+    kind: 'player_card',
+    targetId: 'user-1',
+    title: '민수',
+    startAt: null,
+    place: null,
+    sub: null,
+    route: '/users/user-1/card',
+    source: 'link',
+    sport: null,
+    image: { url: '/uploads/user-1.jpg', shape: 'avatar' },
+    rsvp: null,
+  },
 };
 
 const RECRUITING_LIVE: Partial<Record<V1ChatShareKind, Partial<V1ChatShareCardLive>>> = {
@@ -67,6 +121,14 @@ const RECRUITING_LIVE: Partial<Record<V1ChatShareKind, Partial<V1ChatShareCardLi
     recruitment: { positions: ['골키퍼', '수비수'], ageGroups: ['20대', '30대'], message: '주말 저녁에 같이 뛰실 분 환영해요', endsAt: '2027-01-10T14:59:59.000Z' },
   },
   team_schedule: { deadlineAt: '2026-12-25T14:59:59.000Z' },
+  team_invite: {
+    deadlineAt: '2026-12-24T14:59:59.000Z',
+    // What the server sends for an invite: only the expiry means anything, the numbers are placeholders.
+    extra: { overall: null, appearances: 0, tier: null, expiresAt: '2026-12-24T14:59:59.000Z' },
+  },
+  tournament: { capacity: { filled: 6, total: 12 }, deadlineAt: '2026-12-30T14:59:59.000Z' },
+  // A player card is always `open`; its numbers are the ones stored when it was shared.
+  player_card: { extra: { overall: 78, appearances: 12, tier: 'silver', expiresAt: null } },
 };
 
 /** One share card as `GET /chat/rooms/:id/messages` returns it: the stored snapshot with the read-time overlay on top. */
@@ -103,6 +165,10 @@ export function unavailableChatShareCardFixture(kind: V1ChatShareKind): V1ChatSh
     match: { title: '볼 수 없는 매치', route: '/matches' },
     team_match: { title: '볼 수 없는 팀 매치', route: '/team-matches' },
     team: { title: '볼 수 없는 팀', route: '/teams' },
+    team_invite: { title: '볼 수 없는 초대', route: '/teams' },
+    tournament: { title: '볼 수 없는 대회', route: '/tournaments' },
+    fixture: { title: '볼 수 없는 경기', route: '/tournaments' },
+    player_card: { title: '볼 수 없는 선수 카드', route: '/home' },
   };
   const { sub, ...shown } = hidden[kind];
   return chatShareCardFixture(kind, 'unavailable', { ...shown, startAt: null, place: null, sub: sub ?? null, sport: null, image: null });

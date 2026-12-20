@@ -51,7 +51,7 @@ import type {
   V1CurrentSignupTerms,
   V1CurrentTerms,
   V1ChatMessageSendResult,
-  V1ChatShareKind,
+  V1ChatSharePickableKind,
   V1ChatFileUploadResult,
   V1ChatRoom,
   V1ChatRoomDetail,
@@ -2842,7 +2842,7 @@ export function useV1SendChatMessage(roomId: string) {
     // 텍스트 또는 사진(내가 올린 업로드 경로) 중 하나 — 서버가 둘 다·둘 다 없음을 400 으로 막는다.
     // clientMessageId 는 본문이 아니라 헤더로 간다: 새 본문 필드는 옛 API 의 ValidationPipe 가 400 으로 거절한다.
     mutationFn: ({ clientMessageId, ...body }: (
-      { content: string } | { imageUrl: string } | { share: { kind: V1ChatShareKind; targetId: string } } | { fileId: string }
+      { content: string } | { imageUrl: string } | { share: { kind: V1ChatSharePickableKind; targetId: string } } | { fileId: string }
     ) & { clientMessageId?: string }) =>
       v1Post<V1ChatMessageSendResult>(
         `/chat/rooms/${roomId}/messages`,

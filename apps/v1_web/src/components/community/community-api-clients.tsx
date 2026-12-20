@@ -39,7 +39,7 @@ import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './com
 import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
 import { useChatShareCandidates } from './use-chat-share-sheet';
-import { toChatShareCardModel } from '@/lib/chat-share-card';
+import { isAddressOnlyText, toChatShareCardModel } from '@/lib/chat-share-card';
 import { chatRoomContextSub, chatRoomDestinationLabel, chatRoomTypeLabel } from '@/lib/chat-route';
 import { displayInitials } from '@/lib/display-initials';
 import { MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
@@ -648,7 +648,12 @@ function toChatMessageModel(message: V1ChatMessage, roomId: string): ChatRoomVie
             kind: 'share' as const,
             share: message.shareCard ? toChatShareCardModel(message.shareCard) : null,
           }
-        : {}),
+        : message.shareCard
+          ? {
+              share: toChatShareCardModel(message.shareCard),
+              ...(message.content !== null && isAddressOnlyText(message.content) ? { textIsAddress: true } : {}),
+            }
+          : {}),
   };
 }
 

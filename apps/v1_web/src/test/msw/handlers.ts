@@ -10,7 +10,7 @@ import isISO8601 from 'validator/lib/isISO8601';
 import isEmail from 'validator/lib/isEmail';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { randomUuid } from '@/lib/uuid';
-import type { CursorPage, V1ChatMessage, V1ChatShareKind, V1TournamentField, V1PlaceView } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1ChatSharePickableKind, V1TournamentField, V1PlaceView } from '@/types/api';
 import { chatShareCardFixture, chatShareRoomSnapshot } from './chat-share-cards';
 import type { SharedRecord } from '@/hooks/use-team-match-record';
 import type { GameLineup } from '@/types/game-operations';
@@ -1149,7 +1149,7 @@ export const v1MswHandlers = [
   http.get(`${api}/chat/rooms/:roomId/messages`, ({ params, request }) =>
     ok(chatMessagesPage((v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture).items, new URL(request.url).searchParams))),
   http.post(`${api}/chat/rooms/:roomId/messages`, async ({ params, request }) => {
-    const body = await request.json() as { content?: string; imageUrl?: string; share?: { kind: V1ChatShareKind; targetId: string }; fileId?: string };
+    const body = await request.json() as { content?: string; imageUrl?: string; share?: { kind: V1ChatSharePickableKind; targetId: string }; fileId?: string };
     const clientMessageId = request.headers.get('x-client-message-id');
     const roomMessages = v1ChatMessagesByRoomFixture[String(params.roomId)] ?? v1ChatMessagesFixture;
     // Like the server: a resend of a stored attempt answers with that message instead of adding another.

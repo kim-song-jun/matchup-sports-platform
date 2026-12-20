@@ -143,3 +143,102 @@ describe('ChatShareCard — 연달아 보낸 둘째 카드', () => {
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
   });
 });
+
+describe('ChatShareCard — 주소로 만들어진 네 종류', () => {
+  it('팀 초대: 팀원이 아니면 가입 신청 버튼, 링크는 초대 경로이고 그 경로 글자는 화면에 찍히지 않는다', () => {
+    const { container } = renderCard(chatShareCardFixture('team_invite', 'open'));
+
+    const link = screen.getByRole('link');
+    expect(link).toHaveAccessibleName('가입 신청하러 가기, 강남 FC');
+    expect(link).toHaveAttribute('href', '/invite/test-token-not-a-real-invite');
+    expect(screen.getByText('초대 유효')).toBeInTheDocument();
+    expect(screen.getByText('초대 만료 D-3')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('test-token');
+    expect(container.querySelector('.tm-chat-share-card-head img')).not.toBeNull();
+  });
+
+  it('팀 초대: 이미 팀원이면 가입 신청을 권하지 않고 내 팀이라고 말한다', () => {
+    renderCard(chatShareCardFixture('team_invite', 'open', { viewer: { code: 'team_member' } }));
+
+    expect(screen.getByRole('link')).toHaveAccessibleName('자세히 보기, 강남 FC');
+    expect(screen.getByText('내 팀')).toBeInTheDocument();
+  });
+
+  it.each(['expired', 'revoked'] as const)('팀 초대가 %s 면 링크 없는 한 줄이고 초대 경로가 어디에도 남지 않는다', (state) => {
+    const { container } = renderCard(chatShareCardFixture('team_invite', state, { route: '/teams' }));
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(container.textContent).toContain('팀 초대예요');
+    expect(container.innerHTML).not.toContain('/invite/');
+  });
+
+  it('대회·리그: 참가 팀 수와 접수 마감을 글자로, 버튼은 참가 신청', () => {
+    renderCard(chatShareCardFixture('tournament', 'open'));
+
+    expect(screen.getByRole('link')).toHaveAccessibleName('참가 신청하러 가기, 제3회 팀밋컵 풋살 대회');
+    expect(screen.getByText('접수 중')).toBeInTheDocument();
+    expect(screen.getByText('6/12팀 참가')).toBeInTheDocument();
+    expect(screen.getByText('접수 마감 D-9')).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: '제3회 팀밋컵 풋살 대회' }).querySelector('img.tm-chat-share-card-media')).not.toBeNull();
+  });
+
+  it('경기: 공식 결과는 맨 위 글자 줄이고, 진행 중이면 파란 진행 중 칩과 현재 점수다', () => {
+    const ended = renderCard(chatShareCardFixture('fixture', 'ended', { live: { score: { home: 2, away: 1 } } }));
+    expect(screen.getByText('결과 2 : 1')).toBeInTheDocument();
+    expect(screen.getByText('종료')).toBeInTheDocument();
+    expect(screen.getByText('제3회 팀밋컵 풋살 대회')).toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAccessibleName('경기 보기, 강남 FC vs 송파 유나이티드');
+    // No photo: the sport glyph head, like a team match.
+    expect(ended.container.querySelector('.tm-chat-share-tile-head')).toHaveAttribute('aria-hidden', 'true');
+    ended.unmount();
+
+    renderCard(chatShareCardFixture('fixture', 'live', { live: { score: { home: 1, away: 0 } } }));
+    expect(screen.getByText('진행 중')).toBeInTheDocument();
+    expect(screen.getByText('현재 1 : 0')).toBeInTheDocument();
+  });
+
+  it('경기: 결과를 감춘 경기는 결과 줄 없이 그려진다', () => {
+    renderCard(chatShareCardFixture('fixture', 'ended'));
+
+    expect(screen.queryByText(/^(결과|현재) /)).not.toBeInTheDocument();
+  });
+
+  it('선수 카드: 공유한 날의 기록과 그 사실을 말하고, 사진이 없어도 종목 아이콘이 아니라 사람 아바타다', () => {
+    const withPhoto = renderCard(chatShareCardFixture('player_card', 'open'));
+    expect(screen.getByRole('link')).toHaveAccessibleName('카드 보기, 민수');
+    expect(screen.getByText('종합 78 · 실버 · 출전 12경기')).toBeInTheDocument();
+    expect(screen.getByText('공유할 때의 기록이에요')).toBeInTheDocument();
+    expect(withPhoto.container.querySelector('.tm-chat-share-card-head img')).not.toBeNull();
+    expect(withPhoto.container.querySelector('.tm-chat-share-tile-head')).toBeNull();
+    withPhoto.unmount();
+
+    const noPhoto = renderCard(chatShareCardFixture('player_card', 'open', { image: null }));
+    expect(noPhoto.container.querySelector('.tm-chat-share-tile-head')).toBeNull();
+    expect(noPhoto.container.querySelector('.tm-chat-share-card-head svg')).not.toBeNull();
+  });
+
+  it('숨긴 선수 카드는 링크 없는 한 줄이다 — 서버가 준 /home 은 갈 곳이 아니다', () => {
+    renderCard(unavailableChatShareCardFixture('player_card'));
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText('볼 수 없는 선수 카드예요')).toBeInTheDocument();
+  });
+
+  it('볼 수 없는 대회·경기는 한 줄이고 대회 목록으로 간다', () => {
+    renderCard(unavailableChatShareCardFixture('fixture'));
+
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/tournaments');
+    expect(screen.getByRole('link')).toHaveTextContent('볼 수 없는 경기예요');
+  });
+
+  it('연달아 보낸 선수 카드의 작은 행도 사람 아바타와 기록 요약을 가진다', () => {
+    const { container } = renderCard(chatShareCardFixture('player_card', 'open'), true);
+
+    const row = screen.getByRole('link');
+    expect(row).toHaveAttribute('href', '/users/user-1/card');
+    expect(row).toHaveTextContent('민수');
+    expect(row).toHaveTextContent('종합 78 · 실버 · 출전 12경기');
+    expect(container.querySelector('.tm-chat-share-thumb img')).not.toBeNull();
+  });
+});

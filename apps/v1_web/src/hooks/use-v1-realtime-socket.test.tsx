@@ -597,6 +597,8 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     // The room-level snapshot has no per-viewer `live`/`viewer`; only a read can overlay the card for this viewer.
     ['상태가 덧입혀지기 전의 공유 카드', event('sh-1', '2026-12-20T10:01:00.000Z', { messageType: 'share', content: '[공유]', shareCard: chatShareRoomSnapshot(chatShareCardFixture('match')) })],
     ['옛 서버의 일곱 칸짜리 공유 카드', event('sh-2', '2026-12-20T10:01:00.000Z', { messageType: 'share', content: '[공유]', shareCard: legacyChatShareCardFixture('match') })],
+    // A pasted address is a `text` message; its card is only the room snapshot too.
+    ['상태가 덧입혀지기 전의 주소 카드가 붙은 글', event('lk-1', '2026-12-20T10:01:00.000Z', { content: '/tournaments/tournament-1', shareCard: chatShareRoomSnapshot(chatShareCardFixture('tournament')) })],
   ])('%s 은 그 메시지만 예전처럼 방을 다시 받는다', async (_name, payload) => {
     const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
     const { page, settle, cleanup } = await mountRoom(server);
@@ -619,6 +621,40 @@ describe('chat:message 를 캐시에 바로 반영', () => {
 
     expect(page()?.items[0]).toMatchObject({ messageId: 'sh-3', messageType: 'share', shareCard: card });
     expect(server.reads).toEqual({ detail: 1, messages: 1 });
+    cleanup();
+  });
+
+  it('상태가 덧입혀진 카드가 붙은 글도 바로 넣고 다시 받지 않는다', async () => {
+    const server: Server = { messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')], rooms: [], reads: {} };
+    const { page, settle, cleanup } = await mountRoom(server);
+    const card = chatShareCardFixture('fixture', 'live');
+
+    listeners['chat:message'](event('lk-2', '2026-12-20T10:01:00.000Z', { content: '지금 경기 해요 /tournaments/tournament-1/matches/fixture-1', shareCard: card }));
+    await settle();
+
+    expect(page()?.items[0]).toMatchObject({ messageId: 'lk-2', messageType: 'text', shareCard: card });
+    expect(server.reads).toEqual({ detail: 1, messages: 1 });
+    cleanup();
+  });
+
+  it('카드가 붙은 글의 방 목록 미리보기는 서버에서 다시 받는다 — 소켓 본문에는 초대 주소가 그대로 있다', async () => {
+    const server: Server = {
+      messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')],
+      rooms: [roomItem('room-1', 0, 'b-0', '2026-12-20T10:00:00.000Z')],
+      reads: {},
+    };
+    const { queryClient, settle, cleanup } = await mountRoom(server, { list: true });
+    const list = () => queryClient.getQueryData<CursorPage<V1ChatRoom>>([...v1Keys.chatRooms(), 'list', { limit: 50 }]);
+    const deliver = (payload: unknown) => mockSocket.on.mock.calls.filter(([name]) => name === 'chat:message').forEach(([, handler]) => handler(payload));
+    // What the list read returns once the server has stored the message: the preview with the invite path masked.
+    server.rooms = [{ ...roomItem('room-1', 1, 'lk-3', '2026-12-20T10:01:00.000Z'), lastMessage: { messageId: 'lk-3', contentPreview: '/invite/[redacted]', sentAt: '2026-12-20T10:01:00.000Z' } }];
+
+    deliver(event('lk-3', '2026-12-20T10:01:00.000Z', { content: '/invite/test-token-not-a-real-invite', shareCard: chatShareRoomSnapshot(chatShareCardFixture('team_invite')) }));
+    await settle();
+
+    expect(server.reads.list).toBe(2);
+    expect(list()?.items[0].lastMessage?.contentPreview).toBe('/invite/[redacted]');
+    expect(JSON.stringify(list())).not.toContain('test-token');
     cleanup();
   });
 

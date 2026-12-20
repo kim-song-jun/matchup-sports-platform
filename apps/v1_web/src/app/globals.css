@@ -9057,6 +9057,22 @@ textarea.tm-chat-input-placeholder::placeholder {
   box-shadow: none;
 }
 
+/* A text bubble with its card under it: one block, so the time and read count sit beside the last bubble. */
+.tm-chat-bubble-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tm-chat-bubble-stack-me {
+  align-items: flex-end;
+}
+
+.tm-chat-bubble-stack-other {
+  align-items: flex-start;
+}
+
 /* The card takes the bubble's full width (max-width still narrows it); photo, one-line and compact row share that width. */
 .tm-chat-bubble.tm-chat-bubble-card {
   width: 286px;
@@ -9218,6 +9234,26 @@ textarea.tm-chat-input-placeholder::placeholder {
 .tm-chat-share-card-fact svg {
   flex: none;
   margin-top: 1px;
+}
+
+/* A fixture's result is the card's main number: body weight, and tabular so a 1 does not shift the digits next to it. */
+.tm-chat-share-card-fact-score {
+  color: var(--text-strong);
+  font-size: var(--font-size-body-sm);
+  line-height: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-chat-share-card-fact-score svg {
+  margin-top: 3px;
+}
+
+.tm-chat-share-card-caption {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 16px;
 }
 
 .tm-chat-share-card-action {

@@ -2450,6 +2450,8 @@ model V1Notification {
   mergedCount     Int                      @default(1) @map("merged_count")
   /// 이 행의 채팅 푸시를 보낼 시각. 같은 방 메시지를 한 푸시로 모으는 동안만 차 있고, 워커가 보내며 비운다.
   pushDueAt       DateTime?                @map("push_due_at")
+  /// 이 행의 채팅 푸시가 기기에 닿았을(또는 받을 기기가 없던) 때의 합친 수. 같은 내용을 다시 보내지 않게 다음 발송 시도가 본다.
+  pushedMergedCount Int?                   @map("pushed_merged_count")
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
 

@@ -3,7 +3,7 @@ import { V1ApnsEnvironment, V1PushPlatform } from '@prisma/client';
 import { connect, constants, ClientHttp2Session } from 'node:http2';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { ApnsProviderToken } from './apns-provider-token';
-import { NativePushAdapter, NativePushPayload, NativeDeliverySummary, PushTarget } from './native-push.types';
+import { NativePushAdapter, NativePushPayload, NativeDeliverySummary, PUSH_REQUEST_TIMEOUT_MS, PushTarget } from './native-push.types';
 import { PushDeviceService } from './push-device.service';
 import { resolvePushEnvironment } from './push-environment';
 
@@ -389,6 +389,10 @@ export class ApnsPushService implements NativePushAdapter, OnModuleInit, OnModul
       });
       request.on('end', () => resolve({ status, body: received }));
       request.on('error', reject);
+      request.setTimeout(PUSH_REQUEST_TIMEOUT_MS, () => {
+        request.close(constants.NGHTTP2_CANCEL);
+        reject(new Error('APNs request timed out'));
+      });
       request.end(body);
     });
   }

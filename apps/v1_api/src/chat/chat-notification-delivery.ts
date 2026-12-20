@@ -9,7 +9,12 @@ export const CHAT_PUSH_TYPE = 'CHAT_PUSH';
 export const CHAT_PUSH_SEND_TYPE = 'CHAT_PUSH_SEND';
 /** A room's messages within this window after the first one go out as one push carrying the latest text. */
 export const CHAT_PUSH_COALESCE_MS = 2_000;
-/** Delay before each re-send of a push that reached no device, failed to send, or was cut off by a crash. */
+/**
+ * When the next attempt runs if this one never reports back (crash). Longer than the slowest send can take with the
+ * per-request push timeouts, so a slow send that still lands is recorded before the next attempt looks.
+ */
+export const CHAT_PUSH_SAFETY_NET_MS = 60_000;
+/** The next attempt is pulled forward to these delays when a send threw or reached no device. */
 export const CHAT_PUSH_RETRY_DELAYS_MS = [5_000, 30_000, 120_000] as const;
 /** Marks the rows this module merges into; team-contact notifications share targetType 'chat' but are never merged. */
 const CHAT_MESSAGE_KEY_PREFIX = 'chat-room:';
@@ -240,14 +245,15 @@ export function pushNeedsRetry(summary: PushDeliverySummary): boolean {
  * time is what makes a duplicate event send nothing twice — and, in the same commit, enqueues one `CHAT_PUSH_SEND`
  * per recipient still listening. Nothing is sent there, so a crash after that commit loses nothing.
  *
- * `sendHandler` re-checks the row (read, or a newer message merged in, makes it stale) and the recipient, commits the
- * next attempt's job as a safety net, and sends after commit. A send that reached a device removes the safety net; a
- * crash, a thrown send, or a send that reached no device leaves it to run. Re-sends carry the same notification id,
- * which devices use as the collapse id, so a duplicate replaces rather than stacks.
+ * `sendHandler` re-checks the row (read, a newer message merged in, or this content already pushed makes it stale)
+ * and the recipient, commits the next attempt's job `CHAT_PUSH_SAFETY_NET_MS` ahead, and sends after commit. A send
+ * that reached a device (or found none) records the pushed merged count on the row, so the next attempt finds it done;
+ * a thrown send or one that reached no device pulls the next attempt forward to the retry delay; a crash leaves it at
+ * the safety-net delay. Re-sends carry the same notification id, which devices use as the collapse id.
  */
 export class ChatPushDeliveryService {
   constructor(
-    private readonly prisma: Pick<Prisma.TransactionClient, 'v1OutboxEvent'>,
+    private readonly prisma: Pick<Prisma.TransactionClient, 'v1OutboxEvent' | '$executeRaw'>,
     private readonly webPush: Pick<WebPushService, 'sendToUser'>,
     private readonly clock: () => Date = () => new Date(),
   ) {}
@@ -276,22 +282,24 @@ export class ChatPushDeliveryService {
     if (!payload) return;
     const row = await tx.v1Notification.findUnique({
       where: { id: payload.notificationId },
-      select: { id: true, recipientUserId: true, targetId: true, title: true, body: true, deepLink: true, mergedCount: true, readAt: true, pushDueAt: true },
+      select: {
+        id: true, recipientUserId: true, targetId: true, title: true, body: true, deepLink: true,
+        mergedCount: true, pushedMergedCount: true, readAt: true, pushDueAt: true,
+      },
     });
-    // Read since, or a newer message merged in (its own push carries the newer text): this send is stale.
+    // Read since, a newer message merged in (its own push carries the newer text), or already pushed: stale.
     const roomId = row?.targetId;
     if (!row || !roomId || row.readAt || row.pushDueAt || row.mergedCount !== payload.mergedCount) return;
+    if (row.pushedMergedCount === row.mergedCount) return;
     const [wanted] = await this.stillWanted(tx, roomId, [row]);
     if (!wanted) return;
-    const nextAttempt = payload.attempt + 1;
-    const safetyNet = nextAttempt <= CHAT_PUSH_RETRY_DELAYS_MS.length + 1
-      ? chatPushSendKey(row.id, row.mergedCount, nextAttempt)
+    const safetyNet = payload.attempt <= CHAT_PUSH_RETRY_DELAYS_MS.length
+      ? chatPushSendKey(row.id, row.mergedCount, payload.attempt + 1)
       : null;
     if (safetyNet) {
-      const availableAt = new Date(this.clock().getTime() + CHAT_PUSH_RETRY_DELAYS_MS[payload.attempt - 1]);
-      await this.enqueueSends(tx, roomId, [wanted], nextAttempt, availableAt);
+      await this.enqueueSends(tx, roomId, [wanted], payload.attempt + 1, new Date(this.clock().getTime() + CHAT_PUSH_SAFETY_NET_MS));
     }
-    await this.afterCommit(claim, () => this.send(roomId, wanted, safetyNet));
+    await this.afterCommit(claim, () => this.send(roomId, wanted, payload.attempt, safetyNet));
   };
 
   /** Recipients who muted the room, left it, or turned chat notifications off since the message are dropped. */
@@ -332,8 +340,8 @@ export class ChatPushDeliveryService {
     else await effect();
   }
 
-  private async send(roomId: string, row: PushRow, safetyNet: string | null): Promise<void> {
-    let reached = false;
+  private async send(roomId: string, row: PushRow, attempt: number, safetyNet: string | null): Promise<void> {
+    let done = false;
     try {
       const summary = await this.webPush.sendToUser(row.recipientUserId, {
         notificationId: row.id,
@@ -341,16 +349,31 @@ export class ChatPushDeliveryService {
         body: row.body ?? undefined,
         url: row.deepLink ?? `/chat/${roomId}`,
       });
-      reached = !pushNeedsRetry(summary);
+      done = !pushNeedsRetry(summary);
     } catch (error: unknown) {
       logger.warn(`chat push for notification ${row.id} failed; the next attempt will retry: ${String(error)}`);
     }
-    if (!reached || !safetyNet) return;
+    if (done) {
+      try {
+        // Raw so updated_at (the merge's ordering input) stays as the message set it.
+        await this.prisma.$executeRaw`
+          UPDATE v1_notifications SET pushed_merged_count = ${row.mergedCount}
+          WHERE id = ${row.id} AND merged_count = ${row.mergedCount}
+        `;
+      } catch (error: unknown) {
+        logger.warn(`chat push for notification ${row.id} was sent but not recorded; the next attempt may resend it: ${String(error)}`);
+      }
+      return;
+    }
+    if (!safetyNet) return;
     try {
-      await this.prisma.v1OutboxEvent.deleteMany({ where: { businessKey: safetyNet, status: 'PENDING' } });
+      // The outbox version trigger requires every update to bump the version.
+      await this.prisma.v1OutboxEvent.updateMany({
+        where: { businessKey: safetyNet, status: 'PENDING' },
+        data: { availableAt: new Date(this.clock().getTime() + CHAT_PUSH_RETRY_DELAYS_MS[attempt - 1]), version: { increment: 1 } },
+      });
     } catch (error: unknown) {
-      // The re-send still goes out with the same collapse id, so the device replaces the notification.
-      logger.warn(`chat push safety net ${safetyNet} could not be removed: ${String(error)}`);
+      logger.warn(`chat push retry ${safetyNet} could not be pulled forward; it runs at the safety-net delay: ${String(error)}`);
     }
   }
 }

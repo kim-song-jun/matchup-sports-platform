@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { V1PushEnvironment, V1PushPlatform } from '@prisma/client';
 import { ApnsPushService } from './apns-push.service';
 import { FcmPushService } from './fcm-push.service';
-import { NativeDeliverySummary, NativePushPayload, PushTarget } from './native-push.types';
+import { NativeDeliverySummary, NativePushPayload, PUSH_REQUEST_TIMEOUT_MS, PushTarget } from './native-push.types';
 import { AlimtalkService } from './alimtalk/alimtalk.service';
 import type { AlimtalkRequest } from './alimtalk/alimtalk-request';
 import { normalizePushEndpoint } from './push-endpoint';
@@ -310,6 +310,7 @@ export class WebPushService implements OnModuleInit {
               keys: { p256dh: subscription.p256dh, auth: subscription.auth },
             },
             JSON.stringify(payload),
+            { timeout: PUSH_REQUEST_TIMEOUT_MS },
           )
           .then(() => {
             delivered += 1;

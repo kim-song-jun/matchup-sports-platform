@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebPushService } from './web-push.service';
+import { PUSH_REQUEST_TIMEOUT_MS } from './native-push.types';
 import { FcmPushService } from './fcm-push.service';
 import { ApnsPushService } from './apns-push.service';
 import { PushDeviceService } from './push-device.service';
@@ -371,6 +372,7 @@ describe('WebPushService', () => {
     expect(webpush.sendNotification).toHaveBeenCalledWith(
       { endpoint: 'https://fcm.googleapis.com/fcm/send/ok', keys: { p256dh: 'p2', auth: 'a2' } },
       JSON.stringify({ title: 'hi' }),
+      { timeout: PUSH_REQUEST_TIMEOUT_MS },
     );
     expect(prisma.v1PushSubscription.delete).toHaveBeenCalledWith({ where: { id: 'sub-legacy' } });
     expect(summary).toMatchObject({ subscriptions: 2, delivered: 1, failed: 1 });

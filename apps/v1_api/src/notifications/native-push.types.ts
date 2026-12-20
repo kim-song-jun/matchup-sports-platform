@@ -1,5 +1,8 @@
 import { V1ApnsEnvironment, V1PushPlatform } from '@prisma/client';
 
+/** Upper bound for one push request to a provider, so a hung connection cannot hold a send (or its retry) open. */
+export const PUSH_REQUEST_TIMEOUT_MS = 10_000;
+
 /** One registered device a notification can be addressed to. */
 export interface PushTarget {
   id: string;

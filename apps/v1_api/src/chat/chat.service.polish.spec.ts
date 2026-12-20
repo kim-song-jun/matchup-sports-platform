@@ -147,11 +147,31 @@ describe('ChatService room polish', () => {
 
     const sentAt = prisma.v1ChatMessage.create.mock.calls[0][0].data.sentAt as Date;
     expect(sentAt.getTime()).toBeGreaterThan(approvedAt.getTime());
-    expect(prisma.v1ChatRoom.update).toHaveBeenCalled();
+    expect(prisma.v1ChatRoom.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { lastMessageAt: sentAt } }));
     // 저장한 입장 줄이 방의 다른 참여자에게 chat:message 로 뜬다 — 들어온 본인은 받지 않는다.
     expect(realtime.emitToUser.mock.calls).toEqual([
       [userB.id, 'chat:message', expect.objectContaining({ messageId: 'join-1', roomId: 'room-1', messageType: 'system', systemEventType: 'joined' })],
     ]);
+  });
+
+  it('시스템 줄도 방을 잠그고, 방의 마지막 메시지보다 1ms 이상 뒤에 남기며 방 시각을 앞으로만 민다 · 지난 시각 줄은 그 시각 그대로', async () => {
+    const last = new Date('2026-12-20T12:00:00.000Z');
+    prisma.$queryRaw.mockResolvedValue([{ lastMessageAt: last }]);
+    prisma.v1ChatMessage.create.mockImplementation(async ({ data }: { data: { body: string; sentAt: Date } }) => ({ id: 'line', ...data }));
+
+    const now = await service.recordSystemLine(prisma as never, { chatRoomId: 'room-1', userId: userA.id, event: null, body: '컨택을 수락했어요', at: new Date(last.getTime() - 5) });
+    const past = await service.recordSystemLine(prisma as never, { chatRoomId: 'room-1', userId: userA.id, event: null, body: '예전 줄', at: new Date(last.getTime() - 60_000), backdated: true });
+
+    const [[lock, ...lockValues]] = prisma.$queryRaw.mock.calls as unknown as Array<[string[], ...unknown[]]>;
+    expect(lock.join('?')).toContain('FROM v1_chat_rooms WHERE id = ? FOR UPDATE');
+    expect(lockValues).toEqual(['room-1']);
+    expect(now.sentAt).toEqual(new Date(last.getTime() + 1));
+    expect(past.sentAt).toEqual(new Date(last.getTime() - 60_000));
+    expect(prisma.v1ChatRoom.updateMany.mock.calls.map(([args]) => args)).toEqual([
+      { where: { id: 'room-1', OR: [{ lastMessageAt: null }, { lastMessageAt: { lt: now.sentAt } }] }, data: { lastMessageAt: now.sentAt } },
+      { where: { id: 'room-1', OR: [{ lastMessageAt: null }, { lastMessageAt: { lt: past.sentAt } }] }, data: { lastMessageAt: past.sentAt } },
+    ]);
+    expect(prisma.v1ChatRoom.update).not.toHaveBeenCalled();
   });
 
   it('returns visible messages with Kakao-style unread counts', async () => {

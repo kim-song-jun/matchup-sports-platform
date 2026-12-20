@@ -40,6 +40,7 @@ function makePrisma() {
       create: jest.fn().mockImplementation(async ({ data }: any) => ({ id: 'msg-1', body: data.body, sentAt: data.sentAt ?? new Date() })),
     },
     $executeRaw: jest.fn(),
+    $queryRaw: jest.fn().mockResolvedValue([]),
   };
   prisma.$transaction = jest.fn().mockImplementation((cb: any) => cb(prisma));
   return prisma;
@@ -441,7 +442,7 @@ describe('TeamContactsService 응답 처리', () => {
     expect(prisma.v1ChatMessage.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ chatRoomId: 'room-1', messageType: 'system', body: '컨택을 수락했어요' }) }),
     );
-    expect(prisma.v1ChatRoom.update).toHaveBeenCalled();
+    expect(prisma.v1ChatRoom.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { lastMessageAt: expect.any(Date) } }));
     expect(notifications.emitToManyDeferred).toHaveBeenCalledWith(expect.any(Function), 'team_contact_accepted', 'room-1', undefined);
   });
 });
@@ -638,8 +639,10 @@ describe('TeamContactsService 종료된 컨택 방 보관', () => {
     const prisma = makePrisma(); arm(prisma, 'accepted');
     const service = makeService(prisma);
     await service.accept(actor, 'c1');
-    expect(prisma.v1ChatRoom.update).toHaveBeenCalled();
-    for (const [args] of prisma.v1ChatRoom.update.mock.calls) expect(args.data).not.toHaveProperty('status');
+    expect(prisma.v1ChatRoom.updateMany).toHaveBeenCalled();
+    for (const [args] of [...prisma.v1ChatRoom.update.mock.calls, ...prisma.v1ChatRoom.updateMany.mock.calls]) {
+      expect(args.data).not.toHaveProperty('status');
+    }
   });
 
   it('요약이 만료를 정리할 때 끝난 방도 보관한다', async () => {

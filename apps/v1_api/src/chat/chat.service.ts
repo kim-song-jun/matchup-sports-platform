@@ -577,6 +577,14 @@ export class ChatService {
       const displayName = input.displayName ?? (await systemLineDisplayName(tx, input.userId));
       body = input.event === 'joined' ? `${displayName}님이 들어왔어요` : `${displayName}님이 나갔어요`;
     }
+    // Same room lock and time rule as sendMessage, so a line never shares a millisecond with the room's last message
+    // or moves last_message_at back. A backdated line keeps its past time (it belongs earlier in the history).
+    const [locked] = await tx.$queryRaw<Array<{ lastMessageAt: Date | null }>>`
+      SELECT last_message_at AS "lastMessageAt" FROM v1_chat_rooms WHERE id = ${input.chatRoomId} FOR UPDATE
+    `;
+    const sentAt = input.backdated
+      ? input.at
+      : new Date(Math.max(input.at.getTime(), (locked?.lastMessageAt?.getTime() ?? 0) + 1));
     const message = await tx.v1ChatMessage.create({
       data: {
         chatRoomId: input.chatRoomId,
@@ -585,19 +593,14 @@ export class ChatService {
         status: 'sent',
         messageType: 'system',
         systemEventType: input.event,
-        sentAt: input.at,
+        sentAt,
       },
       select: { id: true, body: true, sentAt: true },
     });
-    if (input.backdated) {
-      // 지난 시각(참가 승인 시각)에 남기는 줄은 방 목록 정렬을 되돌리지 않게 더 늦을 때만 민다.
-      await tx.v1ChatRoom.updateMany({
-        where: { id: input.chatRoomId, OR: [{ lastMessageAt: null }, { lastMessageAt: { lt: message.sentAt } }] },
-        data: { lastMessageAt: message.sentAt },
-      });
-    } else {
-      await tx.v1ChatRoom.update({ where: { id: input.chatRoomId }, data: { lastMessageAt: message.sentAt } });
-    }
+    await tx.v1ChatRoom.updateMany({
+      where: { id: input.chatRoomId, OR: [{ lastMessageAt: null }, { lastMessageAt: { lt: message.sentAt } }] },
+      data: { lastMessageAt: message.sentAt },
+    });
     return {
       messageId: message.id,
       roomId: input.chatRoomId,
@@ -1002,10 +1005,12 @@ export class ChatService {
         || (await tx.v1ChatMessage.count({ where: { chatRoomId: room.id, senderUserId: userId, systemEventType: 'joined' } })) === 0
         ? joinedAt
         : enteredAt;
-      return this.recordSystemLine(tx, { chatRoomId: room.id, userId, event: 'joined', at, displayName, backdated: at !== enteredAt });
+      const backdated = at !== enteredAt;
+      const line = await this.recordSystemLine(tx, { chatRoomId: room.id, userId, event: 'joined', at, displayName, backdated });
+      return { line, backdated };
     });
     // 지난 시각에 남긴 줄은 실시간으로 밀어 넣지 않는다 — 열려 있는 방의 맨 아래에 붙어 순서가 어긋난다.
-    if (joinedLine && joinedLine.sentAt.getTime() === enteredAt.getTime()) void this.deliverSystemLine(joinedLine);
+    if (joinedLine && !joinedLine.backdated) void this.deliverSystemLine(joinedLine.line);
 
     const current = await this.prisma.v1ChatRoomParticipant.findUnique({
       where: { id: participant.id },

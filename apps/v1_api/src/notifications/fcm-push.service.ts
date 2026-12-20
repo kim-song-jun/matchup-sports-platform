@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { V1PushPlatform } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { FcmAccessTokenProvider } from './fcm-access-token-provider';
-import { NativePushAdapter, NativeDeliverySummary, NativePushPayload, PushTarget } from './native-push.types';
+import { NativePushAdapter, NativeDeliverySummary, NativePushPayload, PUSH_REQUEST_TIMEOUT_MS, PushTarget } from './native-push.types';
 import { PushDeviceService } from './push-device.service';
 import { resolvePushEnvironment } from './push-environment';
 
@@ -99,6 +99,7 @@ export class FcmPushService implements NativePushAdapter, OnModuleInit {
         + encodeURIComponent(this.projectId!) + '/messages:send';
       const response = await fetch(endpoint, {
         method: 'POST',
+        signal: AbortSignal.timeout(PUSH_REQUEST_TIMEOUT_MS),
         headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
         body: JSON.stringify({
           message: payload.dataOnly

@@ -2,6 +2,7 @@ import type { GameOperationClaim } from '../jobs/v1-game-operations-worker.servi
 import type { PushDeliverySummary } from '../notifications/web-push.service';
 import {
   CHAT_PUSH_RETRY_DELAYS_MS,
+  CHAT_PUSH_SAFETY_NET_MS,
   CHAT_PUSH_SEND_TYPE,
   ChatPushDeliveryService,
   pushNeedsRetry,
@@ -30,32 +31,42 @@ const row = (recipientUserId: string, extra: Record<string, unknown> = {}) => ({
   id: `n-${recipientUserId}`, recipientUserId, title: '심사 준비 QA 풋살팀', body: '최신 메시지', deepLink: '/chat/room-1',
   mergedCount: 3, readAt: null, ...extra,
 });
-const stored = (extra: Record<string, unknown> = {}) => ({ ...row('user-a'), targetId: 'room-1', pushDueAt: null, ...extra });
+const stored = (extra: Record<string, unknown> = {}) => ({ ...row('user-a'), targetId: 'room-1', pushDueAt: null, pushedMergedCount: null, ...extra });
 
-/** An in-memory outbox shared by the worker's transaction and its after-commit client. */
-function setup(options: { due?: unknown[]; listening?: string[]; disabled?: string[]; stored?: unknown } = {}) {
+/** An in-memory outbox and notification row shared by the worker's transaction and its after-commit client. */
+function setup(options: { due?: unknown[]; listening?: string[]; disabled?: string[]; stored?: Record<string, unknown> } = {}) {
   const outbox = new Map<string, { type: string; payload: unknown; availableAt: Date; status: string }>();
   const createMany = jest.fn(async ({ data }: { data: Array<{ businessKey: string; type: string; payload: unknown; availableAt: Date }> }) => {
     for (const event of data) if (!outbox.has(event.businessKey)) outbox.set(event.businessKey, { ...event, status: 'PENDING' });
     return { count: data.length };
   });
-  const deleteMany = jest.fn(async ({ where }: { where: { businessKey: string; status: string } }) => {
+  const pullForward = jest.fn(async ({ where, data }: { where: { businessKey: string; status: string }; data: { availableAt: Date; version: unknown } }) => {
     const event = outbox.get(where.businessKey);
     if (event?.status !== where.status) return { count: 0 };
-    outbox.delete(where.businessKey);
+    expect(data.version).toEqual({ increment: 1 });
+    event.availableAt = data.availableAt;
     return { count: 1 };
+  });
+  const notification = options.stored ? { ...options.stored } : null;
+  // UPDATE v1_notifications SET pushed_merged_count = <count> WHERE id = <id> AND merged_count = <count>
+  const record = jest.fn(async (sql: TemplateStringsArray, count: number, id: string, current: number) => {
+    expect(sql.join('?').replace(/\s+/g, ' ').trim())
+      .toBe('UPDATE v1_notifications SET pushed_merged_count = ? WHERE id = ? AND merged_count = ?');
+    if (!notification || notification.id !== id || notification.mergedCount !== current) return 0;
+    notification.pushedMergedCount = count;
+    return 1;
   });
   const tx = {
     $queryRaw: jest.fn(async () => options.due ?? []),
     v1ChatRoomParticipant: { findMany: jest.fn(async () => (options.listening ?? []).map((userId) => ({ userId }))) },
     v1NotificationPreference: { findMany: jest.fn(async () => (options.disabled ?? []).map((userId) => ({ userId }))) },
-    v1Notification: { findUnique: jest.fn(async () => options.stored ?? null) },
+    v1Notification: { findUnique: jest.fn(async () => (notification ? { ...notification } : null)) },
     v1OutboxEvent: { createMany },
   };
-  const prisma = { v1OutboxEvent: { deleteMany } };
+  const prisma = { v1OutboxEvent: { updateMany: pullForward }, $executeRaw: record };
   const webPush = { sendToUser: jest.fn(async (_userId: string, _payload: unknown): Promise<PushDeliverySummary> => reached) };
   const service = new ChatPushDeliveryService(prisma as never, webPush, () => NOW);
-  return { tx, outbox, createMany, deleteMany, webPush, service };
+  return { tx, outbox, createMany, pullForward, record, notification, webPush, service };
 }
 
 async function runAfterCommit(event: GameOperationClaim) {
@@ -111,63 +122,95 @@ describe('ChatPushDeliveryService.pushHandler', () => {
 
 describe('ChatPushDeliveryService.sendHandler', () => {
   const sendEvent = (attempt: number) => claim(CHAT_PUSH_SEND_TYPE, { notificationId: 'n-user-a', mergedCount: 3, attempt });
+  const at = (ms: number) => new Date(NOW.getTime() + ms);
 
-  it('다음 차수 일감을 안전망으로 먼저 커밋하고, 커밋 뒤에 보내 닿으면 그 안전망을 지운다', async () => {
-    const { tx, outbox, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
+  it('다음 차수를 가장 느린 발송보다 뒤에 먼저 커밋하고, 커밋 뒤 보내 닿으면 행에 보낸 내용(합친 수)을 남긴다', async () => {
+    const { tx, outbox, notification, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
     const event = sendEvent(1);
 
     await service.sendHandler(event, tx as never);
 
     expect(webPush.sendToUser).not.toHaveBeenCalled();
     expect(outbox.get('chat-push-send:n-user-a:3:2')).toMatchObject({
-      payload: { notificationId: 'n-user-a', mergedCount: 3, attempt: 2 }, availableAt: new Date(NOW.getTime() + CHAT_PUSH_RETRY_DELAYS_MS[0]),
+      payload: { notificationId: 'n-user-a', mergedCount: 3, attempt: 2 }, availableAt: at(CHAT_PUSH_SAFETY_NET_MS),
     });
+    expect(CHAT_PUSH_SAFETY_NET_MS).toBeGreaterThan(CHAT_PUSH_RETRY_DELAYS_MS[0]);
     await runAfterCommit(event);
     expect(webPush.sendToUser).toHaveBeenCalledWith('user-a', { notificationId: 'n-user-a', title: '심사 준비 QA 풋살팀', body: '최신 메시지', url: '/chat/room-1' });
-    expect(outbox.size).toBe(0);
+    expect(notification?.pushedMergedCount).toBe(3);
   });
 
-  it('커밋 뒤 보내기 전에 죽어도(커밋 뒤 작업이 돌지 않음) 안전망 일감이 다시 돌아 한 번 보낸다', async () => {
+  it('발송이 첫 재시도 간격보다 오래 걸려도, 그 뒤에 도는 다음 차수는 이미 보낸 내용이라 다시 보내지 않는다', async () => {
     const { tx, outbox, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
+    let land!: (summary: PushDeliverySummary) => void;
+    webPush.sendToUser.mockImplementationOnce(() => new Promise((resolve) => { land = resolve; }));
+    const first = sendEvent(1);
+    await service.sendHandler(first, tx as never);
+    const sending = runAfterCommit(first);
 
-    await service.sendHandler(sendEvent(1), tx as never);
-    // crash: the first attempt's after-commit send never runs.
-    const recovered = outbox.get('chat-push-send:n-user-a:3:2')!;
-    const retry = claim(CHAT_PUSH_SEND_TYPE, recovered.payload);
-    await service.sendHandler(retry, tx as never);
-    await runAfterCommit(retry);
+    land(reached);
+    await sending;
+    const next = claim(CHAT_PUSH_SEND_TYPE, outbox.get('chat-push-send:n-user-a:3:2')!.payload);
+    await service.sendHandler(next, tx as never);
+    await runAfterCommit(next);
 
     expect(webPush.sendToUser).toHaveBeenCalledTimes(1);
     expect(outbox.has('chat-push-send:n-user-a:3:3')).toBe(false);
   });
 
-  it('보내기가 던지면 안전망을 남겨 다음 차수가 다시 보낸다', async () => {
-    const { tx, outbox, deleteMany, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
-    webPush.sendToUser.mockRejectedValueOnce(new Error('adapter crashed'));
-    const event = sendEvent(1);
+  it('커밋 뒤 보내기 전에 죽어도(커밋 뒤 작업이 돌지 않음) 다음 차수가 돌아 한 번 보낸다', async () => {
+    const { tx, outbox, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
+
+    await service.sendHandler(sendEvent(1), tx as never);
+    // crash: the first attempt's after-commit send never runs.
+    const retry = claim(CHAT_PUSH_SEND_TYPE, outbox.get('chat-push-send:n-user-a:3:2')!.payload);
+    await service.sendHandler(retry, tx as never);
+    await runAfterCommit(retry);
+
+    expect(webPush.sendToUser).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['보내기가 던지면', (webPush: { sendToUser: jest.Mock }) => webPush.sendToUser.mockRejectedValueOnce(new Error('adapter crashed'))],
+    ['어느 기기에도 닿지 않고 실패만 있으면', (webPush: { sendToUser: jest.Mock }) => webPush.sendToUser.mockResolvedValueOnce(missed)],
+  ])('%s 보낸 기록 없이 다음 차수를 재시도 간격으로 당긴다', async (_name, arrange) => {
+    const { tx, outbox, notification, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
+    arrange(webPush);
+    const event = sendEvent(2);
 
     await service.sendHandler(event, tx as never);
     await expect(runAfterCommit(event)).resolves.toBeUndefined();
 
-    expect(deleteMany).not.toHaveBeenCalled();
-    expect(outbox.has('chat-push-send:n-user-a:3:2')).toBe(true);
+    expect(outbox.get('chat-push-send:n-user-a:3:3')?.availableAt).toEqual(at(CHAT_PUSH_RETRY_DELAYS_MS[1]));
+    expect(notification?.pushedMergedCount).toBeNull();
   });
 
-  it.each([
-    ['어느 기기에도 닿지 않고 실패만 있으면 안전망을 남긴다', missed, true],
-    ['기기가 하나도 없으면 실패가 아니라 안전망을 지운다', noDevice, false],
-  ])('%s', async (_name, result, kept) => {
-    const { tx, outbox, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
-    webPush.sendToUser.mockResolvedValueOnce(result);
-    const event = sendEvent(2);
+  it('기기가 하나도 없으면 실패가 아니라 끝난 것으로 남기고 다음 차수를 당기지 않는다', async () => {
+    const { tx, outbox, notification, pullForward, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
+    webPush.sendToUser.mockResolvedValueOnce(noDevice);
+    const event = sendEvent(1);
 
     await service.sendHandler(event, tx as never);
     await runAfterCommit(event);
 
-    expect(outbox.get('chat-push-send:n-user-a:3:3')?.availableAt).toEqual(kept ? new Date(NOW.getTime() + CHAT_PUSH_RETRY_DELAYS_MS[1]) : undefined);
+    expect(pullForward).not.toHaveBeenCalled();
+    expect(outbox.get('chat-push-send:n-user-a:3:2')?.availableAt).toEqual(at(CHAT_PUSH_SAFETY_NET_MS));
+    expect(notification?.pushedMergedCount).toBe(3);
   });
 
-  it('마지막 차수는 안전망 없이 한 번만 보낸다', async () => {
+  it('보내는 사이 새 메시지가 합쳐졌으면 보낸 기록을 남기지 않는다(새 내용은 자기 푸시로 간다)', async () => {
+    const { tx, notification, record, service } = setup({ stored: stored(), listening: ['user-a'] });
+    const event = sendEvent(1);
+
+    await service.sendHandler(event, tx as never);
+    notification!.mergedCount = 4;
+    await runAfterCommit(event);
+
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(notification?.pushedMergedCount).toBeNull();
+  });
+
+  it('마지막 차수는 다음 차수 없이 한 번만 보낸다', async () => {
     const { tx, createMany, webPush, service } = setup({ stored: stored(), listening: ['user-a'] });
     webPush.sendToUser.mockResolvedValue(missed);
     const event = sendEvent(CHAT_PUSH_RETRY_DELAYS_MS.length + 1);
@@ -183,6 +226,7 @@ describe('ChatPushDeliveryService.sendHandler', () => {
     ['읽었으면', { readAt: NOW }, ['user-a']],
     ['새 메시지가 합쳐졌으면', { mergedCount: 4 }, ['user-a']],
     ['새 푸시가 이미 잡혀 있으면', { pushDueAt: NOW }, ['user-a']],
+    ['이 내용을 이미 보냈으면', { pushedMergedCount: 3 }, ['user-a']],
     ['그새 방을 껐으면', {}, []],
   ])('%s 낡은 일감이라 보내지도 다음 차수를 넣지도 않는다', async (_name, extra, listening) => {
     const { tx, createMany, webPush, service } = setup({ stored: stored(extra), listening });

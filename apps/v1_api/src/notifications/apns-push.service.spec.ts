@@ -4,7 +4,7 @@ import { connect } from 'node:http2';
 import { ApnsPushService } from './apns-push.service';
 import type { PinoLogger } from 'nestjs-pino';
 import type { PushDeviceService } from './push-device.service';
-import type { PushTarget } from './native-push.types';
+import { PUSH_REQUEST_TIMEOUT_MS, type PushTarget } from './native-push.types';
 
 jest.mock('node:http2', () => {
   const actual = jest.requireActual('node:http2');
@@ -15,6 +15,8 @@ jest.mock('node:http2', () => {
 interface Scripted {
   status: number;
   body?: string;
+  /** The gateway never answers; only the request timeout ends it. */
+  hang?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ class FakeSession extends EventEmitter {
   destroyed = false;
   readonly sent: Record<string, unknown>[] = [];
   readonly bodies: string[] = [];
+  readonly timeouts: Array<{ ms: number; fire: () => void; cancelled: () => boolean }> = [];
   private readonly script: Scripted[];
 
   constructor(script: Scripted[]) {
@@ -42,11 +45,21 @@ class FakeSession extends EventEmitter {
     const scripted = this.script.shift() ?? { status: 200 };
     const stream = new EventEmitter() as EventEmitter & {
       setEncoding(encoding: string): void;
+      setTimeout(ms: number, onTimeout: () => void): void;
+      close(code: number): void;
       end(body: string): void;
     };
+    let closedWith: number | null = null;
     stream.setEncoding = () => {};
+    stream.setTimeout = (ms, onTimeout) => {
+      this.timeouts.push({ ms, fire: onTimeout, cancelled: () => closedWith !== null });
+    };
+    stream.close = (code) => {
+      closedWith = code;
+    };
     stream.end = (body: string) => {
       this.bodies.push(body);
+      if (scripted.hang) return;
       setImmediate(() => {
         stream.emit('response', { ':status': scripted.status });
         if (scripted.body) stream.emit('data', scripted.body);
@@ -316,6 +329,20 @@ describe('ApnsPushService', () => {
     const summary = await service.send([iosDevice('d1', 'token')], { notificationId: 'n', title: 't' });
     expect(summary).toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
     expect(pushDevices.revokeTokens).toHaveBeenCalledWith([]);
+    expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['d1']);
+  });
+
+  it('gives up on a request the gateway never answers, cancels it, and counts the device as a transient failure', async () => {
+    configure();
+    const { service, session } = build([{ status: 0, hang: true }]);
+
+    const sending = service.send([iosDevice('d1', 'token')], { notificationId: 'n', title: 't' });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(session.timeouts.map(({ ms }) => ms)).toEqual([PUSH_REQUEST_TIMEOUT_MS]);
+    session.timeouts[0].fire();
+
+    await expect(sending).resolves.toEqual({ devices: 1, delivered: 0, failed: 1, disabled: false });
+    expect(session.timeouts[0].cancelled()).toBe(true);
     expect(pushDevices.recordTransientFailures).toHaveBeenCalledWith(['d1']);
   });
 

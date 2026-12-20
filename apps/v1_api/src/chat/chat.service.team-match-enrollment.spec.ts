@@ -54,6 +54,7 @@ function teamMatchWorld() {
       create: jest.fn(async ({ data }: { data: Row }) => (room = { id: 'room-1', createdAt: ROOM_CREATED_AT, lastMessageAt: null, ...data })),
       findFirst: jest.fn(async () => roomShape()),
       update: jest.fn(async () => room),
+      updateMany: jest.fn(async () => ({ count: 1 })),
     },
     v1ChatRoomParticipant: {
       findUnique: jest.fn(async ({ where }: { where: Row }) => participants.find((p) => (where.id

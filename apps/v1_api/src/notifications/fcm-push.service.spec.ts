@@ -138,6 +138,8 @@ describe('FcmPushService', () => {
     );
     const request = fetchMock.mock.calls[0][1];
     expect(request.headers.authorization).toBe('Bearer short-lived-access-token');
+    // A hung request is aborted instead of holding the send open.
+    expect(request.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(request.body)).toEqual({
       message: {
         token: 'permanent-fcm-registration-token',

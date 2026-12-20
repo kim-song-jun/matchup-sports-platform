@@ -113,6 +113,9 @@ vi.mock('./community-page', async (importOriginal) => {
   };
 });
 
+/** The signed-in viewer is known, as when the app shell fetched it; a chat room sends nothing until it is. */
+const seedViewer = (queryClient: QueryClient) => queryClient.setQueryData(v1Keys.authMe(), { user: { id: 'user-1' } });
+
 function renderWithClient(ui: ReactElement, seed?: (queryClient: QueryClient) => void) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -191,7 +194,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: true, isError: false, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: true, isError: false, refetch: vi.fn() });
 
-    const { unmount } = renderWithClient(<ChatRoomPageClient roomId="room-live" />);
+    const { unmount } = renderWithClient(<ChatRoomPageClient roomId="room-live" />, seedViewer);
 
     expect(socket.on).toHaveBeenCalledWith('chat:message', expect.any(Function));
 
@@ -239,7 +242,7 @@ describe('ChatRoomPageClient', () => {
     });
 
     try {
-      renderWithClient(<ChatRoomPageClient roomId="room-read" />);
+      renderWithClient(<ChatRoomPageClient roomId="room-read" />, seedViewer);
       act(() => { vi.advanceTimersByTime(READ_RECEIPT_DEBOUNCE_MS); });
 
       expect(mutateAsync).toHaveBeenCalledWith({ roomId: 'room-read', lastReadMessageId: 'message-last', automatic: true });
@@ -252,7 +255,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-real-from-notification" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-real-from-notification" />, seedViewer);
 
     expect(screen.getAllByText('채팅방을 불러오지 못했어요').length).toBeGreaterThan(0);
 
@@ -274,7 +277,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error: forbidden, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, error: forbidden, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-team-left" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-team-left" />, seedViewer);
 
     expect(screen.getByText('참여 중인 멤버만 볼 수 있어요')).toBeInTheDocument();
     expect(screen.queryByText(/네트워크/)).not.toBeInTheDocument();
@@ -289,7 +292,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error: apiError(503, 'UNAVAILABLE'), refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, error: apiError(403, 'PERMISSION_DENIED'), refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-mixed" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-mixed" />, seedViewer);
 
     expect(screen.getByText('참여 중인 멤버만 볼 수 있어요')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '다시 불러오기' })).not.toBeInTheDocument();
@@ -301,7 +304,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error: expired, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, error: expired, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-401" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-401" />, seedViewer);
 
     expect(navigationHistory.replaceDocument).toHaveBeenCalledTimes(1);
     expect(navigationHistory.replaceDocument.mock.calls[0][0]).toContain('/login');
@@ -318,7 +321,7 @@ describe('ChatRoomPageClient', () => {
       saveStoredV1Session({ userId: 'user-1' });
       failRoomLoad(apiError(401, 'UNAUTHENTICATED'));
 
-      const { rerender } = renderWithClient(<ChatRoomPageClient roomId="room-401" />);
+      const { rerender } = renderWithClient(<ChatRoomPageClient roomId="room-401" />, seedViewer);
       rerender(<ChatRoomPageClient roomId="room-401" />);
 
       expect(sessionExpiredEvents()).toEqual([['session_expired', { gate: 'chat_room', app_shell: 'web' }]]);
@@ -328,7 +331,7 @@ describe('ChatRoomPageClient', () => {
     it('로그인 표시가 꺼져 있던 방문자의 401 은 보내지 않는다', () => {
       failRoomLoad(apiError(401, 'UNAUTHENTICATED'));
 
-      renderWithClient(<ChatRoomPageClient roomId="room-401" />);
+      renderWithClient(<ChatRoomPageClient roomId="room-401" />, seedViewer);
 
       expect(sessionExpiredEvents()).toEqual([]);
     });
@@ -336,10 +339,10 @@ describe('ChatRoomPageClient', () => {
     it('401 이 아닌 실패(403·5xx)는 보내지 않고 표시도 지우지 않는다', () => {
       saveStoredV1Session({ userId: 'user-1' });
       failRoomLoad(apiError(403, 'PERMISSION_DENIED'));
-      const { unmount } = renderWithClient(<ChatRoomPageClient roomId="room-403" />);
+      const { unmount } = renderWithClient(<ChatRoomPageClient roomId="room-403" />, seedViewer);
       unmount();
       failRoomLoad(apiError(503, 'UNAVAILABLE'));
-      renderWithClient(<ChatRoomPageClient roomId="room-503" />);
+      renderWithClient(<ChatRoomPageClient roomId="room-503" />, seedViewer);
 
       expect(sessionExpiredEvents()).toEqual([]);
       expect(hasStoredV1Session()).toBe(true);
@@ -352,7 +355,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error: denied, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, error: denied, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-403" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-403" />, seedViewer);
 
     expect(navigationHistory.replaceDocument).not.toHaveBeenCalled();
   });
@@ -362,7 +365,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error: denied, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, error: denied, refetch: vi.fn() });
 
-    const { container } = renderWithClient(<ChatRoomPageClient roomId="room-403" />);
+    const { container } = renderWithClient(<ChatRoomPageClient roomId="room-403" />, seedViewer);
 
     expect(container.querySelector('.tm-chat-room-desktop-head .tm-skeleton')).toBeNull();
     expect(container.querySelector('.tm-chat-room-desktop-head h2')?.textContent).toBe('채팅방');
@@ -379,7 +382,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error: serverError, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, error: serverError, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-503" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-503" />, seedViewer);
 
     expect(screen.getAllByText('채팅방을 불러오지 못했어요').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: '다시 불러오기' }).length).toBeGreaterThan(0);
@@ -394,7 +397,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, error, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-4xx" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-4xx" />, seedViewer);
 
     expect(screen.getByText(title)).toBeInTheDocument();
     expect(screen.getByText(body)).toBeInTheDocument();
@@ -409,7 +412,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: false, isError: true, error, refetch: vi.fn() });
 
-    const { container } = renderWithClient(<ChatRoomPageClient roomId="room-4xx" />);
+    const { container } = renderWithClient(<ChatRoomPageClient roomId="room-4xx" />, seedViewer);
 
     expect(screen.getAllByRole('heading', { level: 1, name: '채팅' })).toHaveLength(1);
     expect(container.querySelector('.tm-chat-context')).toBeNull();
@@ -433,7 +436,7 @@ describe('ChatRoomPageClient', () => {
     });
     hooks.chatMessages.mockReturnValue({ data: { items: [], pageInfo: { nextCursor: null } }, isPending: false, isError: false, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-league" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-league" />, seedViewer);
 
     expect(screen.getByText('경기 채팅 · 경기 상세 보기')).toBeInTheDocument();
     expect(screen.queryByText(/팀매치 채팅/)).toBeNull();
@@ -471,7 +474,7 @@ describe('ChatRoomPageClient', () => {
         linkedTarget: { type: 'match', id: 'm-1', title: '주말 풋살', route: '/matches/m-1' },
       });
 
-      const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />);
+      const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />, seedViewer);
       const head = container.querySelector('.tm-chat-room-desktop-head') as HTMLElement;
 
       expect(within(head).getByRole('heading', { level: 2, name: '주말 풋살' })).toBeInTheDocument();
@@ -488,7 +491,7 @@ describe('ChatRoomPageClient', () => {
         linkedTarget: { type: 'team', id: 't-1', title: '우리 팀', route: '/teams/t-1' },
       });
 
-      const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />);
+      const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />, seedViewer);
       const head = container.querySelector('.tm-chat-room-desktop-head') as HTMLElement;
 
       expect(within(head).getByText('팀')).toBeInTheDocument();
@@ -503,7 +506,7 @@ describe('ChatRoomPageClient', () => {
         linkedTarget: { type: 'team_contact', id: 'c-1', title: '컨택', route: null },
       });
 
-      const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />);
+      const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />, seedViewer);
       const head = container.querySelector('.tm-chat-room-desktop-head') as HTMLElement;
 
       const card = screen.getByRole('region', { name: '컨택 상태' });
@@ -522,7 +525,7 @@ describe('ChatRoomPageClient', () => {
         composer: { canSend: false, blockedReason: 'MATCH_CANCELLED' },
       });
 
-      const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />);
+      const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />, seedViewer);
       const head = container.querySelector('.tm-chat-room-desktop-head') as HTMLElement;
 
       expect(within(head).getByRole('link', { name: '매치 상세 보기' })).toBeInTheDocument();
@@ -617,7 +620,7 @@ describe('ChatRoomPageClient', () => {
       refetch: vi.fn(),
     });
 
-    renderWithClient(<ChatRoomPageClient roomId={'room-times'} />);
+    renderWithClient(<ChatRoomPageClient roomId={'room-times'} />, seedViewer);
 
     expect(screen.getAllByText('18:01')).toHaveLength(1);
     expect(screen.getAllByText('18:02')).toHaveLength(1);
@@ -630,7 +633,7 @@ describe('ChatRoomPageClient', () => {
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: true, isError: false, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: undefined, isPending: true, isError: false, refetch: vi.fn() });
 
-    const { container } = renderWithClient(<ChatRoomPageClient roomId="room-real-from-notification" />);
+    const { container } = renderWithClient(<ChatRoomPageClient roomId="room-real-from-notification" />, seedViewer);
 
     expect(screen.queryByText('주말 풋살 매치')).not.toBeInTheDocument();
     expect(screen.queryByText('오늘 14:00 경기 인원 확인해 주세요')).not.toBeInTheDocument();
@@ -688,7 +691,7 @@ describe('ChatRoomPageClient — 입장 전 대화 안내 (H2)', () => {
       data: { items: [], nextCursor: null, pageInfo: { nextCursor: hasNext ? 'older' : null, hasNext } },
       isPending: false, isError: false, refetch: vi.fn(),
     });
-    renderWithClient(<ChatRoomPageClient roomId="room-1" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-1" />, seedViewer);
   }
 
   beforeEach(() => {
@@ -751,7 +754,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
   it('요청 중인 컨택 방은 상태 카드를 그리고 입력창을 잠근다', () => {
     hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('requested', 'to'), isPending: false, isError: false, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
 
     expect(screen.getByRole('region', { name: '컨택 상태' })).toBeInTheDocument();
     expect(screen.getByText('요청 대기')).toBeInTheDocument();
@@ -768,7 +771,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
   it('거절된 컨택 방은 "종료된 컨택이에요" 로 잠기고 거절 사유가 보인다', () => {
     hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('declined', 'from'), isPending: false, isError: false, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
 
     expect(screen.getByLabelText('메시지 입력')).toHaveAttribute('placeholder', '종료된 컨택이에요');
     expect(screen.getByText('거절 사유: 이번 주는 어려워요')).toBeInTheDocument();
@@ -778,7 +781,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
   it('수락된 컨택 방은 입력창이 열려 있고 액션 버튼이 없다', () => {
     hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
 
-    renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
 
     expect(screen.getByLabelText('메시지 입력')).not.toBeDisabled();
     expect(screen.getByText('수락됨')).toBeInTheDocument();
@@ -791,7 +794,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     const mutateAsync = vi.fn().mockResolvedValue({ messageId: 'msg-1', sentAt: '2026-12-20T10:00:00.000Z' });
     hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn(), mutateAsync });
     hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
-    renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
     const input = screen.getByLabelText('메시지 입력');
 
     fireEvent.change(input, { target: { value: '   ' } });
@@ -812,7 +815,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn(), mutateAsync: sendMutateAsync });
       hooks.uploadImages.mockReturnValue({ mutateAsync: uploadMutateAsync });
       hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
-      renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+      renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
       fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
       return { sendMutateAsync };
     }
@@ -894,7 +897,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       hooks.uploadImages.mockReturnValue({ mutateAsync: vi.fn() });
       hooks.uploadChatFile.mockReturnValue({ mutateAsync: upload });
       hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
-      renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+      renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
       fireEvent.click(screen.getByRole('button', { name: '보내기 메뉴 열기' }));
       return { sendMutateAsync };
     }
@@ -945,7 +948,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
         }] },
         isPending: false, isError: false, refetch: vi.fn(),
       });
-      renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+      renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
 
       const link = screen.getByRole('link', { name: '경기 일정표.pdf 파일 받기, 1.2MB' });
       expect(link.getAttribute('href')).toMatch(/\/chat\/rooms\/room-contact\/messages\/file-msg-1\/file$/);
@@ -963,7 +966,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
         }] },
         isPending: false, isError: false, refetch: vi.fn(),
       });
-      renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+      renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
 
       expect(screen.getByRole('link', { name: /매치 공유/ })).toHaveAttribute('href', '/matches/m-1');
     });
@@ -987,7 +990,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
         isPending: !options?.enabled, isError: false, refetch: vi.fn(),
       })) as never);
 
-      renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+      renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
       // 닫혀 있는 동안은 부르지 않는다.
       expect(hooks.mySchedule).toHaveBeenLastCalledWith(expect.anything(), { enabled: false });
 
@@ -1010,7 +1013,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
     const mutateAsync = vi.fn(() => new Promise(() => {}));
     hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate: vi.fn(), mutateAsync });
     hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
-    renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+    renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
     const input = screen.getByLabelText('메시지 입력');
 
     fireEvent.change(input, { target: { value: '안녕' } });
@@ -1035,7 +1038,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
       vi.spyOn(clientErrorReporter, 'reportClientError').mockImplementation(() => {});
       vi.stubGlobal('fetch', vi.fn(fetchResult));
-      const view = renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
+      const view = renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
       const input = screen.getByLabelText('메시지 입력');
       fireEvent.change(input, { target: { value: '안녕' } });
       fireEvent.keyDown(input, { key: 'Enter' });
@@ -1234,7 +1237,7 @@ describe('ChatRoomPageClient — 읽기 전용 매치 방', () => {
     hooks.sendChatMessage.mockReturnValue({ isPending: false, isError: Boolean(sendError), error: sendError, mutate: vi.fn(), reset: vi.fn() });
     hooks.chatRoom.mockReturnValue({ data: matchRoomDetail(composer), dataUpdatedAt: 1, isPending: false, isError: false, refetch: vi.fn() });
     hooks.chatMessages.mockReturnValue({ data: { items: [], pageInfo: { nextCursor: null } }, isPending: false, isError: false, refetch: vi.fn() });
-    return renderWithClient(<ChatRoomPageClient roomId="room-match" />);
+    return renderWithClient(<ChatRoomPageClient roomId="room-match" />, seedViewer);
   };
 
   it.each([

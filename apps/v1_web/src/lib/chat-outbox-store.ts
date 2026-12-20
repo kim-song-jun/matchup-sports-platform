@@ -9,7 +9,7 @@ export type ChatOutboxEntry = {
   clientId: string;
   roomId: string;
   /** The viewer's id when submitted; only that viewer sees the entry, and only an echo from that sender settles it. */
-  senderUserId: string | null;
+  senderUserId: string;
   content: string;
   status: 'sending' | 'sent' | 'failed';
   messageId: string | null;

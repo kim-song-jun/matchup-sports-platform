@@ -68,6 +68,19 @@ describe('useChatOutbox', () => {
     expect(rendered.every((ids) => ids.length === 0)).toBe(true);
   });
 
+  it('로그인한 사람을 모르는 동안에는 보내기를 거절하고 항목을 만들지 않는다', () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useChatOutbox('room-1', { messageIds: new Set(), clientMessageIds: new Set() }), { wrapper });
+
+    expect(result.current.ready).toBe(false);
+    let accepted = true;
+    act(() => { accepted = result.current.send('안녕'); });
+
+    expect(accepted).toBe(false);
+    expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0);
+  });
+
   it('로그인한 사람이 바뀌면 그 순간부터 이전 사람의 항목이 가려진다', async () => {
     const { rendered, client } = setup([sent('mine', 'msg-1')], []);
     expect(rendered.at(-1)).toEqual(['mine']);

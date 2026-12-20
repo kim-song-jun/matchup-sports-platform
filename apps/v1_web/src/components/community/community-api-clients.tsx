@@ -322,13 +322,13 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
       setRestoreNotice(undefined);
       setDraft(value);
     },
-    onSend: () => {
+    // Until the viewer is known there is no sender to file the bubble under, so sending waits (the button stays disabled).
+    onSend: outbox.ready ? () => {
       const content = draft.trim();
       if (!content) return;
       // 말풍선이 바로 뜨므로 입력칸도 바로 비운다. 실패하면 그 말풍선에서 다시 보내거나 지운다.
-      outbox.send(content);
-      setDraft('');
-    },
+      if (outbox.send(content)) setDraft('');
+    } : undefined,
     onRetryMessage: outbox.retry,
     onDiscardMessage: outbox.discard,
     // 다시 보내도 같은 답인 실패(4xx)는 글을 입력창으로 돌려 고치게 한다. 쓰던 글이 있으면 그 뒤에 붙인다.

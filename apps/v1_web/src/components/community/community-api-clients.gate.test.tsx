@@ -10,6 +10,7 @@ import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { v1Keys } from '@/lib/query-keys';
 import { message, sendResult, server, state, timestamp } from './community-api-clients.message-sync.fixture';
 import { ChatRoomPageClient } from './community-api-clients';
 
@@ -97,6 +98,8 @@ const SCENARIOS = [
 // 방 정보와 대화를 다 받아 와야 입력창이 자리를 잡는다 — 그 전에 쓴 글은 입력창이 다시 그려지며 사라진다.
 async function renderReadyRoom() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // The signed-in viewer is known (the app shell fetched it); sending waits until it is.
+  queryClient.setQueryData(v1Keys.authMe(), { user: { id: 'user-1' } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ChatRoomPageClient roomId="room-1" />

@@ -236,10 +236,10 @@ describe('텍스트 낙관적 전송', () => {
     expect(within(failed).queryByRole('button', { name: '고쳐서 다시 보내기' })).not.toBeInTheDocument();
     acceptPosts();
     const input = screen.getByLabelText('메시지 입력');
-    expect(input).not.toHaveFocus();
     fireEvent.click(within(failed).getByRole('button', { name: '다시 보내기' }));
-    // 누른 버튼은 사라지므로 포커스는 입력창으로 간다.
-    expect(input).toHaveFocus();
+    // 누른 버튼은 사라진다 — 포커스는 키보드를 띄우는 입력창이 아니라 대화 내용으로 간다.
+    await waitFor(() => expect(screen.getByRole('region', { name: '대화 내용' })).toHaveFocus());
+    expect(input).not.toHaveFocus();
 
     await waitFor(() => expect(failedGroups()).toHaveLength(0));
     await waitFor(() => expect(client.isFetching()).toBe(0));
@@ -263,7 +263,8 @@ describe('텍스트 낙관적 전송', () => {
     expect(bubbles('지울 글')).toHaveLength(0);
     expect(failedGroups()).toHaveLength(0);
     expect(posts).toEqual(['지울 글']);
-    expect(screen.getByLabelText('메시지 입력')).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('region', { name: '대화 내용' })).toHaveFocus());
+    expect(screen.getByLabelText('메시지 입력')).not.toHaveFocus();
   });
 
   it('같은 글을 연달아 보내면 둘째의 이벤트가 첫째를 확정하지 않고, 첫째가 실패하면 실패 말풍선이 그대로 남는다', async () => {
@@ -392,6 +393,30 @@ describe('텍스트 낙관적 전송', () => {
     expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0);
   });
 
+  it('로그인한 사람을 아직 모르면 보내지 않고 글을 입력창에 둔다 — 알게 되면 그대로 보낸다', async () => {
+    acceptPosts();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    clients.push(client);
+    render(<QueryClientProvider client={client}><ChatRoomPageClient roomId="room-1" /></QueryClientProvider>);
+    await waitFor(() => expect(bubbles('이전 메시지')).toHaveLength(1));
+
+    const input = type('먼저 쓴 글');
+
+    // 보낸 사람 없이 만든 말풍선은 계정이 확인되는 순간 사라진다 — 그래서 아예 만들지 않는다.
+    expect(bubbles('먼저 쓴 글')).toHaveLength(0);
+    expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0);
+    expect(input).toHaveValue('먼저 쓴 글');
+    expect(screen.getByRole('button', { name: '전송' })).toBeDisabled();
+    expect(posts).toEqual([]);
+
+    act(() => { client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } }); });
+    await waitFor(() => expect(screen.getByRole('button', { name: '전송' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '전송' }));
+
+    await waitFor(() => expect(posts).toEqual(['먼저 쓴 글']));
+    expect(input).toHaveValue('');
+  });
+
   it('로그인한 사람이 바뀌면 이전 계정의 실패 말풍선이 보이지도 다시 보내지지도 않는다', async () => {
     server.use(http.post(POST, async ({ request }) => {
       await record(request);
@@ -490,7 +515,7 @@ describe('실패한 말풍선의 동작은 다시 보내 볼 만한 실패인지
     fireEvent.click(within(failed).getByRole('button', { name: '고쳐서 다시 보내기' }));
 
     expect(input).toHaveValue('고칠 글');
-    expect(input).toHaveFocus();
+    await waitFor(() => expect(input).toHaveFocus());
     expect(failedGroups()).toHaveLength(0);
     expect(bubbles('고칠 글')).toHaveLength(0);
     expect(posts).toEqual(['고칠 글']);

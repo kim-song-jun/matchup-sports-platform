@@ -51,7 +51,12 @@ export function useChatOutbox(roomId: string, server: ChatOutboxServerIds) {
     );
   }, [mutateAsync, outbox]);
 
-  const send = useCallback((content: string) => {
+  /** False until the viewer is known; `send` then refuses, since an entry without a sender would vanish once the viewer loads. */
+  const ready = viewerId !== null;
+
+  /** Returns false, adding nothing, while the viewer is unknown. */
+  const send = useCallback((content: string): boolean => {
+    if (viewerId === null) return false;
     const entry: ChatOutboxEntry = {
       clientId: randomUuid(),
       roomId,
@@ -64,6 +69,7 @@ export function useChatOutbox(roomId: string, server: ChatOutboxServerIds) {
     };
     outbox.add(entry);
     post(entry);
+    return true;
   }, [outbox, post, roomId, viewerId]);
 
   const retry = useCallback((clientId: string) => {
@@ -74,5 +80,5 @@ export function useChatOutbox(roomId: string, server: ChatOutboxServerIds) {
   const discard = useCallback((clientId: string) => outbox.remove([clientId]), [outbox]);
   const clearErrors = useCallback((predicate: (error: unknown) => boolean) => outbox.clearErrors(predicate), [outbox]);
 
-  return { entries, send, retry, discard, confirmedCount, clearErrors };
+  return { entries, ready, send, retry, discard, confirmedCount, clearErrors };
 }

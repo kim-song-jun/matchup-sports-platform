@@ -129,10 +129,24 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const plusButtonRef = useRef<HTMLButtonElement>(null);
   const plusPanelId = useId();
-  // 눌린 버튼은 사라진다(다시 보내기→보내는 중, 삭제→말풍선째 제거) — 포커스가 body 로 떨어지지 않게 입력창으로 보낸다.
-  const failedAction = (action: ((id: string) => void) | undefined, id: string) => {
+  // The pressed button goes away (retry → sending, delete → no bubble), so focus must move, never to body.
+  // Only restore lands in the composer: it hands the text there, and on phones focusing it raises the keyboard.
+  // Retry and delete go to the next failed bubble's action, else the thread; a disabled composer is never a target.
+  const failedAction = (kind: 'restore' | 'retry' | 'discard', action: ((id: string) => void) | undefined, id: string, button: HTMLElement) => {
+    const thread = threadRef.current;
+    const groups = thread ? [...thread.querySelectorAll('.tm-chat-failed-actions')] : [];
+    const from = groups.findIndex((group) => group.contains(button));
     action?.(id);
-    inputRef.current?.focus();
+    requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (kind === 'restore' && input && !input.disabled) {
+        input.focus();
+        return;
+      }
+      const remaining = threadRef.current ? [...threadRef.current.querySelectorAll('.tm-chat-failed-actions')] : [];
+      const next = remaining.slice(Math.max(from, 0)).map((group) => group.querySelector<HTMLButtonElement>('button:not(:disabled)')).find(Boolean);
+      (next ?? threadRef.current)?.focus();
+    });
   };
   const [justSent, setJustSent] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -279,6 +293,9 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
         ) : null}
         <div
           ref={threadRef}
+          role="region"
+          aria-label="대화 내용"
+          tabIndex={-1}
           className={`tm-chat-thread${model.status !== 'loading' && model.messages.length === 0 ? ' tm-list-empty' : ''}`}
         >
           {model.historyNotice && model.status === 'ready' ? (
@@ -378,11 +395,11 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                       <div className="tm-chat-failed-actions" role="group" aria-label={failedMessageLabel(message.body)}>
                         <span className="tm-text-caption tm-chat-failed-label">전송 실패</span>
                         {message.retryable === false ? (
-                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => failedAction(model.onRestoreMessage, message.id)}>고쳐서 다시 보내기</button>
+                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('restore', model.onRestoreMessage, message.id, event.currentTarget)}>고쳐서 다시 보내기</button>
                         ) : (
-                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => failedAction(model.onRetryMessage, message.id)}>다시 보내기</button>
+                          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('retry', model.onRetryMessage, message.id, event.currentTarget)}>다시 보내기</button>
                         )}
-                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={() => failedAction(model.onDiscardMessage, message.id)}>삭제</button>
+                        <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={(event) => failedAction('discard', model.onDiscardMessage, message.id, event.currentTarget)}>삭제</button>
                       </div>
                     ) : null}
                   </div>

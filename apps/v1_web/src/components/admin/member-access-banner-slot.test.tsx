@@ -62,7 +62,8 @@ it('loads the banner and asks the server once the hint says a member view is act
   vi.stubGlobal('fetch', fetchMock);
   mount();
 
-  expect(await screen.findByText('대상 회원 회원 화면 조회 중 · 조회 전용')).toBeInTheDocument();
+  // The banner chunk is imported on demand; under load that takes longer than the default 1s.
+  expect(await screen.findByText('대상 회원 회원 화면 조회 중 · 조회 전용', {}, { timeout: 5000 })).toBeInTheDocument();
   expect(bannerModuleEvaluated).toHaveBeenCalled();
   expect(fetchMock.mock.calls.some(([url]) => url.includes('/admin/member-access'))).toBe(true);
 });

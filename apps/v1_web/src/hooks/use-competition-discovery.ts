@@ -14,9 +14,10 @@ export function useCompetitionDiscovery(
   /** API response time of `seed`. Set it only when `seed` answers exactly this request — see `useServerSeed`. */
   seedFetchedAt?: number,
 ) {
-  const serverSeed = useServerSeed<CompetitionDiscoveryPage>(seed, seedFetchedAt);
+  const queryKey = v1Keys.tournaments({ ...params, withTotal: 'true' });
+  const serverSeed = useServerSeed<CompetitionDiscoveryPage>(queryKey, seed, seedFetchedAt);
   return useQuery({
-    queryKey: v1Keys.tournaments({ ...params, withTotal: 'true' }),
+    queryKey,
     queryFn: () => v1Get<CompetitionDiscoveryPage>('/tournaments', { ...params, withTotal: 'true' }),
     ...serverSeed,
     placeholderData: (previous) => previous ?? seed,

@@ -26,6 +26,6 @@ it('shows the return banner without the stored hint once any request is refused 
 
   render(<QueryClientProvider client={client}><MemberAccessBannerSlot /><ChatRooms /></QueryClientProvider>);
 
-  expect(await screen.findByText('대상 회원 회원 화면 조회 중 · 조회 전용')).toBeInTheDocument();
+  expect(await screen.findByText('대상 회원 회원 화면 조회 중 · 조회 전용', {}, { timeout: 5000 })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '관리자 복귀' })).toBeEnabled();
 });

@@ -7,6 +7,7 @@ import { act, cleanup, render, renderHook, waitFor } from '@testing-library/reac
 import { type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { v1Keys } from '@/lib/query-keys';
 import type { CursorPage, V1Match, V1Team } from '@/types/api';
 
 const { v1GetMock } = vi.hoisted(() => ({ v1GetMock: vi.fn() }));
@@ -77,6 +78,77 @@ describe('a fresh server seed for exactly this query', () => {
     expect(v1GetMock).not.toHaveBeenCalled();
     expect(result.current.data?.pages).toEqual([teamSeed]);
     expect(result.current.hasNextPage).toBe(true);
+  });
+});
+
+describe('a signed-in viewer whose browser has no stored session hint', () => {
+  // The session cookie is httpOnly: a resolved /auth/me is the only sign of it the client can read.
+  const me = { user: { id: 'user-1' } };
+  const kept = { seed, seedFetchedAt: Date.now() - 5_000 };
+
+  it('does not keep the anonymous seed while /auth/me is in the cache', async () => {
+    const client = createClient();
+    client.setQueryData(v1Keys.authMe(), me);
+    const { result } = renderHook(() => useV1Matches(undefined, kept), { wrapper: wrapperFor(client) });
+
+    expect(result.current.isPlaceholderData).toBe(true);
+    await waitFor(() => expect(result.current.data).toBe(live));
+    expect(v1GetMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fetch again when the list it already fetched is opened a second time', async () => {
+    const client = createClient();
+    client.setQueryData(v1Keys.authMe(), me);
+    const first = renderHook(() => useV1Matches(undefined, kept), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(first.result.current.data).toBe(live));
+    first.unmount();
+
+    renderHook(() => useV1Matches(undefined, kept), { wrapper: wrapperFor(client) });
+    await settle();
+
+    expect(v1GetMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches a seed it kept before /auth/me resolved, once', async () => {
+    const client = createClient();
+    const { result } = renderHook(() => useV1Matches(undefined, kept), { wrapper: wrapperFor(client) });
+    await settle();
+    expect(v1GetMock).not.toHaveBeenCalled();
+    expect(result.current.isPlaceholderData).toBe(false);
+
+    act(() => { client.setQueryData(v1Keys.authMe(), me); });
+
+    // Structural sharing rebuilds the page from both responses, so compare by value.
+    await waitFor(() => expect(result.current.data).toEqual(live));
+    await settle();
+    expect(v1GetMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches the kept first page of the infinite team list too', async () => {
+    const client = createClient();
+    const teamSeed = page<V1Team>('seed-team');
+    const teamLive = page<V1Team>('live-team');
+    v1GetMock.mockResolvedValue(teamLive);
+    const { result } = renderHook(
+      () => useV1TeamPages({ limit: 24 }, { seed: teamSeed, seedFetchedAt: Date.now() - 5_000 }),
+      { wrapper: wrapperFor(client) },
+    );
+    await settle();
+    expect(v1GetMock).not.toHaveBeenCalled();
+
+    act(() => { client.setQueryData(v1Keys.authMe(), me); });
+
+    await waitFor(() => expect(result.current.data?.pages).toEqual([teamLive]));
+  });
+
+  it('keeps the seed for a visitor whose /auth/me was refused', async () => {
+    const client = createClient();
+    await client.prefetchQuery({ queryKey: v1Keys.authMe(), queryFn: () => Promise.reject(new Error('401')) });
+    const { result } = renderHook(() => useV1Matches(undefined, kept), { wrapper: wrapperFor(client) });
+    await settle();
+
+    expect(v1GetMock).not.toHaveBeenCalled();
+    expect(result.current.data).toBe(seed);
   });
 });
 

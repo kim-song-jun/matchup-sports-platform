@@ -695,9 +695,10 @@ export function useV1CreateInquiry() {
 
 export function useV1Matches(filters?: ListFilters, options?: QueryOptions & SeedOptions<CursorPage<V1Match>>) {
   const seed = options?.seed;
-  const serverSeed = useServerSeed(seed, options?.seedFetchedAt, options?.enabled);
+  const queryKey = v1Keys.matches(filters);
+  const serverSeed = useServerSeed(queryKey, seed, options?.seedFetchedAt, options?.enabled);
   return useQuery({
-    queryKey: v1Keys.matches(filters),
+    queryKey,
     queryFn: () => v1Get<CursorPage<V1Match>>('/matches', filters),
     ...serverSeed,
     // "더 보기"로 cursor가 바뀌면 filters가 달라져 쿼리키가 바뀐다 — 이게 없으면 다음
@@ -984,9 +985,10 @@ export function useV1TeamPages(
   },
 ) {
   const seedPages = options?.seed ? { pages: [options.seed], pageParams: [options.initialCursor] } : undefined;
-  const serverSeed = useServerSeed(seedPages, options?.seedFetchedAt, options?.enabled);
+  const queryKey = [...v1Keys.teams(filters), options?.initialCursor ?? null, 'infinite'] as const;
+  const serverSeed = useServerSeed(queryKey, seedPages, options?.seedFetchedAt, options?.enabled);
   const pagesQuery = useInfiniteQuery({
-    queryKey: [...v1Keys.teams(filters), options?.initialCursor ?? null, 'infinite'] as const,
+    queryKey,
     initialPageParam: options?.initialCursor as string | undefined,
     queryFn: ({ pageParam }) =>
       v1Get<CursorPage<V1Team>>('/teams', {
@@ -1754,9 +1756,10 @@ export function useV1TeamMatches(
   options?: QueryOptions & SeedOptions<CursorPage<V1TeamMatch>> & { refetchInterval?: number | false; refetchOnWindowFocus?: boolean | 'always' },
 ) {
   const seed = options?.seed;
-  const serverSeed = useServerSeed(seed, options?.seedFetchedAt, options?.enabled);
+  const queryKey = v1Keys.teamMatches(filters);
+  const serverSeed = useServerSeed(queryKey, seed, options?.seedFetchedAt, options?.enabled);
   return useQuery({
-    queryKey: v1Keys.teamMatches(filters),
+    queryKey,
     queryFn: () => v1Get<CursorPage<V1TeamMatch>>('/team-matches', filters),
     // Polling is opt-in: only the team-match list screen asks for it.
     refetchInterval: options?.refetchInterval ?? false,

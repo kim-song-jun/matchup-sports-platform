@@ -17,7 +17,7 @@ export function hasMemberAccessHint() {
 
 export const MEMBER_ACCESS_STATUS_KEY = ['v1', 'admin', 'member-access'] as const;
 
-// Set when the API itself shows a live session (a MEMBER_ACCESS_* refusal or an active status answer):
+// Set when the API itself shows a live session (/auth/me, a MEMBER_ACCESS_* refusal or an active status answer):
 // the stored hint can be missing while the signed cookie is still there.
 let detectedFromServer = false;
 const detectionListeners = new Set<() => void>();

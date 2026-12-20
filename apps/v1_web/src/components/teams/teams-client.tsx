@@ -457,7 +457,8 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const autoResolvedChatRef = useRef<string | null>(null);
   const openMatchesQuery = useV1TeamMatches(
     { teamId, limit: 10 },
-    { enabled: Boolean(query.data) },
+    // Rows are grouped by upcoming/live/ended, so they are re-read while the page is open.
+    { enabled: Boolean(query.data), refetchInterval: 60_000, refetchOnWindowFocus: true },
   );
   // 취소된 매치는 뺀다. 시작 전(모집 중·확정)이 위, 진행 중·끝난 매치는 아래로 — 서버가 준 순서는 묶음 안에서 그대로 둔다.
   const matchRows = (openMatchesQuery.data?.items ?? [])

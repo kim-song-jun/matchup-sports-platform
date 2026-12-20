@@ -184,6 +184,8 @@ export type TeamMatchDetailViewModel = {
    * viewerState 는 취소 뒤에도 'approved'/'host_team' 으로 남는다(matches.mode.ts 와 같은 이유).
    */
   mode: TeamMatchDetailMode;
+  /** 신고 진입(⋯)을 보일지 — 호스트 팀을 운영하는 사람이거나 뷰어 상태를 아직 모르면 false. */
+  reportable?: boolean;
   /**
    * 뒤로가기 목적지. `/team-matches/:id`는 topBar:false라 셸 뒤로가기가 없고 페이지가
    * 직접 모바일·데스크톱 링크를 그린다 — 계산 위치: `TeamMatchDetailPageClient`

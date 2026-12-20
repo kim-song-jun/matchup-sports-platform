@@ -25,12 +25,15 @@ export function useV1AuthMe(options?: {
   // 함수형 retry를 허용한다 — 세션 확인은 4xx면 즉시 포기하고 5xx는 재시도해야 해서
   // boolean 하나로는 두 정책을 같이 표현할 수 없다(retryTransientFailure 참고).
   retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
+  // 이미 실패한(비로그인 401 등) 결과를 읽기만 하는 곳이 마운트될 때 /auth/me 를 한 번 더 부르지 않게 한다.
+  retryOnMount?: boolean;
 }) {
   return useQuery({
     queryKey: v1Keys.authMe(),
     queryFn: () => v1Get<V1AuthMe>('/auth/me'),
     enabled: options?.enabled,
     retry: options?.retry,
+    retryOnMount: options?.retryOnMount,
   });
 }
 

@@ -692,6 +692,11 @@
     outline: 2px solid var(--blue500);
     outline-offset: 2px;
   }
+  /* 제목 줄 오른쪽 끝 액션(⋯ 더보기 등) — 제목이 남는 폭을 차지하고 액션은 끝에 붙는다. */
+  .tm-desktop-page-head .tm-desktop-page-head-action {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
 }
 
 /* ─── prefers-reduced-motion: disable all desktop hover lifts + filter animation ─

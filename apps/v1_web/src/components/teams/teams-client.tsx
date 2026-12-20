@@ -693,6 +693,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         : undefined,
     recruitStrip,
     justCreated: authVerified && justCreatedParam && query.data.viewer.role === 'owner',
+    reportable: !seeding && !isTeamOperatorRole(query.data.viewer.role),
     manageShortcuts:
       authVerified && isTeamOperatorRole(query.data.viewer.role)
         ? {

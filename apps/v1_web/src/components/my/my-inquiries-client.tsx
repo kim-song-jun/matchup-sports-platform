@@ -3,12 +3,17 @@
 import { FormEvent, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ReportTargetCard } from '@/components/report/report-target-card';
+import { useReportTargetSummary } from '@/components/report/use-report-target-summary';
+import { PresetChipSelector } from '@/components/v1-ui/create-form-fields';
 import { AlertBanner, Card, EmptyState, ErrorState, ListItem, TextField } from '@/components/v1-ui/primitives';
 import { useV1CreateInquiry, useV1Inquiries, useV1Inquiry } from '@/hooks/use-v1-api';
 import { appRoute } from '@/lib/app-route';
 import { V1ApiError } from '@/lib/api-client';
+import { reportDefaultTitle, type ReportTarget } from '@/lib/report-target';
 import { getStoredV1Session } from '@/lib/session-storage';
-import type { V1CreateInquiryPayload, V1Inquiry, V1InquiryCategory } from '@/types/api';
+import { INQUIRY_REPORT_REASON_OPTIONS } from '@/lib/v1-status-labels';
+import type { V1CreateInquiryPayload, V1Inquiry, V1InquiryCategory, V1InquiryReportReason } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 
 const t = {
@@ -66,7 +71,9 @@ const statusLabel: Record<V1Inquiry['status'], string> = {
   closed: t.closed,
 };
 
-type InquiryFormErrors = Partial<Record<'title' | 'body' | 'form', string>>;
+type InquiryFormErrors = Partial<Record<'title' | 'body' | 'reason' | 'form', string>>;
+
+const REPORT_REASON_LABELS = INQUIRY_REPORT_REASON_OPTIONS.map((option) => option.label);
 
 export function MyInquiriesListClient() {
   const query = useV1Inquiries({ limit: 20 });
@@ -119,23 +126,32 @@ export function MyInquiriesListClient() {
   );
 }
 
-export function MyInquiryCreateClient() {
+/** `reportTarget` 이 있으면 신고 진입점에서 온 것이다 — 유형·대상을 고정하고 사유를 받는다. */
+export function MyInquiryCreateClient({ reportTarget = null }: { reportTarget?: ReportTarget | null }) {
   const router = useRouter();
   const createInquiry = useV1CreateInquiry();
-  const [category, setCategory] = useState<V1InquiryCategory>('account');
-  const [title, setTitle] = useState('');
+  const targetSummary = useReportTargetSummary(reportTarget);
+  const [category, setCategory] = useState<V1InquiryCategory>(reportTarget ? 'report' : 'account');
+  // null = 아직 손대지 않음 — 대상 이름이 도착하면 기본 제목이 따라온다.
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [body, setBody] = useState('');
+  const [reason, setReason] = useState<V1InquiryReportReason | null>(null);
   const [errors, setErrors] = useState<InquiryFormErrors>({});
+
+  const defaultTitle = reportTarget && targetSummary.status === 'ready' ? reportDefaultTitle(reportTarget, targetSummary.name) : '';
+  const title = titleDraft ?? defaultTitle;
+  const targetReady = reportTarget === null || targetSummary.status === 'ready';
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // 로딩 중 재클릭 시 중복 제출 방지 — isPending 은 disabled 속성과 동일하게 리렌더
     // 이후에나 반영되는 값이라 동시 클릭까지 막지는 못하지만, 스피너가 보이는 동안의
     // 재클릭은 막는다(동시 클릭 방지가 필요하면 ref 락을 따로 둔다).
-    if (createInquiry.isPending) return;
+    if (createInquiry.isPending || !targetReady) return;
     const nextErrors: InquiryFormErrors = {};
     if (!title.trim()) nextErrors.title = '\ubb38\uc758 \uc81c\ubaa9\uc744 \uc785\ub825\ud574 \uc8fc\uc138\uc694.';
     if (!body.trim()) nextErrors.body = '\ubb38\uc758 \ub0b4\uc6a9\uc744 \uc785\ub825\ud574 \uc8fc\uc138\uc694.';
+    if (reportTarget && reason === null) nextErrors.reason = '신고 사유를 골라 주세요.';
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
@@ -146,6 +162,7 @@ export function MyInquiryCreateClient() {
       title: title.trim(),
       body: body.trim(),
       contact: getStoredV1Session().userEmail ?? '\uacc4\uc815 \uc815\ubcf4',
+      ...(reportTarget && reason ? { relatedType: reportTarget.type, relatedId: reportTarget.id, reportReason: reason } : {}),
     };
 
     createInquiry.mutate(payload, {
@@ -165,18 +182,39 @@ export function MyInquiryCreateClient() {
           <form onSubmit={submit} style={{ display: 'grid', gap: 16 }}>
             <label className="tm-create-field">
               <span className="tm-text-label">{t.category}</span>
-              <select className="tm-input" value={category} onChange={(event) => setCategory(event.target.value as V1InquiryCategory)}>
+              {/* 신고 진입점에서 열었으면 유형을 바꿀 수 없다 — 대상은 신고에만 붙는다. */}
+              <select className="tm-input" value={category} disabled={reportTarget !== null} onChange={(event) => setCategory(event.target.value as V1InquiryCategory)}>
                 {categories.map((item) => (
                   <option key={item.value} value={item.value}>{item.label}</option>
                 ))}
               </select>
             </label>
-            <TextField label={t.title} value={title} maxLength={80} error={errors.title} onChange={(event) => setTitle(event.target.value)} />
+            {reportTarget ? (
+              <>
+                <ReportTargetCard target={reportTarget} summary={targetSummary} />
+                <div>
+                  <PresetChipSelector
+                    label="무엇이 문제인가요?"
+                    options={REPORT_REASON_LABELS}
+                    value={INQUIRY_REPORT_REASON_OPTIONS.find((option) => option.value === reason)?.label ?? ''}
+                    onChange={(label) => {
+                      setReason(INQUIRY_REPORT_REASON_OPTIONS.find((option) => option.label === label)?.value ?? null);
+                      setErrors((current) => ({ ...current, reason: undefined }));
+                    }}
+                  />
+                  {errors.reason ? <span role="alert" className="tm-text-caption tm-auth-field-helper tm-auth-field-helper-error">{errors.reason}</span> : null}
+                </div>
+              </>
+            ) : null}
+            <TextField label={t.title} value={title} maxLength={80} error={errors.title} onChange={(event) => setTitleDraft(event.target.value)} />
             <TextField label={t.body} value={body} maxLength={2000} error={errors.body} multiline rows={8} onChange={(event) => setBody(event.target.value)} />
             {errors.form ? <AlertBanner message={errors.form} tone="error" /> : null}
+            {reportTarget && targetSummary.status === 'error' ? (
+              <AlertBanner tone="warning" message="신고 대상을 확인하지 못해 지금은 접수할 수 없어요. 다시 불러오기를 눌러 보세요. 계속 안 되면 대상이 탈퇴했거나 사라졌을 수 있어요." />
+            ) : null}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <Link className="tm-btn tm-btn-lg tm-btn-neutral" href="/my/inquiries">{t.cancel}</Link>
-              <button className="tm-btn tm-btn-lg tm-btn-primary" type="submit" disabled={createInquiry.isPending}>
+              <button className="tm-btn tm-btn-lg tm-btn-primary" type="submit" disabled={createInquiry.isPending || !targetReady}>
                 {createInquiry.isPending ? t.submitting : t.submit}
               </button>
             </div>

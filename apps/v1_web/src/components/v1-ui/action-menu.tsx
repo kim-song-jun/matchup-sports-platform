@@ -28,6 +28,8 @@ export interface ActionMenuProps {
   readonly header?: ReactNode;
   /** 제목 아래 한 줄 설명. */
   readonly subtitle?: string;
+  /** `compact-popover` 는 폭과 무관하게 내용 폭의 팝오버로 연다 — 항목이 한두 개라 폰 시트가 휑한 메뉴용. */
+  readonly surface?: 'adaptive' | 'compact-popover';
 }
 
 /**
@@ -35,10 +37,11 @@ export interface ActionMenuProps {
  *
  * 항목을 고르면 메뉴를 **먼저** 닫은 뒤 `onSelect` 를 부른다 — 이어서 `useConfirm` 창이 떠도 메뉴와 겹치지 않는다.
  */
-export function ActionMenu({ label, actions, trigger, align = 'start', header, subtitle }: ActionMenuProps) {
+export function ActionMenu({ label, actions, trigger, align = 'start', header, subtitle, surface = 'adaptive' }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const desktop = useMediaQuery(ACTION_MENU_DESKTOP_QUERY);
+  const compact = surface === 'compact-popover';
   const close = useCallback(() => setOpen(false), []);
   const focusTrigger = useCallback(() => {
     anchorRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus({ preventScroll: true });
@@ -72,8 +75,9 @@ export function ActionMenu({ label, actions, trigger, align = 'start', header, s
       <span ref={anchorRef} className="inline-flex">
         {trigger({ open, onToggle, 'aria-expanded': open, 'aria-haspopup': 'menu' })}
       </span>
-      {open && desktop ? (
+      {open && (desktop || compact) ? (
         <ActionMenuPopover
+          compact={compact}
           label={label}
           subtitle={subtitle}
           actions={wrapped}
@@ -84,7 +88,7 @@ export function ActionMenu({ label, actions, trigger, align = 'start', header, s
           onClose={close}
         />
       ) : null}
-      {open && !desktop ? (
+      {open && !desktop && !compact ? (
         <ActionSheet open title={label} subtitle={subtitle} header={header} actions={wrapped} onClose={close} />
       ) : null}
     </>

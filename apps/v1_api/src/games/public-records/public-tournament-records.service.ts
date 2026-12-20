@@ -227,6 +227,52 @@ const CANONICAL_SCHEDULE_SELECT = {
 type CanonicalScheduleRow = Prisma.V1TournamentMatchDetailsGetPayload<{ select: typeof CANONICAL_SCHEDULE_SELECT }>;
 
 /**
+ * Everything getSchedule needs to filter, order, cursor and staff-scope every fixture.
+ * The heavy CANONICAL_SCHEDULE_SELECT is then read only for the page's ids.
+ */
+const SCHEDULE_INDEX_SELECT = {
+  teamMatchId: true,
+  groupId: true,
+  round: true,
+  fixtureNumber: true,
+  legNumber: true,
+  teamMatch: {
+    select: {
+      startAt: true,
+      // field.id, not fieldId: the composite (tournamentId, fieldId) relation can be null while fieldId is set.
+      field: { select: { id: true } },
+      game: { select: { visibilityPolicy: { select: { mode: true } } } },
+    },
+  },
+} satisfies Prisma.V1TournamentMatchDetailsSelect;
+
+type ScheduleIndexRow = {
+  id: string;
+  round: string;
+  fixtureNumber: number;
+  legNumber: number;
+  groupId: string | null;
+  scheduledAt: Date | null;
+  fieldId: string | null;
+  visibilityMode: V1VisibilityMode;
+};
+
+function presentScheduleIndex(
+  row: Prisma.V1TournamentMatchDetailsGetPayload<{ select: typeof SCHEDULE_INDEX_SELECT }>,
+): ScheduleIndexRow {
+  return {
+    id: row.teamMatchId,
+    round: row.round,
+    fixtureNumber: row.fixtureNumber,
+    legNumber: row.legNumber,
+    groupId: row.groupId,
+    scheduledAt: row.teamMatch.startAt,
+    fieldId: row.teamMatch.field?.id ?? null,
+    visibilityMode: row.teamMatch.game?.visibilityPolicy?.mode ?? 'HIDDEN',
+  };
+}
+
+/**
  * Normalized schedule row consumed by the public presenter. This is deliberately
  * independent of the retired V1TournamentFixture Prisma payload: tournament
  * schedules are read from MatchDetails → TeamMatch → Game only.
@@ -779,28 +825,18 @@ export class PublicTournamentRecordsService {
     const limit = query.limit ?? 20;
     const cursor = decodeRecordCursor(query.cursor);
 
-    const canonicalRows = await this.prisma.v1TournamentMatchDetails.findMany({
-      where: {
-        tournamentId,
-        teamMatch: { deletedAt: null, game: { sourceType: 'TEAM_MATCH' } },
-      },
-      select: CANONICAL_SCHEDULE_SELECT,
+    const scheduleWhere = {
+      tournamentId,
+      teamMatch: { deletedAt: null, game: { sourceType: 'TEAM_MATCH' } },
+    } satisfies Prisma.V1TournamentMatchDetailsWhereInput;
+    const indexRows = await this.prisma.v1TournamentMatchDetails.findMany({
+      where: scheduleWhere,
+      select: SCHEDULE_INDEX_SELECT,
     });
-    const allRows = canonicalRows.map((row) => presentCanonicalSchedule(row)).filter((row) =>
+    const allRows = indexRows.map((row) => presentScheduleIndex(row)).filter((row) =>
       (!query.round || row.round === query.round) &&
       (!query.groupId || row.groupId === query.groupId),
-    ).filter((row) =>
-      effectivePublicVisibilityMode(row.game?.visibilityPolicy?.mode ?? 'HIDDEN', publicLiveEnabled) !== 'hidden',
-    );
-    // A field operator is intentionally denied the tournament-wide staff bypass above, but
-    // still needs the names for the exact matches in their field/fixture scope. Resolve that
-    // narrower permission per canonical row so the schedule cannot disclose other fixtures.
-    const scopedIdentityFixtureIds = await this.resolveTournamentFixtureBypassIds(
-      user,
-      tournamentId,
-      allRows,
-      hideIdentity,
-    );
+    ).filter((row) => effectivePublicVisibilityMode(row.visibilityMode, publicLiveEnabled) !== 'hidden');
     const cursorDate = cursor === null ? null : new Date(cursor.key);
     const scheduledRows = allRows
       .filter((row) => row.scheduledAt !== null)
@@ -813,8 +849,8 @@ export class PublicTournamentRecordsService {
         left.scheduledAt!.getTime() - right.scheduledAt!.getTime() || left.id.localeCompare(right.id),
       );
     const hasMore = scheduledRows.length > limit;
-    const pageFixtures = scheduledRows.slice(0, limit);
-    const rawUnscheduled = allRows
+    const pageIndex = scheduledRows.slice(0, limit);
+    const unscheduledIndex = allRows
       .filter((row) => row.scheduledAt === null)
       .sort((left, right) =>
         left.round.localeCompare(right.round) ||
@@ -823,43 +859,120 @@ export class PublicTournamentRecordsService {
         left.id.localeCompare(right.id),
       );
 
+    const heavyIds = [...pageIndex, ...unscheduledIndex].map((row) => row.id);
+    const [canonicalRows, scopedIdentityFixtureIds] = await Promise.all([
+      heavyIds.length === 0
+        ? Promise.resolve([])
+        : this.prisma.v1TournamentMatchDetails.findMany({
+            where: { ...scheduleWhere, teamMatchId: { in: heavyIds } },
+            select: CANONICAL_SCHEDULE_SELECT,
+          }),
+      // A field operator is intentionally denied the tournament-wide staff bypass above, but
+      // still needs the names for the exact matches in their field/fixture scope. Resolve that
+      // narrower permission per canonical row so the schedule cannot disclose other fixtures.
+      this.resolveTournamentFixtureBypassIds(user, tournamentId, allRows, hideIdentity),
+    ]);
+    // A policy flipped to HIDDEN between the two reads is dropped by presentScheduleEntry.
+    const canonicalById = new Map(canonicalRows.map((row) => [row.teamMatchId, presentCanonicalSchedule(row)] as const));
+    const pageFixtures = pageIndex.flatMap((row) => canonicalById.get(row.id) ?? []);
+    const rawUnscheduled = unscheduledIndex.flatMap((row) => canonicalById.get(row.id) ?? []);
+
     // Lane 1 fix -- one batched query for every currently-LIVE/PAUSED game on
     // this page (both cursor-paginated and unscheduled), never a per-fixture
     // query. See `loadLiveScores` below.
     // PUBLIC_LIVE 가 꺼져 있으면 effectivePublicVisibilityMode() 가 live 를
     // official_only 로 강등하고, official_only 는 라이브 점수를 내보내지 않는다 —
     // 그런데도 매 요청마다 이벤트를 긁어오면 관전자 트래픽만큼 헛일이 쌓인다.
-    const liveScoreByGameId = publicLiveEnabled
-      ? await this.loadLiveScores([...pageFixtures, ...rawUnscheduled])
-      : new Map<string, GameScore>();
-    const now = new Date();
+    const liveScoresPromise = publicLiveEnabled
+      ? this.loadLiveScores([...pageFixtures, ...rawUnscheduled])
+      : Promise.resolve(new Map<string, GameScore>());
 
     // 득점자 요약(일정 카드) -- `official_only` 모드는 PUBLIC_LIVE 플래그와
     // 무관하게 항상 노출되므로(effectivePublicVisibilityMode), liveScoreByGameId와
     // 달리 플래그로 게이팅하지 않는다. `status_only`는 presentScheduleEntry가
     // 결과 자체를 숨기므로 거기서 걸러진다.
     const allPageFixtures = [...pageFixtures, ...rawUnscheduled];
-    const liveTeamFoulsByGameId =
+    const liveTeamFoulsPromise =
       publicLiveEnabled && tournament.showTeamFouls
-        ? await this.loadLiveTeamFouls(allPageFixtures, tournament.teamFoulThreshold)
-        : new Map<string, PublicTeamFouls>();
-    const eventsByGameId = await this.loadScheduleEvents(allPageFixtures);
+        ? this.loadLiveTeamFouls(allPageFixtures, tournament.teamFoulThreshold)
+        : Promise.resolve(new Map<string, PublicTeamFouls>());
+    const eventsPromise = this.loadScheduleEvents(allPageFixtures);
     const scorerParticipantIds = allPageFixtures.flatMap((fixture) =>
       (fixture.game?.participants ?? []).map((participant) => participant.id),
     );
     // 정책 공개(기본값)에서는 참가자 이름이 동의와 무관하게 항상 보이므로 이 맵을 아예
     // 채울 필요가 없다 -- 관전자 폴링으로 반복 호출되는 경로라 불필요한 조회 두 방을
     // 매 요청마다 던지지 않는다(loadLiveScores의 publicLiveEnabled 게이팅과 같은 이유).
-    const consentMap = isTournamentParticipantNameGatingReverted()
-      ? await loadParticipantConsentEligibility(this.prisma, scorerParticipantIds)
-      : new Map<string, ParticipantConsentEligibility>();
+    const consentPromise = isTournamentParticipantNameGatingReverted()
+      ? loadParticipantConsentEligibility(this.prisma, scorerParticipantIds)
+      : Promise.resolve(new Map<string, ParticipantConsentEligibility>());
     // 위 consentMap과 달리 이건 게이팅하지 않는다 -- "이름이 보이는가"가 아니라 "보이면
     // 어떤 이름인가"를 결정하는 조회라서 정책 공개 기본값에서도 매 요청 필요하다
     // (resolveParticipantDisplayName 위 doc comment 참고).
-    const nameProfileByUserId = await loadParticipantNameProfiles(
+    const nameProfilesPromise = loadParticipantNameProfiles(
       this.prisma,
       allPageFixtures.flatMap((fixture) => (fixture.game?.participants ?? []).map((participant) => participant.userId)),
     );
+
+    const standingsPromise = this.prisma.v1TournamentStanding.findMany({
+      where: { group: { tournamentId } },
+      orderBy: [{ groupId: 'asc' }, { position: 'asc' }],
+      select: {
+        groupId: true,
+        // 팀명·로고가 hideIdentity로 가려질 때도 행마다 고유한 키가 남아야 한다
+        // (teamId가 전부 null이 되면 React key가 충돌한다) — registrationId는 그
+        // 재식별 경로가 없는 안전한 안정 키(위 presentSide 주석과 동일 근거).
+        registrationId: true,
+        points: true,
+        wins: true,
+        draws: true,
+        losses: true,
+        goalsFor: true,
+        goalsAgainst: true,
+        position: true,
+        group: { select: { name: true } },
+        registration: {
+          select: { team: { select: { id: true, name: true, profile: { select: { logoUrl: true } } } } },
+        },
+      },
+    });
+
+    // #374 — 순위 행(V1TournamentStanding)은 첫 결과가 OFFICIAL이 될 때(또는 어드민
+    // 재계산 때) 비로소 생긴다. 그래서 경기 기록이 0건인 대회는 위 조회가 빈 배열을
+    // 돌려주고, 화면은 순위표 섹션 자체를 감춰 버렸다 — 조 편성은 공개됐는데 어느 팀이
+    // 우리 조인지 볼 수 없는 상태. 순위 행이 아직 하나도 없는 조별(phase=group) 조는
+    // 편성된 팀을 전 지표 0인 기준선 행으로 내려 준다. 첫 결과가 들어오면 그 조에 실제
+    // 순위 행이 생겨 `standings: { none: {} }` 조건에서 빠지므로 기준선은 자동으로 사라진다
+    // (재계산은 항상 그 조의 전 팀을 한꺼번에 upsert 하므로 "일부만 집계된" 중간 상태가 없다).
+    const baselineGroupsPromise = this.prisma.v1TournamentGroup.findMany({
+      where: { tournamentId, phase: 'group', standings: { none: {} } },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        groupTeams: {
+          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+          select: {
+            registrationId: true,
+            registration: {
+              select: { team: { select: { id: true, name: true, profile: { select: { logoUrl: true } } } } },
+            },
+          },
+        },
+      },
+    });
+    // No await between creating the promises above and this join: an early rejection would go unhandled.
+    const [liveScoreByGameId, liveTeamFoulsByGameId, eventsByGameId, consentMap, nameProfileByUserId, standings, baselineGroups] =
+      await Promise.all([
+        liveScoresPromise,
+        liveTeamFoulsPromise,
+        eventsPromise,
+        consentPromise,
+        nameProfilesPromise,
+        standingsPromise,
+        baselineGroupsPromise,
+      ]);
+    const now = new Date();
 
     const items = pageFixtures
       .map((fixture) =>
@@ -895,53 +1008,6 @@ export class PublicTournamentRecordsService {
       )
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-    const standings = await this.prisma.v1TournamentStanding.findMany({
-      where: { group: { tournamentId } },
-      orderBy: [{ groupId: 'asc' }, { position: 'asc' }],
-      select: {
-        groupId: true,
-        // 팀명·로고가 hideIdentity로 가려질 때도 행마다 고유한 키가 남아야 한다
-        // (teamId가 전부 null이 되면 React key가 충돌한다) — registrationId는 그
-        // 재식별 경로가 없는 안전한 안정 키(위 presentSide 주석과 동일 근거).
-        registrationId: true,
-        points: true,
-        wins: true,
-        draws: true,
-        losses: true,
-        goalsFor: true,
-        goalsAgainst: true,
-        position: true,
-        group: { select: { name: true } },
-        registration: {
-          select: { team: { select: { id: true, name: true, profile: { select: { logoUrl: true } } } } },
-        },
-      },
-    });
-
-    // #374 — 순위 행(V1TournamentStanding)은 첫 결과가 OFFICIAL이 될 때(또는 어드민
-    // 재계산 때) 비로소 생긴다. 그래서 경기 기록이 0건인 대회는 위 조회가 빈 배열을
-    // 돌려주고, 화면은 순위표 섹션 자체를 감춰 버렸다 — 조 편성은 공개됐는데 어느 팀이
-    // 우리 조인지 볼 수 없는 상태. 순위 행이 아직 하나도 없는 조별(phase=group) 조는
-    // 편성된 팀을 전 지표 0인 기준선 행으로 내려 준다. 첫 결과가 들어오면 그 조에 실제
-    // 순위 행이 생겨 `standings: { none: {} }` 조건에서 빠지므로 기준선은 자동으로 사라진다
-    // (재계산은 항상 그 조의 전 팀을 한꺼번에 upsert 하므로 "일부만 집계된" 중간 상태가 없다).
-    const baselineGroups = await this.prisma.v1TournamentGroup.findMany({
-      where: { tournamentId, phase: 'group', standings: { none: {} } },
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        name: true,
-        groupTeams: {
-          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-          select: {
-            registrationId: true,
-            registration: {
-              select: { team: { select: { id: true, name: true, profile: { select: { logoUrl: true } } } } },
-            },
-          },
-        },
-      },
-    });
     const baselineStandings = baselineGroups.flatMap((group) =>
       group.groupTeams.map((groupTeam, index) => ({
         groupId: group.id,
@@ -970,7 +1036,7 @@ export class PublicTournamentRecordsService {
         ? await loadGroupStandingSummaries(this.prisma, tournamentId, { includeQualification: false })
         : new Map<string, GroupStandingSummary>();
 
-    const lastFixture = pageFixtures[pageFixtures.length - 1];
+    const lastFixture = pageIndex[pageIndex.length - 1];
     const nextCursor: string | null =
       hasMore && lastFixture !== undefined && lastFixture.scheduledAt !== null
         ? encodeRecordCursor({ key: lastFixture.scheduledAt.toISOString(), id: lastFixture.id })
@@ -1241,14 +1307,17 @@ export class PublicTournamentRecordsService {
       throw new NotFoundException(NOT_FOUND);
     }
 
-    const canonicalFixture = await this.prisma.v1TournamentMatchDetails.findFirst({
-      where: {
-        teamMatchId: fixtureId,
-        tournamentId,
-        teamMatch: { deletedAt: null, game: { sourceType: 'TEAM_MATCH' } },
-      },
-      select: CANONICAL_MATCH_SELECT,
-    });
+    const [canonicalFixture, publicLiveEnabled] = await Promise.all([
+      this.prisma.v1TournamentMatchDetails.findFirst({
+        where: {
+          teamMatchId: fixtureId,
+          tournamentId,
+          teamMatch: { deletedAt: null, game: { sourceType: 'TEAM_MATCH' } },
+        },
+        select: CANONICAL_MATCH_SELECT,
+      }),
+      isPublicLiveEnabled(this.prisma),
+    ]);
     const fixture: FixtureMatchRow | null = canonicalFixture === null
       ? null
       : presentCanonicalMatch(canonicalFixture);
@@ -1256,7 +1325,6 @@ export class PublicTournamentRecordsService {
       throw new NotFoundException(NOT_FOUND);
     }
 
-    const publicLiveEnabled = await isPublicLiveEnabled(this.prisma);
     const policyMode: V1VisibilityMode = fixture.game?.visibilityPolicy?.mode ?? 'HIDDEN';
     const mode = effectivePublicVisibilityMode(policyMode, publicLiveEnabled);
     if (mode === 'hidden') {
@@ -1276,10 +1344,10 @@ export class PublicTournamentRecordsService {
     // Lane 1 fix (관중 라이브 스코어): see `presentScheduleEntry`'s twin comment
     // -- `currentOfficialRevision` alone silently hides the score for the
     // entire duration a tournament fixture is actually being played.
-    const liveScore =
+    const liveScorePromise =
       !showOfficialResult && mode === 'live' && status === 'live' && fixture.game !== null
-        ? await this.computeLiveScore(fixture.game.id, fixture.game.sides)
-        : null;
+        ? this.computeLiveScore(fixture.game.id, fixture.game.sides)
+        : Promise.resolve(null);
     // Task 166: 세 자리(대회 상세·리그 경기·일정 카드)가 같은 삼항식을 복사해 두고
     // 있었다 — 한 곳만 고치면 나머지가 조용히 갈린다. 규칙은
     // `public-score-presentation.ts` 한 곳이 갖는다.
@@ -1288,13 +1356,6 @@ export class PublicTournamentRecordsService {
         ? fixture.game.resultRevisions[0].score
         : null,
     );
-    const { scoreStatus, score } = resolvePublicScorePresentation({
-      mode,
-      showOfficialResult,
-      officialScore,
-      liveScore: liveScoreToPublicScore(liveScore),
-      submittedScore,
-    });
     const clock: PublicGameClock | null =
       mode === 'live' && !showOfficialResult ? resolveLiveClock(fixture.game?.periods ?? [], new Date()) : null;
     // `clock`과 달리 `status === 'live'` 게이트가 하나 더 필요하다: `resolveLiveClock`은
@@ -1314,10 +1375,10 @@ export class PublicTournamentRecordsService {
         : null;
     // 라이브 전용 팀 파울 — `periodBreak` 와 같은 게이트라 경기가 끝나면 응답에서 사라진다(기록으로 남기지 않는다).
     // 대회가 관전 화면 표시를 껐으면(`showTeamFouls`) 라이브 중에도 싣지 않는다.
-    const teamFouls =
+    const teamFoulsPromise =
       tournament.showTeamFouls && mode === 'live' && !showOfficialResult && status === 'live' && fixture.game !== null
-        ? await this.computeLiveTeamFouls(fixture.game.id, fixture.game.sides, fixture.game.periods, tournament.teamFoulThreshold)
-        : null;
+        ? this.computeLiveTeamFouls(fixture.game.id, fixture.game.sides, fixture.game.periods, tournament.teamFoulThreshold)
+        : Promise.resolve(null);
 
     const participantIds = (fixture.game?.participants ?? []).map((participant) => participant.id);
     // **항상 조회한다.** 이름 게이팅(되돌린 상태에서만 동작)에는 안 쓰이지만, 프로필 링크
@@ -1325,14 +1386,37 @@ export class PublicTournamentRecordsService {
     // 때문이다 -- 예전처럼 게이팅 플래그로 감싸 두면 기본 운영 설정에서 이 맵이 비어
     // `profileHref` 가 **항상 null** 이 되어 링크가 하나도 생기지 않는다(Copilot 리뷰가
     // 잡은 결함). 배치 조회 1회라 N+1 이 아니고, getMatch 는 단일 경기라 대상도 적다.
-    const consentMap = await loadParticipantConsentEligibility(this.prisma, participantIds);
+    const consentPromise = loadParticipantConsentEligibility(this.prisma, participantIds);
     // 위 consentMap과 달리 이건 게이팅하지 않는다 -- getSchedule과 동일한 이유
     // (resolveParticipantDisplayName 위 doc comment 참고).
-    const nameProfileByUserId = await loadParticipantNameProfiles(
+    const nameProfilesPromise = loadParticipantNameProfiles(
       this.prisma,
       (fixture.game?.participants ?? []).map((participant) => participant.userId),
     );
-    const isStaffBypass = await this.resolveStaffBypass(user, tournamentId, fixtureId, fixture.fieldId);
+    const historyPromise =
+      fixture.game === null
+        ? Promise.resolve([])
+        : this.prisma.v1GameResultRevision.findMany({
+            where: { gameId: fixture.game.id, state: { in: ['OFFICIAL', 'VOID'] } },
+            orderBy: { revision: 'asc' },
+            select: { revision: true, state: true, officialAt: true, reason: true, supersedesId: true },
+          });
+    // No await between creating the promises above and this join: an early rejection would go unhandled.
+    const [liveScore, teamFouls, consentMap, nameProfileByUserId, isStaffBypass, history] = await Promise.all([
+      liveScorePromise,
+      teamFoulsPromise,
+      consentPromise,
+      nameProfilesPromise,
+      this.resolveStaffBypass(user, tournamentId, fixtureId, fixture.fieldId),
+      historyPromise,
+    ]);
+    const { scoreStatus, score } = resolvePublicScorePresentation({
+      mode,
+      showOfficialResult,
+      officialScore,
+      liveScore: liveScoreToPublicScore(liveScore),
+      submittedScore,
+    });
     // 참가팀 공개 정책 통일(fix/v1-publish) — 이 경기의 home/away 팀명도 모집 중(open)엔
     // 가린다. 이 페이지는 fixture 하나만 다루므로 위에서 이미 계산한 fixture/field
     // 스코프 스태프 우회(isStaffBypass, 참가자 실명 우회와 동일)를 그대로 재사용한다.
@@ -1345,10 +1429,10 @@ export class PublicTournamentRecordsService {
     // 같은 화면이 서로 모순된 사실을 말한다 — pendingProjection이 식별하는 것과 같은
     // 창이므로 그 조건을 재사용해 이벤트도 함께 가린다.
     const hidePendingOfficialEvents = status === 'ended' && !showOfficialResult;
-    const events =
+    const eventsPromise =
       mode === 'status_only' || hidePendingOfficialEvents
-        ? []
-        : await this.buildEvents(
+        ? Promise.resolve([])
+        : this.buildEvents(
             fixture.game?.id ?? null,
             fixture.game?.sides ?? [],
             fixture.game?.participants ?? [],
@@ -1363,19 +1447,13 @@ export class PublicTournamentRecordsService {
           );
     const mvp = buildMvp(fixture, mode, currentRevisionState, consentMap, nameProfileByUserId, isStaffBypass);
 
-    const history =
-      fixture.game === null
-        ? []
-        : await this.prisma.v1GameResultRevision.findMany({
-            where: { gameId: fixture.game.id, state: { in: ['OFFICIAL', 'VOID'] } },
-            orderBy: { revision: 'asc' },
-            select: { revision: true, state: true, officialAt: true, reason: true, supersedesId: true },
-          });
-
     // finding #57: hideIdentity를 넘기지 않으면 이 경기의 home/away는 가려도
     // findNextMatch가 실명을 그대로 돌려줘, 두 팀 중 정의상 하나(이 경기 참가팀)가
     // 즉시 재식별된다 — home/away presentSide(아래 797-798줄)와 같은 스코프를 쓴다.
-    const nextMatch = await this.findNextMatch(fixture, hideIdentity, publicLiveEnabled);
+    const [events, nextMatch] = await Promise.all([
+      eventsPromise,
+      this.findNextMatch(fixture, hideIdentity, publicLiveEnabled),
+    ]);
 
     return {
       tournamentId: tournament.id,
@@ -1507,7 +1585,7 @@ export class PublicTournamentRecordsService {
   private async resolveTournamentFixtureBypassIds(
     user: V1AuthUser | undefined,
     tournamentId: string,
-    rows: readonly FixtureScheduleRow[],
+    rows: readonly ScheduleIndexRow[],
     hideIdentity: boolean,
   ): Promise<ReadonlySet<string>> {
     if (!hideIdentity || user === undefined || rows.length === 0) return new Set();
@@ -1515,7 +1593,7 @@ export class PublicTournamentRecordsService {
     return this.access.resolveReadableFixtureIds({
       userId: user.id,
       tournamentId,
-      fixtures: rows.map((row) => ({ id: row.id, fieldId: row.field?.id ?? null })),
+      fixtures: rows.map((row) => ({ id: row.id, fieldId: row.fieldId })),
     });
   }
 

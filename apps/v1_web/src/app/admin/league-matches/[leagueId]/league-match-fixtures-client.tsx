@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { useLeagueResultToast } from '@/components/admin/bracket-canvas/use-league-result-toast';
 import { ReasonModal } from '@/components/tournament-result-review/reason-modal';
 import { useVoidResultRevision } from '@/hooks/use-tournament-result-review';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import {
   ADMIN_DANGER_GROUP,
@@ -79,10 +79,12 @@ import {
 } from './league-fixture-place-field';
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import { LeagueMobileScheduleBoard } from './league-mobile-schedule-board';
+import { LeagueFixtureSwapControls } from './league-fixture-swap-controls';
 import { BracketCanvasResponsive } from '@/components/admin/bracket-canvas/bracket-canvas-responsive';
 import type { RegistrationsLoadState } from '@/components/admin/bracket-canvas/bracket-team-tray';
 import { LeagueScheduleBoard } from '@/components/admin/bracket-canvas/league-schedule-board';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { SideSheet } from '@/components/v1-ui/side-sheet';
 import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { buildLeagueMobileRounds, candidatesFromLeagueTeams } from '@/lib/bracket-canvas-mobile-model';
@@ -160,11 +162,17 @@ function fixtureHasStartedOrResult(fixture: V1LeagueFixture): boolean {
   );
 }
 
-function manualFixtureHint(canAdd: boolean, leagueEnded: boolean): string {
-  if (leagueEnded) return '끝난 리그에는 경기를 추가할 수 없어요. 먼저 위 ‘상태 변경’에서 진행 중으로 바꿔 주세요.';
-  return canAdd
-    ? '우천 순연·대체 경기도 여기서 넣어요.'
-    : '참가팀 목록을 불러오는 중이에요.';
+const MANUAL_FIXTURE_USE_HINT = '우천 순연·대체 경기도 여기서 넣어요.';
+
+/** 폰(`compact`)은 버튼이 눌리는 동안에는 설명을 두지 않고, 막혔을 때만 이유를 짧게 말한다. */
+function manualFixtureHint(canAdd: boolean, leagueEnded: boolean, compact: boolean): string | null {
+  if (leagueEnded) {
+    return compact
+      ? '끝난 리그에는 경기를 추가할 수 없어요. 상태를 진행 중으로 바꾸면 추가할 수 있어요.'
+      : '끝난 리그에는 경기를 추가할 수 없어요. 먼저 위 ‘상태 변경’에서 진행 중으로 바꿔 주세요.';
+  }
+  if (!canAdd) return '참가팀 목록을 불러오는 중이에요.';
+  return compact ? null : MANUAL_FIXTURE_USE_HINT;
 }
 
 // 미리보기·생성(재생성) 버튼은 한 묶음 — 좁은 폭에선 한 줄을 나눠 쓰고, 넓은 폭에선 내용 폭으로 모인다.
@@ -220,6 +228,13 @@ export default function LeagueMatchFixturesClient({
   }, [series, unscheduled]);
   const [voidTarget, setVoidTarget] = useState<V1LeagueFixture | null>(null);
   const [firstId, setFirstId] = useState('');
+  // 폰 「팀 조합 교환」 시트. 768 이상은 `<details>` 가 같은 일을 하므로 이 상태를 쓰지 않는다.
+  const [swapOpen, setSwapOpen] = useState(false);
+  // Read after an await: the sheet can close mid-request (widening, no eligible fixtures left), and the error must then go to a toast.
+  // Every open/close path writes it synchronously so a rejection that lands right after the close cannot see a stale `true`.
+  const swapOpenRef = useRef(false);
+  // 시트가 스크림으로 토스트를 덮으므로 시트가 열려 있는 동안의 실패는 시트 안에 보인다.
+  const [swapError, setSwapError] = useState<string | null>(null);
   const swap = useSwapLeaguePair(leagueId);
   const sides = useV1SwapLeagueFixtureSides(leagueId);
   const mobileRounds = useMemo(
@@ -930,8 +945,13 @@ export default function LeagueMatchFixturesClient({
   );
 
   // 대진이 있든 없든 같은 자리(보드·목록 공통)에 둔다 — 한 경기씩 운영하는 리그는 이게 주 입구라 접이식 안에 숨기면 매번 찾아 들어가야 한다.
-  const manualFixtureEntry = (
-    <div className="mb-3 flex flex-wrap items-center gap-3">
+  const boardShown = view === 'board' && (!unscheduled || visible.length > 0);
+  // 폰의 일정 보드는 주차마다 「N주차에 경기 추가」(비었으면 시작 카드)를 이미 두므로, 몸통 아래의 「경기 추가」는 같은 입구가 된다 — 「설정」 패널 항목으로 옮긴다.
+  const manualEntryInPanel = !expanded && boardShown;
+  const manualFixtureHintText = manualFixtureHint(canAddManualFixture, leagueEnded, !expanded);
+  // Read-only admins cannot save a fixture, so the entry is not offered (the panel item is gated the same way).
+  const manualFixtureEntry = manualEntryInPanel || !canWrite ? null : (
+    <div className={expanded ? 'mb-3 flex flex-wrap items-center gap-3' : 'mb-3 flex flex-col gap-2'}>
       <AdminButton
         type="button"
         variant="secondary"
@@ -941,12 +961,13 @@ export default function LeagueMatchFixturesClient({
         // 아직 안 왔거나(로딩) 2팀 미만이면, 열어 봐야 빈 피커 두 개만 보이고 저장은
         // 항상 막힌다 — 빈 약속이다. 그 상태를 버튼 옆에서 먼저 말한다.
         disabled={!canAddManualFixture || leagueEnded}
+        className={expanded ? undefined : 'w-full'}
       >
         경기 추가
       </AdminButton>
-      <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-        {manualFixtureHint(canAddManualFixture, leagueEnded)}
-      </span>
+      {manualFixtureHintText ? (
+        <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{manualFixtureHintText}</span>
+      ) : null}
     </div>
   );
 
@@ -966,8 +987,26 @@ export default function LeagueMatchFixturesClient({
   const eligible = series.fixtures.filter(row => row.status === 'matched' && row.game?.state === 'SCHEDULED' &&
     !row.game.latestRevision && !row.game.hasLiveRecords && !row.game.hasOfficialResult);
   const first = eligible.find(row => row.teamMatchId === firstId);
+  const canSwapTeams = canWrite && !leagueEnded && eligible.length > 0;
+  // 폭이 넓어지거나 교환할 경기가 없어지면 열려 있던 시트는 사라진다 — 되돌아와도 저절로 다시 열리지 않게 렌더 중에 닫는다.
+  if (swapOpen && (expanded || !canSwapTeams)) {
+    swapOpenRef.current = false;
+    setSwapOpen(false);
+  }
+  const openSwap = () => {
+    setSwapError(null);
+    swapOpenRef.current = true;
+    setSwapOpen(true);
+  };
+  const closeSwap = () => {
+    swapOpenRef.current = false;
+    setSwapOpen(false);
+    setSwapError(null);
+    setFirstId('');
+  };
+  const swapBusy = sides.isPending || swap.isPending;
   const exchange = async (second?: V1LeagueFixture) => {
-    if (!first || swap.isPending || sides.isPending) return;
+    if (!first || swapBusy) return;
     const ok = await confirm({
       title: second ? '두 경기의 팀 조합을 교환할까요?' : '홈과 원정을 바꿀까요?',
       message: second
@@ -977,14 +1016,26 @@ export default function LeagueMatchFixturesClient({
       confirmationText: second ? '팀 조합 교환' : undefined,
     });
     if (!ok) return;
+    setSwapError(null);
     try {
       if (second) await swap.mutateAsync([first.teamMatchId, second.teamMatchId]);
       else await sides.mutateAsync({ teamMatchId: first.teamMatchId });
-      setFirstId('');
+      closeSwap();
       showToast(second ? '팀 조합을 교환했어요.' : '홈과 원정을 바꿨어요.', 'success');
     } catch (error) {
-      showToast(describeBracketCanvasError(error, '교환하지 못했어요.'), 'error');
+      const message = describeBracketCanvasError(error, '교환하지 못했어요.');
+      if (swapOpenRef.current) setSwapError(message);
+      else showToast(message, 'error');
     }
+  };
+  const swapControlProps = {
+    eligible,
+    firstId,
+    busy: swapBusy,
+    describeFixture: fixtureNameOf,
+    onFirstChange: setFirstId,
+    onSwapSides: () => void exchange(),
+    onSwapWith: (other: V1LeagueFixture) => void exchange(other),
   };
   const onResetFixtures = async () => {
     if (resetFixtures.isPending) return;
@@ -1017,8 +1068,22 @@ export default function LeagueMatchFixturesClient({
   // 폰 「설정」 패널에 올리는 일정 도구 — 펼친 폭의 도구 줄 버튼과 같은 조건·같은 동작이다.
   const scheduleItems: ActionSheetAction[] = [
     { key: 'unscheduled-only', label: '시간 미정만 보기', description: '시간이 정해지지 않은 경기만 봐요.', groupLabel: '보기', checked: unscheduled, onSelect: () => setUnscheduled((on) => !on) },
+    ...(manualEntryInPanel && canWrite
+      ? [{
+          key: 'add-fixture',
+          label: '경기 추가',
+          description: MANUAL_FIXTURE_USE_HINT,
+          groupLabel: '일정 도구',
+          disabled: !canAddManualFixture || leagueEnded,
+          disabledReason: manualFixtureHint(canAddManualFixture, leagueEnded, true),
+          onSelect: openAddFixture,
+        }]
+      : []),
     ...(canManageTeams
       ? [{ key: 'manage-teams', label: '팀 편성·재생성', description: '참가팀을 바꾸고 대진을 다시 만들어요.', groupLabel: '일정 도구', onSelect: openTeamManagement }]
+      : []),
+    ...(canSwapTeams
+      ? [{ key: 'swap-teams', label: '팀 조합 교환', description: '시작 전 경기끼리 팀을 맞바꾸거나 홈·원정을 바꿔요.', groupLabel: '일정 도구', onSelect: openSwap }]
       : []),
     ...(canResetFixtures
       ? [{
@@ -1086,34 +1151,29 @@ export default function LeagueMatchFixturesClient({
         ) : null}
       </div>
       <SchedulePanelItems items={expanded ? [] : scheduleItems} />
-      {canWrite && !leagueEnded && eligible.length > 0 && (
+      {canSwapTeams && expanded ? (
         <details className="mb-4">
           <summary className="cursor-pointer py-3 text-[length:var(--font-size-body-sm)] font-semibold">대진 관리 · 팀 조합 교환</summary>
-          <p className="mb-3 text-[length:var(--font-size-body-sm)]">전체 일정에서 시작 전이고 결과가 없는 경기를 선택하세요.</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <select aria-label="교환할 경기" className="tm-input min-w-0" value={first?.teamMatchId ?? ''} onChange={event => setFirstId(event.target.value)}>
-              <option value="">교환할 경기 선택</option>
-              {eligible.map(row => <option key={row.teamMatchId} value={row.teamMatchId}>{row.title} · {fixtureNameOf(row)}</option>)}
-            </select>
-            <AdminButton variant="secondary" disabled={!first || sides.isPending || swap.isPending} onClick={() => void exchange()}>홈·원정 교환</AdminButton>
-            <select aria-label="팀 조합을 맞바꿀 경기" className="tm-input min-w-0" disabled={!first || swap.isPending || sides.isPending} value=""
-              onChange={event => {
-                const other = eligible.find(row => row.teamMatchId === event.target.value);
-                if (other) void exchange(other);
-              }}>
-              <option value="">팀 조합을 맞바꿀 경기 선택</option>
-              {eligible.filter(row => row !== first).map(row => <option key={row.teamMatchId} value={row.teamMatchId}>{row.title} · {fixtureNameOf(row)}</option>)}
-            </select>
-          </div>
+          <LeagueFixtureSwapControls {...swapControlProps} layout="inline" />
         </details>
-      )}
+      ) : null}
+      {canSwapTeams && !expanded ? (
+        <SideSheet open={swapOpen} title="팀 조합 교환" onClose={closeSwap} pending={swapBusy}>
+          <LeagueFixtureSwapControls {...swapControlProps} layout="sheet" />
+          {swapError ? (
+            <p role="alert" className="mt-3 rounded-xl bg-[var(--red50)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
+              {swapError}
+            </p>
+          ) : null}
+        </SideSheet>
+      ) : null}
       {voidTarget?.game && <LeagueVoidDialog game={voidTarget.game} leagueId={leagueId}
         close={() => setVoidTarget(null)} saved={() => {
           setVoidTarget(null);
           notifyResult('시작 전 경기로 복구했어요.', 'success');
         }} />}
       {unscheduled && visible.length === 0 && <p role="status">시간 미정 경기가 없어요.</p>}
-      {view === 'board' && (!unscheduled || visible.length > 0) ? (
+      {boardShown ? (
         <BracketCanvasResponsive
           wide={
             <LeagueScheduleBoard

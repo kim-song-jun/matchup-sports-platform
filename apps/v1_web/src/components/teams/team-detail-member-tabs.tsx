@@ -101,7 +101,7 @@ export function TeamDetailTabBar({
             id={ids.tab(tab.key)}
             type="button"
             role="tab"
-            className="tm-team-detail-tab"
+            className="tm-team-detail-tab tm-tap-44"
             aria-selected={selected}
             aria-controls={ids.panel(tab.key)}
             tabIndex={selected ? 0 : -1}

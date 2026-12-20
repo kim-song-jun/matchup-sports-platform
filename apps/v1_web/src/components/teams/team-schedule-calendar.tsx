@@ -477,7 +477,7 @@ function CalendarKindHelp() {
     <span ref={wrapRef} className="tm-team-cal-help" onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}>
       <button
         type="button"
-        className="tm-my-cal-help"
+        className="tm-my-cal-help tm-tap-44"
         aria-label="일정 색 안내"
         aria-expanded={shown}
         aria-controls={shown ? popId : undefined}

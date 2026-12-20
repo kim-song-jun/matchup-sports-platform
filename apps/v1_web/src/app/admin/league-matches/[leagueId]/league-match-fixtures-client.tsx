@@ -231,10 +231,8 @@ export default function LeagueMatchFixturesClient({
   // 폰 「팀 조합 교환」 시트. 768 이상은 `<details>` 가 같은 일을 하므로 이 상태를 쓰지 않는다.
   const [swapOpen, setSwapOpen] = useState(false);
   // Read after an await: the sheet can close mid-request (widening, no eligible fixtures left), and the error must then go to a toast.
+  // Every open/close path writes it synchronously so a rejection that lands right after the close cannot see a stale `true`.
   const swapOpenRef = useRef(false);
-  useEffect(() => {
-    swapOpenRef.current = swapOpen;
-  }, [swapOpen]);
   // 시트가 스크림으로 토스트를 덮으므로 시트가 열려 있는 동안의 실패는 시트 안에 보인다.
   const [swapError, setSwapError] = useState<string | null>(null);
   const swap = useSwapLeaguePair(leagueId);
@@ -991,12 +989,17 @@ export default function LeagueMatchFixturesClient({
   const first = eligible.find(row => row.teamMatchId === firstId);
   const canSwapTeams = canWrite && !leagueEnded && eligible.length > 0;
   // 폭이 넓어지거나 교환할 경기가 없어지면 열려 있던 시트는 사라진다 — 되돌아와도 저절로 다시 열리지 않게 렌더 중에 닫는다.
-  if (swapOpen && (expanded || !canSwapTeams)) setSwapOpen(false);
+  if (swapOpen && (expanded || !canSwapTeams)) {
+    swapOpenRef.current = false;
+    setSwapOpen(false);
+  }
   const openSwap = () => {
     setSwapError(null);
+    swapOpenRef.current = true;
     setSwapOpen(true);
   };
   const closeSwap = () => {
+    swapOpenRef.current = false;
     setSwapOpen(false);
     setSwapError(null);
     setFirstId('');

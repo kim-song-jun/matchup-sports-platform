@@ -452,6 +452,25 @@ describe('채팅 증분 동기화 — 탭 복귀·재연결', () => {
     expect(loadedIds(cached())).toEqual([...messages(51, 200).map((item) => item.messageId).reverse(), id(202)]);
   });
 
+  it('주소가 카드가 된 글도 소켓으로 오면 가장 새 쪽만 다시 읽고(전체를 비우지 않고), 이전 쪽은 그대로 둔다', async () => {
+    const { client, cached } = await openRoom(3);
+    client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } });
+    const card = chatShareCardFixture('tournament', 'closing_soon');
+    const [latest] = messages(202, 202);
+    // A pasted address stays a `text` message; only its card says what the address is.
+    const pasted: V1ChatMessage = { ...latest, messageType: 'text', content: '/tournaments/tournament-1', shareCard: card };
+    room.messages = [pasted, ...messages(1, 200)];
+
+    emit('chat:message', { ...pasted, roomId: 'room-1', senderUserId: pasted.sender.userId, shareCard: chatShareRoomSnapshot(card) });
+    await waitFor(() => expect(room.requests).toHaveLength(1));
+    await idle(client);
+
+    expect(room.requests.map((request) => request.params)).toEqual([{ limit: '50' }]);
+    expect(cached()?.pages[0].items[0]).toMatchObject({ messageId: id(202), messageType: 'text', shareCard: { live: card.live, viewer: card.viewer } });
+    expect(cached()?.pages).toHaveLength(3);
+    expect(loadedIds(cached())).toEqual([...messages(51, 200).map((item) => item.messageId).reverse(), id(202)]);
+  });
+
   it('차단이 계속 바뀌는 중이라 서버가 쪽을 주지 않으면(503) 캐시에 아무것도 쓰지 않고 1초 뒤 다시 읽는다', async () => {
     const { client, hook, cached } = await openRoom(1);
     room.messages = messages(1, 201);

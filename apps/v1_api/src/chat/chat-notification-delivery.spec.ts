@@ -190,8 +190,7 @@ describe('ChatPushDeliveryService.sendHandler', () => {
     );
     expect(webPush.sendToUser.mock.calls[0][2]?.signal?.aborted).toBe(false);
     // The web push request (not cancellable once started) is bounded by this same deadline.
-    expect(webPush.sendToUser.mock.calls[0][2]?.deadline).toBeLessThanOrEqual(Date.now() + CHAT_PUSH_SEND_DEADLINE_MS);
-    expect(webPush.sendToUser.mock.calls[0][2]?.deadline).toBeGreaterThan(Date.now() + CHAT_PUSH_SEND_DEADLINE_MS - 5_000);
+    expect(webPush.sendToUser.mock.calls[0][2]?.deadline).toBe(at(CHAT_PUSH_SEND_DEADLINE_MS).getTime());
     expect(notification?.pushedMergedCount).toBe(3);
   });
 
@@ -211,6 +210,49 @@ describe('ChatPushDeliveryService.sendHandler', () => {
 
     expect(webPush.sendToUser).toHaveBeenCalledTimes(1);
     expect(outbox.has('chat-push-send:n-user-a:3:3')).toBe(false);
+  });
+
+  it('발송 마감은 행을 잡은 때부터 센다 — 커밋이 늦어 늦게 시작해도 마감은 잡은 때 + 한도다', async () => {
+    let now = NOW;
+    const { tx, webPush, service } = setup({ stored: stored(), listening: ['user-a'], clock: () => now });
+    const event = sendEvent(1);
+    await service.sendHandler(event, tx as never);
+
+    now = at(3_000); // commit and the worker's bookkeeping took 3s
+    await runAfterCommit(event);
+
+    expect(webPush.sendToUser.mock.calls[0][2]?.deadline).toBe(at(CHAT_PUSH_SEND_DEADLINE_MS).getTime());
+    expect(CHAT_PUSH_LEASE_MS - CHAT_PUSH_SEND_DEADLINE_MS).toBeGreaterThanOrEqual(5_000);
+  });
+
+  it('남은 시간만큼만 기다렸다가 끊는다 — 늦게 시작한 발송도 행을 잡은 때 + 한도에 끊긴다', async () => {
+    let now = NOW;
+    const { tx, webPush, service } = setup({ stored: stored(), listening: ['user-a'], clock: () => now, sendDeadlineMs: 60_000 });
+    webPush.sendToUser.mockImplementationOnce(() => new Promise(() => undefined));
+    const event = sendEvent(1);
+    await service.sendHandler(event, tx as never);
+
+    now = at(60_000 - 30); // 30ms left
+    const sending = runAfterCommit(event);
+    const settled = await Promise.race([sending.then(() => 'settled'), new Promise((resolve) => setTimeout(resolve, 1_000, 'waiting'))]);
+
+    expect(settled).toBe('settled');
+    expect(webPush.sendToUser.mock.calls[0][2]?.signal?.aborted).toBe(true);
+  });
+
+  it('커밋이 마감을 넘겨 끝났으면 보내지 않고, 행을 놓고 다음 차수를 재시도 간격으로 당긴다', async () => {
+    let now = NOW;
+    const { tx, outbox, notification, webPush, service } = setup({ stored: stored(), listening: ['user-a'], clock: () => now });
+    const event = sendEvent(1);
+    await service.sendHandler(event, tx as never);
+
+    now = at(CHAT_PUSH_SEND_DEADLINE_MS + 1_000);
+    await runAfterCommit(event);
+
+    expect(webPush.sendToUser).not.toHaveBeenCalled();
+    expect(notification?.pushInFlightUntil).toBeNull();
+    expect(notification?.pushedMergedCount).toBeNull();
+    expect(outbox.get('chat-push-send:n-user-a:3:2')?.availableAt).toEqual(at(CHAT_PUSH_SEND_DEADLINE_MS + 1_000 + CHAT_PUSH_RETRY_DELAYS_MS[0]));
   });
 
   it('발송을 기다리는 한도는 요청 제한 4번(한 기기의 최악)보다 길고 다음 차수 지연보다 짧다', () => {

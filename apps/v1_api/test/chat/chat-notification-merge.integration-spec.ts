@@ -361,6 +361,49 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     expect(sentTo(webPush, otherRoom)).toEqual([]);
   });
 
+  describe.each([
+    {
+      change: 'the recipient muted the room',
+      apply: () => request(app.getHttpServer()).patch(`/api/v1/chat/rooms/${otherRoom}/me`).set('x-v1-user-id', ids.a)
+        .send({ mutedUntil: new Date(Date.now() + 3_600_000).toISOString() }).expect(200),
+      undo: () => request(app.getHttpServer()).patch(`/api/v1/chat/rooms/${otherRoom}/me`).set('x-v1-user-id', ids.a)
+        .send({ mutedUntil: null }).expect(200),
+    },
+    {
+      change: 'the recipient left the room',
+      apply: () => prisma.v1ChatRoomParticipant.update({ where: { chatRoomId_userId: { chatRoomId: otherRoom, userId: ids.a } }, data: { status: 'left' } }),
+      undo: () => prisma.v1ChatRoomParticipant.update({ where: { chatRoomId_userId: { chatRoomId: otherRoom, userId: ids.a } }, data: { status: 'active' } }),
+    },
+    {
+      // No endpoint sets chatEnabled yet; the row is what the claim reads.
+      change: 'the recipient turned chat notifications off',
+      apply: () => prisma.v1NotificationPreference.upsert({ where: { userId: ids.a }, create: { userId: ids.a, chatEnabled: false }, update: { chatEnabled: false } }),
+      undo: () => prisma.v1NotificationPreference.update({ where: { userId: ids.a }, data: { chatEnabled: true } }),
+    },
+  ])('$change between the send job\'s checks and its claim', ({ apply, undo }) => {
+    it('is seen by the claim: nothing is sent and the row is not held', async () => {
+      const webPush = fakePush();
+      await send(otherRoom, ids.b, '바뀌기 직전');
+      const [row] = (await rows(ids.a, otherRoom)).filter((r) => r.readAt === null);
+      await windowEnds(otherRoom);
+      await jobsDue(otherRoom);
+
+      try {
+        await drainWorker(webPush, { beforeClaim: async () => { await apply(); } });
+        expect(sentTo(webPush, otherRoom)).toEqual([]);
+        expect(await prisma.v1Notification.findUniqueOrThrow({ where: { id: row.id } }))
+          .toMatchObject({ pushInFlightUntil: null, pushedMergedCount: null });
+      } finally {
+        await undo();
+        // Read, so the re-check the failed claim left behind finds it stale and the next case starts from a fresh row.
+        await prisma.v1Notification.update({ where: { id: row.id }, data: { readAt: new Date() } });
+      }
+      await jobsDue(otherRoom);
+      await drainWorker(webPush);
+      expect(sentTo(webPush, otherRoom)).toEqual([]);
+    });
+  });
+
   it('in a team-contact room the keyless rows are left alone: the contact notification and a pre-merge chat row stay unread', async () => {
     const contact = await prisma.v1TeamContact.create({ data: {
       fromTeamId: ids.team, toTeamId: otherTeam, requestedByUserId: ids.a, message: 'hello', status: 'accepted', expiresAt: new Date(Date.now() + 86_400_000),

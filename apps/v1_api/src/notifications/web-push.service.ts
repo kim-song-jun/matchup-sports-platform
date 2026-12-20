@@ -317,7 +317,9 @@ export class WebPushService implements OnModuleInit {
     await Promise.all(
       subscriptions.map((subscription) => {
         // 등록 검사가 생기기 전에 저장된 행도 있다 — 보내기 직전에 다시 보고, 걸리면 그 구독을 지운다.
-        // web-push 는 시작한 요청을 취소할 수 없다 — 시작 직전에 보고, 마감까지 남은 시간만 기다린다.
+        // web-push 는 시작한 요청을 취소할 수 없고, 그 timeout 은 소켓이 그만큼 조용할 때 끊는 값이지 전체 시간 한도가 아니다.
+        // 그래서 시작 직전에 마감을 보고, 시작한 요청은 마감 신호가 오면 기다리지 않고 못 보낸 것으로 센다(늦은 응답은 무시).
+        // 조금씩 계속 응답하는 서버라면 마감 뒤에 기기에 닿을 수는 있다 — 잘못 동작하는 푸시 서버가 필요한 작은 위험이라 받아들인다.
         const timeout = deadline === undefined ? PUSH_REQUEST_TIMEOUT_MS : Math.min(PUSH_REQUEST_TIMEOUT_MS, deadline - Date.now());
         if (signal?.aborted || timeout < PUSH_REQUEST_MIN_TIMEOUT_MS) {
           failed += 1;
@@ -329,7 +331,7 @@ export class WebPushService implements OnModuleInit {
           this.logger.warn({ userId, subscriptionId: subscription.id }, '허용되지 않은 웹 푸시 endpoint — 구독 삭제');
           return this.removeSubscription(userId, subscription.id);
         }
-        return webpush
+        const request = webpush
           .sendNotification(
             {
               endpoint,
@@ -338,46 +340,58 @@ export class WebPushService implements OnModuleInit {
             JSON.stringify(payload),
             { timeout },
           )
-          .then(() => {
-            delivered += 1;
-          })
-          .catch(async (error: { statusCode?: number; message?: string }) => {
-            failed += 1;
-            if (error.statusCode === 410 || error.statusCode === 404) {
-              await this.removeSubscription(userId, subscription.id);
-              return;
-            }
-
-            this.logger.warn(
-              {
-                userId,
-                subscriptionId: subscription.id,
-                statusCode: error.statusCode ?? null,
-                message: error.message ?? null,
-              },
-              '웹 푸시 발송 실패',
-            );
-
-            try {
-              await this.prisma.v1WebPushFailureLog.create({
-                data: {
-                  userId,
-                  subscriptionId: subscription.id,
-                  statusCode: error.statusCode ?? null,
-                  endpointSuffix: subscription.endpoint.slice(-6),
-                },
-              });
-            } catch (logError) {
-              this.logger.error(
-                { userId, subscriptionId: subscription.id, err: logError },
-                '웹 푸시 실패 기록(V1WebPushFailureLog) 저장 실패',
-              );
-            }
-          });
+          .then(
+            () => 'delivered' as const,
+            async (error: { statusCode?: number; message?: string }) => {
+              await this.recordWebPushFailure(userId, subscription, error);
+              return 'failed' as const;
+            },
+          );
+        return untilAborted(request, signal).then((outcome) => {
+          if (outcome === 'delivered') delivered += 1;
+          else failed += 1;
+        });
       }),
     );
 
     return { subscriptions: subscriptions.length, delivered, failed, disabled: false };
+  }
+
+  private async recordWebPushFailure(
+    userId: string,
+    subscription: { id: string; endpoint: string },
+    error: { statusCode?: number; message?: string },
+  ): Promise<void> {
+    if (error.statusCode === 410 || error.statusCode === 404) {
+      await this.removeSubscription(userId, subscription.id);
+      return;
+    }
+
+    this.logger.warn(
+      {
+        userId,
+        subscriptionId: subscription.id,
+        statusCode: error.statusCode ?? null,
+        message: error.message ?? null,
+      },
+      '웹 푸시 발송 실패',
+    );
+
+    try {
+      await this.prisma.v1WebPushFailureLog.create({
+        data: {
+          userId,
+          subscriptionId: subscription.id,
+          statusCode: error.statusCode ?? null,
+          endpointSuffix: subscription.endpoint.slice(-6),
+        },
+      });
+    } catch (logError) {
+      this.logger.error(
+        { userId, subscriptionId: subscription.id, err: logError },
+        '웹 푸시 실패 기록(V1WebPushFailureLog) 저장 실패',
+      );
+    }
   }
 
   private async removeSubscription(userId: string, subscriptionId: string): Promise<void> {
@@ -391,4 +405,24 @@ export class WebPushService implements OnModuleInit {
       }
     }
   }
+}
+
+/** `work` 의 결과, 또는 그보다 마감 신호가 먼저 오면 'aborted'(그 뒤의 결과는 버린다). */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T | 'aborted'> {
+  if (!signal) return work;
+  if (signal.aborted) return Promise.resolve('aborted');
+  return new Promise((resolve, reject) => {
+    const onAbort = () => resolve('aborted');
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
 }

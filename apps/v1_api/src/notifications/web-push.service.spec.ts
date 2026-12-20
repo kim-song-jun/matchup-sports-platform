@@ -423,6 +423,34 @@ describe('WebPushService', () => {
     expect(webpush.sendNotification).toHaveBeenCalledWith(expect.anything(), expect.any(String), { timeout: PUSH_REQUEST_TIMEOUT_MS });
   });
 
+  // The web-push timeout only bounds an idle socket, so a request still running at the deadline is not waited for.
+  it('a browser push still running when the caller aborts is counted as not delivered, even if it lands later', async () => {
+    const service = await build({
+      VAPID_PUBLIC_KEY: 'pub-key',
+      VAPID_PRIVATE_KEY: 'priv-key',
+      VAPID_SUBJECT: 'mailto:ops@teameet.co.kr',
+    });
+    prisma.v1PushSubscription.findMany.mockResolvedValue([
+      { id: 'sub-1', endpoint: 'https://fcm.googleapis.com/a', p256dh: 'p1', auth: 'a1' },
+      { id: 'sub-2', endpoint: 'https://fcm.googleapis.com/b', p256dh: 'p2', auth: 'a2' },
+    ]);
+    let land!: () => void;
+    (webpush.sendNotification as jest.Mock)
+      .mockResolvedValueOnce({})
+      .mockImplementationOnce(() => new Promise((resolve) => { land = () => resolve({}); }));
+    const abort = new AbortController();
+
+    const sending = service.sendToUser('user-1', { title: 'hi' }, { signal: abort.signal });
+    await new Promise(setImmediate);
+    abort.abort();
+    const summary = await sending;
+    land();
+    await new Promise(setImmediate);
+
+    expect(webpush.sendNotification).toHaveBeenCalledTimes(2);
+    expect(summary).toMatchObject({ subscriptions: 2, delivered: 1, failed: 1 });
+  });
+
   it('a failed subscription lookup is reported as errored without losing what the app devices got', async () => {
     const service = await build({
       VAPID_PUBLIC_KEY: 'pub-key',

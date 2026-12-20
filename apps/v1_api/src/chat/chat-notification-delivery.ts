@@ -15,20 +15,24 @@ export const CHAT_PUSH_COALESCE_MS = 2_000;
  */
 export const CHAT_PUSH_SAFETY_NET_MS = 60_000;
 /**
- * How long a send is waited for. Each provider request and the FCM token exchange time out at 10s; one device costs at
- * most 4 of them (FCM: token + send, again after a 401; APNs: send + provider-token retry at each of two gateways), and
- * channels and a user's devices (up to 50 per platform) go in parallel, so a send settles within 40s < 45s < 60s safety
- * net. At the deadline the send is aborted (no provider request starts after it, those in flight are cancelled); what
- * had already reached a device is recorded when the send settles, and the next attempt stays at the safety-net delay.
+ * How long a send may run, counted from the moment its lease is taken (not from when the send starts after commit, which
+ * can be seconds later), so it always ends at least LEASE - DEADLINE before its lease does. Each provider request and the
+ * FCM token exchange time out at 10s; one device costs at most 4 of them (FCM: token + send, again after a 401; APNs:
+ * send + provider-token retry at each of two gateways), and channels and a user's devices (up to 50 per platform) go in
+ * parallel, so a send settles within 40s < 45s < 60s safety net. At the deadline the send is aborted (no provider request
+ * starts after it, those in flight are cancelled, a web push answer arriving later is ignored); what had already reached
+ * a device is recorded when the send settles, and the next attempt stays at the safety-net delay. A send whose commit
+ * ended past the deadline is not started.
  */
 export const CHAT_PUSH_SEND_DEADLINE_MS = 45_000;
 /**
  * A send holds its row for this long (or until it settles), so a newer merged count's send never overtakes an older one
  * still in flight and leaves the older text on the device (both use the row id as collapse id). The send is aborted at
- * the 45s deadline: no provider request starts after it, FCM/APNs requests in flight are cancelled, and a web push request
- * (which cannot be cancelled once started) is given only the time left to the deadline as its timeout. Nothing of it can
- * run past 45s, so 50s leaves a 5s margin; shorter than the 60s safety net, so a crash's next attempt is not held up by
- * its own lease.
+ * the deadline, 45s after the lease is taken: no provider request starts after it, FCM/APNs requests in flight are
+ * cancelled, and a web push answer arriving after it is ignored. A web push request cannot be cancelled once started, so a
+ * server that keeps trickling bytes could still deliver it a little late; accepted, as it needs a misbehaving push service
+ * and only the 5s margin to run out. Shorter than the 60s safety net, so a crash's next attempt is not held up by its own
+ * lease.
  */
 export const CHAT_PUSH_LEASE_MS = 50_000;
 /** How soon a send that found the row held looks again. */
@@ -359,7 +363,9 @@ export class ChatPushDeliveryService {
     if (safetyNet) {
       await this.enqueueSends(tx, roomId, [wanted], payload.attempt + 1, new Date(now.getTime() + CHAT_PUSH_SAFETY_NET_MS));
     }
-    await this.afterCommit(claim, () => this.send(roomId, wanted, payload.attempt, safetyNet, lease));
+    // From the lease's own start: the commit and the worker's bookkeeping before send() come out of the send's time.
+    const sendBy = now.getTime() + this.sendDeadlineMs;
+    await this.afterCommit(claim, () => this.send(roomId, wanted, payload.attempt, safetyNet, lease, sendBy));
   };
 
   /** Recipients who muted the room, left it, or turned chat notifications off since the message are dropped. */
@@ -400,23 +406,32 @@ export class ChatPushDeliveryService {
     else await effect();
   }
 
-  private async send(roomId: string, row: PushRow, attempt: number, safetyNet: string | null, lease: Date): Promise<void> {
+  private async send(
+    roomId: string, row: PushRow, attempt: number, safetyNet: string | null, lease: Date, sendBy: number,
+  ): Promise<void> {
+    const remainingMs = sendBy - this.clock().getTime();
+    if (remainingMs <= 0) {
+      logger.warn(`chat push for notification ${row.id} committed past its send deadline and was not sent; the next attempt retries`);
+      await this.release(row, lease);
+      await this.pullForward(safetyNet, attempt);
+      return;
+    }
     // Aborted at the deadline: no provider request starts after it (say, behind a hung device lookup) and those in
     // flight are cancelled, so this send cannot land after its lease runs out and a newer send has gone.
     const abort = new AbortController();
-    const sending = this.deliver(roomId, row, abort.signal, Date.now() + this.sendDeadlineMs);
+    const sending = this.deliver(roomId, row, abort.signal, sendBy);
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<'late'>((resolve) => {
       timer = setTimeout(() => {
         abort.abort();
         resolve('late');
-      }, this.sendDeadlineMs);
+      }, remainingMs);
       timer.unref();
     });
     const outcome = await Promise.race([sending, deadline]);
     clearTimeout(timer);
     if (outcome === 'late') {
-      logger.warn(`chat push for notification ${row.id} did not settle in ${this.sendDeadlineMs}ms and was aborted; the next attempt stays at the safety-net delay`);
+      logger.warn(`chat push for notification ${row.id} did not settle by its deadline and was aborted; the next attempt stays at the safety-net delay`);
       void sending.then(async (late) => {
         if (late === 'done') await this.recordPushed(row);
         await this.release(row, lease);
@@ -425,7 +440,12 @@ export class ChatPushDeliveryService {
     }
     if (outcome === 'done') await this.recordPushed(row);
     await this.release(row, lease);
-    if (outcome === 'done' || !safetyNet) return;
+    if (outcome === 'retry') await this.pullForward(safetyNet, attempt);
+  }
+
+  /** Brings the next attempt (if any) forward to this attempt's retry delay. */
+  private async pullForward(safetyNet: string | null, attempt: number): Promise<void> {
+    if (!safetyNet) return;
     try {
       // The outbox version trigger requires every update to bump the version.
       await this.prisma.v1OutboxEvent.updateMany({

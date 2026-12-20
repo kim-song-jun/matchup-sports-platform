@@ -44,6 +44,12 @@ export function useChatOutbox(roomId: string, server: ChatOutboxServerIds) {
   const post = useCallback((entry: ChatOutboxEntry) => {
     mutateAsync({ content: entry.content, clientMessageId: entry.clientId }).then(
       (result) => {
+        // A resend can be answered with the stored message, hidden or deleted since: nothing is left to confirm,
+        // and the list shows its placeholder, so the bubble goes without a "sent" signal.
+        if (result.status !== 'sent') {
+          outbox.remove([entry.clientId]);
+          return;
+        }
         outbox.confirm(entry.clientId, result.messageId, result.sentAt);
         setConfirmedCount((count) => count + 1);
       },

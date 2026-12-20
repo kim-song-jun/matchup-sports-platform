@@ -249,6 +249,32 @@ describe('텍스트 낙관적 전송', () => {
     expect(bubbles('안녕하세요')).toHaveLength(1);
   });
 
+  it.each(['hidden', 'deleted'])('다시 보냈더니 서버의 원래 메시지가 %s 상태면 말풍선을 지우고 원래 글을 다시 그리지 않는다', async (status) => {
+    let attempt = 0;
+    server.use(http.post(POST, async ({ request }) => {
+      await record(request);
+      attempt += 1;
+      if (attempt === 1) return failure();
+      // The stored message was hidden or deleted after it was sent, and is not on the current page.
+      return HttpResponse.json({ status: 'success', data: {
+        messageId: 'msg-gone', roomId: 'room-1', messageType: 'text', content: null, status, sentAt: timestamp,
+        senderUserId: 'user-a', sender: { userId: 'user-a', displayName: '나', profileImageUrl: null }, clientMessageId: ids.at(-1),
+      }, timestamp });
+    }));
+    const client = await openRoom();
+    type('사라진 글');
+    const failed = await failedGroup('사라진 글');
+
+    fireEvent.click(within(failed).getByRole('button', { name: '다시 보내기' }));
+
+    await waitFor(() => expect(chatOutboxFor(client).getSnapshot()).toHaveLength(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(bubbles('사라진 글')).toHaveLength(0);
+    expect(failedGroups()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '전송 완료' })).not.toBeInTheDocument();
+    expect(ids[1]).toBe(ids[0]);
+  });
+
   it('실패한 말풍선은 삭제하면 사라지고 다시 보내지지 않는다', async () => {
     server.use(http.post(POST, async ({ request }) => {
       await record(request);

@@ -74,8 +74,8 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-19: additive V1PushCampaign + V1Notification.pushCampaignId (20261219160000_v1_push_campaigns); M11 remains unchanged.
 # 2026-12-20: additive V1Notification.alimtalkAttemptedAt + alimtalkResultCode (20261220090000_v1_notification_alimtalk); M11 remains unchanged.
 # 2026-12-20: additive V1TeamRecruitment.ageGroups (20261220100000_v1_team_recruitment_age_groups); M11 remains unchanged.
-# 2026-12-20: additive V1PolicyNoticeAcknowledgement (20261220120000_v1_policy_notice_acknowledgements); M11 remains unchanged.
-[[ ( "$schema_sha" == b8af30b92d1042c31afb5d88a038ce259c6213fb9ce35370c5012502d0d33c99 \
+# 2026-12-20: additive v1_notifications (recipient_user_id, created_at DESC) index (20261220150000_v1_notification_recipient_created_at_idx); M11 remains unchanged.
+[[ ( "$schema_sha" == 0a5508b788a1d38beaf11f1c2be17078fdfe4a5b5cd03b4abd17aad93e06ea7f \
   || "$schema_sha" == f1209caebaeb9b5b7f9c7d655b9e64659455da3f5d73daa9eaebab460efba937 \
   || "$schema_sha" == af2188381f21e5e62809fbbcfbbb729ac8a89c5cb529ddced842dff8f7e5ed84 \
   || "$schema_sha" == 8f992c73e56e5112c6805e47e2316d7db0553ba8c14dc7d60db0949923d0f616 \

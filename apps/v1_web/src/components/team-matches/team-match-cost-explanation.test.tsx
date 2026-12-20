@@ -126,10 +126,10 @@ describe('selected C: keep the payer label and explain the applicant perspective
     expect(input).toHaveAccessibleName('상대팀 부담금');
     expect(input).toHaveAccessibleDescription(explanation);
     fireEvent.change(input, { target: { value: '10000' } });
-    expect(input).toHaveValue(10000);
+    expect(input).toHaveValue('10000');
     fireEvent.change(input, { target: { value: '0' } });
-    expect(input).toHaveValue(0);
-    expect(screen.getByLabelText('총비용')).toHaveValue(50000);
+    expect(input).toHaveValue('0');
+    expect(screen.getByLabelText('총비용')).toHaveValue('50000');
     fireEvent.click(screen.getByRole('button', { name: step === 'edit' ? '변경 취소' : '이전' }));
     expect(onBack).toHaveBeenCalledOnce();
   });

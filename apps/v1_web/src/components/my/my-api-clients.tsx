@@ -679,6 +679,7 @@ export function ProfileEditPageClient() {
         <label className="tm-create-field">
           <span className="tm-text-label">이름</span>
           <input
+            autoComplete="name"
             className={`tm-input ${fieldErrors.realName ? 'tm-auth-input-error' : ''}`}
             value={realName}
             onChange={(event) => {
@@ -725,6 +726,7 @@ export function ProfileEditPageClient() {
                 setNicknameCheck({ status: 'idle', value: '' });
                 setFieldErrors((current) => ({ ...current, nickname: undefined }));
               }}
+              autoComplete="nickname"
               maxLength={40}
               required
               aria-invalid={fieldErrors.nickname ? true : undefined}
@@ -768,10 +770,12 @@ export function ProfileEditPageClient() {
         <label className="tm-create-field">
           <span className="tm-text-label">휴대폰 번호</span>
           <input
+            autoComplete="tel-national"
             className={`tm-input ${fieldErrors.phone ? 'tm-auth-input-error' : ''}`}
             inputMode="numeric"
             maxLength={13}
             placeholder="010-0000-0000"
+            type="tel"
             value={formatPhone(phoneDigits)}
             onChange={(event) => {
               setPhoneDigits(toDigits(event.target.value, 11));

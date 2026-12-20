@@ -121,11 +121,6 @@
   .tm-auth-sub {
     margin-bottom: 16px;
   }
-
-  /* Policy text — less top space needed */
-  .tm-auth-policy {
-    margin-top: 12px;
-  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────

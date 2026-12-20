@@ -68,6 +68,13 @@ export function MemberAccessBanner() {
     catch { console.warn('회원 조회 표시를 정리하지 못했어요. 페이지를 새로 불러와요.'); }
     window.location.assign('/admin/users');
   }, [access?.active, client, hint, transition.isPending, transition.isSuccess]);
+  const unavailable = access?.active === true && access.unavailable === true;
+  useEffect(() => {
+    // The banner stays so the return-to-admin button is still reachable, but the stored hint no longer describes a usable session.
+    if (!unavailable) return;
+    try { window.localStorage.removeItem(MEMBER_ACCESS_HINT); }
+    catch { console.warn('회원 조회 표시를 정리하지 못했어요.'); }
+  }, [unavailable]);
   const visible = Boolean(access?.active || (hint && !status.isSuccess));
   useEffect(() => {
     if (!visible) return;

@@ -5,6 +5,8 @@ export type AuthAction = {
   href?: string;
   disabled?: boolean;
   tone?: 'primary' | 'neutral' | 'danger';
+  /** 누르면 href 대신, 인증 흐름에 들어오기 전에 가려던 곳이 있으면 그곳으로 간다. */
+  resumeDestination?: boolean;
 };
 
 export type LoginProvider = {

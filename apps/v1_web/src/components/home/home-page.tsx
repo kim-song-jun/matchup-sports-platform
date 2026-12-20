@@ -20,7 +20,7 @@ import {
   TeamsIcon,
   TrophyIcon,
 } from '@/components/v1-ui/icons';
-import { Card, EmptyState, ErrorState, KPIStat, ListItem, NumberDisplay, SectionTitle, WeatherStrip } from '@/components/v1-ui/primitives';
+import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, ListItem, NumberDisplay, SectionTitle, WeatherStrip } from '@/components/v1-ui/primitives';
 import { optimizedCssUrl } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { formatTournamentDateRangeShort } from '@/lib/date-utils';
@@ -661,6 +661,11 @@ function RecordConsentNudgeBanner({
           <div style={{ fontSize: 'var(--font-size-caption)', color: 'var(--text-body)', marginTop: 4, fontWeight: 600 }}>
             {recordConsentNudge.latestRecord.stats}
           </div>
+        </div>
+      ) : null}
+      {recordConsentNudge.errorMessage ? (
+        <div style={{ marginTop: 12 }}>
+          <AlertBanner tone="error" message={recordConsentNudge.errorMessage} />
         </div>
       ) : null}
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>

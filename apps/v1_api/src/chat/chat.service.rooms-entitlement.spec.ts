@@ -244,6 +244,16 @@ describe('ChatService.rooms current content access', () => {
     expect(findSchedules).toHaveBeenCalledTimes(1);
   });
 
+  it('스냅숏이 손상된 공유 메시지가 마지막이면 미리보기는 저장된 원문 본문 대신 일반 문구다', async () => {
+    const room = fixture('match', 'm');
+    room.messages = [{ ...room.messages[0], messageType: 'share', body: '[일정] 비공개 훈련 010-1234-5678', shareCard: { kind: 'team_schedule' } }];
+    const { service } = await world([room]);
+
+    const result = await service.rooms(viewer, {});
+
+    expect(result.items[0].lastMessage?.contentPreview).toBe('[공유] 볼 수 없는 항목이에요');
+  });
+
   it.each(['room list', 'summary'])('propagates a failure from the %s query', async (query) => {
     const { service, findMany, $queryRaw } = await world([fixture('team')]);
     (query === 'room list' ? findMany : $queryRaw).mockRejectedValueOnce(new Error('Database unavailable'));

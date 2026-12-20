@@ -232,7 +232,7 @@ export class ChatService {
     // 공유 카드는 신고자가 이 방에서 본 모습으로 담는다 — 저장된 원문 본문을 그대로 옮기면 가려진 제목이 문의 조회로 새 나간다.
     const card = parseShareCard(message.shareCard);
     const [shown] = await this.presentShareCards([card], roomTeamId, user.id);
-    const content = shown ? shareMessageBody(shown) : message.body;
+    const content = visibleMessageText(message.messageType, shown, message.body);
     const cardEvidence = card ? `\n카드: ${card.kind} ${card.targetId}` : '';
     const inquiry = await this.prisma.$transaction(async (tx) => {
       const created = await tx.v1Inquiry.create({ data: {
@@ -388,7 +388,7 @@ export class ChatService {
         },
         messageType: message.messageType,
         systemEventType: message.systemEventType ?? null,
-        content: message.status !== 'sent' ? null : shareCards[index] ? shareMessageBody(shareCards[index]) : message.body,
+        content: message.status !== 'sent' ? null : visibleMessageText(message.messageType, shareCards[index], message.body),
         // 숨김·삭제 메시지는 본문처럼 사진도 내리지 않는다.
         // 사진 메시지만 공개 URL 을 싣는다 — 파일 업로드의 저장 경로는 응답에 내보내지 않는다.
         imageUrl: message.status === 'sent' && message.messageType === 'image' ? message.attachmentAsset?.url ?? null : null,
@@ -1254,7 +1254,7 @@ export class ChatService {
       linkedTargetCancelled: room.match?.status === 'cancelled',
       teamContact,
       lastMessage: lastMessage
-        ? { messageId: lastMessage.id, contentPreview: (lastShareCard ? shareMessageBody(lastShareCard) : lastMessage.body).slice(0, 80), sentAt: lastMessage.sentAt }
+        ? { messageId: lastMessage.id, contentPreview: visibleMessageText(lastMessage.messageType, lastShareCard, lastMessage.body).slice(0, 80), sentAt: lastMessage.sentAt }
         : null,
       unreadCount,
       pinned: Boolean(me?.pinnedAt),
@@ -1406,6 +1406,17 @@ const CHAT_SHARE_LABEL: Record<ChatShareKind, string> = { team_schedule: '일정
 /** 공유 메시지의 `body`(목록 미리보기·신고·옛 경로가 읽는 대체 문구). */
 function shareMessageBody(card: ChatShareCard): string {
   return `[${CHAT_SHARE_LABEL[card.kind]}] ${card.title}`;
+}
+
+const UNREADABLE_SHARE_BODY = '[공유] 볼 수 없는 항목이에요';
+
+/**
+ * 내보내는 메시지 문구. 공유 메시지는 저장된 `body` 가 보낼 때의 원문 제목이라 카드를 읽지 못하면(손상된 스냅숏) 그 본문을
+ * 쓰지 않고 일반 문구로 닫는다.
+ */
+function visibleMessageText(messageType: string, shown: ChatShareCard | null, body: string): string {
+  if (shown) return shareMessageBody(shown);
+  return messageType === 'share' ? UNREADABLE_SHARE_BODY : body;
 }
 
 /**

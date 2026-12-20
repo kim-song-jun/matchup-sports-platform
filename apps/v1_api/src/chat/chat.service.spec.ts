@@ -731,6 +731,16 @@ describe('ChatService', () => {
         });
       });
 
+      it('스냅숏이 손상된 공유 메시지는 저장된 원문 본문(제목·전화번호)을 내보내지 않고 일반 문구로 닫는다', async () => {
+        const broken = { ...stored('m9', 'sch-team', { title: '비공개 훈련 010-1234-5678' }), shareCard: { kind: 'team_schedule', title: 42 } } as unknown as ReturnType<typeof stored>;
+        arrangeRead(makeRoom(), [broken], schedules);
+
+        const { items } = await service.messages(userA, 'room-1', { limit: 30 });
+
+        expect(items[0].shareCard).toBeNull();
+        expect(items[0].content).toBe('[공유] 볼 수 없는 항목이에요');
+      });
+
       it('그 팀의 방에서는 팀 내 공개 일정의 제목·일시·장소를 그대로 보이고 다른 팀 일정 카드만 내린다', async () => {
         arrangeRead(makeTeamRoom('team-1'), page().slice(0, 4), schedules);
 
@@ -930,6 +940,15 @@ describe('ChatService', () => {
         expect(gone).toContain('내용: [일정] 팀 일정');
         expect(publicCard).toContain('내용: [일정] 공개 연습 ***-****-****\n카드: team_schedule sch-1');
         expect(publicCard).not.toContain('010-1234-5678');
+      });
+
+      it('스냅숏이 손상된 공유 메시지는 신고서에도 원문 본문 대신 일반 문구를 담는다', async () => {
+        arrangeReport(makeRoom(), { body: '[일정] 비공개 훈련 010-1234-5678', shareCard: null }, null);
+
+        const body = await report();
+
+        expect(body).not.toMatch(/010|훈련/);
+        expect(body).toContain('내용: [공유] 볼 수 없는 항목이에요');
       });
 
       it('매치 카드·일반 텍스트 메시지는 그대로 담고, 텍스트에는 카드 증거 줄이 없다', async () => {

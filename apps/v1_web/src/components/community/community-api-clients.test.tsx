@@ -1071,6 +1071,24 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
         expect(screen.queryByRole('article')).not.toBeInTheDocument();
       });
 
+      // A newer server may add a kind this bundle has no wording or head for; the room must still open.
+      const futureCard = () => ({ ...chatShareCardFixture('match', 'open'), kind: 'season_pass' }) as unknown as ReturnType<typeof chatShareCardFixture>;
+
+      it('이 번들이 모르는 종류의 카드가 붙은 글은 카드 없이 글 말풍선만 그린다', () => {
+        showMessages([textWithCard('future-1', '새 종류 주소 /season-pass/1', futureCard())]);
+
+        expect(screen.getByText('새 종류 주소 /season-pass/1')).toBeInTheDocument();
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /자세히 보기|신청하러 가기/ })).not.toBeInTheDocument();
+      });
+
+      it('이 번들이 모르는 종류의 공유 메시지는 카드 대신 본문 문구를 보여 준다', () => {
+        showMessages([{ ...textWithCard('future-2', '[공유] 새 종류', futureCard()), messageType: 'share' }]);
+
+        expect(screen.getByText('[공유] 새 종류')).toBeInTheDocument();
+        expect(screen.queryByRole('article')).not.toBeInTheDocument();
+      });
+
       it('같은 사람이 5분 안에 이어 보낸 둘째 주소 카드는 작은 행이 된다', () => {
         showMessages([
           textWithCard('link-a', '/tournaments/tournament-1', chatShareCardFixture('tournament', 'open', { title: '첫째 대회' })),

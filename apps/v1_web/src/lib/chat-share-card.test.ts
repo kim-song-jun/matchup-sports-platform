@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chatShareCardFixture, chatShareRoomSnapshot, legacyChatShareCardFixture, unavailableChatShareCardFixture } from '@/test/msw/chat-share-cards';
 import type { V1ChatShareCard, V1ChatShareKind, V1ChatShareLiveState, V1ChatShareViewerCode } from '@/types/api';
-import { isAddressOnlyText, toChatShareCardModel } from './chat-share-card';
+import { isAddressOnlyText, isChatShareKind, toChatShareCardModel } from './chat-share-card';
 
 // 2026-12-21 12:00 KST.
 const NOW = new Date('2026-12-21T03:00:00.000Z');
@@ -437,5 +437,15 @@ describe('isAddressOnlyText — 글이 주소 하나뿐인가', () => {
     '   ',
   ])('"%s" → 글이 더 있다', (text) => {
     expect(isAddressOnlyText(text)).toBe(false);
+  });
+});
+
+describe('isChatShareKind — 이 번들이 그릴 줄 아는 종류', () => {
+  it.each(KINDS)('%s 는 그릴 수 있다', (kind) => {
+    expect(isChatShareKind(kind)).toBe(true);
+  });
+
+  it.each(['season_pass', 'Match', '', 'constructor', null, undefined, 3, {}])('%j 는 모르는 종류다', (kind) => {
+    expect(isChatShareKind(kind)).toBe(false);
   });
 });

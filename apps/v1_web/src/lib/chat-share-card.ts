@@ -6,6 +6,16 @@ import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { getSportAccent } from '@/lib/v1-sport-accent';
 import { chatShareCollapsedLabel, chatShareGuestLabel, chatShareKindLabel, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, playerCardTierLabel, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
 
+/** Mirrors the server's `CHAT_SHARE_KINDS`. */
+const CHAT_SHARE_KINDS = ['team_schedule', 'match', 'team_match', 'team', 'team_invite', 'tournament', 'fixture', 'player_card'] as const satisfies readonly V1ChatShareKind[];
+// Fails to compile when `V1ChatShareKind` gains a kind the list lacks.
+export const CHAT_SHARE_KINDS_LISTED: [Exclude<V1ChatShareKind, (typeof CHAT_SHARE_KINDS)[number]>] extends [never] ? true : never = true;
+
+/** False for a kind a newer server sends: this bundle has no wording or head for it, so the card is not drawn. */
+export function isChatShareKind(kind: unknown): kind is V1ChatShareKind {
+  return typeof kind === 'string' && (CHAT_SHARE_KINDS as readonly string[]).includes(kind);
+}
+
 export type ChatShareFactIcon = 'when' | 'place' | 'sub' | 'people' | 'guest' | 'score' | 'competition' | 'stat';
 
 export type ChatShareFact = { icon: ChatShareFactIcon; text: string };

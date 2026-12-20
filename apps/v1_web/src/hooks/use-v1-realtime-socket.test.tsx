@@ -637,7 +637,13 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     cleanup();
   });
 
-  it('카드가 붙은 글의 방 목록 미리보기는 서버에서 다시 받는다 — 소켓 본문에는 초대 주소가 그대로 있다', async () => {
+  // The server masks a pasted secret path in the preview; the socket body carries it in full, so the list is read again.
+  it.each([
+    ['초대 주소가 붙은 카드 글', '/invite/test-token-not-a-real-invite', '/invite/[redacted]', chatShareRoomSnapshot(chatShareCardFixture('team_invite'))],
+    ['카드가 되지 않은 글 속 초대 주소', '이거 봐 https://teameet.co.kr/invite/test-token-not-a-real-invite', '이거 봐 https://teameet.co.kr/invite/[redacted]', null],
+    ['퍼센트 인코딩된 초대 주소', '/login?redirect=%2Finvite%2Ftest-token-not-a-real-invite', '/login?redirect=%2Finvite%2F[redacted]', null],
+    ['캘린더 구독 주소', 'https://teameet.co.kr/calendar/feed/test-token-not-a-real-feed.ics', 'https://teameet.co.kr/calendar/feed/[redacted].ics', null],
+  ])('%s 의 방 목록 미리보기는 서버에서 다시 받는다', async (_name, content, masked, shareCard) => {
     const server: Server = {
       messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')],
       rooms: [roomItem('room-1', 0, 'b-0', '2026-12-20T10:00:00.000Z')],
@@ -646,15 +652,32 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     const { queryClient, settle, cleanup } = await mountRoom(server, { list: true });
     const list = () => queryClient.getQueryData<CursorPage<V1ChatRoom>>([...v1Keys.chatRooms(), 'list', { limit: 50 }]);
     const deliver = (payload: unknown) => mockSocket.on.mock.calls.filter(([name]) => name === 'chat:message').forEach(([, handler]) => handler(payload));
-    // What the list read returns once the server has stored the message: the preview with the invite path masked.
-    server.rooms = [{ ...roomItem('room-1', 1, 'lk-3', '2026-12-20T10:01:00.000Z'), lastMessage: { messageId: 'lk-3', contentPreview: '/invite/[redacted]', sentAt: '2026-12-20T10:01:00.000Z' } }];
+    server.rooms = [{ ...roomItem('room-1', 1, 'lk-3', '2026-12-20T10:01:00.000Z'), lastMessage: { messageId: 'lk-3', contentPreview: masked, sentAt: '2026-12-20T10:01:00.000Z' } }];
 
-    deliver(event('lk-3', '2026-12-20T10:01:00.000Z', { content: '/invite/test-token-not-a-real-invite', shareCard: chatShareRoomSnapshot(chatShareCardFixture('team_invite')) }));
+    deliver(event('lk-3', '2026-12-20T10:01:00.000Z', { content, shareCard }));
     await settle();
 
     expect(server.reads.list).toBe(2);
-    expect(list()?.items[0].lastMessage?.contentPreview).toBe('/invite/[redacted]');
+    expect(list()?.items[0].lastMessage?.contentPreview).toBe(masked);
     expect(JSON.stringify(list())).not.toContain('test-token');
+    cleanup();
+  });
+
+  it('비밀 주소가 없는 글은 카드가 붙어 있어도 방 목록을 다시 받지 않고 캐시에서 바꾼다', async () => {
+    const server: Server = {
+      messages: [chatMessage('b-0', '2026-12-20T10:00:00.000Z')],
+      rooms: [roomItem('room-1', 0, 'b-0', '2026-12-20T10:00:00.000Z')],
+      reads: {},
+    };
+    const { queryClient, settle, cleanup } = await mountRoom(server, { list: true });
+    const list = () => queryClient.getQueryData<CursorPage<V1ChatRoom>>([...v1Keys.chatRooms(), 'list', { limit: 50 }]);
+    const deliver = (payload: unknown) => mockSocket.on.mock.calls.filter(([name]) => name === 'chat:message').forEach(([, handler]) => handler(payload));
+
+    deliver(event('lk-4', '2026-12-20T10:01:00.000Z', { content: '/tournaments/tournament-1', shareCard: chatShareRoomSnapshot(chatShareCardFixture('tournament')) }));
+    await settle();
+
+    expect(server.reads.list).toBe(1);
+    expect(list()?.items[0]).toMatchObject({ unreadCount: 1, lastMessage: { messageId: 'lk-4', contentPreview: '/tournaments/tournament-1' } });
     cleanup();
   });
 

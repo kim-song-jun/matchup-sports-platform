@@ -137,6 +137,8 @@ export type HomeViewModel = {
     /** 공개하면 득점·도움 순위에 이름이 오르는 사람인지. 오르지 않는데 오른다고 말하지 않기 위한 값. */
     mentionsRanking: boolean;
     saving: boolean;
+    /** 공개 저장이 실패했을 때의 안내 문장. 다음 시도가 시작되면 사라진다. */
+    errorMessage?: string;
     onGrant: () => void;
     onDismiss: () => void;
   };

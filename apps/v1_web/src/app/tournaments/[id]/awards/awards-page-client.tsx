@@ -640,7 +640,7 @@ export function ReviewFormModal({
         {teamOptions && (
           <div style={{ marginBottom: 16 }}>
             <p id="review-team-select-heading" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: 'var(--text-strong)' }}>
-              여러 팀을 운영하고 계세요. 리뷰를 남길 팀을 선택해주세요.
+              여러 팀을 운영하고 계세요. 리뷰를 남길 팀을 선택해 주세요.
             </p>
             {/*
               커스텀 `role="radio"` 버튼 대신 sr-only native radio + 라벨 패턴을 쓴다
@@ -756,7 +756,7 @@ export function ReviewFormModal({
           {photoError && <p style={{ color: 'var(--red700)', fontSize: 12, marginTop: 8 }}>{photoError}</p>}
         </div>
 
-        {genericError && <p style={{ color: 'var(--red700)', fontSize: 12, marginBottom: 12 }}>리뷰 작성 중 오류가 발생했어요. 다시 시도해주세요.</p>}
+        {genericError && <p style={{ color: 'var(--red700)', fontSize: 12, marginBottom: 12 }}>리뷰 작성 중 오류가 발생했어요. 다시 시도해 주세요.</p>}
 
         <button
           type="button" onClick={handleSubmit}

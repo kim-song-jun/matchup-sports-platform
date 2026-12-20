@@ -95,7 +95,8 @@ describe('리그 결과 확정 알림 수신자·문구 (Task 180 G7)', () => {
     // 마포 FC 가 2 : 1 로 이긴다 — 어느 쪽이 홈이든 같은 경기 결과가 되게 점수 방향을 맞춘다.
     const score = homeIsH ? { home: 2, away: 1 } : { home: 1, away: 2 };
     const [homeName, awayName] = homeIsH ? [teamH.name, teamA.name] : [teamA.name, teamH.name];
-    const headline = `결과 알림 리그 ${suiteId} 1주차 · ${homeName} ${score.home} : ${score.away} ${awayName}`;
+    const teams = `${homeName} ${score.home} : ${score.away} ${awayName}`;
+    const matchName = `(결과 알림 리그 ${suiteId} 1주차)`;
 
     // 확정 전에 팀을 나간 출전자 — 결과 행은 남지만 알림은 받지 않는다.
     await prisma.v1TeamMembership.updateMany({ where: { teamId: teamH.id, userId: id('left-h') }, data: { status: 'left' } });
@@ -127,10 +128,10 @@ describe('리그 결과 확정 알림 수신자·문구 (Task 180 G7)', () => {
     const bodyOf = new Map(rows.map((row) => [row.recipientUserId, row.body]));
     expect([...bodyOf.keys()].sort()).toEqual(['captain-a', 'captain-h', 'player-a', 'scorer-h'].map(id).sort());
     expect(rows).toHaveLength(4);
-    expect(bodyOf.get(id('scorer-h'))).toBe(`${headline} · 승리. 내 기록 2골이에요.`);
-    expect(bodyOf.get(id('captain-h'))).toBe(`${headline} · 승리. 내 기록 1도움이에요.`);
-    expect(bodyOf.get(id('captain-a'))).toBe(`${headline} · 패배.`);
-    expect(bodyOf.get(id('player-a'))).toBe(`${headline} · 패배. 내 기록 1골이에요.`);
+    expect(bodyOf.get(id('scorer-h'))).toBe(`승리 · ${teams}. 내 기록 2골이에요. ${matchName}`);
+    expect(bodyOf.get(id('captain-h'))).toBe(`승리 · ${teams}. 내 기록 1도움이에요. ${matchName}`);
+    expect(bodyOf.get(id('captain-a'))).toBe(`패배 · ${teams}. ${matchName}`);
+    expect(bodyOf.get(id('player-a'))).toBe(`패배 · ${teams}. 내 기록 1골이에요. ${matchName}`);
     expect(rows.every((row) => row.title === '경기 결과가 확정됐어요' && row.deepLink === `/team-matches/${teamMatchId}/result`)).toBe(true);
   });
 });

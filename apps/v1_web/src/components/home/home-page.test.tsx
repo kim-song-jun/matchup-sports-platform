@@ -232,6 +232,21 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
     expect(screen.getByRole('button', { name: '공개하기' })).toBeInTheDocument();
   });
 
+  it('공개 저장이 실패하면 배너 안에 오류를 알리고, 다시 누를 수 있게 둔다', () => {
+    const nudge = { pendingCount: 2, mentionsRanking: false, saving: false, onGrant: vi.fn(), onDismiss: vi.fn() };
+    const { rerender } = render(<HomePageView model={buildModel({ recordConsentNudge: nudge })} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    rerender(
+      <HomePageView
+        model={buildModel({ recordConsentNudge: { ...nudge, errorMessage: '공개하지 못했어요. 잠시 후 다시 시도해 주세요.' } })}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('공개하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.getByRole('button', { name: '공개하기' })).toBeEnabled();
+  });
+
   it('keeps the sidebar tournament widget link clean', () => {
     sidebarTournamentsMock.mockReturnValueOnce({
       data: { items: [

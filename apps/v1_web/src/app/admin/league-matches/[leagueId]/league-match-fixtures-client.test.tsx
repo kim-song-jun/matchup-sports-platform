@@ -2286,6 +2286,12 @@ describe('참가 신청 요약 카드', () => {
  * 분기에 있는지**는 아무도 안 봤다. alpha 실화면에서 발견됐다(2026-09-04).
  */
 describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인다', () => {
+  let restoreEntryViewport: (() => void) | null = null;
+  afterEach(() => {
+    restoreEntryViewport?.();
+    restoreEntryViewport = null;
+  });
+
   function renderWithFixtures(fixtures: unknown[], state: 'active' | 'completed' = 'active') {
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1AdminLeagueMatchMock.mockReturnValue({
@@ -2323,6 +2329,7 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
   });
 
   it('참가팀이 2팀 미만이어도 팀 미정 경기를 추가할 수 있도록 경기 추가 버튼이 열려 있다', async () => {
+    restoreEntryViewport = installViewport(1280);
     useV1AdminLeagueTeamsMock.mockReturnValue({
       data: { teams: [{ teamId: 't1', name: 'A팀' }] },
     } as never);
@@ -2332,6 +2339,7 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
   });
 
   it('참가팀이 2팀이면 누를 수 있다 (회귀 방지 — 항상 비활성이면 아무것도 못 만든다)', async () => {
+    restoreEntryViewport = installViewport(1280);
     useV1AdminLeagueTeamsMock.mockReturnValue({
       data: { teams: [{ teamId: 't1', name: 'A팀' }, { teamId: 't2', name: 'B팀' }] },
     } as never);
@@ -2340,6 +2348,41 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
     // 버튼 이름이 말하는 것은 되풀이하지 않고, 쓰임새 한 줄만 둔다.
     expect(screen.getByText('우천 순연·대체 경기도 여기서 넣어요.')).toBeInTheDocument();
     expect(screen.queryByText(/한 주의 경기를 한 번에/)).not.toBeInTheDocument();
+  });
+
+  describe('폰(390) 목록 — 몸통의 「경기 추가」는 전체 폭이고 막혔을 때만 이유를 말한다', () => {
+    const TEAMS_2 = { data: { teams: [{ teamId: 't1', name: 'A팀' }, { teamId: 't2', name: 'B팀' }] } };
+    const OFFICIAL = {
+      teamMatchId: 'tm-1', title: '3주차', homeTeamId: 't1', awayTeamId: 't2',
+      startAt: '2026-09-01T20:00:00.000Z', placeName: '장소 미정', status: 'matched',
+      resultStage: 'official', homeScore: 3, awayScore: 1,
+    };
+    beforeEach(() => {
+      restoreEntryViewport = installViewport(390);
+    });
+
+    it('누를 수 있으면 쓰임새 문장 없이 전체 폭 버튼만 둔다', async () => {
+      useV1AdminLeagueTeamsMock.mockReturnValue(TEAMS_2 as never);
+      renderWithFixtures([OFFICIAL]);
+      const button = await screen.findByRole('button', { name: '경기 추가' });
+      expect(button).toBeEnabled();
+      expect(button).toHaveClass('w-full');
+      expect(screen.queryByText('우천 순연·대체 경기도 여기서 넣어요.')).toBeNull();
+    });
+
+    it('참가팀을 받기 전에는 버튼이 잠기고 짧은 이유가 보인다', async () => {
+      useV1AdminLeagueTeamsMock.mockReturnValue({ data: undefined, isError: false } as never);
+      renderWithFixtures([OFFICIAL]);
+      expect(await screen.findByRole('button', { name: '경기 추가' })).toBeDisabled();
+      expect(screen.getByText('참가팀 목록을 불러오는 중이에요.')).toBeInTheDocument();
+    });
+
+    it('끝난 리그는 버튼이 잠기고 푸는 방법까지 한 줄로 말한다', async () => {
+      useV1AdminLeagueTeamsMock.mockReturnValue(TEAMS_2 as never);
+      renderWithFixtures([OFFICIAL], 'completed');
+      expect(await screen.findByRole('button', { name: '경기 추가' })).toBeDisabled();
+      expect(screen.getByText('끝난 리그에는 경기를 추가할 수 없어요. 상태를 진행 중으로 바꾸면 추가할 수 있어요.')).toBeInTheDocument();
+    });
   });
 
   describe('끝난 리그', () => {
@@ -2898,6 +2941,80 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
       expect(panel.getByRole('switch', { name: /시간 미정만 보기/ })).toBeInTheDocument();
       expect(panel.queryByRole('button', { name: /^팀 편성·재생성/ })).toBeNull();
       expect(panel.queryByRole('button', { name: /^일정 초기화/ })).toBeNull();
+      expect(panel.queryByRole('button', { name: /^경기 추가/ })).toBeNull();
+    });
+
+    // 폰 보드는 주차마다 「N주차에 경기 추가」를 두므로 몸통 아래 「경기 추가」는 같은 입구가 된다 — 패널 항목으로 옮긴다.
+    it('보드에서는 몸통 「경기 추가」 버튼 대신 패널 항목이 같은 창을 연다', async () => {
+      resizeViewport(390);
+      renderClient({ host: true });
+      expect(screen.queryByRole('button', { name: '경기 추가' })).toBeNull();
+
+      fireEvent.click(openSettings().getByRole('button', { name: /^경기 추가/ }));
+      expect(await screen.findByRole('heading', { name: '경기 추가' })).toBeInTheDocument();
+    });
+
+    it('참가팀을 받기 전에는 경기 추가 항목이 잠기고 이유를 말한다', () => {
+      resizeViewport(390);
+      renderClient({ host: true, teamsQuery: { data: undefined, isError: false } });
+      const item = openSettings().getByRole('button', { name: /^경기 추가/ });
+      expect(item).toBeDisabled();
+      expect(item).toHaveTextContent('참가팀 목록을 불러오는 중이에요.');
+    });
+
+    it('목록 탭에는 주차 입구가 없으므로 몸통 「경기 추가」가 그대로 있고 패널 항목은 없다', () => {
+      resizeViewport(390);
+      renderClient({ host: true, initialView: 'list' });
+      expect(screen.getByRole('button', { name: '경기 추가' })).toBeEnabled();
+      expect(openSettings().queryByRole('button', { name: /^경기 추가/ })).toBeNull();
+    });
+
+    const SWAP_GAME = { state: 'SCHEDULED', latestRevision: null, hasLiveRecords: false, hasOfficialResult: false };
+    const SWAPPABLE = [
+      { ...EMPTY_FIXTURE, teamMatchId: 'first', game: { ...SWAP_GAME, id: 'first-game' } },
+      { ...EMPTY_FIXTURE, teamMatchId: 'second', game: { ...SWAP_GAME, id: 'second-game' } },
+    ];
+
+    it('교환할 경기가 있으면 팀 조합 교환이 일정 도구 묶음에 들고, 화면에는 접이식이 없다', () => {
+      resizeViewport(390);
+      renderClient({ host: true, fixtures: SWAPPABLE });
+      expect(screen.queryByText('대진 관리 · 팀 조합 교환')).toBeNull();
+      const panel = openSettings();
+
+      const texts = rowNames();
+      const at = (label: string) => texts.findIndex((text) => text.startsWith(label));
+      expect(panel.getAllByText('일정 도구')).toHaveLength(1);
+      expect(at('팀 편성·재생성')).toBeGreaterThanOrEqual(0);
+      expect(at('팀 조합 교환')).toBeGreaterThan(at('팀 편성·재생성'));
+      expect(at('일정 초기화')).toBeGreaterThan(at('팀 조합 교환'));
+      expect(panel.getByText('보기').compareDocumentPosition(panel.getByRole('button', { name: /^팀 조합 교환/ }))).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    });
+
+    it('교환할 수 있는 경기가 없으면 팀 조합 교환 항목이 없다', () => {
+      resizeViewport(390);
+      renderClient({ host: true });
+      expect(openSettings().queryByRole('button', { name: /^팀 조합 교환/ })).toBeNull();
+    });
+
+    it('팀 조합 교환을 고르면 옆 시트에 선택칸 둘이 열리고, 고르면 명단·전술 초기화를 알리는 확인 창으로 이어진다', async () => {
+      resizeViewport(390);
+      renderClient({ host: true, fixtures: SWAPPABLE });
+      fireEvent.click(openSettings().getByRole('button', { name: /^팀 조합 교환/ }));
+
+      const sheet = within(screen.getByRole('dialog', { name: '팀 조합 교환' }));
+      expect(sheet.getByText('전체 일정에서 시작 전이고 결과가 없는 경기를 골라 주세요.')).toBeInTheDocument();
+      expect(sheet.getByRole('button', { name: '홈·원정 교환' })).toBeDisabled();
+      expect(sheet.getByLabelText('팀 조합을 맞바꿀 경기')).toBeDisabled();
+      fireEvent.change(sheet.getByLabelText('교환할 경기'), { target: { value: 'first' } });
+      expect(sheet.getByRole('button', { name: '홈·원정 교환' })).toBeEnabled();
+      fireEvent.change(sheet.getByLabelText('팀 조합을 맞바꿀 경기'), { target: { value: 'second' } });
+
+      const dialog = within(await screen.findByRole('dialog', { name: '두 경기의 팀 조합을 교환할까요?' }));
+      expect(dialog.getByText(/명단과 전술은 초기화/)).toBeInTheDocument();
+      const swap = dialog.getByRole('button', { name: '교환' });
+      expect(swap).toBeDisabled();
+      fireEvent.change(dialog.getByLabelText(/팀 조합 교환/), { target: { value: '팀 조합 교환' } });
+      expect(swap).toBeEnabled();
     });
 
     it('시간 미정만 보기 스위치는 켜진 상태를 보여 주고 본문에 현재 보기를 알린다', () => {
@@ -2919,6 +3036,18 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.getByRole('button', { name: '일정 초기화' })).toBeInTheDocument();
     expect(screen.getByText('정규 리그 일정 엑셀').closest('summary')).not.toBeNull();
     // 패널에 올릴 항목이 하나도 없으므로 ⋯ 자체가 없다 — 폰 항목도 엑셀 항목도 ⋯ 로 새지 않는다.
+    expect(screen.queryByRole('button', { name: '설정·더보기' })).not.toBeInTheDocument();
+  });
+
+  it('넓은 화면(1280)은 팀 조합 교환을 접이식으로 두고 시트·패널 항목은 만들지 않는다', () => {
+    const game = { state: 'SCHEDULED', latestRevision: null, hasLiveRecords: false, hasOfficialResult: false };
+    renderClient({ host: true, fixtures: [
+      { ...EMPTY_FIXTURE, teamMatchId: 'first', game: { ...game, id: 'first-game' } },
+      { ...EMPTY_FIXTURE, teamMatchId: 'second', game: { ...game, id: 'second-game' } },
+    ] });
+
+    expect(screen.getByText('대진 관리 · 팀 조합 교환').closest('details')).not.toBeNull();
+    expect(screen.queryByRole('dialog', { name: '팀 조합 교환' })).toBeNull();
     expect(screen.queryByRole('button', { name: '설정·더보기' })).not.toBeInTheDocument();
   });
 

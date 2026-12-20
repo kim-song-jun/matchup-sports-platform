@@ -1,8 +1,9 @@
 'use client';
 
-import { AdminButton } from '@/components/admin';
+import { ADMIN_DANGER_GROUP, AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { BracketCanvasMobile, type BracketCanvasMobileProps } from '@/components/admin/bracket-canvas/bracket-canvas-mobile';
 import { LeagueWeekSummaryLines, leagueWeekHeading } from '@/components/admin/bracket-canvas/league-schedule-board';
+import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { EmptyState } from '@/components/v1-ui/primitives';
 import type { LeagueBoardColumn } from '@/lib/league-board-model';
 
@@ -22,7 +23,7 @@ interface LeagueMobileScheduleBoardProps extends Omit<BracketCanvasMobileProps, 
   teamsKnown: boolean;
   /** 주차의 '이 주에 경기 추가'. 없으면 버튼을 그리지 않는다. */
   onAddToWeek?: (week: LeagueBoardColumn) => void;
-  /** 모바일에서도 빈 자리에 무작위 배정할 수 있도록 콜백을 받는다. */
+  /** 빈 자리 무작위 채우기 — 폰 「설정」 패널 항목으로 올라간다. 없으면 항목을 만들지 않는다. */
   onRandomFill?: () => void;
   randomFillPending?: boolean;
   /** 목록(자동 풀리그 생성) 탭으로 이동한다. */
@@ -54,8 +55,44 @@ export function LeagueMobileScheduleBoard({
   const emptySlotCount = nonGroupSlots.filter((slot) => slot.registrationId === null).length;
   const placedIds = new Set(nonGroupSlots.map((slot) => slot.registrationId).filter((id): id is string => id !== null));
   const unplacedCount = canvasProps.candidates.filter((candidate) => !placedIds.has(candidate.registrationId)).length;
+  const hasRounds = canvasProps.rounds.length > 0;
+  const registrationsStatus = canvasProps.registrationsState.status;
 
-  if (canvasProps.rounds.length === 0) {
+  // 템플릿·무작위 채우기는 처음 한두 번 쓰는 일정 도구라 폰 「설정」 패널로 올린다. 일정이 비었을 때의 시작 카드는 화면에 그대로 둔다.
+  const panelItems: ActionSheetAction[] = [];
+  if (hasRounds && canvasProps.canWrite && (canApplyTemplate || templateBlockedReason !== null)) {
+    panelItems.push({
+      key: 'league-template',
+      label: replaceExisting ? '템플릿으로 다시 만들기' : '템플릿으로 시작',
+      description: replaceExisting ? '기존 경기를 새 일정으로 바꿔요. 확인 입력이 필요해요.' : '날짜와 시간대만 정한 빈 경기를 만들어요.',
+      groupLabel: replaceExisting ? ADMIN_DANGER_GROUP : '일정 도구',
+      destructive: replaceExisting,
+      disabled: !canApplyTemplate,
+      disabledReason: templateBlockedReason,
+      onSelect: onOpenTemplate,
+    });
+  }
+  if (hasRounds && canvasProps.canWrite && onRandomFill && emptySlotCount > 0) {
+    const randomFillBlocked = randomFillPending
+      ? '채우는 중이에요.'
+      : registrationsStatus === 'pending'
+        ? '참가팀을 불러오는 중이에요.'
+        : registrationsStatus === 'error'
+          ? '참가팀을 불러오지 못했어요.'
+          : null;
+    panelItems.push({
+      key: 'league-random-fill',
+      label: '빈 자리 무작위 채우기',
+      description: `빈 자리 ${emptySlotCount}개 · 미배정 ${unplacedCount}팀`,
+      groupLabel: '일정 도구',
+      disabled: randomFillBlocked !== null,
+      disabledReason: randomFillBlocked,
+      onSelect: onRandomFill,
+    });
+  }
+  useAdminPageActionItems('league-mobile-board-tools', panelItems, 15);
+
+  if (!hasRounds) {
     if (!canApplyTemplate) {
       return (
         <EmptyState
@@ -131,37 +168,7 @@ export function LeagueMobileScheduleBoard({
   }
 
   return (
-    <section aria-label="리그 일정 관리" className="flex flex-col gap-3">
-      {canvasProps.canWrite && onRandomFill && emptySlotCount > 0 ? (
-        <div className="flex flex-col gap-2">
-          <p className="tm-text-caption text-[var(--text-muted)]">
-            {`빈 자리 ${emptySlotCount}개 · 미배정 ${unplacedCount}팀`}
-          </p>
-          <button
-            type="button"
-            className="tm-btn tm-btn-md tm-btn-outline w-full"
-            style={{ minHeight: 'var(--size-touch-min)' }}
-            disabled={randomFillPending || canvasProps.registrationsState.status !== 'success'}
-            onClick={onRandomFill}
-          >
-            빈 자리 무작위 채우기
-          </button>
-        </div>
-      ) : null}
-      {canApplyTemplate ? (
-        <button
-          type="button"
-          className="tm-btn tm-btn-md tm-btn-outline w-full"
-          style={{ minHeight: 'var(--size-touch-min)' }}
-          onClick={onOpenTemplate}
-        >
-          {replaceExisting ? '템플릿으로 다시 만들기' : '템플릿으로 시작'}
-        </button>
-      ) : canvasProps.canWrite && templateBlockedReason ? (
-        <p role="status" className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-          {templateBlockedReason}
-        </p>
-      ) : null}
+    <section aria-label="리그 일정 관리">
       <BracketCanvasMobile
         {...canvasProps}
         competitionId={leagueId}

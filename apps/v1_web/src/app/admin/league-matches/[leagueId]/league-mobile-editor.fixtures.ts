@@ -48,6 +48,8 @@ export const mobileEditorFixture: {
   league: V1AdminLeagueDetail;
   canWrite: boolean;
   updateFails: boolean;
+  swapFails: boolean;
+  swapWrites: Array<{ first: string; second: string }>;
   templateWrites: unknown[];
   fixtureWrites: Array<{ fixtureId: string; body: unknown }>;
   hiddenFixtures: HiddenMobileFixture[];
@@ -55,6 +57,8 @@ export const mobileEditorFixture: {
   league: mobileLeague(),
   canWrite: true,
   updateFails: false,
+  swapFails: false,
+  swapWrites: [],
   templateWrites: [],
   fixtureWrites: [],
   hiddenFixtures: [],
@@ -71,6 +75,8 @@ export function resetMobileEditorFixture() {
   mobileEditorFixture.league = mobileLeague();
   mobileEditorFixture.canWrite = true;
   mobileEditorFixture.updateFails = false;
+  mobileEditorFixture.swapFails = false;
+  mobileEditorFixture.swapWrites = [];
   mobileEditorFixture.templateWrites = [];
   mobileEditorFixture.fixtureWrites = [];
   mobileEditorFixture.hiddenFixtures = [];
@@ -144,6 +150,26 @@ export function resetMobileEditorFixture() {
         fixtures: createdFixtures.sort((left, right) => left.startAt.localeCompare(right.startAt)),
       };
       return success({ slots: 3, fixtures: 3 });
+    }),
+    http.post(`*/api/v1/admin/league-matches/${MOBILE_LEAGUE_ID}/fixtures/:first/swap-pair/:second`, ({ params }) => {
+      const first = String(params.first);
+      const second = String(params.second);
+      mobileEditorFixture.swapWrites.push({ first, second });
+      if (!mobileEditorFixture.canWrite) return failure(403, 'FORBIDDEN', '읽기 전용 권한이에요.');
+      if (mobileEditorFixture.swapFails) return failure(409, 'LEAGUE_ON_HOLD', '보류 중인 리그예요.');
+      const a = mobileEditorFixture.league.fixtures.find((candidate) => candidate.teamMatchId === first);
+      const b = mobileEditorFixture.league.fixtures.find((candidate) => candidate.teamMatchId === second);
+      if (!a || !b) return failure(404, 'FIXTURE_NOT_FOUND', '경기를 찾을 수 없어요.');
+      // 시간·구장은 그대로 두고 팀과 연결된 자리만 맞바꾼다.
+      mobileEditorFixture.league = {
+        ...mobileEditorFixture.league,
+        fixtures: mobileEditorFixture.league.fixtures.map((candidate) => {
+          if (candidate === a) return { ...candidate, homeTeamId: b.homeTeamId, awayTeamId: b.awayTeamId };
+          if (candidate === b) return { ...candidate, homeTeamId: a.homeTeamId, awayTeamId: a.awayTeamId };
+          return candidate;
+        }),
+      };
+      return success({ teamMatchIds: [first, second] });
     }),
     http.patch(`*/api/v1/admin/league-matches/${MOBILE_LEAGUE_ID}/fixtures/:fixtureId`, async ({ params, request }) => {
       const body: unknown = await request.json();

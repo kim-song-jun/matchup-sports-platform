@@ -9,7 +9,7 @@ import { LineupTodoCard } from '@/components/lineup/lineup-todo-card';
 import { HomeStarterCard } from './home-starter-card';
 import { NextGameCard } from './next-game-card';
 import { TeamRequestBanner } from './team-request-banner';
-import { GreetingSkeleton, NextGameCardSkeleton, PendingReviewsSkeletonSlot } from './home-top-card-skeletons';
+import { GreetingSkeleton, HomeChatSkeleton, NextGameCardSkeleton, PendingReviewsSkeletonSlot } from './home-top-card-skeletons';
 import {
   ChatIcon,
   ChevronRightIcon,
@@ -490,14 +490,8 @@ function HomeChatSummary({ model }: { model: HomeViewModel }) {
     );
     if (model.signedOut && !model.authPending) return guestPrompt;
 
-    if (model.chatStatus === 'loading') {
-      return (
-        <Card pad={16} className="tm-home-chat-empty" aria-busy="true">
-          <div className="tm-text-body-lg">채팅방을 불러오고 있어요</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>최근 대화를 확인하는 중이에요.</div>
-        </Card>
-      );
-    }
+    // 지난 방문에 본 줄 수만큼 자리를 잡는다 — 짧은 카드로 있다가 방 목록이 들어오며 아래를 미는 것을 막는다(D6).
+    if (model.chatStatus === 'loading') return <HomeChatSkeleton />;
 
     if (model.chatStatus === 'error') {
       return (

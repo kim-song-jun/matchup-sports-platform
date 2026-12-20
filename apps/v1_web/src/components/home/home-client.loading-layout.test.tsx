@@ -42,6 +42,8 @@ const state = vi.hoisted(() => ({
   reviews: undefined as unknown,
   tournamentReviews: undefined as unknown,
   chatRooms: [] as Array<{ enabled?: boolean; expectUnauthenticated?: boolean }>,
+  /** 채팅방 목록 응답 — undefined 는 응답 전, 배열은 도착한 방 수. */
+  chatRoomCount: undefined as number | undefined,
   /** 「오늘의 추천」 재료(대회·리그·팀매치 조회)의 상태 — pending 은 응답 전, team-matches-pending 은 팀매치만 응답 전, none 은 끝났는데 추천 0건, some 은 끝나고 팀매치 1건. */
   recommendations: 'pending' as 'pending' | 'team-matches-pending' | 'none' | 'some',
 }));
@@ -56,6 +58,22 @@ const TEAM_MATCH = {
   imageUrl: null,
 };
 
+function chatRoom(index: number) {
+  return {
+    roomId: `room-${index}`,
+    roomType: 'team',
+    title: `팀 채팅 ${index}`,
+    status: 'active',
+    teamContact: null,
+    linkedTarget: { type: null, id: null, title: '', route: null },
+    linkedTargetCancelled: false,
+    lastMessage: { messageId: `m-${index}`, contentPreview: '안녕하세요', sentAt: new Date(Date.UTC(2026, 0, 1, index)).toISOString() },
+    unreadCount: 0,
+    pinned: false,
+    muted: false,
+  };
+}
+
 /** 추천 재료 조회를 상태 하나로 움직인다 — 훅 구성이 렌더마다 같아야 하므로 실제 훅과 섞지 않고 항상 이 모양으로 돌려준다. */
 function recommendationQuery<T>(settledData: T, pendingStates: Array<typeof state.recommendations> = ['pending']) {
   const pending = pendingStates.includes(state.recommendations);
@@ -69,7 +87,13 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1Home: () => ({ data: state.home, isError: false, refetch: vi.fn() }),
     useV1ChatRooms: (options?: { enabled?: boolean; expectUnauthenticated?: boolean }) => {
       state.chatRooms.push({ enabled: options?.enabled, expectUnauthenticated: options?.expectUnauthenticated });
-      return { data: undefined, isPending: true, isError: false, refetch: vi.fn() };
+      const count = state.chatRoomCount;
+      return {
+        data: count === undefined ? undefined : { items: Array.from({ length: count }, (_, index) => chatRoom(index)) },
+        isPending: count === undefined,
+        isError: false,
+        refetch: vi.fn(),
+      };
     },
     useV1AllTournaments: () => recommendationQuery([]),
     useV1Tournaments: () => recommendationQuery({ items: [] }),
@@ -163,7 +187,7 @@ function firstPaint() {
   return host;
 }
 
-const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured'];
+const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -172,6 +196,7 @@ beforeEach(() => {
   state.reviews = undefined;
   state.tournamentReviews = undefined;
   state.chatRooms = [];
+  state.chatRoomCount = undefined;
   state.recommendations = 'pending';
 });
 
@@ -286,7 +311,7 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     state.tournamentReviews = [];
     const first = render(tree());
 
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: false, pendingReviews: null, featured: true }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: false, pendingReviews: null, featured: true, chatRooms: 3 }));
     expect(document.documentElement.getAttribute('data-home-next')).toBe('0');
     expect(document.documentElement.getAttribute('data-home-reviews')).toBe('none');
     first.unmount();
@@ -295,7 +320,7 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     state.reviews = { items: [{ remainingCount: 1 }] };
     const second = render(tree());
     await second.findByRole('heading', { name: 'vs 합정 유나이티드' });
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: true, pendingReviews: 'single', featured: true }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: true, pendingReviews: 'single', featured: true, chatRooms: 3 }));
     expect(document.documentElement.getAttribute('data-home-reviews')).toBe('single');
   });
 });
@@ -395,5 +420,103 @@ describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에�
 
     expect(container.querySelector('.tm-home-featured-block')).toHaveClass('tm-home-reserve-featured');
     expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: true });
+  });
+});
+
+describe('최근 채팅 자리 — 불러오는 동안 지난 방문의 줄 수만큼 자리를 잡는다', () => {
+  const remember = (chatRooms?: number) =>
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: false, pendingReviews: null, featured: false, ...(chatRooms === undefined ? {} : { chatRooms }) }));
+  const settleHome = () => {
+    state.home = memberHome(false);
+    state.reviews = { items: [] };
+    state.tournamentReviews = [];
+    state.recommendations = 'none';
+  };
+  /** 채팅 칸에서 보이는 줄 수와 빈 상태 카드 여부. 자리표시와 실제 화면이 같은 클래스를 쓰므로 둘이 같아야 높이가 같다. */
+  const chatShape = (container: HTMLElement) => ({
+    rows: [...container.querySelectorAll('.tm-home-chat-block .tm-home-chat-row')].filter(isShown).length,
+    empty: [...container.querySelectorAll('.tm-home-chat-block .tm-empty-state')].filter(isShown).length === 1,
+  });
+  const shapeOf = (rooms: number) => ({ rows: rooms, empty: rooms === 0 });
+
+  it.each([0, 1, 2, 3])('첫 페인트는 지난 방문의 방 %i개 모양을 따른다', (rooms) => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(rooms);
+    expect(chatShape(firstPaint())).toEqual(shapeOf(rooms));
+  });
+
+  it('기억이 없거나 채팅 칸이 없는 예전 기억이면 가장 흔한 3줄을 잡는다', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    expect(chatShape(firstPaint())).toEqual(shapeOf(3));
+
+    document.body.innerHTML = '';
+    remember();
+    expect(chatShape(firstPaint())).toEqual(shapeOf(3));
+  });
+
+  it.each([0, 1, 2, 3])('방 %i개였던 계정 — 방 목록이 도착해도 같은 줄 수·같은 모양이다(밀림 0)', async (rooms) => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(rooms);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const { container, rerender } = render(tree());
+
+    const loading = chatShape(container);
+    expect(loading).toEqual(shapeOf(rooms));
+    expect(shownByText(container, CHAT_LOADING_COPY)).toHaveLength(1);
+
+    settleHome();
+    state.chatRoomCount = rooms;
+    rerender(tree());
+
+    await waitFor(() => expect(shownByText(container, CHAT_LOADING_COPY)).toHaveLength(0));
+    expect(chatShape(container)).toEqual(loading);
+    expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ chatRooms: rooms });
+  });
+
+  it('방 수가 바뀐 계정은 한 번 어긋나지만 그 방문이 기억되어 다음 방문의 첫 페인트는 맞다', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(3);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const first = render(tree());
+    expect(chatShape(first.container)).toEqual(shapeOf(3));
+
+    settleHome();
+    state.chatRoomCount = 1;
+    first.rerender(tree());
+    await waitFor(() => expect(document.documentElement.getAttribute('data-home-chat')).toBe('1'));
+    first.unmount();
+    document.body.innerHTML = '';
+
+    state.home = undefined;
+    state.chatRoomCount = undefined;
+    expect(chatShape(firstPaint())).toEqual(shapeOf(1));
+  });
+
+  it('방이 상한보다 많아도 기억은 보여 준 줄 수(3)까지만이다', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(0);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const { container, rerender } = render(tree());
+
+    settleHome();
+    state.chatRoomCount = 7;
+    rerender(tree());
+
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ chatRooms: 3 }));
+    expect(chatShape(container)).toEqual(shapeOf(3));
+  });
+
+  it('방 목록이 아직 안 왔으면 기억을 바꾸지 않는다 — 모름이 「방 0개」로 저장되지 않게', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    remember(2);
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const { container, rerender } = render(tree());
+
+    settleHome();
+    rerender(tree());
+
+    await waitFor(() => expect(state.chatRooms.at(-1)?.enabled).toBe(true));
+    expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ chatRooms: 2 });
+    expect(chatShape(container)).toEqual(shapeOf(2));
   });
 });

@@ -1333,7 +1333,19 @@ function RegionSelect({ value, regions, onChange, error }: { value: string; regi
   }, [selectedRegion?.parentName]);
 
   if (parentNames.length === 0) {
-    return <label className="tm-create-field"><div className="tm-text-label">지역</div><select id="field-regionId" className="tm-create-input tm-create-select-control" value={value} onChange={(event) => onChange?.(event.target.value)}><option value="">시/군/구 선택</option>{regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}</select><div className="tm-text-caption" style={{ marginTop: 8 }}>지역은 검색·추천에 쓰여요. 장소는 아래에서 검색해 골라 주세요.</div><FieldErrorText message={error} /><RequiredHint shown={!error && !value} /></label>;
+    // A <label> wrapper is inline, so .tm-create-field's margin-top is ignored; keep the block structure CreateField uses.
+    return (
+      <div className="tm-create-field">
+        <label htmlFor="field-regionId" className="tm-text-label">지역</label>
+        <select id="field-regionId" className="tm-create-input tm-create-select-control" value={value} onChange={(event) => onChange?.(event.target.value)}>
+          <option value="">시/군/구 선택</option>
+          {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
+        </select>
+        <div className="tm-text-caption" style={{ marginTop: 8 }}>지역은 검색·추천에 쓰여요. 장소는 아래에서 검색해 골라 주세요.</div>
+        <FieldErrorText message={error} />
+        <RequiredHint shown={!error && !value} />
+      </div>
+    );
   }
 
   return (

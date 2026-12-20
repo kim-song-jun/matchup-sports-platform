@@ -19,6 +19,7 @@ import type {
   HomeViewModel,
 } from './home.types';
 import { chatRoomTypeLabel } from '@/lib/chat-route';
+import { HOME_CHAT_ROW_LIMIT } from '@/lib/home-layout-hint';
 import { formatCardDate as formatDate, formatCardTime as formatTime } from '@/lib/date-utils';
 
 /** 위치 권한이 없거나 날씨를 아직 못 받았을 때 쓰는 빈 값. 목업 날씨('마포 18도 맑음')를
@@ -90,7 +91,7 @@ export function toHomeChatRooms(rooms: V1ChatRoom[]): HomeChatRoom[] {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       return messageTime(b) - messageTime(a);
     })
-    .slice(0, 3)
+    .slice(0, HOME_CHAT_ROW_LIMIT)
     .map((room) => ({
       id: room.roomId,
       title: room.title,

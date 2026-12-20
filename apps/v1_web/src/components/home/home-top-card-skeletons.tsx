@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Card } from '@/components/v1-ui/primitives';
+import { HOME_CHAT_ROW_LIMIT } from '@/lib/home-layout-hint';
 
 /**
  * 홈 맨 위 카드(다음 경기 · 남은 후기)의 자리표시.
@@ -49,6 +50,36 @@ function PendingReviewsCardSkeleton({ actions }: { actions: 'single' | 'double' 
         </div>
         {single ? null : <SkeletonButton style={{ marginTop: 12 }} />}
       </Card>
+    </div>
+  );
+}
+
+/**
+ * 「최근 채팅」이 불러와지는 동안의 자리 — 줄 수는 지난 방문이 정한다(`data-home-chat`, `tm-home-reserve-chat-*`).
+ * 방이 있었으면 실제 줄과 같은 `.tm-home-chat-row`(min-height 72)를 그 수만큼, 0개였으면 빈 상태 카드와 같은 클래스로
+ * 쌓는다. 스크린 리더에는 서브트리를 숨기고 한 줄 안내만 읽힌다.
+ */
+export function HomeChatSkeleton() {
+  return (
+    <div aria-busy="true">
+      <span className="sr-only" role="status">채팅방을 불러오고 있어요</span>
+      <div className="tm-home-chat-list tm-home-reserve-chat-rows" aria-hidden="true">
+        {Array.from({ length: HOME_CHAT_ROW_LIMIT }, (_, index) => (
+          <div key={index} className={`tm-home-chat-row tm-home-reserve-chat-${index + 1}`}>
+            <span className="tm-skeleton" style={{ flex: '0 0 38px', width: 38, height: 38, borderRadius: 'var(--radius-control)' }} />
+            <div className="tm-home-chat-copy">
+              <SkeletonLine className="tm-text-card-title" width="45%" />
+              <SkeletonLine className="tm-text-caption" width="70%" style={{ marginTop: 2 }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="tm-empty-state tm-home-reserve-chat-empty" aria-hidden="true">
+        <div className="tm-skeleton tm-empty-illustration" style={{ borderRadius: 'var(--radius-field)' }} />
+        <SkeletonLine className="tm-text-body-lg" width={180} />
+        <SkeletonLine className="tm-text-label" width={220} style={{ marginTop: 8, lineHeight: 1.5 }} />
+        <SkeletonButton style={{ marginTop: 24, width: 120 }} />
+      </div>
     </div>
   );
 }

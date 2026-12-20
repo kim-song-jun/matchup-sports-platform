@@ -30,7 +30,12 @@ html[data-v1-session="member"] .tm-home-when-guest,
 html:not([data-home-next="1"]) .tm-home-reserve-next,
 html:not([data-home-reviews="single"]) .tm-home-reserve-reviews-single,
 html:not([data-home-reviews="double"]) .tm-home-reserve-reviews-double,
-html:not([data-home-featured="1"]) .tm-home-reserve-featured {
+html:not([data-home-featured="1"]) .tm-home-reserve-featured,
+html[data-home-chat="0"] .tm-home-reserve-chat-rows,
+html:not([data-home-chat="0"]) .tm-home-reserve-chat-empty,
+html[data-home-chat="1"] .tm-home-reserve-chat-2,
+html[data-home-chat="1"] .tm-home-reserve-chat-3,
+html[data-home-chat="2"] .tm-home-reserve-chat-3 {
   display: none;
 }
 

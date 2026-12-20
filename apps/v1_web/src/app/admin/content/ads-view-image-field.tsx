@@ -69,7 +69,7 @@ export function AdImageField({
       onChange(await upload(prepared.file));
       setWarnings(prepared.warnings);
     } catch (uploadError) {
-      setError(extractErrorMessage(uploadError, '이미지를 올리지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
+      setError(extractErrorMessage(uploadError, '이미지를 올리지 못했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setPhase('idle');
     }

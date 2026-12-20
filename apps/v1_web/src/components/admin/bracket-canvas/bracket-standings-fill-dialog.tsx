@@ -69,7 +69,7 @@ export function BracketStandingsFillDialog({
       onFilled?.(result);
       onClose();
     } catch (err) {
-      const message = describeBracketCanvasError(err, '순위대로 채우지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      const message = describeBracketCanvasError(err, '순위대로 채우지 못했어요. 잠시 후 다시 시도해 주세요.');
       setError(message);
       onError?.(message);
     }

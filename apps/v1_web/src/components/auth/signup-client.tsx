@@ -26,7 +26,7 @@ import { markSignupPhotoNotice } from '@/lib/signup-photo-notice';
 import { clearV1IdentityCache } from '@/lib/query-keys';
 import { clearPendingEmailLink } from '@/lib/pending-email-link';
 import { clearPendingSocialLink } from '@/lib/pending-social-link';
-import { getSavedRedirectPath, sanitizeRedirectPath, saveStoredV1Session } from '@/lib/session-storage';
+import { getSavedRedirectPath, sanitizeRedirectPath, saveRedirectPath, saveStoredV1Session } from '@/lib/session-storage';
 import { displayInitials } from '@/lib/display-initials';
 import {
   clearSignupTermsDocumentIds,
@@ -35,6 +35,7 @@ import {
 import { AUTH_WELCOME_STAGE, AuthFrame } from './auth-page';
 import { AuthPasswordField } from './auth-password-field';
 import { usePasswordFeedback } from './use-password-feedback';
+import { signupHrefFor } from './auth.view-model';
 import { AuthStepCta, type AuthStepAction } from './auth-step-cta';
 import { AuthStepHeader } from './auth-step-header';
 import { AuthVerifiedInset } from './auth-verified-inset';
@@ -191,10 +192,16 @@ export function SignupClient() {
     if (reverifying && otp.phase === 'sent') document.getElementById(otpInputId(otpIdPrefix))?.focus();
   }, [reverifying, otp.phase, otpIdPrefix]);
 
+  // window 를 읽으므로 첫 렌더는 서버와 같은 값으로 두고 마운트 뒤에 목적지를 얹는다.
+  const [termsHref, setTermsHref] = useState(() => signupHrefFor(null));
+  useEffect(() => {
+    setTermsHref(signupHrefFor(requestedRedirect()));
+  }, []);
+
   useEffect(() => {
     const documentIds = readSignupTermsDocumentIds();
     if (documentIds.length === 0) {
-      router.replace('/terms?mode=signup');
+      router.replace(signupHrefFor(requestedRedirect()));
       return;
     }
     setAcceptedTermsDocumentIds(documentIds);
@@ -375,6 +382,9 @@ export function SignupClient() {
 
       window.sessionStorage.removeItem(onboardingDraftKey);
       clearSignupTermsDocumentIds();
+      // 계정이 만들어진 뒤에만 저장한다 — 가입을 그만두면 다음 로그인에 남지 않는다.
+      const destination = requestedRedirect();
+      if (destination) saveRedirectPath(destination);
       router.replace('/signup/complete');
     } catch (nextError) {
       if (nextError instanceof V1ApiError && nextError.statusCode === 409) {
@@ -406,7 +416,7 @@ export function SignupClient() {
         return;
       }
       if (nextError instanceof V1ApiError && (nextError.code === 'TERMS_REQUIRED' || nextError.code === 'TERMS_DOCUMENT_STALE')) {
-        router.replace('/terms?mode=signup');
+        router.replace(signupHrefFor(requestedRedirect()));
         return;
       }
       setError(extractErrorMessage(nextError, '회원가입에 실패했어요.'));
@@ -512,7 +522,7 @@ export function SignupClient() {
       // 뒤로가기는 상단 하나뿐이고 목적지는 늘 바로 앞 단계다: 첫 단계는 약관(거기서 다시 /login
       // 으로 나갈 수 있다), 이후 단계는 이전 입력 단계.
       topTitle="회원가입"
-      backHref={step === 'verify' ? '/terms?mode=signup' : undefined}
+      backHref={step === 'verify' ? termsHref : undefined}
       onBack={step === 'verify' ? undefined : goBack}
       fixedAction={<AuthStepCta action={primary} hint={disabledHint} />}
     >
@@ -762,9 +772,14 @@ export function SignupClient() {
   );
 }
 
+/** `/signup?redirect=` 로 이어받은 값만 — 저장값은 읽지 않는다. */
+function requestedRedirect() {
+  return sanitizeRedirectPath(new URLSearchParams(window.location.search).get('redirect'));
+}
+
 /** 가입 화면이 이어받은 원래 가려던 곳(소셜 가입의 충돌 출구와 같은 출처). */
 function currentRedirect() {
-  return sanitizeRedirectPath(new URLSearchParams(window.location.search).get('redirect')) ?? getSavedRedirectPath();
+  return requestedRedirect() ?? getSavedRedirectPath();
 }
 
 /** 가입을 떠나 로그인·계정 찾기로 갈 때 원래 가려던 곳을 이어 준다. */

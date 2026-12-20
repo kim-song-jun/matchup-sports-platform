@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PENDING_EMAIL_LINK_STORAGE_KEY, readPendingEmailLink, savePendingEmailLink } from '@/lib/pending-email-link';
 import { peekPendingSocialLink, savePendingSocialLink } from '@/lib/pending-social-link';
+import { getSavedRedirectPath } from '@/lib/session-storage';
 import { consumeSignupPhotoNotice } from '@/lib/signup-photo-notice';
 import { SignupClient } from './signup-client';
 import {
@@ -1310,5 +1311,80 @@ describe('SignupClient 이미 가입된 번호 안내', () => {
         }),
       );
     });
+  });
+});
+
+describe('SignupClient 가입 뒤 돌아갈 곳(redirect)', () => {
+  const TOURNAMENT = '/tournaments/t1/my';
+  const enterWith = (redirect: string) => window.history.replaceState({}, '', `/signup?redirect=${encodeURIComponent(redirect)}`);
+
+  async function submitSignup() {
+    render(<SignupClient />);
+    await advanceToProfile();
+    fillProfileStep();
+    fireEvent.click(screen.getByRole('button', { name: '가입하고 계속' }));
+  }
+
+  beforeEach(resetSignupMocks);
+  afterEach(() => window.history.replaceState({}, '', '/'));
+
+  it('계정이 만들어지기 전에는 저장하지 않아, 가입을 그만두면 아무것도 남지 않는다', async () => {
+    enterWith(TOURNAMENT);
+    render(<SignupClient />);
+    await advanceToProfile();
+    fillProfileStep();
+
+    expect(getSavedRedirectPath()).toBeNull();
+    expect(hooks.registerMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('가입 요청이 실패하면 저장하지 않는다', async () => {
+    enterWith(TOURNAMENT);
+    hooks.registerMutateAsync.mockRejectedValue(new Error('network'));
+
+    await submitSignup();
+
+    expect(await screen.findByText('network')).toBeInTheDocument();
+    expect(getSavedRedirectPath()).toBeNull();
+  });
+
+  it('가입을 마치면 완료 화면으로 가기 전에 원래 가려던 곳을 저장한다', async () => {
+    enterWith(TOURNAMENT);
+
+    await submitSignup();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/signup/complete'));
+    expect(getSavedRedirectPath()).toBe(TOURNAMENT);
+  });
+
+  it('허용되지 않는 주소는 저장하지 않는다', async () => {
+    window.history.replaceState({}, '', '/signup?redirect=%2F%2Fevil.invalid');
+
+    await submitSignup();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/signup/complete'));
+    expect(getSavedRedirectPath()).toBeNull();
+  });
+
+  it('돌아갈 곳이 없으면 앞서 저장된 값을 건드리지 않는다', async () => {
+    window.sessionStorage.setItem('teameet.v1.savedRedirect', '/teams/new');
+
+    await submitSignup();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/signup/complete'));
+    expect(getSavedRedirectPath()).toBe('/teams/new');
+  });
+
+  it('약관 화면으로 돌아가는 링크와 약관 재확인 이동이 돌아갈 곳을 이어 준다', async () => {
+    enterWith(TOURNAMENT);
+    const encoded = '%2Ftournaments%2Ft1%2Fmy';
+    render(<SignupClient />);
+
+    await waitFor(() => expect(screen.getAllByRole('link', { name: '뒤로가기' })[0]).toHaveAttribute('href', `/terms?mode=signup&redirect=${encoded}`));
+
+    window.sessionStorage.removeItem(TERMS_STORAGE_KEY);
+    router.replace.mockReset();
+    render(<SignupClient />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/terms?mode=signup&redirect=${encoded}`));
   });
 });

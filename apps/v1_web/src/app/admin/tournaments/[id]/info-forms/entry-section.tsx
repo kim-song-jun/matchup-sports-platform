@@ -89,7 +89,7 @@ function EntryForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
     setBankNotice(null);
     const items = recentTournaments.data?.items ?? (await recentTournaments.refetch()).data?.items;
     if (!items) {
-      setBankNotice('직전 대회를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      setBankNotice('직전 대회를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
       return;
     }
     const previous = items.find(

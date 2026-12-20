@@ -232,7 +232,7 @@ describe('참가 섹션 시트', () => {
 
       fireEvent.click(view.inSheet().getByRole('button', { name: '직전 대회 불러오기' }));
 
-      expect(await view.inSheet().findByRole('status')).toHaveTextContent('직전 대회를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      expect(await view.inSheet().findByRole('status')).toHaveTextContent('직전 대회를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
       expect(view.inSheet().getByLabelText('계좌번호')).toHaveValue('123-456');
     });
 

@@ -206,7 +206,7 @@ describe('대회 개설·제휴 문의 폼 — 보내기', () => {
     await submitValid(user);
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(`문의를 보내지 못했어요. 잠시 뒤 다시 보내거나 ${EMAIL} 로 이메일을 보내 주세요.`);
+    expect(alert).toHaveTextContent(`문의를 보내지 못했어요. 잠시 후 다시 보내거나 ${EMAIL} 로 이메일을 보내 주세요.`);
     await waitFor(() => expect(alert).toHaveFocus());
     expect(screen.getByLabelText(/문의 내용/)).toHaveValue('가상 리그를 열고 싶어요.');
 

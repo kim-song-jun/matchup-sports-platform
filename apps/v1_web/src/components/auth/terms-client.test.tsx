@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TermsClient } from './terms-client';
 import { v1Post } from '@/lib/api-client';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { getSavedRedirectPath, saveRedirectPath } from '@/lib/session-storage';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 
 const router = vi.hoisted(() => ({
@@ -284,6 +285,42 @@ describe('TermsClient GA events (email signup)', () => {
     // Then
     expect(analytics.trackEvent).toHaveBeenCalledWith('sign_up_start', { method: 'email' });
     expect(router.push).toHaveBeenCalledWith('/signup');
+  });
+
+  async function acceptAllAndContinue() {
+    render(<TermsClient />);
+    fireEvent.click(screen.getByRole('button', { name: /전체 동의/ }));
+    const continueButton = screen.getByRole('button', { name: '동의하고 회원가입하기' });
+    await waitFor(() => expect(continueButton).toBeEnabled());
+    fireEvent.click(continueButton);
+  }
+
+  // 계정이 만들어지기 전에는 저장하지 않는다 — 가입을 그만두면 다음 이메일 로그인에 옛 목적지가 남는다.
+  it('carries the tournament the user was applying to in the signup URL and stores nothing yet', async () => {
+    searchParamsValue = new URLSearchParams('mode=signup&redirect=%2Ftournaments%2Ft1%2Fmy');
+
+    await acceptAllAndContinue();
+
+    expect(router.push).toHaveBeenCalledWith('/signup?redirect=%2Ftournaments%2Ft1%2Fmy');
+    expect(getSavedRedirectPath()).toBeNull();
+  });
+
+  it.each(['//evil.invalid', '/\\evil.invalid', 'https://evil.invalid/x'])('drops an external redirect %s instead of carrying it into signup', async (unsafe) => {
+    searchParamsValue = new URLSearchParams({ mode: 'signup', redirect: unsafe });
+
+    await acceptAllAndContinue();
+
+    expect(router.push).toHaveBeenCalledWith('/signup');
+    expect(getSavedRedirectPath()).toBeNull();
+  });
+
+  it('does not touch a destination saved earlier when the signup has no redirect of its own', async () => {
+    saveRedirectPath('/teams/new');
+
+    await acceptAllAndContinue();
+
+    expect(router.push).toHaveBeenCalledWith('/signup');
+    expect(getSavedRedirectPath()).toBe('/teams/new');
   });
 
   it('renders a signup optional policy as a selectable card and stores it only when checked', async () => {

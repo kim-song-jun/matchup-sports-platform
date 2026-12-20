@@ -36,6 +36,7 @@ function notif(overrides: Record<string, unknown> = {}) {
     target: { type: 'inquiry', id: 't1', route: '/my/inquiries/t1' },
     status: 'created',
     readAt: null,
+    mergedCount: 1,
     createdAt: '2026-09-25T00:00:00.000Z',
     ...overrides,
   };
@@ -145,6 +146,24 @@ describe('알림 목록 "더 보기"', () => {
     mock.readMutate.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /지난 알림 확인함/ }));
     expect(mock.readMutate).not.toHaveBeenCalled();
+  });
+
+  it('한 줄에 합쳐진 채팅 메시지가 둘 이상이면 시각 옆에 개수를 붙이고, 하나면 붙이지 않는다', () => {
+    mock.query.mockReturnValue(baseQuery({
+      data: {
+        pages: [{
+          unreadCount: 2,
+          items: [
+            notif({ notificationId: 'merged', type: 'chat', title: '풋살 모임', body: '세 번째 메시지', mergedCount: 3 }),
+            notif({ notificationId: 'single', type: 'chat', title: '수영 모임', body: '첫 메시지', mergedCount: 1 }),
+          ],
+        }],
+      },
+    }));
+    render(<NotificationsPageClient />);
+    const metaOf = (title: string) => screen.getByRole('button', { name: new RegExp(title) }).querySelector('.tm-notification-meta');
+    expect(metaOf('풋살 모임')?.textContent).toMatch(/ · 새 메시지 3개$/);
+    expect(metaOf('수영 모임')?.textContent).not.toContain('새 메시지');
   });
 
   it('여러 페이지를 이어 붙여도 날짜 그룹이 유지된다', () => {

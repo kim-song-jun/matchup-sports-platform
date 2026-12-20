@@ -151,6 +151,7 @@ describe('NotificationsPageClient', () => {
                 target: { type: 'team', id: 'team-1', route: '/teams/team-1' },
                 status: 'created',
                 readAt: null,
+                mergedCount: 1,
                 createdAt: '2026-07-18T00:00:00.000Z',
               },
             ],

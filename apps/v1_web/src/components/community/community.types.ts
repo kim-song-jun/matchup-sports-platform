@@ -154,6 +154,8 @@ export type NotificationModel = {
   title: string;
   body: string;
   time: string;
+  /** 채팅 알림 한 줄에 합쳐진 메시지가 둘 이상일 때의 꼬리 문구(예: 새 메시지 3개). */
+  mergedLabel?: string;
   unread: boolean;
   href: string;
   actionLabel: string;

@@ -227,7 +227,11 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
         `h1-claimed-${randomUUID()}`,
       );
     const claim = (scheduleId: string, version: number) =>
-      prisma.v1OutboxEvent.update({ where: { businessKey: `schedule:${scheduleId}:changed-notification:${version}` }, data: { status: 'PROCESSING' } });
+      // v1_outbox_version_cas 트리거가 UPDATE 마다 version + 1 을 요구한다(어기면 40001).
+      prisma.v1OutboxEvent.update({
+        where: { businessKey: `schedule:${scheduleId}:changed-notification:${version}` },
+        data: { status: 'PROCESSING', version: { increment: 1 } },
+      });
     const changedKeys = async (scheduleId: string) =>
       (await prisma.v1OutboxEvent.findMany({ where: { aggregateId: scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE } })).map((row) => row.businessKey).sort();
 

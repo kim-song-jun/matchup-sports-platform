@@ -398,16 +398,18 @@ function isCurrentVersion(document: { status: V1TermsDocumentStatus; effectiveAt
 
 /** Per policy: its placement for the context and its newest published, already effective version. */
 function currentRows<
-  P extends { placements: CurrentRow<P, D>['placement'][]; documents: D[] },
-  D extends { status: V1TermsDocumentStatus; effectiveAt: Date | null },
->(policies: P[], now: Date): Array<CurrentRow<P, D>> {
+  P extends {
+    placements: Array<CurrentRow<unknown, unknown>['placement']>;
+    documents: Array<{ status: V1TermsDocumentStatus; effectiveAt: Date | null }>;
+  },
+>(policies: P[], now: Date): Array<CurrentRow<P, P['documents'][number]>> {
   return policies
     .map((policy) => ({
       policy,
       placement: policy.placements[0],
       document: policy.documents.find((document) => isCurrentVersion(document, now)),
     }))
-    .filter((row): row is CurrentRow<P, D> => Boolean(row.placement && row.document))
+    .filter((row): row is CurrentRow<P, P['documents'][number]> => Boolean(row.placement && row.document))
     .sort((a, b) => a.placement.displayOrder - b.placement.displayOrder);
 }
 

@@ -39,6 +39,7 @@ import { ChatListPageView, ChatRoomPageView, NotificationsPageView } from './com
 import { formatChatListTimestamp } from './chat-message-time';
 import type { ChatListViewModel, ChatRoomModel, ChatRoomViewModel, ChatShareCandidate, NotificationModel, NotificationsViewModel } from './community.types';
 import { useChatShareCandidates } from './use-chat-share-sheet';
+import { useChatShareRsvp } from './use-chat-share-rsvp';
 import { isAddressOnlyText, isChatShareKind, toChatShareCardModel } from '@/lib/chat-share-card';
 import { chatRoomContextSub, chatRoomDestinationLabel, chatRoomTypeLabel } from '@/lib/chat-route';
 import { displayInitials } from '@/lib/display-initials';
@@ -259,6 +260,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   }, [sessionExpired]);
   const isLoading = room.isPending || messages.isPending;
   const queryClient = useQueryClient();
+  const answerShareRsvp = useChatShareRsvp(roomId);
   // Only the list cache can tell a team-contact room apart before the detail arrives (e.g. opened from the list).
   const loadingContact = useMemo(() => {
     if (!room.isPending) return null;
@@ -285,6 +287,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
         ? (extractErrorMessageUnlessGated(send.error, SEND_FAILURE_FALLBACK) ?? undefined)
         : undefined;
   const model: ChatRoomViewModel = {
+    onShareRsvp: answerShareRsvp,
     onMessageSafety: setSafety,
     onManageBlocked: () => setSafety('manage'),
     title: room.data?.title ?? '',

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { V1ChatMessage } from '@/types/api';
+import { chatShareCardFixture, chatShareRsvpFixture } from '@/test/msw/chat-share-cards';
+import type { V1ChatMessage, V1ChatShareRsvp } from '@/types/api';
 import {
   catchUpNewestChatPage,
   rereadChatPages,
@@ -10,6 +11,7 @@ import {
   newestChatPageMeetsCache,
   olderChatPageCursor,
   olderChatPageFromCache,
+  patchChatScheduleRsvp,
   type ChatMessagePage,
   type ChatMessagePages,
 } from './chat-message-pages';
@@ -209,5 +211,51 @@ describe('rereadChatPages', () => {
     const loaded = pages({ ...page([msg('m2', 2), msg('m1', 1)], false), safetyVersion: '0.0' });
     const read = async () => ({ ...page([msg('m2', 2), msg('m1', 1)], false), safetyVersion: '1.5' });
     expect(await rereadChatPages(loaded, read, 2)).toBe('safety-changed');
+  });
+});
+
+describe('patchChatScheduleRsvp', () => {
+  const withCard = (messageId: string, scheduleId: string, rsvp: V1ChatShareRsvp | null): V1ChatMessage => ({
+    ...msg(messageId, 1),
+    messageType: 'share',
+    shareCard: chatShareCardFixture('team_schedule', 'scheduled', { targetId: scheduleId, rsvp }),
+  });
+  const open = chatShareRsvpFixture();
+  const data = (): ChatMessagePages => ({
+    pageParams: [null, 'a'],
+    pages: [page([withCard('c', 'schedule-1', open), withCard('b', 'schedule-2', open)], true), page([withCard('a', 'schedule-1', open), msg('z', 0)], false)],
+  });
+  const answered = { ...open, response: { status: 'GOING' as const, version: 1, waitlistPosition: null } };
+
+  it('그 일정의 카드만 모든 쪽에서 고치고, 다른 일정·글 메시지·옛 쪽은 그대로 둔다', () => {
+    const before = data();
+
+    const after = patchChatScheduleRsvp(before, 'schedule-1', () => answered);
+
+    expect(after.pages.flatMap((p) => p.items).map((item) => [item.messageId, item.shareCard?.rsvp?.response?.status ?? null])).toEqual([['c', 'GOING'], ['b', null], ['a', 'GOING'], ['z', null]]);
+    expect(after.pages[0].items[1]).toBe(before.pages[0].items[1]);
+    expect(after.pages[1].items[1]).toBe(before.pages[1].items[1]);
+    expect(after.pageParams).toBe(before.pageParams);
+  });
+
+  it('null 을 돌려주면 그 일정의 카드에서 응답 칸이 모든 쪽에서 사라진다', () => {
+    const after = patchChatScheduleRsvp(data(), 'schedule-1', () => null);
+
+    expect(after.pages.flatMap((p) => p.items).map((item) => [item.messageId, Boolean(item.shareCard?.rsvp)])).toEqual([
+      ['c', false], ['b', true], ['a', false], ['z', false],
+    ]);
+  });
+
+  it('응답 칸이 없는 카드(팀 방이 아닌 곳)는 건드리지 않는다', () => {
+    const before: ChatMessagePages = { pageParams: [null], pages: [page([withCard('c', 'schedule-1', null)], false)] };
+
+    expect(patchChatScheduleRsvp(before, 'schedule-1', () => answered)).toBe(before);
+  });
+
+  it('바뀐 것이 없으면 같은 데이터를 돌려줘 구독자를 깨우지 않는다', () => {
+    const before = data();
+
+    expect(patchChatScheduleRsvp(before, 'schedule-1', (rsvp) => rsvp)).toBe(before);
+    expect(patchChatScheduleRsvp(before, 'schedule-9', () => answered)).toBe(before);
   });
 });

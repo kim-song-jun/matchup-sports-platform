@@ -368,7 +368,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                   </div>
                 )}
                 <div className={bubbleClass(isFirstInGroup && Boolean(message.textIsAddress), ' tm-chat-bubble-share tm-chat-bubble-card')}>
-                  <ChatShareCard model={linkCard} compact={stackedAfterCard} />
+                  <ChatShareCard model={linkCard} compact={stackedAfterCard} onAnswer={model.onShareRsvp} />
                 </div>
               </div>
             ) : (
@@ -384,7 +384,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                   <Download size={18} strokeWidth={2.2} aria-hidden="true" className="tm-chat-file-card-download" />
                 </a>
               ) : message.kind === 'share' && message.share ? (
-                <ChatShareCard model={message.share} compact={stackedAfterCard} />
+                <ChatShareCard model={message.share} compact={stackedAfterCard} onAnswer={model.onShareRsvp} />
               ) : message.kind === 'image' && message.imageUrl ? (
                 <button type="button" className="tm-chat-image-button" aria-label="사진 크게 보기" onClick={() => setViewerUrl(message.imageUrl ?? null)}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- <img> 를 유지하고 src 만 optimizedImageSrc 로 줄여 받는다. */}

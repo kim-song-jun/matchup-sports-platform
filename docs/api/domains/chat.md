@@ -226,15 +226,25 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
     target image that breaks it is dropped. Free text from the live target (title, place, team name, region, recruitment message)
     has phone shapes masked.
   - `viewer` (match: `host | participant | requested | approved | rejected`; team: `team_member | team_operator`; else null) is
-    per-reader, so it exists only on the overlaid card. `rsvp` is always `null` until the team-room RSVP stage.
+    per-reader, so it exists only on the overlaid card.
+  - `rsvp` (Task 20261220 PR4, per-reader, additive) is filled only on the overlaid card of a `team_schedule` read **in that team's own
+    room** by an **active member of that team** (a `PRIVATE` schedule additionally needs owner/manager, as for the audience); it is `null`
+    in every other room, for a non-member, in `lite` mode and on the room-level snapshot. Shape: `{ teamId, open, response: { status:
+    'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED', version, waitlistPosition } | null }`. `open` is true while the schedule is
+    `SCHEDULED` and its `rsvpDeadlineAt` has not passed (a deadline equal to now is still open) — the same two rules
+    `PUT /teams/:teamId/schedules/:scheduleId/attendance/me` enforces with `SCHEDULE_NOT_ACTIVE` / `RSVP_DEADLINE_PASSED`. `response` is the
+    viewer's own attendance row, kept when `open` is false so the card can still show it. The answer is written with the existing attendance
+    endpoint, not a chat endpoint: `{ status, expectedVersion }` where `expectedVersion` is `response.version` (0 before the first answer);
+    a stale version answers 409 `VERSION_CONFLICT`. Attendance emits no realtime event and the card carries no counts, so other members'
+    cards change on their next messages read, not live.
   - **Audience.** A card is only shown in full to someone who could open the target: public targets (a public schedule, a
     match, a friendly team match, a team) in any room; a `TEAM`/`MEMBERS` schedule only in that team's room; `PRIVATE`
     (owner/manager) only to an owner/manager of that team in that team's room (never shareable at send time). A card that
     fails this on read is `unavailable` (schedule: title `팀 일정`). The room-list preview and reports use the same overlay in
     `lite` mode (existence/audience and live title only — no counts, viewer chips, recruitment or guest).
   - **Query ceiling.** The overlay adds at most 13 Prisma calls to a `GET .../messages` page that holds every kind
-    (matches 2 · schedules 1 · schedule teams 1 · hidden team matches 1 · team matches 1 · teams 1 · team roles 1 · private-schedule
-    operators 1 · tournaments 1 · fixtures 1 · invites 1 · players 1), independent of the number of messages; a page with no share cards adds none. Text-only pages keep the
+    (matches 2 · schedules 1 (rows with the viewer's attendance) · schedule teams 1 · hidden team matches 1 · team matches 1 · teams 1 · team roles 1 · the viewer's roles in
+    the schedule teams 1 · tournaments 1 · fixtures 1 · invites 1 · players 1), independent of the number of messages; a page with no share cards adds none. Text-only pages keep the
     existing `messages ≤ 8` / `rooms ≤ 15` budgets.
   - **Pasted addresses (Task 20261220 PR3).** A `{ content }` message whose text holds an address of this service stores a card
     next to the text: `messageType` stays `text`, `body`/`content` stay the original text (an older web bundle just draws the text

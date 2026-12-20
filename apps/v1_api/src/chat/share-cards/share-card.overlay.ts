@@ -5,7 +5,7 @@ import { MatchParticipantTally, tallyParticipantsByMatch } from '../../matches/m
 import { PrismaService } from '../../prisma/prisma.service';
 import { PUBLIC_PLAYER_CARD_USER_WHERE } from '../../profile/player-card-for-user';
 import { friendlyTeamMatchWhere } from '../../team-matches/team-match-public-where';
-import { hiddenTeamMatchIds, operatorTeamIds, SCHEDULE_OPERATOR_ROLES } from '../../team-schedules/schedule-visibility';
+import { hiddenTeamMatchIds, SCHEDULE_OPERATOR_ROLES } from '../../team-schedules/schedule-visibility';
 import { inviteLinkState } from '../../teams/team-invite-link-state';
 import { recruitmentSummary } from '../../teams/team-recruitment';
 import { publicTeamWhere } from '../../teams/team-public-where';
@@ -18,7 +18,7 @@ import type { FixtureRow, TournamentRow } from './share-card.competition';
 import { internalImageUrl, snapshotShareCardView, teamMatchShareRoute } from './share-card.snapshot';
 import { matchShareState, openShareState, teamMatchShareState } from './share-card.state';
 import { COLLAPSED_SHARE_STATES } from './share-card.types';
-import type { ChatShareCardLive, ChatShareCardView, ChatShareKind, ChatShareLiveState, ChatShareViewerCode, StoredShareCard } from './share-card.types';
+import type { ChatShareCardLive, ChatShareCardView, ChatShareKind, ChatShareLiveState, ChatShareRsvp, ChatShareViewerCode, StoredShareCard } from './share-card.types';
 
 /** 읽을 카드와 그 카드가 놓인 방의 팀 id(팀 방이 아니면 null). 방 목록은 방마다 다른 팀 id 로 한 번에 묻는다. */
 export type ShareCardEntry = { card: StoredShareCard | null; roomTeamId: string | null };
@@ -72,6 +72,11 @@ const SCHEDULE_SELECT = {
   guestRecruitment: { select: { state: true, slots: true, closesAt: true, visibility: true } },
 } satisfies Prisma.V1TeamScheduleSelect;
 
+/** 보는 사람 본인의 출석 한 줄(팀 방 참석 응답). 본문 카드에서만 읽는다. */
+const scheduleViewerSelect = (viewerId: string) => ({
+  attendance: { where: { userId: viewerId }, take: 1, select: { status: true, version: true, waitlistPosition: true } },
+}) satisfies Prisma.V1TeamScheduleSelect;
+
 const TEAM_MATCH_SELECT = {
   id: true, leagueId: true, tournamentId: true, status: true, title: true, startAt: true, endAt: true, deadlineAt: true,
   approvedApplicantTeamId: true, placeName: true, imageUrl: true, listImageUrl: true,
@@ -87,7 +92,8 @@ const TEAM_SELECT = {
 
 type MatchRow = Prisma.V1MatchGetPayload<{ select: typeof MATCH_SELECT }>
   & Partial<Prisma.V1MatchGetPayload<{ select: ReturnType<typeof matchViewerSelect> }>>;
-type ScheduleRow = Prisma.V1TeamScheduleGetPayload<{ select: typeof SCHEDULE_SELECT }>;
+type ScheduleRow = Prisma.V1TeamScheduleGetPayload<{ select: typeof SCHEDULE_SELECT }>
+  & Partial<Prisma.V1TeamScheduleGetPayload<{ select: ReturnType<typeof scheduleViewerSelect> }>>;
 type TeamMatchRow = Prisma.V1TeamMatchGetPayload<{ select: typeof TEAM_MATCH_SELECT }>;
 type TeamRow = Prisma.V1TeamGetPayload<{ select: typeof TEAM_SELECT }>;
 
@@ -101,7 +107,8 @@ const PLAYER_SELECT = { id: true, profile: { select: { nickname: true, profileIm
 type InviteRow = Prisma.V1TeamInviteLinkGetPayload<{ select: typeof INVITE_SELECT }>;
 type PlayerRow = Prisma.V1UserGetPayload<{ select: typeof PLAYER_SELECT }>;
 
-type ScheduleLookup = { schedules: ReadonlyMap<string, ScheduleRow>; hiddenFromEveryone: ReadonlySet<string>; operatorTeamIds: ReadonlySet<string> };
+/** `memberRoles`: 보는 사람의 활성 팀 역할(팀 id → role). 비공개 일정이 섞였거나 본문 카드일 때만 읽는다. */
+type ScheduleLookup = { schedules: ReadonlyMap<string, ScheduleRow>; hiddenFromEveryone: ReadonlySet<string>; memberRoles: ReadonlyMap<string, string> };
 type Lookups = {
   matches: ReadonlyMap<string, { row: MatchRow; tally: MatchParticipantTally | null }>;
   teamMatches: ReadonlyMap<string, TeamMatchRow>;
@@ -133,10 +140,10 @@ function liveOf(state: ChatShareLiveState, parts: Partial<Omit<ChatShareCardLive
 /**
  * 저장된 카드 스냅숏에 읽을 때의 최신 상태를 덧입히고, 읽는 방·읽는 사람이 볼 수 있는 모습으로 내린다(메시지 목록·방 목록 미리보기·
  * 신고 스냅숏 공용). 페이지에 있는 종류마다 쿼리를 한 번씩 묶어 돌리므로 메시지 수와 무관하다 — 종류가 다 있어도 Prisma 호출은 13번이
- * 상한이다(개인 매치 2·일정 1·일정이 걸린 팀 살아 있음 1·숨겨진 팀 매치 1·팀 매치 1·팀 1·팀 칩 1·비공개 일정 운영진 1·대회 1·경기 1·초대 1·선수 1).
+ * 상한이다(개인 매치 2·일정 1·일정이 걸린 팀 살아 있음 1·숨겨진 팀 매치 1·팀 매치 1·팀 1·팀 칩 1·일정 팀의 내 역할 1·대회 1·경기 1·초대 1·선수 1).
  *
  * 규칙은 상세 화면과 같은 함수를 쓴다: 팀 매치는 `friendlyTeamMatchWhere`, 팀은 `publicTeamWhere`, 일정은 `hiddenTeamMatchIds`·
- * `operatorTeamIds`, 대회는 `findPublicCompetitionDetails`, 경기는 `publicFixtureWhere`, 초대는 `inviteLinkState`, 선수 카드는
+ * `SCHEDULE_OPERATOR_ROLES`, 대회는 `findPublicCompetitionDetails`, 경기는 `publicFixtureWhere`, 초대는 `inviteLinkState`, 선수 카드는
  * `PUBLIC_PLAYER_CARD_USER_WHERE`. 못 보는 카드는 존재를 드러내지 않는 `unavailable` 한 줄로 내린다.
  */
 @Injectable()
@@ -261,25 +268,30 @@ export class ShareCardOverlay {
 
   /**
    * 일정 상세가 못 찾는 일정(팀이 보관·정지·삭제됨, 취소·삭제된 팀 매치나 삭제·보류된 대회·리그 경기의 일정)은 삭제된 일정처럼
-   * 빼서 카드를 가린다. 팀·팀 매치 조회는 일정과 relation 이 없어 따로 하되 페이지당 한 번씩 묶어 하고, 비공개 일정이 섞여
-   * 있을 때만 읽는 사람이 팀장·매니저인 팀을 한 번 더 묻는다.
+   * 빼서 카드를 가린다. 팀·팀 매치 조회는 일정과 relation 이 없어 따로 하되 페이지당 한 번씩 묶어 한다. 읽는 사람의 팀 역할은 본문
+   * 카드의 참석 응답(`rsvp`)과 비공개 일정의 팀장·매니저 판정이 같이 쓰는 한 쿼리이고, 미리보기에서는 비공개 일정이 섞였을 때만 읽는다.
    */
   private async schedules(ids: string[], ctx: ShareCardOverlayContext): Promise<ScheduleLookup> {
-    const empty: ScheduleLookup = { schedules: new Map(), hiddenFromEveryone: new Set(), operatorTeamIds: new Set() };
+    const empty: ScheduleLookup = { schedules: new Map(), hiddenFromEveryone: new Set(), memberRoles: new Map() };
     if (ids.length === 0) return empty;
-    const rows = await this.prisma.v1TeamSchedule.findMany({ where: { id: { in: ids } }, select: SCHEDULE_SELECT });
+    const rows = await this.prisma.v1TeamSchedule.findMany({
+      where: { id: { in: ids } },
+      select: ctx.lite ? SCHEDULE_SELECT : { ...SCHEDULE_SELECT, ...scheduleViewerSelect(ctx.viewerId) },
+    });
     const teamIds = [...new Set(rows.map((row) => row.teamId))];
     const teamMatchIds = [...new Set(rows.flatMap((row) => (row.teamMatchId ? [row.teamMatchId] : [])))];
-    const privateTeamIds = [...new Set(rows.filter((row) => row.visibility === 'PRIVATE').map((row) => row.teamId))];
-    const [liveTeams, hiddenTeamMatches, operators] = await Promise.all([
+    const roleTeamIds = ctx.lite ? [...new Set(rows.filter((row) => row.visibility === 'PRIVATE').map((row) => row.teamId))] : teamIds;
+    const [liveTeams, hiddenTeamMatches, memberships] = await Promise.all([
       teamIds.length > 0 ? this.prisma.v1Team.findMany({ where: { id: { in: teamIds }, ...publicTeamWhere() }, select: { id: true } }) : [],
       teamMatchIds.length > 0 ? hiddenTeamMatchIds(this.prisma, teamIds, teamMatchIds) : [],
-      privateTeamIds.length > 0 ? operatorTeamIds(this.prisma, ctx.viewerId, privateTeamIds) : [],
+      roleTeamIds.length > 0
+        ? this.prisma.v1TeamMembership.findMany({ where: { userId: ctx.viewerId, status: 'active', teamId: { in: roleTeamIds } }, select: { teamId: true, role: true } })
+        : [],
     ]);
     const liveTeamIds = new Set(liveTeams.map((team) => team.id));
     const hiddenMatchIds = new Set(hiddenTeamMatches);
     const hiddenFromEveryone = new Set(rows.filter((row) => !liveTeamIds.has(row.teamId) || (row.teamMatchId && hiddenMatchIds.has(row.teamMatchId))).map((row) => row.id));
-    return { schedules: new Map(rows.map((row) => [row.id, row])), hiddenFromEveryone, operatorTeamIds: new Set(operators) };
+    return { schedules: new Map(rows.map((row) => [row.id, row])), hiddenFromEveryone, memberRoles: new Map(memberships.map((row) => [row.teamId, row.role])) };
   }
 
   private view(card: StoredShareCard, roomTeamId: string | null, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
@@ -309,13 +321,14 @@ export class ShareCardOverlay {
    * 일정이 모두에게 사라졌으면(지워짐·팀 보관/정지/삭제·숨겨진 팀 매치) 일정 화면도 팀 화면도 없을 수 있어 보조 줄·경로도 내리지 않는다.
    */
   private scheduleView(card: StoredShareCard, roomTeamId: string | null, ctx: ShareCardOverlayContext, lookups: Lookups): ChatShareCardView {
-    const { schedules, hiddenFromEveryone, operatorTeamIds: operators } = lookups.schedules;
+    const { schedules, hiddenFromEveryone, memberRoles } = lookups.schedules;
     const schedule = schedules.get(card.targetId);
     if (schedule === undefined || hiddenFromEveryone.has(schedule.id)) {
       return unavailableView(card, REDACTED_SCHEDULE_TITLE, UNAVAILABLE_ROUTE.team_schedule);
     }
+    const role = memberRoles.get(schedule.teamId);
     const visible = schedule.visibility === 'PUBLIC'
-      || (schedule.teamId === roomTeamId && (schedule.visibility !== 'PRIVATE' || operators.has(schedule.teamId)));
+      || (schedule.teamId === roomTeamId && (schedule.visibility !== 'PRIVATE' || isOperatorRole(role)));
     if (!visible) {
       return { ...unavailableView(card, REDACTED_SCHEDULE_TITLE, card.route), sub: card.sub === null ? null : maskContactNumbers(card.sub) };
     }
@@ -332,6 +345,8 @@ export class ShareCardOverlay {
         deadlineAt: toIso(schedule.rsvpDeadlineAt),
         guest: guestShown ? { state: guest.state, slots: guest.slots, closesAt: guest.closesAt.toISOString() } : null,
       }),
+      // 응답은 그 팀의 방에서 읽는 활성 팀원만 한다 — 다른 팀 방에 놓인 공개 일정은 카드를 열어 보는 데까지다.
+      rsvp: schedule.teamId === roomTeamId && role !== undefined ? scheduleRsvp(schedule, ctx.now) : null,
     };
   }
 
@@ -495,7 +510,22 @@ function matchViewer(row: MatchRow, viewerId: string): { code: ChatShareViewerCo
   return null;
 }
 
+/** 출석 쓰기(`ScheduleAttendanceService`)가 받는 조건과 같다: 일정이 예정이고 응답 마감 시각이 지나지 않았다. */
+function scheduleRsvp(schedule: ScheduleRow, now: Date): ChatShareRsvp {
+  const mine = schedule.attendance?.[0];
+  const deadlinePassed = schedule.rsvpDeadlineAt !== null && schedule.rsvpDeadlineAt.getTime() < now.getTime();
+  return {
+    teamId: schedule.teamId,
+    open: schedule.state === 'SCHEDULED' && !deadlinePassed,
+    response: mine ? { status: mine.status, version: mine.version, waitlistPosition: mine.waitlistPosition } : null,
+  };
+}
+
+function isOperatorRole(role: string | undefined): boolean {
+  return role !== undefined && (SCHEDULE_OPERATOR_ROLES as readonly string[]).includes(role);
+}
+
 function teamViewer(role: string | undefined): { code: ChatShareViewerCode } | null {
   if (!role) return null;
-  return { code: (SCHEDULE_OPERATOR_ROLES as readonly string[]).includes(role) ? 'team_operator' : 'team_member' };
+  return { code: isOperatorRole(role) ? 'team_operator' : 'team_member' };
 }

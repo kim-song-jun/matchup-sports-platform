@@ -2744,6 +2744,17 @@ export type V1ChatShareCardLive = {
   extra: { overall: number | null; appearances: number; tier: string | null; expiresAt: string | null } | null;
 };
 
+/**
+ * A team schedule card read by an active member in that team's own room: the viewer's current answer and whether answering is
+ * still open (the schedule is upcoming and its RSVP deadline has not passed). The answer goes to
+ * `PUT /teams/:teamId/schedules/:scheduleId/attendance/me`, with `response.version` (0 before the first answer) as `expectedVersion`.
+ */
+export type V1ChatShareRsvp = {
+  teamId: string;
+  open: boolean;
+  response: { status: V1AttendanceStatus; version: number; waitlistPosition: number | null } | null;
+};
+
 export type V1ChatShareViewerCode = 'host' | 'participant' | 'requested' | 'approved' | 'rejected' | 'team_member' | 'team_operator';
 
 /**
@@ -2764,8 +2775,8 @@ export type V1ChatShareCard = {
   image: { url: string; shape: 'wide' | 'avatar' } | null;
   live: V1ChatShareCardLive | null;
   viewer: { code: V1ChatShareViewerCode } | null;
-  /** Reserved for the team-room RSVP stage; always null today. */
-  rsvp: null;
+  /** Only a team schedule card read by an active member in that team's room; null everywhere else. */
+  rsvp: V1ChatShareRsvp | null;
 };
 
 export type V1ChatMessageSendResult = {

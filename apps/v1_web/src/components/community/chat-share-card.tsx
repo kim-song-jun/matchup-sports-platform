@@ -1,16 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState, type ReactNode } from 'react';
-import { Activity, Ban, CalendarDays, Clock, EyeOff, Goal, Lock, MapPin, Trophy, User, UserPlus, Users, XCircle, type LucideIcon } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { Activity, Ban, CalendarDays, Check, Clock, EyeOff, Goal, Lock, MapPin, Trophy, User, UserPlus, Users, XCircle, type LucideIcon } from 'lucide-react';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { SportGlyph } from '@/components/v1-ui/sport-glyph';
 import { StatusChip } from '@/components/v1-ui/status-chip';
 import { AvatarImage } from '@/components/v1-ui/user-avatar';
 import { optimizedImageSrc } from '@/lib/assets';
-import type { ChatShareCardModel, ChatShareFactIcon } from '@/lib/chat-share-card';
+import type { ChatShareCardModel, ChatShareFactIcon, ChatShareRsvpModel } from '@/lib/chat-share-card';
 import { getSportAccent } from '@/lib/v1-sport-accent';
-import type { ChatShareCollapsedState } from '@/lib/v1-status-labels';
+import { CHAT_SHARE_RSVP_CHOICES, CHAT_SHARE_RSVP_PENDING_NOTE, chatShareRsvpChoiceLabel, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
+import type { ChatShareRsvpAnswer } from './use-chat-share-rsvp';
 
 /** The bubble is 286px wide; the photo is requested at that width. */
 const CARD_IMAGE_WIDTH = 286;
@@ -39,10 +40,11 @@ const LINE_ICON: Record<ChatShareCollapsedState, LucideIcon> = {
 /**
  * Chat share card: one line when `model.collapsed`, a small row when `compact` (second and later cards from the same
  * sender in a row), the full card otherwise. All wording comes from the model `toChatShareCardModel` builds.
+ * `onAnswer` sends the answer of a team schedule card's buttons; without it the card only shows the answer.
  */
-export function ChatShareCard({ model, compact = false }: { model: ChatShareCardModel; compact?: boolean }) {
+export function ChatShareCard({ model, compact = false, onAnswer }: { model: ChatShareCardModel; compact?: boolean; onAnswer?: ChatShareRsvpAnswer }) {
   if (model.collapsed) return <ChatShareCardLine model={model} />;
-  return compact ? <ChatShareCardRow model={model} /> : <ChatShareCardFull model={model} />;
+  return compact ? <ChatShareCardRow model={model} /> : <ChatShareCardFull model={model} onAnswer={onAnswer} />;
 }
 
 /** A photo that fails to load (deleted, network) is replaced by the sport glyph head. */
@@ -61,7 +63,7 @@ function SportTile({ code, size, tile }: { code: string | null; size: number; ti
   );
 }
 
-function ChatShareCardFull({ model }: { model: ChatShareCardModel }) {
+function ChatShareCardFull({ model, onAnswer }: { model: ChatShareCardModel; onAnswer?: ChatShareRsvpAnswer }) {
   const titleId = useId();
   const { image, onError } = useCardImage(model);
   const sportName = model.sport?.label ?? null;
@@ -114,6 +116,7 @@ function ChatShareCardFull({ model }: { model: ChatShareCardModel }) {
         ) : null}
         {model.caption ? <p className="tm-chat-share-card-caption">{model.caption}</p> : null}
       </div>
+      {model.rsvp ? <ChatShareRsvp rsvp={model.rsvp} title={model.title} onAnswer={onAnswer} /> : null}
       {model.href ? (
         <div className="tm-chat-share-card-action">
           {/* The link's ::after covers the whole card; this is the card's only focus stop. */}
@@ -123,6 +126,49 @@ function ChatShareCardFull({ model }: { model: ChatShareCardModel }) {
         </div>
       ) : null}
     </article>
+  );
+}
+
+/**
+ * 참석 · 미정 · 불참. Sits above the card's stretched link, so a tap on a button answers instead of opening the schedule.
+ * The buttons stay live while an answer is on its way: `onAnswer` keeps the last tap, and the tapped button shows a spinner.
+ */
+function ChatShareRsvp({ rsvp, title, onAnswer }: { rsvp: ChatShareRsvpModel; title: string; onAnswer?: ChatShareRsvpAnswer }) {
+  const noteId = useId();
+  const [pending, setPending] = useState<(typeof CHAT_SHARE_RSVP_CHOICES)[number] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Taps made meanwhile share one result; only the latest tap shows it.
+  const latestTap = useRef(0);
+  const answer = async (status: (typeof CHAT_SHARE_RSVP_CHOICES)[number]) => {
+    if (!onAnswer || status === rsvp.selected) return;
+    const tap = ++latestTap.current;
+    setPending(status);
+    setError(null);
+    const message = await onAnswer(rsvp, status);
+    if (latestTap.current !== tap) return;
+    setPending(null);
+    setError(message);
+  };
+  return (
+    <div className="tm-chat-share-card-rsvp">
+      {rsvp.open && onAnswer ? (
+        <div className="tm-chat-share-card-rsvp-choices" role="group" aria-label={`${title} 참석 응답`} aria-describedby={noteId} aria-busy={pending !== null}>
+          {CHAT_SHARE_RSVP_CHOICES.map((status) => {
+            const selected = rsvp.selected === status;
+            return (
+              <button key={status} type="button" className="tm-chat-share-card-rsvp-choice" aria-pressed={selected} onClick={() => void answer(status)}>
+                {pending === status
+                  ? <span className="tm-spinner" aria-hidden="true" />
+                  : selected ? <Check size={14} strokeWidth={2.6} aria-hidden="true" /> : null}
+                {chatShareRsvpChoiceLabel(status)}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <p id={noteId} className="tm-chat-share-card-rsvp-note">{pending === null ? rsvp.note : CHAT_SHARE_RSVP_PENDING_NOTE}</p>
+      {error ? <p className="tm-chat-share-card-rsvp-error" role="alert">{error}</p> : null}
+    </div>
   );
 }
 

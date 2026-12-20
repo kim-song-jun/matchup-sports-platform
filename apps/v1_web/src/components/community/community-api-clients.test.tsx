@@ -7,7 +7,7 @@ import { V1ApiError, V1_OFFLINE_WRITE_MESSAGE } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import * as clientErrorReporter from '@/lib/client-error-reporter';
 import { hasStoredV1Session, saveStoredV1Session } from '@/lib/session-storage';
-import { chatShareCardFixture, legacyChatShareCardFixture } from '@/test/msw/chat-share-cards';
+import { chatShareCardFixture, chatShareRsvpFixture, legacyChatShareCardFixture } from '@/test/msw/chat-share-cards';
 import type { NotificationsViewModel } from './community.types';
 import { ChatListPageClient, ChatRoomPageClient, NotificationsPageClient } from './community-api-clients';
 
@@ -1029,6 +1029,42 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
 
       expect(screen.getByRole('link', { name: '자세히 보기, 일요 아침 풋살 한 판' })).toHaveAttribute('href', '/matches/match-1');
       expect(screen.getByText('볼 수 없는 팀이에요')).toBeInTheDocument();
+    });
+
+    describe('팀 방의 일정 카드 참석 응답', () => {
+      afterEach(() => vi.unstubAllGlobals());
+      const scheduleCard = (rsvp: ReturnType<typeof chatShareRsvpFixture> | null) => ({
+        messageId: 'sch-1', messageType: 'share', content: '[일정] 토요 정기 훈련', status: 'sent', sentAt: '2026-10-01T01:00:00.000Z', mine: false,
+        sender: { userId: 'u-2', displayName: '서연', profileImageUrl: null },
+        shareCard: chatShareCardFixture('team_schedule', 'scheduled', { rsvp }),
+      });
+      const showSchedule = (rsvp: ReturnType<typeof chatShareRsvpFixture> | null) => {
+        hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
+        hooks.chatMessages.mockReturnValue({ data: { items: [scheduleCard(rsvp)] }, isPending: false, isError: false, refetch: vi.fn() });
+        renderWithClient(<ChatRoomPageClient roomId="room-contact" />, seedViewer);
+      };
+
+      it('참석 버튼은 그 팀의 일정에 내 응답을 보낸다 — 첫 응답은 버전 0', async () => {
+        // The browser's network is the one boundary this page owns; the request it sends is what the API contract is.
+        const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: 'success', data: { status: 'GOING', version: 1, waitlistPosition: null, counts: {}, replayed: false }, timestamp: '2026-10-01T01:00:00.000Z' }), { status: 200, headers: { 'content-type': 'application/json' } }));
+        vi.stubGlobal('fetch', fetchMock);
+        showSchedule(chatShareRsvpFixture());
+
+        fireEvent.click(screen.getByRole('button', { name: '참석' }));
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+        expect(url).toMatch(/\/teams\/team-1\/schedules\/schedule-1\/attendance\/me$/);
+        expect(init.method).toBe('PUT');
+        expect(JSON.parse(String(init.body))).toEqual({ status: 'GOING', expectedVersion: 0 });
+      });
+
+      it('응답 칸이 없는 카드(팀 방이 아닌 곳)에는 버튼이 없고 일정 보기만 있다', () => {
+        showSchedule(null);
+
+        expect(screen.queryByRole('button', { name: '참석' })).toBeNull();
+        expect(screen.getByRole('link', { name: '일정 보기, 토요 정기 훈련' })).toBeInTheDocument();
+      });
     });
 
     describe('주소가 카드가 된 글', () => {

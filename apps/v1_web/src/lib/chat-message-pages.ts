@@ -1,5 +1,5 @@
 import type { InfiniteData } from '@tanstack/react-query';
-import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt, V1ChatShareRsvp } from '@/types/api';
 
 /**
  * One `GET /chat/rooms/:roomId/messages` page: newest first, `pageInfo.nextCursor` is its oldest message. Every read
@@ -243,4 +243,32 @@ export async function rereadChatPages(
     if (!cursor) return { pages, pageParams };
     if (held >= loaded + limit * CHAT_CATCH_UP_MAX_PAGES) return null;
   }
+}
+
+/**
+ * Rewrites the answer part of every loaded card of one team schedule: the same schedule can be shared in several messages
+ * of a room, and an older page is not re-read by a refetch (it is served from the cache), so each card is patched in place.
+ * Returns `data` itself when no card changed, so a subscriber is not woken for nothing.
+ */
+export function patchChatScheduleRsvp(
+  data: ChatMessagePages,
+  scheduleId: string,
+  update: (rsvp: V1ChatShareRsvp) => V1ChatShareRsvp | null,
+): ChatMessagePages {
+  let changed = false;
+  const pages = data.pages.map((page) => {
+    let pageChanged = false;
+    const items = page.items.map((message) => {
+      const card = message.shareCard;
+      if (!card || card.kind !== 'team_schedule' || card.targetId !== scheduleId || card.rsvp === null) return message;
+      const rsvp = update(card.rsvp);
+      if (rsvp === card.rsvp) return message;
+      pageChanged = true;
+      return { ...message, shareCard: { ...card, rsvp } };
+    });
+    if (!pageChanged) return page;
+    changed = true;
+    return { ...page, items };
+  });
+  return changed ? { ...data, pages } : data;
 }

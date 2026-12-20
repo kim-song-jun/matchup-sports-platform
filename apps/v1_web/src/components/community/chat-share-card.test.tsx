@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { toChatShareCardModel } from '@/lib/chat-share-card';
-import { chatShareCardFixture, chatShareRoomSnapshot, unavailableChatShareCardFixture } from '@/test/msw/chat-share-cards';
+import { chatShareCardFixture, chatShareRoomSnapshot, chatShareRsvpFixture, unavailableChatShareCardFixture } from '@/test/msw/chat-share-cards';
 import type { V1ChatShareCard } from '@/types/api';
 import { ChatShareCard } from './chat-share-card';
+import type { ChatShareRsvpAnswer } from './use-chat-share-rsvp';
 
 const NOW = new Date('2026-12-21T03:00:00.000Z');
 
@@ -241,5 +242,145 @@ describe('ChatShareCard — 주소로 만들어진 네 종류', () => {
     expect(row).toHaveTextContent('민수');
     expect(row).toHaveTextContent('종합 78 · 실버 · 출전 12경기');
     expect(container.querySelector('.tm-chat-share-thumb img')).not.toBeNull();
+  });
+});
+
+describe('ChatShareCard — 팀 방 참석 응답', () => {
+  const schedule = (rsvp: ReturnType<typeof chatShareRsvpFixture> | null, state: 'scheduled' | 'ended' | 'cancelled' = 'scheduled') =>
+    chatShareCardFixture('team_schedule', state, { rsvp });
+  const renderRsvp = (card: V1ChatShareCard, onAnswer?: ChatShareRsvpAnswer, compact = false) =>
+    render(<ChatShareCard model={toChatShareCardModel(card, NOW)} compact={compact} onAnswer={onAnswer} />);
+  const choice = (name: string) => screen.getByRole('button', { name });
+
+  it('세 버튼이 한 묶음으로 보이고, 고른 것만 눌려 있으며 체크가 글자와 함께 붙는다', () => {
+    renderRsvp(schedule(chatShareRsvpFixture({ response: { status: 'MAYBE', version: 2, waitlistPosition: null } })), vi.fn());
+
+    const group = screen.getByRole('group', { name: '토요 정기 훈련 참석 응답' });
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['참석', '미정', '불참']);
+    expect(choice('참석')).toHaveAttribute('aria-pressed', 'false');
+    expect(choice('미정')).toHaveAttribute('aria-pressed', 'true');
+    expect(choice('불참')).toHaveAttribute('aria-pressed', 'false');
+    // Not colour alone: only the chosen one carries the check mark.
+    expect(choice('미정').querySelector('svg')).not.toBeNull();
+    expect(choice('참석').querySelector('svg')).toBeNull();
+    expect(screen.getByText('내 응답: 미정')).toBeInTheDocument();
+    expect(group).toHaveAccessibleDescription('내 응답: 미정');
+  });
+
+  it('아직 답하지 않았으면 아무것도 눌려 있지 않고 일정 보기 링크는 그대로 하나다', () => {
+    renderRsvp(schedule(chatShareRsvpFixture()), vi.fn());
+
+    for (const name of ['참석', '미정', '불참']) expect(choice(name)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('내 응답: 아직 안 했어요')).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link')).toHaveAccessibleName('일정 보기, 토요 정기 훈련');
+  });
+
+  it('버튼을 누르면 카드의 버전과 함께 답이 나가고, 이미 고른 버튼을 다시 누르면 아무것도 보내지 않는다', async () => {
+    const onAnswer = vi.fn<ChatShareRsvpAnswer>().mockResolvedValue(null);
+    renderRsvp(schedule(chatShareRsvpFixture({ response: { status: 'GOING', version: 4, waitlistPosition: null } })), onAnswer);
+
+    fireEvent.click(choice('참석'));
+    expect(onAnswer).not.toHaveBeenCalled();
+
+    fireEvent.click(choice('불참'));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
+    expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ teamId: 'team-1', scheduleId: 'schedule-1', version: 4 }), 'NOT_GOING');
+  });
+
+  it('보내는 동안 누른 버튼에 돌아가는 표시와 안내가 보이고, 이어서 누른 선택도 그대로 넘어간다', async () => {
+    let finish: (message: string | null) => void = () => undefined;
+    const run = new Promise<string | null>((resolve) => { finish = resolve; });
+    // Taps made meanwhile share the run's result, as the real answer function does.
+    const onAnswer = vi.fn<ChatShareRsvpAnswer>(() => run);
+    const { container } = renderRsvp(schedule(chatShareRsvpFixture()), onAnswer);
+
+    fireEvent.click(choice('참석'));
+    await waitFor(() => expect(choice('참석').querySelector('.tm-spinner')).not.toBeNull());
+    expect(screen.getByText('응답을 보내고 있어요')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '토요 정기 훈련 참석 응답' })).toHaveAttribute('aria-busy', 'true');
+
+    fireEvent.click(choice('불참'));
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenLastCalledWith(expect.anything(), 'NOT_GOING');
+    // Only the latest tap shows the pending mark.
+    await waitFor(() => expect(choice('불참').querySelector('.tm-spinner')).not.toBeNull());
+    expect(choice('참석').querySelector('.tm-spinner')).toBeNull();
+    expect(container.querySelectorAll('.tm-spinner')).toHaveLength(1);
+
+    finish(null);
+    await waitFor(() => expect(container.querySelector('.tm-spinner')).toBeNull());
+    expect(screen.getByRole('group', { name: '토요 정기 훈련 참석 응답' })).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByText('내 응답: 아직 안 했어요')).toBeInTheDocument();
+  });
+
+  it('이어서 누른 선택이 있으면 그 결과만 알림으로 보인다', async () => {
+    let finish: (message: string | null) => void = () => undefined;
+    const run = new Promise<string | null>((resolve) => { finish = resolve; });
+    const onAnswer = vi.fn<ChatShareRsvpAnswer>(() => run);
+    renderRsvp(schedule(chatShareRsvpFixture()), onAnswer);
+
+    fireEvent.click(choice('참석'));
+    fireEvent.click(choice('불참'));
+    finish('이미 마감됐어요');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('이미 마감됐어요');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('먼저 누른 답의 늦은 결과가 나중에 누른 선택의 표시를 덮지 않는다', async () => {
+    const settle: Array<(message: string | null) => void> = [];
+    const onAnswer = vi.fn<ChatShareRsvpAnswer>(() => new Promise((resolve) => { settle.push(resolve); }));
+    const { container } = renderRsvp(schedule(chatShareRsvpFixture()), onAnswer);
+
+    fireEvent.click(choice('참석'));
+    fireEvent.click(choice('불참'));
+    await waitFor(() => expect(settle).toHaveLength(2));
+    await act(async () => { settle[0]('옛 실패'); });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(choice('불참').querySelector('.tm-spinner')).not.toBeNull();
+    expect(container.querySelectorAll('.tm-spinner')).toHaveLength(1);
+
+    settle[1](null);
+    await waitFor(() => expect(container.querySelector('.tm-spinner')).toBeNull());
+  });
+
+  it('실패 이유는 카드 안에 알림으로 뜨고, 다음에 누르면 사라진다', async () => {
+    const onAnswer = vi.fn<ChatShareRsvpAnswer>().mockResolvedValueOnce('응답 마감 시간이 지나 답할 수 없어요').mockResolvedValueOnce(null);
+    renderRsvp(schedule(chatShareRsvpFixture()), onAnswer);
+
+    fireEvent.click(choice('참석'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('응답 마감 시간이 지나 답할 수 없어요');
+
+    fireEvent.click(choice('불참'));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('마감이 지난 일정은 버튼 없이 내 응답과 마감 안내만 보인다', () => {
+    renderRsvp(schedule(chatShareRsvpFixture({ open: false, response: { status: 'GOING', version: 1, waitlistPosition: null } })), vi.fn());
+
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('내 응답: 참석 · 응답이 마감됐어요')).toBeInTheDocument();
+  });
+
+  it('답을 보낼 곳이 없는 자리(onAnswer 없음)에서는 버튼을 그리지 않고 내 응답만 보인다', () => {
+    renderRsvp(schedule(chatShareRsvpFixture({ response: { status: 'NOT_GOING', version: 1, waitlistPosition: null } })));
+
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('내 응답: 불참')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['응답 칸이 없는 카드(팀 방이 아니거나 팀원이 아님)', schedule(null), false],
+    ['이어 보낸 둘째 카드의 작은 행', schedule(chatShareRsvpFixture()), true],
+    ['취소된 일정의 한 줄', schedule(chatShareRsvpFixture({ open: false }), 'cancelled'), false],
+  ] as const)('%s: 버튼도 응답 줄도 없고 일정 보기만 남는다', (_name, card, compact) => {
+    renderRsvp(card, vi.fn(), compact);
+
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText(/내 응답|응답하지 않았어요/)).toBeNull();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 });

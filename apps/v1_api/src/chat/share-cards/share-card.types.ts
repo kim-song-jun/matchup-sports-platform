@@ -58,6 +58,20 @@ export type ChatShareCardLive = {
   extra: { overall: number | null; appearances: number; tier: string | null; expiresAt: string | null } | null;
 };
 
+/** `V1AttendanceStatus` 와 같은 값. `WAITLISTED` 는 서버가 정원에 따라 정하며 클라이언트가 보낼 수 없다. */
+export type ChatShareRsvpStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';
+
+/**
+ * 팀 방의 일정 카드에서 읽는 사람이 바로 응답할 수 있게 하는 값. 응답 자체는 `PUT /teams/:teamId/schedules/:scheduleId/attendance/me` 가 받고,
+ * `response.version` 이 그 요청의 `expectedVersion` 이다(응답이 없으면 0).
+ */
+export type ChatShareRsvp = {
+  teamId: string;
+  /** 일정이 아직 예정이고 응답 마감 전이면 true. 닫혔으면 카드는 내 응답만 보여 준다. */
+  open: boolean;
+  response: { status: ChatShareRsvpStatus; version: number; waitlistPosition: number | null } | null;
+};
+
 export type ChatShareViewerCode = 'host' | 'participant' | 'requested' | 'approved' | 'rejected' | 'team_member' | 'team_operator';
 
 /**
@@ -79,6 +93,6 @@ export type ChatShareCardView = {
   /** 소켓·POST 응답의 방 기준 스냅숏에서만 null — 이 값이 null 이면 목록을 다시 받아 덧입힌 카드로 바꾼다. */
   live: ChatShareCardLive | null;
   viewer: { code: ChatShareViewerCode } | null;
-  /** 2단계(팀 방 참석 응답)에서 채운다. 지금은 항상 null. */
-  rsvp: null;
+  /** 팀 방에서 그 팀의 일정 카드를 읽는 활성 팀원에게만 채운다. 그 밖(다른 방·팀원이 아님·`lite`·방 기준 스냅숏)은 null. */
+  rsvp: ChatShareRsvp | null;
 };

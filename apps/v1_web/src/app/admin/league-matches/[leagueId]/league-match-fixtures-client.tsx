@@ -951,7 +951,8 @@ export default function LeagueMatchFixturesClient({
   // 폰의 일정 보드는 주차마다 「N주차에 경기 추가」(비었으면 시작 카드)를 이미 두므로, 몸통 아래의 「경기 추가」는 같은 입구가 된다 — 「설정」 패널 항목으로 옮긴다.
   const manualEntryInPanel = !expanded && boardShown;
   const manualFixtureHintText = manualFixtureHint(canAddManualFixture, leagueEnded, !expanded);
-  const manualFixtureEntry = manualEntryInPanel ? null : (
+  // Read-only admins cannot save a fixture, so the entry is not offered (the panel item is gated the same way).
+  const manualFixtureEntry = manualEntryInPanel || !canWrite ? null : (
     <div className={expanded ? 'mb-3 flex flex-wrap items-center gap-3' : 'mb-3 flex flex-col gap-2'}>
       <AdminButton
         type="button"

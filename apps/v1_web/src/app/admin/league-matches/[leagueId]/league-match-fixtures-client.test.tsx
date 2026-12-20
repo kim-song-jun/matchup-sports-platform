@@ -3219,6 +3219,13 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.getByRole('heading', { name: '경기를 삭제할까요?' })).toBeInTheDocument();
   });
 
+  it('쓰기 권한이 없으면 목록에도 「경기 추가」가 없다', () => {
+    adminCanWrite.value = false;
+    renderClient({ initialView: 'list' });
+
+    expect(screen.queryByRole('button', { name: '경기 추가' })).toBeNull();
+  });
+
   it('쓰기 권한이 없으면 보드는 읽기 전용이다', () => {
     adminCanWrite.value = false;
     renderClient();

@@ -15,16 +15,52 @@ export function isChatRoomMuted(mutedUntil: string | null | undefined, now = Dat
   return Number.isFinite(until) && until > now;
 }
 
+function chatListQueries(queryClient: QueryClient) {
+  return queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
+}
+
+/** A list read already on its way carries the switches as they were, so it must not land on an optimistic row. */
+export function cancelChatListReads(queryClient: QueryClient): Promise<void> {
+  return queryClient.cancelQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
+}
+
+/** Re-reads every list, including the ones a cancelled read left unrefreshed. */
+export function invalidateChatLists(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
+}
+
 /** Keeps a list's `updatedAt`, so a list that was marked stale stays refetchable. */
 function updateChatLists(queryClient: QueryClient, update: (items: V1ChatRoom[]) => V1ChatRoom[]): void {
-  const lists = queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
-  for (const query of lists) {
+  for (const query of chatListQueries(queryClient)) {
     queryClient.setQueryData<CursorPage<V1ChatRoom>>(
       query.queryKey,
       (page) => page && { ...page, items: update(page.items) },
       { updatedAt: query.state.dataUpdatedAt },
     );
   }
+}
+
+type ChatRowSwitches = Pick<V1ChatRoom, 'pinned' | 'muted' | 'mutedUntil'>;
+
+/**
+ * Writes `patch` on one room's row in every cached list and returns the undo. The undo puts back only the fields it
+ * wrote, as each list held them: a refresh or another switch that landed meanwhile keeps its own values.
+ */
+export function patchChatRoomInLists(queryClient: QueryClient, roomId: string, patch: Partial<ChatRowSwitches>): () => void {
+  const undo: Array<() => void> = [];
+  for (const query of chatListQueries(queryClient)) {
+    const row = queryClient.getQueryData<CursorPage<V1ChatRoom>>(query.queryKey)?.items.find((item) => item.roomId === roomId);
+    if (!row) continue;
+    const before = { pinned: row.pinned, muted: row.muted, mutedUntil: row.mutedUntil };
+    const write = (fields: Partial<ChatRowSwitches>) => queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+      query.queryKey,
+      (page) => page && { ...page, items: page.items.map((item) => (item.roomId === roomId ? { ...item, ...fields } : item)) },
+      { updatedAt: query.state.dataUpdatedAt },
+    );
+    write(patch);
+    undo.push(() => write(Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof ChatRowSwitches]]))));
+  }
+  return () => undo.forEach((restore) => restore());
 }
 
 /** A detail whose last read failed (access lost) is left alone: writing to it would make a blocked room look open. */
@@ -34,8 +70,8 @@ function setDetailMutedUntil(queryClient: QueryClient, roomId: string, mutedUnti
 }
 
 /**
- * Per-room notification switch. The detail flips at once and goes back if the server refuses; the lists take the server's
- * answer. A muted room still counts unread messages, so nothing else about the room changes.
+ * Per-room notification switch. The detail and every list row flip at once and go back if the server refuses; the
+ * lists then take the server's answer. A muted room still counts unread messages, so nothing else about the room changes.
  */
 export function useV1SetChatRoomMuted() {
   const queryClient = useQueryClient();
@@ -44,19 +80,23 @@ export function useV1SetChatRoomMuted() {
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, { mutedUntil: muted ? CHAT_MUTE_INDEFINITE : null }),
     onMutate: async ({ roomId, muted }) => {
       // An older read of the room must not land on top of the switch.
-      await queryClient.cancelQueries({ queryKey: v1Keys.chatRoom(roomId), exact: true });
+      await Promise.all([cancelChatListReads(queryClient), queryClient.cancelQueries({ queryKey: v1Keys.chatRoom(roomId), exact: true })]);
       const previous = queryClient.getQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId))?.me.mutedUntil;
-      setDetailMutedUntil(queryClient, roomId, muted ? CHAT_MUTE_INDEFINITE : null);
-      return { previous };
+      const mutedUntil = muted ? CHAT_MUTE_INDEFINITE : null;
+      setDetailMutedUntil(queryClient, roomId, mutedUntil);
+      return { previous, undoLists: patchChatRoomInLists(queryClient, roomId, { muted, mutedUntil }) };
     },
     onError: (_error, { roomId }, context) => {
       if (context?.previous !== undefined) setDetailMutedUntil(queryClient, roomId, context.previous);
+      context?.undoLists();
+      void invalidateChatLists(queryClient);
     },
     onSuccess: (updated, { roomId }) => {
       setDetailMutedUntil(queryClient, roomId, updated.mutedUntil);
       updateChatLists(queryClient, (items) => items.map((room) => (
         room.roomId === roomId ? { ...room, mutedUntil: updated.mutedUntil, muted: isChatRoomMuted(updated.mutedUntil) } : room
       )));
+      void invalidateChatLists(queryClient);
     },
   });
 }
@@ -71,7 +111,7 @@ export function useV1LeaveChatRoom() {
     mutationFn: (roomId: string) => v1Post<V1ChatRoomLeaveResult>(`/chat/rooms/${roomId}/leave`, {}),
     onSuccess: (_result, roomId) => {
       updateChatLists(queryClient, (items) => items.filter((room) => room.roomId !== roomId));
-      void queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
+      void invalidateChatLists(queryClient);
       // Leaving reads the room's chat notifications.
       void queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });
     },

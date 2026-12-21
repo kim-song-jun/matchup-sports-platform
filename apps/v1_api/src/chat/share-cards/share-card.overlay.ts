@@ -442,7 +442,7 @@ export class ShareCardOverlay {
       route: state === 'active' ? card.route : UNAVAILABLE_ROUTE.team_invite,
     };
     if (ctx.lite) return base;
-    const expiresAt = link.expiresAt.toISOString();
+    const expiresAt = link.expiresAt?.toISOString() ?? null;
     return {
       ...base,
       live: liveOf(state === 'active' ? openShareState(null, link.expiresAt, ctx.now) : state, {

@@ -1365,7 +1365,7 @@ export class ChatService {
     const lastCards = rooms.map((room) => ({ card: parseShareCard(lastMessages.get(room.id)?.shareCard ?? null), roomTeamId: room.teamId }));
     const shownCards = await this.shareCardOverlay.present(lastCards, { viewerId: userId, now, lite: true });
     return mine.map(({ room, me }, index) =>
-      this.toRoomListItem(room, me, lastMessages.get(room.id) ?? null, unread.get(room.id) ?? 0, now, shownCards[index]),
+      this.toRoomListItem(room, me, lastMessages.get(room.id) ?? null, unread.get(room.id) ?? 0, now, shownCards[index], userId),
     );
   }
 
@@ -1376,6 +1376,7 @@ export class ChatService {
     unreadCount: number,
     now: Date,
     lastShareCard: ChatShareCardView | null,
+    userId: string,
   ) {
     const teamContact = this.toTeamContactBlock(room);
     return {
@@ -1392,6 +1393,8 @@ export class ChatService {
       unreadCount,
       pinned: Boolean(me?.pinnedAt),
       muted: Boolean(me?.mutedUntil && me.mutedUntil.getTime() > Date.now()),
+      // Same rule as the room detail and `leave`, so a row's leave action never offers what the endpoint refuses.
+      canLeave: leaveBlockCode(room, userId, now) === null,
     };
   }
 

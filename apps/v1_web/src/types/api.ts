@@ -625,7 +625,8 @@ export type V1InquiryRelatedType =
   | 'registration'
   | 'payment'
   | 'user'
-  | 'team_contact';
+  | 'team_contact'
+  | 'review';
 
 export type V1InquiryReportReason = 'spam' | 'harassment' | 'impersonation' | 'inappropriate' | 'other';
 
@@ -2644,6 +2645,8 @@ export type V1ChatRoom = {
   pinned: boolean;
   muted: boolean;
   mutedUntil?: string | null;
+  /** Same rule as `V1ChatRoomDetail.canLeave`; a list row offers "leave" only when this is true. */
+  canLeave: boolean;
 };
 
 /** `GET .../messages?direction=after&receiptsFrom=` — one of the viewer's own messages and its current unread count. */
@@ -3533,12 +3536,20 @@ export type V1AdminReportedTeamRow = {
   lastReportedAt: string | null;
 };
 
+/** 후기 신고(`relatedType: 'review'`)의 후기를 쓴 쪽 — 어드민이 작성자 상세로 가는 링크용. 후기가 없어졌으면 문의의 relatedReview 가 null 이다. */
+export type V1AdminRelatedReview = {
+  reviewId: string;
+  reviewerUser: { userId: string; name: string | null };
+  reviewerTeam: { teamId: string; name: string } | null;
+};
+
 export type V1AdminInquiryDetail = V1AdminInquiryRow & {
   body: string;
   contact: string | null;
   replies: V1AdminInquiryReply[];
-  /** 신고(`category: 'report'`) 문의만 채워진다 — 그 외 문의·대상 팀 조회 실패 시 null. */
+  /** 신고(`category: 'report'`) 문의만 채워진다 — 그 외 문의·대상 팀 조회 실패 시 null. 후기 신고에는 대상 팀을 정하지 않아 항상 null 이다. */
   reportedTeam: V1AdminReportedTeamSummary | null;
+  relatedReview: V1AdminRelatedReview | null;
 };
 
 export type V1AdminInquiryReplyPayload = {
@@ -5820,8 +5831,10 @@ export type V1TeamInvitationBatchResult = {
 /** GET /teams/:teamId/invite-link — none 이면 아직 없거나(또는 다시 보여 줄 수 없어) 새로 만들면 된다. */
 export type V1TeamInviteLink = {
   teamId: string;
+  /** expired 는 만료를 없애기 전에 만든 옛 링크가 남았을 때뿐이다 — 링크는 만료되지 않는다. */
   status: 'active' | 'expired' | 'none';
   token: string | null;
+  /** null = 만료 없음 */
   expiresAt: string | null;
   createdAt: string | null;
 };
@@ -5832,7 +5845,8 @@ export type V1TeamInviteLinkIssueResult = V1TeamInviteLink & { created: boolean 
 /** GET /team-invite-links/:token — viewer 는 비로그인이면 null */
 export type V1TeamInviteLinkPreview = {
   team: { id: string; name: string; sportName: string; regionName: string | null; logoUrl: string | null };
-  expiresAt: string;
+  /** null = 만료 없음 */
+  expiresAt: string | null;
   viewer: {
     joinState: string;
     eligible: boolean;

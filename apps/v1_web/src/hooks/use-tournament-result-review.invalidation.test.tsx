@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
 import { v1Keys } from '@/lib/query-keys';
 import { useCreateResultCorrection } from './use-tournament-result-review';
 

@@ -79,8 +79,12 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-20: V1ChatMessage index (chat_room_id, sent_at) widened to (chat_room_id, sent_at, id) (20261220140000_v1_chat_messages_room_sent_id_index); M11 remains unchanged.
 # 2026-12-20: additive V1ChatMessage.clientMessageId + (sender_user_id, client_message_id) unique, redundant (sender_user_id) index dropped (20261220180000_v1_chat_message_client_message_id); M11 remains unchanged.
 # 2026-12-20: additive V1Notification.mergedCount + pushDueAt (+ index) + pushedMergedCount + pushInFlightUntil (20261220170000_v1_notification_chat_merge, 20261220190000_v1_notification_chat_pushed, 20261221090000_v1_notification_chat_push_lease); M11 remains unchanged.
+# 2026-12-21: additive V1InquiryRelatedType value 'review' (20261221100000_v1_inquiry_related_type_review) and v1_game_result_participants (participant_id) index (20261221103000_v1_game_result_participant_participant_id_idx); M11 remains unchanged.
 # 2026-12-21: additive v1_game_result_participants (participant_id) index (20261221103000_v1_game_result_participant_participant_id_idx); M11 remains unchanged.
-[[ ( "$schema_sha" == fdb3444fb85c3a9c0915d4acf5dc92f45ff8944d45077f309e28c13b1ce259f3 \
+# 2026-12-21: V1TeamInviteLink.expiresAt made nullable, null means no expiry (20261221120000_v1_team_invite_link_no_expiry); M11 remains unchanged.
+[[ ( "$schema_sha" == 67638db5a02641bf1369eadc11deb9d22359983f07dc0c29ad5b5e5d7da7eaca \
+  || "$schema_sha" == fdb3444fb85c3a9c0915d4acf5dc92f45ff8944d45077f309e28c13b1ce259f3 \
+  || "$schema_sha" == 4d4d142bb241acc1e1c7e38fdf23bcb7a13db2d58354ce6fb24d27e7b7c64451 \
   || "$schema_sha" == f1209caebaeb9b5b7f9c7d655b9e64659455da3f5d73daa9eaebab460efba937 \
   || "$schema_sha" == af2188381f21e5e62809fbbcfbbb729ac8a89c5cb529ddced842dff8f7e5ed84 \
   || "$schema_sha" == 8f992c73e56e5112c6805e47e2316d7db0553ba8c14dc7d60db0949923d0f616 \

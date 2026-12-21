@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { myHomeModel, settingsModel } from './my.view-model';
-import { SettingsPageView, LegalPageView, MyHomePageView, MyInvitationsPageView, MyJoinApplicationsPageView, MyMatchesPageView, MyTeamsPageView } from './my-page';
+import { MyHomePageView } from './my-home-view';
+import { SettingsPageView, LegalPageView, MyInvitationsPageView, MyJoinApplicationsPageView, MyMatchesPageView, MyTeamsPageView } from './my-page';
 import type {
   MyHomeViewModel,
   MyInvitationsViewModel,

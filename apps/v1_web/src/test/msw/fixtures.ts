@@ -223,6 +223,9 @@ export function toAdminInquiryDetail(inquiry: V1Inquiry): V1AdminInquiryDetail {
     contact: inquiry.contact,
     replies: (inquiry.replies ?? []).map((reply) => ({ ...reply, adminUserId: 'admin-1' })),
     reportedTeam: reportedTeamId ? buildReportedTeamSummaryFixture(reportedTeamId) : null,
+    relatedReview: inquiry.relatedType === 'review' && inquiry.relatedId
+      ? { reviewId: inquiry.relatedId, reviewerUser: { userId: 'user-reviewer', name: '후기 작성자' }, reviewerTeam: null }
+      : null,
   };
 }
 
@@ -668,6 +671,7 @@ export const v1ChatRoomsFixture: CursorPage<V1ChatRoom> = {
       pinned: false,
       muted: false,
       mutedUntil: null,
+      canLeave: true,
     },
   ],
   nextCursor: null,
@@ -701,6 +705,7 @@ v1ChatRoomsFixture.items = [
     pinned: true,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-match-2',
@@ -715,6 +720,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-team-1',
@@ -729,6 +735,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: false,
   },
   {
     roomId: 'chat-team-2',
@@ -743,6 +750,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: false,
   },
   {
     roomId: 'chat-team-match-1',
@@ -757,6 +765,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-team-match-2',
@@ -771,6 +780,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
 ];
 

@@ -4,7 +4,8 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { useV1AssignFixtureField } from './use-v1-api';
-import { publicGameRecordsKeys, usePublicTournamentSchedule } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
+import { usePublicTournamentSchedule } from '@/components/public-game-records/use-public-game-records';
 import type { PublicTournamentScheduleResponse } from '@/components/public-game-records/types';
 
 let venue = '이전 구장';

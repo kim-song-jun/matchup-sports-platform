@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
 import { chatOutboxFor } from './chat-outbox-store';
 import { PERSIST_STORAGE_KEY } from './query-persist';
 

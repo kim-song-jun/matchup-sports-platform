@@ -10,7 +10,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => {
 
 import { v1Delete, v1Post } from '@/lib/api-client';
 import { useLeagueResultToast } from '@/components/admin/bracket-canvas/use-league-result-toast';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
 import { v1Keys } from '@/lib/query-keys';
 import { useV1CreateFixture, useV1DeleteFixture } from './admin/use-v1-admin-tournaments';
 import { useV1ApplyLeagueTemplate, useV1RandomFillSlots } from './use-v1-bracket-canvas';

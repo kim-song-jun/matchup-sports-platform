@@ -74,6 +74,7 @@ function chatRoom(index: number) {
     unreadCount: 0,
     pinned: false,
     muted: false,
+    canLeave: false,
   };
 }
 

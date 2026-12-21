@@ -450,7 +450,7 @@ The admin web team-match list sends `kind=friendly` when its URL has no `kind`, 
 - 팀 context: `kind=team`, `ownerAccountStatus`, `ownerLastLoginAt`, `pendingJoinCount`(requested 신청), `lastPlayedAt`(삭제되지 않은 주최/참가 완료 경기의 가장 최근 과거 시작 시각). 생성·수정 시각이나 미래/취소 일정을 최근 활동으로 대신 표시하지 않는다.
 - `GET /api/v1/admin/{users|teams}/:id/operations/:section?page=1`: 같은 권한, id UUID, section 허용 목록, page 정수 1~10000. 응답 `{items,pageInfo:{page,pageSize:10,total,hasNext}}`. 모든 목록은 정렬 동점에 id를 적용한다. 항목 `{id,title,href,status,at,description,actor?,fromStatus?,reason?}`. 링크는 관리자 shell 안의 실제 경로다.
 - `history`: targetType+targetId로 격리한 상태 변경 로그. 처리 주체의 닉네임/식별자, 이전/이후 상태, 사유와 시각. 회원의 actorUser 관계는 그 회원이 **다른 대상에 행한 기록**도 포함하므로 대상 이력으로 사용하지 않는다.
-- `inquiries`: 회원은 본인이 작성한 문의와 relatedType=user 대상 문의를 구분한다. 팀은 reportedTeamId 또는 relatedType=team 연결을 사용한다. 문의 제목·현재 처리 상태·상세 링크만 요약하며 답변/처리 결과는 기존 문의 상세에서 확인한다.
+- `inquiries`: 회원은 본인이 작성한 문의와 relatedType=user 대상 문의를 구분한다. 팀은 reportedTeamId 또는 relatedType=team 연결을 사용한다. 후기 신고(relatedType=review)는 후기 id 를 가리키므로, 그 후기를 쓴 회원(reviewerUserId)·팀(reviewerTeamId)의 문의 목록에도 함께 잡힌다. 문의 제목·현재 처리 상태·상세 링크만 요약하며 답변/처리 결과는 기존 문의 상세에서 확인한다.
 - `matches`: 회원은 개인 매치 참가(취소·제외·불참 이력 포함), 팀은 주최/확정 상대 양쪽 경기. `upcoming`은 과거·취소·보관을 제외한 예정 항목이며 회원 참가 상태는 active로 제한한다.
 - `competitions`: 팀 참가 등록 또는 회원의 대회/리그 참가 명단. 명단에서 제외된 이력도 표시하며 **등록을 실제 출전으로 세지 않는다**.
 - `appearances`: 회원만 허용(팀은 400 INVALID_SECTION). 현재 신원 연결의 참가자에 대해 현재 공식 revision의 출전자 기록만 조회한다. 옛 정정본·초안은 제외하며 개인정보 공개 동의와 무관한 관리자 자료다. 회원·팀 참가 정보는 실제 DB 근거만 사용한다.

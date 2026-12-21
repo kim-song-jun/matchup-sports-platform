@@ -109,6 +109,11 @@
     display: none;
   }
 
+  /* 알림 끄기·나가기는 밀기 전용이다 — 데스크톱은 방 ⋯ 메뉴가 같은 일을 한다. */
+  .tm-chat-row-action-swipe-only {
+    display: none;
+  }
+
   /* '고정' 배지 전용 — 데스크톱은 고정 여부를 오른쪽 버튼으로 보여 준다. 다른 상태 배지에 붙이면 데스크톱에서 사라진다. */
   .tm-chat-pinned-badge {
     display: none;

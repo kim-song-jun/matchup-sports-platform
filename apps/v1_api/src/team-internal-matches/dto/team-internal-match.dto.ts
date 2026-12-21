@@ -73,6 +73,27 @@ export class CreateInternalMatchDto {
   sides!: InternalMatchSideInputDto[];
 }
 
+/** 참석 투표 열기. 팀 수는 묻지 않는다 — 마감하고 팀을 짤 때 정한다. */
+export class OpenInternalMatchVoteDto {
+  /** 경기 시작 시각. */
+  @IsDateString()
+  playedAt!: string;
+
+  /** 참석 응답 마감. 경기 시작보다 앞이어야 한다. */
+  @IsDateString()
+  rsvpDeadlineAt!: string;
+}
+
+/** 투표를 마감하고 팀 편성을 확정한다. 배열 순서가 곧 1팀·2팀… 이다. */
+export class FormInternalMatchDto {
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(TEAM_INTERNAL_MAX_SIDES)
+  @ValidateNested({ each: true })
+  @Type(() => InternalMatchSideInputDto)
+  sides!: InternalMatchSideInputDto[];
+}
+
 export class InternalMatchGoalInputDto {
   @Type(() => Number)
   @IsInt()

@@ -157,6 +157,17 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
+    // 팀 내 경기 마감하고 팀 짜기 — 팀장·매니저. 편성 확정 버튼이 본문에 있어 탭바를 숨긴다.
+    pattern: '/teams/:id/internal-matches/:matchId/formation',
+    chrome: {
+      title: '마감하고 팀 짜기',
+      activeTab: 'teams',
+      bottomNav: false,
+      backHref: (p) => `/teams/${p.id}/internal-matches/${p.matchId}`,
+      desktopHead: true,
+    },
+  },
+  {
     // 팀 내 경기 상세 — 팀원만. literal 세그먼트가 같은 `new` 패턴이 더 구체적이라 먼저 매치된다.
     pattern: '/teams/:id/internal-matches/:matchId',
     chrome: {

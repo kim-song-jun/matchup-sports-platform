@@ -4310,6 +4310,8 @@ model V1TeamSchedule {
   updatedAt        DateTime                    @updatedAt @map("updated_at")
   attendance       V1ScheduleAttendance[]
   guestRecruitment V1ScheduleGuestRecruitment?
+  /// 참석 투표로 연 팀 내 경기(자체전)가 이 일정을 쓰는 경우.
+  internalMatch    V1TeamInternalMatch?
 
   @@unique([teamId, teamMatchId], map: "v1_team_schedules_team_match_unique")
   @@index([teamId, startAt], map: "v1_team_schedules_team_start_idx")
@@ -4725,11 +4727,16 @@ model V1TeamInternalMatch {
   playedAt         DateTime  @map("played_at")
   /// 결과(점수) 를 처음 기록한 시각. null 이면 아직 결과 없음.
   resultRecordedAt DateTime? @map("result_recorded_at")
+  /// 참석 투표로 연 경기의 팀 일정(`V1TeamSchedule`). 참석 응답·마감·알림을 그 일정이 맡는다. null 이면 투표 없이 바로 짠 경기.
+  scheduleId       String?   @unique @map("schedule_id")
+  /// 팀 편성을 확정한 시각. null 이면 아직 참석 투표 중(편성 없음). 투표 없이 만든 경기·옛 경기는 만든 시각으로 채운다.
+  formedAt         DateTime? @map("formed_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  team    V1Team                      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  sides   V1TeamInternalMatchSide[]
+  team     V1Team                      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  schedule V1TeamSchedule?             @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  sides    V1TeamInternalMatchSide[]
   players V1TeamInternalMatchPlayer[]
   goals   V1TeamInternalMatchGoal[]
 

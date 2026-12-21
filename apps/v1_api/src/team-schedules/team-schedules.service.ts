@@ -78,7 +78,7 @@ export const SCHEDULE_CANCELLED_NOTIFICATION_TYPE = 'SCHEDULE_CANCELLED_NOTIFICA
 export const SCHEDULE_CHANGED_NOTIFICATION_TYPE = 'SCHEDULE_CHANGED_NOTIFICATION';
 
 /** 같은 트랜잭션에 알림 outbox 행을 넣는다 — 일정이 롤백되면 알림도 없고, 커밋되면 워커가 반드시 보낸다. */
-async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', scheduleId: string, actorUserId: string): Promise<void> {
+export async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', scheduleId: string, actorUserId: string): Promise<void> {
   await tx.v1OutboxEvent.createMany({
     data: [
       {
@@ -719,6 +719,7 @@ export class TeamSchedulesService {
 
       await this.assertManageableTeam(tx, user, teamId);
       const schedule = await this.lockSchedule(tx, teamId, scheduleId);
+      await this.assertNotInternalMatchSchedule(tx, scheduleId);
 
       // P1-9 fix: version must be checked BEFORE the terminal-state check. Previously
       // SCHEDULE_TERMINAL was thrown first, so a stale expectedVersion against an
@@ -892,6 +893,7 @@ export class TeamSchedulesService {
 
       await this.assertManageableTeam(tx, user, teamId);
       const schedule = await this.lockSchedule(tx, teamId, scheduleId);
+      await this.assertNotInternalMatchSchedule(tx, scheduleId);
 
       // P1-9 fix: see update()'s identical fix above — version must be checked before terminal
       // state, so a stale expectedVersion against an already-terminal schedule still reports
@@ -1237,6 +1239,20 @@ export class TeamSchedulesService {
     `;
     if (membershipRows.length === 0) {
       throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀장·매니저만 일정을 관리할 수 있어요.' });
+    }
+  }
+
+  /**
+   * 팀 내 경기(자체전) 참석 투표로 만든 일정은 자체전이 주인이다 — 여기서 시간을 바꾸거나 취소하면 자체전과 어긋난다.
+   * 고치려면 팀 내 경기를 지우고 다시 만든다.
+   */
+  private async assertNotInternalMatchSchedule(tx: Tx, scheduleId: string): Promise<void> {
+    const linked = await tx.v1TeamInternalMatch.findUnique({ where: { scheduleId }, select: { id: true } });
+    if (linked !== null) {
+      throw new ConflictException({
+        code: 'SCHEDULE_MANAGED_BY_INTERNAL_MATCH',
+        message: '팀 내 경기에서 만든 일정이라 여기서는 바꿀 수 없어요. 팀 내 경기에서 지우고 다시 만들어 주세요.',
+      });
     }
   }
 

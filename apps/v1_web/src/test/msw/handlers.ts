@@ -10,7 +10,7 @@ import isISO8601 from 'validator/lib/isISO8601';
 import isEmail from 'validator/lib/isEmail';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { randomUuid } from '@/lib/uuid';
-import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt, V1ChatSharePickableKind, V1TournamentField, V1PlaceView } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1ChatMessageReceipt, V1ChatRoom, V1ChatSharePickableKind, V1TournamentField, V1PlaceView } from '@/types/api';
 import { chatShareCardFixture, chatShareRoomSnapshot } from './chat-share-cards';
 import type { SharedRecord } from '@/hooks/use-team-match-record';
 import type { GameLineup } from '@/types/game-operations';
@@ -123,6 +123,18 @@ function ok<T>(data: T) {
     data,
     timestamp: '2026-05-18T00:00:00.000Z',
   });
+}
+
+const CHAT_LEAVE_BLOCK_MESSAGES = {
+  TEAM_CHAT_LEAVE_NOT_ALLOWED: '팀 채팅은 팀에서 나갈 때 함께 나가져요. 알림만 끌 수 있어요.',
+  TEAM_CONTACT_ACTIVE: '진행 중인 팀 컨택 대화는 나갈 수 없어요. 컨택이 끝나면 나갈 수 있고, 그동안은 알림만 끌 수 있어요.',
+};
+
+/** Same rule as the server: a team chat follows team membership, and a contact room stays until its contact ends. */
+function chatLeaveBlock(room: V1ChatRoom): keyof typeof CHAT_LEAVE_BLOCK_MESSAGES | null {
+  if (room.roomType === 'team') return 'TEAM_CHAT_LEAVE_NOT_ALLOWED';
+  if (room.teamContact && !['declined', 'withdrawn', 'expired'].includes(room.teamContact.status)) return 'TEAM_CONTACT_ACTIVE';
+  return null;
 }
 
 /**
@@ -1143,6 +1155,8 @@ export const v1MswHandlers = [
       composer: room.linkedTargetCancelled
         ? { canSend: false, blockedReason: 'MATCH_CANCELLED' as const }
         : { canSend: true, blockedReason: null },
+      canLeave: chatLeaveBlock(room) === null,
+      leaveBlockedReason: chatLeaveBlock(room),
       me: {
         participantId: 'chat-participant-1',
         status: 'active',
@@ -1210,6 +1224,18 @@ export const v1MswHandlers = [
       lastReadMessageId: body.lastReadMessageId ?? null,
       status: 'active',
     });
+  }),
+  http.post(`${api}/chat/rooms/:roomId/leave`, ({ params }) => {
+    const index = v1ChatRoomsFixture.items.findIndex((item) => item.roomId === params.roomId);
+    const room = v1ChatRoomsFixture.items[index];
+    const blocked = room ? chatLeaveBlock(room) : null;
+    if (blocked) {
+      return HttpResponse.json({
+        status: 'error', statusCode: 409, code: blocked, message: CHAT_LEAVE_BLOCK_MESSAGES[blocked], timestamp: '2026-12-21T00:00:00.000Z',
+      }, { status: 409 });
+    }
+    if (index >= 0) v1ChatRoomsFixture.items.splice(index, 1);
+    return ok({ roomId: params.roomId, status: 'left', leftAt: '2026-12-21T00:00:00.000Z' });
   }),
   http.get(`${api}/notifications`, () => ok(v1NotificationsFixture)),
   http.get(`${api}/reviews`, ({ request }) => {

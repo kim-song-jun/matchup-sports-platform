@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { CalendarDays, Award,
+  Ban,
   BarChart3,
   Bell,
   ClipboardList,
@@ -69,6 +70,7 @@ const MENU_ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   Dumbbell,
   Settings,
   MapPin,
+  Ban,
   Bell,
   Moon,
   FileText,

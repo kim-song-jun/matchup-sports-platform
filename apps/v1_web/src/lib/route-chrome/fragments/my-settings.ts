@@ -31,6 +31,11 @@ export const MY_SETTINGS_ROUTES: RouteChromeEntry[] = [
     chrome: { title: '로그인 기기', activeTab: 'my', bottomNav: false, backHref: '/my/settings' },
   },
   {
+    // ChatBlockedUsersPageClient(components/my/chat-blocked-users-page-client.tsx). 제목 헤드는 화면이 직접 그린다(Theme 과 같은 구조).
+    pattern: '/my/settings/chat-blocks',
+    chrome: { title: '채팅 차단 관리', activeTab: 'my', bottomNav: false, backHref: '/my/settings' },
+  },
+  {
     // LocationSettingsPageClient(:1242). AppChrome 호출 1곳뿐.
     pattern: '/my/settings/location',
     chrome: { title: '위치 및 활동 지역', activeTab: 'my', bottomNav: false, backHref: '/my/settings' },

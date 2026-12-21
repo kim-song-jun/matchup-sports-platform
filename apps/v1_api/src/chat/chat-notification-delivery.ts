@@ -82,6 +82,18 @@ export async function recordChatNotifications(
 ): Promise<{ created: Map<string, string>; merged: Set<string> }> {
   const created = new Map<string, string>();
   if (input.recipientUserIds.length === 0) return { created, merged: new Set() };
+  // The caller picked recipients earlier in its transaction; a member who left or muted the room since then gets no row.
+  const now = new Date();
+  const recipientUserIds = (await tx.v1ChatRoomParticipant.findMany({
+    where: {
+      chatRoomId: input.roomId,
+      userId: { in: input.recipientUserIds },
+      status: 'active',
+      OR: [{ mutedUntil: null }, { mutedUntil: { lte: now } }],
+    },
+    select: { userId: true },
+  })).map((participant) => participant.userId);
+  if (recipientUserIds.length === 0) return { created, merged: new Set() };
   const dueAt = new Date(input.sentAt.getTime() + CHAT_PUSH_COALESCE_MS);
   const merged = await tx.$queryRaw<Array<{ recipientUserId: string; pushDueAt: Date | null }>>`
     UPDATE v1_notifications n
@@ -94,7 +106,7 @@ export async function recordChatNotifications(
     FROM (
       SELECT DISTINCT ON (recipient_user_id) id
       FROM v1_notifications
-      WHERE recipient_user_id = ANY(${input.recipientUserIds}::text[])
+      WHERE recipient_user_id = ANY(${recipientUserIds}::text[])
         AND target_type = 'chat'
         AND target_id = ${input.roomId}
         AND read_at IS NULL
@@ -110,7 +122,7 @@ export async function recordChatNotifications(
   for (const { pushDueAt } of merged) {
     if (pushDueAt && (pushDueAt.getTime() === dueAt.getTime() || pushDueAt <= input.sentAt)) dues.set(pushDueAt.getTime(), pushDueAt);
   }
-  const fresh = input.recipientUserIds.filter((userId) => !mergedUserIds.has(userId));
+  const fresh = recipientUserIds.filter((userId) => !mergedUserIds.has(userId));
   if (fresh.length > 0) {
     const rows = fresh.map((recipientUserId) => ({
       id: randomUUID(),
@@ -184,7 +196,7 @@ const isoOrNull = (value: Date | null | undefined) => (value ? value.toISOString
  * Every other unread row aimed at the room is read with it: rows written before merging (one per message, no business key
  * and no link to their message) and the team contact's own `team_contact_*` rows. All of them link to this room, so
  * entering it is what tapping them does. `pinnedAt`/`mutedUntil` left undefined keep the stored value. Returns null if
- * the user has no participant row.
+ * the user has no active participant row, so a member who left meanwhile keeps the pin and mute that leaving cleared.
  */
 export async function moveReadMarker(
   db: Pick<Prisma.TransactionClient, '$queryRaw'>,
@@ -207,6 +219,7 @@ export async function moveReadMarker(
           updated_at = ${input.now}
       WHERE chat_room_id = ${input.roomId}
         AND user_id = ${input.userId}
+        AND status = 'active'
       RETURNING pinned_at, muted_until, last_read_message_id, status
     ), read_rows AS (
       UPDATE v1_notifications
@@ -494,4 +507,19 @@ export class ChatPushDeliveryService {
       logger.warn(`chat push for notification ${row.id} was sent but not recorded; the next attempt may resend it: ${String(error)}`);
     }
   }
+}
+
+/**
+ * Reads the leaver's unread chat notifications for the room, so the bell keeps no badge that opens a room they can no
+ * longer enter. A team-contact room can be left only once its contact has ended, so every row for the room is moot.
+ */
+export async function readChatNotificationsOnLeave(
+  tx: Pick<Prisma.TransactionClient, 'v1Notification'>,
+  input: { roomId: string; userId: string; now: Date },
+): Promise<number> {
+  const { count } = await tx.v1Notification.updateMany({
+    where: { recipientUserId: input.userId, targetType: 'chat', targetId: input.roomId, readAt: null },
+    data: { readAt: input.now },
+  });
+  return count;
 }

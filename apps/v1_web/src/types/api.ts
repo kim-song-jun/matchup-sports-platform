@@ -2678,6 +2678,8 @@ export type V1ChatMessage = {
 
 export type V1ChatComposerBlockedReason = 'MATCH_CANCELLED' | 'PARTICIPANTS_NOT_CONFIRMED';
 
+export type V1ChatLeaveBlockedReason = 'PLATFORM_OPERATOR_REQUIRED' | 'TEAM_CHAT_LEAVE_NOT_ALLOWED' | 'TEAM_CONTACT_ACTIVE';
+
 export type V1ChatRoomDetail = {
   roomId: string;
   roomType: 'match' | 'team' | 'team_match' | 'team_contact';
@@ -2687,6 +2689,9 @@ export type V1ChatRoomDetail = {
   linkedTarget: V1ChatRoom['linkedTarget'];
   /** 방은 열려 있어도 보내기가 막힌 이유. 개인 매치 방에만 값이 생긴다. */
   composer: { canSend: boolean; blockedReason: V1ChatComposerBlockedReason | null };
+  /** Whether the member may leave the room. When not, the reason is the code that `POST /chat/rooms/:roomId/leave` refuses with. */
+  canLeave: boolean;
+  leaveBlockedReason: V1ChatLeaveBlockedReason | null;
   me: {
     participantId: string | null;
     status: string;
@@ -2803,6 +2808,12 @@ export type V1ChatRoomMeUpdate = {
   mutedUntil: string | null;
   lastReadMessageId: string | null;
   status: string;
+};
+
+export type V1ChatRoomLeaveResult = {
+  roomId: string;
+  status: string;
+  leftAt: string;
 };
 
 export type V1Notification = {

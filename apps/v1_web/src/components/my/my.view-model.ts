@@ -85,6 +85,7 @@ export const settingsModel: SettingsViewModel = {
       title: '앱',
       items: [
         { label: '알림 설정', href: '/my/settings/notifications', icon: 'Bell' },
+        { label: '채팅 차단 관리', href: '/my/settings/chat-blocks', icon: 'Ban' },
         { label: '화면 테마', href: '/my/settings/theme', icon: 'Moon' },
         { label: '위치 및 활동 지역', href: '/my/settings/location', icon: 'MapPin' },
       ],

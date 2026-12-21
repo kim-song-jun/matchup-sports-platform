@@ -1713,8 +1713,8 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
       await waitFor(() => expect(writes()).toHaveLength(1));
       const [url, init] = writes()[0];
       expect(url).toBe('/api/v1/chat/rooms/resolve');
-      // 화면 쪽 표시(automatic)가 서버로 새면 forbidNonWhitelisted 가 400 으로 막는다.
-      expect(JSON.parse(String(init.body))).toEqual({ targetType: 'team', targetId: 'team-1' });
+      // 화면 쪽 표시(automatic)가 서버로 새면 forbidNonWhitelisted 가 400 으로 막는다. 자동 요청은 나간 방을 되살리지 않게 keepLeft 를 싣는다.
+      expect(JSON.parse(String(init.body))).toEqual({ targetType: 'team', targetId: 'team-1', keepLeft: true });
       await act(async () => {});
       expect(screen.queryByRole('dialog')).toBeNull();
 
@@ -1722,6 +1722,8 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
 
       expect(await screen.findByText('1가지가 더 필요해요')).toBeInTheDocument();
       expect(writes()).toHaveLength(2);
+      // 직접 누른 「팀 채팅」은 keepLeft 없이 나가서, 나간 방이어도 다시 들어간다.
+      expect(JSON.parse(String(writes()[1][1].body))).toEqual({ targetType: 'team', targetId: 'team-1' });
     });
   });
 

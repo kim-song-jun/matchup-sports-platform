@@ -17,13 +17,10 @@ export type ChatRoomModel = {
   time: string;
   unread: number;
   pinned?: boolean;
-  muted?: boolean;
-  mutedUntil?: string | null;
   initials: string;
   avatarUrl?: string;
   actionPending?: boolean;
   onTogglePin?: () => void;
-  onToggleMute?: () => void;
 };
 
 export type ChatListViewModel = {
@@ -92,6 +89,18 @@ export type ChatOlderHistoryModel = {
 export type ChatRoomViewModel = {
   onMessageSafety?: (message: { id: string; label: string }) => void;
   onManageBlocked?: () => void;
+  /** Room menu rows that need the loaded room: the per-room notification switch and leaving. Absent until the room is loaded. */
+  roomMenu?: {
+    /** True while this room's notifications are off. */
+    muted: boolean;
+    onToggleMute: () => void;
+    /** Why the last switch change failed; cleared by the next change or `onClose`. */
+    muteError?: string;
+    /** Absent for a room that cannot be left (team chat). */
+    onLeave?: () => void;
+    /** The menu was dismissed. */
+    onClose: () => void;
+  };
   title: string;
   /** typeLabel·linkLabel 은 데스크톱 방 헤더(종류 칩 + 상세 링크)용, sub 는 모바일 연결 카드용이다. linkLabel 이 null 이면 링크가 없다. */
   context: { title: string; sub: string; href: string; typeLabel: string; linkLabel: string | null };

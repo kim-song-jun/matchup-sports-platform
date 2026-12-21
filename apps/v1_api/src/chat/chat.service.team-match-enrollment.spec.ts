@@ -74,9 +74,10 @@ function teamMatchWorld() {
         if (target) Object.assign(target, data);
         return { count: target ? 1 : 0 };
       }),
-      // 수신자 선정: 방·상태·발신자 제외만 평가하고, 자격(AND) 쪽은 아래 fake 멤버십으로 대신 판정한다.
+      // 수신자 선정·알림 저장 직전 재확인: 방·상태·발신자 제외·대상 좁힘만 평가하고, 자격(AND) 쪽은 아래 fake 멤버십으로 대신 판정한다.
       findMany: jest.fn(async ({ where }: { where: Row }) => participants.filter(
         (p) => p.chatRoomId === where.chatRoomId && p.status === where.status && p.userId !== where.userId.not
+          && (!where.userId.in || where.userId.in.includes(p.userId))
           && (isManager(p.userId, match.hostTeamId) || isManager(p.userId, match.approvedApplicantTeamId)),
       )),
     },

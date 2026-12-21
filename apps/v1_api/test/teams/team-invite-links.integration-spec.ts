@@ -171,7 +171,19 @@ describe('팀 초대 링크·여러 명 초대 계약', () => {
     ).rejects.toMatchObject({ code: 'P2002' });
   });
 
-  it('만료 시각이 지나면 410 TEAM_INVITE_LINK_EXPIRED, 지나기 전엔 통한다', async () => {
+  it('새 링크는 만료가 없다 — DB 의 expires_at 이 null 이고 오래 지나도 통한다', async () => {
+    const token: string = (await issue(ownerId).expect(201)).body.data.token;
+    const row = await prisma.v1TeamInviteLink.findFirstOrThrow({ where: { teamId, revokedAt: null } });
+    expect(row.expiresAt).toBeNull();
+
+    await prisma.v1TeamInviteLink.update({ where: { id: row.id }, data: { createdAt: new Date(Date.now() - 400 * 86_400_000) } });
+    const preview200 = await preview(token).expect(200);
+    expect(preview200.body.data.expiresAt).toBeNull();
+    const current = await http().get(`/api/v1/teams/${teamId}/invite-link`).set('x-v1-user-id', ownerId).expect(200);
+    expect(current.body.data).toMatchObject({ status: 'active', token, expiresAt: null });
+  });
+
+  it('만료를 없애기 전에 만든 옛 날짜 링크는 그 시각이 지나면 410 TEAM_INVITE_LINK_EXPIRED, 지나기 전엔 통한다', async () => {
     const token: string = (await issue(ownerId).expect(201)).body.data.token;
 
     await prisma.v1TeamInviteLink.updateMany({ where: { teamId }, data: { expiresAt: new Date(Date.now() + 60_000) } });

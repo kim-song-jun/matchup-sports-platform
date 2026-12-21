@@ -5834,8 +5834,10 @@ export type V1TeamInvitationBatchResult = {
 /** GET /teams/:teamId/invite-link — none 이면 아직 없거나(또는 다시 보여 줄 수 없어) 새로 만들면 된다. */
 export type V1TeamInviteLink = {
   teamId: string;
+  /** expired 는 만료를 없애기 전에 만든 옛 링크가 남았을 때뿐이다 — 링크는 만료되지 않는다. */
   status: 'active' | 'expired' | 'none';
   token: string | null;
+  /** null = 만료 없음 */
   expiresAt: string | null;
   createdAt: string | null;
 };
@@ -5846,7 +5848,8 @@ export type V1TeamInviteLinkIssueResult = V1TeamInviteLink & { created: boolean 
 /** GET /team-invite-links/:token — viewer 는 비로그인이면 null */
 export type V1TeamInviteLinkPreview = {
   team: { id: string; name: string; sportName: string; regionName: string | null; logoUrl: string | null };
-  expiresAt: string;
+  /** null = 만료 없음 */
+  expiresAt: string | null;
   viewer: {
     joinState: string;
     eligible: boolean;

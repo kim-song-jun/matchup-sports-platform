@@ -2,10 +2,16 @@ import type { Prisma, V1TeamInviteLink } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { hashInviteLinkToken, isWellFormedInviteLinkToken } from './team-invite-link-token';
 
-/** 재발급으로 밀려난 링크(만료 전에 revokedAt)와 시간이 지난 링크를 가른다 — 안내 문구가 다르다. */
+/**
+ * 재발급으로 밀려난 링크와 시간이 지난 링크를 가른다 — 안내 문구가 다르다.
+ * `expiresAt` 이 null 이면 만료 없는 링크다(지금 만드는 링크는 전부). 날짜가 든 행은 만료를 없애기 전의 옛 기록이라
+ * 그 시점의 판정(만료 전에 밀려났으면 revoked, 지나서 밀려났거나 지났으면 expired)을 그대로 지킨다.
+ */
 export function inviteLinkStatus(link: Pick<V1TeamInviteLink, 'expiresAt' | 'revokedAt'>, now: Date) {
-  if (link.revokedAt !== null && link.revokedAt < link.expiresAt) return 'revoked' as const;
-  return link.expiresAt <= now ? ('expired' as const) : ('active' as const);
+  if (link.revokedAt !== null) {
+    return link.expiresAt !== null && link.revokedAt >= link.expiresAt ? ('expired' as const) : ('revoked' as const);
+  }
+  return link.expiresAt !== null && link.expiresAt <= now ? ('expired' as const) : ('active' as const);
 }
 
 export type InviteLinkState = 'active' | 'expired' | 'revoked' | 'team_inactive';

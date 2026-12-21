@@ -141,7 +141,7 @@ export class ScheduleAttendanceService {
           if (replay.payloadHash !== payloadHash) {
             throw new ConflictException({
               code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-              message: 'Idempotency key was already used with a different payload',
+              message: '같은 요청 키로 다른 내용을 이미 보냈어요. 새로고침한 뒤 다시 시도해 주세요.',
             });
           }
           return { ...(replay.responseBody as unknown as SetAttendanceResponse), replayed: true };
@@ -166,7 +166,7 @@ export class ScheduleAttendanceService {
         SELECT id FROM v1_teams WHERE id = ${teamId} AND status = 'active' AND deleted_at IS NULL FOR SHARE
       `;
       if (teamRows.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
       }
 
       // 대리 응답이면 **행위자의 팀장 권한**을 같은 트랜잭션에서, 대상자 멤버십보다
@@ -183,7 +183,7 @@ export class ScheduleAttendanceService {
       if (membershipRows.length === 0) {
         throw new ForbiddenException({
           code: 'PERMISSION_DENIED',
-          message: 'Only active team members can set attendance',
+          message: '현재 팀에 속한 팀원만 참석 여부를 정할 수 있어요.',
         });
       }
 
@@ -194,7 +194,7 @@ export class ScheduleAttendanceService {
         SELECT id FROM v1_team_schedules WHERE id = ${scheduleId} AND team_id = ${teamId} FOR UPDATE
       `;
       if (lock.length === 0) {
-        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+        throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
       }
       const schedule = await tx.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
 
@@ -205,20 +205,20 @@ export class ScheduleAttendanceService {
           select: { id: true },
         });
         if (operator === null) {
-          throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+          throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
         }
       }
 
       if (schedule.state !== 'SCHEDULED') {
         throw new ConflictException({
           code: 'SCHEDULE_NOT_ACTIVE',
-          message: 'Schedule is not accepting attendance changes',
+          message: '지금은 참석 여부를 바꿀 수 없는 일정이에요.',
         });
       }
       if (schedule.rsvpDeadlineAt !== null && schedule.rsvpDeadlineAt.getTime() < Date.now()) {
         throw new ConflictException({
           code: 'RSVP_DEADLINE_PASSED',
-          message: 'RSVP deadline has passed',
+          message: '참석 투표 마감 시간이 지났어요.',
         });
       }
 
@@ -237,13 +237,13 @@ export class ScheduleAttendanceService {
         if (dto.status !== 'GOING') {
           throw new ConflictException({
             code: 'PROXY_ATTENDANCE_STATUS_NOT_ALLOWED',
-            message: 'Only GOING can be set on behalf of another member',
+            message: '다른 팀원 대신 정할 수 있는 응답은 참석뿐이에요.',
           });
         }
         if (existing !== null) {
           throw new ConflictException({
             code: 'PROXY_ATTENDANCE_ALREADY_ANSWERED',
-            message: 'Member already answered; their response cannot be overwritten',
+            message: '이미 응답한 팀원의 참석 여부는 대신 바꿀 수 없어요.',
             details: { currentStatus: existing.status },
           });
         }
@@ -253,7 +253,7 @@ export class ScheduleAttendanceService {
         if (existing.version !== dto.expectedVersion) {
           throw new ConflictException({
             code: 'VERSION_CONFLICT',
-            message: 'Attendance version is stale',
+            message: '다른 곳에서 먼저 참석 여부가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
             details: { expectedVersion: dto.expectedVersion, currentVersion: existing.version },
           });
         }
@@ -262,7 +262,7 @@ export class ScheduleAttendanceService {
         // with expectedVersion=0 (per the recon spec's literal invariant text).
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Attendance version is stale',
+          message: '다른 곳에서 먼저 참석 여부가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: null },
         });
       }
@@ -333,7 +333,7 @@ export class ScheduleAttendanceService {
         if (updated !== 1) {
           throw new ConflictException({
             code: 'VERSION_CONFLICT',
-            message: 'Attendance version changed during the write',
+            message: '처리하는 사이 참석 여부가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
         newVersion = dto.expectedVersion + 1;
@@ -505,7 +505,7 @@ export class ScheduleAttendanceService {
     if (managerRows.length === 0) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Only team owners or managers can set attendance for others',
+        message: '팀장·매니저만 다른 팀원의 참석 여부를 대신 정할 수 있어요.',
       });
     }
   }

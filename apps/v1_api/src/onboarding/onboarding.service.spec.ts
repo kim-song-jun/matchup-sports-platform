@@ -152,7 +152,7 @@ describe('OnboardingService required social signup barrier', () => {
           status: 409,
           response: {
             code: 'ONBOARDING_STEP_REQUIRED',
-            message: 'Complete the required signup step before continuing onboarding',
+            message: '가입에 필요한 단계를 먼저 마쳐 주세요.',
             details: { requiredRoute },
           },
         });
@@ -287,6 +287,41 @@ describe('OnboardingService with the profile gate still closed (social_profile_d
       expect(result.status).toBe('social_profile_deferred');
       expect(userUpdate).not.toHaveBeenCalled();
       expect(statusLog).not.toHaveBeenCalled();
+    } finally {
+      await moduleRef.close();
+    }
+  });
+});
+
+describe('OnboardingService preference selection limits', () => {
+  it.each([
+    [
+      'the same sport picked twice',
+      { sports: [{ sportId: 'sport-1' }, { sportId: 'sport-1' }], regions: [] },
+      'sports',
+      '같은 종목을 여러 번 고를 수 없어요.',
+    ],
+    [
+      'the same region picked twice',
+      { sports: [], regions: [{ regionId: 'region-1', primary: false }, { regionId: 'region-1', primary: false }] },
+      'regions',
+      '같은 지역을 여러 번 고를 수 없어요.',
+    ],
+    [
+      'two primary regions',
+      { sports: [], regions: [{ regionId: 'region-1', primary: true }, { regionId: 'region-2', primary: true }] },
+      'regions.primary',
+      '대표 지역은 하나만 고를 수 있어요.',
+    ],
+  ])('rejects %s with the field in details and a Korean message', async (_name, body, field, message) => {
+    const { moduleRef, service, transaction } = await createHarness('not_started');
+
+    try {
+      await expect(service.updatePreferences(userId, { ...body, currentStep: 'sport' })).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'VALIDATION_FAILED', message, details: { field } },
+      });
+      expect(transaction).not.toHaveBeenCalled();
     } finally {
       await moduleRef.close();
     }

@@ -387,7 +387,7 @@ The error body is:
 ```json
 {
   "code": "ONBOARDING_STEP_REQUIRED",
-  "message": "Complete the required signup step before continuing onboarding",
+  "message": "가입에 필요한 단계를 먼저 마쳐 주세요.",
   "details": {
     "requiredRoute": "/terms?mode=social"
   }

@@ -218,12 +218,34 @@ export function useChatThreadScroll({
       settle(thread);
     });
     observer?.observe(thread);
+    // A thread that is not virtual keeps its size when a photo or card in it finishes loading, so its messages are
+    // observed too. Moving the scroll position resizes none of them, which is what makes this safe in the callback
+    // (the virtual list is the exception: it resizes inside the virtualizer's own observer, see `totalSize` below).
+    const watched = new Set<Element>();
+    const watchMessages = (resizes: ResizeObserver) => {
+      for (const child of watched) {
+        if (child.parentElement === thread) continue;
+        resizes.unobserve(child);
+        watched.delete(child);
+      }
+      for (const child of thread.children) {
+        if (watched.has(child)) continue;
+        resizes.observe(child);
+        watched.add(child);
+      }
+    };
+    const childList = observer && !virtualActive ? new MutationObserver(() => watchMessages(observer)) : null;
+    if (observer && childList) {
+      watchMessages(observer);
+      childList.observe(thread, { childList: true });
+    }
     thread.addEventListener('scroll', onScroll, { passive: true });
     thread.addEventListener('wheel', onInput, { passive: true });
     thread.addEventListener('touchstart', onInput, { passive: true });
     thread.addEventListener('keydown', onInput);
     thread.addEventListener('pointerdown', onInput, { passive: true });
     return () => {
+      childList?.disconnect();
       observer?.disconnect();
       thread.removeEventListener('scroll', onScroll);
       thread.removeEventListener('wheel', onInput);

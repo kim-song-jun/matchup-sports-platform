@@ -22,7 +22,7 @@ const GAP = 8;
 const MIN_HEIGHT = 160;
 
 const ROW_CLASS =
-  'flex min-h-[44px] w-full flex-row items-center gap-3 rounded-[var(--radius-chip)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--surface-soft)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+  'flex min-h-[44px] w-full flex-row items-center gap-3 rounded-[var(--radius-chip)] px-2.5 py-2 text-left transition-colors tm-menu-row aria-disabled:cursor-not-allowed aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 interface ActionMenuPopoverProps {
   /** true 면 360px 고정 폭 대신 내용 폭(최소 200px)으로 그린다. */

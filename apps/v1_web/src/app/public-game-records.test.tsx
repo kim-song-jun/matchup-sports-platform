@@ -5,10 +5,9 @@ import {
   formatScoreline,
   presentParticipantName,
   resultStateLabel,
-  teamRecordResultLabel,
-  userRecordResultLabel,
   WITHHELD_IDENTITY_LABEL,
 } from '@/components/public-game-records/format';
+import { teamRecordResultLabel, userRecordResultLabel } from '@/components/public-game-records/result-label';
 import { MatchDetailContent } from '@/components/public-game-records/match-detail-content';
 import { ScheduleContent } from '@/components/public-game-records/schedule-content';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';

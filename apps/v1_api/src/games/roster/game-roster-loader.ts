@@ -220,31 +220,29 @@ export async function loadGameRosterForContext(
   const base = preloaded.base !== undefined ? preloaded.base : await loadCompetitionRosterBase(tx, context);
   if (base === null) return null;
 
-  const roles = await tx.v1GameRosterRole.findMany({
-    where: { gameId: context.gameId, sideId: context.sideId, teamId: context.teamId },
-    select: { userId: true, goalkeeper: true },
-  });
-  const goalkeeperByUser = new Map(roles.map((row) => [row.userId, row.goalkeeper]));
-  const entries = base.entries.map((entry) => ({ ...entry, goalkeeper: entry.goalkeeper ?? goalkeeperByUser.get(entry.userId) ?? false }));
-
-  // 사이드 팀이 바뀌었으면 옛 팀의 조정은 이 팀 명단과 무관하다.
-  const adjustments = await tx.v1GameRosterAdjustment.findMany({
-    where: { gameId: context.gameId, sideId: context.sideId, teamId: context.teamId, revokedAt: null },
-    orderBy: { createdAt: 'asc' },
-    select: {
-      id: true,
-      userId: true,
-      reason: true,
-      actorUserId: true,
-      actorRole: true,
-      createdAt: true,
-      revokedAt: true,
-    },
-  });
-  const unavailabilities =
+  // The four reads are independent; only the suspension read below needs the game order.
+  const [roles, adjustments, unavailabilities, orderedGames] = await Promise.all([
+    tx.v1GameRosterRole.findMany({
+      where: { gameId: context.gameId, sideId: context.sideId, teamId: context.teamId },
+      select: { userId: true, goalkeeper: true },
+    }),
+    // 사이드 팀이 바뀌었으면 옛 팀의 조정은 이 팀 명단과 무관하다.
+    tx.v1GameRosterAdjustment.findMany({
+      where: { gameId: context.gameId, sideId: context.sideId, teamId: context.teamId, revokedAt: null },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        userId: true,
+        reason: true,
+        actorUserId: true,
+        actorRole: true,
+        createdAt: true,
+        revokedAt: true,
+      },
+    }),
     context.startAt === null
       ? []
-      : await tx.v1TeamMemberUnavailability.findMany({
+      : tx.v1TeamMemberUnavailability.findMany({
           where: unavailabilityCoveringWhere(context.teamId, context.startAt),
           select: {
             id: true,
@@ -256,8 +254,11 @@ export async function loadGameRosterForContext(
             actorRole: true,
             revokedAt: true,
           },
-        });
-  const orderedGames = preloaded.orderedGames ?? (await loadTeamCompetitionGameOrder(tx, context));
+        }),
+    preloaded.orderedGames ?? loadTeamCompetitionGameOrder(tx, context),
+  ]);
+  const goalkeeperByUser = new Map(roles.map((row) => [row.userId, row.goalkeeper]));
+  const entries = base.entries.map((entry) => ({ ...entry, goalkeeper: entry.goalkeeper ?? goalkeeperByUser.get(entry.userId) ?? false }));
   const { rules, verdicts: suspensionVerdicts } = await readSuspensionDiscipline(tx, {
     competitionId: context.competitionId,
     orderedGames,

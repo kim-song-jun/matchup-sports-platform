@@ -134,18 +134,24 @@ vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
  * 하이드레이션 전 무엇이 보일지는 home.css 의 `<html>` 속성 규칙이 정한다. jsdom 은 스타일시트로 display 를 계산하지
  * 않으므로, 그 규칙의 선택자를 파일에서 그대로 읽어 요소(또는 조상)가 걸리는지로 판정한다 — 규칙을 지우거나 바꾸면 여기서 깨진다.
  */
-const HIDE_SELECTORS = (() => {
-  const css = readFileSync(resolve(process.cwd(), 'src/app/desktop/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const selectors = [...css.matchAll(/([^{}]+)\{\s*display:\s*none;?\s*\}/g)]
+const HOME_CSS = readFileSync(resolve(process.cwd(), 'src/app/desktop/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const htmlAttributeSelectors = (declaration: RegExp) =>
+  [...HOME_CSS.matchAll(declaration)]
     .flatMap((match) => match[1].split(','))
     .map((selector) => selector.trim())
     .filter((selector) => selector.startsWith('html') && selector.includes('[data-'));
-  if (selectors.length === 0) throw new Error('home.css 에 <html> 속성으로 숨기는 규칙이 없어요');
-  return selectors;
-})();
+/** 자리까지 빠지는 규칙(display:none)과 자리는 남기고 안 보이게만 하는 규칙(visibility:hidden). */
+const REMOVE_SELECTORS = htmlAttributeSelectors(/([^{}]+)\{\s*display:\s*none;?\s*\}/g);
+const INVISIBLE_SELECTORS = htmlAttributeSelectors(/([^{}]+)\{\s*visibility:\s*hidden;?\s*\}/g);
+if (REMOVE_SELECTORS.length === 0 && INVISIBLE_SELECTORS.length === 0) throw new Error('home.css 에 <html> 속성으로 숨기는 규칙이 없어요');
 
+const matchesAny = (element: Element, selectors: string[]) => selectors.some((selector) => element.closest(selector) !== null);
 function isShown(element: Element) {
-  return !HIDE_SELECTORS.some((selector) => element.closest(selector) !== null);
+  return !matchesAny(element, REMOVE_SELECTORS) && !matchesAny(element, INVISIBLE_SELECTORS);
+}
+/** 보이지 않더라도 레이아웃에서 자리를 차지하는가 — 풀릴 때 아래 요소가 움직이지 않으려면 차지해야 한다. */
+function occupiesSpace(element: Element) {
+  return !matchesAny(element, REMOVE_SELECTORS);
 }
 
 function shownByText(container: HTMLElement, text: string) {
@@ -191,7 +197,7 @@ function firstPaint() {
   return host;
 }
 
-const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat'];
+const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat', 'data-home-hold-released'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -483,7 +489,7 @@ describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에�
   });
 });
 
-describe('첫 방문(추천 기억 없음) — 추천이 있을지 정해질 때까지 그 아래를 비워 둔다', () => {
+describe('첫 방문(추천 기억 없음) — 추천이 있을지 정해질 때까지 그 아래를 보이지 않게 둔다', () => {
   const settleTopCards = () => {
     state.home = memberHome(true);
     state.reviews = { items: [{ remainingCount: 2 }] };
@@ -496,13 +502,46 @@ describe('첫 방문(추천 기억 없음) — 추천이 있을지 정해질 때
   };
   const sidebarShown = (container: HTMLElement) => isShown(container.querySelector('.tm-home-sidebar') as Element);
 
-  it('서버 HTML 의 첫 페인트부터 추천 자리는 잡고 그 아래(채팅·모바일 사이드바)는 그리지 않는다', () => {
+  it('서버 HTML 의 첫 페인트부터 추천 자리는 잡고 그 아래(채팅·모바일 사이드바)는 보이지 않는다', () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
     const host = firstPaint();
 
     expect(shownTopBlocks(host, { featured: true })).toEqual(['next-game', 'pending-reviews', 'greeting', 'featured']);
     expect(sidebarShown(host)).toBe(false);
     expect(shownByText(host, CHAT_LOADING_COPY)).toHaveLength(0);
+  });
+
+  it('보이지 않을 뿐 자리는 그대로 차지한다 — 풀릴 때 데스크톱 푸터 같은 아래 요소가 움직이지 않는다', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    const host = firstPaint();
+    const chat = host.querySelector('.tm-home-chat-block') as Element;
+    const sidebar = host.querySelector('.tm-home-sidebar') as Element;
+
+    expect(isShown(chat)).toBe(false);
+    expect(occupiesSpace(chat)).toBe(true);
+    expect(isShown(sidebar)).toBe(false);
+    expect(occupiesSpace(sidebar)).toBe(true);
+  });
+
+  it('React 가 뜨기 전에도 3초가 지나면 풀린다 — 하이드레이션이 늦거나 실패해도 영영 비어 있지 않다', () => {
+    vi.useFakeTimers();
+    try {
+      window.history.pushState({}, '', '/home');
+      window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+      const host = firstPaint();
+      expect(shownTopBlocks(host, { featured: true })).not.toContain('chat');
+
+      vi.advanceTimersByTime(2999);
+      expect(shownTopBlocks(host, { featured: true })).not.toContain('chat');
+      expect(sidebarShown(host)).toBe(false);
+
+      vi.advanceTimersByTime(1);
+      expect(shownTopBlocks(host, { featured: true })).toContain('chat');
+      expect(sidebarShown(host)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      window.history.pushState({}, '', '/');
+    }
   });
 
   it('추천이 없는 계정 — 보이던 블록은 하나도 밀리지 않고, 접히는 추천 자리는 맨 아래라 끌어올릴 것이 없다', async () => {
@@ -551,7 +590,7 @@ describe('첫 방문(추천 기억 없음) — 추천이 있을지 정해질 때
     expect(shownTopBlocks(container, { featured: true })).toContain('chat');
   });
 
-  it('응답이 끝내 오지 않아도 최대 3초만 비워 둔다', () => {
+  it('앱 안에서 넘어와 홈이 새로 그려질 때는 React 타이머가 3초에 푼다', () => {
     vi.useFakeTimers();
     try {
       const { container } = mountFirstVisit();

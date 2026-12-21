@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOME_LAYOUT_MEMORY_KEY, writeHomeTopCardsMemory } from './home-layout-hint';
+import { HOME_FEATURED_HOLD_MAX_MS, HOME_HOLD_RELEASED_ATTRIBUTE, HOME_LAYOUT_MEMORY_KEY, writeHomeTopCardsMemory } from './home-layout-hint';
 import { HOME_LAYOUT_INIT_SCRIPT } from './home-layout-init-script';
 import { clearStoredV1Session, saveStoredV1Session, V1_SESSION_HINT_KEY, V1_USER_ID_KEY } from './session-storage';
 
@@ -100,6 +100,68 @@ describe('HOME_LAYOUT_INIT_SCRIPT', () => {
       throw new Error('blocked');
     });
     expect(runInitScript().session).toBe('guest');
+  });
+});
+
+describe('추천 아래 비우기의 상한 — React 가 뜨기 전에도 인라인 스크립트가 건다', () => {
+  const released = () => html.hasAttribute(HOME_HOLD_RELEASED_ATTRIBUTE);
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    for (const name of ['data-v1-session', 'data-home-featured', HOME_HOLD_RELEASED_ATTRIBUTE]) html.removeAttribute(name);
+    window.history.pushState({}, '', '/home');
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('홈 문서를 받은 로그인 첫 방문은 3초가 지나면 풀림 속성이 붙는다', () => {
+    runInitScript();
+    expect(html.getAttribute('data-home-featured')).toBe('unknown');
+    expect(released()).toBe(false);
+
+    vi.advanceTimersByTime(2999);
+    expect(released()).toBe(false);
+
+    vi.advanceTimersByTime(1);
+    expect(released()).toBe(true);
+  });
+
+  it('비울 일이 없으면 풀림 속성을 붙이지 않는다 — 추천 기억이 있을 때·손님·홈이 아닌 문서', () => {
+    const settle = () => {
+      runInitScript();
+      vi.advanceTimersByTime(HOME_FEATURED_HOLD_MAX_MS * 2);
+      return released();
+    };
+
+    window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({ nextGame: true, pendingReviews: null, featured: false }));
+    expect(settle()).toBe(false);
+
+    window.localStorage.clear();
+    expect(settle()).toBe(false);
+    expect(html.getAttribute('data-v1-session')).toBe('guest');
+
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    window.history.pushState({}, '', '/matches');
+    expect(settle()).toBe(false);
+    expect(html.getAttribute('data-v1-session')).toBe('member');
+
+    window.history.pushState({}, '', '/home');
+    expect(settle()).toBe(true);
+  });
+
+  it('로그아웃하면 풀림 속성을 지워 다음 로그인의 첫 방문도 다시 비울 수 있다', () => {
+    runInitScript();
+    vi.advanceTimersByTime(HOME_FEATURED_HOLD_MAX_MS);
+    expect(released()).toBe(true);
+
+    clearStoredV1Session();
+
+    expect(released()).toBe(false);
   });
 });
 

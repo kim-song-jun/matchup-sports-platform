@@ -36,13 +36,11 @@ import { FeaturedSlotSkeleton } from './featured-slot-skeleton';
 import type { HomeChatRoom, HomeMatchCard, HomeQuickAction, HomeViewModel } from './home.types';
 import { homeCapacity } from './home-capacity';
 import { gaClick } from '@/lib/click-analytics';
-import { writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
+import { HOME_FEATURED_HOLD_MAX_MS, writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
 
 /** `.tm-match-card-media` 가 가장 넓어지는 폭 — 데스크톱 2열 그리드 한 칸(주 컬럼 688px). 모바일 레일은 220px. */
 const HOME_MATCH_CARD_MEDIA_PX = 336;
 const SIDEBAR_TOURNAMENT_COUNT = 4;
-/** 첫 방문에 추천 블록 아래를 비워 두는 최대 시간 — 응답이 끝내 오지 않아도 화면이 비지 않게 한다. */
-const FEATURED_HOLD_MAX_MS = 3000;
 
 export function HomePageView({ model }: { model: HomeViewModel }) {
   const [, refreshClock] = useState(0);
@@ -116,12 +114,13 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   }, [featuredSettled, hasFeaturedContent]);
   // 카드가 하나도 없고 홈 응답·대회는 끝났는데 리그·팀매치만 남은 동안 — 잡아 둔 블록이 제목만 남지 않게 한 칸 높이의 자리표시를 그린다.
   const showTailSlotSkeleton = !hasFeaturedContent && !model.statsLoading && !tournaments.isPending && featuredPending;
-  // 추천이 있을지 아직 모른다 — 기억이 없는 첫 방문이면 그 아래(채팅·추천 매치·모바일 사이드바)를 이 동안 그리지 않는다(home.css).
+  // 추천이 있을지 아직 모른다 — 기억이 없는 첫 방문이면 그 아래(채팅·추천 매치·모바일 사이드바)를 이 동안 보이지 않게 둔다(home.css).
+  // 처음 문서를 받을 때의 상한은 인라인 스크립트가 따로 건다 — 이 타이머는 앱 안에서 넘어와 홈이 새로 그려질 때의 상한이다.
   const featuredUndecided = !hasFeaturedContent && featuredPending;
   const [holdExpired, setHoldExpired] = useState(false);
   useEffect(() => {
     if (!featuredUndecided) return;
-    const timer = window.setTimeout(() => setHoldExpired(true), FEATURED_HOLD_MAX_MS);
+    const timer = window.setTimeout(() => setHoldExpired(true), HOME_FEATURED_HOLD_MAX_MS);
     return () => window.clearTimeout(timer);
   }, [featuredUndecided]);
   const featuredHold = featuredUndecided && !holdExpired ? 'true' : undefined;

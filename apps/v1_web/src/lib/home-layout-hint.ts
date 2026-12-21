@@ -26,6 +26,10 @@ export const HOME_REVIEWS_ATTRIBUTE = 'data-home-reviews';
 export const HOME_FEATURED_ATTRIBUTE = 'data-home-featured';
 export const HOME_FEATURED_UNKNOWN = 'unknown';
 export const HOME_CHAT_ATTRIBUTE = 'data-home-chat';
+/** 첫 방문에 추천 블록 아래를 보이지 않게 두는 최대 시간(ms) — 인라인 스크립트와 홈 화면이 같은 값을 쓴다. */
+export const HOME_FEATURED_HOLD_MAX_MS = 3000;
+/** 위 시간이 지나면 인라인 스크립트가 `<html>` 에 붙인다 — React 가 뜨기 전에도(또는 못 떠도) 비워 둔 곳을 풀어 주는 장치다. */
+export const HOME_HOLD_RELEASED_ATTRIBUTE = 'data-home-hold-released';
 
 /** 홈 「최근 채팅」이 한 번에 보여 주는 방 수의 상한 — 줄 수를 자르는 곳과 자리 기억이 같은 값을 쓴다. */
 export const HOME_CHAT_ROW_LIMIT = 3;
@@ -95,6 +99,7 @@ export function writeHomeTopCardsMemory(patch: Partial<HomeTopCardsMemory>) {
 export function clearHomeTopCardsMemory() {
   if (typeof window === 'undefined') return;
   applyAttributes(DEFAULT_HOME_TOP_CARDS);
+  document.documentElement.removeAttribute(HOME_HOLD_RELEASED_ATTRIBUTE);
   try {
     window.localStorage.removeItem(HOME_LAYOUT_MEMORY_KEY);
   } catch (error) {

@@ -22,7 +22,9 @@ export function PendingSocialSignupGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [hasSessionHint, setHasSessionHint] = useState<boolean | null>(null);
-  const authMe = useV1AuthMe({ enabled: hasSessionHint === true, retry: false });
+  // Sign-out clears the stored hint before the identity cache, and `hasSessionHint` only follows in an effect. Probing in
+  // that render would deliver the signed-out failure as the next account's first answer, to every observer already mounted.
+  const authMe = useV1AuthMe({ enabled: hasSessionHint === true && hasStoredV1Session(), retry: false });
 
   useEffect(() => {
     setHasSessionHint(hasStoredV1Session());

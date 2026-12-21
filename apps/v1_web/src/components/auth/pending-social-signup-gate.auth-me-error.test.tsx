@@ -220,9 +220,6 @@ describe('app gate when /auth/me keeps failing for a browser that holds the sign
     await passSeconds(10);
     expect(screen.getByText(ERROR_MESSAGE)).toBeInTheDocument();
 
-    // From here no answer arrives: the probe that the stale hint triggers during sign-out must not report
-    // the old failure into the next account's first answer.
-    answer = 'hang';
     // Sign-out: hint and identity cache are cleared, the browser lands on /login.
     window.localStorage.clear();
     act(() => { clearV1IdentityCache(queryClient); });
@@ -234,6 +231,7 @@ describe('app gate when /auth/me keeps failing for a browser that holds the sign
     );
 
     // Another account signs in and opens a protected page; its first answer is still on the way.
+    answer = 'hang';
     saveStoredV1Session({ userId: 'user-2' });
     mocks.pathname = '/my';
     rerender(

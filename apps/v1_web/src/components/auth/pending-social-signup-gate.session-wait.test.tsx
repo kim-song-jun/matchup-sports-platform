@@ -168,6 +168,46 @@ describe('app gate while the first /auth/me answer is on its way', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  describe('focus held by the shell when the wait starts (a field with autoFocus on a hard load)', () => {
+    const field = () => screen.getByLabelText('이름');
+    const withField = <input aria-label="이름" autoFocus />;
+
+    it('is handed back to that field once the answer is fine', async () => {
+      renderGate(withField);
+      await waitFor(() => expect(meRequests).toBe(1));
+      expect(document.activeElement).toBe(overlay());
+
+      await act(async () => { answerMe(meAnswer('completed', true)); });
+
+      await waitFor(() => expect(overlay()).toBeNull());
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('is not taken back from an element that got focus elsewhere in the meantime', async () => {
+      renderGate(withField);
+      await waitFor(() => expect(meRequests).toBe(1));
+      const outside = document.body.appendChild(document.createElement('button'));
+      outside.focus();
+
+      await act(async () => { answerMe(meAnswer('completed', true)); });
+
+      await waitFor(() => expect(overlay()).toBeNull());
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
+    });
+
+    it('is left alone when the field left with the shell for a required screen', async () => {
+      renderGate(withField);
+      await waitFor(() => expect(meRequests).toBe(1));
+
+      await act(async () => { answerMe(meAnswer('completed', false)); });
+
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+      expect(screen.queryByLabelText('이름')).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
   it('shows a protected page its own placeholder without the full-page auth frame while it waits', async () => {
     renderGate(<RequireAuth><div>마이페이지</div></RequireAuth>);
     await waitFor(() => expect(meRequests).toBe(1));

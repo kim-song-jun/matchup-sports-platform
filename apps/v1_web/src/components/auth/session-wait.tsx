@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { BrandMark } from '@/components/v1-ui/brand-logo';
 import './session-wait.css';
 
@@ -39,11 +39,23 @@ export function SessionWaitBrand() {
 /** Fixed, input-blocking cover over the inert shell. Stays transparent for the first moments (see the css). */
 export function SessionWaitOverlay() {
   const ref = useRef<HTMLDivElement>(null);
+  const heldFocus = useRef<HTMLElement | null>(null);
 
   // Focus inside the shell would otherwise fall to <body> when the shell turns inert.
   useLayoutEffect(() => {
     const active = document.activeElement;
-    if (active && active !== document.body) ref.current?.focus({ preventScroll: true });
+    if (active instanceof HTMLElement && active !== document.body && active !== ref.current) {
+      heldFocus.current = active;
+      ref.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  // Passive on purpose: the shell lifts `inert` in the same commit that removes the cover, and an inert element
+  // cannot take focus until that commit is done.
+  useEffect(() => () => {
+    const held = heldFocus.current;
+    const focusIsFree = !document.activeElement || document.activeElement === document.body;
+    if (held?.isConnected && !held.closest('[inert]') && focusIsFree) held.focus({ preventScroll: true });
   }, []);
 
   return (

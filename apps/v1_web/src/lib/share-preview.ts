@@ -54,16 +54,16 @@ export type TeamInviteShareInput = {
 };
 
 /**
- * 초대 링크 미리보기. 주소가 곧 비밀 토큰이라 색인은 막고, 링크가 죽었거나 확인하지 못한 경우(`invite` 가 null)는
- * 팀 정보 없는 일반 문구로 둔다 — 만료·회수·없음을 미리보기만으로 가르지 않는다.
+ * 초대 링크 미리보기. 주소가 곧 비밀 토큰이라 색인은 막고 og:url·canonical 은 내지 않는다(`path: null`) — 토큰을 받지도
+ * 않으므로 어떤 메타 필드로도 새지 않는다. 링크가 죽었거나 확인하지 못한 경우(`invite` 가 null)는 팀 정보 없는 일반
+ * 문구로 둔다 — 만료·회수·없음을 미리보기만으로 가르지 않는다.
  */
-export function buildTeamInviteMetadata(token: string, invite: TeamInviteShareInput | null): Metadata {
-  const path = `/invite/${encodeURIComponent(token)}`;
+export function buildTeamInviteMetadata(invite: TeamInviteShareInput | null): Metadata {
   if (!invite) {
     return buildPublicMetadata({
       title: '팀 초대',
       description: '팀밋에서 받은 팀 초대 링크예요. 링크를 열어 확인해 보세요.',
-      path,
+      path: null,
       indexable: false,
     });
   }
@@ -79,7 +79,7 @@ export function buildTeamInviteMetadata(token: string, invite: TeamInviteShareIn
   return buildPublicMetadata({
     title: `${entity} 초대`,
     description: metadataDescription(facts ? `${facts}. ${action}` : `${entity}에서 초대했어요. ${action}`, action),
-    path,
+    path: null,
     ...teamShareImage({ teamId: invite.teamId, logoUrl: invite.logoUrl }),
     indexable: false,
   });

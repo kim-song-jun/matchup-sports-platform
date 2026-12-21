@@ -46,7 +46,7 @@ async function loadMemberCount(teamId: string): Promise<number | null> {
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
-  return buildTeamInviteMetadata(token, await loadInviteShareInput(token));
+  return buildTeamInviteMetadata(await loadInviteShareInput(token));
 }
 
 export default async function TeamInvitePage({ params }: { params: Promise<{ token: string }> }) {

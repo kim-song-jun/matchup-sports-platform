@@ -13,6 +13,7 @@ import type { V1RecruitingTeam, V1Sport } from '@/types/api';
 import {
   buildTeamRecruitStrip,
   recruitingPreferences,
+  recruitingPositionsShort,
   recruitingSeekingText,
   TeamRecruitStrip,
   TeamRecruitingStrip,
@@ -96,6 +97,7 @@ describe('모집 카드 모델', () => {
       logoUrl: null,
       myPosition: true,
       positionsLabel: '아라·피보',
+      positionsShort: '아라 외 1',
       ageLabel: null,
       daysLeft: 23,
       endingSoon: false,
@@ -106,9 +108,13 @@ describe('모집 카드 모델', () => {
       recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z', myPositionMatch: false },
     }), SPORTS, NOW);
     expect(toRecruitingCard(recruitingTeam({ recruitment: { ...recruitingTeam().recruitment!, ageGroups: ['20s', '30s'] } }), SPORTS, NOW)?.ageLabel).toBe('20~30대');
-    expect(soon).toMatchObject({ positionsLabel: '포지션 무관', ageLabel: null, daysLeft: 3, endingSoon: true, note: '강서구 평일 풋살 팀이에요', message: '', myPosition: false });
+    expect(soon).toMatchObject({ positionsLabel: '포지션 무관', positionsShort: '무관', ageLabel: null, daysLeft: 3, endingSoon: true, note: '강서구 평일 풋살 팀이에요', message: '', myPosition: false });
     expect(toRecruitingCard(recruitingTeam({ recruitment: null }), SPORTS, NOW)).toBeNull();
     expect(recruitingSeekingText('아라·피보')).toBe('아라·피보 구해요');
+    const options = [{ code: 'goleiro', label: '골레이로' }, { code: 'fixo', label: '픽소' }, { code: 'ala', label: '아라' }];
+    expect(recruitingPositionsShort([], options)).toBe('무관');
+    expect(recruitingPositionsShort(['fixo'], options)).toBe('픽소');
+    expect(recruitingPositionsShort(['goleiro', 'fixo', 'ala'], options)).toBe('골레이로 외 2');
     expect(recruitingSeekingText('포지션 무관')).toBe('포지션 무관');
   });
 
@@ -136,8 +142,9 @@ describe('모집 카드 화면', () => {
     expect(teamLink).toHaveAttribute('href', '/teams/team-a');
     expect(teamLink).toHaveClass('tm-recruit-tile');
     expect(within(teamLink).getByText('추천')).toHaveClass('tm-badge-green');
-    // 맨 아래 줄은 아이콘 없이 '포지션 · 나이대' 한 줄이다.
-    expect(within(teamLink).getByText('아라·피보 · 20~30대')).toHaveClass('tm-recruit-tile-pos-text');
+    // 맨 아래 줄은 아이콘 없이 '짧은 포지션 · 나이대' 한 줄이고, 화면 낭독은 전체 포지션 이름을 읽는다.
+    expect(within(teamLink).getByText('아라 외 1 · 20~30대')).toHaveClass('tm-recruit-tile-pos-text');
+    expect(within(teamLink).getByText('아라·피보 · 20~30대')).toHaveClass('sr-only');
     // 타일에는 팀장이 적은 모집 설명을 싣고, 마감이 넉넉하면(23일) D-N 은 달지 않는다.
     expect(within(teamLink).getByText('평일 저녁에 같이 뛸 아라 구해요')).toHaveClass('tm-recruit-tile-message');
     expect(teamLink).not.toHaveTextContent(/D-\d/);

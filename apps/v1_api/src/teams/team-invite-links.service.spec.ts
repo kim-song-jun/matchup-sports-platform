@@ -18,7 +18,7 @@ type LinkRow = {
   createdByUserId: string;
   tokenSalt: string;
   tokenHash: string;
-  expiresAt: Date;
+  expiresAt: Date | null;
   revokedAt: Date | null;
   revokedByUserId: string | null;
   createdAt: Date;
@@ -165,7 +165,8 @@ describe('TeamInviteLinksService', () => {
     const again = await ctx.service.issue(ctx.as('manager'), TEAM);
     const current = await ctx.service.current(ctx.as('manager'), TEAM);
 
-    expect(first).toMatchObject({ status: 'active', created: true, expiresAt: new Date(T0.getTime() + 7 * DAY) });
+    expect(first).toMatchObject({ status: 'active', created: true, expiresAt: null });
+    expect(ctx.links[0].expiresAt).toBeNull();
     expect(first.token).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(again).toMatchObject({ token: first.token, created: false });
     expect(current).toMatchObject({ status: 'active', token: first.token });
@@ -190,9 +191,21 @@ describe('TeamInviteLinksService', () => {
     expect(ctx.applications).toHaveLength(0);
   });
 
-  it('7일이 되는 순간 만료되고, 만료 뒤 새로 만들어도 옛 링크는 "만료" 안내를 유지한다', async () => {
+  it('새 링크는 만료가 없어서 오래 지나도 그대로 통하고, 다시 열어도 같은 링크다', async () => {
     const ctx = setup();
     const link = await ctx.service.issue(ctx.as('owner'), TEAM);
+
+    jest.setSystemTime(new Date(T0.getTime() + 400 * DAY));
+    await expect(ctx.service.preview(null, link.token!)).resolves.toMatchObject({ team: { name: '마포 FC' }, expiresAt: null });
+    await expect(ctx.service.current(ctx.as('owner'), TEAM)).resolves.toMatchObject({ status: 'active', token: link.token, expiresAt: null });
+    await expect(ctx.service.issue(ctx.as('owner'), TEAM)).resolves.toMatchObject({ token: link.token, created: false });
+    expect(ctx.links).toHaveLength(1);
+  });
+
+  it('만료를 없애기 전에 만든 옛 날짜 링크는 그 날짜에 만료되고, 새로 만들어도 옛 링크는 "만료" 안내를 유지한다', async () => {
+    const ctx = setup();
+    const link = await ctx.service.issue(ctx.as('owner'), TEAM);
+    ctx.links[0].expiresAt = new Date(T0.getTime() + 7 * DAY);
 
     jest.setSystemTime(new Date(T0.getTime() + 7 * DAY - 1));
     await expect(ctx.service.preview(null, link.token!)).resolves.toMatchObject({ team: { name: '마포 FC' } });
@@ -203,7 +216,7 @@ describe('TeamInviteLinksService', () => {
     await expect(ctx.service.current(ctx.as('owner'), TEAM)).resolves.toMatchObject({ status: 'expired', token: null });
 
     const fresh = await ctx.service.issue(ctx.as('owner'), TEAM);
-    expect(fresh).toMatchObject({ status: 'active', created: true });
+    expect(fresh).toMatchObject({ status: 'active', created: true, expiresAt: null });
     await expect(ctx.service.preview(null, link.token!)).rejects.toMatchObject(expired);
   });
 

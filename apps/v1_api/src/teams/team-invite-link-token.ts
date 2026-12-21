@@ -1,9 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 
-/** 링크 수명 — 만든 때부터 7일(G12 결정). */
-export const TEAM_INVITE_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
 const TOKEN_BYTES = 24;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
 const MINIMUM_SECRET_LENGTH = 32;

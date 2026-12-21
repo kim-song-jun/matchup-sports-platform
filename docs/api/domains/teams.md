@@ -376,15 +376,16 @@ CAUTION:
 - 링크로 들어온 사람은 **가입 신청(`requested`)으로 접수**된다 — 멤버가 되지 않고, 승인은 그대로 팀장·매니저가 한다.
   신청은 `POST /teams/:teamId/join-applications` 와 같은 경로라 가입 닫힘(`JOIN_CLOSED`)·정원(`TEAM_FULL`)·
   이미 멤버(`ALREADY_MEMBER`)·대기 중(`ALREADY_REQUESTED`) 규칙이 같다.
-- 만든 때부터 **7일** 뒤 만료. 재발급하면 이전 링크는 즉시 무효. 팀당 살아 있는 링크는 하나.
+- 링크는 **만료되지 않는다**(`expires_at` null = 만료 없음, 2026-12-21 사용자 확정). 재발급하면 이전 링크는 즉시 무효. 팀당 살아 있는 링크는 하나.
+  만료를 없애기 전에 만든 옛 행은 날짜가 남아 있지만 살아 있던 링크는 마이그레이션이 모두 null 로 바꿨다 — 옛 기록의 날짜는 그 시점의 판정(`expired`·`revoked`)에만 쓴다.
 - 토큰은 32자 base64url. DB 에는 sha256 해시와 salt 만 저장하고(원문 없음), 조회는 해시로 한다.
   `V1_SESSION_SECRET` 이 없으면 만들기·보여 주기가 503 `TEAM_INVITE_LINK_UNAVAILABLE`.
 - 가입을 닫아 둔 팀은 링크를 만들 수 없다(409 `JOIN_CLOSED`). 팀을 해체하면 살아 있는 링크도 닫힌다.
-- `GET /teams/:teamId/invite-link` 응답 `{ teamId, status, token, expiresAt, createdAt }` — 만들기·재발급은 여기에
+- `GET /teams/:teamId/invite-link` 응답 `{ teamId, status, token, expiresAt, createdAt }`(`expiresAt` 은 항상 null, `status: 'expired'` 는 옛 링크가 남은 경우뿐) — 만들기·재발급은 여기에
   `created` 가 붙는다. 웹은 `${origin}/invite/${token}` 으로 링크를 만든다.
-- 미리보기 응답 `{ team: { id, name, sportName, regionName, logoUrl }, expiresAt, viewer }` — `viewer` 는 비로그인이면
+- 미리보기 응답 `{ team: { id, name, sportName, regionName, logoUrl }, expiresAt(null), viewer }` — `viewer` 는 비로그인이면
   `null`, 로그인이면 `{ joinState, eligible, reasonCode, message }`(`join-eligibility` 와 같은 값).
-- 에러: 형식이 다르거나 없는 토큰 404 `TEAM_INVITE_LINK_NOT_FOUND` · 만료 410 `TEAM_INVITE_LINK_EXPIRED` ·
+- 에러: 형식이 다르거나 없는 토큰 404 `TEAM_INVITE_LINK_NOT_FOUND` · 만료(옛 날짜 링크만) 410 `TEAM_INVITE_LINK_EXPIRED` ·
   재발급으로 무효 410 `TEAM_INVITE_LINK_REVOKED` · 해체된 팀 410 `TEAM_NOT_ACTIVE`.
 - 레이트 리밋(프로덕션): 만들기·재발급·가입 신청 10회/분, 미리보기 30회/분, 여러 명 초대 10회/분.
 

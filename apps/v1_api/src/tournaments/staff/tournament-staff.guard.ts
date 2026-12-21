@@ -50,7 +50,7 @@ export class TournamentStaffGuard implements CanActivate {
     if (request.v1User === undefined) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'V1 authentication is required',
+        message: '로그인이 필요해요.',
       });
     }
 

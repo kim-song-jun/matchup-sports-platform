@@ -79,7 +79,12 @@ const MUTE_FAILED = '알림 설정을 바꾸지 못했어요. 잠시 후 다시 
 const PIN_FAILED = '고정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.';
 
 /** What the list's row actions need from the page: a confirm dialog and a place to report a refusal. */
-type ChatListRowDialogs = { confirm: ReturnType<typeof useConfirm>['confirm']; notify: (message: string) => void };
+type ChatListRowDialogs = {
+  confirm: ReturnType<typeof useConfirm>['confirm'];
+  notify: (message: string) => void;
+  /** Runs once the server accepted leaving a room, so a page showing that room can move away from it. */
+  onLeft?: (roomId: string) => void;
+};
 
 /** `/chat?category=team_contact` — 마이 메뉴·팀 관리 메뉴의 "받은 컨택" 입구가 팀컨택 필터로 바로 연다. */
 function initialChatCategory(category: string | null): ChatCategory {
@@ -149,7 +154,7 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
   const updateMe = useV1UpdateChatRoomMe();
   const setMuted = useV1SetChatRoomMuted();
   const leaveRoom = useV1LeaveChatRoom();
-  const { confirm, notify } = dialogs;
+  const { confirm, notify, onLeft } = dialogs;
   const reportFailure = (err: unknown, fallback: string) => {
     const reason = extractErrorMessageUnlessGated(err, fallback);
     if (reason) notify(reason);
@@ -160,7 +165,9 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
       await leaveRoom.mutateAsync(roomId);
     } catch (err) {
       reportFailure(err, LEAVE_FAILED);
+      return;
     }
+    onLeft?.(roomId);
   };
   // Pin and mute show at once and go back when the server refuses (the hooks own the undo); the toast says why.
   const toRow = (room: V1ChatRoom): ChatRoomModel => ({
@@ -252,7 +259,12 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const listVisible = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
   const { confirm, ConfirmModal } = useConfirm();
   const { showToast, toast } = useToast();
-  const listModel = useChatListPageModel(listVisible, { confirm, notify: (message) => showToast(message, 'info') });
+  const listModel = useChatListPageModel(listVisible, {
+    confirm,
+    notify: (message) => showToast(message, 'info'),
+    // Leaving the room that is open here ends this page's room too; leaving another one only changes the list.
+    onLeft: (leftRoomId) => { if (leftRoomId === roomId) router.replace('/chat'); },
+  });
   const room = useV1ChatRoom(roomId);
   const messages = useV1ChatMessages(roomId);
   const send = useV1SendChatMessage(roomId);

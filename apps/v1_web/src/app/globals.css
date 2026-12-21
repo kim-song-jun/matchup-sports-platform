@@ -8699,12 +8699,15 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   margin-bottom: 12px;
 }
 
+/* The widest a bubble, or a text + card stack, may be on this side; narrowed on small screens and widened on desktop. */
 .tm-chat-message-row-me {
   justify-content: flex-end;
+  --tm-chat-bubble-cap: 250px;
 }
 
 .tm-chat-message-row-other {
   justify-content: flex-start;
+  --tm-chat-bubble-cap: 286px;
 }
 
 .tm-chat-read-count {
@@ -8794,7 +8797,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 }
 
 .tm-chat-bubble {
-  max-width: 286px;
+  max-width: var(--tm-chat-bubble-cap);
   padding: 12px 12px;
   border-radius: var(--radius-field);
   background: var(--bg);
@@ -8803,7 +8806,6 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 }
 
 .tm-chat-bubble-me {
-  max-width: 250px;
   background: var(--blue500);
   color: var(--static-white);
 }
@@ -9117,6 +9119,12 @@ textarea.tm-chat-input-placeholder::placeholder {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  max-width: var(--tm-chat-bubble-cap);
+}
+
+/* The stack shrinks beside the time, but a column flex box never shrinks a child's own width: the cap lives on the stack and its bubbles stay inside it. */
+.tm-chat-bubble-stack > .tm-chat-bubble {
+  max-width: 100%;
 }
 
 .tm-chat-bubble-stack-me {
@@ -10095,12 +10103,12 @@ textarea.tm-chat-input-placeholder::placeholder {
     padding-right: var(--v1-shell-page-x);
   }
 
-  .tm-chat-bubble {
-    max-width: min(100%, 260px);
+  .tm-chat-message-row-other {
+    --tm-chat-bubble-cap: min(100%, 260px);
   }
 
-  .tm-chat-bubble-me {
-    max-width: min(88%, 236px);
+  .tm-chat-message-row-me {
+    --tm-chat-bubble-cap: min(88%, 236px);
   }
 }
 

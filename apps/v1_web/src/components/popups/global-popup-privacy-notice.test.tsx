@@ -96,6 +96,16 @@ async function settle() {
   });
 }
 
+/**
+ * The sheet registers its ESC listener in passive effects, which can run a task after the DOM insertion `findByRole`
+ * resolves on; a key pressed in between is lost. Initial focus lands after that flush.
+ */
+async function findSheetReadyForKeyboard() {
+  const sheet = await screen.findByRole('dialog', { name: SHEET });
+  await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+  return sheet;
+}
+
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 
@@ -239,7 +249,7 @@ describe('GlobalPopup privacy policy change notice', () => {
 
     window.sessionStorage.clear();
     visit('/matches');
-    await screen.findByRole('dialog', { name: SHEET });
+    await findSheetReadyForKeyboard();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: SHEET })).not.toBeInTheDocument());
     expect(calls.acknowledge).toEqual([]);

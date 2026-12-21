@@ -592,6 +592,11 @@ export interface PublicUserRecordItem {
   /** 공식 결과가 몰수(FORFEIT)인 경기. 중단(ABANDONED)은 false. */
   readonly isForfeit: boolean;
   readonly officialAt: string;
+  /**
+   * 팀이 기록 공개를 껐거나 경기 공개 정책이 막아서 **남에게는 안 보이는** 경기(2026-12-21). **본인 조회에만** 실린다 —
+   * 남의 응답에는 필드 자체가 없다. 옛 서버 응답에도 없다.
+   */
+  readonly hiddenFromOthersByTeam?: boolean;
 }
 
 /**
@@ -608,6 +613,16 @@ export interface UserRecordSummaryTotals {
   readonly mvpCount: number;
 }
 
+/** `summary.byTeam` 한 줄 — 한 팀으로 뛴 기록의 합계(시즌 필터까지만 반영, 팀·구분 필터와 무관). */
+export interface PublicUserTeamRecord extends UserRecordSummaryTotals {
+  readonly teamId: string;
+  readonly teamName: string | null;
+  /** 기록 주인이 지금도 그 팀의 활동 멤버인가 — 아니면 화면이 「이전 팀」으로 부른다. */
+  readonly currentMember: boolean;
+  readonly appearancesByType: Readonly<Record<TeamRecordCategory, number>>;
+  readonly lastPlayedAt: string;
+}
+
 export interface PublicUserRecordsSummary extends UserRecordSummaryTotals {
   readonly matchMvpCount: number;
   readonly tournamentAwardCount: number;
@@ -617,6 +632,8 @@ export interface PublicUserRecordsSummary extends UserRecordSummaryTotals {
    * **필터(`?type=`)와 무관하게 항상 전체 기준**이다.
    */
   readonly byType: Readonly<Record<TeamRecordCategory, UserRecordSummaryTotals>>;
+  /** 팀별 합계(2026-12-21). 새 서버에만 있다 — 옛 응답에는 없을 수 있어 optional 이다. */
+  readonly byTeam?: readonly PublicUserTeamRecord[];
 }
 
 export interface PublicUserTournamentAward {
@@ -664,6 +681,10 @@ export interface PublicUserRecordsResponse {
   readonly viewerIsOwner: boolean;
   readonly consentGranted?: boolean;
   readonly summary: PublicUserRecordsSummary;
+  /** 공개 경기가 있었던 시즌(최신 먼저). 시즌·구분 필터와 무관한 전체 기준이다(2026-12-21, 새 서버만). */
+  readonly availableSeasons?: readonly string[];
+  /** 시즌별 경기 수 — 0경기 시즌 포함, `teamId`를 주면 그 팀 기준. `PublicTeamRecordsResponse.seasonCounts`와 같은 모양. */
+  readonly seasonCounts?: readonly TeamRecordSeasonCount[];
   readonly tournamentAwards: readonly PublicUserTournamentAward[];
   readonly items: readonly PublicUserRecordItem[];
   readonly nextCursor: string | null;

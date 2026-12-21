@@ -1206,6 +1206,7 @@ export const v1MswHandlers = [
     roomMessages.items.unshift(message);
     const room = v1ChatRoomsFixture.items.find((item) => item.roomId === params.roomId);
     if (room) {
+      room.lastMessageAt = sentAt;
       room.lastMessage = { messageId: message.messageId, contentPreview: `나: ${message.content}`, sentAt };
       room.unreadCount = 0;
     }

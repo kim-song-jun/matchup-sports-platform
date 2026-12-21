@@ -79,6 +79,34 @@ describe('MyScheduleCalendarCard', () => {
     expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
   });
 
+  it('폰에서는 접힌 채로 시작하고, [달력 펼치기]로 한 달 달력을 열어 고른 날 일정을 본 뒤 [달력 접기]로 한 주로 돌아온다', async () => {
+    renderCard();
+    const expand = screen.getByRole('button', { name: '달력 펼치기' });
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: '날짜 고르기' })).not.toBeInTheDocument();
+
+    fireEvent.click(expand);
+    // The month panel is a lazy chunk; its first import transforms the whole calendar module.
+    expect(await screen.findByRole('group', { name: '날짜 고르기' }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '내 일정' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다음 주' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '달력 접기' })).toHaveAttribute('aria-expanded', 'true');
+    // 처음 고른 날은 오늘(12/5) — 그날 일정만 나온다.
+    expect(screen.getByRole('heading', { name: /^오늘 · / })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /훈련 a/ })).toHaveAttribute('href', '/teams/team-a/schedules/a');
+    expect(screen.queryByRole('link', { name: /훈련 b/ })).not.toBeInTheDocument();
+
+    // 다른 날을 고르면 그날 일정으로 바뀐다.
+    fireEvent.click(screen.getByRole('button', { name: /^12월 12일/ }));
+    expect(screen.getByRole('link', { name: /훈련 b/ })).toHaveAttribute('href', '/teams/team-b/schedules/b');
+    expect(screen.queryByRole('link', { name: /훈련 a/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '달력 접기' }));
+    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '날짜 고르기' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '달력 펼치기' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('? 를 누르면 점 색 설명이 열리고, 더보기는 전체 일정으로 간다', () => {
     renderCard();
     expect(screen.queryByLabelText('일정 종류 색')).not.toBeInTheDocument();

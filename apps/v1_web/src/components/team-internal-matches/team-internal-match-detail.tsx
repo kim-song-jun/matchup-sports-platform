@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AlertBanner, Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
@@ -15,6 +16,8 @@ import {
 } from '@/hooks/use-team-internal-matches';
 import { V1ApiError } from '@/lib/api-client';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
+import { InternalMatchVoteHeader } from './internal-match-vote-header';
+import { InternalMatchVotePanel } from './internal-match-vote-panel';
 
 /** 팀 내 경기 상세 — 편성·점수·득점 기록. 팀장·매니저는 결과를 기록·수정하고 경기를 지울 수 있다. */
 export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId: string; matchId: string }) {
@@ -33,9 +36,15 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
     return <ErrorState message="경기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void query.refetch()} />;
   }
   const match = query.data;
+  const voting = match.status === 'voting';
 
   async function onDelete() {
-    const ok = await confirm({ title: '이 경기를 지울까요?', message: '편성과 기록이 모두 지워지고 되돌릴 수 없어요.', confirmLabel: '지우기', tone: 'danger' });
+    const message = voting
+      ? '팀 일정이 취소되고 팀원에게 취소 알림이 가요. 지금까지의 참석 응답은 되돌릴 수 없어요.'
+      : match.scheduleId
+        ? '편성과 기록이 지워지고 되돌릴 수 없어요. 아직 지나지 않은 팀 일정은 취소되고 팀원에게 알림이 가요.'
+        : '편성과 기록이 모두 지워지고 되돌릴 수 없어요.';
+    const ok = await confirm({ title: voting ? '이 투표를 지울까요?' : '이 경기를 지울까요?', message, confirmLabel: '지우기', tone: 'danger' });
     if (!ok) return;
     setError(null);
     remove.mutate(undefined, {
@@ -46,8 +55,16 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
 
   return (
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {voting ? <InternalMatchVoteHeader teamId={teamId} match={match} /> : null}
+
+      {match.vote ? <InternalMatchVotePanel teamId={teamId} match={match} /> : null}
+
+      {voting ? null : (
       <Card>
-        <div className="tm-text-caption">{formatTournamentDateTimeShort(match.playedAt)}</div>
+        {match.vote ? (
+          <span className="tm-badge tm-badge-sm tm-badge-grey" style={{ marginBottom: 8 }}>편성 완료</span>
+        ) : null}
+        <div className="tm-text-caption">{formatTournamentDateTimeShort(match.playedAt)}{match.vote ? ` · 참석 ${match.vote.counts.going}명` : ''}</div>
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${match.sides.length}, 1fr)`, gap: 12, marginTop: 12 }}>
           {match.sides.map((side) => (
             <div key={side.sideNumber}>
@@ -65,6 +82,7 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
         </div>
         {!match.resultRecorded ? <p className="tm-text-caption" style={{ marginTop: 12 }}>아직 결과가 기록되지 않았어요.</p> : null}
       </Card>
+      )}
 
       {match.resultRecorded && match.goals.length > 0 ? (
         <Card>
@@ -83,7 +101,20 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
       {error ? <AlertBanner tone="error" message={error} /> : null}
 
       {match.canManage ? (
-        editing ? (
+        voting ? (
+          <Card>
+            <div className="tm-text-label" style={{ marginBottom: 12, color: 'var(--text-muted)' }}>운영진</div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <Link href={`/teams/${teamId}/internal-matches/${match.id}/formation`} className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block">
+                마감하고 팀 짜기{match.vote ? ` · 참석 ${match.vote.counts.going}명` : ''}
+              </Link>
+              <p className="tm-text-caption" style={{ margin: 0 }}>마감 전에도 짤 수 있어요. 이후에 온 응답은 팀에 반영되지 않아요.</p>
+              <button type="button" className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" disabled={remove.isPending} onClick={() => void onDelete()}>
+                투표 지우기
+              </button>
+            </div>
+          </Card>
+        ) : editing ? (
           <ResultEditor teamId={teamId} match={match} onDone={() => setEditing(false)} />
         ) : (
           <div style={{ display: 'grid', gap: 8 }}>

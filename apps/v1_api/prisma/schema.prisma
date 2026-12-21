@@ -1562,6 +1562,7 @@ model V1Team {
   postEventReviewsWritten      V1PostEventReview[]        @relation("V1PostEventReviewReviewerTeam")
   postEventTeamReviewsReceived V1PostEventReview[]        @relation("V1PostEventReviewTargetTeam")
   tournamentRegistrations      V1TournamentRegistration[]
+  tournamentAwards             V1TournamentAward[]           @relation("V1TournamentAwardTeam")
   tournamentReviews            V1TournamentReview[]       @relation("V1TournamentReviewTeam")
   leaguePromotions             V1LeaguePromotion[]         @relation("V1LeaguePromotionTeam")
   lineupPresets                V1TeamLineupPreset[]
@@ -3371,7 +3372,11 @@ model V1TournamentAward {
   iconKey       String?  @map("icon_key") // trophy | crown | goal | shield | glove | handshake | sparkles | medal | star
   recipientName   String  @map("recipient_name") // 수상자 이름
   recipientUserId String? @map("recipient_user_id")
-  teamName      String?  @map("team_name") // 수상자 팀명
+  teamName      String?  @map("team_name") // 수상자 팀명(수상 당시 스냅샷 — 표시용)
+  /// 수상 당시의 팀. 팀이 개명해도 같은 팀으로 이어 붙이는 열쇠다(내 활동 기록의 팀 필터).
+  /// 수상 저장 때 확정 명단의 소속 팀으로 채운다. 이 컬럼이 생기기 전에 저장된 행은 NULL 이라
+  /// 조회가 team_name 비교로 대신한다(수상을 다시 저장하면 채워진다).
+  teamId        String?  @map("team_id")
   note          String? // 추가 설명
   sortOrder     Int      @default(0) @map("sort_order") // 표시 순서
   createdAt     DateTime @default(now()) @map("created_at")
@@ -3379,10 +3384,12 @@ model V1TournamentAward {
 
   tournament V1Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   recipient  V1User?      @relation("V1TournamentAwardRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  team       V1Team?      @relation("V1TournamentAwardTeam", fields: [teamId], references: [id], onDelete: SetNull)
 
   @@unique([tournamentId, bracketTrack, awardType])
   @@index([tournamentId, sortOrder])
   @@index([recipientUserId, createdAt])
+  @@index([teamId])
   @@map("v1_tournament_awards")
 }
 
@@ -4311,6 +4318,8 @@ model V1TeamSchedule {
   updatedAt        DateTime                    @updatedAt @map("updated_at")
   attendance       V1ScheduleAttendance[]
   guestRecruitment V1ScheduleGuestRecruitment?
+  /// 참석 투표로 연 팀 내 경기(자체전)가 이 일정을 쓰는 경우.
+  internalMatch    V1TeamInternalMatch?
 
   @@unique([teamId, teamMatchId], map: "v1_team_schedules_team_match_unique")
   @@index([teamId, startAt], map: "v1_team_schedules_team_start_idx")
@@ -4726,11 +4735,16 @@ model V1TeamInternalMatch {
   playedAt         DateTime  @map("played_at")
   /// 결과(점수) 를 처음 기록한 시각. null 이면 아직 결과 없음.
   resultRecordedAt DateTime? @map("result_recorded_at")
+  /// 참석 투표로 연 경기의 팀 일정(`V1TeamSchedule`). 참석 응답·마감·알림을 그 일정이 맡는다. null 이면 투표 없이 바로 짠 경기.
+  scheduleId       String?   @unique @map("schedule_id")
+  /// 팀 편성을 확정한 시각. null 이면 아직 참석 투표 중(편성 없음). 기본값이 now() 라 투표 없이 만든 경기·옛 경기는 편성 완료로 취급하고, 투표를 열 때만 null 을 명시한다.
+  formedAt         DateTime? @default(now()) @map("formed_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  team    V1Team                      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  sides   V1TeamInternalMatchSide[]
+  team     V1Team                      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  schedule V1TeamSchedule?             @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  sides    V1TeamInternalMatchSide[]
   players V1TeamInternalMatchPlayer[]
   goals   V1TeamInternalMatchGoal[]
 

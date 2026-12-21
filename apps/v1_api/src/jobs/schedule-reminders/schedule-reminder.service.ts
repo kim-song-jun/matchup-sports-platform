@@ -45,6 +45,9 @@ type GuestApplicationNotificationPayload = {
 
 /** 일정 생성·취소·시간 변경 알림(H1-schedule-*) outbox 행의 payload — team-schedules.service.ts 가 같은 트랜잭션에서 넣는다. */
 type ScheduleNoticePayload = { scheduleId: string; actorUserId: string };
+
+/** 비교용 — null 은 null 로, 시각은 밀리초로. */
+const instantOrNull = (value: Date | null): number | null => (value === null ? null : value.getTime());
 type ScheduleChangePayload = ScheduleNoticePayload & ScheduleTimeChange & { version: number };
 
 type ScheduleForNotice = {
@@ -57,6 +60,7 @@ type ScheduleForNotice = {
   state: string;
   visibility: string;
   cancelReason: string | null;
+  rsvpDeadlineAt: Date | null;
 };
 
 type ReminderEvent = {
@@ -247,6 +251,8 @@ export class ScheduleReminderService {
     const schedule = await this.loadScheduleForNotice(tx, change.scheduleId);
     if (schedule === null || schedule.state !== 'SCHEDULED') return;
     if (schedule.startAt.getTime() !== change.startAt.getTime() || schedule.endAt.getTime() !== change.endAt.getTime()) return;
+    // 마감이 바뀐 행이면 지금 마감도 이 행의 새 마감이어야 한다 — 그 뒤에 또 고쳤거나 되돌렸으면 건너뛴다.
+    if (change.rsvpDeadline !== undefined && instantOrNull(schedule.rsvpDeadlineAt) !== instantOrNull(change.rsvpDeadline.next)) return;
     if (await this.hasLaterUnsentChange(tx, claim.type, change)) return;
     if (await isScheduleOutsideLiveCompetition(tx, schedule.id)) return;
 
@@ -311,7 +317,7 @@ export class ScheduleReminderService {
   private async loadScheduleForNotice(tx: Prisma.TransactionClient, scheduleId: string): Promise<ScheduleForNotice | null> {
     const schedule = await tx.v1TeamSchedule.findUnique({
       where: { id: scheduleId },
-      select: { id: true, teamId: true, title: true, startAt: true, endAt: true, state: true, visibility: true, cancelReason: true },
+      select: { id: true, teamId: true, title: true, startAt: true, endAt: true, state: true, visibility: true, cancelReason: true, rsvpDeadlineAt: true },
     });
     if (schedule === null) return null;
     const team = await tx.v1Team.findUnique({ where: { id: schedule.teamId }, select: { name: true } });
@@ -485,7 +491,18 @@ export class ScheduleReminderService {
     if (typeof version !== 'number' || !Number.isInteger(version)) {
       throw new Error('Schedule change payload requires an integer version');
     }
-    return { ...base, ...times, version };
+    // 응답 마감이 바뀐 수정만 이 두 키를 싣는다(null = 마감 없음). 옛 행에는 없다.
+    if (!('rsvpDeadlineAt' in raw) || !('previousRsvpDeadlineAt' in raw)) return { ...base, ...times, version };
+    const deadline = (key: string): Date | null => {
+      const value = raw[key];
+      if (value === null) return null;
+      const parsed = typeof value === 'string' ? new Date(value) : null;
+      if (parsed === null || Number.isNaN(parsed.getTime())) {
+        throw new Error(`Schedule change payload requires a valid ${key}`);
+      }
+      return parsed;
+    };
+    return { ...base, ...times, version, rsvpDeadline: { previous: deadline('previousRsvpDeadlineAt'), next: deadline('rsvpDeadlineAt') } };
   }
 
   private guestApplicationPayload(payload: unknown): GuestApplicationNotificationPayload {

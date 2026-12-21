@@ -4,7 +4,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   useV1ApproveTeamJoinApplication,
-  useV1CancelTeamInvitation,
   useV1ChangeMembershipJersey,
   useV1ChangeTeamMembershipRole,
   useV1CreateTeamJoinApplication,
@@ -20,11 +19,9 @@ import {
   useV1RejectTeamJoinApplication,
   useV1RemoveTeamMembership,
   useV1ResolveChatRoom,
-  useV1SendTeamInvitation,
   useV1TeamCompetitionEntries,
   useV1TeamContactSummary,
   useV1TeamDetail,
-  useV1TeamInvitations,
   useV1TeamJoinEligibility,
   useV1TeamJoinApplications,
   useV1TeamMatches,
@@ -52,7 +49,7 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { teamSharePath } from '@/lib/team-share-route';
 import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/lib/v1-levels';
-import { isTeamAtCapacity, leagueStateLabel, sentInvitationStatusLabel, teamGenderRuleLabel, teamRecruitmentLabel, teamRoleLabel } from '@/lib/v1-status-labels';
+import { leagueStateLabel, teamGenderRuleLabel, teamRecruitmentLabel, teamRoleLabel } from '@/lib/v1-status-labels';
 import type { CursorPage, V1Team, V1TeamDetail, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
 import { firstSearchParam, TEAM_LIST_PAGE_SIZE, teamListContinuationPath, teamListQueryFilters, teamListSeedPath, toTeamSort, type CursorListSeed } from '@/lib/public-list-seed';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -66,7 +63,7 @@ import { buildTeamRecruitStrip, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, re
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
 import { applyRecruitStripAttribute, recruitStripSportKey, writeRecruitStripMemory } from '@/lib/teams-recruit-strip-hint';
 import { buildCoverOnlyUpdatePayload } from './teams-form-client';
-import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
+import { TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel, TeamShareResult } from './teams.types';
 import { getTeamDetailViewModel, getTeamListViewModel, getTeamMembersViewModel, getTeamStateViewModel } from './teams.view-model';
 import {
@@ -805,9 +802,9 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   );
 }
 
-/** 알림이 가입 신청·초대 탭을 직접 가리킨다(?tab=requests|invitations). 관리 권한이 없으면 화면은 멤버 목록만 그린다. */
+/** 알림이 가입 신청 탭을 직접 가리킨다(?tab=requests). 관리 권한이 없으면 화면은 멤버 목록만 그린다. */
 function membersTabFromQuery(value: string | null): TeamMembersViewModel['activeTab'] {
-  return value === 'requests' || value === 'invitations' ? value : 'members';
+  return value === 'requests' ? value : 'members';
 }
 
 export function TeamMembersPageClient({ teamId }: { teamId: string }) {
@@ -849,6 +846,11 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     window.history.replaceState(null, '', href);
   }
   const [activeTab, setActiveTab] = useState<TeamMembersViewModel['activeTab']>(() => membersTabFromQuery(searchParams.get('tab')));
+  // 초대 탭은 멤버 모으기 화면으로 옮겼다 — 예전 알림·북마크의 ?tab=invitations 는 그쪽으로 보낸다.
+  const legacyInvitationsTab = searchParams.get('tab') === 'invitations';
+  useEffect(() => {
+    if (legacyInvitationsTab) router.replace(`/teams/${teamId}/invite`);
+  }, [legacyInvitationsTab, router, teamId]);
   const team = useV1TeamDetail(teamId);
   const canViewMembers = Boolean(team.data?.canViewMembers);
   const members = useV1TeamMembers(teamId, { limit: 50 }, { enabled: canViewMembers });
@@ -874,9 +876,6 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   const removeMember = useV1RemoveTeamMembership(teamId);
   const approveApplication = useV1ApproveTeamJoinApplication(teamId);
   const rejectApplication = useV1RejectTeamJoinApplication(teamId);
-  const sendInvitation = useV1SendTeamInvitation(teamId);
-  const cancelInvitation = useV1CancelTeamInvitation(teamId);
-  const invitationsQuery = useV1TeamInvitations(teamId, { enabled: canManageInvitations });
   const leaveTeam = useV1LeaveTeam(teamId);
   const { confirm, ConfirmModal } = useConfirm();
   const { showToast, toast } = useToast();
@@ -885,14 +884,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fallback = getTeamMembersViewModel();
 
-  // 초대 폼 로컬 상태
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteMessage, setInviteMessage] = useState('');
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  // 아이템별 취소 pending (usePendingIds 주석에 단일 id 방식의 결함 설명)
-  const cancellingInvitations = usePendingIds();
   const approvingApplications = usePendingIds();
   const [approvingAll, setApprovingAll] = useState(false);
   // 이 화면에서 방금 승인한 신청 — 목록 조회에서 빠져도 "승인 완료"로 제자리에 남겨 결과를 보여 준다.
@@ -900,12 +892,6 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
 
   const memberItems = members.data?.items ?? [];
   const requestItems = applications.data?.items ?? [];
-  const invitationItems = invitationsQuery.data?.items ?? [];
-  const teamGoal = canManageInvitations ? team.data?.profile.memberGoalCount ?? null : null;
-  const inviteCapacityFull =
-    team.data && teamGoal !== null && isTeamAtCapacity({ memberCount: team.data.memberCount, memberGoalCount: teamGoal })
-      ? { memberCount: team.data.memberCount, memberGoalCount: teamGoal, editHref: `/teams/${teamId}/edit` }
-      : undefined;
   const viewerUserId = memberItems.find((member) => member.membershipId === viewerMembershipId)?.userId ?? null;
   const actionPending = changeRole.isPending || removeMember.isPending || rejectApplication.isPending || leaveTeam.isPending;
   const requestRows = mergeApprovedApplications(requestItems, approvedApplications);
@@ -1013,51 +999,10 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     }
   }
 
-  function handleSendInvitation() {
-    const email = inviteEmail.trim();
-    // 클라이언트 이메일 형식 검증
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setInviteError('올바른 이메일 형식을 입력해 주세요.');
-      return;
-    }
-    setInviteError(null);
-    setInviteSuccess(null);
-    sendInvitation.mutate(
-      { invitedEmail: email, message: inviteMessage.trim() || undefined },
-      {
-        onSuccess: (result) => {
-          if (result.alreadyInvited) {
-            setInviteSuccess('이미 초대한 사용자예요.');
-          } else {
-            setInviteSuccess('초대를 보냈어요.');
-            setInviteEmail('');
-            setInviteMessage('');
-          }
-        },
-        onError: (err) => {
-          const responseCode = err instanceof V1ApiError ? err.code : undefined;
-          if (responseCode === 'USER_NOT_FOUND') {
-            setInviteError('가입된 이메일을 찾을 수 없어요.');
-          } else if (responseCode === 'ALREADY_MEMBER') {
-            setInviteError('이미 팀 멤버예요.');
-          } else if (responseCode === 'VALIDATION_ERROR') {
-            setInviteError(invitationValidationMessage(err));
-          } else if (!isGloballyHandledError(err)) {
-            const raw = extractErrorMessage(err, '');
-            setInviteError(raw || '초대를 보내지 못했어요. 다시 시도해 주세요.');
-          }
-        },
-      },
-    );
-  }
-
   const tabs: TeamMembersViewModel['tabs'] = [
     { key: 'members', label: '멤버', count: members.data?.summary.memberCount ?? memberItems.length, onSelect: () => changeMemberLocation({ tab: 'members' }) },
     ...(canReviewApplications
       ? [{ key: 'requests' as const, label: '가입 신청', count: requestItems.length, onSelect: () => changeMemberLocation({ tab: 'requests' }) }]
-      : []),
-    ...(canManageInvitations
-      ? [{ key: 'invitations' as const, label: '초대', count: invitationItems.length, onSelect: () => changeMemberLocation({ tab: 'invitations' }) }]
       : []),
   ];
 
@@ -1077,7 +1022,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     actionError,
     soloOwner:
       viewerRole === 'owner' && members.data && members.data.summary.memberCount <= 1
-        ? { onInvite: () => setActiveTab('invitations'), dissolveHref: `/teams/${teamId}/dissolve` }
+        ? { inviteHref: `/teams/${teamId}/invite`, dissolveHref: `/teams/${teamId}/dissolve` }
         : undefined,
     selfNotice:
       !canManageMembers && viewerUserId !== null ? <MyUnavailabilityNotice teamId={teamId} userId={viewerUserId} /> : undefined,
@@ -1166,59 +1111,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
       requestItems.length >= 2
         ? { count: requestItems.length, pending: approvingAll, onSelect: () => void approveAll(requestItems) }
         : undefined,
-    invitations: canManageInvitations
-      ? {
-          gatherHref: `/teams/${teamId}/invite`,
-          capacityFull: inviteCapacityFull,
-          form: {
-            email: inviteEmail,
-            message: inviteMessage,
-            onEmailChange: (value) => {
-              setInviteEmail(value);
-              setInviteError(null);
-              setInviteSuccess(null);
-            },
-            onMessageChange: setInviteMessage,
-            onSubmit: handleSendInvitation,
-            submitting: sendInvitation.isPending,
-            error: inviteError,
-            successMessage: inviteSuccess,
-          },
-          items: invitationItems.map((inv) => ({
-            invitationId: inv.invitationId,
-            displayName: inv.invitedUser.displayName,
-            createdAt: inv.createdAt,
-            message: inv.message,
-            cancelPending: cancellingInvitations.has(inv.invitationId),
-            onCancel: () =>
-              confirmAction(
-                confirm,
-                { title: '초대 취소', message: `${inv.invitedUser.displayName}님에 대한 초대를 취소할까요?`, confirmLabel: '초대 취소', tone: 'danger' },
-                () => {
-                  cancellingInvitations.start(inv.invitationId);
-                  setActionError(null);
-                  cancelInvitation.mutate(
-                    { invitationId: inv.invitationId },
-                    {
-                      onSuccess: () => showToast(`${inv.invitedUser.displayName}님에 대한 초대를 취소했어요`),
-                      onError: (err) => setActionError(teamActionError(err, '초대를 취소하지 못했어요. 잠시 후 다시 시도해 주세요.')),
-                      onSettled: () => cancellingInvitations.finish(inv.invitationId),
-                    },
-                  );
-                },
-              ),
-          })),
-          pastItems: (invitationsQuery.data?.pastItems ?? []).map((inv) => ({
-            invitationId: inv.invitationId,
-            displayName: inv.invitedUser.displayName,
-            statusLabel: sentInvitationStatusLabel(inv.status),
-            closedAt: inv.closedAt,
-          })),
-          listLoading: invitationsQuery.isLoading,
-          listError: invitationsQuery.isError,
-          onRetry: () => void invitationsQuery.refetch(),
-        }
-      : undefined,
+    inviteHref: canManageInvitations ? `/teams/${teamId}/invite` : undefined,
   };
 
   if (team.isError || members.isError) return <TeamStatePageView model={getTeamStateViewModel('error')} />;
@@ -1272,31 +1165,6 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
 /** 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 화면 안 오류 줄에는 올리지 않는다(null). */
 function teamActionError(err: unknown, fallback: string): string | null {
   return isGloballyHandledError(err) ? null : teamErrorMessage(err, fallback);
-}
-
-/**
- * 초대 폼은 이메일과 메시지 두 필드를 보내므로 400 을 이메일 탓으로 싸잡으면 안 된다.
- * 서버 ValidationPipe(main.ts)는 details 에 `{ field, messages }` 배열을 담아 준다.
- * invitedEmail 의 제약은 DTO 가 한국어 메시지를 달아 두어 그대로 쓸 수 있다(형식·길이가
- * 서로 다른 안내를 낸다). message 의 @MaxLength 에는 메시지가 없어 영문이 오므로 여기서 쓴다.
- */
-function invitationValidationMessage(err: unknown): string {
-  const details = err instanceof V1ApiError ? err.details : undefined;
-  const entries = Array.isArray(details)
-    ? (details as Array<{ field?: unknown; messages?: unknown } | null>)
-    : [];
-
-  const emailDetail = entries.find((detail) => detail?.field === 'invitedEmail');
-  if (emailDetail) {
-    const [serverMessage] = Array.isArray(emailDetail.messages) ? emailDetail.messages : [];
-    return typeof serverMessage === 'string' && serverMessage.length > 0
-      ? serverMessage
-      : '이메일 형식을 확인해 주세요.';
-  }
-  if (entries.some((detail) => detail?.field === 'message')) {
-    return `초대 메시지는 ${INVITE_MESSAGE_MAX_LENGTH}자까지 쓸 수 있어요.`;
-  }
-  return '초대 내용을 다시 확인해 주세요.';
 }
 
 function buildTeamFilterSheet(

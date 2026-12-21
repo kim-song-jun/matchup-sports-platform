@@ -5,27 +5,45 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertBanner, Card, EmptyState, ErrorState, TextField } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useV1TeamDetail, useV1TeamMembers } from '@/hooks/use-v1-api';
-import { internalMatchErrorMessageUnlessGated, useCreateInternalMatch, usePreviewInternalMatch, type InternalMatchPreview } from '@/hooks/use-team-internal-matches';
+import { internalMatchErrorMessageUnlessGated, useCreateInternalMatch, useOpenInternalMatchVote, usePreviewInternalMatch } from '@/hooks/use-team-internal-matches';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { isTeamOperatorRole } from '@/lib/team-role';
+import { InternalMatchSidesEditor, moveInternalMatchPlayer, type InternalMatchSide } from './internal-match-sides-editor';
 
-const TEAM_COUNTS = [2, 3, 4] as const;
+export const INTERNAL_MATCH_TEAM_COUNTS = [2, 3, 4] as const;
 
-type Side = InternalMatchPreview['sides'][number];
+/** 마감을 따로 고르지 않았을 때 경기 6시간 전을 제안한다. 이미 지난 시각이면 비워 둔다. */
+const DEADLINE_SUGGEST_LEAD_MS = 6 * 60 * 60 * 1000;
+const suggestDeadline = (playedAtLocal: string): string => {
+  const startIso = kstDatetimeLocalToIso(playedAtLocal);
+  if (!startIso) return '';
+  const at = Date.parse(startIso) - DEADLINE_SUGGEST_LEAD_MS;
+  return at > Date.now() ? isoToKstDatetimeLocal(new Date(at).toISOString()) : '';
+};
 
-/** 팀 내 경기 만들기 — 팀원을 고르고 → 자동 편성 미리보기(다시 뽑기·직접 옮기기) → 확정. 팀장·매니저만. */
+type Mode = 'vote' | 'direct';
+
+/**
+ * 팀 내 경기 만들기 — 두 갈래다.
+ * 참석 투표 열기(팀 일정에 올라가고 팀원에게 알림이 간다. 팀 수는 마감하고 팀을 짤 때 정한다) /
+ * 투표 없이 바로 짜기(팀원을 고르고 → 자동 편성 미리보기 → 확정). 팀장·매니저만.
+ */
 export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) {
   const router = useRouter();
   const team = useV1TeamDetail(teamId);
   const members = useV1TeamMembers(teamId, { limit: 50 });
   const preview = usePreviewInternalMatch(teamId);
   const create = useCreateInternalMatch(teamId);
+  const openVote = useOpenInternalMatchVote(teamId);
 
+  const [mode, setMode] = useState<Mode>('vote');
   const [playedAt, setPlayedAt] = useState(() => isoToKstDatetimeLocal(new Date().toISOString()));
+  const [deadline, setDeadline] = useState('');
+  const [deadlineTouched, setDeadlineTouched] = useState(false);
   const [teamCount, setTeamCount] = useState<number>(2);
   const [selected, setSelected] = useState<string[]>([]);
   const [seed, setSeed] = useState(0);
-  const [sides, setSides] = useState<Side[] | null>(null);
+  const [sides, setSides] = useState<InternalMatchSide[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const teamPending = team.data === undefined && !team.isError;
@@ -42,6 +60,18 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
   const toggle = (userId: string) => setSelected((current) => (current.includes(userId) ? current.filter((id) => id !== userId) : [...current, userId]));
   const allSelected = memberList.length > 0 && selected.length === memberList.length;
 
+  function pickMode(next: Mode) {
+    setMode(next);
+    setError(null);
+    if (next === 'vote' && !deadlineTouched && !deadline) setDeadline(suggestDeadline(playedAt));
+  }
+
+  function changePlayedAt(value: string) {
+    setPlayedAt(value);
+    // 마감을 직접 고르기 전에는 시작을 바꾸면 제안도 따라간다.
+    if (!deadlineTouched) setDeadline(suggestDeadline(value));
+  }
+
   function runPreview(nextSeed: number) {
     setError(null);
     preview.mutate(
@@ -54,17 +84,24 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
   }
 
   function move(userId: string, toSideNumber: number) {
-    setSides((current) => {
-      if (!current) return current;
-      const player = current.flatMap((side) => side.players).find((p) => p.userId === userId);
-      if (!player) return current;
-      return current.map((side) => ({
-        ...side,
-        players: side.sideNumber === toSideNumber
-          ? [...side.players.filter((p) => p.userId !== userId), player]
-          : side.players.filter((p) => p.userId !== userId),
-      }));
-    });
+    setSides((current) => (current ? moveInternalMatchPlayer(current, userId, toSideNumber) : current));
+  }
+
+  function submitVote() {
+    const startIso = kstDatetimeLocalToIso(playedAt);
+    const deadlineIso = kstDatetimeLocalToIso(deadline);
+    if (!startIso) { setError('경기 일시를 입력해 주세요.'); return; }
+    if (!deadlineIso) { setError('참석 응답 마감을 입력해 주세요.'); return; }
+    if (Date.parse(deadlineIso) >= Date.parse(startIso)) { setError('응답 마감은 경기 시작보다 앞이어야 해요.'); return; }
+    if (Date.parse(deadlineIso) <= Date.now()) { setError('응답 마감이 이미 지났어요. 더 늦은 시각으로 골라 주세요.'); return; }
+    setError(null);
+    openVote.mutate(
+      { playedAt: startIso, rsvpDeadlineAt: deadlineIso },
+      {
+        onSuccess: (match) => router.replace(`/teams/${teamId}/internal-matches/${match.id}`),
+        onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '투표를 열지 못했어요.')),
+      },
+    );
   }
 
   function save() {
@@ -84,73 +121,101 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
   return (
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card>
-        <div className="tm-text-label" style={{ marginBottom: 16, color: 'var(--text-muted)' }}>경기 정보</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <TextField label="경기 일시" type="datetime-local" value={playedAt} onChange={(e) => setPlayedAt(e.target.value)} />
-          <div>
-            <div className="tm-text-label" style={{ marginBottom: 8 }}>몇 팀으로 나눌까요?</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {TEAM_COUNTS.map((count) => (
-                <button key={count} type="button" aria-pressed={teamCount === count} className={`tm-chip ${teamCount === count ? 'tm-chip-active' : ''}`} onClick={() => setTeamCount(count)}>
-                  {count}팀
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="tm-text-label" style={{ marginBottom: 12, color: 'var(--text-muted)' }}>어떻게 시작할까요?</div>
+        <div role="group" aria-label="시작 방법" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {([
+            { value: 'vote', title: '참석 투표 열기', sub: '응답 받은 뒤 팀 짜기' },
+            { value: 'direct', title: '투표 없이 바로 짜기', sub: '지금 모인 사람으로' },
+          ] as const).map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={mode === option.value}
+              className={`tm-chip ${mode === option.value ? 'tm-chip-active' : ''}`}
+              style={{ minHeight: 64, height: 'auto', display: 'grid', gap: 2, textAlign: 'left', padding: '10px 12px' }}
+              onClick={() => pickMode(option.value)}
+            >
+              <span className="tm-text-body-lg">{option.title}</span>
+              <span className="tm-text-caption">{option.sub}</span>
+            </button>
+          ))}
         </div>
       </Card>
 
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <div className="tm-text-label" style={{ color: 'var(--text-muted)' }}>참여 팀원 <span className="tab-num">{selected.length}</span>명</div>
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => setSelected(allSelected ? [] : memberList.map((member) => member.userId))}>
-            {allSelected ? '전체 해제' : '전체 선택'}
-          </button>
+        <div className="tm-text-label" style={{ marginBottom: 16, color: 'var(--text-muted)' }}>경기 정보</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <TextField label="경기 일시" type="datetime-local" value={playedAt} onChange={(e) => changePlayedAt(e.target.value)} />
+          {mode === 'vote' ? (
+            <>
+              <TextField label="참석 응답 마감" type="datetime-local" value={deadline} onChange={(e) => { setDeadlineTouched(true); setDeadline(e.target.value); }} />
+              <p className="tm-text-caption" style={{ margin: 0 }}>몇 팀으로 나눌지는 마감하고 팀을 짤 때 정해요.</p>
+            </>
+          ) : (
+            <div>
+              <div className="tm-text-label" style={{ marginBottom: 8 }}>몇 팀으로 나눌까요?</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {INTERNAL_MATCH_TEAM_COUNTS.map((count) => (
+                  <button key={count} type="button" aria-pressed={teamCount === count} className={`tm-chip ${teamCount === count ? 'tm-chip-active' : ''}`} onClick={() => setTeamCount(count)}>
+                    {count}팀
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="group" aria-label="참여 팀원">
-          {memberList.map((member) => (
-            <button key={member.userId} type="button" aria-pressed={selected.includes(member.userId)} className={`tm-chip ${selected.includes(member.userId) ? 'tm-chip-active' : ''}`} onClick={() => toggle(member.userId)}>
-              {member.displayName}
-            </button>
-          ))}
-        </div>
-        {members.data?.pageInfo.hasNext ? <p className="tm-text-caption" style={{ marginTop: 8 }}>팀원이 많아 앞의 50명만 보여요.</p> : null}
       </Card>
 
-      {error ? <AlertBanner tone="error" message={error} /> : null}
-
-      <button type="button" className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" disabled={selected.length < teamCount || preview.isPending} onClick={() => runPreview(0)}>
-        {preview.isPending ? '편성 중…' : '자동 편성하기'}
-      </button>
-      {selected.length < teamCount ? <p className="tm-text-caption">팀 수({teamCount}팀)보다 많은 팀원을 골라 주세요.</p> : null}
-
-      {sides ? (
-        <Card>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <div className="tm-text-label" style={{ color: 'var(--text-muted)' }}>편성 결과</div>
-            <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={preview.isPending} onClick={() => runPreview(seed + 1)}>다시 뽑기</button>
-          </div>
-          <p className="tm-text-caption" style={{ marginBottom: 12 }}>선수 옆 선택칸으로 다른 팀에 옮길 수 있어요. 다시 뽑으면 직접 옮긴 내용은 사라져요.</p>
-          {sides.map((side) => (
-            <div key={side.sideNumber} style={{ paddingTop: 12, marginTop: 12, borderTop: side.sideNumber === 1 ? 'none' : '1px solid var(--border)' }}>
-              <div className="tm-text-body-lg">{side.name} <span className="tm-text-caption tab-num">{side.players.length}명</span></div>
-              <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 6 }}>
-                {side.players.map((player) => (
-                  <li key={player.userId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span className="tm-text-body">{player.name}</span>
-                    <select className="tm-input" style={{ width: 'auto' }} aria-label={`${player.name} 팀 옮기기`} value={side.sideNumber} onChange={(e) => move(player.userId, Number(e.target.value))}>
-                      {sides.map((target) => <option key={target.sideNumber} value={target.sideNumber}>{target.name}</option>)}
-                    </select>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          <button type="button" className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" style={{ marginTop: 16 }} disabled={create.isPending} onClick={save}>
-            {create.isPending ? '저장 중…' : '확정하고 저장'}
+      {mode === 'vote' ? (
+        <>
+          <Card>
+            <div className="tm-text-body-lg">팀 일정에 올라가고 팀원에게 알려요</div>
+            <p className="tm-text-caption" style={{ margin: '4px 0 0' }}>마감 3시간 전에 아직 응답하지 않은 팀원에게 자동으로 한 번 더 알려요.</p>
+          </Card>
+          {error ? <AlertBanner tone="error" message={error} /> : null}
+          <button type="button" className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" disabled={openVote.isPending} onClick={submitVote}>
+            {openVote.isPending ? '여는 중…' : '참석 투표 열기'}
           </button>
-        </Card>
-      ) : null}
+        </>
+      ) : (
+        <>
+          <Card>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div className="tm-text-label" style={{ color: 'var(--text-muted)' }}>참여 팀원 <span className="tab-num">{selected.length}</span>명</div>
+              <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => setSelected(allSelected ? [] : memberList.map((member) => member.userId))}>
+                {allSelected ? '전체 해제' : '전체 선택'}
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="group" aria-label="참여 팀원">
+              {memberList.map((member) => (
+                <button key={member.userId} type="button" aria-pressed={selected.includes(member.userId)} className={`tm-chip ${selected.includes(member.userId) ? 'tm-chip-active' : ''}`} onClick={() => toggle(member.userId)}>
+                  {member.displayName}
+                </button>
+              ))}
+            </div>
+            {members.data?.pageInfo.hasNext ? <p className="tm-text-caption" style={{ marginTop: 8 }}>팀원이 많아 앞의 50명만 보여요.</p> : null}
+          </Card>
+
+          {error ? <AlertBanner tone="error" message={error} /> : null}
+
+          <button type="button" className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" disabled={selected.length < teamCount || preview.isPending} onClick={() => runPreview(0)}>
+            {preview.isPending ? '편성 중…' : '자동 편성하기'}
+          </button>
+          {selected.length < teamCount ? <p className="tm-text-caption">팀 수({teamCount}팀)보다 많은 팀원을 골라 주세요.</p> : null}
+
+          {sides ? (
+            <InternalMatchSidesEditor
+              sides={sides}
+              rerollPending={preview.isPending}
+              savePending={create.isPending}
+              saveLabel="확정하고 저장"
+              onReroll={() => runPreview(seed + 1)}
+              onMove={move}
+              onSave={save}
+            />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

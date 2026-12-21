@@ -744,6 +744,7 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     return {
       roomId, roomType: 'team', title: roomId, status: 'active', teamContact: null,
       linkedTarget: { type: 'team', id: 'team-1', title: roomId, route: null }, linkedTargetCancelled: false,
+      lastMessageAt: sentAt, createdAt: '2026-12-01T00:00:00.000Z',
       lastMessage: { messageId: lastId, contentPreview: lastId, sentAt }, unreadCount, pinned: false, muted: false, canLeave: false,
     };
   }
@@ -775,7 +776,7 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     // My own message from another tab moves the room but adds no unread count.
     listeners['chat:message'](event('mine-2', '2026-12-20T10:02:00.000Z', { senderUserId: me.userId }));
     await settle();
-    expect(list()?.items[0]).toMatchObject({ unreadCount: 3, lastMessage: { messageId: 'mine-2' } });
+    expect(list()?.items[0]).toMatchObject({ unreadCount: 3, lastMessageAt: '2026-12-20T10:02:00.000Z', lastMessage: { messageId: 'mine-2' } });
     expect(server.reads.list).toBe(1);
     cleanup();
   });
@@ -853,7 +854,7 @@ describe('chat:message 를 캐시에 바로 반영', () => {
 
       listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z', { content: '후기 올렸어요' }));
 
-      const moved = { unreadCount: 1, lastMessage: { messageId: 'b-1', contentPreview: '후기 올렸어요', sentAt: '2026-12-20T10:01:00.000Z' } };
+      const moved = { unreadCount: 1, lastMessageAt: '2026-12-20T10:01:00.000Z', lastMessage: { messageId: 'b-1', contentPreview: '후기 올렸어요', sentAt: '2026-12-20T10:01:00.000Z' } };
       expect(read({ section: 'active', limit: 50 })).toMatchObject({ endedCount: 2 });
       expect(read({ section: 'active', limit: 50 })?.items.map((item) => item.roomId)).toEqual(['room-1', 'room-9']);
       expect(read({ section: 'active', limit: 50 })?.items[0]).toMatchObject(moved);

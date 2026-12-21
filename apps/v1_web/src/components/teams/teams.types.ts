@@ -282,7 +282,7 @@ export type TeamFormViewModel = {
   };
 };
 
-/** 멤버 행의 ⋯ 시트 항목(H2 A-2). risky 는 '되돌리기 어려운 동작' 소제목 아래로 떨어진다. */
+/** 멤버 행의 ⋯ 시트 항목(H2 A-2). risky 는 시트 맨 아래로 내려간다(소제목 없음). */
 export type TeamMemberAction = {
   key: string;
   label: string;
@@ -315,15 +315,15 @@ export type TeamMembersViewModel = {
   teamName: string;
   /** Live viewer role from the team detail response; absent only in the loading fallback. */
   viewerRole?: string | null;
-  activeTab: 'members' | 'requests' | 'invitations';
-  tabs: Array<{ key: 'members' | 'requests' | 'invitations'; label: string; count: number; onSelect: () => void }>;
+  activeTab: 'members' | 'requests';
+  tabs: Array<{ key: 'members' | 'requests'; label: string; count: number; onSelect: () => void }>;
   summary: { total: number; managers: number; pending: number };
   /** 팀원 본인에게만 보이는 안내(내 결장 기간 등). 멤버 탭 위에 놓인다. */
   selfNotice?: ReactNode;
   /** 역할 변경·내보내기가 서버에서 거절됐을 때의 이유. 목록 위에 뜨고 화면으로 끌어온다. */
   actionError?: string | null;
   /** 팀장 혼자 남은 팀에서만(Task 180 H3 A-1) — 멤버 초대·팀 해체 입구. */
-  soloOwner?: { onInvite: () => void; dissolveHref: string };
+  soloOwner?: { inviteHref: string; dissolveHref: string };
   members: TeamMemberRowModel[];
   membersLoading?: boolean;
   requests: Array<{
@@ -342,39 +342,8 @@ export type TeamMembersViewModel = {
   requestsLoading?: boolean;
   /** 대기 중인 신청이 둘 이상일 때만 — 확인 창 한 번으로 전부 승인한다. */
   approveAll?: { count: number; pending: boolean; onSelect: () => void };
-  /** owner/manager 전용 — 보낸 초대 목록 + 초대 폼 */
-  invitations?: {
-    /** 초대 링크·여러 명 초대 화면(멤버 모으기) 입구 */
-    gatherHref?: string;
-    /** 정원이 찬 팀 — 이메일 초대와 초대 링크를 미리 막고 이유를 보여 준다(서버도 같은 규칙으로 409 TEAM_FULL). */
-    capacityFull?: { memberCount: number; memberGoalCount: number; editHref: string };
-    /** 이메일 입력 폼 */
-    form: {
-      email: string;
-      message: string;
-      onEmailChange: (value: string) => void;
-      onMessageChange: (value: string) => void;
-      onSubmit: () => void;
-      submitting: boolean;
-      error: string | null;
-      successMessage: string | null;
-    };
-    /** 보낸 pending 초대 목록 */
-    items: Array<{
-      invitationId: string;
-      displayName: string;
-      createdAt: string;
-      message: string | null;
-      cancelPending: boolean;
-      onCancel: () => void;
-    }>;
-    /** 최근 30일에 끝난 초대 — 수락·거절·취소(초대가 목록에서 사라진 이유) */
-    pastItems: Array<{ invitationId: string; displayName: string; statusLabel: string; closedAt: string }>;
-    listLoading: boolean;
-    /** 목록 조회 실패 여부 — true면 EmptyState 대신 에러+재시도 UI로 분기 */
-    listError: boolean;
-    onRetry: () => void;
-  };
+  /** owner/manager 전용 — 초대 링크·여러 명 초대·보낸 초대 목록이 있는 멤버 모으기 화면 주소. 멤버 관리 위쪽 「멤버 초대」 버튼이 간다. */
+  inviteHref?: string;
 };
 
 /**

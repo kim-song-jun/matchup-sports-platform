@@ -1456,7 +1456,7 @@ describe('NotificationsService', () => {
       ['team_owner_changed', { name: '새팀장' }, '팀장이 바뀌었어요', '"마포 FC" · 새 팀장은 새팀장님이에요.', '/teams/team-1'],
       ['team_membership_removed', {}, '팀에서 제외됐어요', '"마포 FC" · 이 팀의 일정과 채팅은 더 볼 수 없어요.', '/teams/team-1'],
       ['team_member_left', { name: '선수07', count: '9' }, '선수07님이 팀을 나갔어요', '"마포 FC" · 지금 멤버는 9명이에요.', '/teams/team-1/members'],
-      ['team_invitation_declined', { name: '선수17' }, '선수17님이 초대를 거절했어요', '"마포 FC" 팀 초대가 거절됐어요.', '/teams/team-1/members?tab=invitations'],
+      ['team_invitation_declined', { name: '선수17' }, '선수17님이 초대를 거절했어요', '"마포 FC" 팀 초대가 거절됐어요.', '/teams/team-1/invite'],
       ['team_recruitment_ending', {}, '팀원 모집이 3일 뒤 끝나요', '"마포 FC" · 계속 모집하려면 운영 메뉴에서 마감일을 바꿔 주세요.', '/teams/team-1'],
       ['team_recruitment_closed', { reason: '정원이 다 차서 모집을 끝냈어요.' }, '팀원 모집이 끝났어요', '"마포 FC" · 정원이 다 차서 모집을 끝냈어요.', '/teams/team-1'],
     ] as const)('%s', async (type, extra, title, body, deepLink) => {

@@ -35,6 +35,10 @@ function createFakePrisma(config: {
   leagues?: ReadonlyArray<{ id: string; title: string }>;
   tournamentDetails?: ReadonlyArray<{ teamMatchId: string; tournamentId: string; round: string }>;
   tournaments?: ReadonlyArray<{ id: string; title: string }>;
+  /** gameId → 공개 정책 mode. 적지 않은 경기는 LIVE, `null` 이면 정책 row 자체가 없다(fail-closed 확인용). */
+  policyModes?: Readonly<Record<string, string | null>>;
+  teams?: ReadonlyArray<{ id: string; name: string; recordsVisible: boolean; membersVisible?: boolean }>;
+  memberships?: ReadonlyArray<{ userId: string; teamId: string; status: 'active' | 'left' }>;
 }) {
   /** 서비스가 `where: { id: { in: [...] } }` 로만 조회하므로(N+1 금지 계약) 그 형태를 그대로 흉내낸다. */
   const findManyByIds = <T extends { id: string }>(rows: ReadonlyArray<T>) =>
@@ -84,7 +88,34 @@ function createFakePrisma(config: {
         ],
       ),
     },
-    v1Team: { findMany: jest.fn().mockResolvedValue([]) },
+    v1Team: {
+      findMany: jest.fn().mockImplementation((args: { where: { id: { in: readonly string[] } } }) =>
+        Promise.resolve((config.teams ?? []).filter((team) => args.where.id.in.includes(team.id))),
+      ),
+    },
+    v1GameVisibilityPolicy: {
+      findMany: jest.fn().mockImplementation((args: { where: { gameId: { in: readonly string[] } } }) =>
+        Promise.resolve(
+          args.where.gameId.in
+            .filter((gameId) => config.policyModes?.[gameId] !== null)
+            .map((gameId) => ({ gameId, mode: config.policyModes?.[gameId] ?? 'LIVE' })),
+        ),
+      ),
+    },
+    v1TeamMembership: {
+      findMany: jest.fn().mockImplementation((args: { where: { userId: string; status: string; teamId: { in: readonly string[] } } }) =>
+        Promise.resolve(
+          (config.memberships ?? [])
+            .filter(
+              (membership) =>
+                membership.userId === args.where.userId &&
+                membership.status === args.where.status &&
+                args.where.teamId.in.includes(membership.teamId),
+            )
+            .map((membership) => ({ teamId: membership.teamId })),
+        ),
+      ),
+    },
     // BE-5: 대회 제목과 리그 제목을 같은 테이블에서 읽는다 — `kind` 로 갈린다.
     v1Tournament: {
       findMany: jest.fn(async (args: { where: { kind?: string } }) =>
@@ -183,6 +214,7 @@ function tournamentAwardRow() {
     awardLabel: '베스트 플레이메이커',
     iconKey: 'star',
     teamName: '우리팀',
+    teamId: null,
     note: '결승전 2도움',
     createdAt: new Date('2026-08-10T00:00:00Z'),
     sortOrder: 0,
@@ -656,6 +688,187 @@ describe('PublicUserRecordsService', () => {
         }),
       }),
     );
+  });
+
+
+  describe('팀 필터·시즌 목록·팀이 가린 경기 (2026-12-21 마이페이지 팀별 내 기록)', () => {
+    const STRANGER = 'viewer-stranger';
+    const TEAM_B_MEMBER = 'viewer-team-b-member';
+
+    function withDate<T extends { resultRevision: { officialAt: Date } }>(row: T, iso: string): T {
+      return { ...row, resultRevision: { ...row.resultRevision, officialAt: new Date(iso) } };
+    }
+
+    /**
+     * A: team-a 친선 2026-08-10(공개) · B: team-b 리그 2026-08-12(팀이 기록 공개를 끔) ·
+     * C: team-a 친선 2026-08-14(경기 공개 정책 STATUS_ONLY) · D: team-a 친선 2025-06-01(공개).
+     */
+    function teamScenarioPrisma(overrides: { policyModes?: Record<string, string | null>; membersHiddenTeamIds?: string[] } = {}) {
+      const ids = ['a', 'b', 'c', 'd'];
+      return createFakePrisma({
+        links: ids.map((id) => ({ participantId: `participant-${id}`, linkId: `link-${id}`, userId: OWNER_ID })),
+        userConsents: [{ userId: OWNER_ID, state: 'GRANTED' }],
+        snapshots: [],
+        resultRows: [
+          withDate(sourcedResultRow({ suffix: 'a', participantId: 'participant-a', teamMatchId: 'tm-a' }), '2026-08-10T00:00:00Z'),
+          withDate(sourcedResultRow({ suffix: 'b', participantId: 'participant-b', teamMatchId: 'tm-b' }), '2026-08-12T00:00:00Z'),
+          withDate(sourcedResultRow({ suffix: 'c', participantId: 'participant-c', teamMatchId: 'tm-c' }), '2026-08-14T00:00:00Z'),
+          withDate(sourcedResultRow({ suffix: 'd', participantId: 'participant-d', teamMatchId: 'tm-d' }), '2025-06-01T00:00:00Z'),
+        ],
+        sides: [
+          { id: 'side-a', gameId: 'game-a', sideKey: 'HOME', teamId: 'team-a', displayNameSnapshot: null },
+          { id: 'side-b', gameId: 'game-b', sideKey: 'HOME', teamId: 'team-b', displayNameSnapshot: null },
+          { id: 'side-c', gameId: 'game-c', sideKey: 'HOME', teamId: 'team-a', displayNameSnapshot: null },
+          { id: 'side-d', gameId: 'game-d', sideKey: 'HOME', teamId: 'team-a', displayNameSnapshot: null },
+        ],
+        teamMatches: [
+          { id: 'tm-a', leagueId: null, tournamentId: null, deletedAt: null, tournament: null },
+          { id: 'tm-b', leagueId: 'league-1', tournamentId: 'league-1', deletedAt: null, tournament: { kind: 'regular_league' } },
+          { id: 'tm-c', leagueId: null, tournamentId: null, deletedAt: null, tournament: null },
+          { id: 'tm-d', leagueId: null, tournamentId: null, deletedAt: null, tournament: null },
+        ],
+        leagues: [{ id: 'league-1', title: '2026 서울 리그' }],
+        teams: [
+          { id: 'team-a', name: 'FC 한강', recordsVisible: true, membersVisible: !overrides.membersHiddenTeamIds?.includes('team-a') },
+          { id: 'team-b', name: '수요 풋살회', recordsVisible: false, membersVisible: !overrides.membersHiddenTeamIds?.includes('team-b') },
+        ],
+        memberships: [
+          { userId: OWNER_ID, teamId: 'team-a', status: 'active' },
+          { userId: TEAM_B_MEMBER, teamId: 'team-b', status: 'active' },
+        ],
+        policyModes: { 'game-c': 'STATUS_ONLY', ...overrides.policyModes },
+        viewerConsentState: 'GRANTED',
+      });
+    }
+
+    it('본인에게는 가려진 경기까지 다 보이고, 남에게 안 보이는 줄에 hiddenFromOthersByTeam 이 붙는다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, {}, OWNER_ID);
+      expect(result.items.map((item) => item.gameId).sort()).toEqual(['game-a', 'game-b', 'game-c', 'game-d']);
+      const flag = Object.fromEntries(result.items.map((item) => [item.gameId, (item as { hiddenFromOthersByTeam?: boolean }).hiddenFromOthersByTeam]));
+      expect(flag).toEqual({ 'game-a': false, 'game-b': true, 'game-c': true, 'game-d': false });
+    });
+
+    it('남에게는 팀이 기록 공개를 끈 팀의 경기와 경기 공개 정책이 막은 경기가 빠지고, 가렸다는 표시 필드도 없다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, {}, STRANGER);
+      expect(result.items.map((item) => item.gameId).sort()).toEqual(['game-a', 'game-d']);
+      expect(result.items.every((item) => !('hiddenFromOthersByTeam' in item))).toBe(true);
+      expect(result.summary.appearances).toBe(2);
+      // 가린 경기는 팀 목록·시즌별 경기 수에도 남지 않는다 — 숫자로 존재가 새지 않게.
+      expect(result.summary.byTeam.map((team) => team.teamId)).toEqual(['team-a']);
+      expect(result.seasonCounts.map((row) => [row.season, row.played])).toEqual([['2026', 1], ['2025', 1]]);
+    });
+
+    it('비로그인 조회도 남과 같다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, {}, undefined);
+      expect(result.items.map((item) => item.gameId).sort()).toEqual(['game-a', 'game-d']);
+    });
+
+    it('기록 공개를 끈 팀의 활동 멤버는 그 팀 경기를 본다 — 단 경기 공개 정책은 멤버에게도 적용된다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, {}, TEAM_B_MEMBER);
+      expect(result.items.map((item) => item.gameId).sort()).toEqual(['game-a', 'game-b', 'game-d']);
+    });
+
+    it('공개 정책 row 가 없는 경기는 남에게 안 보인다(fail-closed)', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma({ policyModes: { 'game-a': null } })).getRecords(OWNER_ID, {}, STRANGER);
+      expect(result.items.map((item) => item.gameId)).toEqual(['game-d']);
+    });
+
+    it('?teamId 는 목록과 요약을 그 팀으로 좁히되, 팀별 합계는 팀 필터와 무관하게 전부 준다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, { teamId: 'team-a' }, OWNER_ID);
+      expect(result.items.map((item) => item.gameId).sort()).toEqual(['game-a', 'game-c', 'game-d']);
+      expect(result.summary.appearances).toBe(3);
+      expect(result.summary.byType.friendly.appearances).toBe(3);
+      expect(result.summary.byType.league.appearances).toBe(0);
+      expect(result.summary.byTeam.map((team) => [team.teamId, team.appearances])).toEqual(
+        expect.arrayContaining([['team-a', 3], ['team-b', 1]]),
+      );
+    });
+
+    it('byTeam 은 팀 이름·지금 멤버 여부·구분별 경기 수를 싣는다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, {}, OWNER_ID);
+      const teamA = result.summary.byTeam.find((team) => team.teamId === 'team-a');
+      const teamB = result.summary.byTeam.find((team) => team.teamId === 'team-b');
+      expect(teamA).toMatchObject({ teamName: 'FC 한강', currentMember: true, appearances: 3, appearancesByType: { league: 0, tournament: 0, friendly: 3 } });
+      expect(teamB).toMatchObject({ teamName: '수요 풋살회', currentMember: false, appearances: 1, appearancesByType: { league: 1, tournament: 0, friendly: 0 } });
+    });
+
+    it('멤버 공개를 끈 팀의 currentMember 는 남에게 false 로 내리고, 본인에게는 실제 값을 준다', async () => {
+      const prisma = () => teamScenarioPrisma({ membersHiddenTeamIds: ['team-a'] });
+      const currentMemberOf = async (viewerId: string | undefined) =>
+        (await new PublicUserRecordsService(prisma()).getRecords(OWNER_ID, {}, viewerId)).summary.byTeam.find((team) => team.teamId === 'team-a')?.currentMember;
+      expect(await currentMemberOf(OWNER_ID)).toBe(true);
+      expect(await currentMemberOf(STRANGER)).toBe(false);
+      expect(await currentMemberOf(undefined)).toBe(false);
+    });
+
+    it('멤버 공개 팀의 currentMember 는 남에게도 실제 값이다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, {}, STRANGER);
+      expect(result.summary.byTeam.find((team) => team.teamId === 'team-a')?.currentMember).toBe(true);
+    });
+
+    it('?season 은 요약을 그 시즌으로 좁히지만 시즌 목록은 줄지 않는다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, { season: '2025' }, OWNER_ID);
+      expect(result.items.map((item) => item.gameId)).toEqual(['game-d']);
+      expect(result.summary.appearances).toBe(1);
+      expect(result.availableSeasons).toEqual(['2026', '2025']);
+      expect(result.seasonCounts.map((row) => [row.season, row.played])).toEqual([['2026', 3], ['2025', 1]]);
+      expect(result.summary.byTeam.map((team) => team.teamId)).toEqual(['team-a']);
+    });
+
+    it('팀을 고르면 시즌별 경기 수도 그 팀 기준이 되고, 0경기 시즌도 목록에 남는다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, { teamId: 'team-b' }, OWNER_ID);
+      expect(result.seasonCounts.map((row) => [row.season, row.played])).toEqual([['2026', 1], ['2025', 0]]);
+      expect(result.seasonCounts[0]?.byType).toEqual({ league: 1, tournament: 0, friendly: 0 });
+    });
+
+    it('수상은 수상 당시의 팀 id 로 거르므로 팀이 개명해도 그 팀의 옛 수상이 남는다 — 응답에 teamId 는 싣지 않는다', async () => {
+      const prisma = teamScenarioPrisma();
+      // team-a 의 지금 이름은 'FC 한강' 이지만 수상 스냅샷은 개명 전 이름이다.
+      (prisma.v1TournamentAward.findMany as jest.Mock).mockResolvedValue([
+        { ...tournamentAwardRow(), id: 'award-renamed', teamName: '옛 이름 FC', teamId: 'team-a' },
+        { ...tournamentAwardRow(), id: 'award-other', teamName: 'FC 한강', teamId: 'team-b' },
+      ]);
+      const result = await new PublicUserRecordsService(prisma).getRecords(OWNER_ID, { teamId: 'team-a' }, OWNER_ID);
+      expect(result.tournamentAwards.map((award) => award.id)).toEqual(['award-renamed']);
+      expect(result.tournamentAwards[0]).not.toHaveProperty('teamId');
+      expect(result.summary.tournamentAwardCount).toBe(1);
+    });
+
+    it('팀 id 가 비어 있는 옛 수상 행은 팀의 지금 이름과 같은 스냅샷일 때만 남는다', async () => {
+      const prisma = teamScenarioPrisma();
+      (prisma.v1TournamentAward.findMany as jest.Mock).mockResolvedValue([
+        { ...tournamentAwardRow(), id: 'legacy-same', teamName: 'FC 한강', teamId: null },
+        { ...tournamentAwardRow(), id: 'legacy-other', teamName: '수요 풋살회', teamId: null },
+        { ...tournamentAwardRow(), id: 'legacy-none', teamName: null, teamId: null },
+      ]);
+      const result = await new PublicUserRecordsService(prisma).getRecords(OWNER_ID, { teamId: 'team-a' }, OWNER_ID);
+      expect(result.tournamentAwards.map((award) => award.id)).toEqual(['legacy-same']);
+    });
+
+    it('팀을 고르지 않으면 팀 id 와 상관없이 수상이 전부 나온다', async () => {
+      const prisma = teamScenarioPrisma();
+      (prisma.v1TournamentAward.findMany as jest.Mock).mockResolvedValue([
+        { ...tournamentAwardRow(), id: 'a1', teamId: 'team-a' },
+        { ...tournamentAwardRow(), id: 'a2', teamId: null },
+      ]);
+      const result = await new PublicUserRecordsService(prisma).getRecords(OWNER_ID, {}, OWNER_ID);
+      expect(result.tournamentAwards.map((award) => award.id)).toEqual(['a1', 'a2']);
+    });
+
+    it('없는 팀 id 는 에러가 아니라 빈 결과다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, { teamId: 'team-unknown' }, OWNER_ID);
+      expect(result.items).toHaveLength(0);
+      expect(result.summary.appearances).toBe(0);
+      expect(result.tournamentAwards).toHaveLength(0);
+    });
+
+    it('경기·팀 조회는 전체 행을 단일 IN 으로 한 번씩만 읽는다(N+1 금지)', async () => {
+      const prisma = teamScenarioPrisma();
+      await new PublicUserRecordsService(prisma).getRecords(OWNER_ID, {}, STRANGER);
+      expect(prisma.v1GameSide.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.v1GameVisibilityPolicy.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.v1Team.findMany).toHaveBeenCalledTimes(1);
+    });
   });
 
 });

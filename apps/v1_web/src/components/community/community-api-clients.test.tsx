@@ -1368,6 +1368,8 @@ describe('ChatListPageClient — 취소된 개인매치 배지', () => {
     teamContact: null,
     linkedTarget: { type: 'match' as const, id: `m-${id}`, title, route: `/matches/m-${id}` },
     linkedTargetCancelled,
+    lastMessageAt: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
     lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
   });
 
@@ -1406,7 +1408,7 @@ describe('ChatListPageClient — 팀컨택 필터·배지', () => {
       fromTeam: { id: 'team-a', name: '가팀' }, toTeam: { id: 'team-b', name: '나팀' },
     },
     linkedTarget: { type: 'team_contact' as const, id: 'c1', title: '가팀', route: '/teams/team-a' },
-    lastMessage: null, unreadCount: 1, pinned: false, muted: false, mutedUntil: null,
+    lastMessageAt: null, createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 1, pinned: false, muted: false, mutedUntil: null,
   });
 
   beforeEach(() => {
@@ -1467,6 +1469,11 @@ describe('ChatListPageClient — 팀컨택 필터·배지', () => {
 
     expect(screen.queryByText('팀컨택 채팅방이 없어요')).not.toBeInTheDocument();
     expect(screen.queryByText(/^채팅방 0$/)).not.toBeInTheDocument();
+    // While archived rooms load, only room-row placeholders appear under the section — not the page skeleton.
+    const loading = screen.getAllByRole('region', { name: '종료된 컨택' })[0];
+    expect(loading).toHaveAttribute('aria-busy', 'true');
+    expect(document.querySelector('.tm-skeleton-page')).toBeNull();
+    expect(loading.querySelectorAll('[aria-hidden="true"] .tm-chat-row')).toHaveLength(3);
   });
 
   it('/chat 에 있는 채로 ?category=team_contact 로 바뀌면 필터가 따라온다', () => {

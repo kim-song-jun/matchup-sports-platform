@@ -261,6 +261,7 @@ describe('TournamentReviewsService — public competition reviews', () => {
 /** confirmed 등록 2건 — '레알마드리드'(김철수·이영희), '바르셀로나'(박지성) */
 const confirmedRegistrationRows = [
   {
+    teamId: 'team-real',
     team: { name: '레알마드리드' },
     players: [
       { userId: 'user-kim', realName: '김철수' },
@@ -268,6 +269,7 @@ const confirmedRegistrationRows = [
     ],
   },
   {
+    teamId: 'team-barca',
     team: { name: '바르셀로나' },
     players: [{ userId: 'user-park', realName: '박지성' }],
   },
@@ -788,7 +790,8 @@ describe('TournamentReviewsService — awards admin gate', () => {
 
     expect(prisma.v1TournamentAward.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ recipientUserId: 'user-kim', teamName: '레알마드리드' }),
+        // 제출한 팀명이 낡았어도 팀 id 는 확정 명단의 실제 소속 팀으로 남는다 — 개명해도 이어 붙이는 열쇠다.
+        data: expect.objectContaining({ recipientUserId: 'user-kim', teamName: '레알마드리드', teamId: 'team-real' }),
       }),
     );
   });
@@ -800,8 +803,8 @@ describe('TournamentReviewsService — awards admin gate', () => {
     prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
     prisma.v1Tournament.findFirst.mockResolvedValue({ id: 'tournament-1', deletedAt: null });
     prisma.v1TournamentRegistration.findMany.mockResolvedValue([
-      { team: { name: '레알마드리드' }, players: [{ userId: 'user-kim', realName: '김철수' }] },
-      { team: { name: '바르셀로나' }, players: [{ userId: 'user-kim', realName: '김철수' }] },
+      { teamId: 'team-real', team: { name: '레알마드리드' }, players: [{ userId: 'user-kim', realName: '김철수' }] },
+      { teamId: 'team-barca', team: { name: '바르셀로나' }, players: [{ userId: 'user-kim', realName: '김철수' }] },
     ]);
 
     await expect(

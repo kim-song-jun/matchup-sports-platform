@@ -153,6 +153,59 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
     expect(await changedRows()).toHaveLength(1);
   });
 
+  it('응답 마감만 바꿔도 변경 알림이 나가고, 시각과 함께 바꾸면 한 건에 둘 다 실린다', async () => {
+    const DAY = 24 * 60 * 60 * 1_000;
+    const HOUR = 60 * 60 * 1_000;
+    const startAt = new Date(Date.now() + 7 * DAY);
+    const endAt = new Date(startAt.getTime() + 2 * HOUR);
+    const deadline = new Date(startAt.getTime() - 24 * HOUR);
+    const created = (await service.create(
+      authUser(ids.owner),
+      ids.team,
+      {
+        title: '수요 연습', type: 'TRAINING', startAt: startAt.toISOString(), endAt: endAt.toISOString(), timezone: 'Asia/Seoul',
+        rsvpDeadlineAt: deadline.toISOString(),
+      },
+      `h1-deadline-create-${randomUUID()}`,
+    )) as { id: string };
+    const changedRows = () => prisma.v1OutboxEvent.findMany({ where: { aggregateId: created.id, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE } });
+    const edit = (expectedVersion: number, patch: Record<string, string>) =>
+      service.update(authUser(ids.owner), ids.team, created.id, { expectedVersion, ...patch }, `h1-deadline-${randomUUID()}`);
+
+    // 마감만 앞당겨도 팀원은 모르고 지나치면 안 되니 알린다.
+    const nextDeadline = new Date(deadline.getTime() - 6 * HOUR);
+    await edit(0, { rsvpDeadlineAt: nextDeadline.toISOString() });
+    const [row, ...rest] = await changedRows();
+    expect(rest).toHaveLength(0);
+    expect(row.payload).toMatchObject({
+      previousRsvpDeadlineAt: deadline.toISOString(),
+      rsvpDeadlineAt: nextDeadline.toISOString(),
+      startAt: startAt.toISOString(),
+      endAt: endAt.toISOString(),
+    });
+    await runOutbox(row.businessKey, (claim, tx) => handlers.scheduleChangedNotificationHandler(claim, tx));
+    const notices = await noticesFor(created.id, '일정 시간이 바뀌었어요');
+    expect(notices.length).toBeGreaterThan(0);
+    expect(notices[0].body).toContain('응답 마감 ');
+    expect(notices[0].body).not.toContain('종료 ');
+
+    // 같은 마감으로 다시 저장하면 바뀐 게 없어 새 행이 생기지 않는다.
+    await edit(1, { rsvpDeadlineAt: nextDeadline.toISOString() });
+    expect(await changedRows()).toHaveLength(1);
+
+    // 시각과 마감을 함께 바꾸면 한 건에 둘 다 싣는다. 앞선 알림이 아직 안 나갔으면 그 알림의 옛 마감을 이어받는다.
+    // (마감을 처음 값으로 되돌리면 알릴 변화가 없어 마감은 싣지 않는다 — 시각 변경과 같은 합치기 규칙이다.)
+    const nextStart = new Date(startAt.getTime() + HOUR);
+    const lastDeadline = new Date(deadline.getTime() - 12 * HOUR);
+    await edit(2, { startAt: nextStart.toISOString(), endAt: new Date(endAt.getTime() + HOUR).toISOString(), rsvpDeadlineAt: lastDeadline.toISOString() });
+    const latest = (await changedRows()).find((r) => r.businessKey.endsWith(':3'));
+    expect(latest?.payload).toMatchObject({
+      startAt: nextStart.toISOString(),
+      previousRsvpDeadlineAt: deadline.toISOString(),
+      rsvpDeadlineAt: lastDeadline.toISOString(),
+    });
+  });
+
   it('연달아 고치면 한 건으로 합쳐 처음 시각 → 마지막 시각을 알리고, 처음 시각으로 되돌리면 알리지 않는다', async () => {
     const DAY = 24 * 60 * 60 * 1_000;
     const HOUR = 60 * 60 * 1_000;

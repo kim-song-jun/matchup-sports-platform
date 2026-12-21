@@ -9,7 +9,7 @@ import { Card } from '@/components/v1-ui/primitives';
  * 팀장 혼자 남은 팀(Task 180 H3 A-1). 위임할 매니저가 없어 팀 나가기가 막힌 이유와,
  * 이어가기(멤버 초대)·그만두기(팀 해체) 두 갈래를 함께 보여 준다.
  */
-export function SoloOwnerCard({ onInvite, dissolveHref }: { onInvite: () => void; dissolveHref: string }) {
+export function SoloOwnerCard({ inviteHref, dissolveHref }: { inviteHref: string; dissolveHref: string }) {
   return (
     <Card pad={16} style={{ marginTop: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -35,9 +35,9 @@ export function SoloOwnerCard({ onInvite, dissolveHref }: { onInvite: () => void
         위임할 매니저가 없어 나갈 수 없어요. 팀을 해체하거나 멤버를 초대해 주세요.
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-        <button className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" type="button" onClick={onInvite}>
+        <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={inviteHref}>
           멤버 초대
-        </button>
+        </Link>
         <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={dissolveHref} style={{ color: 'var(--red700)' }}>
           팀 해체
         </Link>

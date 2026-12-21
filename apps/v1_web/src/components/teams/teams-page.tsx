@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { CSSProperties, FocusEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChartNoAxesColumn, ChevronDown, Lock, Users } from 'lucide-react';
+import { Check, ChartNoAxesColumn, ChevronDown, Lock, Plus, Users } from 'lucide-react';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
@@ -27,7 +27,6 @@ import { isTeamOperatorRole } from '@/lib/team-role';
 import { ReportMenu } from '@/components/report/report-menu';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
-import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { TeamScheduleCalendar } from './team-schedule-calendar';
 import { TeamRecruitStrip, TeamRecruitingStrip, TeamRecruitingStripSkeleton } from './team-recruiting';
 import {
@@ -70,7 +69,6 @@ import type {
 } from './teams.types';
 
 /** 서버 CreateTeamInvitationDto 의 `@MaxLength(200)` 과 같은 값이어야 한다. */
-export const INVITE_MESSAGE_MAX_LENGTH = 200;
 
 export const ACTIVITY_DAY_OPTIONS = [
   { value: 'mon', label: '월' },
@@ -1047,7 +1045,7 @@ export function TeamFormPageView({
                 <div>
                   <div className="tm-text-label">기록 공개</div>
                   <div className="tm-text-caption" style={{ marginTop: 4 }}>
-                    끄면 팀 전적 화면과 팀 선수 순위를 팀원만 볼 수 있어요. 선수가 직접 공개한 개인 기록과 대회·리그 결과는 꺼도 그대로 보여요.
+                    끄면 팀 전적 화면과 팀 선수 순위, 선수 개인 기록의 이 팀 경기를 팀원만 볼 수 있어요. 대회·리그 결과는 꺼도 그대로 보여요.
                   </div>
                 </div>
                 <button
@@ -1546,9 +1544,16 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
         {/* A안(2026-12-05 사용자 확정) — 목록 우선. 숫자 카드 3장은 360 에서 세로로 쌓여 첫 화면 절반을 차지했고 같은 숫자가
             아래 탭에도 있었다. 팀 이름 아래 한 줄 요약으로 줄이고, 가입 신청은 기다릴 때만 할 일 줄로 띄운다. */}
         <h2 className="tm-text-heading tm-hide-desktop">{model.teamName}</h2>
-        <p className="tm-text-caption tm-team-members-summary">
-          {`멤버 ${model.summary.total}명 · 팀장·매니저 ${model.summary.managers}명`}
-        </p>
+        <div className="tm-team-members-head">
+          <p className="tm-text-caption tm-team-members-summary">
+            {`멤버 ${model.summary.total}명 · 팀장·매니저 ${model.summary.managers}명`}
+          </p>
+          {canManageMembers && model.inviteHref ? (
+            <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={model.inviteHref} style={{ flex: 'none', minHeight: 44, gap: 4 }}>
+              <Plus size={16} aria-hidden="true" />멤버 초대
+            </Link>
+          ) : null}
+        </div>
         {model.selfNotice ? <div style={{ marginTop: 16 }}>{model.selfNotice}</div> : null}
         <ActionErrorNotice message={model.actionError} />
         {pendingTodo ? (
@@ -1577,8 +1582,6 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
           <TeamMembersSection members={model.members} loading={model.membersLoading} searchQuery={searchQuery} onSearchQueryChange={onSearchQueryChange} />
         ) : model.activeTab === 'requests' ? (
           <JoinRequestSection model={model} />
-        ) : model.invitations ? (
-          <InvitationSection invitations={model.invitations} />
         ) : null}
         {model.soloOwner && model.activeTab === 'members' ? <SoloOwnerCard {...model.soloOwner} /> : null}
       </div>
@@ -1661,182 +1664,6 @@ function ActionErrorNotice({ message }: { message?: string | null }) {
     <div ref={ref} tabIndex={-1} style={{ marginTop: 16 }}>
       <AlertBanner message={message} />
     </div>
-  );
-}
-
-function InvitationSection({ invitations }: { invitations: NonNullable<TeamMembersViewModel['invitations']> }) {
-  const { gatherHref, capacityFull, form, items, pastItems, listLoading, listError, onRetry } = invitations;
-  const capacityNoticeId = useId();
-  const formLocked = form.submitting || Boolean(capacityFull);
-
-  return (
-    <section className="tm-member-section">
-      {capacityFull ? (
-        <div id={capacityNoticeId} style={{ marginBottom: 16 }}>
-          <AlertBanner
-            tone="warning"
-            message={`정원 ${capacityFull.memberCount}/${capacityFull.memberGoalCount}명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.`}
-          />
-          <Link className="tm-btn tm-btn-md tm-btn-neutral" href={capacityFull.editHref} style={{ marginTop: 8, minHeight: 44 }}>정원 바꾸기</Link>
-        </div>
-      ) : null}
-      {gatherHref && capacityFull ? (
-        <div className="tm-card tm-team-shortcut" aria-disabled="true" style={{ marginBottom: 20, opacity: 0.55 }}>
-          <span className="tm-text-label">초대 링크·여러 명 초대</span>
-          <span className="tm-text-caption">정원이 다 차서 지금은 쓸 수 없어요.</span>
-        </div>
-      ) : gatherHref ? (
-        <Link className="tm-card tm-pressable tm-team-shortcut" href={gatherHref} style={{ marginBottom: 20 }}>
-          <span className="tm-text-label">초대 링크·여러 명 초대</span>
-          <span className="tm-text-caption">단톡방에 링크를 올리거나 여러 명을 한 번에 불러요.</span>
-        </Link>
-      ) : null}
-      <div className="tm-text-label">이메일로 초대</div>
-      <div className="tm-text-caption" style={{ marginTop: 3 }}>이메일 주소로 팀원을 직접 초대할 수 있어요.</div>
-
-      {/* 초대 폼 */}
-      <Card pad={16} style={{ marginTop: 12 }}>
-        <form
-          className="tm-invitation-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            form.onSubmit();
-          }}
-        >
-          <div className="tm-invitation-form-row">
-            <label htmlFor="invite-email" className="tm-text-label tm-invitation-form-label">
-              이메일
-            </label>
-            <input
-              id="invite-email"
-              className="tm-input"
-              type="email"
-              value={form.email}
-              placeholder="example@email.com"
-              autoComplete="email"
-              onChange={(event) => form.onEmailChange(event.target.value)}
-              disabled={formLocked}
-              aria-describedby={form.error ? 'invite-email-error' : capacityFull ? capacityNoticeId : undefined}
-              aria-invalid={form.error ? true : undefined}
-              style={{ minHeight: 44 }}
-            />
-          </div>
-          <div className="tm-invitation-form-row">
-            <label htmlFor="invite-message" className="tm-text-label tm-invitation-form-label">
-              메시지
-              <span className="tm-text-caption" style={{ fontWeight: 400, marginLeft: 4 }}>(선택)</span>
-            </label>
-            <textarea
-              id="invite-message"
-              className="tm-input"
-              value={form.message}
-              placeholder="함께 하고 싶은 이유를 적어 보세요."
-              rows={3}
-              maxLength={INVITE_MESSAGE_MAX_LENGTH}
-              onChange={(event) => form.onMessageChange(event.target.value)}
-              disabled={formLocked}
-              style={{ resize: 'none', lineHeight: 1.5 }}
-            />
-          </div>
-          {form.error ? (
-            <div id="invite-email-error" className="tm-text-caption" role="alert" style={{ color: 'var(--red700)' }}>
-              {form.error}
-            </div>
-          ) : null}
-          {form.successMessage ? (
-            <div className="tm-text-caption" role="status" style={{ color: 'var(--green700)' }}>
-              {form.successMessage}
-            </div>
-          ) : null}
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button
-              className="tm-btn tm-btn-md tm-btn-primary"
-              type="submit"
-              disabled={formLocked}
-              aria-describedby={capacityFull ? capacityNoticeId : undefined}
-              style={{ minHeight: 44, minWidth: 100 }}
-            >
-              {form.submitting ? '보내는 중…' : '초대 보내기'}
-            </button>
-          </div>
-        </form>
-      </Card>
-
-      {/* 보낸 초대 목록 */}
-      <div className="tm-text-label" style={{ marginTop: 20 }}>보낸 초대</div>
-      <div className="tm-text-caption" style={{ marginTop: 3, marginBottom: 12 }}>아직 수락되지 않은 초대예요.</div>
-      {listLoading ? (
-        <div style={{ display: 'grid', gap: 12 }} aria-busy="true" aria-label="초대 목록 불러오는 중">
-          {[0, 1].map((i) => (
-            <div key={i} className="tm-review-skeleton" style={{ height: 64, borderRadius: 'var(--radius-field)' }} aria-hidden="true" />
-          ))}
-        </div>
-      ) : listError ? (
-        <EmptyState
-          title="초대 목록을 불러오지 못했어요"
-          sub="잠시 후 다시 시도해 주세요."
-          cta="다시 시도"
-          onCta={onRetry}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState illustration={{ name: 'chat-empty' }} title="보낸 초대가 없어요" sub="이메일로 팀원을 초대하면 여기에 표시돼요." />
-      ) : (
-        <div style={{ display: 'grid', gap: 12 }}>
-          {items.map((item) => (
-            <div key={item.invitationId} className="tm-invitation-card">
-              <div className="tm-invitation-card-head">
-                <UserAvatar size={40} className="tm-member-initial" />
-                <div className="tm-invitation-meta">
-                  <span className="tm-invitation-meta-name">{item.displayName}</span>
-                  <span className="tm-invitation-meta-date">{formatTournamentDateTimeShort(item.createdAt) ?? '날짜 미정'} 초대</span>
-                </div>
-                {/* 비색상 지표: 텍스트 '초대 중' 병기 */}
-                <span className="tm-invitation-status tm-invitation-status-pending" aria-label="초대 상태: 초대 중">
-                  초대 중
-                </span>
-              </div>
-              {item.message ? (
-                <div className="tm-invitation-message">{item.message}</div>
-              ) : null}
-              <div className="tm-invitation-actions">
-                <button
-                  className="tm-btn tm-btn-sm tm-btn-danger"
-                  type="button"
-                  disabled={item.cancelPending}
-                  onClick={item.onCancel}
-                  aria-label={`${item.displayName}님 초대 취소`}
-                  style={{ minHeight: 44 }}
-                >
-                  {item.cancelPending ? '취소 중…' : '초대 취소'}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 지난 초대 — 목록에서 사라진 초대가 왜 없어졌는지(수락·거절·취소) 최근 30일만 남긴다 */}
-      {!listLoading && !listError && pastItems.length > 0 ? (
-        <>
-          <div className="tm-text-label" style={{ marginTop: 20 }}>지난 초대</div>
-          <div className="tm-text-caption" style={{ marginTop: 3, marginBottom: 12 }}>최근 30일에 끝난 초대예요.</div>
-          <ul aria-label="지난 초대" style={{ display: 'grid', gap: 12, listStyle: 'none', margin: 0, padding: 0 }}>
-            {pastItems.map((item) => (
-              <li key={item.invitationId} className="tm-invitation-card">
-                <div className="tm-invitation-card-head">
-                  <UserAvatar size={40} className="tm-member-initial" />
-                  <div className="tm-invitation-meta">
-                    <span className="tm-invitation-meta-name">{item.displayName}</span>
-                    <span className="tm-invitation-meta-date">{formatTournamentDateTimeShort(item.closedAt) ?? '날짜 미정'}</span>
-                  </div>
-                  <span className="tm-badge tm-badge-grey">{item.statusLabel}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </section>
   );
 }
 

@@ -11041,6 +11041,61 @@ textarea.tm-chat-input-placeholder::placeholder {
   color: inherit;
 }
 
+/* 내 팀 카드 + 아래 「내 기록」 한 줄(2026-12-21) — 테두리는 묶음이 갖고, 카드와 줄은 얇은 선으로 나눈다. */
+.tm-my-team-block {
+  border: 1px solid var(--grey100);
+  border-radius: var(--radius-container);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.tm-my-team-block > .tm-my-team-card {
+  border: 0;
+  border-radius: 0;
+}
+
+.tm-my-team-record {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: 0 16px;
+  border-top: 1px solid var(--grey100);
+  background: var(--grey50);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-my-team-record:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: -2px;
+}
+
+.tm-my-team-record-label {
+  flex: none;
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.tm-my-team-record-value {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-my-team-record-value.is-empty {
+  font-weight: 500;
+  color: var(--text-caption);
+}
+
+.tm-my-team-record-skeleton {
+  height: 48px;
+  border-top: 1px solid var(--grey100);
+}
+
 .tm-my-team-hero {
   display: grid;
   gap: 12px;
@@ -14817,6 +14872,120 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   grid-template-columns: 1fr 2fr;
   gap: var(--spacing-2);
   margin-top: var(--spacing-6);
+}
+
+/* 필터 시트의 선택 칸(팀·시즌) — 누르면 칸 아래로 목록이 열리고, 고르면 닫힌다. 목록 줄은 위 시즌 줄(.tm-team-records-season-row)을 그대로 쓴다. */
+.tm-record-dd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.tm-record-dd-field {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: 0 var(--spacing-4);
+  border: 1px solid var(--grey200);
+  border-radius: var(--radius-field);
+  background: var(--card-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.tm-record-dd-field.is-open {
+  border-color: var(--blue500);
+}
+
+.tm-record-dd-field:disabled {
+  background: var(--grey50);
+  cursor: default;
+}
+
+.tm-record-dd-field:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-record-dd-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-record-dd-field:disabled .tm-record-dd-value {
+  color: var(--text-caption);
+}
+
+.tm-record-dd-count {
+  flex: none;
+  font-size: var(--font-size-body-sm);
+  color: var(--text-muted);
+}
+
+.tm-record-dd-chevron {
+  flex: none;
+  color: var(--text-caption);
+  transition: transform 120ms ease;
+}
+
+.tm-record-dd-field.is-open .tm-record-dd-chevron {
+  transform: rotate(180deg);
+}
+
+.tm-record-dd-list {
+  max-height: 264px;
+  overflow-y: auto;
+}
+
+.tm-record-dd-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-record-dd-field,
+  .tm-record-dd-chevron {
+    transition: none;
+  }
+}
+
+/* 활동 기록 — 고른 팀이 지금은 소속이 아닐 때 붙는 한 줄 안내 */
+.tm-record-left-note {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-field);
+  background: var(--grey50);
+  font-size: var(--font-size-body-sm);
+  color: var(--text-muted);
+}
+
+/* 활동 기록 맨 아래 — 고른 팀의 팀 기록으로 가는 링크 */
+.tm-record-team-link {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  border: 1px solid var(--grey200);
+  border-radius: var(--radius-field);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--text-strong);
+  text-decoration: none;
 }
 
 /* 명예의 전당 — 득점왕·도움왕·철강왕 세 칸('색 머리띠'). 칸 전체가 전체 순위 시트를 여는 버튼이다. */

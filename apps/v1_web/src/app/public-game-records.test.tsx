@@ -634,7 +634,6 @@ describe('UserRecordsContent — 종류 탭 (Task 166 BE-4)', () => {
       <UserRecordsContent
         data={{ ...legacy, summary: summaryWithoutByType } as typeof legacy}
         activeType="league"
-        onChangeType={vi.fn()}
       />,
     );
 
@@ -642,18 +641,8 @@ describe('UserRecordsContent — 종류 탭 (Task 166 BE-4)', () => {
     expect(screen.getByText('12')).toBeInTheDocument();
   });
 
-  it('팀 전적과 같은 순서로 전체·대회·리그·친선 탭을 배치한다', () => {
-    render(<UserRecordsContent data={withByType()} activeType="all" onChangeType={vi.fn()} />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      '전체',
-      '대회',
-      '리그',
-      '친선',
-    ]);
-  });
-
   it('리그 탭을 고르면 KPI 가 summary.byType.league 값으로 바뀐다 (전체로 새로 계산하지 않는다)', () => {
-    render(<UserRecordsContent data={withByType()} activeType="league" onChangeType={vi.fn()} />);
+    render(<UserRecordsContent data={withByType()} activeType="league" />);
     // 숫자는 서로 겹치지 않게 골랐다 — KPIStat 이 값만 렌더해서, 다른 카드(매치 MVP 2,
     // 대회 수상 1)와 같은 숫자면 getByText 가 "여러 요소 매치" 로 실패한다.
     expect(screen.getByText('4')).toBeInTheDocument(); // 엔트리 = byType.league.appearances
@@ -664,7 +653,7 @@ describe('UserRecordsContent — 종류 탭 (Task 166 BE-4)', () => {
   });
 
   it('전체 탭이면 KPI 가 summary(전체 기준) 그대로다', () => {
-    render(<UserRecordsContent data={withByType()} activeType="all" onChangeType={vi.fn()} />);
+    render(<UserRecordsContent data={withByType()} activeType="all" />);
     expect(screen.getByText('12')).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
   });
@@ -673,14 +662,9 @@ describe('UserRecordsContent — 종류 탭 (Task 166 BE-4)', () => {
     // 전체 문구("아직 등록된 경기 기록이 없어요")를 그대로 쓰면, 다른 종류의 기록이
     // 있는데도 "기록이 없다" 로 읽힌다.
     render(
-      <UserRecordsContent data={makeUserRecords({ items: [] })} activeType="friendly" onChangeType={vi.fn()} />,
+      <UserRecordsContent data={makeUserRecords({ items: [] })} activeType="friendly" />,
     );
     expect(screen.getByText('아직 친선 경기가 없어요')).toBeInTheDocument();
-  });
-
-  it('onChangeType 을 안 넘기면 탭을 그리지 않는다 — 탭 없이 쓰는 화면 회귀', () => {
-    render(<UserRecordsContent data={withByType()} />);
-    expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
 });
 
@@ -824,7 +808,6 @@ describe('UserRecordsContent — 본인 전용 공개 안내 배너', () => {
       <UserRecordsContent
         data={makeUserRecords({ viewerIsOwner: true, consentGranted: false, items: [] })}
         activeType="league"
-        onChangeType={vi.fn()}
       />,
     );
     expect(screen.getByText('이 기록은 아직 나에게만 보여요')).toBeInTheDocument();

@@ -94,6 +94,7 @@ import {
 } from './my-page';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
+import { usePublicUserRecordsOverview } from '@/components/public-game-records/use-public-game-records';
 import type { MyHomeViewModel, MyInvitationItem, MyJoinApplicationItem, MyJoinApplicationsViewModel, MyTeam, MyTeamsViewModel } from './my.types';
 import { myActivitySections, settingsModel } from './my.view-model';
 import { RECORD_CONSENT_POLICY_HASH } from '@/lib/record-consent';
@@ -214,6 +215,10 @@ export function MyPlayerCardPageClient() {
 
 export function MyTeamsPageClient() {
   const query = useV1MyTeams();
+  // 카드 아래 「내 기록」 한 줄 — 활동 기록과 같은 응답의 팀별 합계를 읽는다. 조회가 실패해도 팀 목록은 그대로 보여 준다.
+  const profile = useV1Profile();
+  const myUserId = profile.data?.userId ?? '';
+  const recordsQuery = usePublicUserRecordsOverview(myUserId);
 
   // 로딩 중: 데이터가 아직 없는데 KPI 0/0/0 + "소속 팀이 없어요" 빈 상태를 그대로 그리면
   // 실제로 소속 팀이 없는 것처럼 보인다 — 스켈레톤으로 로딩 중임을 명시한다.
@@ -231,6 +236,19 @@ export function MyTeamsPageClient() {
   const model: MyTeamsViewModel = {
     teams,
     summary: buildTeamSummary(teams),
+    records:
+      myUserId === '' || recordsQuery.isError
+        ? null
+        : {
+            loading: recordsQuery.isPending,
+            userId: myUserId,
+            byTeamId: new Map(
+              (recordsQuery.data?.summary.byTeam ?? []).map((team) => [
+                team.teamId,
+                { appearances: team.appearances, goals: team.goals, assists: team.assists },
+              ]),
+            ),
+          },
     dissolvedSection: <MyDissolvedTeamsSection />,
   };
 

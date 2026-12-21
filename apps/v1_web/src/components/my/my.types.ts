@@ -137,8 +137,13 @@ export type MyTeam = {
   description: string;
 };
 
+/** 내 팀 카드 아래 「내 기록」 한 줄 — 그 팀에서 뛴 공식 경기의 합계(활동 기록과 같은 기준). */
+export type MyTeamRecordLine = { appearances: number; goals: number; assists: number };
+
 export type MyTeamsViewModel = {
   teams: MyTeam[];
+  /** 팀별 내 기록. `null`·미전달이면(조회 실패 등) 카드에 줄을 그리지 않는다. 팀 id 가 없는 팀은 아직 뛴 경기가 없다. */
+  records?: { loading: boolean; userId: string; byTeamId: ReadonlyMap<string, MyTeamRecordLine> } | null;
   summary: Array<{ label: string; value: number | string; unit?: string }>;
   /** 소속 팀 아래 "해체한 팀"(Task 180 H3) — 스스로 조회하는 섹션이라 노드로 받는다. */
   dissolvedSection?: ReactNode;

@@ -139,35 +139,43 @@ export type ChatCatchUpParams = { limit: number; cursor: string; direction: 'aft
 /** `direction=after` pages one catch-up reads; a longer gap goes to a full refetch. */
 export const CHAT_CATCH_UP_MAX_PAGES = 3;
 
+/** Most read counts one `receiptsFrom` request returns: the API's cap, newest messages first. */
+export const CHAT_RECEIPTS_LIMIT = 100;
+
+/** Whether the message has a read count of its own: the viewer's, not a system line. */
+const hasReadCount = (item: V1ChatMessage) => item.mine && item.messageType !== 'system';
+
 /**
- * The oldest of the viewer's messages on the page. Read ones count too: someone who joins a room that shows its whole
- * history makes them unread again.
+ * Where the read counts to refresh start: the oldest of the viewer's newest {@link CHAT_RECEIPTS_LIMIT} loaded messages
+ * on any page, so a count on an older page is refreshed too; own messages further back keep theirs until the next full
+ * re-read. Read ones count: someone who joins a room that shows its whole history makes them unread again.
  */
-function oldestOwnMessage(page: ChatMessagePage): string | undefined {
-  for (let index = page.items.length - 1; index >= 0; index -= 1) {
-    const item = page.items[index];
-    if (item.mine && item.messageType !== 'system') return item.messageId;
-  }
-  return undefined;
+function receiptsStart(data: ChatMessagePages): string | undefined {
+  const own = flattenChatPages(data).filter(hasReadCount);
+  return own[Math.max(own.length - CHAT_RECEIPTS_LIMIT, 0)]?.messageId;
 }
+
+/** A catch-up: the newest page, and the receipts to apply to the pages after it (`applyOlderChatReceipts`). */
+export type ChatCaughtUp = { newest: ChatMessagePage; receipts: V1ChatMessageReceipt[] };
 
 /**
  * The newest page brought up to date by reading only what follows its newest message (`direction=after`), with the
- * read counts of the viewer's unread messages on it refreshed in the same request (`receiptsFrom`). The page keeps its
- * cursor, so every older page is served from the cache unchanged. Null when a full refetch is needed instead: an
- * empty room, more than {@link CHAT_CATCH_UP_MAX_PAGES} pages of new messages, or receipts missing from the answer or
- * not naming every loaded own message in the window. `'safety-changed'` when the viewer's blocks changed since the
- * newest page was read: appending cannot take back messages that are hidden now, so the caller resets the room.
+ * read counts of the viewer's newest loaded messages, on every loaded page, refreshed in the same request
+ * (`receiptsFrom`). The page keeps its cursor, so every older page is served from the cache unchanged — but for the
+ * counts in `receipts`. Null when a full refetch is needed instead: an empty room, more than
+ * {@link CHAT_CATCH_UP_MAX_PAGES} pages of new messages, or receipts missing from the answer or not naming every
+ * loaded own message in the window. `'safety-changed'` when the viewer's blocks changed since the newest page was
+ * read: appending cannot take back messages that are hidden now, so the caller resets the room.
  */
 export async function catchUpNewestChatPage(
   data: ChatMessagePages,
   read: (params: ChatCatchUpParams) => Promise<ChatCatchUpPage>,
   limit: number,
-): Promise<ChatMessagePage | 'safety-changed' | null> {
+): Promise<ChatCaughtUp | 'safety-changed' | null> {
   const newest = data.pages[0];
   const newestId = newest?.items[0]?.messageId;
   if (!newestId) return null;
-  const receiptsFrom = oldestOwnMessage(newest);
+  const receiptsFrom = receiptsStart(data);
   const arrived: V1ChatMessage[] = [];
   let receipts: V1ChatMessageReceipt[] = [];
   const versions = chatSafetyVersions(newest.safetyVersion);
@@ -176,32 +184,54 @@ export async function catchUpNewestChatPage(
     const page = await read({ limit, cursor, direction: 'after', ...(pageNo === 0 && receiptsFrom ? { receiptsFrom } : {}) });
     if (versions.changed(page)) return 'safety-changed';
     if (pageNo === 0 && receiptsFrom) {
-      if (!page.receipts || !coversOwnMessages(newest, receiptsFrom, page.receipts)) return null;
+      if (!page.receipts || !coversOwnMessages(data, receiptsFrom, page.receipts)) return null;
       receipts = page.receipts;
     }
     arrived.push(...page.items);
     const next = page.pageInfo?.hasNext ? page.pageInfo.nextCursor : null;
-    if (!next) return { ...withArrivals(newest, arrived, receipts), safetyVersion: versions.current };
+    if (!next) return { newest: { ...withArrivals(newest, arrived, receipts), safetyVersion: versions.current }, receipts };
     cursor = next;
   }
   return null;
 }
 
 /** Whether `receipts` names every loaded own message from `receiptsFrom` up (the server returns at most 100). */
-function coversOwnMessages(newest: ChatMessagePage, receiptsFrom: string, receipts: V1ChatMessageReceipt[]): boolean {
+function coversOwnMessages(data: ChatMessagePages, receiptsFrom: string, receipts: V1ChatMessageReceipt[]): boolean {
   const named = new Set(receipts.map((receipt) => receipt.messageId));
-  const end = newest.items.findIndex((item) => item.messageId === receiptsFrom);
-  return newest.items.slice(0, end + 1).every((item) => !item.mine || item.messageType === 'system' || named.has(item.messageId));
+  const loaded = flattenChatPages(data);
+  return loaded.slice(loaded.findIndex((item) => item.messageId === receiptsFrom)).every((item) => !hasReadCount(item) || named.has(item.messageId));
+}
+
+/** `items` with the counts of the messages `receipts` names; the array itself when none differs. */
+function withReadCounts(items: V1ChatMessage[], receipts: V1ChatMessageReceipt[]): V1ChatMessage[] {
+  const counts = new Map(receipts.map((receipt) => [receipt.messageId, receipt.unreadCount] as const));
+  let changed = false;
+  const updated = items.map((item) => {
+    const unreadCount = counts.get(item.messageId);
+    if (unreadCount === undefined || unreadCount === item.unreadCount) return item;
+    changed = true;
+    return { ...item, unreadCount };
+  });
+  return changed ? updated : items;
+}
+
+/** The pages after the newest one with the counts of `receipts`; `data` itself when none differs. */
+export function applyOlderChatReceipts(data: ChatMessagePages, receipts: V1ChatMessageReceipt[]): ChatMessagePages {
+  let changed = false;
+  const pages = data.pages.map((page, index) => {
+    const items = index === 0 ? page.items : withReadCounts(page.items, receipts);
+    if (items === page.items) return page;
+    changed = true;
+    return { ...page, items };
+  });
+  return changed ? { ...data, pages } : data;
 }
 
 function withArrivals(newest: ChatMessagePage, arrived: V1ChatMessage[], receipts: V1ChatMessageReceipt[]): ChatMessagePage {
-  const counts = new Map(receipts.map((receipt) => [receipt.messageId, receipt.unreadCount] as const));
   const byId = new Map<string, V1ChatMessage>();
   for (const item of arrived) byId.set(item.messageId, item);
-  for (const item of newest.items) {
-    if (byId.has(item.messageId)) continue;
-    const unreadCount = counts.get(item.messageId);
-    byId.set(item.messageId, unreadCount === undefined || unreadCount === item.unreadCount ? item : { ...item, unreadCount });
+  for (const item of withReadCounts(newest.items, receipts)) {
+    if (!byId.has(item.messageId)) byId.set(item.messageId, item);
   }
   return { ...newest, items: [...byId.values()].sort((a, b) => compareChatMessages(b, a)) };
 }

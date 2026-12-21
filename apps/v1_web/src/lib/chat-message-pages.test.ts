@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { chatShareCardFixture, chatShareRsvpFixture } from '@/test/msw/chat-share-cards';
 import type { V1ChatMessage, V1ChatShareRsvp } from '@/types/api';
 import {
+  applyOlderChatReceipts,
   catchUpNewestChatPage,
+  CHAT_RECEIPTS_LIMIT,
+  type ChatCaughtUp,
   rereadChatPages,
   compareChatMessages,
   flattenChatPages,
@@ -161,9 +164,9 @@ describe('compareChatMessages', () => {
 
 describe('catchUpNewestChatPage', () => {
   /** The caught-up page; fails the test on null or a safety reset. */
-  const caughtUpPage = (result: ChatMessagePage | 'safety-changed' | null): ChatMessagePage => {
+  const caughtUpPage = (result: ChatCaughtUp | 'safety-changed' | null): ChatMessagePage => {
     if (result === null || result === 'safety-changed') throw new Error(`expected a page, got ${result}`);
-    return result;
+    return result.newest;
   };
   const mine = (messageId: string, minute: number, unreadCount: number): V1ChatMessage => ({ ...msg(messageId, minute), mine: true, unreadCount });
 
@@ -196,6 +199,42 @@ describe('catchUpNewestChatPage', () => {
     expect(caughtUp.pageInfo).toEqual(loaded.pages[0].pageInfo);
   });
 
+  it('asks receipts from the oldest own message on any loaded page and hands the older pages\' counts back', async () => {
+    const loaded = pages(
+      page([msg('m6', 6), mine('m5', 5, 1)], true),
+      page([msg('m4', 4), mine('m3', 3, 2)], true),
+      page([mine('m2', 2, 2), msg('m1', 1)], false),
+    );
+    const asked: unknown[] = [];
+    const result = await catchUpNewestChatPage(loaded, async (params) => {
+      asked.push(params);
+      return { ...page([], false), receipts: [{ messageId: 'm5', unreadCount: 0 }, { messageId: 'm3', unreadCount: 0 }, { messageId: 'm2', unreadCount: 1 }] };
+    }, 3);
+    expect(asked).toEqual([{ limit: 3, cursor: 'm6', direction: 'after', receiptsFrom: 'm2' }]);
+    if (result === null || result === 'safety-changed') throw new Error(`expected a catch-up, got ${result}`);
+    expect(result.receipts).toEqual([{ messageId: 'm5', unreadCount: 0 }, { messageId: 'm3', unreadCount: 0 }, { messageId: 'm2', unreadCount: 1 }]);
+    expect(result.newest.items.map((item) => [item.messageId, item.unreadCount])).toEqual([['m6', undefined], ['m5', 0]]);
+  });
+
+  it('gives way to a full read when receipts leave out an own message on an older page', async () => {
+    const loaded = pages(page([msg('m4', 4), mine('m3', 3, 1)], true), page([mine('m2', 2, 1), msg('m1', 1)], false));
+    const answer = (messageIds: string[]) => async () => ({ ...page([], false), receipts: messageIds.map((messageId) => ({ messageId, unreadCount: 0 })) });
+    expect(await catchUpNewestChatPage(loaded, answer(['m3']), 3)).toBeNull();
+    expect(await catchUpNewestChatPage(loaded, answer(['m3', 'm2']), 3)).not.toBeNull();
+  });
+
+  it('asks only for the newest own messages the API can return at once, wherever they are loaded', async () => {
+    const own = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => mine(`m${String(to - index).padStart(3, '0')}`, 0, 1));
+    const loaded = pages(page(own(151, 250), true), page(own(1, 150), false));
+    const asked: Array<{ receiptsFrom?: string }> = [];
+    await catchUpNewestChatPage(loaded, async (params) => {
+      asked.push(params);
+      return { ...page([], false), receipts: [] };
+    }, 3);
+    expect(CHAT_RECEIPTS_LIMIT).toBe(100);
+    expect(asked[0].receiptsFrom).toBe('m151');
+  });
+
   it('reports a changed safety version instead of appending, and carries an unchanged one', async () => {
     const loaded = pages({ ...page([msg('m2', 2), msg('m1', 1)], false), safetyVersion: '0.0' });
     const answer = (safetyVersion: string | undefined) => async () => ({ ...page([msg('m3', 3)], false), safetyVersion });
@@ -203,6 +242,29 @@ describe('catchUpNewestChatPage', () => {
     expect(caughtUpPage(await catchUpNewestChatPage(loaded, answer('0.0'), 3)).safetyVersion).toBe('0.0');
     // An answer without one (an older API) is no evidence of a change.
     expect(caughtUpPage(await catchUpNewestChatPage(loaded, answer(undefined), 3)).safetyVersion).toBe('0.0');
+  });
+});
+
+describe('applyOlderChatReceipts', () => {
+  const mine = (messageId: string, minute: number, unreadCount: number): V1ChatMessage => ({ ...msg(messageId, minute), mine: true, unreadCount });
+  const loaded = () => pages(page([mine('m4', 4, 1), msg('m3', 3)], true), page([mine('m2', 2, 2), mine('m1', 1, 0)], false));
+
+  it('sets the counts the receipts name on the pages after the newest, leaving the newest page and other messages as they are', () => {
+    const before = loaded();
+
+    const after = applyOlderChatReceipts(before, [{ messageId: 'm2', unreadCount: 0 }, { messageId: 'm1', unreadCount: 1 }, { messageId: 'm4', unreadCount: 0 }]);
+
+    expect(after.pages[1].items.map((item) => item.unreadCount)).toEqual([0, 1]);
+    expect(after.pages[0]).toBe(before.pages[0]);
+    expect(after.pages[1].pageInfo).toBe(before.pages[1].pageInfo);
+    expect(after.pageParams).toBe(before.pageParams);
+  });
+
+  it('returns the same data when no count differs, so a subscriber is not woken for nothing', () => {
+    const before = loaded();
+
+    expect(applyOlderChatReceipts(before, [{ messageId: 'm2', unreadCount: 2 }, { messageId: 'm9', unreadCount: 0 }])).toBe(before);
+    expect(applyOlderChatReceipts(before, [])).toBe(before);
   });
 });
 

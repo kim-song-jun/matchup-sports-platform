@@ -167,6 +167,21 @@ describe('leaving and muting chat rooms with PostgreSQL', () => {
     expect(await status(away, roomIds[1])).toBe('active');
   });
 
+  it('writes no notification row for a member who muted the room after the recipients were chosen', async () => {
+    await prisma.v1ChatRoomParticipant.update({
+      where: { chatRoomId_userId: { chatRoomId: roomIds[1], userId: away } }, data: { mutedUntil: new Date('2999-01-01T00:00:00Z') },
+    });
+    const before = await prisma.v1Notification.count({ where: { recipientUserId: away, targetId: roomIds[1] } });
+
+    const result = await prisma.$transaction((tx) => recordChatNotifications(tx, {
+      roomId: roomIds[1], messageId: 'message-after-mute', sentAt: new Date(), recipientUserIds: [away, ids.a], title: 't', body: 'b',
+    }));
+
+    expect([...result.created.keys(), ...result.merged]).toEqual([ids.a]);
+    expect(await prisma.v1Notification.count({ where: { recipientUserId: away, targetId: roomIds[1] } })).toBe(before);
+    await prisma.v1ChatRoomParticipant.update({ where: { chatRoomId_userId: { chatRoomId: roomIds[1], userId: away } }, data: { mutedUntil: null } });
+  });
+
   it('a leave waits for the room lock a send holds, so it cannot slip between the send\'s recipient choice and its writes', async () => {
     let lockTaken!: () => void;
     let release!: () => void;

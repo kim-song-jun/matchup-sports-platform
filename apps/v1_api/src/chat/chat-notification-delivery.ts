@@ -82,9 +82,15 @@ export async function recordChatNotifications(
 ): Promise<{ created: Map<string, string>; merged: Set<string> }> {
   const created = new Map<string, string>();
   if (input.recipientUserIds.length === 0) return { created, merged: new Set() };
-  // The caller picked recipients earlier in its transaction; a member who left since then gets no row.
+  // The caller picked recipients earlier in its transaction; a member who left or muted the room since then gets no row.
+  const now = new Date();
   const recipientUserIds = (await tx.v1ChatRoomParticipant.findMany({
-    where: { chatRoomId: input.roomId, userId: { in: input.recipientUserIds }, status: 'active' },
+    where: {
+      chatRoomId: input.roomId,
+      userId: { in: input.recipientUserIds },
+      status: 'active',
+      OR: [{ mutedUntil: null }, { mutedUntil: { lte: now } }],
+    },
     select: { userId: true },
   })).map((participant) => participant.userId);
   if (recipientUserIds.length === 0) return { created, merged: new Set() };

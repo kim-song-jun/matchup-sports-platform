@@ -104,6 +104,7 @@ function world() {
         const match = roomMatch(rooms.find((r) => r.id === p.chatRoomId)!);
         return p.chatRoomId === where.chatRoomId && p.status === where.status && p.userId !== where.userId.not
           && (!where.userId.in || where.userId.in.includes(p.userId))
+          && (!where.OR || where.OR.some((clause: Row) => (clause.mutedUntil === null ? p.mutedUntil === null || p.mutedUntil === undefined : p.mutedUntil <= clause.mutedUntil.lte)))
           && (isManager(p.userId, match.hostTeamId) || isManager(p.userId, match.approvedApplicantTeamId));
       })),
     },
@@ -312,6 +313,18 @@ describe('ChatService — 채팅방 나가기·알림 끄기', () => {
     await service.sendMessage(hostCaptain, 'room-1', { content: '그새 나갔어요' });
 
     expect(notified('room-1')).toEqual([awayCaptain.id]);
+  });
+
+  it('받는 사람을 고른 뒤 알림을 끈 사람에게는 알림 행·알림 이벤트를 만들지 않고, 대화는 실시간으로 받는다', async () => {
+    w.hooks.afterRecipientsChosen = async () => { participant(awayManager.id, 'room-1').mutedUntil = FUTURE; };
+
+    w.as(hostCaptain.id);
+    await service.sendMessage(hostCaptain, 'room-1', { content: '그새 껐어요' });
+
+    expect(notified('room-1')).toEqual([awayCaptain.id]);
+    expect(liveTo(awayManager.id)).toHaveLength(1);
+    expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith(awayManager.id, 'notification:new', expect.anything());
+    expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith(awayManager.id, 'notification:updated', expect.anything());
   });
 
   it('같은 사람의 나가기가 동시에 두 번 와도 한 번만 처리된다 — 두 번째는 409 이고 이력은 한 줄이다', async () => {

@@ -12,19 +12,16 @@ import {
   dayLabel,
   groupByDate,
   mergeTeamCalendarEntries,
-  monthGridRange,
   myAnswer,
   todayKey,
   type TeamCalendarEntry,
 } from '@/components/teams/team-schedule-calendar.model';
 import { attendanceStatusLabel } from '@/components/team-schedules/team-schedules.view-model';
 import { TeamParticipationSkeleton } from '@/components/teams/team-participation-skeleton';
-import { useV1MySchedule } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
 import { gaClick } from '@/lib/click-analytics';
+import { useMyMonthSchedule } from './use-my-month-schedule';
 
-// ponytail: 보이는 달력 한 장에서 100건(서버 상한)까지. 넘는 사용자가 생기면 커서로 이어 읽는다.
-const LIMIT = 100;
 const UPCOMING_COUNT = 2;
 
 /** 넓은 화면(PC 웹)의 마이페이지 월 달력. 왼쪽에서 날짜를 고르면 오른쪽에 그날과 다가오는 일정이 나온다. */
@@ -32,8 +29,7 @@ export function MyScheduleMonthCard({ now: nowProp, reveal }: { /** 시험용 �
   const now = useMemo(() => nowProp ?? new Date(), [nowProp]);
   const today = todayKey(now);
   const [selected, setSelected] = useState(today);
-  const range = useMemo(() => monthGridRange(selected), [selected]);
-  const query = useV1MySchedule({ from: range.from, to: range.to, limit: LIMIT });
+  const query = useMyMonthSchedule(selected);
   const items = query.data?.items;
 
   const entries = useMemo(

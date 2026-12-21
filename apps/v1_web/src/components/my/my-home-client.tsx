@@ -11,10 +11,13 @@ import {
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { emailVerifyNudgeTarget } from './email-verify-nudge';
 import { MyHomePageView } from './my-home-view';
+import { useMyScheduleMonthPreload } from './my-schedule-calendar-card';
 import { myHomeModel } from './my.view-model';
 
 // Kept apart from my-api-clients.tsx: /my loads this module, and that file carries every /my/* settings screen.
 export function MyHomePageClient() {
+  // The calendar below mounts only after the profile arrives; its chunk can download meanwhile.
+  useMyScheduleMonthPreload();
   const profile = useV1Profile();
   const teams = useV1MyTeams();
   const notifications = useV1Notifications({ status: 'unread', limit: 1 });

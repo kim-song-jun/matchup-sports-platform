@@ -281,7 +281,7 @@ describe('alpha tournament QA campaign content', () => {
       snapshots: readonly SnapshotRow[];
       users: Record<string, { profile: { nickname: string; displayName: string | null; deletedAt: Date | null } | null }>;
       sides: Record<string, { teamId: string | null }>;
-      teams: Record<string, { name: string }>;
+      teams: Record<string, { id: string; name: string }>;
     }) {
       return {
         v1Game: { findMany: jest.fn().mockResolvedValue(fixture.games) },
@@ -365,12 +365,12 @@ describe('alpha tournament QA campaign content', () => {
         snapshots: [],
         users: { 'u-kim': { profile: { nickname: '김민준', displayName: null, deletedAt: null } } },
         sides: { 's-home': { teamId: 't-seoul' } },
-        teams: { 't-seoul': { name: '서울 나이트 FC' } },
+        teams: { 't-seoul': { id: 't-seoul', name: '서울 나이트 FC' } },
       });
 
       const result = await computeOfficialTopScorer(tx, 'tournament-1');
 
-      expect(result).toEqual({ userId: 'u-kim', recipientName: '김민준', teamName: '서울 나이트 FC', goals: 12 });
+      expect(result).toEqual({ userId: 'u-kim', recipientName: '김민준', teamName: '서울 나이트 FC', teamId: 't-seoul', goals: 12 });
       const participantCall = (tx as { v1GameResultParticipant: { findMany: jest.Mock } }).v1GameResultParticipant.findMany.mock
         .calls[0][0];
       expect(participantCall.where.resultRevisionId.in).toEqual(['rev-visible']);
@@ -394,12 +394,12 @@ describe('alpha tournament QA campaign content', () => {
         snapshots: [],
         users: { 'u-park': { profile: { nickname: '박도윤', displayName: null, deletedAt: null } } },
         sides: { 's-away': { teamId: 't-yongsan' } },
-        teams: { 't-yongsan': { name: '용산 시티' } },
+        teams: { 't-yongsan': { id: 't-yongsan', name: '용산 시티' } },
       });
 
       const result = await computeOfficialTopScorer(tx, 'tournament-1');
 
-      expect(result).toEqual({ userId: 'u-park', recipientName: '박도윤', teamName: '용산 시티', goals: 7 });
+      expect(result).toEqual({ userId: 'u-park', recipientName: '박도윤', teamName: '용산 시티', teamId: 't-yongsan', goals: 7 });
     });
 
     it('participant 단위 최신 스냅샷이 REVOKED면 사용자 단위 GRANTED 여도 제외한다(orderBy: consentVersion desc 계약)', async () => {
@@ -427,12 +427,12 @@ describe('alpha tournament QA campaign content', () => {
         ],
         users: { 'u-park': { profile: { nickname: '박도윤', displayName: null, deletedAt: null } } },
         sides: { 's-away': { teamId: 't-yongsan' } },
-        teams: { 't-yongsan': { name: '용산 시티' } },
+        teams: { 't-yongsan': { id: 't-yongsan', name: '용산 시티' } },
       });
 
       const result = await computeOfficialTopScorer(tx, 'tournament-1');
 
-      expect(result).toEqual({ userId: 'u-park', recipientName: '박도윤', teamName: '용산 시티', goals: 7 });
+      expect(result).toEqual({ userId: 'u-park', recipientName: '박도윤', teamName: '용산 시티', teamId: 't-yongsan', goals: 7 });
       const snapshotCall = (tx as { v1ParticipantConsentSnapshot: { findMany: jest.Mock } }).v1ParticipantConsentSnapshot
         .findMany.mock.calls[0][0];
       expect(snapshotCall.orderBy).toEqual({ consentVersion: 'desc' });

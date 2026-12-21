@@ -702,6 +702,7 @@ type OfficialTopScorer = {
   readonly userId: string;
   readonly recipientName: string;
   readonly teamName: string | null;
+  readonly teamId: string | null;
   readonly goals: number;
 };
 
@@ -815,7 +816,7 @@ export async function computeOfficialTopScorer(
     }),
     tx.v1GameSide.findUnique({ where: { id: lastSideIdByUserId.get(top.userId)! }, select: { teamId: true } }),
   ]);
-  const team = side?.teamId ? await tx.v1Team.findUnique({ where: { id: side.teamId }, select: { name: true } }) : null;
+  const team = side?.teamId ? await tx.v1Team.findUnique({ where: { id: side.teamId }, select: { id: true, name: true } }) : null;
   // getPlayerRecords 의 nicknameByUserId 규칙과 동일: 탈퇴 계정만 displayName 폴백.
   const recipientName =
     user?.profile === null || user?.profile === undefined
@@ -824,7 +825,7 @@ export async function computeOfficialTopScorer(
         ? user.profile.displayName ?? user.profile.nickname
         : user.profile.nickname;
 
-  return { userId: top.userId, recipientName, teamName: team?.name ?? null, goals: top.goals };
+  return { userId: top.userId, recipientName, teamName: team?.name ?? null, teamId: team?.id ?? null, goals: top.goals };
 }
 
 export async function createScenario(
@@ -1021,7 +1022,7 @@ export async function createScenario(
   const topScorer = await computeOfficialTopScorer(tx, scenario.id);
   await tx.v1TournamentAward.createMany({
     data: [
-      { tournamentId: scenario.id, awardType: 'mvp', awardLabel: 'MVP', iconKey: 'crown', recipientName: teams[0].persona.realName, teamName: teams[0].team.name, note: '결승 2골 1도움', sortOrder: 0 },
+      { tournamentId: scenario.id, awardType: 'mvp', awardLabel: 'MVP', iconKey: 'crown', recipientName: teams[0].persona.realName, teamName: teams[0].team.name, teamId: teams[0].team.id, note: '결승 2골 1도움', sortOrder: 0 },
       ...(topScorer === null
         ? []
         : [{
@@ -1032,10 +1033,11 @@ export async function createScenario(
             recipientName: topScorer.recipientName,
             recipientUserId: topScorer.userId,
             teamName: topScorer.teamName,
+            teamId: topScorer.teamId,
             note: `대회 ${topScorer.goals}골`,
             sortOrder: 1,
           }]),
-      { tournamentId: scenario.id, awardType: 'best_keeper', awardLabel: '베스트 골키퍼', iconKey: 'glove', recipientName: teams[1].persona.realName, teamName: teams[1].team.name, note: '선방률 82%', sortOrder: 2 },
+      { tournamentId: scenario.id, awardType: 'best_keeper', awardLabel: '베스트 골키퍼', iconKey: 'glove', recipientName: teams[1].persona.realName, teamName: teams[1].team.name, teamId: teams[1].team.id, note: '선방률 82%', sortOrder: 2 },
     ],
   });
   await tx.v1TournamentReview.createMany({

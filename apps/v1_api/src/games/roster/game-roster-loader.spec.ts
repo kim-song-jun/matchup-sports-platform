@@ -112,6 +112,31 @@ describe('loadGameRoster — 대회 경기', () => {
     const loaded = await loadGameRoster(tx, { gameId: 'game-1', sideId: 'side-1' });
     expect(loaded?.base.map((row) => [row.userId, row.goalkeeper]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([['pa', true], ['pb', true], ['pc', false]]);
   });
+  it('명단 계산 입력(GK 역할·조정·결장 기간)을 하나씩 기다리지 않고 한꺼번에 읽는다 — 하나가 끝나야 다음을 시작하면 멈춘다', async () => {
+    const tx = fakeTx({ teamMatch: TOURNAMENT_MATCH, sideTeamId: 'team-A', registration: TOURNAMENT_REGISTRATION });
+    const delegates = [
+      (tx as unknown as { v1GameRosterRole: { findMany: jest.Mock } }).v1GameRosterRole,
+      (tx as unknown as { v1GameRosterAdjustment: { findMany: jest.Mock } }).v1GameRosterAdjustment,
+      (tx as unknown as { v1TeamMemberUnavailability: { findMany: jest.Mock } }).v1TeamMemberUnavailability,
+    ];
+    let started = 0;
+    let release!: () => void;
+    const allStarted = new Promise<void>((resolve) => (release = resolve));
+    for (const delegate of delegates) {
+      const answer = delegate.findMany.getMockImplementation() as (args: unknown) => Promise<unknown>;
+      delegate.findMany.mockImplementation(async (args: unknown) => {
+        if (++started === delegates.length) release();
+        await allStarted;
+        return answer(args);
+      });
+    }
+
+    const loaded = await loadGameRoster(tx, { gameId: 'game-1', sideId: 'side-1' });
+
+    expect(started).toBe(3);
+    expect(loaded?.computation.participants.map((row) => row.userId).sort()).toEqual(['pa', 'pb', 'pc']);
+  });
+
   it('confirmed 참가 명단(등번호 포함)이 기준이고 활성 조정·결장 기간을 뺀다', async () => {
     const tx = fakeTx({
       teamMatch: TOURNAMENT_MATCH,

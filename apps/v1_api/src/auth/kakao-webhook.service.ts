@@ -47,15 +47,15 @@ export class KakaoWebhookService {
       this.warnOnce();
       throw new ServiceUnavailableException({
         code: 'KAKAO_WEBHOOK_NOT_CONFIGURED',
-        message: 'The Kakao unlink webhook is not configured',
+        message: '카카오 연결 해제 알림 설정이 아직 완료되지 않았어요.',
       });
     }
     if (!matchesAdminKey(authorization, adminKey)) {
-      throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'The Kakao admin key does not match' });
+      throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: '카카오 관리자 키가 맞지 않아요.' });
     }
     const notice = readNotice(body);
     if (!notice) {
-      throw new BadRequestException({ code: 'KAKAO_WEBHOOK_INVALID_BODY', message: 'The unlink notification is malformed' });
+      throw new BadRequestException({ code: 'KAKAO_WEBHOOK_INVALID_BODY', message: '연결 해제 알림 형식이 올바르지 않아요.' });
     }
     if (notice.appId !== appId) {
       this.logger.warn('Kakao unlink webhook ignored result=app_mismatch');

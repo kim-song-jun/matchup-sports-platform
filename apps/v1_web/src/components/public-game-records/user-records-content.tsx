@@ -5,7 +5,7 @@ import { EyeOff } from 'lucide-react';
 import { Card, EmptyState, KPIStat } from '@/components/v1-ui/primitives';
 import { formatTournamentDateShort } from '@/lib/date-utils';
 import { TournamentAwardIcon } from '@/components/tournaments/tournament-award-icon';
-import { userRecordResultLabel } from './format';
+import { userRecordResultLabel } from './result-label';
 import { resultChipStyle } from './result-emphasis';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { RECORD_TYPE_TABS, recordEmptyCopy, type RecordTypeFilter } from './record-category-tabs';

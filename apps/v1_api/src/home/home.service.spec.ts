@@ -84,7 +84,7 @@ describe('HomeService', () => {
             maxParticipants: 6,
             sport: { name: '풋살' },
             region: { name: '광진구' },
-            participants: [{ id: 'participant-1' }],
+            _count: { participants: 1 },
           },
         ]),
       },
@@ -115,6 +115,60 @@ describe('HomeService', () => {
       participantCount: 1,
       capacity: 6,
     });
+  });
+
+  it('추천 매치는 참가자 행을 읽지 않고 SQL 집계로 인원을 센다', async () => {
+    const prisma = {
+      v1Match: { findMany: jest.fn().mockResolvedValue([]) },
+      v1Notice: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const popupsService = { findActive: jest.fn().mockResolvedValue(null) };
+    await new HomeService(prisma as never, popupsService as never, teamActivityService).getHome(null, {});
+
+    const [{ include }] = prisma.v1Match.findMany.mock.calls[0];
+    expect(include).toEqual({
+      sport: { select: { name: true } },
+      region: { select: { name: true } },
+      _count: { select: { participants: true } },
+    });
+  });
+
+  it('로그인한 홈의 DB 조회는 서로 기다리지 않고 한꺼번에 시작한다 — 연결된 참가자를 읽은 뒤의 공식 경기 조회까지 모두 10번이다', async () => {
+    const prisma = monthlyCountPrisma();
+    const started: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    for (const [model, delegate] of Object.entries(prisma)) {
+      for (const [method, fn] of Object.entries(delegate as Record<string, jest.Mock>)) {
+        const answer = fn.getMockImplementation() as (args: unknown) => Promise<unknown>;
+        fn.mockImplementation(async (args: unknown) => {
+          started.push(`${model}.${method}`);
+          await gate;
+          return answer(args);
+        });
+      }
+    }
+    const popupsService = { findActive: jest.fn().mockResolvedValue(null) };
+    const pending = new HomeService(prisma as never, popupsService as never, teamActivityService).getHome({ id: 'user-1', onboardingStatus: 'completed' } as never, {} as never);
+
+    await new Promise((resolve) => setImmediate(resolve));
+    // 공식 경기 기록 조회(v1GameResultParticipant)만 연결된 참가자 조회가 끝나야 시작한다.
+    expect([...started].sort()).toEqual([
+      'v1MatchApplication.count',
+      'v1MatchParticipant.count',
+      'v1Match.findMany',
+      'v1Notice.findMany',
+      'v1Notification.count',
+      'v1ParticipantIdentityLinkCurrent.findMany',
+      'v1TeamMembership.findFirst',
+      'v1UserProfile.findUnique',
+      'v1UserReputationSummary.findUnique',
+    ].sort());
+
+    release();
+    await pending;
+    expect(started).toHaveLength(10);
+    expect(started).toContain('v1GameResultParticipant.findMany');
   });
 
   // F85: 홈 "이번 달 경기"와 마이 "이번 달 경기"가 같은 데이터에서 같은 숫자여야 한다. 대조군으로 신청만 한

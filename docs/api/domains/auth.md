@@ -118,7 +118,7 @@ and fails the socket handshake. Logout still only clears this device's cookie.
 
 `POST /api/v1/auth/login` verifies `LoginDto { email (min 3), password (min 8) }` against
 `V1AuthIdentity` (`provider = email`) with a hashed password compare. Wrong email or password both
-return `401 UNAUTHENTICATED` ("Email or password is incorrect") — the two failure modes are not
+return `401 UNAUTHENTICATED` ("이메일 또는 비밀번호가 맞지 않아요.") — the two failure modes are not
 distinguished. A non-active identity or account status returns `403 PERMISSION_DENIED`, except a
 `withdrawal_pending` account status, which returns `403 ACCOUNT_WITHDRAWAL_PENDING`.
 
@@ -387,7 +387,7 @@ The error body is:
 ```json
 {
   "code": "ONBOARDING_STEP_REQUIRED",
-  "message": "Complete the required signup step before continuing onboarding",
+  "message": "가입에 필요한 단계를 먼저 마쳐 주세요.",
   "details": {
     "requiredRoute": "/terms?mode=social"
   }

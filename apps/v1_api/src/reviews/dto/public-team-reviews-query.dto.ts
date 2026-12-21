@@ -7,6 +7,6 @@ import { IsOptional, Matches } from 'class-validator';
  */
 export class PublicTeamReviewsQueryDto {
   @IsOptional()
-  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'period must be in YYYY-MM format' })
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: '기간은 YYYY-MM 형식으로 입력해 주세요.' })
   period?: string;
 }

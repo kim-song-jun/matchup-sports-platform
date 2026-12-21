@@ -40,13 +40,14 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
 
 const navMocks = vi.hoisted(() => ({
   searchParams: vi.fn(() => new URLSearchParams()),
+  replace: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/teams/team-1/edit',
   useRouter: () => ({
     push: vi.fn(),
-    replace: vi.fn(),
+    replace: navMocks.replace,
   }),
   useSearchParams: () => navMocks.searchParams(),
 }));
@@ -661,93 +662,6 @@ describe('TeamDetailPageView', () => {
   });
 });
 
-describe('TeamMembersPageView — 보낸 초대 목록', () => {
-  function baseModel(overrides: Partial<NonNullable<TeamMembersViewModel['invitations']>>): TeamMembersViewModel {
-    const fallback = getTeamMembersViewModel();
-    return {
-      ...fallback,
-      viewerRole: 'owner',
-      activeTab: 'invitations',
-      invitations: {
-        form: {
-          email: '',
-          message: '',
-          onEmailChange: vi.fn(),
-          onMessageChange: vi.fn(),
-          onSubmit: vi.fn(),
-          submitting: false,
-          error: null,
-          successMessage: null,
-        },
-        items: [],
-        pastItems: [],
-        listLoading: false,
-        listError: false,
-        onRetry: vi.fn(),
-        ...overrides,
-      },
-    };
-  }
-
-  it('조회 실패 시 빈 목록 대신 에러+재시도 UI를 보여준다', () => {
-    const onRetry = vi.fn();
-    const model = baseModel({ listError: true, onRetry });
-
-    render(<TeamMembersPageView model={model} />);
-
-    expect(screen.getByText('초대 목록을 불러오지 못했어요')).toBeInTheDocument();
-    expect(screen.queryByText('보낸 초대가 없어요')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('다시 시도'));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
-  it('"초대 중" 상태 텍스트에 띄어쓰기가 있고, 취소 처리 중인 아이템만 비활성화된다', () => {
-    const onCancelA = vi.fn();
-    const onCancelB = vi.fn();
-    const model = baseModel({
-      items: [
-        { invitationId: 'inv-a', displayName: '김도윤', createdAt: '2026-07-01T00:00:00Z', message: null, cancelPending: true, onCancel: onCancelA },
-        { invitationId: 'inv-b', displayName: '박서준', createdAt: '2026-07-01T00:00:00Z', message: null, cancelPending: false, onCancel: onCancelB },
-      ],
-    });
-
-    render(<TeamMembersPageView model={model} />);
-
-    expect(screen.getAllByText('초대 중').length).toBeGreaterThan(0);
-    expect(screen.queryByText('초대중')).not.toBeInTheDocument();
-
-    expect(screen.getByText('취소 중…')).toBeInTheDocument();
-    const pendingCancelButton = screen.getByRole('button', { name: '김도윤님 초대 취소' });
-    expect(pendingCancelButton).toBeDisabled();
-    const activeCancelButton = screen.getByRole('button', { name: '박서준님 초대 취소' });
-    expect(activeCancelButton).not.toBeDisabled();
-
-    fireEvent.click(activeCancelButton);
-    expect(onCancelB).toHaveBeenCalledTimes(1);
-    expect(onCancelA).not.toHaveBeenCalled();
-  });
-
-  // W6-V2: 같은 날 다시 보낸 초대와 앞서 끝난 초대가 날짜만으로는 구분되지 않았다. 시각은 KST 로 읽는다.
-  it('보낸 초대는 보낸 시각을, 지난 초대는 끝난 시각을 날짜와 함께 보여 같은 날 두 초대가 구분된다', () => {
-    const model = baseModel({
-      items: [
-        { invitationId: 'inv-new', displayName: '선수18', createdAt: '2026-10-01T06:24:58.000Z', message: null, cancelPending: false, onCancel: vi.fn() },
-      ],
-      pastItems: [
-        { invitationId: 'inv-old', displayName: '선수18', statusLabel: '수락', closedAt: '2026-10-01T06:16:02.000Z' },
-      ],
-    });
-
-    render(<TeamMembersPageView model={model} />);
-
-    const pendingCard = screen.getByRole('button', { name: '선수18님 초대 취소' }).closest('.tm-invitation-card') as HTMLElement;
-    expect(within(pendingCard).getByText('10/1 (목) 15:24 초대')).toBeInTheDocument();
-    const past = screen.getByRole('list', { name: '지난 초대' });
-    expect(within(past).getByText('10/1 (목) 15:16')).toBeInTheDocument();
-  });
-});
-
 describe('TeamFormPageView', () => {
   it('keeps an existing team with no saved logo visually consistent across picker and card preview', () => {
     const model: TeamFormViewModel = {
@@ -1310,7 +1224,6 @@ describe('TeamMembersPageView — 목록 우선 머리(A안, 2026-12-05)', () =>
       tabs: [
         { key: 'members', label: '멤버', count: 13, onSelect: vi.fn() },
         { key: 'requests', label: '가입 신청', count: 2, onSelect: vi.fn() },
-        { key: 'invitations', label: '초대', count: 0, onSelect: vi.fn() },
       ],
       ...overrides,
     };
@@ -1360,7 +1273,6 @@ describe('TeamMembersPageView — 멤버 행과 ⋯ 시트 (H2 A-1·A-2)', () =>
       tabs: [
         { key: 'members', label: '멤버', count: 2, onSelect: vi.fn() },
         { key: 'requests', label: '가입 신청', count: 4, onSelect: vi.fn() },
-        { key: 'invitations', label: '초대', count: 2, onSelect: vi.fn() },
       ],
       members: [
         { id: 'm-owner', name: '김도윤', role: '팀장', roleTone: 'owner', meta: '가입 2024.03', actions: [] },
@@ -1380,7 +1292,7 @@ describe('TeamMembersPageView — 멤버 행과 ⋯ 시트 (H2 A-1·A-2)', () =>
     expect(screen.queryByText('멤버', { selector: '.tm-badge' })).toBeNull();
   });
 
-  it('⋯ 시트는 되돌리기 어려운 동작을 소제목 아래로 떼고, 고르면 시트를 닫고 동작을 부른다', () => {
+  it('⋯ 시트는 되돌리기 어려운 동작을 맨 아래에 두고(소제목 없이), 고르면 시트를 닫고 동작을 부른다', () => {
     const onRemove = vi.fn();
     const onDemote = vi.fn();
     const model: TeamMembersViewModel = {
@@ -1405,11 +1317,9 @@ describe('TeamMembersPageView — 멤버 행과 ⋯ 시트 (H2 A-1·A-2)', () =>
     const sheet = screen.getByRole('dialog', { name: '박서준' });
     expect(within(sheet).getByText('매니저 · 7번 · 가입 2026. 09. 30.')).toBeInTheDocument();
     const labels = within(sheet).getAllByRole('button').map((button) => button.textContent);
-    // 닫기 · 위험하지 않은 동작 · (소제목) · 위험 동작 순서
+    // 닫기 · 위험하지 않은 동작 · 위험 동작 순서
     expect(labels.slice(1)).toEqual(['멤버로 내리기매니저 권한이 없어져요', '팀에서 내보내기']);
-    const heading = within(sheet).getByText('되돌리기 어려운 동작');
-    expect(heading.compareDocumentPosition(within(sheet).getByRole('button', { name: '팀에서 내보내기' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(heading.compareDocumentPosition(within(sheet).getByRole('button', { name: /멤버로 내리기/ })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(within(sheet).queryByText('되돌리기 어려운 동작')).toBeNull();
 
     fireEvent.click(within(sheet).getByRole('button', { name: '팀에서 내보내기' }));
     expect(onRemove).toHaveBeenCalledTimes(1);
@@ -1499,70 +1409,26 @@ describe('TeamMembersPageClient — 팀 나가기 (self-leave)', () => {
     ));
   });
 
-  it('두 초대를 연달아 취소해도 먼저 시작한 카드의 pending이 풀리지 않는다', async () => {
-    mockOwnerMembersPage(2);
-    teamApiMocks.useV1TeamInvitations.mockReturnValue({
-      data: {
-        items: [
-          { invitationId: 'inv-a', invitedUser: { userId: 'u-a', displayName: '김도윤', profileImageUrl: null }, status: 'pending', message: null, createdAt: '2026-07-01T00:00:00Z' },
-          { invitationId: 'inv-b', invitedUser: { userId: 'u-b', displayName: '박서준', profileImageUrl: null }, status: 'pending', message: null, createdAt: '2026-07-01T00:00:00Z' },
-        ],
-        pastItems: [],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-    // onSettled를 부르지 않아 두 취소 요청 모두 "진행 중"인 상태를 만든다.
-    const cancelMutate = vi.fn();
-    teamApiMocks.useV1CancelTeamInvitation.mockReturnValue({ isPending: true, mutate: cancelMutate });
-
-    render(<TeamMembersPageClient teamId="team-1" />);
-
-    fireEvent.click(screen.getByRole('tab', { name: /^초대 \d+$/ }));
-
-    for (const name of ['김도윤', '박서준']) {
-      fireEvent.click(screen.getByRole('button', { name: `${name}님 초대 취소` }));
-      const dialog = await screen.findByRole('dialog', { name: '초대 취소' });
-      // 확인 버튼('초대 취소')과 닫기 버튼('취소')이 서로 다른 문구여야 이 셀렉터가 성립한다.
-      fireEvent.click(within(dialog).getByRole('button', { name: '초대 취소' }));
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: '초대 취소' })).not.toBeInTheDocument());
-    }
-
-    // 단일 id 추적이면 뒤엣것이 앞엣것의 pending을 덮어써 A가 다시 눌리게 된다(중복 취소 요청).
-    await waitFor(() => expect(cancelMutate).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole('button', { name: '김도윤님 초대 취소' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '박서준님 초대 취소' })).toBeDisabled();
-  });
-
-  it('알림이 가리킨 ?tab=invitations 로 들어오면 초대 탭이 바로 열리고, 지난 초대가 끝난 이유와 함께 보인다', () => {
+  it('예전 알림·북마크의 ?tab=invitations 는 초대 탭이 없어졌으니 멤버 모으기 화면으로 보낸다', () => {
     mockOwnerMembersPage(1);
     navMocks.searchParams.mockReturnValue(new URLSearchParams('tab=invitations'));
-    teamApiMocks.useV1TeamInvitations.mockReturnValue({
-      data: {
-        items: [],
-        pastItems: [
-          { invitationId: 'inv-d', invitedUser: { userId: 'u-d', displayName: '선수17', profileImageUrl: null }, status: 'declined', message: null, createdAt: '2026-09-20T00:00:00Z', closedAt: '2026-09-29T15:00:00Z' },
-          { invitationId: 'inv-c', invitedUser: { userId: 'u-c', displayName: '선수18', profileImageUrl: null }, status: 'cancelled', message: null, createdAt: '2026-09-20T00:00:00Z', closedAt: '2026-09-28T15:00:00Z' },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
     try {
       render(<TeamMembersPageClient teamId="team-1" />);
 
-      expect(screen.getByRole('tab', { name: /^초대 \d+$/ })).toHaveAttribute('aria-selected', 'true');
-      const past = screen.getByRole('list', { name: '지난 초대' });
-      expect(within(past).getByText('선수17')).toBeInTheDocument();
-      expect(within(past).getByText('거절')).toBeInTheDocument();
-      expect(within(past).getByText('취소')).toBeInTheDocument();
-      // 끝난 초대는 되돌릴 수 없다 — 취소 버튼이 없다.
-      expect(within(past).queryByRole('button')).toBeNull();
+      expect(navMocks.replace).toHaveBeenCalledWith('/teams/team-1/invite');
+      expect(screen.queryByRole('tab', { name: /^초대 \d+$/ })).toBeNull();
     } finally {
       navMocks.searchParams.mockImplementation(() => new URLSearchParams());
     }
+  });
+
+  it('팀장·매니저에게는 멤버 목록 위에 「멤버 초대」 버튼이 있고 멤버 모으기로 간다', () => {
+    mockOwnerMembersPage(3);
+
+    render(<TeamMembersPageClient teamId="team-1" />);
+
+    expect(screen.getByRole('link', { name: '멤버 초대' })).toHaveAttribute('href', '/teams/team-1/invite');
+    expect(screen.queryByRole('tab', { name: /^초대 \d+$/ })).toBeNull();
   });
 });
 

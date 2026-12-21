@@ -98,15 +98,13 @@ describe('멤버 관리 — 팀장 혼자 남은 팀의 해체 입구(A-1)', () 
     expect(screen.getByRole('link', { name: '팀 해체' })).toHaveAttribute('href', '/teams/team-1/dissolve');
   });
 
-  it('"멤버 초대"는 초대 탭으로 바꿔 준다', () => {
+  it('"멤버 초대"는 멤버 모으기 화면으로 보낸다', () => {
     setTeam('owner', ['owner']);
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: '멤버 초대' }));
-
-    const tabs = within(screen.getByRole('tablist', { name: '멤버 탭 선택' }));
-    expect(tabs.getByRole('tab', { name: /초대/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByText('혼자 남은 팀이에요')).not.toBeInTheDocument();
+    const invites = screen.getAllByRole('link', { name: '멤버 초대' });
+    for (const link of invites) expect(link).toHaveAttribute('href', '/teams/team-1/invite');
+    expect(screen.queryByRole('tab', { name: /^초대/ })).toBeNull();
   });
 
   it('멤버가 있으면 팀장에게도 이 카드는 없다(해체 입구는 팀 수정 쪽)', () => {

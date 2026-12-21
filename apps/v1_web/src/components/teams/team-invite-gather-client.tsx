@@ -12,7 +12,9 @@ import { useV1TeamDetail, useV1TeamInviteLink, useV1WriteTeamInviteLink } from '
 import { formatKstMeridiemTime, formatTournamentDateMedium } from '@/lib/date-utils';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
+import { isTeamAtCapacity } from '@/lib/v1-status-labels';
 import { TeamBatchInviteCard } from './team-batch-invite-card';
+import { TeamSentInvitations } from './team-sent-invitations';
 
 /** 링크를 담을 웹 주소. 서버는 토큰만 주고 주소는 지금 열린 사이트(alpha·prod)를 따른다. */
 export function teamInviteLinkUrl(token: string) {
@@ -37,7 +39,7 @@ function expiryLabel(expiresAt: string | null) {
   return date && time ? `${date} ${time}` : null;
 }
 
-/** 팀장 첫 5분 "멤버 모으기"(Task 180 G12 B-2) — 초대 링크와 여러 명 초대. */
+/** 팀장 첫 5분 "멤버 모으기"(Task 180 G12 B-2) — 초대 링크·여러 명 초대와, 보낸 초대가 어떻게 됐는지 보는 목록. */
 export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
   const teamHref = `/teams/${teamId}`;
   const team = useV1TeamDetail(teamId);
@@ -62,6 +64,7 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
   }
 
   const goal = team.data.profile.memberGoalCount;
+  const full = goal !== null && isTeamAtCapacity({ memberCount: team.data.memberCount, memberGoalCount: goal });
   return (
     <>
       <div style={{ padding: '16px var(--v1-shell-page-x) calc(120px + var(--v1-shell-safe-bottom))' }}>
@@ -77,10 +80,17 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
             지금 <b>{team.data.memberCount}명</b>{goal !== null ? ` · 정원 ${goal}명` : ''}
           </div>
         </div>
+        {full ? (
+          <div style={{ marginTop: 20 }}>
+            <AlertBanner tone="warning" message={`정원 ${team.data.memberCount}/${goal}명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.`} />
+            <Link className="tm-btn tm-btn-md tm-btn-neutral" href={`${teamHref}/edit`} style={{ marginTop: 8, minHeight: 44 }}>정원 바꾸기</Link>
+          </div>
+        ) : null}
         <div style={{ marginTop: 20, display: 'grid', gap: 12 }}>
           <TeamInviteLinkCard teamId={teamId} teamName={team.data.name} confirm={confirm} onToast={showToast} />
           <TeamBatchInviteCard teamId={teamId} onToast={showToast} />
         </div>
+        <TeamSentInvitations teamId={teamId} confirm={confirm} onToast={showToast} />
       </div>
       <div ref={fixedCtaRef} className="tm-fixed-cta">
         <Link className="tm-btn tm-btn-lg tm-btn-neutral tm-btn-block" href={teamHref}>팀 홈으로</Link>

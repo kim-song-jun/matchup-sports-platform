@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { enterFrom, openColdTab } from '@/test/back-origin';
-import { ProfileEditPageClient } from './my-api-clients';
+import { ProfileEditPageClient } from './profile-edit-page-client';
 
 const router = vi.hoisted(() => ({
   replace: vi.fn(),

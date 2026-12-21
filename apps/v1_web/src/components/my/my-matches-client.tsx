@@ -7,7 +7,7 @@ import { personalMatchLifecycleLabel } from '@/lib/v1-status-labels';
 import { getStatus as getTeamMatchStatus } from '../team-matches/team-matches.card-model';
 import { gaClick } from '@/lib/click-analytics';
 import type { V1Match, V1MyTeamMatch } from '@/types/api';
-import { MyMatchesPageView } from './my-page';
+import { MyMatchesPageView } from './my-matches-page-view';
 import type { MyMatch, MyMatchesViewModel, MyMatchStatus } from './my.types';
 
 type MatchTypeFilter = MyMatchesViewModel['typeFilter'];

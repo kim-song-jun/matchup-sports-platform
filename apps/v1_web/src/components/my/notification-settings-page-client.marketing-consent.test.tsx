@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { V1MarketingConsentState } from '@/types/api';
 import { v1SettingsFixture } from '@/test/msw/fixtures';
 import { server } from '@/test/msw/server';
-import { NotificationSettingsPageClient } from './my-api-clients';
+import { NotificationSettingsPageClient } from './notification-settings-page-client';
 
 let searchParams = new URLSearchParams();
 

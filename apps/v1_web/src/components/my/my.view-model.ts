@@ -25,7 +25,7 @@ export function myActivitySections({ userId, invitationCount, staffTournamentCou
     {
       title: '받은 소식',
       items: [
-        // icon 값: Lucide 컴포넌트 이름 — my-page.tsx MenuSection이 매핑해 렌더함
+        // icon 값: Lucide 컴포넌트 이름 — my-menu-section.tsx MenuSection이 매핑해 렌더함
         { label: '받은 초대', href: '/my/invitations', icon: 'Mail', badge: invitationCount || undefined },
         { label: '보낸 가입 신청', href: '/my/join-applications', icon: 'Send' },
       ],

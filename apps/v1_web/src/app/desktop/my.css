@@ -496,7 +496,7 @@
  * NOTE: 이 파일의 규약("ALL rules MUST be inside @media(min-width:1024px|1440px)")과
  * 달리 아래 3개 규칙(.tm-my-logout-row / .tm-my-logout-card / .tm-logout-ghost)은
  * 의도적으로 media query 밖에 둔다 — 로그아웃 버튼은 모바일·데스크톱 동일한 마크업
- * (my-page.tsx의 SettingsPageView)에서 항상 렌더링되고, 두 뷰포트 모두에서 "파괴 액션을 낮은 시각 위계로"
+ * (settings-page-view.tsx의 SettingsPageView)에서 항상 렌더링되고, 두 뷰포트 모두에서 "파괴 액션을 낮은 시각 위계로"
  * 라는 동일한 의도가 적용돼야 한다. @media로 감싸면 모바일에서 이 스타일이 사라져
  * (여백 0, 밑줄·caption 컬러 없는 기본 ghost 버튼으로 되돌아감) 오히려 회귀가 된다. */
 .tm-my-logout-row {

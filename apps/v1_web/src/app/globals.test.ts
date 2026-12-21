@@ -872,9 +872,11 @@ describe('인라인으로 지면 색을 까는 곳의 보조 텍스트 (.tm-on-t
   it.each([
     ['src/components/tournaments/pending-review-card.tsx', 'Card', /var\(--tint-blue\)/, 1],
     ['src/app/tournaments/tournaments-list-client.tsx', 'Link', /var\(--blue50\)/, 1],
-    // 이 파일은 blue50/red50 을 조건부로 까는 Card 가 셋이다. 하나만 붙이면 나머지
-    // 둘은 그대로 미달로 남는다 — red50 은 4.02:1 로 blue50(4.11)보다 더 낮다.
-    ['src/components/my/my-api-clients.tsx', 'Card', /var\(--blue50\)/, 3],
+    // 프로필 수정·종목 설정·활동 지역 설정에는 blue50/red50 을 조건부로 까는 Card 가 하나씩 있다.
+    // 하나만 붙이면 나머지는 그대로 미달로 남는다 — red50 은 4.02:1 로 blue50(4.11)보다 더 낮다.
+    ['src/components/my/profile-edit-page-client.tsx', 'Card', /var\(--blue50\)/, 1],
+    ['src/components/my/sports-settings-page-client.tsx', 'Card', /var\(--blue50\)/, 1],
+    ['src/components/my/location-settings-page-client.tsx', 'Card', /var\(--blue50\)/, 1],
     ['src/components/teams/teams-page.tsx', 'div', /center\/cover.*var\(--grey50\)/, 1],
     ['src/app/tournaments/[id]/awards/awards-page-client.tsx', 'Card', /background: 'var\(--grey50\)', textAlign/, 2],
     ['src/components/users/public-profile-client.tsx', 'div', /var\(--surface-soft\)/, 1],

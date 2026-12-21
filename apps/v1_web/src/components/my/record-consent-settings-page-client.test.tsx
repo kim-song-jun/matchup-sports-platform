@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { enterFrom, openColdTab } from '@/test/back-origin';
-import { RecordConsentSettingsPageClient } from './my-api-clients';
+import { RecordConsentSettingsPageClient } from './record-consent-settings-page-client';
 
 // F2: 사용자 단위 공개 기록 동의 토글 — 켜면 과거 경기까지 소급 공개된다는 게 이 기능의
 // 핵심 조건이라(사용자 명시 결정) 문구·mutation payload 둘 다 이 사실을 실제로 반영하는지

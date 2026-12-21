@@ -1,5 +1,5 @@
 // apps/v1_web/src/lib/route-chrome/fragments/my-home.ts
-// U36 — my-home 세그먼트(components/my/my-page.tsx). 8곳 중 6곳이 실제로 도달 가능한
+// U36 — my-home 세그먼트(components/my/*-page-view.tsx). 8곳 중 6곳이 실제로 도달 가능한
 // 라우트를 갖는다:
 //   - MyHomePageView(/my): title/activeTab 정적, hasNewNotification·topbarActions(알림·설정)는 런타임
 //     override(§0.4-3). MyHomePageView 자체엔 floatingSlot이 없다(home-page.tsx와 달리
@@ -20,7 +20,7 @@
 //     대상도 아니다.
 //   - LegalPageView(/my/settings/legal): 정적.
 //
-// MyTeamMembersPageView(components/my/my-page.tsx:386)는 8곳 중 나머지 하나인데
+// MyTeamMembersPageView는 8곳 중 나머지 하나인데
 // **테이블에 등록하지 않는다** — 소비 경로 `app/my/teams/[id]/members/page.tsx`가
 // `redirect('/teams/${id}/members')`뿐이라 이 뷰로 절대 도달하지 않는다(메모리
 // "my/teams/[id]는 redirect — 마이 팀 상세는 죽은 경로"와 동일 패턴, 실제 렌더는

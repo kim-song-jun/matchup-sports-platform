@@ -42,7 +42,7 @@ function renderSection() {
   );
 }
 
-/** 카드 독립 배치(A안) 렌더 -- 실제 my-page 가 넘기는 것과 같은 형태. */
+/** 카드 독립 배치(A안) 렌더 -- 실제 my-player-card-page-view 가 넘기는 것과 같은 형태. */
 function renderStage() {
   return render(<MyPlayerCardSection userId="u-1" displayName="김선준" profileImageUrl={null} />);
 }
@@ -198,7 +198,7 @@ describe('카드 독립 배치 (사용자 선택 A안)', () => {
   });
 
   it('카드가 없으면(숨김·로딩·실패) 아무것도 그리지 않는다 -- 신원은 활동 카드 머리가 말한다', () => {
-    // 신원 블록은 my-page 가 useMyPlayerCardAbsent 로 한 곳에만 세운다. 여기서도 세우면
+    // 신원 블록은 my-player-card-page-view 가 useMyPlayerCardAbsent 로 한 곳에만 세운다. 여기서도 세우면
     // 같은 버튼이 두 번 나온다(실제로 '내 프로필'·'프로필 수정'이 중복 렌더돼 테스트가 잡았다).
     publicProfileMock.mockReturnValue({ data: { playerCard: null } });
 
@@ -209,7 +209,7 @@ describe('카드 독립 배치 (사용자 선택 A안)', () => {
   });
 });
 
-/** my-page 가 카드 없는 사용자에게만 신원 블록을 세우는 판정. 틀리면 신원이 두 번 나오거나 아예 없어진다. */
+/** my-player-card-page-view 가 카드 없는 사용자에게만 신원 블록을 세우는 판정. 틀리면 신원이 두 번 나오거나 아예 없어진다. */
 describe('useMyPlayerCardAbsent', () => {
   const absent = (slot?: { hidden: boolean; shape: 'rect' | 'shield' }) =>
     renderHook(() => useMyPlayerCardAbsent('u-1', slot)).result.current;

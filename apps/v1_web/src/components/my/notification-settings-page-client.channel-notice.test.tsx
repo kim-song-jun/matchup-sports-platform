@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NotificationSettingsPageClient } from './my-api-clients';
+import { NotificationSettingsPageClient } from './notification-settings-page-client';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
 import { ANDROID_PLAY_STORE_URL, IOS_APP_STORE_URL } from '@/lib/app-store-links';
 

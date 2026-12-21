@@ -8,7 +8,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { queryImageBySrc } from '@/test/next-image';
-import { MyInvitationsPageView, MyMatchesPageView } from './my-page';
+import { MyInvitationsPageView } from './my-invitations-page-view';
+import { MyMatchesPageView } from './my-matches-page-view';
 import { resolveRouteChrome } from '@/lib/route-chrome';
 
 vi.mock('next/navigation', async (importOriginal) => ({

@@ -29,11 +29,11 @@ vi.mock('./my-schedule-month-card', async (original) => {
 const NOW = new Date('2026-12-05T00:00:00Z');
 const DAY_MS = 86_400_000;
 
-const renderCard = (reveal = true) => {
+const renderCard = (reveal = true, now = NOW) => {
   const client = createV1QueryClient();
   const tree = (show: boolean) => (
     <QueryClientProvider client={client}>
-      <MyScheduleCalendarCard now={NOW} reveal={show} />
+      <MyScheduleCalendarCard now={now} reveal={show} />
     </QueryClientProvider>
   );
   const view = render(tree(reveal));
@@ -67,6 +67,21 @@ describe('MyScheduleCalendarCard on a wide screen while the month chunk loads', 
     expect((Date.parse(requests[0].query.to) - Date.parse(requests[0].query.from)) / DAY_MS).toBeGreaterThan(27);
   }, 30_000);
 
+  // The grid column of the real card is 4, 5 or 6 weeks tall; the placeholder must be as tall as that month's card.
+  it.each([
+    ['2027-02-10T00:00:00Z', 4],
+    ['2026-12-05T00:00:00Z', 5],
+    ['2027-05-15T00:00:00Z', 6],
+  ])('sizes the skeleton grid for the month of %s to %i weeks', async (isoNow, weeks) => {
+    const { container } = renderCard(true, new Date(isoNow));
+    await screen.findByText('내 일정을 불러오는 중이에요.');
+    const grid = container.querySelector<HTMLElement>('.tm-my-month-skeleton-grid');
+    expect(grid?.style.getPropertyValue('--weeks')).toBe(String(weeks));
+    // Same frame as the real card, so the placeholder's margins and gaps match too.
+    expect(container.querySelector('.tm-my-month .tm-team-cal .tm-my-month-skeleton-head')).not.toBeNull();
+  }, 30_000);
+
+  // Opens the chunk gate: keep it after the tests that need the chunk still loading.
   it('hands the request it started to the month card instead of issuing a second one', async () => {
     renderCard();
     await waitFor(() => expect(requests).toHaveLength(1));

@@ -154,9 +154,14 @@
     margin-top: 16px;
   }
 
-  /* 월 달력이 도착하기 전 자리 — 5주짜리 달력 칸의 높이쯤. */
+  /* Month card placeholder. The head is 44px tall in the real card (its all-schedules link), and the grid column is
+     nav 44 + gap 8 + weekday row 18 + gap 4 + weeks × 51 (day cell) + (weeks − 1) × 4 (gap) = 70 + 55 × weeks. */
+  .tm-my-month .tm-my-month-skeleton-head {
+    min-height: 44px;
+  }
+
   .tm-my-month-skeleton-grid {
-    height: 360px;
+    height: calc(70px + 55px * var(--weeks));
     border-radius: var(--radius-field);
   }
 

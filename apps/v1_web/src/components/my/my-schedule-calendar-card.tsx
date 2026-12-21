@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
 import { Legend } from '@/components/teams/team-calendar-legend';
@@ -15,6 +15,7 @@ import {
   dayLabel,
   groupByDate,
   mergeTeamCalendarEntries,
+  monthGrid,
   myAnswer,
   todayKey,
   weekDays,
@@ -64,25 +65,33 @@ export function MyScheduleCalendarCard({ now, reveal = true }: {
   );
 }
 
-/** Holds the month card's slot while its chunk loads, and already requests the month the card will open on. */
+/**
+ * Holds the month card's slot while its chunk loads, and already requests the month the card will open on.
+ * It reuses the real card's frame (Card, `.tm-team-cal`, head, body margins) and sizes the calendar column
+ * to the month's week count, so the swap moves nothing below it.
+ */
 function MyScheduleMonthPlaceholder({ now, reveal }: { now?: Date; reveal: boolean }) {
-  useMyMonthSchedule(todayKey(now ?? new Date()));
+  const today = todayKey(now ?? new Date());
+  useMyMonthSchedule(today);
   if (!reveal) return null;
+  const weeks = monthGrid(today).length / 7;
   return (
     <div className="tm-my-month">
       <Card pad={20} aria-busy="true">
         <p className="sr-only" role="status">내 일정을 불러오는 중이에요.</p>
-        <div className="tm-my-block-head" aria-hidden="true">
-          <div className="tm-skeleton tm-my-block-title-skeleton" />
-        </div>
-        <div className="tm-my-month-body" aria-hidden="true">
-          <div className="tm-skeleton tm-my-month-skeleton-grid" />
-          <div className="tm-my-month-side">
-            <div className="tm-my-rows-skeleton">
-              {[0, 1, 2].map((index) => <div key={index} className="tm-skeleton tm-my-row-skeleton" />)}
+        <section className="tm-team-cal" aria-hidden="true">
+          <div className="tm-my-block-head tm-my-month-skeleton-head">
+            <div className="tm-skeleton tm-my-block-title-skeleton" />
+          </div>
+          <div className="tm-my-month-body">
+            <div className="tm-skeleton tm-my-month-skeleton-grid" style={{ '--weeks': weeks } as CSSProperties} />
+            <div className="tm-my-month-side">
+              <div className="tm-my-rows-skeleton">
+                {[0, 1, 2].map((index) => <div key={index} className="tm-skeleton tm-my-row-skeleton" />)}
+              </div>
             </div>
           </div>
-        </div>
+        </section>
       </Card>
     </div>
   );

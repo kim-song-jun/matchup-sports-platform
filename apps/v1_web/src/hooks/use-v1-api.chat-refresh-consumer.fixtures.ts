@@ -5,7 +5,7 @@ export const api = 'http://localhost/api/v1';
 export const room: V1ChatRoom = {
   roomId: 'room-1', roomType: 'team', title: '우리 팀', status: 'active',
   teamContact: null, linkedTarget: { type: 'team', id: 'team-1', title: '우리 팀', route: '/teams/team-1' },
-  linkedTargetCancelled: false, lastMessage: null, unreadCount: 0, pinned: false, muted: false, canLeave: false,
+  linkedTargetCancelled: false, lastMessageAt: null, createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 0, pinned: false, muted: false, canLeave: false,
 };
 export const archived: V1ChatRoom = {
   ...room, roomId: 'room-archived', roomType: 'team_contact', status: 'archived', title: '종료된 컨택', canLeave: true,

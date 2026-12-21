@@ -158,7 +158,7 @@ describe('ChatService.rooms current content access', () => {
   it.each<RoomType>(['match', 'team', 'team_match', 'team_contact'])('returns the real title and preview for an entitled %s user', async (kind) => {
     const { service } = await world([fixture(kind)]);
     const result = await service.rooms(viewer, { roomType: kind });
-    expect(result.items).toMatchObject([{ roomId: 'room-1', title: kind === 'team_contact' ? 'Title room-1 ↔ Away' : 'Title room-1', lastMessage: { contentPreview: 'Preview room-1' }, unreadCount: 1 }]);
+    expect(result.items).toMatchObject([{ roomId: 'room-1', title: kind === 'team_contact' ? 'Title room-1 ↔ Away' : 'Title room-1', createdAt, lastMessageAt: sentAt, lastMessage: { contentPreview: 'Preview room-1' }, unreadCount: 1 }]);
     expect(result.pageInfo).toEqual({ hasNext: false, nextCursor: null });
   });
 
@@ -220,8 +220,17 @@ describe('ChatService.rooms current content access', () => {
     expect(first.items.map((item) => item.roomId)).toEqual(['talked']);
     expect(first.pageInfo).toEqual({ hasNext: true, nextCursor: 'talked' });
     const second = await service.rooms(viewer, { roomType: 'team', limit: 1, cursor: 'talked' });
-    expect(second.items).toMatchObject([{ roomId: 'new-empty', lastMessage: null }]);
+    expect(second.items).toMatchObject([{ roomId: 'new-empty', createdAt: empty.createdAt, lastMessageAt: null, lastMessage: null }]);
     expect(second.pageInfo).toEqual({ hasNext: false, nextCursor: null });
+  });
+
+  it('reports the room\'s own last message time as the sort key, apart from the preview the viewer may see', async () => {
+    // The newest message came from someone the viewer cannot see, so the preview is an older one.
+    const room = fixture('team', 'hidden-newest');
+    room.lastMessageAt = new Date('2026-10-05T00:00:00Z');
+    const { service } = await world([room]);
+    const { items } = await service.rooms(viewer, { roomType: 'team' });
+    expect(items).toMatchObject([{ roomId: 'hidden-newest', lastMessageAt: room.lastMessageAt, lastMessage: { sentAt } }]);
   });
 
   it('keeps disappeared cursors at the end instead of restarting the list', async () => {

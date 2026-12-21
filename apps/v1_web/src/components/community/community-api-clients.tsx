@@ -14,9 +14,12 @@ import { isTransientFailure, isUnauthenticatedError } from '@/lib/api-client';
 import { replaceDocument } from '@/lib/navigation-history';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 import { ChatSafetyDialog, type ChatSafetyTarget } from './chat-safety-dialog';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useToast } from '@/components/v1-ui/toast';
 import { useV1ChatListSocket, useV1ChatRoomSocket } from '@/hooks/use-v1-realtime-socket';
 import { useChatReadReceipt } from '@/hooks/use-chat-read-receipt';
 import { useChatOutbox } from '@/hooks/use-chat-outbox';
+import { isChatRoomMuted, useV1LeaveChatRoom, useV1SetChatRoomMuted } from '@/hooks/use-chat-room-menu';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   useV1ChatMessages,
@@ -124,9 +127,6 @@ function useChatListPageModel(listVisible: boolean): ChatListViewModel {
     ...room,
     actionPending: updateMe.isPending && updateMe.variables?.roomId === room.id,
     onTogglePin: () => updateMe.mutate({ roomId: room.id, pinned: !room.pinned }),
-    // 앱 알림 등록 전까지 채팅방별 알림 설정은 비활성화한다.
-    // 앱 푸시 연동 후 아래 콜백과 community-page.tsx의 버튼을 함께 복구한다.
-    // onToggleMute: () => updateMe.mutate({ roomId: room.id, mutedUntil: room.muted ? null : mutedUntilIndefinite() }),
   });
   const rooms = baseRooms.map(withActions);
   // 서버 결과가 없으면 전체 목록의 기존 방을 문맥으로 남긴다. 실패 상태·재시도는 별도로
@@ -181,6 +181,7 @@ function useChatListPageModel(listVisible: boolean): ChatListViewModel {
 }
 
 export function ChatRoomPageClient({ roomId }: { roomId: string }) {
+  const router = useRouter();
   const [safety, setSafety] = useState<ChatSafetyTarget | 'manage' | null>(null);
   // 실시간 수신. 이 훅은 만들어져 있었지만 **어디에도 마운트되지 않아** 열어 둔 채팅방에
   // 새 메시지가 실시간으로 들어오지 않았다 -- 30초 stale 이 지난 뒤 창 포커스가 바뀔 때만
@@ -193,6 +194,10 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const room = useV1ChatRoom(roomId);
   const messages = useV1ChatMessages(roomId);
   const send = useV1SendChatMessage(roomId);
+  const setMuted = useV1SetChatRoomMuted();
+  const leaveRoom = useV1LeaveChatRoom();
+  const { confirm, ConfirmModal } = useConfirm();
+  const { showToast, toast } = useToast();
   // 채팅 사진은 크기와 무관하게 다시 그려 촬영 위치(EXIF GPS)·기기 정보를 지운다.
   const uploadImages = useV1UploadImages({ stripMetadata: true });
   const [draft, setDraft] = useState('');
@@ -286,10 +291,45 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
       : send.isError && !composerBlockFromSendError(send.error)
         ? (extractErrorMessageUnlessGated(send.error, SEND_FAILURE_FALLBACK) ?? undefined)
         : undefined;
+  const muted = isChatRoomMuted(room.data?.me.mutedUntil);
+  const leave = async () => {
+    const ok = await confirm({
+      title: '채팅방에서 나갈까요?',
+      message: '목록에서 사라지고 이 방의 새 메시지를 받지 않아요.',
+      confirmLabel: '나가기',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await leaveRoom.mutateAsync(roomId);
+    } catch (err) {
+      // The menu sheet is closed by now, so the failure goes to the toast.
+      const reason = extractErrorMessageUnlessGated(err, '채팅방에서 나가지 못했어요. 잠시 후 다시 시도해 주세요.');
+      if (reason) showToast(reason, 'info');
+      return;
+    }
+    router.replace('/chat');
+  };
   const model: ChatRoomViewModel = {
     onShareRsvp: answerShareRsvp,
     onMessageSafety: setSafety,
     onManageBlocked: () => setSafety('manage'),
+    roomMenu: room.data
+      ? {
+          muted,
+          onToggleMute: () => {
+            if (!setMuted.isPending) setMuted.mutate({ roomId, muted: !muted });
+          },
+          muteError: setMuted.isError
+            ? (extractErrorMessageUnlessGated(setMuted.error, '알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.') ?? undefined)
+            : undefined,
+          // Team chat membership follows team membership, so its room only offers the notification switch.
+          onLeave: room.data.roomType === 'team' ? undefined : () => void leave(),
+          onClose: () => {
+            if (!setMuted.isPending) setMuted.reset();
+          },
+        }
+      : undefined,
     title: room.data?.title ?? '',
     context: room.data
       ? {
@@ -438,7 +478,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
       : undefined,
   };
 
-  return <><ChatRoomPageView model={model} listModel={listVisible ? listModel : null} roomId={roomId} />{safety ? <ChatSafetyDialog roomId={roomId} target={safety === 'manage' ? null : safety} onClose={() => setSafety(null)} /> : null}</>;
+  return <><ChatRoomPageView model={model} listModel={listVisible ? listModel : null} roomId={roomId} />{safety ? <ChatSafetyDialog roomId={roomId} target={safety === 'manage' ? null : safety} onClose={() => setSafety(null)} /> : null}{ConfirmModal}{toast}</>;
 }
 
 export function NotificationsPageClient() {
@@ -577,17 +617,10 @@ function toChatRoomModel(room: V1ChatRoom): ChatRoomModel {
     time: room.lastMessage ? formatChatListTimestamp(room.lastMessage.sentAt) : '',
     unread: room.unreadCount,
     pinned: room.pinned,
-    muted: room.muted,
-    mutedUntil: room.mutedUntil ?? null,
     initials: displayInitials(room.title, { fallback: '채' }),
     avatarUrl: CHAT_AVATARS[type],
   };
 }
-
-// 앱 푸시 연동 후 채팅방별 알림 끄기 기능을 복구할 때 다시 사용한다.
-// function mutedUntilIndefinite() {
-//   return '9999-12-31T23:59:59.999Z';
-// }
 
 const SEND_FAILURE_FALLBACK = '메시지를 전송하지 못했어요. 다시 시도해 주세요.';
 

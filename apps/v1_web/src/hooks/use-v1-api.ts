@@ -2865,8 +2865,9 @@ export function useV1ChatRoom(roomId: string) {
 export function useV1ResolveChatRoom() {
   const queryClient = useQueryClient();
   return useMutation({
+    // An automatic resolve (page entry the user did not ask for) must not bring back a room they left: `keepLeft`.
     mutationFn: ({ automatic, ...body }: { targetType: 'match' | 'team' | 'team_match' | 'team_contact'; targetId: string; automatic?: boolean }) =>
-      v1Post<V1ChatRoomResolveResult>('/chat/rooms/resolve', body, { automatic }),
+      v1Post<V1ChatRoomResolveResult>('/chat/rooms/resolve', automatic ? { ...body, keepLeft: true } : body, { automatic }),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
       // 신규 채팅방이 실제로 시작될 때만 기록 (기존 방을 다시 여는 경우는 "시작"이 아님)

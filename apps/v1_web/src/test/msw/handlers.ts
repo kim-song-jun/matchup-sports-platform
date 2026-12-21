@@ -1211,6 +1211,19 @@ export const v1MswHandlers = [
       status: 'active',
     });
   }),
+  http.post(`${api}/chat/rooms/:roomId/leave`, ({ params }) => {
+    const index = v1ChatRoomsFixture.items.findIndex((item) => item.roomId === params.roomId);
+    const room = v1ChatRoomsFixture.items[index];
+    // Same refusal as the server: a team chat follows team membership.
+    if (room?.roomType === 'team') {
+      return HttpResponse.json({
+        status: 'error', statusCode: 409, code: 'TEAM_CHAT_LEAVE_NOT_ALLOWED',
+        message: '팀 채팅은 팀에서 나갈 때 함께 나가져요. 알림만 끌 수 있어요.', timestamp: '2026-12-21T00:00:00.000Z',
+      }, { status: 409 });
+    }
+    if (index >= 0) v1ChatRoomsFixture.items.splice(index, 1);
+    return ok({ roomId: params.roomId, status: 'left', leftAt: '2026-12-21T00:00:00.000Z' });
+  }),
   http.get(`${api}/notifications`, () => ok(v1NotificationsFixture)),
   http.get(`${api}/reviews`, ({ request }) => {
     const tab = new URL(request.url).searchParams.get('tab');

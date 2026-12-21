@@ -314,6 +314,20 @@ describe('설정의 로그아웃 진입점', () => {
   });
 });
 
+describe('설정의 채팅 차단 관리 진입 경로', () => {
+  it('앱 메뉴에서 알림 설정 바로 다음 줄이 채팅 차단 관리 화면으로 간다', () => {
+    render(<SettingsPageView model={settingsModel} />);
+    const row = screen.getByRole('link', { name: /^채팅 차단 관리/ });
+    expect(row).toHaveAttribute('href', '/my/settings/chat-blocks');
+    expect(row.textContent).toBe('채팅 차단 관리');
+    const rows = Array.from(row.closest('section')?.querySelectorAll('a.tm-my-menu-row') ?? []);
+    const notifications = screen.getByRole('link', { name: /^알림 설정/ });
+    expect(rows.indexOf(row)).toBe(rows.indexOf(notifications) + 1);
+    // The icon comes from the map, not a bare name: an unmapped name would draw its text.
+    expect(row.querySelector('.tm-my-menu-icon svg')).not.toBeNull();
+  });
+});
+
 describe('설정의 로그인 방법 진입 경로', () => {
   it('계정 메뉴의 첫 줄이 로그인 방법 화면으로 간다', () => {
     render(<SettingsPageView model={settingsModel} />);

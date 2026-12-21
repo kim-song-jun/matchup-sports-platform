@@ -306,6 +306,11 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   // 여기서 override로 밀어넣는다.
   // 차단 관리는 대화보다 먼저 보일 말이 아니라 방 ⋯ 메뉴에 둔다(F62).
   const onManageBlocked = model.onManageBlocked;
+  const roomMenu = model.roomMenu;
+  const closeMenu = () => {
+    setMenuOpen(false);
+    roomMenu?.onClose();
+  };
   const roomMenuButton = onManageBlocked ? (
     <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="채팅방 메뉴" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}>
       <MoreHorizontal size={21} strokeWidth={2} aria-hidden="true" />
@@ -646,17 +651,39 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
         <ActionSheet
           open={menuOpen}
           title="채팅방 메뉴"
-          onClose={() => setMenuOpen(false)}
+          header={roomMenu?.muteError ? <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>{roomMenu.muteError}</p> : undefined}
+          onClose={closeMenu}
           actions={[
+            ...(roomMenu
+              ? [{
+                  key: 'mute',
+                  label: '이 방 알림 끄기',
+                  description: '새 메시지가 와도 알림을 보내지 않아요. 목록엔 그대로 있어요.',
+                  checked: roomMenu.muted,
+                  onSelect: roomMenu.onToggleMute,
+                }]
+              : []),
             {
               key: 'manage-blocked',
               label: '채팅 차단 관리',
               description: '차단한 사용자를 확인하고 풀 수 있어요.',
               onSelect: () => {
-                setMenuOpen(false);
+                closeMenu();
                 onManageBlocked();
               },
             },
+            ...(roomMenu?.onLeave
+              ? [{
+                  key: 'leave',
+                  label: '채팅방 나가기',
+                  description: '목록에서 사라지고 새 메시지를 받지 않아요.',
+                  destructive: true,
+                  onSelect: () => {
+                    closeMenu();
+                    roomMenu.onLeave?.();
+                  },
+                }]
+              : []),
           ]}
         />
       ) : null}
@@ -1053,11 +1080,6 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
             <Pin size={18} strokeWidth={2.1} />
             <span>{room.pinned ? '고정 해제' : '고정'}</span>
           </button>
-          {/*
-            앱 알림 등록 전까지 채팅방별 알림 설정은 숨긴다.
-            앱 푸시 연동 후 BellOff import와 onToggleMute 버튼을 복구한다.
-          */}
-          {/* <button className="tm-chat-row-action" type="button" disabled={room.actionPending} onClick={room.onToggleMute}><BellOff size={18} strokeWidth={2.2} /><span>{room.muted ? '앱 알림켜기' : '앱 알림끄기'}</span></button> */}
         </div>
       </div>
     </div>

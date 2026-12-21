@@ -171,7 +171,7 @@ export class TournamentFixtureReviewsService {
       ? contexts.find((item) => item.roster.some((player) => player.userId === dto.targetUserId))
       : contexts.find((item) => item.targetTeam.teamId === dto.targetTeamId);
     if (!context) {
-      throw forbidden('TARGET_NOT_REVIEWABLE', 'Target is not reviewable for this source');
+      throw forbidden('TARGET_NOT_REVIEWABLE', '이 경기에서는 후기를 쓸 수 없는 대상이에요.');
     }
     return dto.targetType === 'user'
       ? this.submitPlayerReview(user, dto, tagCodes, context)
@@ -203,10 +203,10 @@ export class TournamentFixtureReviewsService {
     if (!canReviewOpponentTeam(context.reviewerTeam.role)) {
       throw forbidden('TEAM_REVIEW_ROLE_REQUIRED', '상대팀 후기는 팀장·매니저만 작성할 수 있어요.');
     }
-    if (!dto.targetTeamId) throw badRequest('TARGET_TEAM_REQUIRED', 'targetTeamId is required');
+    if (!dto.targetTeamId) throw badRequest('TARGET_TEAM_REQUIRED', '후기를 받을 팀을 골라 주세요.');
     const targetTeamId = dto.targetTeamId;
     if (context.targetTeam.teamId !== targetTeamId) {
-      throw forbidden('TARGET_NOT_REVIEWABLE', 'Target team is not reviewable for this source');
+      throw forbidden('TARGET_NOT_REVIEWABLE', '이 경기에서는 후기를 쓸 수 없는 팀이에요.');
     }
     if (context.existing) return { review: toReviewDetail(context.existing), alreadySubmitted: true };
 
@@ -252,10 +252,10 @@ export class TournamentFixtureReviewsService {
     tagCodes: TournamentFixtureReviewTagCode[],
     context: ReviewContext,
   ) {
-    if (!dto.targetUserId) throw badRequest('TARGET_USER_REQUIRED', 'targetUserId is required');
+    if (!dto.targetUserId) throw badRequest('TARGET_USER_REQUIRED', '후기를 받을 선수를 골라 주세요.');
     const targetUserId = dto.targetUserId;
     if (!context.roster.some((player) => player.userId === targetUserId)) {
-      throw forbidden('TARGET_NOT_REVIEWABLE', 'Target user is not reviewable for this source');
+      throw forbidden('TARGET_NOT_REVIEWABLE', '이 경기에서는 후기를 쓸 수 없는 선수예요.');
     }
     // 실출전 게이트(스펙 §5.4): 대상이 아니라 작성자 본인이 실제로 뛰었는지를 확인한다.
     // 대상 쪽 실출전 여부는 위 roster 검사가 이미 걸러낸다(reviewContexts()가 roster 자체를
@@ -306,12 +306,12 @@ export class TournamentFixtureReviewsService {
       where: { id: sourceId },
       select: tournamentFixtureSelect(),
     });
-    if (!fixture) throw notFound('SOURCE_NOT_FOUND', 'Review source was not found');
+    if (!fixture) throw notFound('SOURCE_NOT_FOUND', '후기를 쓸 경기를 찾을 수 없어요.');
     if (!isCanonicalTournamentFixture(fixture)) {
-      throw conflict('TOURNAMENT_MATCH_METADATA_INCOMPLETE', 'Canonical tournament match metadata is incomplete');
+      throw conflict('TOURNAMENT_MATCH_METADATA_INCOMPLETE', '대회 경기 정보가 아직 완전하지 않아 후기를 쓸 수 없어요.');
     }
     if (fixture.status !== 'completed' || !officialResultTimestamp(fixture)) {
-      throw conflict('SOURCE_NOT_COMPLETED', 'Review source is not completed');
+      throw conflict('SOURCE_NOT_COMPLETED', '아직 끝나지 않은 경기라 후기를 쓸 수 없어요.');
     }
     if (isForfeitedGame(fixture.game)) {
       throw conflict('SOURCE_FORFEITED', '몰수로 끝난 경기예요. 평가를 남길 수 없어요.');
@@ -328,7 +328,7 @@ export class TournamentFixtureReviewsService {
     }
 
     const teams = fixtureTeams(fixture);
-    if (!teams) throw conflict('TOURNAMENT_FIXTURE_NOT_READY', 'Tournament fixture does not have both teams');
+    if (!teams) throw conflict('TOURNAMENT_FIXTURE_NOT_READY', '두 팀이 모두 정해지지 않은 경기라 후기를 쓸 수 없어요.');
     const reviewerTeams = await this.resolveReviewerTeams(userId, teams.home.teamId, teams.away.teamId);
     // 실출전 게이트(스펙 §5). null = 판정 근거 없음(Game 미백필/VOID) → 폴백(등록 로스터 전체
     // 유지), 빈 Set = 공식 결과는 있는데 출전자가 없음 → 폴백하지 않는다. 이 구분을 여기서
@@ -492,7 +492,7 @@ export class TournamentFixtureReviewsService {
       orderBy: { submittedAt: 'asc' },
     });
     if (!review) {
-      throw conflict('DUPLICATE_REVIEW_RETRY', 'Duplicate review was detected but existing review was not found');
+      throw conflict('DUPLICATE_REVIEW_RETRY', '후기를 저장하는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.');
     }
     return markExistingReviewResult(review);
   }

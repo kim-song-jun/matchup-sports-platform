@@ -648,7 +648,7 @@ export const gameSchemaSourceManifest = {
   // 2026-12-20: additive V1ChatMessage.clientMessageId + (sender_user_id, client_message_id) unique, redundant (sender_user_id) index dropped (20261220180000_v1_chat_message_client_message_id); historical game migration unchanged.
   // 2026-12-20: additive V1Notification.mergedCount + pushDueAt (+ index) + pushedMergedCount + pushInFlightUntil (20261220170000_v1_notification_chat_merge, 20261220190000_v1_notification_chat_pushed, 20261221090000_v1_notification_chat_push_lease); historical game migration unchanged.
   // 2026-12-21: V1TeamInviteLink.expiresAt made nullable (null = no expiry) (20261221120000_v1_team_invite_link_no_expiry); historical game migration unchanged.
-  schema: 'b9e1f11418917f215325f8d23fafdb9be31ee15c798680e5106599fd7fdb8531',
+  schema: '1d41196d36247fd8344243ce22ea61ac2ff4cf70fc43347580ea23c883b6e3e1',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

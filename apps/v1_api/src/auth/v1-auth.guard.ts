@@ -67,7 +67,7 @@ export class V1AuthGuard implements CanActivate {
       );
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'V1 authentication is required',
+        message: '로그인이 필요해요.',
       });
     }
 
@@ -88,7 +88,7 @@ export class V1AuthGuard implements CanActivate {
     if (!user) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'V1 user was not found',
+        message: '계정 정보를 찾을 수 없어요. 다시 로그인해 주세요.',
       });
     }
 
@@ -106,7 +106,7 @@ export class V1AuthGuard implements CanActivate {
     ) {
       throw new ForbiddenException({
         code: 'SIGNUP_INCOMPLETE',
-        message: 'Social signup must be completed before accessing this resource',
+        message: '소셜 가입을 먼저 마쳐 주세요.',
         details: { next: { route: pendingSignupRoute } },
       });
     }

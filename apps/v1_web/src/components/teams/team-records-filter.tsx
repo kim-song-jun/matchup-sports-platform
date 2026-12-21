@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
-import { onRadioGroupKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { RecordFilterDropdown, type RecordFilterDropdownOption } from '@/components/public-game-records/record-filter-dropdown';
 import type { TeamRecordSeasonCount, TeamRecordTypeFilter } from '@/components/public-game-records/types';
 import { RECORD_TYPE_TABS } from '@/components/public-game-records/record-category-tabs';
 import { toKstDateString } from '@/lib/kst-calendar';
@@ -123,9 +123,16 @@ function TeamRecordsFilterSheet({
   const [showOlder, setShowOlder] = useState(() => initial.season !== undefined && older.includes(initial.season));
   const options: readonly (string | undefined)[] = [undefined, ...(showOlder ? seasons : seasons.slice(0, VISIBLE_SEASON_COUNT))];
   const selectedIsOlder = draft.season !== undefined && older.includes(draft.season);
-  const seasonTabStops = rovingTabIndexes(options.map((season) => ({ selected: draft.season === season })));
+  // 시즌 칸은 눌러야 열리고, 고르면 닫힌다(2026-12-21 사용자 확정 — 마이페이지 필터와 같은 칸).
+  const [seasonOpen, setSeasonOpen] = useState(false);
   // 올해(KST) 시즌에만 '진행 중'을 붙인다 — 가장 최근 시즌이 작년이면 끝난 시즌이다.
   const currentSeason = toKstDateString(new Date()).slice(0, 4);
+  const seasonOptions: RecordFilterDropdownOption[] = options.map((season) => ({
+    id: season ?? '',
+    label: seasonLabel(season),
+    count: seasonGameCount(seasonCounts, season, draft.type),
+    tag: season === undefined ? '통산' : season === currentSeason ? '진행 중' : undefined,
+  }));
 
   return (
     <BottomSheet open onClose={onClose} title="기록 필터">
@@ -141,32 +148,20 @@ function TeamRecordsFilterSheet({
       </div>
       <div className="tm-team-records-sheet-section">
         <p className="tm-team-records-sheet-label">시즌</p>
-        <div className="tm-team-records-season-list" role="radiogroup" aria-label="시즌" onKeyDown={onRadioGroupKeyDown}>
-          {options.map((season, index) => {
-            const checked = draft.season === season;
-            const count = seasonGameCount(seasonCounts, season, draft.type);
-            return (
-              <button
-                key={season ?? 'all'}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                tabIndex={seasonTabStops[index]}
-                className={`tm-team-records-season-row${checked ? ' is-checked' : ''}`}
-                onClick={() => setDraft((prev) => ({ ...prev, season }))}
-              >
-                <span className="tm-team-records-season-name">
-                  {seasonLabel(season)}
-                  {season === undefined ? <span className="tm-team-records-season-tag">통산</span> : null}
-                  {season === currentSeason ? <span className="tm-team-records-season-tag">진행 중</span> : null}
-                </span>
-                {count !== null ? <span className="tm-team-records-season-count tab-num">{`${count}경기`}</span> : null}
-                <span className="tm-team-records-season-check" aria-hidden="true">{checked ? '✓' : ''}</span>
-              </button>
-            );
-          })}
-          {/* 접힌 쪽 시즌을 고른 동안에는 접기 버튼을 두지 않는다 — 접으면 고른 줄이 사라진다. */}
-          {older.length > 0 && !selectedIsOlder ? (
+        <RecordFilterDropdown
+          label="시즌"
+          valueLabel={seasonLabel(draft.season)}
+          valueCount={seasonGameCount(seasonCounts, draft.season, draft.type)}
+          options={seasonOptions}
+          selectedId={draft.season ?? ''}
+          open={seasonOpen}
+          onOpenChange={setSeasonOpen}
+          onSelect={(id) => {
+            setDraft((prev) => ({ ...prev, season: id === '' ? undefined : id }));
+            setSeasonOpen(false);
+          }}
+          // 접힌 쪽 시즌을 고른 동안에는 접기 버튼을 두지 않는다 — 접으면 고른 줄이 사라진다.
+          footer={older.length > 0 && !selectedIsOlder ? (
             <button
               type="button"
               className="tm-team-records-season-more"
@@ -177,7 +172,7 @@ function TeamRecordsFilterSheet({
               <ChevronDown size={16} aria-hidden="true" style={showOlder ? { transform: 'rotate(180deg)' } : undefined} />
             </button>
           ) : null}
-        </div>
+        />
       </div>
       <div className="tm-team-records-sheet-actions">
         <button type="button" className="tm-btn tm-btn-md tm-btn-neutral" onClick={() => setDraft({ type: 'all', season: undefined })}>

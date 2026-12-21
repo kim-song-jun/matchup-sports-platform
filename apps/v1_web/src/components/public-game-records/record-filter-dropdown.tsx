@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { onRadioFocusKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 
@@ -27,6 +28,7 @@ export function RecordFilterDropdown({
   onOpenChange,
   onSelect,
   disabled = false,
+  footer,
 }: {
   /** 칸 위의 이름(「팀」「시즌」). 접근성 이름에도 쓴다. */
   label: string;
@@ -38,11 +40,20 @@ export function RecordFilterDropdown({
   onOpenChange: (open: boolean) => void;
   onSelect: (id: string) => void;
   disabled?: boolean;
+  /** 목록 맨 아래에 붙는 버튼(예: [이전 시즌 N개 더 보기]). 라디오가 아니라서 화살표 이동에 끼지 않는다. */
+  footer?: ReactNode;
 }) {
   const tabStops = rovingTabIndexes(options.map((option) => ({ selected: option.id === selectedId })));
+  const fieldRef = useRef<HTMLButtonElement>(null);
+  // 고르면 호출부가 목록을 닫는다 — 포커스가 있던 줄도 함께 사라지므로, 칸 버튼으로 되돌려 키보드·스크린리더가 길을 잃지 않게 한다.
+  const selectOption = (id: string) => {
+    onSelect(id);
+    fieldRef.current?.focus();
+  };
   return (
     <div className="tm-record-dd">
       <button
+        ref={fieldRef}
         type="button"
         className={`tm-record-dd-field${open ? ' is-open' : ''}`}
         aria-haspopup="listbox"
@@ -67,7 +78,7 @@ export function RecordFilterDropdown({
                 aria-checked={checked}
                 tabIndex={tabStops[index]}
                 className={`tm-team-records-season-row${checked ? ' is-checked' : ''}`}
-                onClick={() => onSelect(option.id)}
+                onClick={() => selectOption(option.id)}
               >
                 <span className="tm-team-records-season-name">
                   <span className="tm-record-dd-option-label">{option.label}</span>
@@ -78,6 +89,7 @@ export function RecordFilterDropdown({
               </button>
             );
           })}
+          {footer}
         </div>
       ) : null}
     </div>

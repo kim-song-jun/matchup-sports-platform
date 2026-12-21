@@ -202,6 +202,8 @@ describe('기록 탭(2026-12-19) — 필터 한 줄', () => {
     await user.click(screen.getByRole('button', { name: /^기록 필터/ }));
     const sheet = screen.getByRole('dialog', { name: '기록 필터' });
     await user.click(within(sheet).getByRole('radio', { name: '리그' }));
+    // 시즌은 칸을 눌러 목록을 열고 고른다.
+    await user.click(within(sheet).getByRole('button', { name: /^시즌:/ }));
     await user.click(within(sheet).getByRole('radio', { name: /^2025 시즌/ }));
     // 적용하기 전에는 바뀌지 않는다.
     expect(recordsQuery.calls.at(-1)).toEqual(['team-1', undefined, undefined]);
@@ -228,6 +230,7 @@ describe('기록 탭(2026-12-19) — 필터 한 줄', () => {
     const user = userEvent.setup();
     render(<TeamRecordsTab teamId="team-1" />);
     await user.click(screen.getByRole('button', { name: /^기록 필터/ }));
+    await user.click(within(screen.getByRole('dialog', { name: '기록 필터' })).getByRole('button', { name: /^시즌:/ }));
     const seasons = within(screen.getByRole('dialog', { name: '기록 필터' })).getByRole('radiogroup', { name: '시즌' });
 
     const names = () => within(seasons).getAllByRole('radio').map((row) => row.textContent);
@@ -245,14 +248,19 @@ describe('기록 탭(2026-12-19) — 필터 한 줄', () => {
     expect(within(seasons).getByRole('button', { name: '이전 시즌 접기' })).toHaveAttribute('aria-expanded', 'true');
     // 접힌 쪽 시즌을 고르면 접기 버튼이 사라진다 — 접으면 고른 줄이 숨기 때문이다.
     await user.click(within(seasons).getByRole('radio', { name: /^2022 시즌/ }));
-    expect(within(seasons).queryByRole('button', { name: /이전 시즌/ })).toBeNull();
+    // 고르면 목록이 닫히고 칸에 고른 시즌이 적힌다.
+    expect(screen.queryByRole('radiogroup', { name: '시즌' })).toBeNull();
+    expect(within(screen.getByRole('dialog', { name: '기록 필터' })).getByRole('button', { name: /^시즌: 2022 시즌/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '적용하기' }));
 
     // 다시 열면 고른 시즌이 보이도록 펼친 채로 시작한다.
     await user.click(screen.getByRole('button', { name: /^기록 필터/ }));
+    await user.click(within(screen.getByRole('dialog', { name: '기록 필터' })).getByRole('button', { name: /^시즌:/ }));
     const reopened = within(screen.getByRole('dialog', { name: '기록 필터' })).getByRole('radiogroup', { name: '시즌' });
     expect(within(reopened).getByRole('radio', { name: /^2022 시즌/ })).toHaveAttribute('aria-checked', 'true');
     expect(within(reopened).getAllByRole('radio')).toHaveLength(6);
+    // 접힌 쪽 시즌을 고른 동안에는 접기 버튼이 없다 — 접으면 고른 줄이 숨기 때문이다.
+    expect(within(reopened).queryByRole('button', { name: /이전 시즌/ })).toBeNull();
   });
 
   it('팀 전적을 다시 불러오거나 실패해도 필터는 남고, 시즌 목록도 마지막으로 받은 그대로다', async () => {
@@ -265,6 +273,7 @@ describe('기록 탭(2026-12-19) — 필터 한 줄', () => {
     rerender(<TeamRecordsTab teamId="team-1" />);
     expect(screen.getByLabelText('팀 기록 불러오는 중')).toHaveAttribute('aria-busy', 'true');
     await user.click(screen.getByRole('button', { name: /^기록 필터/ }));
+    await user.click(within(screen.getByRole('dialog', { name: '기록 필터' })).getByRole('button', { name: /^시즌:/ }));
     const seasons = within(screen.getByRole('dialog', { name: '기록 필터' })).getByRole('radiogroup', { name: '시즌' });
     expect(within(seasons).getAllByRole('radio')).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: '닫기' }));
@@ -282,8 +291,12 @@ describe('기록 탭(2026-12-19) — 필터 한 줄', () => {
     const user = userEvent.setup();
     render(<TeamRecordsTab teamId="team-1" />);
     await user.click(screen.getByRole('button', { name: /^기록 필터/ }));
-    const seasons = within(screen.getByRole('dialog', { name: '기록 필터' })).getByRole('radiogroup', { name: '시즌' });
-    expect(within(seasons).queryByText(/경기$/)).toBeNull();
+    const dialog = within(screen.getByRole('dialog', { name: '기록 필터' }));
+    // 칸(닫힌 상태)에도 수를 적지 않는다.
+    expect(dialog.getByRole('button', { name: /^시즌:/ })).not.toHaveTextContent(/경기/);
+    await user.click(dialog.getByRole('button', { name: /^시즌:/ }));
+    const seasons = within(dialog.getByRole('radiogroup', { name: '시즌' }));
+    expect(seasons.queryByText(/경기$/)).toBeNull();
   });
 });
 

@@ -69,11 +69,7 @@ function getTournamentListErrorMessage(err: unknown): string {
   const message = extractErrorMessage(err, TOURNAMENT_LIST_ERROR_FALLBACK);
   const maybeApiError = err as { code?: unknown; statusCode?: unknown } | null;
 
-  if (
-    maybeApiError?.code === 'UNAUTHENTICATED' ||
-    maybeApiError?.statusCode === 401 ||
-    /authentication is required/i.test(message)
-  ) {
+  if (maybeApiError?.code === 'UNAUTHENTICATED' || maybeApiError?.statusCode === 401) {
     return '세션 정보를 확인하는 중 문제가 생겼어요. 로그인 상태를 새로고침한 뒤 목록을 다시 불러와 주세요.';
   }
 

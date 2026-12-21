@@ -60,7 +60,7 @@ export class OptionalV1AuthGuard implements CanActivate {
     ) {
       throw new ForbiddenException({
         code: 'SIGNUP_INCOMPLETE',
-        message: 'Social signup must be completed before accessing this resource',
+        message: '소셜 가입을 먼저 마쳐 주세요.',
         details: { next: { route: pendingSignupRoute } },
       });
     }

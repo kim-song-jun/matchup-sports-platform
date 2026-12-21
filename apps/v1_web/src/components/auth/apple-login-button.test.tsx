@@ -115,7 +115,7 @@ describe('AppleLoginButton', () => {
       path === '/auth/apple/nonce'
         ? Promise.resolve({ nonce: 'server-nonce' })
         : Promise.reject(new V1ApiError({
-          status: 'error', statusCode: 403, code: 'PERMISSION_DENIED', message: 'This account cannot sign in', timestamp: '2026-10-31T00:00:00.000Z',
+          status: 'error', statusCode: 403, code: 'PERMISSION_DENIED', message: '이 계정으로는 로그인할 수 없어요.', timestamp: '2026-10-31T00:00:00.000Z',
         })));
     render(<AppleLoginButton />);
 
@@ -123,7 +123,7 @@ describe('AppleLoginButton', () => {
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/auth/blocked'));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText('This account cannot sign in')).toBeNull();
+    expect(screen.queryByText('이 계정으로는 로그인할 수 없어요.')).toBeNull();
   });
 
   it('keeps the grace end date with the link token when the matching account is withdrawing', async () => {

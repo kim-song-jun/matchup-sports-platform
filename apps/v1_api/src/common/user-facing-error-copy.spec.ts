@@ -16,7 +16,7 @@ import * as ts from 'typescript';
  *
  * Admin-only services are not in the scanned set below: their messages are read by operators, not by users.
  */
-const USER_FACING_MODULES = ['team-matches', 'matches', 'teams', 'profile'];
+const USER_FACING_MODULES = ['team-matches', 'matches', 'teams', 'profile', 'auth', 'reviews', 'chat'];
 const ADMIN_ONLY_FILE = /(^|\/)admin-[^/]*\.ts$/;
 
 const HANGUL = /[가-힣]/;

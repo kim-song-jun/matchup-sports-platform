@@ -7,10 +7,10 @@ import { ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/icons';
-import { useTeamInternalMatches } from '@/hooks/use-team-internal-matches';
+import { internalMatchErrorMessageUnlessGated, useAnswerInternalMatchVote, useTeamInternalMatches, type InternalMatchListItem } from '@/hooks/use-team-internal-matches';
 import { useV1TeamSchedules, useV1TeamUpcomingGames } from '@/hooks/use-v1-api';
 import { rosterPermissionHint } from '@/lib/competition-status';
-import { formatKstTime } from '@/lib/date-utils';
+import { formatKstTime, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { UPCOMING_GAME_TIME_TBD } from '@/lib/upcoming-game-time';
 import type { V1AttendanceStatus } from '@/types/api';
 import {
@@ -20,6 +20,7 @@ import {
 } from '@/components/team-schedules/team-schedules.view-model';
 import { internalMatchScoreText } from '@/components/team-internal-matches/internal-match-score';
 import { AnswerButtons } from './answer-buttons';
+import { InternalMatchRsvpButtons } from '@/components/team-internal-matches/internal-match-vote-panel';
 import { MyParticipationChip } from './my-participation-chip';
 import { Legend } from './team-calendar-legend';
 import { TeamParticipationSkeleton } from './team-participation-skeleton';
@@ -655,6 +656,29 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
   const kindLabel = TEAM_CALENDAR_KIND_LABEL[entry.kind];
 
   if (entry.source === 'internal') {
+    const vote = entry.match.status === 'voting' ? entry.match.vote : null;
+    if (vote) {
+      // 참석 투표 중 — 팀 짜기 전이라 점수 대신 응답 현황을 보이고, 팀원은 이 줄에서 바로 참석/불참을 답한다.
+      const open = !vote.closed && !readOnly;
+      return (
+        <>
+          <Link className="tm-team-cal-row-link tm-pressable" href={`/teams/${teamId}/internal-matches/${entry.match.id}`}>
+            <RowHead title={entry.title} trailing={<span className="tm-badge tm-badge-sm tm-badge-grey">참석 투표 중</span>} />
+            <MetaLine
+              parts={[
+                timeText(entry, showDate),
+                kindLabel,
+                vote.rsvpDeadlineAt ? `응답 마감 ${formatTournamentDateTimeShort(vote.rsvpDeadlineAt)}` : null,
+                `참석 ${vote.counts.going}`,
+                `불참 ${vote.counts.notGoing}`,
+                `미응답 ${vote.counts.noResponse}`,
+              ]}
+            />
+          </Link>
+          {readOnly ? null : <InternalVoteAnswer teamId={teamId} match={entry.match} open={open} />}
+        </>
+      );
+    }
     return (
       <Link className="tm-team-cal-row-link tm-pressable" href={`/teams/${teamId}/internal-matches/${entry.match.id}`}>
         <RowHead title={entry.title} trailing={<span className="tm-team-cal-row-score tab-num">{internalMatchScoreText(entry.match)}</span>} />
@@ -742,6 +766,30 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
       {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} title={entry.title} /> : null}
       {closed ? <RsvpClosedNote /> : null}
     </>
+  );
+}
+
+/** 참석 투표 중인 팀 내 경기의 내 응답 — 참석/불참 두 버튼(안 답했으면 둘 다 흰 버튼, 답하면 고른 쪽만 색). 마감되면 흐리게 눌리지 않는다. */
+function InternalVoteAnswer({ teamId, match, open }: { teamId: string; match: InternalMatchListItem; open: boolean }) {
+  const vote = match.vote;
+  const mutation = useAnswerInternalMatchVote(teamId, match.id);
+  const [error, setError] = useState<string | null>(null);
+  if (!vote) return null;
+  return (
+    <div className="tm-team-cal-ask">
+      <InternalMatchRsvpButtons
+        value={vote.myStatus === 'NO_RESPONSE' ? null : vote.myStatus}
+        disabled={!open || mutation.isPending}
+        onAnswer={(status) => {
+          setError(null);
+          mutation.mutate(
+            { scheduleId: vote.scheduleId, status, expectedVersion: vote.myVersion },
+            { onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '응답을 보내지 못했어요. 다시 시도해 주세요.')) },
+          );
+        }}
+      />
+      {error ? <p className="tm-text-caption tm-team-cal-answer-error" role="alert">{error}</p> : null}
+    </div>
   );
 }
 

@@ -28,6 +28,7 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
     get: (url: string) => request(app.getHttpServer()).get(`/api/v1${url}`).set('x-v1-user-id', userId),
     post: (url: string) => request(app.getHttpServer()).post(`/api/v1${url}`).set('x-v1-user-id', userId),
     put: (url: string) => request(app.getHttpServer()).put(`/api/v1${url}`).set('x-v1-user-id', userId),
+    patch: (url: string) => request(app.getHttpServer()).patch(`/api/v1${url}`).set('x-v1-user-id', userId),
     del: (url: string) => request(app.getHttpServer()).delete(`/api/v1${url}`).set('x-v1-user-id', userId),
   });
   const base = () => `/teams/${teamId}/internal-matches`;
@@ -140,6 +141,139 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
       await as(who).del(`${base()}/${first.id}`).expect(403);
     }
     await request(app.getHttpServer()).get(`/api/v1${base()}`).expect(401);
+  });
+
+  describe('참석 투표', () => {
+    const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const respond = (userId: string, scheduleId: string, status: 'GOING' | 'NOT_GOING') =>
+      as(userId)
+        .put(`/teams/${teamId}/schedules/${scheduleId}/attendance/me`)
+        .set('idempotency-key', randomUUID())
+        .send({ status, expectedVersion: 0 });
+
+    it('열기: 팀 일정이 함께 만들어지고, 일반 팀원은 열 수 없고, 마감이 시작보다 늦거나 지났으면 422', async () => {
+      const body = { playedAt: inHours(48), rsvpDeadlineAt: inHours(24) };
+      await as(players[0]).post(`${base()}/votes`).send(body).expect(403);
+      await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(24), rsvpDeadlineAt: inHours(48) }).expect(422);
+      await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(24), rsvpDeadlineAt: inHours(-1) }).expect(422);
+
+      const opened = await as(manager).post(`${base()}/votes`).send(body).expect(201);
+      expect(opened.body.data).toMatchObject({ status: 'voting', sides: [], resultRecorded: false });
+      const schedule = await db.v1TeamSchedule.findUniqueOrThrow({ where: { id: opened.body.data.scheduleId } });
+      expect(schedule).toMatchObject({ teamId, title: '팀 내 경기', type: 'EVENT', state: 'SCHEDULED', visibility: 'TEAM' });
+      // 새 일정 알림 + 마감 3시간 전 자동 리마인더가 같은 트랜잭션에 예약된다.
+      const outbox = await db.v1OutboxEvent.findMany({ where: { aggregateId: schedule.id } });
+      expect(outbox.length).toBeGreaterThanOrEqual(2);
+      await as(owner).del(`${base()}/${opened.body.data.id}`).expect(200);
+    });
+
+    it('응답 → 현황: 팀장·매니저만 명단(응답 시각 없음)을 보고, 일반 팀원은 숫자와 내 응답만 본다', async () => {
+      const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(48), rsvpDeadlineAt: inHours(24) }).expect(201)).body.data;
+      await respond(players[0], opened.scheduleId, 'GOING').expect(200);
+      await respond(players[1], opened.scheduleId, 'NOT_GOING').expect(200);
+
+      const asManager = (await as(manager).get(`${base()}/${opened.id}`).expect(200)).body.data;
+      expect(asManager.vote.counts).toEqual({ going: 1, notGoing: 1, noResponse: 6 });
+      expect(asManager.vote.attendees).toHaveLength(8);
+      expect(asManager.vote.attendees.find((row: { userId: string }) => row.userId === players[0]).status).toBe('GOING');
+      expect(JSON.stringify(asManager.vote.attendees)).not.toMatch(/respondedAt|updatedAt|createdAt/);
+
+      const asMember = (await as(players[0]).get(`${base()}/${opened.id}`).expect(200)).body.data;
+      expect(asMember.vote.attendees).toBeNull();
+      expect(asMember.vote.myStatus).toBe('GOING');
+      expect(asMember.vote.counts).toEqual(asManager.vote.counts);
+      await as(owner).del(`${base()}/${opened.id}`).expect(200);
+    });
+
+    it('투표 수정: 시작·마감을 고치면 응답은 남고 변경 알림 한 건이 가며, 검증·권한·확정 뒤 수정은 막힌다', async () => {
+      const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(72), rsvpDeadlineAt: inHours(48) }).expect(201)).body.data;
+      await respond(players[0], opened.scheduleId, 'GOING').expect(200);
+      const patch = (userId: string, payload: object) => as(userId).patch(`${base()}/${opened.id}/vote`).send(payload);
+      const changedRows = () => db.v1OutboxEvent.findMany({ where: { aggregateId: opened.scheduleId, type: 'SCHEDULE_CHANGED_NOTIFICATION' } });
+
+      await patch(players[0], { rsvpDeadlineAt: inHours(30) }).expect(403);
+      await patch(owner, {}).expect(422);
+      await patch(owner, { rsvpDeadlineAt: inHours(80) }).expect(422); // 마감이 시작보다 뒤
+      await patch(owner, { rsvpDeadlineAt: inHours(-1) }).expect(422); // 이미 지난 마감
+      await patch(owner, { playedAt: inHours(-1) }).expect(422); // 이미 지난 시작
+      expect(await changedRows()).toHaveLength(0);
+
+      // 마감만 앞당겨도 변경 알림이 한 건 예약된다. 낸 응답은 그대로다.
+      const moved = (await patch(owner, { rsvpDeadlineAt: inHours(30) }).expect(200)).body.data;
+      expect(new Date(moved.vote.rsvpDeadlineAt).getTime()).toBeGreaterThan(Date.now() + 29 * 3_600_000);
+      expect(moved.vote.counts.going).toBe(1);
+      const [row, ...rest] = await changedRows();
+      expect(rest).toHaveLength(0);
+      expect(row.payload).toMatchObject({ rsvpDeadlineAt: expect.any(String), previousRsvpDeadlineAt: expect.any(String) });
+
+      // 시작과 마감을 함께 고치면 경기 시각·일정이 같이 바뀐다.
+      const nextStart = inHours(96);
+      const both = (await patch(owner, { playedAt: nextStart, rsvpDeadlineAt: inHours(60) }).expect(200)).body.data;
+      expect(new Date(both.playedAt).toISOString()).toBe(nextStart);
+      const schedule = await db.v1TeamSchedule.findUniqueOrThrow({ where: { id: opened.scheduleId } });
+      expect(schedule.startAt.toISOString()).toBe(nextStart);
+
+      // 같은 값을 다시 보내면 아무것도 바뀌지 않고, 팀을 짠 뒤에는 고칠 수 없다(409).
+      const versionBefore = (await db.v1TeamSchedule.findUniqueOrThrow({ where: { id: opened.scheduleId } })).version;
+      await patch(owner, { playedAt: nextStart }).expect(200);
+      expect((await db.v1TeamSchedule.findUniqueOrThrow({ where: { id: opened.scheduleId } })).version).toBe(versionBefore);
+      await as(owner).post(`${base()}/${opened.id}/formation`).send({ sides: sidesOf(players.slice(0, 4), 2) }).expect(201);
+      const afterFormed = await patch(owner, { rsvpDeadlineAt: inHours(40) }).expect(409);
+      expect(afterFormed.body.code).toBe('INTERNAL_MATCH_NOT_VOTING');
+      await as(owner).del(`${base()}/${opened.id}`).expect(200);
+    });
+
+    it('투표 중에는 결과를 기록할 수 없고(409), 일정 화면에서 바꾸거나 취소할 수도 없다(409)', async () => {
+      const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(48), rsvpDeadlineAt: inHours(24) }).expect(201)).body.data;
+      const recorded = await as(owner).put(`${base()}/${opened.id}/result`).send({ scores: [1, 0] }).expect(409);
+      expect(recorded.body.code).toBe('INTERNAL_MATCH_NOT_FORMED');
+      const cancelled = await as(owner)
+        .post(`/teams/${teamId}/schedules/${opened.scheduleId}/cancel`)
+        .set('idempotency-key', randomUUID())
+        .send({ expectedVersion: 0, cancelReason: '취소' })
+        .expect(409);
+      expect(cancelled.body.code).toBe('SCHEDULE_MANAGED_BY_INTERNAL_MATCH');
+      await as(owner).del(`${base()}/${opened.id}`).expect(200);
+    });
+
+    it('마감하고 팀 짜기: 불참자는 422, 미응답자는 참석으로 기록되고, 투표가 닫히고, 한 번만 된다(409)', async () => {
+      const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(48), rsvpDeadlineAt: inHours(24) }).expect(201)).body.data;
+      await respond(players[0], opened.scheduleId, 'GOING').expect(200);
+      await respond(players[1], opened.scheduleId, 'NOT_GOING').expect(200);
+
+      await as(players[0]).post(`${base()}/${opened.id}/formation`).send({ sides: sidesOf(players.slice(2, 6), 2) }).expect(403);
+      const notGoing = await as(owner).post(`${base()}/${opened.id}/formation`).send({ sides: sidesOf(players.slice(0, 4), 2) }).expect(422);
+      expect(notGoing.body.code).toBe('INTERNAL_MATCH_PLAYER_NOT_GOING');
+      expect(await db.v1TeamInternalMatchPlayer.count({ where: { matchId: opened.id } })).toBe(0);
+
+      const roster = [players[0], players[2], players[3], players[4]];
+      const formed = await as(manager).post(`${base()}/${opened.id}/formation`).send({ sides: sidesOf(roster, 2) }).expect(201);
+      expect(formed.body.data.status).toBe('formed');
+      expect(formed.body.data.sides.map((side: { players: unknown[] }) => side.players.length)).toEqual([2, 2]);
+      // 미응답이던 팀원은 참석으로 함께 기록된다.
+      const rows = await db.v1ScheduleAttendance.findMany({ where: { scheduleId: opened.scheduleId, status: 'GOING' } });
+      expect(rows.map((row) => row.userId).sort()).toEqual([...roster].sort());
+      // 투표가 닫혀 더 이상 응답할 수 없다.
+      const late = await respond(players[5], opened.scheduleId, 'GOING');
+      expect(late.status).toBe(409);
+      await as(owner).post(`${base()}/${opened.id}/formation`).send({ sides: sidesOf(roster, 2) }).expect(409);
+      // 팀을 짠 뒤에는 결과를 기록할 수 있다.
+      await as(owner).put(`${base()}/${opened.id}/result`).send({ scores: [2, 1] }).expect(200);
+    });
+
+    it('투표를 지우면 일정은 취소로 남고 팀원에게 취소 알림이 나간다', async () => {
+      const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(48), rsvpDeadlineAt: inHours(24) }).expect(201)).body.data;
+      await as(owner).del(`${base()}/${opened.id}`).expect(200);
+      expect(await db.v1TeamSchedule.findUniqueOrThrow({ where: { id: opened.scheduleId } })).toMatchObject({ state: 'CANCELLED' });
+      expect(await db.v1TeamInternalMatch.count({ where: { id: opened.id } })).toBe(0);
+      const notices = await db.v1OutboxEvent.findMany({ where: { aggregateId: opened.scheduleId, type: 'SCHEDULE_CANCELLED_NOTIFICATION' } });
+      expect(notices).toHaveLength(1);
+    });
+
+    it('투표 없이 바로 짠 경기는 처음부터 formed 이고 scheduleId 가 없다', async () => {
+      const created = await as(owner).post(base()).send({ playedAt: '2026-11-21T10:00:00.000Z', sides: sidesOf(players, 2) }).expect(201);
+      expect(created.body.data).toMatchObject({ status: 'formed', scheduleId: null, vote: null });
+    });
   });
 
   it('다른 팀의 경기 id 로는 읽거나 고칠 수 없다', async () => {

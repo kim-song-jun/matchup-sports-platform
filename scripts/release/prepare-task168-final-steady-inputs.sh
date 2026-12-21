@@ -82,7 +82,9 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-21: additive V1InquiryRelatedType value 'review' (20261221100000_v1_inquiry_related_type_review) and v1_game_result_participants (participant_id) index (20261221103000_v1_game_result_participant_participant_id_idx); M11 remains unchanged.
 # 2026-12-21: additive v1_game_result_participants (participant_id) index (20261221103000_v1_game_result_participant_participant_id_idx); M11 remains unchanged.
 # 2026-12-21: V1TeamInviteLink.expiresAt made nullable, null means no expiry (20261221120000_v1_team_invite_link_no_expiry); M11 remains unchanged.
-[[ ( "$schema_sha" == 67638db5a02641bf1369eadc11deb9d22359983f07dc0c29ad5b5e5d7da7eaca \
+# 2026-12-21: additive V1TeamInternalMatch.scheduleId + formedAt (20261221130000_v1_team_internal_match_attendance_vote); M11 remains unchanged.
+[[ ( "$schema_sha" == 31a1432d8503faa81fc6136b9fce162c4b19c80ce2c02697b20f07ef79884151 \
+  || "$schema_sha" == 67638db5a02641bf1369eadc11deb9d22359983f07dc0c29ad5b5e5d7da7eaca \
   || "$schema_sha" == fdb3444fb85c3a9c0915d4acf5dc92f45ff8944d45077f309e28c13b1ce259f3 \
   || "$schema_sha" == 4d4d142bb241acc1e1c7e38fdf23bcb7a13db2d58354ce6fb24d27e7b7c64451 \
   || "$schema_sha" == f1209caebaeb9b5b7f9c7d655b9e64659455da3f5d73daa9eaebab460efba937 \

@@ -32,6 +32,8 @@ async function setup(overrides: Partial<V1TeamSchedule> = {}) {
       create: jest.fn().mockResolvedValue(schedule),
       findUniqueOrThrow: jest.fn().mockResolvedValue(schedule),
     },
+    // 팀 내 경기(자체전)가 쓰는 일정인지 보는 가드 — 이 스펙의 일정은 어느 자체전과도 묶여 있지 않다.
+    v1TeamInternalMatch: { findUnique: jest.fn().mockResolvedValue(null) },
     v1OutboxEvent: { createMany: jest.fn().mockResolvedValue({ count: 1 }), findFirst: jest.fn().mockResolvedValue(null) },
     v1IdempotencyRecord: {
       findUnique: jest.fn().mockResolvedValue(null),

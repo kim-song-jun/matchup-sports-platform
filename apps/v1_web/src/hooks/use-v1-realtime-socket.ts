@@ -257,6 +257,7 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
         items: [
           {
             ...leaving,
+            lastMessageAt: event.sentAt,
             lastMessage: { messageId: event.messageId, contentPreview: event.content.slice(0, 80), sentAt: event.sentAt },
             unreadCount: leaving.unreadCount + (event.senderUserId === viewerId ? 0 : 1),
           },
@@ -277,6 +278,7 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
       const updated: V1ChatRoom = {
         ...room,
         // Same preview as ChatService.toRoomListItem.
+        lastMessageAt: event.sentAt,
         lastMessage: { messageId: event.messageId, contentPreview: event.content.slice(0, 80), sentAt: event.sentAt },
         unreadCount: room.unreadCount + (event.senderUserId === viewerId ? 0 : 1),
       };

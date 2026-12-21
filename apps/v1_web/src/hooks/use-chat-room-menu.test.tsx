@@ -57,7 +57,7 @@ afterEach(() => {
 const room = (roomId: string, muted = false): V1ChatRoom => ({
   roomId, roomType: 'team_match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'team_match', id: `target-${roomId}`, title: `방 ${roomId}`, route: `/team-matches/target-${roomId}` },
-  linkedTargetCancelled: false, createdAt: '2026-12-01T00:00:00.000Z', unreadCount: 2, pinned: false, muted, canLeave: true,
+  linkedTargetCancelled: false, lastMessageAt: null, createdAt: '2026-12-01T00:00:00.000Z', unreadCount: 2, pinned: false, muted, canLeave: true,
   mutedUntil: muted ? CHAT_MUTE_INDEFINITE : null,
   lastMessage: null,
 });
@@ -208,7 +208,7 @@ describe('lists read page by page', () => {
 describe('useV1UpdateChatRoomMe: a pin from the ended group', () => {
   const sentAt = (day: number) => `2026-12-${String(day).padStart(2, '0')}T00:00:00.000Z`;
   const withMessage = (roomId: string, day: number, over: Partial<V1ChatRoom> = {}): V1ChatRoom => ({
-    ...room(roomId), lastMessage: { messageId: `msg-${roomId}`, contentPreview: '안녕하세요', sentAt: sentAt(day) }, ...over,
+    ...room(roomId), lastMessageAt: sentAt(day), lastMessage: { messageId: `msg-${roomId}`, contentPreview: '안녕하세요', sentAt: sentAt(day) }, ...over,
   });
   const liveKey = (roomType?: string) => [...v1Keys.chatRooms(), 'list', { ...(roomType ? { roomType } : {}), section: 'active', limit: 50 }] as const;
   const endedKey = [...v1Keys.chatRooms(), 'list', { section: 'ended', limit: 50 }] as const;

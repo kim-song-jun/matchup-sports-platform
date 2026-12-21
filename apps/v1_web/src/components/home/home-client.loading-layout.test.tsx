@@ -62,6 +62,7 @@ const TEAM_MATCH = {
 };
 
 function chatRoom(index: number) {
+  const sentAt = new Date(Date.UTC(2026, 0, 1, index)).toISOString();
   return {
     roomId: `room-${index}`,
     roomType: 'team',
@@ -71,7 +72,8 @@ function chatRoom(index: number) {
     linkedTarget: { type: null, id: null, title: '', route: null },
     linkedTargetCancelled: false,
     createdAt: '2026-12-01T00:00:00.000Z',
-    lastMessage: { messageId: `m-${index}`, contentPreview: '안녕하세요', sentAt: new Date(Date.UTC(2026, 0, 1, index)).toISOString() },
+    lastMessageAt: sentAt,
+    lastMessage: { messageId: `m-${index}`, contentPreview: '안녕하세요', sentAt },
     unreadCount: 0,
     pinned: false,
     muted: false,

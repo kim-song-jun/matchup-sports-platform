@@ -22,7 +22,7 @@ vi.mock('@/lib/v1-socket', () => ({
 const room = (roomId: string, over: Partial<V1ChatRoom> = {}): V1ChatRoom => ({
   roomId, roomType: 'match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'match', id: `m-${roomId}`, title: `방 ${roomId}`, route: `/matches/m-${roomId}` },
-  linkedTargetCancelled: false, createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
+  linkedTargetCancelled: false, lastMessageAt: null, createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
   ...over,
 });
 
@@ -404,7 +404,7 @@ describe('chat list: ended match group', () => {
     server$.endedGate = held;
     server$.activeGate = held;
     // The server moves the room: a new message ends its quiet period.
-    const moved = { ...room('old2'), lastMessage: { messageId: 'new-1', contentPreview: '후기 올렸어요', sentAt: '2026-12-22T01:00:00.000Z' }, unreadCount: 1 };
+    const moved = { ...room('old2'), lastMessageAt: '2026-12-22T01:00:00.000Z', lastMessage: { messageId: 'new-1', contentPreview: '후기 올렸어요', sentAt: '2026-12-22T01:00:00.000Z' }, unreadCount: 1 };
     server$.ended = server$.ended.filter((item) => item.roomId !== 'old2');
     server$.active = [moved, ...server$.active];
 

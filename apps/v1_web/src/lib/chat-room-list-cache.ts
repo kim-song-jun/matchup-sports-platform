@@ -18,14 +18,11 @@ export function listedRooms(data: unknown): V1ChatRoom[] {
   return isRoomListPage(data) ? data.items : [];
 }
 
-/**
- * Whether the server's list order puts `a` before `b`: newest last message first (rooms without one last), then newest
- * created, then the higher room id. The last message's time stands in for the room's `lastMessageAt`.
- */
+/** Whether the server's list order puts `a` before `b`: newest last message first (rooms without one last), then newest created, then the higher room id. */
 function listsBefore(a: V1ChatRoom, b: V1ChatRoom): boolean {
-  const sentAt = (row: V1ChatRoom) => (row.lastMessage ? Date.parse(row.lastMessage.sentAt) : null);
-  const [aSent, bSent] = [sentAt(a), sentAt(b)];
-  if (aSent !== bSent) return aSent !== null && (bSent === null || aSent > bSent);
+  const lastAt = (row: V1ChatRoom) => (row.lastMessageAt ? Date.parse(row.lastMessageAt) : null);
+  const [aLast, bLast] = [lastAt(a), lastAt(b)];
+  if (aLast !== bLast) return aLast !== null && (bLast === null || aLast > bLast);
   const [aCreated, bCreated] = [Date.parse(a.createdAt), Date.parse(b.createdAt)];
   if (aCreated !== bCreated) return aCreated > bCreated;
   return a.roomId > b.roomId;

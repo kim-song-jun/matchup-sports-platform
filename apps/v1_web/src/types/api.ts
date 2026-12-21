@@ -2636,7 +2636,11 @@ export type V1ChatRoom = {
   };
   /** 연결된 개인매치가 취소됐으면 true(그 외·다른 방 종류는 false). */
   linkedTargetCancelled: boolean;
-  /** The list's second order key after the last message time: newest created first. */
+  /**
+   * The list's order keys, as the server sorts: `lastMessageAt` newest first (null last), then `createdAt` newest first,
+   * then `roomId` descending. `lastMessage` is the viewer's last visible message and can be older than `lastMessageAt`.
+   */
+  lastMessageAt: string | null;
   createdAt: string;
   lastMessage: {
     messageId: string;

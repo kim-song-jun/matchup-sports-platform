@@ -133,6 +133,7 @@ function roomHeaderSelect(userId: string) {
 function roomListSelect(userId: string) {
   return {
     ...roomHeaderSelect(userId),
+    lastMessageAt: true,
     participants: { where: { userId }, select: { visibleFromAt: true, lastReadMessageId: true, pinnedAt: true, mutedUntil: true } },
   } satisfies Prisma.V1ChatRoomSelect;
 }
@@ -1400,6 +1401,8 @@ export class ChatService {
       linkedTarget: getLinkedTarget(room, counterpartTeamId(teamContact)),
       linkedTargetCancelled: room.match?.status === 'cancelled',
       teamContact,
+      // The list's sort keys: the preview below is the viewer's last visible message and can lag `lastMessageAt`.
+      lastMessageAt: room.lastMessageAt,
       createdAt: room.createdAt,
       lastMessage: lastMessage
         ? { messageId: lastMessage.id, contentPreview: maskUrlSecrets(visibleMessageText(lastMessage.messageType, lastShareCard, lastMessage.body)).slice(0, 80), sentAt: lastMessage.sentAt }

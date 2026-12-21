@@ -21,8 +21,8 @@ import {
   isClockAbnormal,
   presentGameEventParticipantName,
   presentParticipantName,
-  teamRecordResultLabel,
 } from './format';
+import { teamRecordResultLabel } from './result-label';
 import { InlineChevronLink } from './inline-chevron-link';
 import { resultChipStyle } from './result-emphasis';
 import type {

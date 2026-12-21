@@ -630,6 +630,12 @@ export class ChatService {
         const [locked] = await tx.$queryRaw<Array<{ lastMessageAt: Date | null }>>`
           SELECT last_message_at AS "lastMessageAt" FROM v1_chat_rooms WHERE id = ${room.id} FOR UPDATE
         `;
+        // Eligibility was read before the lock: a leave or removal that committed while this send waited ends it.
+        const stillActive = await tx.v1ChatRoomParticipant.findFirst({
+          where: { chatRoomId: room.id, userId: user.id, status: 'active' },
+          select: { id: true },
+        });
+        if (!stillActive) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금은 이 채팅방에 참여 중이 아니에요.' });
         const sentAt = new Date(Math.max(Date.now(), (locked?.lastMessageAt?.getTime() ?? 0) + 1));
         const created = await tx.v1ChatMessage.create({
           data: image
@@ -1046,7 +1052,7 @@ export class ChatService {
       if (!keepLeft) {
         await this.prisma.v1ChatRoomParticipant.update({
           where: { id: participant.id },
-          data: { status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: room.createdAt, ...MEMBERSHIP_SETTINGS_CLEARED },
+          data: { status: 'active', leftAt: null, visibleFromAt: room.createdAt, ...MEMBERSHIP_SETTINGS_CLEARED },
         });
       }
     } else if (!participant.visibleFromAt || participant.visibleFromAt > room.createdAt) {
@@ -1204,9 +1210,11 @@ export class ChatService {
       return;
     }
     if (existing.status === 'left' && !keepLeft) {
+      // The read position stays: where the room shares its history, visibleFromAt returns to the shared boundary and a
+      // reset position would count every message the member already read as unread again.
       await this.prisma.v1ChatRoomParticipant.update({
         where: { id: existing.id },
-        data: { status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: null, ...MEMBERSHIP_SETTINGS_CLEARED },
+        data: { status: 'active', leftAt: null, visibleFromAt: null, ...MEMBERSHIP_SETTINGS_CLEARED },
       });
     }
   }

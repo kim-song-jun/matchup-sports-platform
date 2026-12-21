@@ -155,6 +155,7 @@ describe('ChatService', () => {
     v1ChatRoomParticipant: {
       create: jest.Mock;
       findUnique: jest.Mock;
+      findFirst: jest.Mock;
       findMany: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
@@ -199,6 +200,8 @@ describe('ChatService', () => {
       v1ChatRoomParticipant: {
         create: jest.fn(),
         findUnique: jest.fn(),
+        // The send's re-check under the room lock: the sender is still an active participant unless a case says otherwise.
+        findFirst: jest.fn().mockResolvedValue({ id: 'part-a' }),
         findMany: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),

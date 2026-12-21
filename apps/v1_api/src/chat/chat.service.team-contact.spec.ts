@@ -41,7 +41,7 @@ describe('ChatService — team_contact', () => {
   let prisma: {
     v1ChatRoom: { findFirst: jest.Mock; findMany: jest.Mock; findUnique: jest.Mock; create: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     v1ChatMessage: { findMany: jest.Mock; findUnique: jest.Mock; create: jest.Mock; count: jest.Mock; groupBy: jest.Mock };
-    v1ChatRoomParticipant: { create: jest.Mock; findUnique: jest.Mock; findMany: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
+    v1ChatRoomParticipant: { create: jest.Mock; findUnique: jest.Mock; findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     v1Notification: { createMany: jest.Mock; updateMany: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock };
     v1NotificationPreference: { findMany: jest.Mock };
@@ -55,7 +55,7 @@ describe('ChatService — team_contact', () => {
     prisma = {
       v1ChatRoom: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1ChatMessage: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), count: jest.fn().mockResolvedValue(0), groupBy: jest.fn().mockResolvedValue([]) },
-      v1ChatRoomParticipant: { create: jest.fn(), findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      v1ChatRoomParticipant: { create: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn().mockResolvedValue({ id: 'p-u1' }), findMany: jest.fn().mockResolvedValue([]), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       v1Notification: { createMany: jest.fn().mockResolvedValue({ count: 0 }), updateMany: jest.fn().mockResolvedValue({ count: 3 }) },
       v1StatusChangeLog: { create: jest.fn().mockResolvedValue({}) },
       v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
@@ -139,6 +139,31 @@ describe('ChatService — team_contact', () => {
 
     expect(prisma.v1ChatRoomParticipant.create).not.toHaveBeenCalled();
     expect(prisma.v1ChatRoomParticipant.update).toHaveBeenCalledWith({ where: { id: 'p2' }, data: { visibleFromAt: createdAt } });
+  });
+
+  it('나갔다가 직접 다시 연 컨택 방은 읽은 위치를 그대로 두고 열람 경계만 방 생성 시각으로 되돌린다 — 고정·알림 끄기는 지운다', async () => {
+    const createdAt = new Date('2026-08-01T00:00:00.000Z');
+    prisma.v1ChatRoom.findUnique.mockResolvedValue({ id: 'room-1', teamContactId: 'c1', status: 'active', createdAt });
+    prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({
+      id: 'p2', status: 'left', visibleFromAt: createdAt, lastReadMessageId: 'read-before-leaving', pinnedAt: new Date(), mutedUntil: new Date(),
+    });
+
+    await service.resolve(userU2, { targetType: 'team_contact', targetId: 'c1' });
+
+    expect(prisma.v1ChatRoomParticipant.update).toHaveBeenCalledWith({
+      where: { id: 'p2' },
+      data: { status: 'active', leftAt: null, visibleFromAt: createdAt, pinnedAt: null, mutedUntil: null },
+    });
+  });
+
+  it('페이지 진입 resolve(keepLeft)는 나간 컨택 방을 그대로 둔다', async () => {
+    const createdAt = new Date('2026-08-01T00:00:00.000Z');
+    prisma.v1ChatRoom.findUnique.mockResolvedValue({ id: 'room-1', teamContactId: 'c1', status: 'active', createdAt });
+    prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: 'p2', status: 'left', visibleFromAt: createdAt });
+
+    await service.resolve(userU2, { targetType: 'team_contact', targetId: 'c1', keepLeft: true });
+
+    expect(prisma.v1ChatRoomParticipant.update).not.toHaveBeenCalled();
   });
 
   it('이미 active 이고 visibleFromAt 이 방 생성 시각 이하면 건드리지 않는다', async () => {

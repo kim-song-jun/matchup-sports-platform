@@ -78,7 +78,11 @@ describe('platform team match chat with PostgreSQL', () => {
   it('seats the operator again on a row left earlier with a pin and mute — clean — and leaves the other members\' settings alone', async () => {
     const mutedUntil = new Date('2999-01-01T00:00:00Z');
     const where = (userId: string) => ({ chatRoomId_userId: { chatRoomId: roomId, userId } });
-    const lastRead = (await prisma.v1ChatMessage.findFirstOrThrow({ where: { chatRoomId: roomId } })).id;
+    const lastRead = (await prisma.v1ChatMessage.findFirstOrThrow({ where: { chatRoomId: roomId }, orderBy: { sentAt: 'desc' } })).id;
+    const unreadOf = async (userId: string) => (await rooms(userId).expect(200)).body.data.items
+      .find((item: { roomId: string }) => item.roomId === roomId).unreadCount;
+    const bUnreadBefore = await unreadOf(ids.b);
+    expect(bUnreadBefore).toBeGreaterThan(0);
     await prisma.v1ChatRoomParticipant.update({
       where: where(ids.outsider),
       data: { status: 'left', leftAt: new Date(), pinnedAt: new Date(), mutedUntil, lastReadMessageId: lastRead },
@@ -87,10 +91,13 @@ describe('platform team match chat with PostgreSQL', () => {
 
     await prisma.$transaction((tx) => ensurePlatformTeamMatchChat(tx, matchId));
 
+    // The operator comes back to the same read position, so the history of this shared room is not unread again.
     expect(await prisma.v1ChatRoomParticipant.findUniqueOrThrow({ where: where(ids.outsider) }))
-      .toMatchObject({ status: 'active', leftAt: null, pinnedAt: null, mutedUntil: null, lastReadMessageId: null });
+      .toMatchObject({ status: 'active', leftAt: null, pinnedAt: null, mutedUntil: null, lastReadMessageId: lastRead });
+    expect(await unreadOf(ids.outsider)).toBe(0);
     expect(await prisma.v1ChatRoomParticipant.findUniqueOrThrow({ where: where(ids.b) }))
       .toMatchObject({ status: 'active', mutedUntil, pinnedAt: expect.any(Date) });
+    expect(await unreadOf(ids.b)).toBe(bUnreadBefore);
   });
 
   it('backfills missing rooms twice without changing existing history, preferences or team exits', async () => {

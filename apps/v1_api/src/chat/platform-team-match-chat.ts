@@ -53,6 +53,6 @@ export async function ensurePlatformTeamMatchChat(tx: Prisma.TransactionClient, 
   const operatorUserId = await enrollTeamMatchChatMembers(tx, room, match);
   if (operatorUserId) await tx.v1ChatRoomParticipant.updateMany({
     where: { chatRoomId: room.id, userId: operatorUserId, status: 'left' },
-    data: { status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: room.createdAt, ...MEMBERSHIP_SETTINGS_CLEARED },
+    data: { status: 'active', leftAt: null, ...MEMBERSHIP_SETTINGS_CLEARED },
   });
 }

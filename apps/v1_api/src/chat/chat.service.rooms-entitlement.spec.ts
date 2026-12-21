@@ -4,6 +4,7 @@ import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { chatListSectionWhere } from './chat-room-sections';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
 import { ShareCardResolver } from './share-cards/share-card.resolve';
 import { ChatRoomsQueryDto } from './dto/chat.dto';
@@ -473,6 +474,18 @@ describe('ChatService.rooms ended-match section', () => {
     expect(seen).toEqual(['ended-0', 'ended-2', 'ended-3', 'ended-4']);
     expect(idsOf((await service.rooms(viewer, { section: 'active' })).items)).toContain('ended-1');
     expect(await service.rooms(viewer, { section: 'ended', cursor: 'missing' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
+  });
+
+  // A cancelled team match never reaches the section filter: entitlement lists team-match rooms only from `matched` on.
+  it.each([
+    ['completed', true], ['matched', false], ['recruiting', false], ['cancelled', false],
+  ])('puts a quiet team match room in the ended group only when the match is completed (%s: %s)', (status, ended) => {
+    const room = fixture('team_match', `team-match-${status}`);
+    Object.assign(relation(room, 'teamMatch'), { status });
+    room.lastMessageAt = ago(24 * 10);
+
+    expect(matches(room, chatListSectionWhere('ended', viewer.id, new Date()))).toBe(ended);
+    expect(matches(room, chatListSectionWhere('active', viewer.id, new Date()))).toBe(!ended);
   });
 
   it('rejects a section on the archived list', async () => {

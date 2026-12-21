@@ -6,12 +6,13 @@ export type ChatListSection = 'active' | 'ended';
 /** A match room is "ended" only after nobody has written for this long, so post-game talk stays on top. */
 export const ENDED_ROOM_QUIET_MS = 3 * 24 * 60 * 60 * 1000;
 
-/** Statuses of a match or team match that is over. Entitlement decides separately which of those rooms are listed. */
-const ENDED_MATCH_STATUSES = ['completed', 'cancelled'] as const;
+/** A cancelled personal match keeps its room listed; a cancelled team match does not (see `teamMatchChatEntitlementWhere`). */
+const ENDED_PERSONAL_MATCH_STATUSES = ['completed', 'cancelled'] as const;
 
 /**
- * Rooms for the list's collapsed "ended matches" group: a personal or team match that is over, no message newer than
- * {@link ENDED_ROOM_QUIET_MS} (a room that never had one counts from its creation), and not pinned by this viewer.
+ * Rooms for the list's collapsed "ended matches" group: a completed or cancelled personal match, or a completed team
+ * match, with no message newer than {@link ENDED_ROOM_QUIET_MS} (a room that never had one counts from its creation),
+ * and not pinned by this viewer.
  *
  * Every branch is true or false for every row, never NULL, so `NOT` of it in {@link chatListSectionWhere} is the exact
  * complement in SQL: a room is in exactly one section.
@@ -22,8 +23,8 @@ function endedMatchRoomWhere(userId: string, now: Date): Prisma.V1ChatRoomWhereI
     AND: [
       {
         OR: [
-          { matchId: { not: null }, match: { is: { status: { in: [...ENDED_MATCH_STATUSES] } } } },
-          { teamMatchId: { not: null }, teamMatch: { is: { status: { in: [...ENDED_MATCH_STATUSES] } } } },
+          { matchId: { not: null }, match: { is: { status: { in: [...ENDED_PERSONAL_MATCH_STATUSES] } } } },
+          { teamMatchId: { not: null }, teamMatch: { is: { status: 'completed' } } },
         ],
       },
       {

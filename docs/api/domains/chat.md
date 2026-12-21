@@ -78,8 +78,10 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
 `section` the list is unchanged and holds every room (the home screen reads it that way, so its unread total still
 counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILED`.
 
-- A room is **ended** for a viewer when its personal match or team match is `completed` or `cancelled`, no message is
-  newer than three days (a room that never had one counts from its creation), and the viewer has not pinned it. A new
+- A room is **ended** for a viewer when its personal match is `completed` or `cancelled`, or its team match is
+  `completed` (a cancelled team match's room is not listed at all), no message is newer than three days (a room that
+  never had one counts from its creation), and the viewer has not pinned it. A team match left at `matched` without a
+  result, and an archived match, are not ended. A new
   message therefore moves the room back to `active` at once, and a pin keeps a room where the viewer put it.
   `section=active` is the exact complement of `section=ended`: every listed room is in exactly one of them. Team rooms
   and team-contact rooms are never ended (contacts have their own `status=archived` list).

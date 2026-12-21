@@ -76,7 +76,7 @@ const UI_CONTROLS = {
   // My and notifications
   my_shortcut: { options: ['chat', 'teams', 'activity', 'player_card'] },
   my_todo: { options: ['phone', 'review', 'invite'] },
-  my_schedule: { options: ['prev', 'next', 'this_week', 'all'] },
+  my_schedule: { options: ['prev', 'next', 'this_week', 'all', 'expand', 'collapse'] },
   notification_go: {},
   notification_read_all: {},
   notification_settings: {},

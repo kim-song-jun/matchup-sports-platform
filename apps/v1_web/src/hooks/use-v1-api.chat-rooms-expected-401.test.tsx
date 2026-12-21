@@ -15,7 +15,7 @@ function stubUnauthenticatedFetch() {
         status: 'error',
         statusCode: 401,
         code: 'UNAUTHENTICATED',
-        message: 'V1 authentication is required',
+        message: '로그인이 필요해요.',
         timestamp: new Date().toISOString(),
       }),
     }),

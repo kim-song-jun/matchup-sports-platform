@@ -170,9 +170,9 @@ describe('AccountLinkService.linkKakao', () => {
 
   it('writes nothing when Kakao rejects the token', async () => {
     const { service, auth, state, prisma } = build(callerWithEmailLogin());
-    auth.fetchKakaoProfileForToken.mockRejectedValue(new Error('Kakao token is not valid for this app'));
+    auth.fetchKakaoProfileForToken.mockRejectedValue(new Error('카카오 인증 정보가 올바르지 않아요. 다시 로그인해 주세요.'));
 
-    await expect(service.linkKakao(CALLER, TOKEN_FORM, null)).rejects.toThrow('Kakao token is not valid for this app');
+    await expect(service.linkKakao(CALLER, TOKEN_FORM, null)).rejects.toThrow('카카오 인증 정보가 올바르지 않아요. 다시 로그인해 주세요.');
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(state.identities).toHaveLength(1);
   });

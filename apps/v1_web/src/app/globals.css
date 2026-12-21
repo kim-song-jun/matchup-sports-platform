@@ -2721,6 +2721,16 @@ label.tm-btn:focus-within {
   }
 }
 
+/* 시트·팝오버 메뉴 행(ActionSheet·ActionMenuPopover) — hover 로 지면이 --surface-soft 로 눌리면 그 위 설명 글자(--text-muted)가
+   grey600 에서 4.19:1 이라 한 단계 올린다. 다크는 두 값이 같아 달라지지 않는다. */
+@media (hover: hover) {
+  .tm-menu-row:hover {
+    background: var(--surface-soft);
+    --text-caption: var(--grey700);
+    --text-muted: var(--grey700);
+  }
+}
+
 /* [P1 focus-visible] 카드 키보드 포커스 링 — base 승격 (기존 1회성 패치 통합) */
 .tm-card-interactive:focus-visible {
   outline: 2px solid var(--blue500);

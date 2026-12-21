@@ -57,6 +57,30 @@ describe('초대 링크 페이지 메타데이터', () => {
     expect(meta.robots).toMatchObject({ index: false });
   });
 
+  // 토큰은 특수문자가 들어 있어도(원문·주소 인코딩) 메타데이터 어느 필드에도 실리면 안 된다 —
+  // 미리보기 스크랩 캐시와 검색엔진이 회수 뒤에도 쥘 수 있는 곳이 메타데이터 전체다.
+  it.each([
+    ['유효한 링크', 200],
+    ['만료·회수(410)', 410],
+    ['요청 한도(429)', 429],
+  ])('%s 의 메타데이터 어디에도 토큰이 없고 og:url·canonical 도 없다', async (_label, status) => {
+    serve({
+      [`/team-invite-links/${encodedSecret}`]: status === 200 ? { status, data: preview } : { status },
+      '/teams/team-1': { status: 200, data: { memberCount: 12 } },
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const meta = await generateMetadata({ params: Promise.resolve({ token: secret }) });
+
+    const serialized = JSON.stringify(meta);
+    expect(serialized).not.toContain(secret);
+    expect(serialized).not.toContain(encodedSecret);
+    expect(serialized).not.toContain('/invite/');
+    expect(meta.openGraph).not.toHaveProperty('url');
+    expect(meta.alternates?.canonical).toBeUndefined();
+    expect(meta.robots).toMatchObject({ index: false, follow: false });
+  });
+
   it('로그인 정보 없이, 캐시 없이 읽는다 — 만료·회수가 바로 반영되고 세션이 서버 요청에 실리지 않는다', async () => {
     const fetchMock = serve({
       '/team-invite-links/tok-abc': { status: 200, data: preview },

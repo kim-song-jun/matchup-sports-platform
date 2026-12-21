@@ -67,17 +67,31 @@ export function buildSiteVerification(): Metadata['verification'] | undefined {
   };
 }
 
-type PublicMetadataInput = {
+type PublicMetadataBase = {
   title: string;
   description: string;
-  path: string;
   image?: string | null;
   /** 정사각 이미지(팀 로고 등). X 의 큰 카드는 1.91:1 로 잘라 위아래가 잘리므로 작은 카드로 보낸다. */
   squareImage?: boolean;
   type?: 'website' | 'article';
-  /** false 면 링크 미리보기 태그는 그대로 내고 검색 색인만 막는다(초대 링크·비공개 일정처럼 주소가 곧 접근 수단인 화면). */
-  indexable?: boolean;
 };
+
+type PublicMetadataInput = PublicMetadataBase &
+  (
+    | {
+        path: string;
+        /** false 면 링크 미리보기 태그는 그대로 내고 검색 색인만 막는다(비공개 일정처럼 주소를 알려도 되는 화면). */
+        indexable?: boolean;
+      }
+    | {
+        /**
+         * 주소 자체가 접근 수단인 화면(초대 링크). og:url·canonical 을 내지 않는다 — 미리보기 스크랩 캐시(카카오톡 등)와
+         * 검색엔진이 토큰을 회수 뒤에도 쥐고 있으면 안 된다. 플랫폼은 og:url 이 없으면 공유된 주소 그대로를 쓴다.
+         */
+        path: null;
+        indexable: false;
+      }
+  );
 
 export function getSiteOrigin(): string {
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
@@ -118,7 +132,7 @@ export function buildPublicMetadata({
   return {
     title: pageTitle(title),
     description,
-    ...(indexable ? { alternates: { canonical: path, types: SITE_FEED_ALTERNATE_TYPES } } : {}),
+    ...(indexable && path !== null ? { alternates: { canonical: path, types: SITE_FEED_ALTERNATE_TYPES } } : {}),
     robots: indexable ? { index: true, follow: true } : { index: false, follow: false },
     openGraph: {
       type,
@@ -126,7 +140,7 @@ export function buildPublicMetadata({
       siteName: 'Teameet',
       title: socialTitle,
       description,
-      url: path,
+      ...(path === null ? {} : { url: path }),
       images: [ogImage],
     },
     twitter: {

@@ -107,37 +107,41 @@ describe('buildTeamInviteMetadata', () => {
   const invite = { teamId: 'team-1', teamName: '한강 FC', sportName: '풋살', regionName: '서울 송파구', logoUrl: '/uploads/logo.png', memberCount: 12 };
 
   it('제목은 「<팀 이름> 팀 초대」, 설명은 종목·지역·멤버 수와 링크가 하는 일이다', () => {
-    const meta = buildTeamInviteMetadata('tok123', invite);
+    const meta = buildTeamInviteMetadata(invite);
 
     expect(meta.title).toBe('한강 FC 팀 초대');
     expect(meta.description).toBe('풋살 · 서울 송파구 · 멤버 12명. 초대 링크로 가입 신청을 보내면 팀장·매니저가 확인하고 승인해요.');
-    expect(meta.openGraph?.url).toBe('/invite/tok123');
     expect(meta.twitter).toMatchObject({ card: 'summary' });
   });
 
-  it('주소가 곧 토큰이라 색인하지 않고 canonical 도 내지 않는다', () => {
-    const meta = buildTeamInviteMetadata('tok123', invite);
-
-    expect(meta.robots).toMatchObject({ index: false, follow: false });
-    expect(meta.alternates?.canonical).toBeUndefined();
+  // 스크랩 캐시(카카오톡 본문 약 1시간·이미지 약 100일)·페이스북·검색엔진은 og:url·canonical 을 그대로 쥔다.
+  // 이 두 필드가 없어야 플랫폼이 공유된 주소 자체를 쓰고, 링크를 회수한 뒤 토큰이 남지 않는다.
+  it('주소가 곧 토큰이라 색인하지 않고 og:url·canonical 도 내지 않는다', () => {
+    for (const meta of [buildTeamInviteMetadata(invite), buildTeamInviteMetadata(null)]) {
+      expect(meta.robots).toMatchObject({ index: false, follow: false });
+      expect(meta.alternates?.canonical).toBeUndefined();
+      expect(meta.openGraph).toBeDefined();
+      expect(meta.openGraph).not.toHaveProperty('url');
+      expect(meta.twitter).not.toHaveProperty('url');
+    }
   });
 
   it('이름이 이미 「팀」으로 끝나면 팀을 두 번 쓰지 않는다', () => {
-    expect(buildTeamInviteMetadata('t', { ...invite, teamName: '레드팀' }).title).toBe('레드팀 초대');
+    expect(buildTeamInviteMetadata({ ...invite, teamName: '레드팀' }).title).toBe('레드팀 초대');
   });
 
   it('멤버 수를 모르면 그 조각만 빠지고, 종목·지역도 없으면 팀 호칭으로 시작한다', () => {
-    expect(buildTeamInviteMetadata('t', { ...invite, memberCount: null }).description).toMatch(/^풋살 · 서울 송파구\. /);
-    expect(buildTeamInviteMetadata('t', { teamId: 'team-1', teamName: '한강 FC' }).description).toMatch(/^한강 FC 팀에서 초대했어요\. /);
+    expect(buildTeamInviteMetadata({ ...invite, memberCount: null }).description).toMatch(/^풋살 · 서울 송파구\. /);
+    expect(buildTeamInviteMetadata({ teamId: 'team-1', teamName: '한강 FC' }).description).toMatch(/^한강 FC 팀에서 초대했어요\. /);
   });
 
   it('팀 이름의 전화번호는 가린다', () => {
-    const meta = buildTeamInviteMetadata('t', { ...invite, teamName: '010-1234-5678 FC' });
+    const meta = buildTeamInviteMetadata({ ...invite, teamName: '010-1234-5678 FC' });
     expect(JSON.stringify(meta)).not.toMatch(/1234-5678/);
   });
 
   it('링크가 없거나 죽었으면(null) 팀 이름·이미지 없이 일반 문구만 낸다', () => {
-    const meta = buildTeamInviteMetadata('expired-token', null);
+    const meta = buildTeamInviteMetadata(null);
 
     expect(meta.title).toBe('팀 초대');
     expect(meta.description).toBe('팀밋에서 받은 팀 초대 링크예요. 링크를 열어 확인해 보세요.');

@@ -1267,12 +1267,11 @@ describe('ChatService', () => {
       expect(more).toHaveLength(0);
       expect(sql).toMatch(/WITH participant AS \(\s*UPDATE v1_chat_room_participants/);
       expect(sql).toMatch(/read_rows AS \(\s*UPDATE v1_notifications/);
-      expect(sql).toMatch(/business_key LIKE \?/);
-      expect(sql).toMatch(/created_at <= \?/);
       expect(sql).toMatch(/read_at IS NULL/);
       expect(sql).toMatch(/EXISTS \(SELECT 1 FROM participant\)/);
-      // Pre-merge (keyless) rows are read only outside team-contact rooms, where keyless rows can only be chat messages.
-      expect(sql).toMatch(/business_key IS NULL\s+AND NOT EXISTS \(SELECT 1 FROM v1_chat_rooms r WHERE r\.id = \? AND r\.team_contact_id IS NOT NULL\)/);
+      // Only a merged row (keyed) that took a newer message than the one read is held back; keyless and other rows are read in every room.
+      expect(sql).toMatch(/business_key IS NULL\s+OR business_key NOT LIKE \?\s+OR created_at <= \?/);
+      expect(sql).not.toMatch(/team_contact_id/);
       expect(values).toEqual(expect.arrayContaining(['msg-9', userA.id, 'room-1', 'chat-room:%', readSentAt]));
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(prisma.v1ChatRoomParticipant.update).not.toHaveBeenCalled();

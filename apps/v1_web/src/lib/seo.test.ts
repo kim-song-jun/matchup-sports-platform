@@ -437,6 +437,24 @@ describe('buildPublicMetadata 공유 제목', () => {
   });
 });
 
+describe('buildPublicMetadata 주소 없는 미리보기(path: null)', () => {
+  it('og:url·canonical 을 내지 않고 나머지 미리보기 태그는 그대로 낸다', () => {
+    const metadata = buildPublicMetadata({ title: '팀 초대', description: '설명', path: null, indexable: false });
+
+    expect(metadata.openGraph).toMatchObject({ type: 'website', title: '팀 초대 | 팀밋', description: '설명' });
+    expect(metadata.openGraph).not.toHaveProperty('url');
+    expect(metadata.alternates).toBeUndefined();
+    expect(metadata.robots).toMatchObject({ index: false, follow: false });
+  });
+
+  it('주소가 있는 페이지는 이전과 같이 og:url 과 canonical 을 낸다', () => {
+    const metadata = buildPublicMetadata({ title: '풋살 대회', description: '설명', path: '/tournaments' });
+
+    expect(metadata.openGraph?.url).toBe('/tournaments');
+    expect(metadata.alternates?.canonical).toBe('/tournaments');
+  });
+});
+
 describe('buildNoIndexMetadata 제목', () => {
   it('상호가 없는 제목은 문자열 그대로 두어 template 꼬리가 붙고, 상호가 있으면 꼬리를 건너뛴다', () => {
     expect(buildNoIndexMetadata('팀을 찾을 수 없어요').title).toBe('팀을 찾을 수 없어요');

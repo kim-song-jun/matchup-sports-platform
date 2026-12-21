@@ -404,29 +404,48 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     });
   });
 
-  it('in a team-contact room the keyless rows are left alone: the contact notification and a pre-merge chat row stay unread', async () => {
-    const contact = await prisma.v1TeamContact.create({ data: {
-      fromTeamId: ids.team, toTeamId: otherTeam, requestedByUserId: ids.a, message: 'hello', status: 'accepted', expiresAt: new Date(Date.now() + 86_400_000),
-    } });
-    const contactRoom = await prisma.v1ChatRoom.create({ data: {
-      teamContactId: contact.id, lastMessageAt: new Date(), participants: { create: [{ userId: ids.a, visibleFromAt: new Date('2020-01-01') }] },
-    } });
-    const message = await prisma.v1ChatMessage.create({ data: { chatRoomId: contactRoom.id, senderUserId: ids.a, body: '컨택 방 메시지' } });
+  it('reading a team-contact room reads every unread chat row of the reader there — the contact notification and pre-merge chat rows; other rooms and other users stay unread', async () => {
+    const contactRoomFor = async (fromTeamId: string, toTeamId: string) => {
+      const contact = await prisma.v1TeamContact.create({ data: {
+        fromTeamId, toTeamId, requestedByUserId: ids.a, message: 'hello', status: 'accepted', expiresAt: new Date(Date.now() + 86_400_000),
+      } });
+      return prisma.v1ChatRoom.create({ data: {
+        teamContactId: contact.id, lastMessageAt: new Date(),
+        participants: { create: [ids.a, ids.b].map((userId) => ({ userId, visibleFromAt: new Date('2020-01-01') })) },
+      } });
+    };
+    const room = await contactRoomFor(ids.team, otherTeam);
+    const untouchedRoom = await contactRoomFor(otherTeam, ids.team);
+    const message = await prisma.v1ChatMessage.create({ data: { chatRoomId: room.id, senderUserId: ids.b, body: '컨택 방 메시지' } });
     // The real team-contact notification path (fire-and-forget), so the row has exactly the shape production writes.
-    await app.get(NotificationsService).emitNotification(ids.a, 'team_contact_accepted', contactRoom.id);
-    let contactRow = await prisma.v1Notification.findFirst({ where: { recipientUserId: ids.a, targetId: contactRoom.id } });
-    for (let waited = 0; !contactRow && waited < 50; waited++) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      contactRow = await prisma.v1Notification.findFirst({ where: { recipientUserId: ids.a, targetId: contactRoom.id } });
-    }
-    expect(contactRow).toMatchObject({ targetType: 'chat', businessKey: null, title: '팀 컨택이 수락됐어요', deepLink: `/chat/${contactRoom.id}` });
-    const legacyRow = await prisma.v1Notification.create({ data: { recipientUserId: ids.a, targetType: 'chat', targetId: contactRoom.id, title: '두 번째 QA 팀', body: '예전 채팅', deepLink: `/chat/${contactRoom.id}` } });
+    const emitted = async (userId: string, roomId: string) => {
+      await app.get(NotificationsService).emitNotification(userId, 'team_contact_accepted', roomId);
+      let row = await prisma.v1Notification.findFirst({ where: { recipientUserId: userId, targetId: roomId } });
+      for (let waited = 0; !row && waited < 50; waited++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        row = await prisma.v1Notification.findFirst({ where: { recipientUserId: userId, targetId: roomId } });
+      }
+      return row!;
+    };
+    const preMerge = (userId: string, roomId: string, body: string) => prisma.v1Notification.create({ data: {
+      recipientUserId: userId, targetType: 'chat', targetId: roomId, title: '두 번째 QA 팀', body, deepLink: `/chat/${roomId}`,
+    } });
+    const contactRow = await emitted(ids.a, room.id);
+    expect(contactRow).toMatchObject({ targetType: 'chat', businessKey: null, title: '팀 컨택이 수락됐어요', deepLink: `/chat/${room.id}` });
+    const readerRows = [contactRow, await preMerge(ids.a, room.id, '예전 채팅 1'), await preMerge(ids.a, room.id, '예전 채팅 2')];
+    // Rows that must stay unread: another user in this room (two of them), and the reader in two other rooms.
+    // `emitted` finds its row by user and room, so it runs before the hand-written row of the same pair exists.
+    const stayRows = [
+      await emitted(ids.b, room.id), await preMerge(ids.b, room.id, '다른 사람 예전 채팅'),
+      await emitted(ids.a, untouchedRoom.id), await preMerge(ids.a, untouchedRoom.id, '다른 컨택 방 예전 채팅'),
+      await preMerge(ids.a, otherRoom, '다른 방 예전 채팅'),
+    ];
 
-    await request(app.getHttpServer()).patch(`/api/v1/chat/rooms/${contactRoom.id}/me`).set('x-v1-user-id', ids.a).send({ lastReadMessageId: message.id }).expect(200);
+    await request(app.getHttpServer()).patch(`/api/v1/chat/rooms/${room.id}/me`).set('x-v1-user-id', ids.a).send({ lastReadMessageId: message.id }).expect(200);
 
-    for (const id of [contactRow!.id, legacyRow.id]) {
-      expect((await prisma.v1Notification.findUniqueOrThrow({ where: { id } })).readAt).toBeNull();
-    }
+    const readAt = async (id: string) => (await prisma.v1Notification.findUniqueOrThrow({ where: { id } })).readAt;
+    expect((await Promise.all(readerRows.map(({ id }) => readAt(id)))).map((value) => value !== null)).toEqual([true, true, true]);
+    expect(await Promise.all(stayRows.map(({ id }) => readAt(id)))).toEqual([null, null, null, null, null]);
   });
 
   it('a muted recipient and a recipient who blocked the sender get no row change; the others do', async () => {

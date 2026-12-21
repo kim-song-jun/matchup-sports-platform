@@ -27,6 +27,8 @@ const noIndexRoutes = [
   '/auth/:path*',
   '/callback/:path*',
   '/chat/:path*',
+  // 주소 자체가 접근 수단인 초대 링크. 메타 robots 가 스트리밍 뒤쪽에 실려도 응답 헤더로 먼저 색인·보관을 막는다.
+  '/invite/:path*',
   '/login/:path*',
   '/matches/new/:path*',
   '/matches/:id/applications',

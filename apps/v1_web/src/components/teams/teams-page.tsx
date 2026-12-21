@@ -47,12 +47,12 @@ import {
   TeamJoinConditions,
   TeamParticipationList,
   TeamParticipationSection,
-  TeamParticipationSkeleton,
   type TeamActivityRows,
   type TeamConditionRow,
   type TeamDetailStat,
   type TeamParticipationTab,
 } from './team-detail-profile';
+import { TeamParticipationSkeleton } from './team-participation-skeleton';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
 import { submittedTextLength } from '@/lib/create-form-limits';

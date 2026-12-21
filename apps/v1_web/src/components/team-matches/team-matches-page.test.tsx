@@ -1699,9 +1699,9 @@ describe('TeamMatchDetailPageView — 신청팀 후속 행동', () => {
     expect(onCancel).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog', { name: '팀매치를 취소할까요?' });
     fireEvent.click(within(dialog).getByRole('button', { name: '팀매치 취소' }));
-    await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
-    // 확정하면 메뉴 시트도 닫힌다.
-    expect(screen.queryByRole('dialog', { name: '매치 관리' })).not.toBeInTheDocument();
+    // 확정하면 메뉴 시트도 닫힌다 — 시트는 onCancel 호출보다 늦은 커밋에서 걷히므로 닫힌 상태를 기다린다.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '매치 관리' })).not.toBeInTheDocument());
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   function modelWithCancelReason(required: boolean) {

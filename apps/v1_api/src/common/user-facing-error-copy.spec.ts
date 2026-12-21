@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import * as ts from 'typescript';
 
 /**
- * Keeps English out of the 4xx messages that team-match, match, team and profile screens show verbatim.
+ * Keeps English out of the 4xx messages that the screens of the modules in USER_FACING_MODULES show verbatim.
  *
  * The web shows a 4xx `message` on these screens only when it contains Hangul; an English one is swapped for the
  * shared per-code copy or the screen's fallback, so the specific reason never reaches the user. The scan is static:
@@ -16,7 +16,17 @@ import * as ts from 'typescript';
  *
  * Admin-only services are not in the scanned set below: their messages are read by operators, not by users.
  */
-const USER_FACING_MODULES = ['team-matches', 'matches', 'teams', 'profile'];
+const USER_FACING_MODULES = [
+  'team-matches',
+  'matches',
+  'teams',
+  'profile',
+  'team-schedules',
+  'onboarding',
+  'auth',
+  'reviews',
+  'chat',
+];
 const ADMIN_ONLY_FILE = /(^|\/)admin-[^/]*\.ts$/;
 
 const HANGUL = /[가-힣]/;
@@ -305,7 +315,7 @@ describe('findEnglishOnlyErrorCopy', () => {
   });
 });
 
-describe('team-match, match, team and profile 4xx messages', () => {
+describe('4xx messages of the USER_FACING_MODULES', () => {
   const apiRoot = join(__dirname, '..', '..');
 
   it('has no English-only message in a user-facing exception', () => {

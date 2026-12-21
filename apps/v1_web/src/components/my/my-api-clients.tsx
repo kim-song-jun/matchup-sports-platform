@@ -21,7 +21,6 @@ import { BellOff, Check, Lock } from 'lucide-react';
 import { formatMissingProfileFields, getMissingRequiredProfileFields, hasBlockingMissingField } from '@/lib/profile-required-fields';
 import { formatBirthDate, isValidBirthDateDigits, normalizeSeparatedDigits, normalizeSignupDisplayName } from '@/components/auth/signup-profile-validation';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
-import { emailVerifyNudgeTarget } from './email-verify-nudge';
 import { describeInvitationActionError } from './invitation-action-error';
 import { useTheme } from '@/components/providers/theme-provider';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
@@ -50,7 +49,6 @@ import {
   useV1MasterRegions,
   useV1MasterSports,
   useV1MyJoinApplications,
-  useV1Notifications,
   useV1Profile,
   useV1ReceivedInvitations,
   useV1RecordConsent,
@@ -59,7 +57,6 @@ import {
   useV1ResolveLocation,
   useV1Reviews,
   useV1TeamJoinApplications,
-  useV1TeamContactSummary,
   useV1TeamMembers,
   useV1Tournament,
   useV1PlayerCardHidden,
@@ -89,7 +86,6 @@ import { toDistrictRegionOptions } from '@/lib/v1-regions';
 import type { V1MyActivitySummary, V1MyJoinApplication, V1MyTeam, V1Profile, V1ReceivedInvitation, V1Region, V1Settings, V1Sport, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
 import {
   MyActivityPageView,
-  MyHomePageView,
   MyPlayerCardPageView,
   MyInvitationsPageView,
   MyJoinApplicationsPageView,
@@ -99,7 +95,7 @@ import {
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import type { MyHomeViewModel, MyInvitationItem, MyJoinApplicationItem, MyJoinApplicationsViewModel, MyTeam, MyTeamsViewModel } from './my.types';
-import { myActivitySections, myHomeModel, settingsModel } from './my.view-model';
+import { myActivitySections, settingsModel } from './my.view-model';
 import { RECORD_CONSENT_POLICY_HASH } from '@/lib/record-consent';
 import { isNativePushAvailable, requestNativePush } from '@/lib/native-push';
 import { displayInitials } from '@/lib/display-initials';
@@ -162,43 +158,6 @@ function isConfirmedInactiveSession(error: unknown): boolean {
   return error instanceof V1ApiError
     && ((error.statusCode === 401 && error.code === 'UNAUTHENTICATED')
       || (error.statusCode === 403 && error.code === 'PERMISSION_DENIED'));
-}
-
-export function MyHomePageClient() {
-  const profile = useV1Profile();
-  const teams = useV1MyTeams();
-  const notifications = useV1Notifications({ status: 'unread', limit: 1 });
-  const invitations = useV1ReceivedInvitations();
-  // 인증 여부는 /auth/me 가 단일 출처다(프로필 응답에는 없다). 이미 앱 전역에서 쓰는 쿼리라
-  // 추가 요청이 발생하지 않는다.
-  const authMe = useV1AuthMe();
-  // "채팅" 바로가기 배지 — 내가 운영하는 팀들이 아직 답하지 않은 컨택 수.
-  // 운영 팀이 하나도 없으면 대기 컨택이 있을 수 없다 — 요청 자체를 하지 않는다.
-  const contactSummary = useV1TeamContactSummary({
-    enabled: Boolean(profile.data) && (teams.data?.items ?? []).some((team) => team.role === 'owner' || team.role === 'manager'),
-  });
-
-  if (profile.isError) {
-    return <ErrorState message="프로필 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void profile.refetch()} />;
-  }
-
-  // 프로필이 오기 전에는 빈 모델을 그대로 보인다.
-  const me = profile.data;
-  return (
-    <MyHomePageView
-      model={me ? {
-        userId: me.userId,
-        name: me.profile.nickname?.trim() || me.profile.displayName,
-        profileImageUrl: me.profile.profileImageUrl ?? null,
-        meta: [teams.data?.items[0]?.name, me.regionName ?? '지역 미정'].filter(Boolean).join(' · '),
-        chatBadge: contactSummary.data?.pendingInbound ?? 0,
-        invitationBadge: invitations.data?.items.length ?? 0,
-        hasNewNotification: notificationUnreadCount(notifications.data) > 0,
-        phoneVerified: authMe.data?.verification?.phoneVerified,
-        emailVerifyNudgeUserId: emailVerifyNudgeTarget(authMe.data)?.userId,
-      } : myHomeModel}
-    />
-  );
 }
 
 export function MyActivityPageClient() {
@@ -2805,14 +2764,6 @@ function buildTeamSummary(teams: MyTeam[]) {
     { label: '운영 중인 팀', value: teams.filter((team) => isTeamOperatorRole(team.role)).length, unit: '팀' },
     { label: '평균 매너', value: '-' },
   ];
-}
-
-function notificationUnreadCount(data: unknown) {
-  if (typeof data === 'object' && data && 'unreadCount' in data) {
-    const count = (data as { unreadCount?: unknown }).unreadCount;
-    return typeof count === 'number' ? count : 0;
-  }
-  return 0;
 }
 
 function hasPendingReview(data: unknown) {

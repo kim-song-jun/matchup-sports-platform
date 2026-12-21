@@ -28,12 +28,13 @@ const renderCard = () => render(
 );
 
 describe('MyScheduleCalendarCard', () => {
-  it('넓은 화면에서는 한 주 대신 월 달력을 보인다', () => {
+  it('넓은 화면에서는 한 주 대신 월 달력을 보인다', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(min-width: 1024px)', addEventListener: () => {}, removeEventListener: () => {},
     }));
     renderCard();
-    expect(screen.getByRole('heading', { name: '내 일정' })).toBeInTheDocument();
+    // The month card is a lazy chunk; its first import transforms the whole calendar module.
+    expect(await screen.findByRole('heading', { name: '내 일정' }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: '날짜 고르기' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '다음 주' })).not.toBeInTheDocument();
     // 12/5(오늘)의 일정과 다가오는 12/12 일정이 상세로 이어지는 줄로 나온다.

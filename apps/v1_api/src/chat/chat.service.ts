@@ -353,7 +353,7 @@ export class ChatService {
     // DTO 의 @IsIn 이 targetType 을 네 값으로 제한하므로 여기 도달할 일은 없다.
     // 도달했다면 새 방 종류가 이 분기 없이 추가된 것이다 — 조용히 마지막 분기로
     // 새느니 크게 실패한다. assertCurrentRoomEntitlement 와 같은 규약이다.
-    throw validationError('Unsupported chat target type', 'targetType');
+    throw validationError('지원하지 않는 채팅 대상이에요.', 'targetType');
   }
 
   async detail(user: V1AuthUser, roomId: string) {
@@ -562,9 +562,9 @@ export class ChatService {
     const imageUrl = dto.imageUrl?.trim() ?? '';
     const sentKinds = [content, imageUrl, dto.share, dto.fileId].filter(Boolean).length;
     if (sentKinds > 1) {
-      throw validationError('send exactly one of content, imageUrl, share and fileId', dto.fileId ? 'fileId' : dto.share ? 'share' : 'imageUrl');
+      throw validationError('글, 사진, 공유 카드, 파일 중 하나만 보낼 수 있어요.', dto.fileId ? 'fileId' : dto.share ? 'share' : 'imageUrl');
     }
-    if (sentKinds === 0) throw validationError('content is required', 'content');
+    if (sentKinds === 0) throw validationError('보낼 내용을 입력해 주세요.', 'content');
     const room = await this.getActiveParticipantRoom(user.id, roomId, this.findFullRoom);
     // fullRoomSelect loaded only the sender's own participant row, profile included.
     const senderProfile = room.participants[0].user.profile;
@@ -583,7 +583,7 @@ export class ChatService {
       const status = contactDisplayStatus(room.teamContact.status, room.teamContact.expiresAt);
       if (status !== 'accepted') throw stateConflict('수락한 뒤에 대화할 수 있어요.', 'TEAM_CONTACT_NOT_ACCEPTED');
     }
-    if (room.status !== 'active') throw stateConflict('Chat room is not active');
+    if (room.status !== 'active') throw stateConflict('보관된 채팅방이라 메시지를 보낼 수 없어요.');
 
     // 사진은 **보내는 사람이 올린 이미지 업로드**만 싣는다 — 남의 업로드나 임의 URL 을 채팅에 붙이지 못하게.
     const image = imageUrl
@@ -907,7 +907,7 @@ export class ChatService {
         select: { id: true, chatRoomId: true, sentAt: true },
       });
       if (!readMessage || readMessage.chatRoomId !== roomId || readMessage.sentAt < visibleFromAt) {
-        throw validationError('lastReadMessageId must reference a visible message in this chat room', 'lastReadMessageId');
+        throw validationError('읽은 메시지를 이 채팅방에서 찾을 수 없어요.', 'lastReadMessageId');
       }
       read = { messageId: readMessage.id, sentAt: readMessage.sentAt };
     }
@@ -967,7 +967,7 @@ export class ChatService {
         where: { chatRoomId: roomId, userId: user.id, status: 'active' },
         data: { status: 'left', leftAt, pinnedAt: null, mutedUntil: null },
       });
-      if (count === 0) throw new ConflictException({ code: 'ALREADY_PROCESSED', message: 'Already left this chat room' });
+      if (count === 0) throw new ConflictException({ code: 'ALREADY_PROCESSED', message: '이미 나간 채팅방이에요.' });
       readNotifications = await readChatNotificationsOnLeave(tx, { roomId, userId: user.id, now: leftAt });
       await tx.v1StatusChangeLog.create({
         data: {
@@ -1062,8 +1062,8 @@ export class ChatService {
     if (match) return matchChatSendBlock(match, userId);
 
     const exists = await this.prisma.v1Match.findFirst({ where: { id: matchId, deletedAt: null }, select: { id: true } });
-    if (!exists) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Match was not found' });
-    throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Match chat requires confirmed participation' });
+    if (!exists) throw new NotFoundException({ code: 'NOT_FOUND', message: '매치를 찾을 수 없어요.' });
+    throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '참가가 확정된 사람만 매치 채팅을 쓸 수 있어요.' });
   }
 
   private assertMatchChatSendable(block: MatchChatSendBlock | null) {
@@ -1085,7 +1085,7 @@ export class ChatService {
       },
       select: { id: true },
     });
-    if (!membership) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Team chat requires active team membership' });
+    if (!membership) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀 멤버만 팀 채팅을 쓸 수 있어요.' });
   }
 
   private findEntitledTeamMatch(userId: string, teamMatchId: string): Promise<TeamMatchChatSource | null> {
@@ -1097,7 +1097,7 @@ export class ChatService {
 
   private async assertCanUseTeamMatchChat(userId: string, teamMatchId: string): Promise<TeamMatchChatSource> {
     const entitled = await this.findEntitledTeamMatch(userId, teamMatchId);
-    if (!entitled) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Team match chat requires assigned team management or the active platform organizer' });
+    if (!entitled) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '경기에 배정된 팀의 팀장·매니저나 운영자만 팀 매치 채팅을 쓸 수 있어요.' });
     return entitled;
   }
 
@@ -1129,7 +1129,7 @@ export class ChatService {
   private async getActiveParticipantRoom<R extends ParticipantRoom>(userId: string, roomId: string, find: RoomFinder<R>) {
     const room = await this.getRoomParticipant(userId, roomId, find);
     if (room.participants[0].status !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Chat room participant is not active' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금은 이 채팅방에 참여 중이 아니에요.' });
     }
     const sendBlock = await this.assertCurrentRoomEntitlement(userId, room);
     return { ...room, sendBlock };
@@ -1148,7 +1148,7 @@ export class ChatService {
     if (room.teamId) await this.assertCanUseTeamChat(userId, room.teamId);
     else if (room.teamMatchId) await this.assertCanUseTeamMatchChat(userId, room.teamMatchId);
     else if (room.teamContactId) await this.assertCanUseTeamContactChat(userId, room.teamContactId);
-    else throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Chat room is not linked to an active target' });
+    else throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '연결된 대상이 없어 이 채팅방을 쓸 수 없어요.' });
     return null;
   }
 
@@ -1165,15 +1165,15 @@ export class ChatService {
 
   private async getRoomParticipant<R extends ParticipantRoom>(userId: string, roomId: string, find: RoomFinder<R>): Promise<R> {
     let room = await find(userId, roomId);
-    if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room was not found' });
+    if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: '채팅방을 찾을 수 없어요.' });
     if (room.participants.length === 0 && room.teamMatchId && await this.findEntitledTeamMatch(userId, room.teamMatchId)) {
       // 팀매치 방은 자격 있는 운영진이면 직접 주소로 들어와도 열린다(상대 팀이 먼저 열어 둔 방).
       await enrollTeamMatchChatMembers(this.prisma, room, room.teamMatch!);
       room = await find(userId, roomId);
-      if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room was not found' });
+      if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: '채팅방을 찾을 수 없어요.' });
     }
     if (room.participants.length === 0) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Chat room access is denied' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '이 채팅방에는 들어갈 수 없어요.' });
     }
     return room;
   }
@@ -1543,7 +1543,7 @@ function validationError(message: string, field: string) {
 }
 
 function participantNotFound() {
-  return new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room participant was not found' });
+  return new NotFoundException({ code: 'NOT_FOUND', message: '채팅방 참여자를 찾을 수 없어요.' });
 }
 
 function stateConflict(message: string, code = 'STATE_CONFLICT') {

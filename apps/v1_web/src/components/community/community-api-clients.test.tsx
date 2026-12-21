@@ -295,7 +295,7 @@ describe('ChatRoomPageClient', () => {
       status: 'error',
       statusCode: 403,
       code: 'PERMISSION_DENIED',
-      message: 'Team chat requires active team membership',
+      message: '팀 멤버만 팀 채팅을 쓸 수 있어요.',
       timestamp: '2026-09-30T00:00:00.000Z',
     });
     hooks.chatRoom.mockReturnValue({ data: undefined, isPending: false, isError: true, error: forbidden, refetch: vi.fn() });
@@ -414,7 +414,7 @@ describe('ChatRoomPageClient', () => {
   });
 
   it.each([
-    ['NOT_FOUND', 404, 'Chat room was not found', '찾을 수 없는 채팅방이에요', '사라졌거나 볼 수 없는 채팅방이에요. 목록에서 다른 채팅방을 골라 주세요.'],
+    ['NOT_FOUND', 404, '채팅방을 찾을 수 없어요.', '찾을 수 없는 채팅방이에요', '사라졌거나 볼 수 없는 채팅방이에요. 목록에서 다른 채팅방을 골라 주세요.'],
     ['CONFLICT', 422, 'Unprocessable', '채팅방을 열 수 없어요', '다시 불러와도 같은 결과예요. 목록으로 돌아가 주세요.'],
   ])('%s(%i) 오류는 코드별 안내를 보이고, 네트워크 탓이라 하지 않으며 다시 불러오기 대신 목록으로 안내한다', (code, statusCode, message, title, body) => {
     const error = new V1ApiError({ status: 'error', statusCode, code, message, timestamp: '2026-10-12T00:00:00.000Z' });

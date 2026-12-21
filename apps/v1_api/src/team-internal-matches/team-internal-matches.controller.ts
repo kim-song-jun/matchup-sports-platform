@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import type { V1AuthUser } from '../auth/v1-auth-user';
@@ -9,6 +9,7 @@ import {
   InternalMatchPreviewDto,
   OpenInternalMatchVoteDto,
   RecordInternalMatchResultDto,
+  UpdateInternalMatchVoteDto,
 } from './dto/team-internal-match.dto';
 import { TeamInternalMatchesService } from './team-internal-matches.service';
 
@@ -37,6 +38,17 @@ export class TeamInternalMatchesController {
   @Post('votes')
   openVote(@CurrentUser() user: V1AuthUser, @Param('teamId') teamId: string, @Body() dto: OpenInternalMatchVoteDto) {
     return this.matches.openVote(user, teamId, dto);
+  }
+
+  /** 투표 중인 경기의 시작 시각·응답 마감 고치기 — 팀원에게 바뀐 내용이 알림으로 간다. 이미 낸 응답은 그대로 남는다. */
+  @Patch(':matchId/vote')
+  updateVote(
+    @CurrentUser() user: V1AuthUser,
+    @Param('teamId') teamId: string,
+    @Param('matchId') matchId: string,
+    @Body() dto: UpdateInternalMatchVoteDto,
+  ) {
+    return this.matches.updateVote(user, teamId, matchId, dto);
   }
 
   /** 마감하고 팀 짜기 — 참석 투표 중인 경기의 편성을 확정하고 투표를 닫는다. */

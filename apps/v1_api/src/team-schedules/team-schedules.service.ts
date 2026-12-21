@@ -102,40 +102,60 @@ const sameInstant = (a: Date, b: Date): boolean => a.getTime() === b.getTime();
 export const SCHEDULE_CHANGE_UNSENT_STATUSES: Array<'PENDING' | 'RETRY' | 'PROCESSING'> = ['PENDING', 'RETRY', 'PROCESSING'];
 
 /** 아직 안 나간 시간 변경 알림 행에 실린 「알리기 전 시각」. 형식이 맞지 않으면 null. */
-function announcedPrevious(payload: unknown): { startAt: Date; endAt: Date } | null {
+function announcedPrevious(payload: unknown): { startAt: Date; endAt: Date; rsvpDeadlineAt?: Date | null } | null {
   const raw = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, unknown>;
   const startAt = typeof raw.previousStartAt === 'string' ? new Date(raw.previousStartAt) : null;
   const endAt = typeof raw.previousEndAt === 'string' ? new Date(raw.previousEndAt) : null;
   if (startAt === null || endAt === null || Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) return null;
-  return { startAt, endAt };
+  // 마감이 바뀐 행만 옛 마감을 싣는다(null = 마감 없음). 키가 없으면 그 행은 마감을 건드리지 않은 것이다.
+  if (!('previousRsvpDeadlineAt' in raw)) return { startAt, endAt };
+  if (raw.previousRsvpDeadlineAt === null) return { startAt, endAt, rsvpDeadlineAt: null };
+  const deadline = typeof raw.previousRsvpDeadlineAt === 'string' ? new Date(raw.previousRsvpDeadlineAt) : null;
+  if (deadline === null || Number.isNaN(deadline.getTime())) return null;
+  return { startAt, endAt, rsvpDeadlineAt: deadline };
 }
 
+const sameNullableInstant = (a: Date | null, b: Date | null): boolean => (a === null || b === null ? a === b : sameInstant(a, b));
+
 /**
- * 시작·종료 시각이 바뀐 수정만 알린다. 이미 끝난 일정으로 바뀌면 헛걸음이 생기지 않으니 보내지 않는다.
+ * 시작·종료 시각이나 응답 마감이 바뀐 수정만 알린다. 이미 끝난 일정으로 바뀌면 헛걸음이 생기지 않으니 보내지 않는다.
  * 키에 새 버전이 들어가 수정마다 한 건씩이고, 옛 시각은 워커가 일정 행에서 다시 읽을 수 없어 payload 에 싣는다.
  * 아직 안 나간 알림이 있으면 그 행의 옛 시각을 이어받아(A→B→C 는 A→C 한 건) 알리고, 처음 시각으로 되돌렸으면
  * 알릴 변화가 없어 행을 만들지 않는다. 앞선 행은 워커가 건너뛴다.
  */
-async function enqueueScheduleChangedNotice(
+export async function enqueueScheduleChangedNotice(
   tx: Tx,
   input: {
     scheduleId: string;
     actorUserId: string;
     version: number;
-    previous: { startAt: Date; endAt: Date };
-    next: { startAt: Date; endAt: Date };
+    previous: { startAt: Date; endAt: Date; rsvpDeadlineAt: Date | null };
+    next: { startAt: Date; endAt: Date; rsvpDeadlineAt: Date | null };
   },
 ): Promise<void> {
   const { previous, next } = input;
-  if (sameInstant(previous.startAt, next.startAt) && sameInstant(previous.endAt, next.endAt)) return;
+  if (
+    sameInstant(previous.startAt, next.startAt) &&
+    sameInstant(previous.endAt, next.endAt) &&
+    sameNullableInstant(previous.rsvpDeadlineAt, next.rsvpDeadlineAt)
+  ) {
+    return;
+  }
   if (next.endAt.getTime() <= Date.now()) return;
   const unsent = await tx.v1OutboxEvent.findFirst({
     where: { aggregateId: input.scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE, status: { in: SCHEDULE_CHANGE_UNSENT_STATUSES } },
     orderBy: { createdAt: 'asc' },
     select: { payload: true },
   });
-  const announced = (unsent === null ? null : announcedPrevious(unsent.payload)) ?? previous;
-  if (sameInstant(announced.startAt, next.startAt) && sameInstant(announced.endAt, next.endAt)) return;
+  const unsentPrevious = unsent === null ? null : announcedPrevious(unsent.payload);
+  // 앞선 행이 마감을 건드리지 않았으면 그 뒤로 마감은 그대로이니 지금 수정 전 마감이 곧 알리기 전 마감이다.
+  const announced = {
+    startAt: unsentPrevious?.startAt ?? previous.startAt,
+    endAt: unsentPrevious?.endAt ?? previous.endAt,
+    rsvpDeadlineAt: unsentPrevious === null || unsentPrevious.rsvpDeadlineAt === undefined ? previous.rsvpDeadlineAt : unsentPrevious.rsvpDeadlineAt,
+  };
+  const deadlineChanged = !sameNullableInstant(announced.rsvpDeadlineAt, next.rsvpDeadlineAt);
+  if (sameInstant(announced.startAt, next.startAt) && sameInstant(announced.endAt, next.endAt) && !deadlineChanged) return;
   await tx.v1OutboxEvent.createMany({
     data: [
       {
@@ -151,6 +171,12 @@ async function enqueueScheduleChangedNotice(
           previousEndAt: announced.endAt.toISOString(),
           startAt: next.startAt.toISOString(),
           endAt: next.endAt.toISOString(),
+          ...(deadlineChanged
+            ? {
+                previousRsvpDeadlineAt: announced.rsvpDeadlineAt === null ? null : announced.rsvpDeadlineAt.toISOString(),
+                rsvpDeadlineAt: next.rsvpDeadlineAt === null ? null : next.rsvpDeadlineAt.toISOString(),
+              }
+            : {}),
         },
         availableAt: new Date(Date.now() + SCHEDULE_CHANGE_NOTICE_DELAY_MS),
       },
@@ -809,8 +835,8 @@ export class TeamSchedulesService {
         scheduleId,
         actorUserId: user.id,
         version: dto.expectedVersion + 1,
-        previous: { startAt: schedule.startAt, endAt: schedule.endAt },
-        next: { startAt: nextStartAt, endAt: nextEndAt },
+        previous: { startAt: schedule.startAt, endAt: schedule.endAt, rsvpDeadlineAt: schedule.rsvpDeadlineAt },
+        next: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextRsvpDeadlineAt },
       });
 
       // P1-10 fix (continued): capacity genuinely changed and already passed the reject-check
@@ -1244,14 +1270,14 @@ export class TeamSchedulesService {
 
   /**
    * 팀 내 경기(자체전) 참석 투표로 만든 일정은 자체전이 주인이다 — 여기서 시간을 바꾸거나 취소하면 자체전과 어긋난다.
-   * 고치려면 팀 내 경기를 지우고 다시 만든다.
+   * 시각·마감은 팀 내 경기 화면에서 고치고, 없애려면 그 화면에서 투표를 지운다(일정은 취소로 바뀌고 알림이 간다).
    */
   private async assertNotInternalMatchSchedule(tx: Tx, scheduleId: string): Promise<void> {
     const linked = await tx.v1TeamInternalMatch.findUnique({ where: { scheduleId }, select: { id: true } });
     if (linked !== null) {
       throw new ConflictException({
         code: 'SCHEDULE_MANAGED_BY_INTERNAL_MATCH',
-        message: '팀 내 경기에서 만든 일정이라 여기서는 바꿀 수 없어요. 팀 내 경기에서 지우고 다시 만들어 주세요.',
+        message: '팀 내 경기에서 만든 일정이라 여기서는 바꿀 수 없어요. 팀 내 경기 화면에서 시간·응답 마감을 고치거나 투표를 지워 주세요.',
       });
     }
   }

@@ -84,6 +84,17 @@ export class OpenInternalMatchVoteDto {
   rsvpDeadlineAt!: string;
 }
 
+/** 투표 중인 경기의 시작 시각·응답 마감 고치기. 보낸 값만 바꾸고, 하나는 꼭 있어야 한다. */
+export class UpdateInternalMatchVoteDto {
+  @IsOptional()
+  @IsDateString()
+  playedAt?: string;
+
+  @IsOptional()
+  @IsDateString()
+  rsvpDeadlineAt?: string;
+}
+
 /** 투표를 마감하고 팀 편성을 확정한다. 배열 순서가 곧 1팀·2팀… 이다. */
 export class FormInternalMatchDto {
   @IsArray()

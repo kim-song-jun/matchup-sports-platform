@@ -11,7 +11,7 @@ import type { Prisma } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { enqueueAutoRsvpReminder } from '../team-schedules/schedule-auto-reminders';
-import { enqueueScheduleNotice } from '../team-schedules/team-schedules.service';
+import { enqueueScheduleChangedNotice, enqueueScheduleNotice } from '../team-schedules/team-schedules.service';
 import type {
   CreateInternalMatchDto,
   FormInternalMatchDto,
@@ -20,6 +20,7 @@ import type {
   InternalMatchSideInputDto,
   OpenInternalMatchVoteDto,
   RecordInternalMatchResultDto,
+  UpdateInternalMatchVoteDto,
 } from './dto/team-internal-match.dto';
 import { balanceTeams } from './team-balance';
 
@@ -152,6 +153,65 @@ export class TeamInternalMatchesService {
       await enqueueScheduleNotice(tx, 'created', schedule.id, user.id);
       await enqueueAutoRsvpReminder(tx, schedule.id, deadlineAt);
       return match.id;
+    });
+    return this.readDetail(this.prisma, teamId, matchId, user.id, { role: 'manager' });
+  }
+
+  /**
+   * 투표 중인 경기의 시작 시각·응답 마감 고치기. 같은 일정 행을 고치므로 팀원이 이미 낸 응답은 그대로 남고,
+   * 시각이나 마감이 바뀌면 일정 수정과 같은 「일정이 바뀌었어요」 알림이 한 번 나간다(연달아 고치면 한 건으로 합친다).
+   * 마감 3시간 전 자동 리마인더는 바뀐 마감 기준으로 다시 예약한다.
+   */
+  async updateVote(user: V1AuthUser, teamId: string, matchId: string, dto: UpdateInternalMatchVoteDto) {
+    this.assertActiveAccount(user);
+    if (dto.playedAt === undefined && dto.rsvpDeadlineAt === undefined) {
+      throw new UnprocessableEntityException({ code: 'INTERNAL_MATCH_NOTHING_TO_UPDATE', message: '바꿀 시작 시각이나 응답 마감을 보내 주세요' });
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await this.requireManager(tx, user, teamId);
+      await tx.$queryRaw`SELECT id FROM "v1_team_internal_matches" WHERE id = ${matchId} FOR UPDATE`;
+      const match = await this.findMatch(tx, teamId, matchId);
+      if (match.scheduleId === null || match.formedAt !== null) {
+        throw new ConflictException({ code: 'INTERNAL_MATCH_NOT_VOTING', message: '참석 투표 중인 경기만 고칠 수 있어요' });
+      }
+      await tx.$queryRaw`SELECT id FROM "v1_team_schedules" WHERE id = ${match.scheduleId} FOR UPDATE`;
+      const schedule = await tx.v1TeamSchedule.findUnique({ where: { id: match.scheduleId } });
+      if (schedule === null || schedule.state !== V1ScheduleState.SCHEDULED) {
+        throw new ConflictException({ code: 'INTERNAL_MATCH_NOT_VOTING', message: '참석 투표 중인 경기만 고칠 수 있어요' });
+      }
+
+      const nextStartAt = dto.playedAt === undefined ? schedule.startAt : new Date(dto.playedAt);
+      const nextDeadlineAt = dto.rsvpDeadlineAt === undefined ? schedule.rsvpDeadlineAt : new Date(dto.rsvpDeadlineAt);
+      if (nextStartAt.getTime() <= Date.now()) {
+        throw new UnprocessableEntityException({ code: 'INTERNAL_MATCH_START_PASSED', message: '경기 시작이 이미 지났어요' });
+      }
+      if (nextDeadlineAt === null || nextDeadlineAt.getTime() >= nextStartAt.getTime()) {
+        throw new UnprocessableEntityException({ code: 'INTERNAL_MATCH_DEADLINE_AFTER_START', message: '응답 마감은 경기 시작보다 앞이어야 해요' });
+      }
+      // 마감을 새로 정하는 경우에만 미래여야 한다 — 이미 지난 마감 그대로 시작 시각만 늦추는 수정은 막지 않는다.
+      if (dto.rsvpDeadlineAt !== undefined && nextDeadlineAt.getTime() <= Date.now()) {
+        throw new UnprocessableEntityException({ code: 'INTERNAL_MATCH_DEADLINE_PASSED', message: '응답 마감이 이미 지났어요' });
+      }
+
+      const nextEndAt = new Date(nextStartAt.getTime() + VOTE_SCHEDULE_DURATION_MS);
+      const changed =
+        nextStartAt.getTime() !== schedule.startAt.getTime() || nextDeadlineAt.getTime() !== schedule.rsvpDeadlineAt?.getTime();
+      if (!changed) return;
+
+      const nextVersion = schedule.version + 1;
+      await tx.v1TeamSchedule.update({
+        where: { id: schedule.id },
+        data: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextDeadlineAt, version: nextVersion },
+      });
+      await tx.v1TeamInternalMatch.update({ where: { id: match.id }, data: { playedAt: nextStartAt } });
+      await enqueueAutoRsvpReminder(tx, schedule.id, nextDeadlineAt);
+      await enqueueScheduleChangedNotice(tx, {
+        scheduleId: schedule.id,
+        actorUserId: user.id,
+        version: nextVersion,
+        previous: { startAt: schedule.startAt, endAt: schedule.endAt, rsvpDeadlineAt: schedule.rsvpDeadlineAt },
+        next: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextDeadlineAt },
+      });
     });
     return this.readDetail(this.prisma, teamId, matchId, user.id, { role: 'manager' });
   }

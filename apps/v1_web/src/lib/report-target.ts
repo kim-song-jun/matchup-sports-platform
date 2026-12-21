@@ -4,10 +4,9 @@ import type { V1InquiryRelatedType } from '@/types/api';
 type ReportTargetType = Extract<V1InquiryRelatedType, 'user' | 'team' | 'match' | 'team_match'>;
 
 export type ReportTarget =
-  | { type: 'user' | 'team'; id: string; from?: undefined; reviewId?: undefined }
+  | { type: ReportTargetType; id: string; from?: undefined; reviewId?: undefined }
   /** 후기 카드에서 열었으면 신고 대상은 그 후기이고, 양식에는 후기를 남긴 사용자·팀을 보여 준다. */
-  | { type: 'user' | 'team'; id: string; from: 'review'; reviewId: string }
-  | { type: 'match' | 'team_match'; id: string; from?: undefined; reviewId?: undefined };
+  | { type: 'user' | 'team'; id: string; from: 'review'; reviewId: string };
 
 const TARGET_TYPES: readonly ReportTargetType[] = ['user', 'team', 'match', 'team_match'];
 

@@ -63,8 +63,8 @@ describe('AdminEntityOperationsService', () => {
       relatedType: 'review', createdAt: NOW, closedAt: null };
 
     it.each([
-      ['users', { reviewerUserId: 'target' }, { reviewerUserId: 'target' }],
-      ['teams', { reviewerTeamId: 'target' }, { reviewerTeamId: 'target' }],
+      ['users', { reviewerUserId: 'target' }],
+      ['teams', { reviewerTeamId: 'target' }],
     ] as const)('%s: looks up the reviews written by that account and matches inquiries on those ids', async (entity, reviewWhere) => {
       const { service, prisma } = setup();
       prisma.v1PostEventReview.findMany.mockResolvedValue([{ id: 'review-1' }, { id: 'review-2' }]);

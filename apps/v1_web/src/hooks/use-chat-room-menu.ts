@@ -3,8 +3,9 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { v1Patch, v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
-import type { CursorPage, V1ChatRoom, V1ChatRoomDetail, V1ChatRoomLeaveResult, V1ChatRoomMeUpdate } from '@/types/api';
-import { isChatListKey } from './use-v1-realtime-socket';
+import { listedRooms, mapListedRooms, type ChatRoomListData } from '@/lib/chat-room-list-cache';
+import type { V1ChatRoom, V1ChatRoomDetail, V1ChatRoomLeaveResult, V1ChatRoomList, V1ChatRoomMeUpdate } from '@/types/api';
+import { isChatListKey, listRoomType, listSection } from './use-v1-realtime-socket';
 
 /** The server stores a time, and a room is muted while that time is ahead: "off until further notice" is a time that never comes. */
 export const CHAT_MUTE_INDEFINITE = '9999-12-31T23:59:59.999Z';
@@ -32,9 +33,31 @@ export function invalidateChatLists(queryClient: QueryClient): Promise<void> {
 /** Keeps a list's `updatedAt`, so a list that was marked stale stays refetchable. */
 function updateChatLists(queryClient: QueryClient, update: (items: V1ChatRoom[]) => V1ChatRoom[]): void {
   for (const query of chatListQueries(queryClient)) {
-    queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+    queryClient.setQueryData<ChatRoomListData>(
       query.queryKey,
-      (page) => page && { ...page, items: update(page.items) },
+      (data) => data && mapListedRooms(data, update),
+      { updatedAt: query.state.dataUpdatedAt },
+    );
+  }
+}
+
+/**
+ * Takes a left room off every cached list. A room that leaves the "ended" group also lowers the group's size
+ * (`endedCount`, carried by the active lists of its type), which a failed or slow re-read would leave stale.
+ */
+function removeRoomFromLists(queryClient: QueryClient, roomId: string): void {
+  const inEnded = chatListQueries(queryClient)
+    .filter((query) => listSection(query.queryKey) === 'ended')
+    .map((query) => listedRooms(query.state.data).find((item) => item.roomId === roomId))
+    .find((found) => found !== undefined);
+  updateChatLists(queryClient, (items) => items.filter((room) => room.roomId !== roomId));
+  if (!inEnded) return;
+  for (const query of chatListQueries(queryClient)) {
+    const type = listRoomType(query.queryKey);
+    if (type !== undefined && type !== inEnded.roomType) continue;
+    queryClient.setQueryData<V1ChatRoomList>(
+      query.queryKey,
+      (page) => page && (page.endedCount === undefined ? page : { ...page, endedCount: Math.max(0, page.endedCount - 1) }),
       { updatedAt: query.state.dataUpdatedAt },
     );
   }
@@ -49,12 +72,12 @@ type ChatRowSwitches = Pick<V1ChatRoom, 'pinned' | 'muted' | 'mutedUntil'>;
 export function patchChatRoomInLists(queryClient: QueryClient, roomId: string, patch: Partial<ChatRowSwitches>): () => void {
   const undo: Array<() => void> = [];
   for (const query of chatListQueries(queryClient)) {
-    const row = queryClient.getQueryData<CursorPage<V1ChatRoom>>(query.queryKey)?.items.find((item) => item.roomId === roomId);
+    const row = listedRooms(queryClient.getQueryData(query.queryKey)).find((item) => item.roomId === roomId);
     if (!row) continue;
     const before = { pinned: row.pinned, muted: row.muted, mutedUntil: row.mutedUntil };
-    const write = (fields: Partial<ChatRowSwitches>) => queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+    const write = (fields: Partial<ChatRowSwitches>) => queryClient.setQueryData<ChatRoomListData>(
       query.queryKey,
-      (page) => page && { ...page, items: page.items.map((item) => (item.roomId === roomId ? { ...item, ...fields } : item)) },
+      (data) => data && mapListedRooms(data, (rows) => rows.map((item) => (item.roomId === roomId ? { ...item, ...fields } : item))),
       { updatedAt: query.state.dataUpdatedAt },
     );
     write(patch);
@@ -110,7 +133,7 @@ export function useV1LeaveChatRoom() {
   return useMutation({
     mutationFn: (roomId: string) => v1Post<V1ChatRoomLeaveResult>(`/chat/rooms/${roomId}/leave`, {}),
     onSuccess: (_result, roomId) => {
-      updateChatLists(queryClient, (items) => items.filter((room) => room.roomId !== roomId));
+      removeRoomFromLists(queryClient, roomId);
       void invalidateChatLists(queryClient);
       // Leaving reads the room's chat notifications.
       void queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });

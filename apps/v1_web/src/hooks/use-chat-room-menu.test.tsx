@@ -135,6 +135,68 @@ describe('useV1LeaveChatRoom', () => {
   });
 });
 
+describe('lists read page by page', () => {
+  const pagedKey = [...v1Keys.chatRooms(), 'list', { section: 'ended', limit: 50 }] as const;
+  const seedPaged = (client: QueryClient) => client.setQueryData(pagedKey, {
+    pages: [
+      { items: [room('room-b')], pageInfo: { nextCursor: 'room-b', hasNext: true } },
+      { items: [room('room-a')], pageInfo: { nextCursor: null, hasNext: false } },
+    ],
+    pageParams: [null, 'room-b'],
+  });
+  const pagedRooms = (client: QueryClient) => client.getQueryData<{ pages: Array<{ items: V1ChatRoom[] }> }>(pagedKey)?.pages.map((item) => item.items);
+
+  it('mute switches the row on whichever page holds it', async () => {
+    const { client, result } = mount(() => useV1SetChatRoomMuted());
+    seedPaged(client);
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', muted: true }); });
+
+    expect(pagedRooms(client)).toMatchObject([[{ roomId: 'room-b', muted: false }], [{ roomId: 'room-a', muted: true, mutedUntil: CHAT_MUTE_INDEFINITE }]]);
+  });
+
+  it('leaving takes the room off its page and keeps the pages', async () => {
+    const { client, result } = mount(() => useV1LeaveChatRoom());
+    seedPaged(client);
+
+    await act(async () => { await result.current.mutateAsync('room-a'); });
+
+    expect(pagedRooms(client)?.map((items) => items.map((item) => item.roomId))).toEqual([['room-b'], []]);
+  });
+
+  describe('the size of the ended group on the live lists', () => {
+    const activeKey = (roomType?: string) => [...v1Keys.chatRooms(), 'list', { ...(roomType ? { roomType } : {}), section: 'active', limit: 50 }] as const;
+    const withCount = (key: readonly unknown[], endedCount: number | undefined) => ({ key, page: { items: [room('room-b')], pageInfo: { nextCursor: null, hasNext: false }, endedCount } });
+    const counts = (client: QueryClient) => [activeKey(), activeKey('team_match'), activeKey('match')].map((key) => client.getQueryData<{ endedCount?: number }>(key)?.endedCount);
+    const seedCounts = (client: QueryClient) => {
+      for (const { key, page } of [withCount(activeKey(), 3), withCount(activeKey('team_match'), 2), withCount(activeKey('match'), 5)]) client.setQueryData(key, page);
+    };
+
+    it('drops by one, on the lists of the left room\'s type only, when the room was in the ended group', async () => {
+      const { client, result } = mount(() => useV1LeaveChatRoom());
+      seedPaged(client);
+      seedCounts(client);
+
+      await act(async () => { await result.current.mutateAsync('room-a'); });
+
+      expect(counts(client)).toEqual([2, 1, 5]);
+    });
+
+    it('stays as it is when the room was not in the ended group, and when a live list carries no size', async () => {
+      const { client, result } = mount(() => useV1LeaveChatRoom());
+      seedPaged(client);
+      seedCounts(client);
+      client.setQueryData(activeKey(), withCount(activeKey(), undefined).page);
+      // room-b is read in the ended group; a live room (not in any cached ended page) leaves the lists without touching the sizes.
+      client.setQueryData(pagedKey, { pages: [{ items: [room('room-b')], pageInfo: { nextCursor: null, hasNext: false } }], pageParams: [null] });
+
+      await act(async () => { await result.current.mutateAsync('room-a'); });
+
+      expect(counts(client)).toEqual([undefined, 2, 5]);
+    });
+  });
+});
+
 describe('useV1ResolveChatRoom', () => {
   it('an automatic resolve keeps a left room left; an explicit one does not say so', async () => {
     const { result } = mount(() => useV1ResolveChatRoom());

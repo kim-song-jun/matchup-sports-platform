@@ -2649,6 +2649,9 @@ export type V1ChatRoom = {
   canLeave: boolean;
 };
 
+/** `GET /chat/rooms`. With `section=active`, `endedCount` is how many rooms the collapsed "ended matches" group holds. */
+export type V1ChatRoomList = CursorPage<V1ChatRoom> & { endedCount?: number };
+
 /** `GET .../messages?direction=after&receiptsFrom=` — one of the viewer's own messages and its current unread count. */
 export type V1ChatMessageReceipt = { messageId: string; unreadCount: number };
 

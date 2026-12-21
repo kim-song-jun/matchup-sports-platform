@@ -135,4 +135,71 @@ describe('chat room list ordering and visibility with PostgreSQL', () => {
     await http().post(`/api/v1/chat/rooms/${platform.roomId}/leave`).set('x-v1-user-id', ids.a).send({}).expect(403);
     await http().post(`/api/v1/chat/rooms/${ids.room}/leave`).set('x-v1-user-id', ids.a).send({}).expect(409);
   });
+
+  // The list's "ended" group: a match that is over, quiet for three days and not pinned by this viewer. Two users see the
+  // same rooms differently because a pin belongs to one participant, and every room lands in exactly one section.
+  it('splits the list into active and ended match rooms for each viewer, and a new message brings an ended room back', async () => {
+    const DAY = 86_400_000;
+    const ago = (days: number) => new Date(Date.now() - days * DAY);
+    const read = async (userId: string, query: string) => (await http().get(`/api/v1/chat/rooms?${query}`).set('x-v1-user-id', userId).expect(200)).body.data;
+    const roomIds = async (userId: string, query: string) => (await read(userId, query)).items.map((item: { roomId: string }) => item.roomId);
+
+    async function matchRoomBoth(title: string, opts: { status: 'recruiting' | 'completed' | 'cancelled'; lastMessageAt: Date | null; createdAt: Date; pinnedByA?: boolean }) {
+      const match = await prisma.v1Match.create({ data: {
+        hostUserId: ids.b, sportId, regionId, title, placeName: 'List QA Court', startAt: new Date('2030-01-01T12:00:00Z'),
+        maxParticipants: 10, status: opts.status, participants: { create: [{ userId: ids.a, role: 'participant' }] },
+      } });
+      const room = await prisma.v1ChatRoom.create({ data: {
+        matchId: match.id, lastMessageAt: opts.lastMessageAt, createdAt: opts.createdAt,
+        participants: { create: [
+          { userId: ids.a, visibleFromAt: new Date('2020-01-01'), ...(opts.pinnedByA ? { pinnedAt: new Date() } : {}) },
+          { userId: ids.b, visibleFromAt: new Date('2020-01-01') },
+        ] },
+      } });
+      return room.id;
+    }
+
+    const quietDone = await matchRoomBoth('section-quiet-done', { status: 'completed', lastMessageAt: ago(4), createdAt: ago(60) });
+    const freshDone = await matchRoomBoth('section-fresh-done', { status: 'completed', lastMessageAt: ago(2), createdAt: ago(60) });
+    const quietLive = await matchRoomBoth('section-quiet-live', { status: 'recruiting', lastMessageAt: ago(10), createdAt: ago(60) });
+    const silentOld = await matchRoomBoth('section-silent-old', { status: 'cancelled', lastMessageAt: null, createdAt: ago(5) });
+    const silentNew = await matchRoomBoth('section-silent-new', { status: 'cancelled', lastMessageAt: null, createdAt: ago(1) });
+    const pinnedByA = await matchRoomBoth('section-pinned-by-a', { status: 'completed', lastMessageAt: ago(6), createdAt: ago(60), pinnedByA: true });
+    const teamMatch = await prisma.v1TeamMatch.create({ data: {
+      title: 'section-team-match-done', sportId, regionId, placeName: 'List QA Court', startAt: new Date('2030-01-01T12:00:00Z'),
+      hostTeamId: ids.team, approvedApplicantTeamId: awayTeamId, platformManaged: false, createdByUserId: ids.a, status: 'completed',
+    } });
+    const teamMatchDone = (await prisma.v1ChatRoom.create({ data: {
+      teamMatchId: teamMatch.id, lastMessageAt: ago(5), createdAt: ago(60),
+      participants: { create: [ids.a, ids.b].map((userId) => ({ userId, visibleFromAt: new Date('2020-01-01') })) },
+    } })).id;
+
+    // Viewer a pinned one of them: that room stays in a's active list and is ended for b.
+    const endedForA = [quietDone, silentOld, teamMatchDone];
+    const activeForA = [freshDone, quietLive, silentNew, pinnedByA, ids.room];
+    const endedForB = [...endedForA, pinnedByA];
+    const activeForB = [freshDone, quietLive, silentNew, ids.room];
+    for (const [userId, ended, active] of [[ids.a, endedForA, activeForA], [ids.b, endedForB, activeForB]] as const) {
+      const endedIds = await roomIds(userId, 'section=ended&limit=50');
+      const activeIds = await roomIds(userId, 'section=active&limit=50');
+      expect(endedIds).toEqual(expect.arrayContaining([...ended]));
+      expect(activeIds).toEqual(expect.arrayContaining([...active]));
+      for (const roomId of active) expect(endedIds).not.toContain(roomId);
+      for (const roomId of ended) expect(activeIds).not.toContain(roomId);
+      // Whatever else the database holds, no room is in both sections or in neither.
+      const all = await roomIds(userId, 'limit=50');
+      expect([...endedIds, ...activeIds].sort()).toEqual([...all].sort());
+      expect((await read(userId, 'section=active&limit=50')).endedCount).toBe(endedIds.length);
+    }
+
+    // A message in an ended room starts a new quiet period: both viewers get the room back in the active list.
+    await http().post(`/api/v1/chat/rooms/${quietDone}/messages`).set('x-v1-user-id', ids.a).send({ content: '후기 올렸어요' }).expect((res) => {
+      if (![200, 201].includes(res.status)) throw new Error(`send answered ${res.status}`);
+    });
+    for (const userId of [ids.a, ids.b]) {
+      expect(await roomIds(userId, 'section=ended&limit=50')).not.toContain(quietDone);
+      expect((await roomIds(userId, 'section=active&limit=50'))[0]).toBe(quietDone);
+    }
+    await http().get('/api/v1/chat/rooms?section=ended&status=archived').set('x-v1-user-id', ids.a).expect(400);
+  });
 });

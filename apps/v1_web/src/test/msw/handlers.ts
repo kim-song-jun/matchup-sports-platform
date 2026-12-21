@@ -1142,7 +1142,12 @@ export const v1MswHandlers = [
       : storedTeamMatches;
     return ok(pageWithCounts(request, teamMatches, applyToggles(ignoringSportByLevel, flags, false), toggleFacets(byLevel, flags, false)));
   }),
-  http.get(`${api}/chat/rooms`, () => ok(v1ChatRoomsFixture)),
+  // The shared fixture has no ended match rooms, so its ended section is empty and the active section is the whole list.
+  http.get(`${api}/chat/rooms`, ({ request }) => {
+    const section = new URL(request.url).searchParams.get('section');
+    if (section === 'ended') return ok({ items: [], nextCursor: null, pageInfo: { nextCursor: null, hasNext: false } });
+    return ok(section === 'active' ? { ...v1ChatRoomsFixture, endedCount: 0 } : v1ChatRoomsFixture);
+  }),
   http.get(`${api}/chat/rooms/:roomId`, ({ params }) => {
     const room = v1ChatRoomsFixture.items.find((item) => item.roomId === params.roomId) ?? v1ChatRoomsFixture.items[0];
     return ok({

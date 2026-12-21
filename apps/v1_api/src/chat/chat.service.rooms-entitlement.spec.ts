@@ -4,6 +4,7 @@ import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ChatService } from './chat.service';
+import { chatListSectionWhere } from './chat-room-sections';
 import { ShareCardOverlay } from './share-cards/share-card.overlay';
 import { ShareCardResolver } from './share-cards/share-card.resolve';
 import { ChatRoomsQueryDto } from './dto/chat.dto';
@@ -136,7 +137,10 @@ async function world(rooms: Room[], schedules: Row[] = []) {
   });
   const findSchedules = jest.fn(async () => schedules);
   const prisma = {
-    v1ChatRoom: { findMany, findFirst, updateMany: jest.fn(async () => ({ count: 0 })) },
+    v1ChatRoom: {
+      findMany, findFirst, updateMany: jest.fn(async () => ({ count: 0 })),
+      count: jest.fn(async (args: Prisma.V1ChatRoomCountArgs) => rooms.filter((room) => matches(room, args.where ?? {})).length),
+    },
     v1TeamSchedule: { findMany: findSchedules },
     v1Team: { findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id }))) },
     v1TeamContact: { updateMany: jest.fn(async () => ({ count: 0 })) },
@@ -223,7 +227,11 @@ describe('ChatService.rooms current content access', () => {
   it('keeps disappeared cursors at the end instead of restarting the list', async () => {
     const lost = fixture('team', 'lost');
     firstRelation(relation(lost, 'team'), 'memberships').status = 'left';
-    const { service } = await world([fixture('team'), lost]);
+    // The left room is the newest one, so a cursor that still resolved to it would continue into the visible room.
+    const visible = fixture('team');
+    visible.lastMessageAt = new Date(Date.now() - 3_600_000);
+    lost.lastMessageAt = new Date();
+    const { service } = await world([visible, lost]);
     expect(await service.rooms(viewer, { roomType: 'team', cursor: 'missing' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
     expect(await service.rooms(viewer, { roomType: 'team', cursor: 'lost' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
   });
@@ -333,5 +341,155 @@ describe('ChatService.rooms canLeave', () => {
     });
     // A contact that ended (declined, or a request past its expiry) can be left even though its room row is still active.
     expect(canLeaveByRoom(archived.items)).toEqual({ 'ended-contact': true, 'expired-request': true });
+  });
+});
+
+// The list splits into "active" and a collapsed "ended" group of match rooms that are over and quiet. Each room sits
+// in exactly one of them, at the three-day boundary and for every kind of room.
+describe('ChatService.rooms ended-match section', () => {
+  const HOUR = 3_600_000;
+  const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
+  const idsOf = (items: Array<{ roomId: string }>) => items.map((item) => item.roomId);
+
+  function matchRoom(id: string, matchStatus: V1MatchStatus, lastMessageAt: Date | null, createdAt: Date = ago(24 * 60)): Room {
+    const room = fixture('match', id);
+    Object.assign(relation(room, 'match'), { status: matchStatus });
+    Object.assign(room, { lastMessageAt, createdAt });
+    return room;
+  }
+
+  function sectionRooms(): Room[] {
+    const completedQuiet = matchRoom('completed-quiet', 'completed', ago(72 + 1));
+    const completedFresh = matchRoom('completed-fresh', 'completed', ago(72 - 1));
+    const cancelledNeverTalkedOld = matchRoom('cancelled-never-talked-old', 'cancelled', null, ago(96));
+    const cancelledNeverTalkedNew = matchRoom('cancelled-never-talked-new', 'cancelled', null, ago(1));
+    const openQuiet = matchRoom('open-quiet', 'recruiting', ago(24 * 30));
+    const pinned = matchRoom('completed-quiet-pinned', 'completed', ago(96));
+    pinned.participants[0].pinnedAt = ago(5);
+    const teamQuiet = fixture('team', 'team-quiet');
+    teamQuiet.lastMessageAt = ago(24 * 30);
+    const teamMatchQuiet = fixture('team_match', 'team-match-completed-quiet');
+    Object.assign(relation(teamMatchQuiet, 'teamMatch'), { status: 'completed' });
+    teamMatchQuiet.lastMessageAt = ago(24 * 10);
+    return [completedQuiet, completedFresh, cancelledNeverTalkedOld, cancelledNeverTalkedNew, openQuiet, pinned, teamQuiet, teamMatchQuiet];
+  }
+
+  it('puts a room in exactly one section: ended only when its match is over, quiet for three days and not pinned', async () => {
+    const { service } = await world(sectionRooms());
+
+    const all = idsOf((await service.rooms(viewer, {})).items);
+    const ended = await service.rooms(viewer, { section: 'ended' });
+    const active = await service.rooms(viewer, { section: 'active' });
+
+    expect(idsOf(ended.items)).toEqual(['completed-quiet', 'team-match-completed-quiet', 'cancelled-never-talked-old']);
+    expect(idsOf(active.items)).toEqual(expect.arrayContaining([
+      'completed-fresh', 'cancelled-never-talked-new', 'open-quiet', 'completed-quiet-pinned', 'team-quiet',
+    ]));
+    expect(active.items).toHaveLength(5);
+    expect([...idsOf(ended.items), ...idsOf(active.items)].sort()).toEqual([...all].sort());
+  });
+
+  it('sizes the ended group on the active list only, and keeps the unsectioned list as it was', async () => {
+    const { service } = await world(sectionRooms());
+
+    const active = await service.rooms(viewer, { section: 'active' });
+    const ended = await service.rooms(viewer, { section: 'ended' });
+    const unsectioned = await service.rooms(viewer, {});
+
+    expect(active.endedCount).toBe(3);
+    expect('endedCount' in ended).toBe(false);
+    expect('endedCount' in unsectioned).toBe(false);
+    expect(unsectioned.items).toHaveLength(8);
+  });
+
+  it('keeps sizing the ended group on an active page whose cursor room has left the list', async () => {
+    const { service } = await world(sectionRooms());
+
+    const page = await service.rooms(viewer, { section: 'active', cursor: 'missing' });
+
+    expect(page).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null }, endedCount: 3 });
+  });
+
+  it('brings an ended room back to the active list as soon as a new message arrives', async () => {
+    const rooms = sectionRooms();
+    const { service } = await world(rooms);
+    expect(idsOf((await service.rooms(viewer, { section: 'ended' })).items)).toContain('completed-quiet');
+
+    rooms[0].lastMessageAt = new Date();
+
+    expect(idsOf((await service.rooms(viewer, { section: 'ended' })).items)).not.toContain('completed-quiet');
+    const active = await service.rooms(viewer, { section: 'active' });
+    expect(idsOf(active.items)[0]).toBe('completed-quiet');
+    expect(active.endedCount).toBe(2);
+  });
+
+  it('applies the room type filter to both the group and its count, and never groups a team room', async () => {
+    const { service } = await world(sectionRooms());
+
+    const teamEnded = await service.rooms(viewer, { roomType: 'team', section: 'ended' });
+    const teamActive = await service.rooms(viewer, { roomType: 'team', section: 'active' });
+    const teamMatchActive = await service.rooms(viewer, { roomType: 'team_match', section: 'active' });
+
+    expect(teamEnded.items).toEqual([]);
+    expect(idsOf(teamActive.items)).toEqual(['team-quiet']);
+    expect(teamActive.endedCount).toBe(0);
+    expect(teamMatchActive.items).toEqual([]);
+    expect(teamMatchActive.endedCount).toBe(1);
+  });
+
+  it('pages the ended group with its own cursor, with no gap or repeat', async () => {
+    const rooms = [96, 120, 144, 168, 192].map((hours, index) => matchRoom(`ended-${index}`, 'completed', ago(hours)));
+    const { service } = await world([...rooms, matchRoom('live', 'recruiting', ago(1))]);
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 6; guard++) {
+      const page = await service.rooms(viewer, { section: 'ended', limit: 2, cursor });
+      seen.push(...idsOf(page.items));
+      if (!page.pageInfo.hasNext) break;
+      cursor = page.pageInfo.nextCursor ?? undefined;
+    }
+
+    expect(seen).toEqual(['ended-0', 'ended-1', 'ended-2', 'ended-3', 'ended-4']);
+  });
+
+  it('keeps paging the ended group when the cursor room has moved to the active list, and ends it when the room is gone', async () => {
+    const rooms = [96, 120, 144, 168, 192].map((hours, index) => matchRoom(`ended-${index}`, 'completed', ago(hours)));
+    const { service } = await world(rooms);
+    const first = await service.rooms(viewer, { section: 'ended', limit: 2 });
+    expect(idsOf(first.items)).toEqual(['ended-0', 'ended-1']);
+
+    // A new message on the last room of page one takes it out of the group.
+    rooms[1].lastMessageAt = new Date();
+    const seen: string[] = [];
+    let cursor = first.pageInfo.nextCursor ?? undefined;
+    for (let guard = 0; guard < 6 && cursor; guard++) {
+      const page = await service.rooms(viewer, { section: 'ended', limit: 2, cursor });
+      seen.push(...idsOf(page.items));
+      cursor = page.pageInfo.hasNext ? page.pageInfo.nextCursor ?? undefined : undefined;
+    }
+
+    // The rooms after it are all reached. The moved room now sits at the front of the list, so the page it opened
+    // starts with a room already delivered (clients drop it by roomId).
+    expect(seen).toEqual(['ended-0', 'ended-2', 'ended-3', 'ended-4']);
+    expect(idsOf((await service.rooms(viewer, { section: 'active' })).items)).toContain('ended-1');
+    expect(await service.rooms(viewer, { section: 'ended', cursor: 'missing' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
+  });
+
+  // A cancelled team match never reaches the section filter: entitlement lists team-match rooms only from `matched` on.
+  it.each([
+    ['completed', true], ['matched', false], ['recruiting', false], ['cancelled', false],
+  ])('puts a quiet team match room in the ended group only when the match is completed (%s: %s)', (status, ended) => {
+    const room = fixture('team_match', `team-match-${status}`);
+    Object.assign(relation(room, 'teamMatch'), { status });
+    room.lastMessageAt = ago(24 * 10);
+
+    expect(matches(room, chatListSectionWhere('ended', viewer.id, new Date()))).toBe(ended);
+    expect(matches(room, chatListSectionWhere('active', viewer.id, new Date()))).toBe(!ended);
+  });
+
+  it('rejects a section on the archived list', async () => {
+    const { service } = await world([fixture('team')]);
+    await expect(service.rooms(viewer, { section: 'ended', status: 'archived' })).rejects.toMatchObject({ response: { code: 'VALIDATION_FAILED' } });
   });
 });

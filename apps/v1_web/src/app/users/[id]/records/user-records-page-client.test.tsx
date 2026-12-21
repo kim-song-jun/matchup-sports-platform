@@ -46,6 +46,7 @@ const mocks = vi.hoisted(() => ({ usePublicUserRecords: vi.fn() }));
 
 vi.mock('@/components/public-game-records/use-public-game-records', () => ({
   usePublicUserRecords: (...args: unknown[]) => mocks.usePublicUserRecords(...args),
+  usePublicUserRecordsOverview: () => ({ data: undefined }),
 }));
 
 vi.mock('@/components/public-game-records/user-records-content', () => ({

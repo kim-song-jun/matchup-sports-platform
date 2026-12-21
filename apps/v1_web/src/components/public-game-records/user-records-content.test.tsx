@@ -6,7 +6,9 @@ import type { PublicUserRecordItem, PublicUserRecordsResponse } from './types';
 // 개인 탭 자체의 데이터 조회(useV1MyMatchesInfinite)는 personal-match-records-section.test.tsx가
 // 전담한다 — 여기서는 탭 노출 조건과 탭 전환만 검증하므로 내용은 자리표시자로 대체한다.
 vi.mock('./personal-match-records-section', () => ({
-  PersonalMatchRecordsSection: () => <div data-testid="personal-match-records-section">개인매치 기록</div>,
+  PersonalMatchRecordsSection: ({ season }: { season?: string }) => (
+    <div data-testid="personal-match-records-section" data-season={season ?? ''}>개인매치 기록</div>
+  ),
 }));
 
 function item(overrides: Partial<PublicUserRecordItem> = {}): PublicUserRecordItem {
@@ -142,43 +144,100 @@ describe('UserRecordsContent match links', () => {
 
 });
 
-describe('UserRecordsContent — "개인" 탭(본인 전용)', () => {
-  it('본인 페이지에서만 개인 탭이 보이고, 고르면 개인매치 기록 패널로 바뀐다', () => {
-    const onChangeType = vi.fn();
-    const { rerender } = render(
-      <UserRecordsContent
-        data={{ ...data([]), viewerIsOwner: true }}
-        activeType="all"
-        onChangeType={onChangeType}
-      />,
-    );
-
-    const personalTab = screen.getByRole('tab', { name: '개인' });
-    fireEvent.click(personalTab);
-    expect(onChangeType).toHaveBeenCalledWith('personal');
-
-    rerender(
+describe('UserRecordsContent — 「개인」 구분(본인 전용)', () => {
+  it('개인을 고르면 개인매치 기록 패널로 바뀌고 고른 시즌을 넘긴다', () => {
+    render(
       <UserRecordsContent
         data={{ ...data([]), viewerIsOwner: true }}
         activeType="personal"
-        onChangeType={onChangeType}
+        season="2026"
       />,
     );
-    expect(screen.getByTestId('personal-match-records-section')).toBeInTheDocument();
-    // 개인 탭에서는 팀 전적용 엔트리/골 KPI를 보여주지 않는다.
+    const panel = screen.getByTestId('personal-match-records-section');
+    expect(panel).toHaveAttribute('data-season', '2026');
+    // 개인 구분에서는 팀 전적용 엔트리/골 KPI를 보여주지 않는다.
     expect(screen.queryByText('엔트리')).not.toBeInTheDocument();
   });
 
-  it('타인이 보는 페이지에는 개인 탭 자체가 없다', () => {
+  it('구분 탭은 더 이상 그리지 않는다 — 구분은 필터 한 줄이 고른다', () => {
+    render(<UserRecordsContent data={{ ...data([]), viewerIsOwner: true }} activeType="all" />);
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+});
+
+describe('UserRecordsContent — 필터 줄·팀 선택 (2026-12-21)', () => {
+  it('필터 줄을 맨 위 슬롯에 그린다', () => {
+    render(<UserRecordsContent data={data([item()])} filterBar={<div>필터 줄 자리</div>} />);
+    expect(screen.getByText('필터 줄 자리')).toBeInTheDocument();
+  });
+
+  it('남에게 안 보이는 경기에는 「나만 보여요」를 붙이고, 그렇지 않은 경기에는 붙이지 않는다', () => {
     render(
       <UserRecordsContent
-        data={{ ...data([]), viewerIsOwner: false }}
-        activeType="all"
-        onChangeType={vi.fn()}
+        data={{
+          ...data([item({ id: 'hidden', gameId: 'game-hidden', hiddenFromOthersByTeam: true }), item({ id: 'open', gameId: 'game-open' })]),
+          viewerIsOwner: true,
+        }}
       />,
     );
+    expect(screen.getAllByText('나만 보여요')).toHaveLength(1);
+  });
 
-    expect(screen.queryByRole('tab', { name: '개인' })).not.toBeInTheDocument();
+  it('지금은 소속이 아닌 팀을 고르면 이전 팀 안내를 보이고 팀 기록 링크는 그리지 않는다', () => {
+    render(
+      <UserRecordsContent
+        data={{ ...data([item()]), viewerIsOwner: true }}
+        selectedTeam={{ id: 'team-old', name: '강남 유나이티드', currentMember: false }}
+      />,
+    );
+    expect(screen.getByText('지금은 소속이 아닌 팀이에요. 이 팀에서 뛴 기록은 그대로 남아요.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /팀 기록 보기/ })).not.toBeInTheDocument();
+  });
+
+  it('다른 사람이 보는 화면의 이전 팀 안내는 선수 기준 문구다', () => {
+    render(
+      <UserRecordsContent
+        data={{ ...data([item()]), viewerIsOwner: false }}
+        selectedTeam={{ id: 'team-old', name: '강남 유나이티드', currentMember: false }}
+      />,
+    );
+    expect(screen.getByText('지금은 이 선수가 소속되지 않은 팀이에요.')).toBeInTheDocument();
+  });
+
+  it('지금 소속인 팀을 고르면 그 팀의 기록 탭으로 가는 링크를 맨 아래에 둔다', () => {
+    render(
+      <UserRecordsContent
+        data={data([item()])}
+        selectedTeam={{ id: 'team-1', name: 'FC 한강', currentMember: true }}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'FC 한강 팀 기록 보기 ›' })).toHaveAttribute('href', '/teams/team-1?tab=records');
+    expect(screen.queryByText(/소속이 아닌 팀/)).not.toBeInTheDocument();
+  });
+
+  it('어떤 팀인지 모르는 팀(옛 주소)은 팀 기록 링크를 그리지 않는다', () => {
+    render(
+      <UserRecordsContent
+        data={data([item()])}
+        selectedTeam={{ id: 'team-x', name: '선택한 팀', currentMember: true, linkable: false }}
+      />,
+    );
+    expect(screen.queryByRole('link', { name: /팀 기록 보기/ })).not.toBeInTheDocument();
+  });
+
+  it('팀을 골랐는데 경기가 없으면 그 팀 이름을 짚는 빈 상태를 보인다', () => {
+    render(
+      <UserRecordsContent
+        data={{ ...data([]), viewerIsOwner: true }}
+        selectedTeam={{ id: 'team-1', name: 'FC 한강', currentMember: true }}
+      />,
+    );
+    expect(screen.getByText('FC 한강에서 뛴 공식 경기가 아직 없어요')).toBeInTheDocument();
+  });
+
+  it('시즌을 골랐는데 경기가 없으면 조건에 맞는 기록이 없다고 알린다', () => {
+    render(<UserRecordsContent data={{ ...data([]), viewerIsOwner: true }} season="2024" />);
+    expect(screen.getByText('조건에 맞는 경기 기록이 없어요')).toBeInTheDocument();
   });
 });
 
@@ -194,14 +253,14 @@ describe('UserRecordsContent — 도움 표시', () => {
       },
     };
 
-    const { rerender } = render(<UserRecordsContent data={withAssists} activeType="all" onChangeType={vi.fn()} />);
+    const { rerender } = render(<UserRecordsContent data={withAssists} activeType="all" />);
 
     expect(screen.getByText('도움').nextElementSibling).toHaveTextContent('5회');
     // 행: 도움이 0 인 경기도 "0도움" 으로 정직하게 보인다(칸을 숨기지 않는다).
     expect(screen.getByText(/1골 · 2도움/)).toBeInTheDocument();
     expect(screen.getByText(/1골 · 0도움/)).toBeInTheDocument();
 
-    rerender(<UserRecordsContent data={withAssists} activeType="league" onChangeType={vi.fn()} />);
+    rerender(<UserRecordsContent data={withAssists} activeType="league" />);
     expect(screen.getByText('도움').nextElementSibling).toHaveTextContent('3회');
   });
 });
@@ -209,7 +268,7 @@ describe('UserRecordsContent — 도움 표시', () => {
 describe('UserRecordsContent — 몰수 경기 기록 표시', () => {
   const tag = '몰수 경기 기록';
   const renderItems = (items: readonly PublicUserRecordItem[]) =>
-    render(<UserRecordsContent data={data(items)} activeType="all" onChangeType={vi.fn()} />);
+    render(<UserRecordsContent data={data(items)} activeType="all" />);
 
   it('몰수 경기 행의 통계 줄 끝에만 표시가 붙고, 같은 화면의 정상 경기 행에는 없다', () => {
     renderItems([

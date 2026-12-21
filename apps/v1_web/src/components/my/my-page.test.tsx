@@ -12,6 +12,7 @@ import type {
   MyJoinApplicationsViewModel,
   MyMatchesViewModel,
   MyTeam,
+  MyTeamsViewModel,
 } from './my.types';
 
 vi.mock('next/navigation', () => ({
@@ -304,6 +305,43 @@ describe('MyTeamsPageView', () => {
     const cards = screen.getAllByRole('link', { name: /FC/ });
     expect(cards).toHaveLength(2);
     expect(cards[0].querySelectorAll('.tm-text-caption')).toHaveLength(1);
+  });
+
+  describe('카드 아래 「내 기록」 한 줄 (2026-12-21)', () => {
+    const records = (overrides: Partial<NonNullable<MyTeamsViewModel['records']>> = {}): MyTeamsViewModel['records'] => ({
+      loading: false,
+      userId: 'me-1',
+      byTeamId: new Map([['team-1', { appearances: 12, goals: 5, assists: 3 }]]),
+      ...overrides,
+    });
+
+    it('경기 수·골·도움을 한 줄로 보이고, 누르면 이 팀으로 좁힌 활동 기록이 열린다', () => {
+      render(<MyTeamsPageView model={{ teams: [team()], summary: [], records: records() }} />);
+
+      const strip = screen.getByRole('link', { name: /내 기록: 12경기, 5골, 3도움/ });
+      expect(strip).toHaveAttribute('href', '/users/me-1/records?teamId=team-1');
+      expect(strip).toHaveTextContent('내 기록12경기 · 5골 · 3도움');
+      // 팀 카드 자체는 그대로 팀 상세로 간다 — 줄이 카드 링크 안에 들어 있지 않다.
+      expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute('href', '/teams/team-1');
+      expect(screen.getByRole('link', { name: /성수 FC/ })).not.toContainElement(strip);
+    });
+
+    it('아직 뛴 공식 경기가 없으면 갈 곳이 없으므로 링크 없이 문구만 둔다', () => {
+      render(<MyTeamsPageView model={{ teams: [team()], summary: [], records: records({ byTeamId: new Map() }) }} />);
+
+      expect(screen.getByText('아직 뛴 공식 경기가 없어요')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /내 기록/ })).not.toBeInTheDocument();
+    });
+
+    it('받는 중에는 줄 높이만큼 자리를 잡고, 조회가 실패하면(records 없음) 줄을 그리지 않는다', () => {
+      const { container, rerender } = render(<MyTeamsPageView model={{ teams: [team()], summary: [], records: records({ loading: true }) }} />);
+      expect(container.querySelector('.tm-my-team-record-skeleton')).not.toBeNull();
+      expect(screen.queryByText('내 기록')).not.toBeInTheDocument();
+
+      rerender(<MyTeamsPageView model={{ teams: [team()], summary: [], records: null }} />);
+      expect(container.querySelector('.tm-my-team-record-skeleton')).toBeNull();
+      expect(screen.queryByText('내 기록')).not.toBeInTheDocument();
+    });
   });
 });
 

@@ -17,3 +17,12 @@ export function inquiryTargetLink(
   if (!route || !relatedId || !REPORT_TARGET_ID_PATTERN.test(relatedId)) return null;
   return { label: route.label, href: `${route.path}/${relatedId}` };
 }
+
+/** 어드민 화면이 없어 링크 대신 식별자만 보여 줄 대상(후기). 식별자가 신고 패턴에 맞을 때만 만든다. */
+export function inquiryTargetReference(
+  relatedType: V1InquiryRelatedType | null,
+  relatedId: string | null,
+): { label: string; id: string } | null {
+  if (relatedType !== 'review' || !relatedId || !REPORT_TARGET_ID_PATTERN.test(relatedId)) return null;
+  return { label: '후기', id: relatedId };
+}

@@ -625,7 +625,8 @@ export type V1InquiryRelatedType =
   | 'registration'
   | 'payment'
   | 'user'
-  | 'team_contact';
+  | 'team_contact'
+  | 'review';
 
 export type V1InquiryReportReason = 'spam' | 'harassment' | 'impersonation' | 'inappropriate' | 'other';
 

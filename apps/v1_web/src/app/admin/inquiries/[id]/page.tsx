@@ -27,7 +27,7 @@ import {
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';
-import { inquiryTargetLink } from '../inquiry-target';
+import { inquiryTargetLink, inquiryTargetReference } from '../inquiry-target';
 import type { V1AdminReportedTeamSummary, V1InquiryCategory, V1InquiryStatus } from '@/types/api';
 
 const STATUS_LABEL: Record<V1InquiryStatus, string> = {
@@ -420,6 +420,7 @@ export default function AdminInquiryDetailPage() {
   // 파기한 문의에 새로 쓴 답변은 다시 파기할 경로가 없다 — 서버도 409 INQUIRY_PURGED 로 막는다.
   const purged = Boolean(inquiry.purgedAt);
   const targetLink = inquiryTargetLink(inquiry.relatedType, inquiry.relatedId);
+  const targetReference = inquiryTargetReference(inquiry.relatedType, inquiry.relatedId);
   const canEditInquiry = canWrite && !purged;
 
   return (
@@ -485,6 +486,12 @@ export default function AdminInquiryDetailPage() {
                   {inquiry.category === 'report' ? '신고 대상' : '연결된'} {targetLink.label} 열기
                 </AdminLinkButton>
               </div>
+            ) : null}
+            {targetReference ? (
+              <p className="mt-3 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
+                {inquiry.category === 'report' ? '신고 대상' : '연결된'} {targetReference.label}{' '}
+                <span className="select-all font-mono text-[var(--text-body)]">{targetReference.id}</span>
+              </p>
             ) : null}
 
             {inquiry.purgedAt ? (

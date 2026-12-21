@@ -141,6 +141,23 @@ describe('AdminInquiryDetailPage — 신고 대상 팀 롤업/조치', () => {
     expect(screen.getByRole('link', { name: '연결된 매치 열기' })).toHaveAttribute('href', '/admin/matches/match-5');
   });
 
+  it('신고 대상이 후기면 링크 없이 어느 후기인지 식별자를 알려 준다', () => {
+    mockInquiryDetail({ relatedType: 'review', relatedId: 'review-42', reportedTeam: null });
+    render(<AdminInquiryDetailPage />);
+
+    expect(screen.getByText(/신고 대상 후기/)).toBeInTheDocument();
+    expect(screen.getByText('review-42')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /열기$/ })).not.toBeInTheDocument();
+  });
+
+  it('후기 식별자가 신고 식별자 규칙에 맞지 않으면 그대로 보여 주지 않는다', () => {
+    mockInquiryDetail({ relatedType: 'review', relatedId: '<img src=x>', reportedTeam: null });
+    render(<AdminInquiryDetailPage />);
+
+    expect(screen.queryByText(/신고 대상 후기/)).not.toBeInTheDocument();
+    expect(screen.queryByText('<img src=x>')).not.toBeInTheDocument();
+  });
+
   it('어드민에 상세가 없는 대상(팀 컨택)은 링크를 그리지 않는다', () => {
     mockInquiryDetail();
     render(<AdminInquiryDetailPage />);

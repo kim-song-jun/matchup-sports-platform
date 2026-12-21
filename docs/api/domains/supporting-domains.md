@@ -134,8 +134,8 @@
   - `title`: string, max 80
   - `body`: string, max 2000
   - `contact?`: string, max 120
-  - `relatedType?`: `match | team | team_match | tournament | registration | payment | user | team_contact`
-  - `relatedId?`: string, max 80
+  - `relatedType?`: `match | team | team_match | tournament | registration | payment | user | team_contact | review`
+  - `relatedId?`: string, max 80. For `relatedType=review` it is the review id (`reviewId` of the received-review item the reporter reported).
 - If `relatedType` is provided, `relatedId` is required. If `relatedId` is provided, `relatedType` is required.
 
 ### Response Contract

@@ -232,6 +232,18 @@ describe('InquiriesService', () => {
       );
     });
 
+    it('후기 신고는 후기 id 를 그대로 저장하고 대상 팀을 정하지 않는다', async () => {
+      await service.create(user, {
+        category: 'report', relatedType: 'review', relatedId: 'review-1',
+        reportReason: 'harassment', title: '신고', body: '내용',
+      } as any);
+
+      expect(prisma.v1TeamContact.findUnique).not.toHaveBeenCalled();
+      expect(prisma.v1Inquiry.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ relatedType: 'review', relatedId: 'review-1', reportedTeamId: null }),
+      });
+    });
+
     it('신고가 아닌 문의는 컨택을 조회하지 않는다', async () => {
       await service.create(user, { category: 'account', title: '문의', body: '내용' } as any);
 

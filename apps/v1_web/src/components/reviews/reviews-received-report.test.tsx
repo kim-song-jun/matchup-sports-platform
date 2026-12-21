@@ -90,14 +90,14 @@ describe('받은 후기 신고', () => {
   it('작성자가 사용자면 그 사용자를 후기에서 신고하는 양식으로 간다', () => {
     renderReceived([review({})]);
 
-    expect(reportHref('민수 후기 더보기')).toBe('/my/inquiries/new?category=report&relatedType=user&relatedId=u-9&from=review');
+    expect(reportHref('민수 후기 더보기')).toBe('/my/inquiries/new?category=report&relatedType=user&relatedId=u-9&from=review&reviewId=r-1');
   });
 
   it('팀 이름으로 보이는 후기는 보낸 팀을 신고한다', () => {
     renderReceived([review({ reviewerTeam: { teamId: 't-4', name: '성수 FC' } })]);
 
     expect(screen.getByText('성수 FC')).toBeInTheDocument();
-    expect(reportHref('성수 FC 후기 더보기')).toBe('/my/inquiries/new?category=report&relatedType=team&relatedId=t-4&from=review');
+    expect(reportHref('성수 FC 후기 더보기')).toBe('/my/inquiries/new?category=report&relatedType=team&relatedId=t-4&from=review&reviewId=r-1');
   });
 
   it('작성자를 알 수 없으면 신고할 대상이 없어 메뉴를 그리지 않는다', () => {
@@ -115,6 +115,6 @@ describe('받은 후기 신고', () => {
     expect(screen.getAllByRole('button', { name: /후기 더보기$/ }).map((button) => button.getAttribute('aria-label'))).toEqual(['가영 후기 더보기', '나래 후기 더보기']);
     fireEvent.click(screen.getByRole('button', { name: '나래 후기 더보기' }));
     expect(screen.getByRole('menu', { name: '나래 후기 더보기' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: '이 후기 신고하기' })).toHaveAttribute('href', expect.stringContaining('relatedId=u-2'));
+    expect(screen.getByRole('menuitem', { name: '이 후기 신고하기' })).toHaveAttribute('href', expect.stringContaining('relatedId=u-2&from=review&reviewId=r-2'));
   });
 });

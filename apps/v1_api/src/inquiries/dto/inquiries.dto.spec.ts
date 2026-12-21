@@ -17,6 +17,33 @@ describe('CreateInquiryDto', () => {
     expect(errors.some((error) => error.property === 'relatedType')).toBe(false);
   });
 
+  it('accepts relatedType=review so a reported received review can be identified', async () => {
+    const dto = plainToInstance(CreateInquiryDto, {
+      category: 'report',
+      title: 'Unfair review',
+      body: 'This review was left in bad faith.',
+      relatedType: 'review',
+      relatedId: 'review-1',
+      reportReason: 'harassment',
+    });
+
+    const errors = await validate(dto);
+    expect(errors).toEqual([]);
+  });
+
+  it('rejects a relatedType that is not in the allowlist', async () => {
+    const dto = plainToInstance(CreateInquiryDto, {
+      category: 'report',
+      title: 'Unknown target',
+      body: 'Target kind does not exist.',
+      relatedType: 'not_a_target',
+      relatedId: 'x-1',
+    });
+
+    const errors = await validate(dto);
+    expect(errors.some((error) => error.property === 'relatedType')).toBe(true);
+  });
+
   it('accepts a valid reportReason value', async () => {
     const dto = plainToInstance(CreateInquiryDto, {
       category: 'report',

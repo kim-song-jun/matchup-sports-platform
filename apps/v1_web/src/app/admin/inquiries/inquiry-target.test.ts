@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inquiryTargetLink } from './inquiry-target';
+import { inquiryTargetLink, inquiryTargetReference } from './inquiry-target';
 
 describe('inquiryTargetLink', () => {
   it.each([
@@ -28,5 +28,25 @@ describe('inquiryTargetLink', () => {
     expect(inquiryTargetLink(null, null)).toBeNull();
     expect(inquiryTargetLink('user', null)).toBeNull();
     expect(inquiryTargetLink('user', '')).toBeNull();
+  });
+});
+
+describe('inquiryTargetReference', () => {
+  it('후기는 어드민 화면이 없어 링크 대신 식별자를 알려 준다', () => {
+    expect(inquiryTargetLink('review', 'rev-1')).toBeNull();
+    expect(inquiryTargetReference('review', 'rev-1')).toEqual({ label: '후기', id: 'rev-1' });
+  });
+
+  it.each(['.', '..', 'a/b', 'a b', '<b>x</b>', 'a'.repeat(81), ''])('식별자 %j 는 보여 주지 않는다', (id) => {
+    expect(inquiryTargetReference('review', id)).toBeNull();
+  });
+
+  it.each(['user', 'team', 'match', 'team_match', 'payment', 'team_contact'] as const)('후기가 아닌 %s 는 식별자만 따로 보여 주지 않는다', (type) => {
+    expect(inquiryTargetReference(type, 'id-1')).toBeNull();
+  });
+
+  it('대상이 없으면 없다', () => {
+    expect(inquiryTargetReference(null, null)).toBeNull();
+    expect(inquiryTargetReference('review', null)).toBeNull();
   });
 });

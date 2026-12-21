@@ -87,7 +87,7 @@ describe('ReportMenu', () => {
   });
 
   it('여럿이 한 화면에 놓일 때 쓰라고 준 이름이 버튼과 메뉴 이름이 된다', () => {
-    render(<ReportMenu target={{ type: 'user', id: 'u-9', from: 'review' }} label="민수 후기 더보기" />);
+    render(<ReportMenu target={{ type: 'user', id: 'u-9', from: 'review', reviewId: 'r-9' }} label="민수 후기 더보기" />);
 
     fireEvent.click(screen.getByRole('button', { name: '민수 후기 더보기' }));
     expect(screen.getByRole('menu', { name: '민수 후기 더보기' })).toBeInTheDocument();
@@ -100,11 +100,11 @@ describe('ReportMenu', () => {
   });
 
   it('후기에서 열면 후기를 가리키는 문구를 쓰고 후기 출처를 주소에 싣는다', () => {
-    render(<ReportMenu target={{ type: 'user', id: 'u-9', from: 'review' }} />);
+    render(<ReportMenu target={{ type: 'user', id: 'u-9', from: 'review', reviewId: 'r-9' }} />);
 
     const item = within(openMenu()).getByRole('menuitem', { name: '이 후기 신고하기' });
 
-    expect(item.getAttribute('href')).toContain('from=review');
+    expect(item.getAttribute('href')).toBe('/my/inquiries/new?category=report&relatedType=user&relatedId=u-9&from=review&reviewId=r-9');
   });
 
   it('트리거는 메뉴를 연다고 알리고 ESC 로 닫으면 포커스가 트리거로 돌아온다', () => {

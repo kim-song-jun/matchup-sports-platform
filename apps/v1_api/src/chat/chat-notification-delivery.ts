@@ -189,15 +189,14 @@ export type ReadMarkerRow = {
 const isoOrNull = (value: Date | null | undefined) => (value ? value.toISOString() : null);
 
 /**
- * Moves the reader's read marker (and any pin/mute change sent with it) and reads their merged chat rows for the room,
- * up to the message read, in one statement — atomic without an explicit transaction. A row's `createdAt` is its latest
- * merged message, so a row that already took a newer message stays unread.
+ * Moves the reader's read marker (and any pin/mute change sent with it) and reads the reader's unread chat-target rows for
+ * the room in one statement — atomic without an explicit transaction. A merged row's `createdAt` is its latest merged
+ * message, so a merged row that already took a message newer than the one read stays unread.
  *
- * Chat-message rows written before merging have no business key and no link to their message; outside team-contact
- * rooms every keyless chat-target row is one of them, so reading the room reads them all. In a team-contact room the
- * contact's own notifications (`team_contact_*`) are keyless too and cannot be told apart, so keyless rows there are
- * left alone. `pinnedAt`/`mutedUntil` left undefined keep the stored value. Returns null if the user has no active
- * participant row, so a member who left meanwhile keeps the pin and mute that leaving cleared.
+ * Every other unread row aimed at the room is read with it: rows written before merging (one per message, no business key
+ * and no link to their message) and the team contact's own `team_contact_*` rows. All of them link to this room, so
+ * entering it is what tapping them does. `pinnedAt`/`mutedUntil` left undefined keep the stored value. Returns null if
+ * the user has no active participant row, so a member who left meanwhile keeps the pin and mute that leaving cleared.
  */
 export async function moveReadMarker(
   db: Pick<Prisma.TransactionClient, '$queryRaw'>,
@@ -230,11 +229,9 @@ export async function moveReadMarker(
         AND target_id = ${input.roomId}
         AND read_at IS NULL
         AND (
-          (business_key LIKE ${`${CHAT_MESSAGE_KEY_PREFIX}%`} AND created_at <= ${input.readUpTo})
-          OR (
-            business_key IS NULL
-            AND NOT EXISTS (SELECT 1 FROM v1_chat_rooms r WHERE r.id = ${input.roomId} AND r.team_contact_id IS NOT NULL)
-          )
+          business_key IS NULL
+          OR business_key NOT LIKE ${`${CHAT_MESSAGE_KEY_PREFIX}%`}
+          OR created_at <= ${input.readUpTo}
         )
         AND EXISTS (SELECT 1 FROM participant)
       RETURNING id

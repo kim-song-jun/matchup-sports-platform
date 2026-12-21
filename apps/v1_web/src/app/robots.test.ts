@@ -131,6 +131,15 @@ describe('robots', () => {
     expect(await robotsTagsFor(pathname)).toEqual([expect.stringContaining('noindex')]);
   });
 
+  // 주소의 토큰이 곧 접근 수단이다. 수집을 막으면 크롤러가 검색 제외 표시를 읽지 못해 주소만 검색 결과에 남으므로
+  // 수집은 허용하고, 색인·보관(noarchive)을 응답 헤더로 막는다.
+  it('팀 초대 링크는 수집은 막지 않고 응답 헤더로 색인·보관을 막는다', async () => {
+    for (const rule of rules()) {
+      expect(crawlAllowed(rule, '/invite/tok-abc'), `${String(rule.userAgent)} 가 초대 링크 수집을 막는다`).toBe(true);
+    }
+    expect(await robotsTagsFor('/invite/tok-abc')).toEqual(['noindex, nofollow, noarchive']);
+  });
+
   it.each(PUBLIC_PATHS)('공개 화면 %s 에는 검색 제외 헤더가 걸리지 않는다', async (pathname) => {
     expect(await robotsTagsFor(pathname)).toEqual([]);
   });

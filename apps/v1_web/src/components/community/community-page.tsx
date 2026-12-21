@@ -234,7 +234,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
     return currentDay;
   });
   // Many loaded messages render as a virtual list; set up before the scroll behaviour so it reads this render's rows.
-  const { virtual, rows, items: virtualItems, virtualizer, listRef, scrollVirtual } = useChatThreadVirtual({
+  const { virtual, rows, items: virtualItems, totalSize, virtualizer, listRef, scrollVirtual } = useChatThreadVirtual({
     threadRef, messages: model.messages, days: messageDays,
   });
   // The list carries its first row's top margin so it collapses with the row above, as in the normal thread.
@@ -510,7 +510,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
             />
           ) : null}
           {virtual ? (
-            <div ref={listRef} className={`tm-chat-virtual-list${virtualListStart}`} style={{ height: virtualizer.getTotalSize() }}>
+            <div ref={listRef} className={`tm-chat-virtual-list${virtualListStart}`} style={{ height: totalSize }}>
               {virtualItems.map((item) => {
                 const row = rows[item.index];
                 const parts = messageParts(row.message);

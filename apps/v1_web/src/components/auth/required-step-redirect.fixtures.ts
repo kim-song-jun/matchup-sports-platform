@@ -158,7 +158,7 @@ export function createRedirectFixture() {
     }),
     http.post('*/api/v1/onboarding/complete', () => {
       state.completeRequests += 1;
-      if (state.onboarding.missing.length > 0) return failure('Onboarding completion requirements are not met');
+      if (state.onboarding.missing.length > 0) return failure('온보딩을 마치려면 종목과 실력 단계를 먼저 골라 주세요.');
       state.auth = { ...state.auth, user: { ...state.auth.user, onboardingStatus: 'completed' } };
       state.onboarding = { ...state.onboarding, status: 'completed', currentStep: 'done', canResume: false, missing: [] };
       return success({ status: 'completed', missing: [], limited: false, next: { route: '/home', reason: 'onboarding_completed' } });

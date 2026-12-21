@@ -25,7 +25,7 @@ export class OnboardingService {
     validateNoDuplicates(dto.regions?.map((region) => region.regionId) ?? [], 'regions');
 
     if ((dto.regions?.filter((region) => region.primary).length ?? 0) > 1) {
-      throw validationError('Only one primary region is allowed', 'regions.primary');
+      throw validationError('대표 지역은 하나만 고를 수 있어요.', 'regions.primary');
     }
 
     const sports = dto.sports ?? [];
@@ -142,7 +142,7 @@ export class OnboardingService {
     if (blockingMissing.length > 0) {
       throw new BadRequestException({
         code: 'VALIDATION_FAILED',
-        message: 'Onboarding completion requirements are not met',
+        message: '온보딩을 마치려면 종목과 실력 단계를 먼저 골라 주세요.',
         details: { missing: blockingMissing },
       });
     }
@@ -217,14 +217,14 @@ export class OnboardingService {
     if (!user) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'V1 user was not found',
+        message: '사용자를 찾을 수 없어요.',
       });
     }
 
     if (user.accountStatus === 'deleted') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Deleted account cannot access onboarding',
+        message: '탈퇴한 계정은 온보딩을 이용할 수 없어요.',
       });
     }
 
@@ -247,14 +247,14 @@ export class OnboardingService {
     if (!user) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'V1 user was not found',
+        message: '사용자를 찾을 수 없어요.',
       });
     }
 
     if (user.accountStatus === 'blocked' || user.accountStatus === 'deleted') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Account cannot mutate onboarding',
+        message: '지금 계정 상태에서는 온보딩 정보를 바꿀 수 없어요.',
       });
     }
 
@@ -290,7 +290,7 @@ export class OnboardingService {
       });
 
       if (!activeSport) {
-        throw validationError('Sport is not active or does not exist', 'sports');
+        throw validationError('선택할 수 없는 종목이에요.', 'sports');
       }
 
       if (sport.levelId) {
@@ -304,7 +304,7 @@ export class OnboardingService {
         });
 
         if (!level) {
-          throw validationError('Level does not belong to the selected active sport', 'sports.levelId');
+          throw validationError('선택한 종목에 없는 실력 단계예요.', 'sports.levelId');
         }
       }
     }
@@ -323,7 +323,7 @@ export class OnboardingService {
     });
 
     if (count !== regionIds.length) {
-      throw validationError('Region is not active or does not exist', 'regions');
+      throw validationError('선택할 수 없는 지역이에요.', 'regions');
     }
   }
 
@@ -370,9 +370,14 @@ export class OnboardingService {
   }
 }
 
-function validateNoDuplicates(values: string[], field: string) {
+const DUPLICATE_MESSAGES = {
+  sports: '같은 종목을 여러 번 고를 수 없어요.',
+  regions: '같은 지역을 여러 번 고를 수 없어요.',
+} as const;
+
+function validateNoDuplicates(values: string[], field: keyof typeof DUPLICATE_MESSAGES) {
   if (new Set(values).size !== values.length) {
-    throw validationError(`Duplicate ${field} are not allowed`, field);
+    throw validationError(DUPLICATE_MESSAGES[field], field);
   }
 }
 
@@ -387,7 +392,7 @@ function validationError(message: string, field: string) {
 function onboardingStepRequired(requiredRoute: '/terms?mode=social' | '/signup/social') {
   return new ConflictException({
     code: 'ONBOARDING_STEP_REQUIRED',
-    message: 'Complete the required signup step before continuing onboarding',
+    message: '가입에 필요한 단계를 먼저 마쳐 주세요.',
     details: { requiredRoute },
   });
 }

@@ -146,6 +146,28 @@ describe('chat list summaries, read counts and per-request query budget with Pos
     expect(await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: unread.id, receiptsFrom: first.id, limit: 50 }))).toBeLessThanOrEqual(10 + 3);
   });
 
+  it('receiptsFrom may reach back over many pages: the newest 100 own messages come back, at the cost of a short span', async () => {
+    const room = await teamRoom('Reads receipts far back', [ids.c, ids.b], at(55));
+    const base = Date.UTC(2026, 11, 2);
+    await prisma.v1ChatMessage.createMany({ data: Array.from({ length: 130 }, (_, n) => (
+      { chatRoomId: room.id, senderUserId: ids.c, body: `c ${n}`, sentAt: new Date(base + n * 1000) }
+    )) });
+    const sent = await prisma.v1ChatMessage.findMany({ where: { chatRoomId: room.id }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { id: true } });
+    const oldest = sent[0].id;
+    const newest = sent[129].id;
+    const near = sent[127].id;
+
+    const far = await service.messages(as(ids.c), room.id, { direction: 'after', cursor: newest, receiptsFrom: oldest, limit: 50 });
+    expect(far.receipts?.map((receipt) => receipt.messageId)).toEqual(sent.slice(30).map((message) => message.id).reverse());
+    const short = await service.messages(as(ids.c), room.id, { direction: 'after', cursor: newest, receiptsFrom: near, limit: 50 });
+    expect(short.receipts).toHaveLength(3);
+
+    // Reaching back costs rows, not statements: the same two lookups as the short span.
+    const farCost = await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: newest, receiptsFrom: oldest, limit: 50 }));
+    const shortCost = await statementsFor(() => service.messages(as(ids.c), room.id, { direction: 'after', cursor: newest, receiptsFrom: near, limit: 50 }));
+    expect(farCost).toBe(shortCost);
+  });
+
   it('a newest or catch-up page carries a block version that changes on every block or unblock involving the viewer', async () => {
     const room = await teamRoom('Reads safety version', [ids.c, ids.b], at(46));
     const said = await say(room.id, ids.b, 'b says', at(46));

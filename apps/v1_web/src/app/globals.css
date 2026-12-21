@@ -5600,7 +5600,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 
 /* 실제 타일과 같은 폭·높이 — 타일 높이는 168px 로 고정이라(.tm-recruit-tile 의 min-height) 줄 높이가 설명 글 길이에 따라 달라지지 않는다. */
 .tm-recruit-tile-skeleton {
-  flex: 0 0 160px;
+  flex: 0 0 136px;
   height: 168px;
   border-radius: var(--radius-container);
 }
@@ -5619,7 +5619,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   margin: -8px 0 0;
 }
 
-/* 가로 줄 타일은 모든 폭에서 160px 고정이다(2026-12-21 나이대를 한 줄에 담으려고 136→160) — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
+/* 가로 줄 타일은 모든 폭에서 136px 고정이다(12-21 나이대 때문에 160px 로 넓혔다가 옆 타일이 안 보여 되돌림) — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
 /* 키보드 포커스 링(2px + 간격 2px)이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고,
  * 같은 만큼 바깥 여백을 당겨 타일이 놓이는 자리는 그대로 둔다(2026-12-17 alpha에서 아래·왼쪽이 잘린 것 확인). */
 .tm-recruit-strip-row {
@@ -5636,7 +5636,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 }
 
 .tm-recruit-tile {
-  flex: 0 0 160px;
+  flex: 0 0 136px;
   /* 안쪽이 가장 길 때(배지 둘 + 설명 두 줄)의 높이다 — 이보다 짧은 타일도 같은 높이라 스켈레톤과 줄 높이가 늘 맞는다. */
   min-height: 168px;
   box-sizing: border-box;

@@ -4,6 +4,7 @@
  * other members alone, and a muted member differs from an unmuted one in the same room. Room row locks are modelled
  * (`FOR UPDATE` holds until the transaction ends), so a leave that races a send can be walked through step by step.
  */
+import { Prisma } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
@@ -47,7 +48,7 @@ function world() {
   const statusLogs: Row[] = [];
   const roomLocks = new Map<string, Promise<void>>();
   /** Runs at the named point of a send, so a test can let another request act in between. */
-  const hooks: { beforeMerge?: () => Promise<void>; afterRecipientsChosen?: () => Promise<void> } = {};
+  const hooks: { beforeMerge?: () => Promise<void>; afterRecipientsChosen?: () => Promise<void>; beforeParticipantUpdate?: () => Promise<void> } = {};
   let caller = hostCaptain.id;
 
   const isManager = (userId: string, teamId: string | null) => memberships.some(
@@ -87,7 +88,11 @@ function world() {
         }
       }),
       update: jest.fn(async ({ where, data }: { where: Row; data: Row }) => {
-        const target = participants.find(participantKey(where))!;
+        await hooks.beforeParticipantUpdate?.();
+        const target = participants.find(participantKey(where));
+        if (!target || (where.status !== undefined && target.status !== where.status)) {
+          throw new Prisma.PrismaClientKnownRequestError('Record to update not found.', { code: 'P2025', clientVersion: 'test' });
+        }
         Object.assign(target, data);
         return target;
       }),
@@ -325,6 +330,21 @@ describe('ChatService — 채팅방 나가기·알림 끄기', () => {
     expect(liveTo(awayManager.id)).toHaveLength(1);
     expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith(awayManager.id, 'notification:new', expect.anything());
     expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith(awayManager.id, 'notification:updated', expect.anything());
+  });
+
+  it('고정·알림 끄기 요청이 나가기와 겹쳐 나간 뒤에 쓰이려 하면 막힌다 — 나간 행에 고정·음소거가 남지 않는다', async () => {
+    w.as(awayManager.id);
+    // The request has passed its active-member check; the member leaves before its write lands.
+    w.hooks.beforeParticipantUpdate = async () => {
+      w.hooks.beforeParticipantUpdate = undefined;
+      await service.leave(awayManager, 'room-1', {});
+    };
+
+    await expect(service.updateMe(awayManager, 'room-1', { mutedUntil: FUTURE.toISOString(), pinned: true })).rejects.toMatchObject({
+      response: { code: 'NOT_FOUND' },
+    });
+
+    expect(participant(awayManager.id, 'room-1')).toMatchObject({ status: 'left', pinnedAt: null, mutedUntil: null });
   });
 
   it('같은 사람의 나가기가 동시에 두 번 와도 한 번만 처리된다 — 두 번째는 409 이고 이력은 한 줄이다', async () => {

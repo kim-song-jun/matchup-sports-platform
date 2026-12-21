@@ -1213,6 +1213,7 @@ describe('ChatService', () => {
 
     expect(prisma.v1ChatRoomParticipant.update).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: { chatRoomId_userId: { chatRoomId: 'room-1', userId: userA.id }, status: 'active' },
         data: expect.objectContaining({ mutedUntil: new Date(mutedUntil) }),
       }),
     );
@@ -1247,6 +1248,8 @@ describe('ChatService', () => {
       expect(sql).toMatch(/created_at <= \?/);
       expect(sql).toMatch(/read_at IS NULL/);
       expect(sql).toMatch(/EXISTS \(SELECT 1 FROM participant\)/);
+      // A member who left meanwhile keeps the pin and mute that leaving cleared.
+      expect(sql).toMatch(/AND user_id = \?\s+AND status = 'active'\s+RETURNING/);
       // Pre-merge (keyless) rows are read only outside team-contact rooms, where keyless rows can only be chat messages.
       expect(sql).toMatch(/business_key IS NULL\s+AND NOT EXISTS \(SELECT 1 FROM v1_chat_rooms r WHERE r\.id = \? AND r\.team_contact_id IS NOT NULL\)/);
       expect(values).toEqual(expect.arrayContaining(['msg-9', userA.id, 'room-1', 'chat-room:%', readSentAt]));

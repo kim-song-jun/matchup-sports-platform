@@ -907,16 +907,17 @@ export class ChatService {
         roomId, userId: user.id, lastReadMessageId: read.messageId, readUpTo: read.sentAt, now: new Date(), pinnedAt, mutedUntil,
       })
       : null;
-    if (read && !moved) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room participant was not found' });
-    }
+    if (read && !moved) throw participantNotFound();
+    // Only an active row is written: a member who left meanwhile keeps the pin and mute that leaving cleared.
     const updated = moved ?? await this.prisma.v1ChatRoomParticipant.update({
-      where: { chatRoomId_userId: { chatRoomId: roomId, userId: user.id } },
+      where: { chatRoomId_userId: { chatRoomId: roomId, userId: user.id }, status: 'active' },
       data: {
         ...(pinnedAt === undefined ? {} : { pinnedAt }),
         ...(dto.lastReadMessageId === undefined ? {} : { lastReadMessageId: dto.lastReadMessageId }),
         ...(mutedUntil === undefined ? {} : { mutedUntil }),
       },
+    }).catch((err: unknown) => {
+      throw err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025' ? participantNotFound() : err;
     });
     const readNotifications = moved?.readNotifications ?? 0;
     if (readNotifications > 0) {
@@ -1524,6 +1525,10 @@ function storedShareCardView(value: Prisma.JsonValue | null) {
 
 function validationError(message: string, field: string) {
   return new BadRequestException({ code: 'VALIDATION_FAILED', message, details: { field } });
+}
+
+function participantNotFound() {
+  return new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room participant was not found' });
 }
 
 function stateConflict(message: string, code = 'STATE_CONFLICT') {

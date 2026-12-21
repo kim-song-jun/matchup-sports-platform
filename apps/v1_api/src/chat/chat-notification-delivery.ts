@@ -196,8 +196,8 @@ const isoOrNull = (value: Date | null | undefined) => (value ? value.toISOString
  * Chat-message rows written before merging have no business key and no link to their message; outside team-contact
  * rooms every keyless chat-target row is one of them, so reading the room reads them all. In a team-contact room the
  * contact's own notifications (`team_contact_*`) are keyless too and cannot be told apart, so keyless rows there are
- * left alone. `pinnedAt`/`mutedUntil` left undefined keep the stored value. Returns null if the user has no
- * participant row.
+ * left alone. `pinnedAt`/`mutedUntil` left undefined keep the stored value. Returns null if the user has no active
+ * participant row, so a member who left meanwhile keeps the pin and mute that leaving cleared.
  */
 export async function moveReadMarker(
   db: Pick<Prisma.TransactionClient, '$queryRaw'>,
@@ -220,6 +220,7 @@ export async function moveReadMarker(
           updated_at = ${input.now}
       WHERE chat_room_id = ${input.roomId}
         AND user_id = ${input.userId}
+        AND status = 'active'
       RETURNING pinned_at, muted_until, last_read_message_id, status
     ), read_rows AS (
       UPDATE v1_notifications

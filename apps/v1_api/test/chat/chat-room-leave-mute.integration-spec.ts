@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
-import { recordChatNotifications } from '../../src/chat/chat-notification-delivery';
+import { moveReadMarker, recordChatNotifications } from '../../src/chat/chat-notification-delivery';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
 import { createV1IntegrationApp } from '../integration/integration-app';
@@ -215,5 +215,22 @@ describe('leaving and muting chat rooms with PostgreSQL', () => {
 
     expect(codes).toEqual([201, 409]);
     expect(await prisma.v1StatusChangeLog.count({ where: { targetType: 'chat_room_participant', targetId: participantId, toStatus: 'left' } })).toBe(logsBefore + 1);
+  });
+
+  it('a read marker, pin or mute write that lands after the member left changes nothing', async () => {
+    // The previous test left `away` out of the second room.
+    expect(await status(away, roomIds[1])).toBe('left');
+    const last = await prisma.v1ChatMessage.findFirstOrThrow({ where: { chatRoomId: roomIds[1] }, orderBy: { sentAt: 'desc' } });
+
+    const moved = await moveReadMarker(prisma, {
+      roomId: roomIds[1], userId: away, lastReadMessageId: last.id, readUpTo: last.sentAt, now: new Date(),
+      pinnedAt: new Date(), mutedUntil: new Date('2999-01-01T00:00:00Z'),
+    });
+
+    expect(moved).toBeNull();
+    expect(await prisma.v1ChatRoomParticipant.findUniqueOrThrow({
+      where: { chatRoomId_userId: { chatRoomId: roomIds[1], userId: away } },
+    })).toMatchObject({ status: 'left', pinnedAt: null, mutedUntil: null });
+    await resolve(away, matchIds[1]).expect(201);
   });
 });

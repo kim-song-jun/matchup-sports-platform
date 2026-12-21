@@ -309,6 +309,18 @@ describe('useV1UpdateChatRoomMe: a pin from the ended group', () => {
     expect(ids(client, liveKey('team_match'))).toEqual(['n', 'm', 'room-a', 'k']);
   });
 
+  it('keeps the cursor of a longer live list on its last row when the room goes in ahead of it', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client);
+    client.setQueryData(liveKey(), livePage([withMessage('n', 21), withMessage('m', 15), withMessage('k', 1)], 3, true));
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+    // The rooms after `k` are still on the next page: its cursor is still the last row that is shown.
+    expect(ids(client, liveKey())).toEqual(['n', 'm', 'room-a', 'k']);
+    expect(client.getQueryData<V1ChatRoomList>(liveKey())?.pageInfo).toEqual({ nextCursor: 'k', hasNext: true });
+  });
+
   it('adds nothing and counts nothing for a room the live list already holds', async () => {
     const { client, result } = mount(() => useV1UpdateChatRoomMe());
     seed(client, [withMessage('n', 21), withMessage('room-a', 10), withMessage('k', 1)]);

@@ -155,6 +155,7 @@ describe('ChatService', () => {
     v1ChatRoomParticipant: {
       create: jest.Mock;
       findUnique: jest.Mock;
+      findFirst: jest.Mock;
       findMany: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
@@ -199,6 +200,8 @@ describe('ChatService', () => {
       v1ChatRoomParticipant: {
         create: jest.fn(),
         findUnique: jest.fn(),
+        // The send's re-check under the room lock: the sender is still an active participant unless a case says otherwise.
+        findFirst: jest.fn().mockResolvedValue({ id: 'part-a' }),
         findMany: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
@@ -1298,13 +1301,24 @@ describe('ChatService', () => {
 
   it('leave: 이미 나간(left) 참가자가 다시 leave → 409 ALREADY_PROCESSED, 이력·읽음 처리도 하지 않는다', async () => {
     prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoomForParticipant(userA.id, 'left'));
-    // The conditional update (status: 'active') matches nothing for a member who already left.
-    prisma.v1ChatRoomParticipant.updateMany.mockResolvedValue({ count: 0 });
+    prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: `participant-${userA.id}`, status: 'left' });
 
     await expect(service.leave(userA, 'room-1', {})).rejects.toMatchObject({
       response: { code: 'ALREADY_PROCESSED' },
     });
     await expect(service.leave(userA, 'room-1', {})).rejects.toThrow(ConflictException);
+
+    expect(prisma.v1ChatRoomParticipant.updateMany).not.toHaveBeenCalled();
+    expect(prisma.v1StatusChangeLog.create).not.toHaveBeenCalled();
+    expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('leave: 읽은 뒤 다른 요청이 먼저 나가 조건부 갱신이 0건이면 409 이고 이력·읽음 처리를 하지 않는다', async () => {
+    prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoomForParticipant(userA.id));
+    prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: `participant-${userA.id}`, status: 'active' });
+    prisma.v1ChatRoomParticipant.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.leave(userA, 'room-1', {})).rejects.toMatchObject({ response: { code: 'ALREADY_PROCESSED' } });
 
     expect(prisma.v1StatusChangeLog.create).not.toHaveBeenCalled();
     expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
@@ -1313,6 +1327,7 @@ describe('ChatService', () => {
   describe('leave', () => {
     const arrangeLeave = (room: Record<string, unknown>, readCount = 0) => {
       prisma.v1ChatRoom.findFirst.mockResolvedValue(room);
+      prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: `participant-${userA.id}`, status: 'active' });
       prisma.v1ChatRoomParticipant.updateMany.mockResolvedValue({ count: 1 });
       prisma.v1Notification.updateMany.mockResolvedValue({ count: readCount });
     };
@@ -1326,7 +1341,7 @@ describe('ChatService', () => {
       const result = await service.leave(userA, 'room-1', {});
 
       expect(prisma.v1ChatRoomParticipant.updateMany).toHaveBeenCalledWith({
-        where: { chatRoomId: 'room-1', userId: userA.id, status: 'active' },
+        where: { id: `participant-${userA.id}`, status: 'active' },
         data: expect.objectContaining({ status: 'left', pinnedAt: null, mutedUntil: null }),
       });
       expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith({

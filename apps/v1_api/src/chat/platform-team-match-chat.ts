@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { MEMBERSHIP_SETTINGS_CLEARED } from './chat-participant-settings';
 
 export const activeChatOperator = {
   status: 'active', revokedAt: null, adminRole: { in: ['owner', 'ops'] },
@@ -39,7 +40,7 @@ export async function enrollTeamMatchChatMembers(
   return operator?.userId ?? null;
 }
 
-/** Same transaction as recruitment creation/approval; never resets existing history/preferences. */
+/** Same transaction as recruitment creation/approval; never resets existing history/preferences of rows that stay. */
 export async function ensurePlatformTeamMatchChat(tx: Prisma.TransactionClient, teamMatchId: string) {
   const match = await tx.v1TeamMatch.findUniqueOrThrow({
     where: { id: teamMatchId },
@@ -52,6 +53,6 @@ export async function ensurePlatformTeamMatchChat(tx: Prisma.TransactionClient, 
   const operatorUserId = await enrollTeamMatchChatMembers(tx, room, match);
   if (operatorUserId) await tx.v1ChatRoomParticipant.updateMany({
     where: { chatRoomId: room.id, userId: operatorUserId, status: 'left' },
-    data: { status: 'active', leftAt: null },
+    data: { status: 'active', leftAt: null, ...MEMBERSHIP_SETTINGS_CLEARED },
   });
 }

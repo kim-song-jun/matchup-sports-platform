@@ -16,6 +16,7 @@ import {
 import { normalizeEmail } from '../auth/normalize-email';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { ChatService, type ChatSystemLine } from '../chat/chat.service';
+import { MEMBERSHIP_SETTINGS_CLEARED } from '../chat/chat-participant-settings';
 import { NotificationsService, notificationPersonName } from '../notifications/notifications.service';
 import { toSportFacets, totalFromSportFacets } from '../common/pagination/list-facets';
 import { isInPreferredRegion, PREFERRED_REGION_SELECT } from '../common/region/preferred-region';
@@ -109,6 +110,9 @@ type TeamWithRelations = V1Team & {
 type TeamListRow = Omit<TeamWithRelations, 'memberships'> & {
   memberships?: Array<Pick<V1TeamMembership, 'id' | 'userId' | 'role' | 'status'>>;
 };
+
+/** What a team-chat leave leaves to do once its transaction commits. */
+type TeamChatLeft = { line: ChatSystemLine; userId: string; readNotifications: number };
 
 /** 여러 명 초대의 항목별 결과. 'ambiguous' 는 같은 닉네임이 여럿이라 고를 수 없을 때(이메일로 다시 적게 한다). */
 export type TeamInvitationBatchResult = {
@@ -1111,7 +1115,7 @@ export class TeamsService {
           reason: dto.reason ?? 'team_membership_removed',
         },
       });
-      const leftLine = await this.leaveTeamChatParticipant(
+      const leftChat = await this.leaveTeamChatParticipant(
         tx,
         target.teamId,
         target.userId,
@@ -1129,10 +1133,10 @@ export class TeamsService {
       });
       await enqueueRosterResync(tx, teamMembersTargets([target.teamId]));
 
-      return { updated, team, removedRosterCount, leftLine };
+      return { updated, team, removedRosterCount, leftChat };
     });
 
-    if (result.leftLine) void this.chat.deliverSystemLine(result.leftLine);
+    this.announceTeamChatLeft(result.leftChat);
     if (result.removedRosterCount > 0) {
       this.logger.log(
         `roster cleanup on member removal team=${target.teamId} user=${target.userId} rosters=${result.removedRosterCount}`,
@@ -1213,7 +1217,7 @@ export class TeamsService {
           reason,
         },
       });
-      const leftLine = await this.leaveTeamChatParticipant(tx, teamId, user.id, user.id, leftAt, reason);
+      const leftChat = await this.leaveTeamChatParticipant(tx, teamId, user.id, user.id, leftAt, reason);
 
       // 추방(removeMembership)과 같은 이유로 자진 이탈에서도 대회 명단을 비운다.
       const removedRosterCount = await removeUserFromActiveRosters(tx, user.id, {
@@ -1222,10 +1226,10 @@ export class TeamsService {
       });
       await enqueueRosterResync(tx, teamMembersTargets([teamId]));
 
-      return { updated, team: updatedTeam, removedRosterCount, leftLine };
+      return { updated, team: updatedTeam, removedRosterCount, leftChat };
     });
 
-    if (result.leftLine) void this.chat.deliverSystemLine(result.leftLine);
+    this.announceTeamChatLeft(result.leftChat);
     if (result.removedRosterCount > 0) {
       this.logger.log(
         `roster cleanup on self leave team=${teamId} user=${user.id} rosters=${result.removedRosterCount}`,
@@ -2207,7 +2211,7 @@ export class TeamsService {
       update: {
         status: 'active',
         leftAt: null,
-        ...(existingParticipant?.status === 'left' ? { lastReadMessageId: null, visibleFromAt: null } : {}),
+        ...(existingParticipant?.status === 'left' ? { lastReadMessageId: null, visibleFromAt: null, ...MEMBERSHIP_SETTINGS_CLEARED } : {}),
       },
       create: { chatRoomId: room.id, userId, status: 'active', visibleFromAt: null },
       select: { id: true },
@@ -2239,7 +2243,11 @@ export class TeamsService {
     return { room, participant, joinedLine };
   }
 
-  /** 팀 채팅에서 내보내고 '나갔어요' 줄을 저장한다 — 커밋 뒤 반환된 줄을 deliverSystemLine 으로 알린다. */
+  /**
+   * Takes the member out of the team chat and stores the '나갔어요' line. The row change itself (pin and mute cleared, the
+   * room's unread chat notifications read, status log) is the chat's shared leave routine. After the commit, pass the
+   * result to announceTeamChatLeft.
+   */
   private async leaveTeamChatParticipant(
     tx: Prisma.TransactionClient,
     teamId: string,
@@ -2247,34 +2255,19 @@ export class TeamsService {
     actorUserId: string,
     leftAt: Date,
     reason: string,
-  ): Promise<ChatSystemLine | null> {
+  ): Promise<TeamChatLeft | null> {
     const room = await tx.v1ChatRoom.findUnique({ where: { teamId }, select: { id: true } });
     if (!room) return null;
-    const participant = await tx.v1ChatRoomParticipant.findUnique({
-      where: { chatRoomId_userId: { chatRoomId: room.id, userId } },
-      select: { id: true, status: true },
-    });
-    if (!participant || participant.status === 'left') return null;
+    const left = await this.chat.leaveParticipant(tx, { chatRoomId: room.id, userId, leftAt, actorUserId, reason });
+    if (!left) return null;
+    const line = await this.chat.recordSystemLine(tx, { chatRoomId: room.id, userId, event: 'left', at: leftAt });
+    return { line, userId, readNotifications: left.readNotifications };
+  }
 
-    await tx.v1ChatRoomParticipant.update({
-      where: { id: participant.id },
-      data: { status: 'left', leftAt },
-      select: { id: true },
-    });
-    const leftLine = await this.chat.recordSystemLine(tx, { chatRoomId: room.id, userId, event: 'left', at: leftAt });
-    await tx.v1StatusChangeLog.create({
-      data: {
-        targetType: 'chat_room_participant',
-        targetId: participant.id,
-        fromStatus: participant.status,
-        toStatus: 'left',
-        actorType: 'user',
-        actorUserId,
-        reason,
-      },
-    });
-
-    return leftLine;
+  private announceTeamChatLeft(left: TeamChatLeft | null) {
+    if (!left) return;
+    void this.chat.deliverSystemLine(left.line);
+    this.chat.announceNotificationsRead(left.userId, left.line.roomId, left.readNotifications);
   }
 
   private async getActiveTeamMembership(user: V1AuthUser, teamId: string) {

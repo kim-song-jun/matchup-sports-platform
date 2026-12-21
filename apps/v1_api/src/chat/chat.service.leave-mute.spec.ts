@@ -48,7 +48,12 @@ function world() {
   const statusLogs: Row[] = [];
   const roomLocks = new Map<string, Promise<void>>();
   /** Runs at the named point of a send, so a test can let another request act in between. */
-  const hooks: { beforeMerge?: () => Promise<void>; afterRecipientsChosen?: () => Promise<void>; beforeParticipantUpdate?: () => Promise<void> } = {};
+  const hooks: {
+    beforeMerge?: () => Promise<void>;
+    afterRecipientsChosen?: () => Promise<void>;
+    beforeParticipantUpdate?: () => Promise<void>;
+    beforeRoomLock?: () => Promise<void>;
+  } = {};
   let caller = hostCaptain.id;
 
   const isManager = (userId: string, teamId: string | null) => memberships.some(
@@ -79,6 +84,9 @@ function world() {
     },
     v1ChatRoomParticipant: {
       findUnique: jest.fn(async ({ where }: { where: Row }) => participants.find(participantKey(where)) ?? null),
+      findFirst: jest.fn(async ({ where }: { where: Row }) => participants.find(
+        (p) => p.chatRoomId === where.chatRoomId && p.userId === where.userId && p.status === where.status,
+      ) ?? null),
       create: jest.fn(async ({ data }: { data: Row }) => { participants.push({ id: `p-${participants.length}`, mutedUntil: null, pinnedAt: null, ...data }); }),
       createMany: jest.fn(async ({ data }: { data: Row[] }) => {
         for (const row of data) {
@@ -156,6 +164,7 @@ function world() {
         $queryRaw: jest.fn(async (strings: string[], ...values: unknown[]) => {
           const text = strings.join('?');
           if (/FROM v1_chat_rooms WHERE id = \? FOR UPDATE/.test(text)) {
+            await hooks.beforeRoomLock?.();
             const roomId = String(values[0]);
             while (roomLocks.has(roomId)) await roomLocks.get(roomId);
             let release!: () => void;
@@ -174,7 +183,7 @@ function world() {
       }
     }),
   };
-  return { prisma, participants, notifications, statusLogs, hooks, as: (id: string) => { caller = id; } };
+  return { prisma, participants, notifications, messages, statusLogs, hooks, as: (id: string) => { caller = id; } };
 }
 
 describe('ChatService — 채팅방 나가기·알림 끄기', () => {
@@ -250,6 +259,33 @@ describe('ChatService — 채팅방 나가기·알림 끄기', () => {
     expect(participant(awayManager.id, 'room-1')).toMatchObject({ status: 'active', pinnedAt: null, mutedUntil: null });
   });
 
+  it('나가기는 그 방의 내 안 읽은 알림만 읽는다 — 다른 방과 같은 방의 다른 참여자 알림은 그대로다', async () => {
+    const row = (recipientUserId: string, targetId: string) => ({ id: `${recipientUserId}@${targetId}`, recipientUserId, targetType: 'chat', targetId, readAt: null });
+    w.notifications.push(row(awayManager.id, 'room-1'), row(awayManager.id, 'room-2'), row(awayCaptain.id, 'room-1'));
+    w.as(awayManager.id);
+
+    await service.leave(awayManager, 'room-1', {});
+
+    expect(w.notifications.filter((n) => !n.readAt).map((n) => n.id).sort())
+      .toEqual([`${awayCaptain.id}@room-1`, `${awayManager.id}@room-2`].sort());
+    expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(awayManager.id, 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 1 });
+  });
+
+  it('고정·알림 끄기를 지우지 않고 나간 행(이전 버전이 남긴 것)도 다시 들어갈 때 깨끗이 시작한다 — 다른 방·다른 참여자 설정은 그대로다', async () => {
+    const staleLeft = { status: 'left', leftAt: new Date(), pinnedAt: new Date(), mutedUntil: FUTURE };
+    Object.assign(participant(awayManager.id, 'room-1'), staleLeft, { lastReadMessageId: 'read-in-room-1' });
+    Object.assign(participant(awayManager.id, 'room-2'), { pinnedAt: new Date(), mutedUntil: FUTURE });
+    Object.assign(participant(awayCaptain.id, 'room-1'), { pinnedAt: new Date(), mutedUntil: FUTURE });
+    w.as(awayManager.id);
+
+    await service.resolve(awayManager, { targetType: 'team_match', targetId: 'tm-1' });
+
+    // The read position stays, so only messages that arrived while the member was away count as unread.
+    expect(participant(awayManager.id, 'room-1')).toMatchObject({ status: 'active', pinnedAt: null, mutedUntil: null, lastReadMessageId: 'read-in-room-1' });
+    expect(participant(awayManager.id, 'room-2')).toMatchObject({ pinnedAt: expect.any(Date), mutedUntil: FUTURE });
+    expect(participant(awayCaptain.id, 'room-1')).toMatchObject({ pinnedAt: expect.any(Date), mutedUntil: FUTURE });
+  });
+
   it('화면 진입 때 자동으로 부른 resolve(keepLeft)는 나간 방을 두고, 직접 연 resolve 만 다시 들어간다', async () => {
     w.as(awayManager.id);
     await service.leave(awayManager, 'room-1', {});
@@ -309,6 +345,29 @@ describe('ChatService — 채팅방 나가기·알림 끄기', () => {
     expect(unread(awayManager.id, 'room-1')).toEqual([]);
     // The message itself was sent and the other member still got it.
     expect(notified('room-1')).toEqual([awayCaptain.id, awayManager.id].sort());
+  });
+
+  it('나가는 사람 본인의 전송이 나가기와 겹쳐도 — 자격을 확인한 뒤 나가기가 먼저 커밋되면 — 나간 뒤에 메시지가 들어가지 않는다', async () => {
+    w.as(awayManager.id);
+    // The send has passed its eligibility check; the leave commits before the send takes the room lock.
+    w.hooks.beforeRoomLock = async () => {
+      w.hooks.beforeRoomLock = undefined;
+      await service.leave(awayManager, 'room-1', {});
+    };
+
+    await expect(service.sendMessage(awayManager, 'room-1', { content: '나가는 중에 보내요' })).rejects.toMatchObject({
+      response: { code: 'PERMISSION_DENIED' },
+    });
+
+    expect(participant(awayManager.id, 'room-1')).toMatchObject({ status: 'left' });
+    expect(w.messages.filter((message) => message.chatRoomId === 'room-1' && message.senderUserId === awayManager.id)).toEqual([]);
+    expect(notified('room-1')).toEqual([]);
+    // The leaver can still send in the room they stayed in, and the other member in this one.
+    await service.sendMessage(awayManager, 'room-2', { content: '다른 방은 그대로예요' });
+    w.as(awayCaptain.id);
+    await service.sendMessage(awayCaptain, 'room-1', { content: '남은 사람은 보내요' });
+    expect(w.messages.map((message) => `${message.chatRoomId}:${message.senderUserId}`).sort())
+      .toEqual([`room-1:${awayCaptain.id}`, `room-2:${awayManager.id}`].sort());
   });
 
   it('받는 사람을 고른 뒤 잠금 없이 나간 사람(팀 탈퇴 등)에게는 알림 행을 쓰지 않는다', async () => {

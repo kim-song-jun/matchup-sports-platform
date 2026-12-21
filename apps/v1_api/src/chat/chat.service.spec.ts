@@ -1196,30 +1196,6 @@ describe('ChatService', () => {
     });
   });
 
-  it('sendMessage: muted active participants are excluded from chat notifications', async () => {
-    const sentAt = new Date('2026-06-21T10:00:00Z');
-    const createdMessage = { id: 'msg-muted', chatRoomId: 'room-1', senderUserId: userA.id, body: 'ping', status: 'sent', sentAt };
-    prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom());
-    prisma.v1ChatMessage.create.mockResolvedValue(createdMessage);
-    prisma.v1ChatRoom.update.mockResolvedValue({});
-    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([]);
-
-    await service.sendMessage(userA, 'room-1', { content: 'ping' });
-
-    expect(prisma.v1ChatRoomParticipant.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          chatRoomId: 'room-1',
-          status: 'active',
-          userId: { not: userA.id },
-          OR: [{ mutedUntil: null }, { mutedUntil: { lte: expect.any(Date) } }],
-          AND: [{ user: matchChatReaderUserWhere('match-1') }],
-        }),
-      }),
-    );
-    expect(prisma.v1Notification.createMany).not.toHaveBeenCalled();
-  });
-
   it('updateMe: stores mutedUntil for app notification mute', async () => {
     const mutedUntil = '2026-07-08T00:00:00.000Z';
     prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoomForParticipant(userA.id));
@@ -1328,6 +1304,97 @@ describe('ChatService', () => {
 
     // No update should be attempted on an already-left participant
     expect(prisma.v1ChatRoomParticipant.update).not.toHaveBeenCalled();
+  });
+
+  describe('leave', () => {
+    const arrangeLeave = (room: Record<string, unknown>, readCount = 0) => {
+      prisma.v1ChatRoom.findFirst.mockResolvedValue(room);
+      prisma.v1ChatRoomParticipant.update.mockResolvedValue({ id: 'participant-user-a', status: 'left' });
+      prisma.v1Notification.updateMany.mockResolvedValue({ count: readCount });
+    };
+
+    it('개인 매치 방: 참여를 끝내고 고정·알림 끄기를 지우며, 그 방의 안 읽은 채팅 알림을 읽음 처리해 배지를 알린다', async () => {
+      arrangeLeave(makeRoomForParticipant(userA.id), 2);
+
+      const result = await service.leave(userA, 'room-1', {});
+
+      expect(prisma.v1ChatRoomParticipant.update).toHaveBeenCalledWith({
+        where: { chatRoomId_userId: { chatRoomId: 'room-1', userId: userA.id } },
+        data: expect.objectContaining({ status: 'left', pinnedAt: null, mutedUntil: null }),
+      });
+      expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith({
+        where: { recipientUserId: userA.id, targetType: 'chat', targetId: 'room-1', readAt: null },
+        data: { readAt: expect.any(Date) },
+      });
+      expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(userA.id, 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 2 });
+      expect(result).toMatchObject({ roomId: 'room-1', status: 'left' });
+    });
+
+    it('읽을 알림이 없으면 읽음 이벤트를 보내지 않는다', async () => {
+      arrangeLeave(makeRoomForParticipant(userA.id), 0);
+
+      await service.leave(userA, 'room-1', {});
+
+      expect(realtimeGateway.emitToUser).not.toHaveBeenCalled();
+    });
+
+    it('컨택 방: 같은 대상을 쓰는 컨택 알림은 두고, 채팅 메시지 알림만 읽음 처리한다', async () => {
+      arrangeLeave(makeRoom({ matchId: null, match: null, teamContactId: 'contact-1' }), 1);
+
+      await service.leave(userA, 'room-1', {});
+
+      expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ targetId: 'room-1', businessKey: { startsWith: 'chat-room:' } }),
+      }));
+    });
+
+    it('팀 채팅은 나갈 수 없다 — 팀을 나갈 때 함께 나가고, 알림만 끌 수 있다', async () => {
+      arrangeLeave(makeTeamRoom('team-1'));
+
+      await expect(service.leave(userA, 'room-1', {})).rejects.toMatchObject({
+        response: { code: 'TEAM_CHAT_LEAVE_NOT_ALLOWED' },
+      });
+      expect(prisma.v1ChatRoomParticipant.update).not.toHaveBeenCalled();
+      expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resolve — 나간 방', () => {
+    const arrangeLeftMatchRoom = () => {
+      prisma.v1ChatRoom.findUnique.mockResolvedValue({ id: 'room-1', matchId: 'match-1', status: 'active', createdAt: new Date() });
+      prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: 'participant-a', status: 'left' });
+    };
+
+    it('직접 연 resolve 는 나간 방에 다시 들어간다', async () => {
+      arrangeLeftMatchRoom();
+
+      await service.resolve(userA, { targetType: 'match', targetId: 'match-1' });
+
+      expect(prisma.v1ChatRoomParticipant.update).toHaveBeenCalledWith({
+        where: { id: 'participant-a' },
+        data: expect.objectContaining({ status: 'active', leftAt: null }),
+      });
+    });
+
+    it('keepLeft(화면 진입 때 자동으로 부른 resolve)는 나간 방을 되살리지 않는다', async () => {
+      arrangeLeftMatchRoom();
+
+      await expect(service.resolve(userA, { targetType: 'match', targetId: 'match-1', keepLeft: true }))
+        .resolves.toMatchObject({ roomId: 'room-1', created: false });
+
+      expect(prisma.v1ChatRoomParticipant.update).not.toHaveBeenCalled();
+    });
+
+    it('keepLeft 여도 아직 한 번도 들어가지 않은 방은 만들어 준다', async () => {
+      prisma.v1ChatRoom.findUnique.mockResolvedValue({ id: 'room-1', matchId: 'match-1', status: 'active', createdAt: new Date() });
+      prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue(null);
+
+      await service.resolve(userA, { targetType: 'match', targetId: 'match-1', keepLeft: true });
+
+      expect(prisma.v1ChatRoomParticipant.create).toHaveBeenCalledWith({
+        data: { chatRoomId: 'room-1', userId: userA.id, status: 'active', visibleFromAt: null },
+      });
+    });
   });
 
   // ─── 7. resolve(match): get-or-create 멱등성 ─────────────────────────────────
@@ -1843,6 +1910,31 @@ describe('ChatService', () => {
     expect(prisma.v1Notification.createMany).toHaveBeenCalledWith({
       data: [expect.objectContaining({ recipientUserId: 'user-3', targetType: 'chat', targetId: 'room-1' })],
     });
+  });
+
+  it('sendMessage: 방 알림을 끈 수신자는 알림 행·배지·푸시만 건너뛰고 실시간 메시지는 그대로 받는다', async () => {
+    arrangeTwoRecipients('msg-room-muted', 'quiet', new Date('2026-06-21T10:00:00Z'));
+    const future = new Date(Date.now() + 3_600_000);
+    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([{ userId: 'user-2', mutedUntil: future }, { userId: 'user-3', mutedUntil: null }]);
+
+    await service.sendMessage(userA, 'room-1', { content: 'quiet' });
+
+    expect(realtimeGateway.emitToUser).toHaveBeenCalledWith('user-2', 'chat:message', expect.anything());
+    expect(realtimeGateway.emitToUser).toHaveBeenCalledWith('user-3', 'chat:message', expect.anything());
+    expect(realtimeGateway.emitToUser).not.toHaveBeenCalledWith('user-2', 'notification:new', expect.anything());
+    expect(mergeCalls()[0].slice(1)).toContainEqual(['user-3']);
+    expect(prisma.v1Notification.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ recipientUserId: 'user-3', targetType: 'chat', targetId: 'room-1' })],
+    });
+  });
+
+  it('sendMessage: 알림 끄기 기한이 지난 수신자는 다시 알림을 받는다', async () => {
+    arrangeTwoRecipients('msg-mute-expired', 'again', new Date('2026-06-21T10:00:00Z'));
+    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([{ userId: 'user-2', mutedUntil: new Date(Date.now() - 1_000) }, { userId: 'user-3', mutedUntil: null }]);
+
+    await service.sendMessage(userA, 'room-1', { content: 'again' });
+
+    expect(mergeCalls()[0].slice(1)).toContainEqual(['user-2', 'user-3']);
   });
 
   it('sendMessage: 알림을 받을 사람이 없으면 알림 행도 푸시 일감도 쓰지 않는다', async () => {

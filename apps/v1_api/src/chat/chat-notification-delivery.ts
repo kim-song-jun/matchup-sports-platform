@@ -498,3 +498,25 @@ export class ChatPushDeliveryService {
     }
   }
 }
+
+/**
+ * Reads the leaver's unread chat notifications for the room, so the bell keeps no badge that opens a room they can no
+ * longer enter. A team-contact room's own notifications (`team_contact_*`) share the target and carry no business key,
+ * so only the keyed chat-message rows are read there.
+ */
+export async function readChatNotificationsOnLeave(
+  tx: Pick<Prisma.TransactionClient, 'v1Notification'>,
+  input: { roomId: string; userId: string; isContactRoom: boolean; now: Date },
+): Promise<number> {
+  const { count } = await tx.v1Notification.updateMany({
+    where: {
+      recipientUserId: input.userId,
+      targetType: 'chat',
+      targetId: input.roomId,
+      readAt: null,
+      ...(input.isContactRoom ? { businessKey: { startsWith: CHAT_MESSAGE_KEY_PREFIX } } : {}),
+    },
+    data: { readAt: input.now },
+  });
+  return count;
+}

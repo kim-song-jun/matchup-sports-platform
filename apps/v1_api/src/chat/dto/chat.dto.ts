@@ -29,6 +29,11 @@ export class ResolveChatRoomDto {
 
   @IsUUID()
   targetId!: string;
+
+  /** True for opens the user did not ask for (page-entry resolves): a room the user left stays left. */
+  @IsOptional()
+  @IsBoolean()
+  keepLeft?: boolean;
 }
 
 export class ChatMessagesQueryDto {

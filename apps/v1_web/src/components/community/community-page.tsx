@@ -118,7 +118,12 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
             <div role="status" className="tm-chat-ended-matches-note">진행 중인 채팅방이 없어요.</div>
           ) : null}
           {endedMatches ? <ChatEndedMatches group={endedMatches} selectedRoomId={selectedRoomId} /> : null}
-          {ended?.visible && ended.status === 'loading' ? <PageSkeleton variant="list" /> : null}
+          {ended?.visible && ended.status === 'loading' ? (
+            <section className="tm-chat-section" aria-label="종료된 컨택" aria-busy="true">
+              <div className="tm-chat-section-label" aria-hidden="true">종료된 컨택</div>
+              <ChatRoomRowsSkeleton />
+            </section>
+          ) : null}
           {ended?.visible && ended.status === 'error' ? (
               <ErrorState title="종료된 컨택을 불러오지 못했어요" message={ended.errorMessage ?? '잠시 후 다시 시도해 주세요.'} onRetry={ended.onRetry} retryLabel="다시 불러오기" />
           ) : null}

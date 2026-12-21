@@ -1469,6 +1469,11 @@ describe('ChatListPageClient — 팀컨택 필터·배지', () => {
 
     expect(screen.queryByText('팀컨택 채팅방이 없어요')).not.toBeInTheDocument();
     expect(screen.queryByText(/^채팅방 0$/)).not.toBeInTheDocument();
+    // While archived rooms load, only room-row placeholders appear under the section — not the page skeleton.
+    const loading = screen.getAllByRole('region', { name: '종료된 컨택' })[0];
+    expect(loading).toHaveAttribute('aria-busy', 'true');
+    expect(document.querySelector('.tm-skeleton-page')).toBeNull();
+    expect(loading.querySelectorAll('[aria-hidden="true"] .tm-chat-row')).toHaveLength(3);
   });
 
   it('/chat 에 있는 채로 ?category=team_contact 로 바뀌면 필터가 따라온다', () => {

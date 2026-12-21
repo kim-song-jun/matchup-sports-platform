@@ -355,6 +355,25 @@ describe('채팅방 주소가 카드가 된 글', () => {
     expect(stack.children[0]).toHaveClass('tm-chat-bubble-card');
     expect(container.textContent).not.toContain('/invite/x');
   });
+
+  // The width cap (--tm-chat-bubble-cap) is set on the sender's row and the stack shares that row with the time, so the
+  // stack — not the card — is what shrinks when the row runs short. See chat-share-card-css.test.ts for the CSS side.
+  it.each([
+    ['other', false],
+    ['other', true],
+    ['me', false],
+    ['me', true],
+  ] as const)('%s 쪽 묶음(주소만=%s)은 그 사람의 행 안에서 시각과 한 줄을 나눠 쓴다', (who, textIsAddress) => {
+    const { container } = renderWithClient(<ChatRoomPageView listModel={emptyChatList} model={{ ...emptyRoom, messages: link('우리 팀이에요 /invite/x', { who, textIsAddress }) }} roomId="room-1" />);
+
+    const stack = container.querySelector('.tm-chat-bubble-stack') as HTMLElement;
+    const row = stack.closest(`.tm-chat-message-row-${who}`) as HTMLElement;
+    expect(row).toBe(stack.parentElement);
+    const time = row.querySelector('time') as HTMLElement;
+    expect(time).toBeInTheDocument();
+    expect(time.parentElement === row || time.parentElement?.parentElement === row).toBe(true);
+    expect(stack.contains(time)).toBe(false);
+  });
 });
 
 describe('채팅방 연달아 보낸 공유 카드', () => {

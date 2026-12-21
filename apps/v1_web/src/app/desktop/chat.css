@@ -119,12 +119,12 @@
     border-radius: 0;
   }
 
-  .tm-chat-bubble {
-    max-width: 380px;
+  .tm-chat-message-row-other {
+    --tm-chat-bubble-cap: 380px;
   }
 
-  .tm-chat-bubble-me {
-    max-width: 340px;
+  .tm-chat-message-row-me {
+    --tm-chat-bubble-cap: 340px;
   }
 
   /* 컴포저 좌우 패딩 = 스레드 좌우 패딩(24px), 말풍선과 입력창의 시작선을 맞춘다.

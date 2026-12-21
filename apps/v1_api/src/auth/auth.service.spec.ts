@@ -633,7 +633,7 @@ describe('AuthService', () => {
         const error = await service.register(registerInput({ phone, phoneProofToken: validToken() })).catch((e) => e);
 
         expect(error).toBeInstanceOf(ConflictException);
-        expect(error.getResponse()).toEqual({ code: 'PHONE_CONFLICT', message: 'Phone is already registered' });
+        expect(error.getResponse()).toEqual({ code: 'PHONE_CONFLICT', message: '이미 가입된 휴대폰 번호예요.' });
       });
 
       it('이메일 유일 제약 위반은 PHONE_CONFLICT 로 바꾸지 않는다', async () => {
@@ -746,6 +746,30 @@ describe('AuthService', () => {
     expect(loginSecurity.record).toHaveBeenCalledWith('failed', expect.any(Object));
     expect(loginSecurity.record).not.toHaveBeenCalledWith('success', expect.any(Object));
     expect(loginStepUp.start).not.toHaveBeenCalled();
+  });
+
+  it('login: 없는 이메일과 틀린 비밀번호는 한 글자도 다르지 않은 같은 응답으로 거절한다', async () => {
+    const hash = await hashPassword('CorrectPass1!');
+    const refusal = async (identity: unknown, email: string) => {
+      prisma.v1AuthIdentity.findUnique.mockResolvedValue(identity);
+      const error = await service.login({ email, password: 'WrongPass999!' }, CLIENT).catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(UnauthorizedException);
+      return (error as UnauthorizedException).getResponse();
+    };
+
+    const unknownEmail = await refusal(null, 'ghost@teameet.v1');
+    const wrongPassword = await refusal(
+      {
+        id: 'identity-1',
+        passwordHash: hash,
+        status: 'active',
+        user: { id: 'user-1', email: 'user@teameet.v1', accountStatus: 'active', onboardingStatus: 'completed', createdAt: NOW, updatedAt: NOW },
+      },
+      'user@teameet.v1',
+    );
+
+    expect(wrongPassword).toEqual(unknownEmail);
+    expect(unknownEmail).toEqual({ code: 'UNAUTHENTICATED', message: '이메일 또는 비밀번호가 맞지 않아요.' });
   });
 
   it('login: 맞는 비밀번호는 성공으로 기록하고 공격 감지를 예약하지 않는다', async () => {

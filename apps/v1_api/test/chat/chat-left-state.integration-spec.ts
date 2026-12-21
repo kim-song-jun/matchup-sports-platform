@@ -189,6 +189,39 @@ describe('chat participant state across leaving, removal, re-approval and empty 
       expect(await unreadRows(ids.a, contactRoomId)).toBe(1);
     });
 
+    it('waits for a send in flight and leaves the bell unread when that send left a message visible', async () => {
+      const contact = await prisma.v1TeamContact.create({ data: {
+        fromTeamId: ids.team, toTeamId: secondTeamId, requestedByUserId: ids.a, message: '진행 중인 전송', status: 'requested',
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
+      } });
+      const busyRoomId = (await prisma.v1ChatRoom.create({ data: {
+        teamContactId: contact.id, lastMessageAt: new Date('2026-01-02T00:00:00Z'),
+        participants: { create: [ids.a, ids.outsider].map((userId) => ({ userId, visibleFromAt: new Date('2020-01-01') })) },
+      } })).id;
+      await prisma.v1Notification.create({ data: { recipientUserId: ids.outsider, targetType: 'chat', targetId: busyRoomId, title: '컨택 알림' } });
+
+      let lockTaken!: () => void;
+      let release!: () => void;
+      const locked = new Promise<void>((resolve) => { lockTaken = resolve; });
+      const released = new Promise<void>((resolve) => { release = resolve; });
+      const inFlightSend = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM v1_chat_rooms WHERE id = ${busyRoomId} FOR UPDATE`;
+        await tx.v1ChatMessage.create({ data: { chatRoomId: busyRoomId, senderUserId: ids.b, body: '아직 커밋되지 않은 메시지' } });
+        lockTaken();
+        await released;
+      }, { timeout: 30_000, maxWait: 10_000 });
+      await locked;
+      const opening = http().get(`/api/v1/chat/rooms/${busyRoomId}/messages`).set('x-v1-user-id', ids.outsider).then((res) => res);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      release();
+      await inFlightSend;
+      const page = await opening;
+
+      expect(page.status).toBe(200);
+      expect(page.body.data.items).toEqual([]);
+      expect(await unreadRows(ids.outsider, busyRoomId)).toBe(1);
+    });
+
     it('a viewer who sees messages is not read by merely listing them — the read marker does that', async () => {
       const page = await messages(ids.a);
 

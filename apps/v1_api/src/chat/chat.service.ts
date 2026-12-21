@@ -376,9 +376,9 @@ export class ChatService {
     const limit = Math.min(Math.max(query.limit ?? 30, 1), 100);
     const direction = query.direction ?? 'before';
     const order = direction === 'after' ? 'asc' : 'desc';
-    const opened = new Date();
+    const visibleWhere: Prisma.V1ChatMessageWhereInput = { chatRoomId: roomId, sentAt: { gte: visibleFromAt }, senderUser: chatVisibleUserWhere(user.id) };
     const readPage = () => this.prisma.v1ChatMessage.findMany({
-      where: { chatRoomId: roomId, sentAt: { gte: visibleFromAt }, senderUser: chatVisibleUserWhere(user.id) },
+      where: visibleWhere,
       include: {
         attachmentAsset: { select: { url: true, originalName: true, byteSize: true, mimeType: true } },
         senderUser: {
@@ -410,9 +410,14 @@ export class ChatService {
     const pageItems = messages.slice(0, limit);
     const hasNext = messages.length > limit;
     // Nothing visible means no message id for a read marker, so the room's bell rows (a contact room whose only message
-    // is from a blocked sender) would never be read. Opening the room is what tapping them does.
+    // is from a blocked sender) would never be read. Opening the room is what tapping them does. The room lock waits for
+    // a send that was in flight during the page read, and the read happens only if that send left nothing visible.
     if (pageItems.length === 0 && !query.cursor) {
-      const count = await readRoomChatNotifications(this.prisma, { roomId, userId: user.id, now: new Date(), createdUpTo: opened });
+      const count = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM v1_chat_rooms WHERE id = ${roomId} FOR UPDATE`;
+        if (await tx.v1ChatMessage.findFirst({ where: visibleWhere, select: { id: true } })) return 0;
+        return readRoomChatNotifications(tx, { roomId, userId: user.id, now: new Date() });
+      });
       this.announceNotificationsRead(user.id, roomId, count);
     }
     const senderUserIds = [...new Set(pageItems.filter((message) => message.messageType !== 'system').map((message) => message.senderUserId))];

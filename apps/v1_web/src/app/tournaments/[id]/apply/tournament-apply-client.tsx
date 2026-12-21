@@ -41,6 +41,7 @@ import {
   firstUnblockedTeam,
   getTournamentTeamEmptyState,
   resolveTeamGenderBlock,
+  teamGenderBlockCue,
   type TeamGenderBlock,
 } from '@/lib/tournament-team-eligibility';
 import {
@@ -334,7 +335,7 @@ function DesktopRailSummary({
 
 /* ── Step 1: Team selection ── */
 
-type TeamGenderNoticeProps = { title: string; detail: string; settingsHref?: string };
+type TeamGenderNoticeProps = { title: string; detail: string; settingsHref?: string; cue?: string };
 
 /** Id the disabled 다음 buttons point at (aria-describedby) while a gender notice explains why they are off. */
 const TEAM_BLOCK_NOTICE_ID = 'apply-team-block';
@@ -419,7 +420,7 @@ function TeamSelectStep({
   const revealSelectedTeam = () => {
     const radio = listRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
     if (!radio) return;
-    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // jsdom has no layout, so scrollIntoView does not exist there.
     radio.scrollIntoView?.({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
     radio.focus({ preventScroll: true });
@@ -474,13 +475,19 @@ function TeamSelectStep({
                 background: 'var(--grey50)',
               }}
             >
-              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text-muted)' }}>
-                선택한 팀: <strong style={{ color: 'var(--text-strong)', fontWeight: 700 }}>{selectedTeam.name}</strong>
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 4, color: 'var(--text-muted)' }}>
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  선택한 팀: <strong style={{ color: 'var(--text-strong)', fontWeight: 700 }}>{selectedTeam.name}</strong>
+                </span>
+                {teamGenderNotice?.cue ? (
+                  <span style={{ flexShrink: 0, whiteSpace: 'nowrap', color: 'var(--orange700)', fontWeight: 700 }}>· {teamGenderNotice.cue}</span>
+                ) : null}
               </span>
               <button
                 type="button"
                 className="tm-btn tm-btn-sm tm-btn-neutral"
                 aria-label={`선택한 팀 ${selectedTeam.name} 바꾸기`}
+                aria-describedby={teamGenderNotice ? TEAM_BLOCK_NOTICE_ID : undefined}
                 onClick={revealSelectedTeam}
               >
                 바꾸기
@@ -2010,6 +2017,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
                     teamGenderBlock && selectedTeam
                       ? {
                           ...describeTeamGenderBlock(teamGenderBlock, competitionNoun),
+                          cue: teamGenderBlockCue(teamGenderBlock),
                           settingsHref: `/teams/${selectedTeam.teamId}/edit`,
                         }
                       : null

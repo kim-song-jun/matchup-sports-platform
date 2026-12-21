@@ -51,6 +51,11 @@ export function firstUnblockedTeam<T extends Pick<V1MyTeam, 'genderRule'>>(
   return teams.find((team) => resolveTeamGenderBlock(genderCategory, team.genderRule) === null);
 }
 
+/** Short label for a space-poor row (apply summary); `describeTeamGenderBlock` carries the full reason. */
+export function teamGenderBlockCue(block: TeamGenderBlock): string {
+  return block.kind === 'unset' ? '성별 설정 필요' : '부문이 맞지 않아요';
+}
+
 export function describeTeamGenderBlock(block: TeamGenderBlock, noun: string): { title: string; detail: string } {
   if (block.kind === 'unset') {
     return {

@@ -6,6 +6,7 @@ import {
   firstUnblockedTeam,
   getTournamentTeamEmptyState,
   resolveTeamGenderBlock,
+  teamGenderBlockCue,
 } from './tournament-team-eligibility';
 
 function team(teamId: string, sportId: string): V1MyTeam {
@@ -112,6 +113,13 @@ describe('describeTeamGenderBlock', () => {
     expect(describeTeamGenderBlock({ kind: 'mismatch', requiredGender: 'male' }, '리그').title).toBe(
       '남성부 리그에는 여성팀이 신청할 수 없어요.',
     );
+  });
+});
+
+describe('teamGenderBlockCue', () => {
+  it('성별을 정하지 않은 팀과 부문이 맞지 않는 팀을 다른 말로 줄여 가리킨다', () => {
+    expect(teamGenderBlockCue({ kind: 'unset' })).toBe('성별 설정 필요');
+    expect(teamGenderBlockCue({ kind: 'mismatch', requiredGender: 'female' })).toBe('부문이 맞지 않아요');
   });
 });
 

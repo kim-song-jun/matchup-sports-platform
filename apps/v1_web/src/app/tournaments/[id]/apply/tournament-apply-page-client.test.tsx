@@ -1493,6 +1493,7 @@ describe('TournamentApplyPageClient GA events', () => {
       };
       const summary = () => screen.queryByText(/선택한 팀:/);
       const scrollIntoView = vi.fn();
+      const originalMatchMedia = window.matchMedia;
 
       beforeEach(() => {
         scrollIntoView.mockReset();
@@ -1501,7 +1502,7 @@ describe('TournamentApplyPageClient GA events', () => {
 
       afterEach(() => {
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-        Reflect.deleteProperty(window, 'matchMedia');
+        window.matchMedia = originalMatchMedia;
       });
 
       it('12팀 중 12번째가 자동으로 골라져도 목록 위에 「선택한 팀: 이름」이 있고, 모바일·태블릿에서만 보인다', async () => {
@@ -1561,14 +1562,62 @@ describe('TournamentApplyPageClient GA events', () => {
         expect(summary()).toBe(line);
       });
 
-      it('대조군 — 팀이 몇 개 안 되면 한눈에 보이므로 줄을 더하지 않는다', async () => {
+      // 경계: 5팀부터 줄이 있고 4팀까지는 없다 — 고른 팀이 마지막 칸이어도 같다.
+      it.each([
+        [4, false],
+        [5, true],
+      ])('팀이 %i개이고 마지막 팀이 골라졌을 때 줄이 있는가: %s', async (count, hasRow) => {
         arrange('mixed');
-        longList(4, [4]);
+        longList(count, [count]);
 
         render(<TournamentApplyPageClient tournamentId="tournament-1" />);
 
-        await waitFor(() => expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(/성수 4군/));
-        expect(summary()).toBeNull();
+        await waitFor(() => expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(new RegExp(`성수 ${count}군`)));
+        if (hasRow) expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${count}군`);
+        else expect(summary()).toBeNull();
+      });
+
+      describe('고른 팀이 막힌 팀이면 줄에서도 알리고 같은 안내로 잇는다', () => {
+        /** 자동으로 골라진 팀(`initial`)을 확인한 뒤 `teamNumber` 팀을 직접 누른다. */
+        const pick = async (teamNumber: number, initial = 6) => {
+          render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+          await waitFor(() => expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${initial}군`));
+          fireEvent.click(screen.getByRole('radio', { name: new RegExp(`성수 ${teamNumber}군`) }));
+          await waitFor(() => expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${teamNumber}군`));
+        };
+
+        it('성별을 정하지 않은 팀 — 「성별 설정 필요」와 바꾸기 버튼의 설명', async () => {
+          arrange('mixed');
+          longList(6, [6]);
+          await pick(2);
+
+          const row = summary()!.parentElement!;
+          expect(row).toHaveTextContent('· 성별 설정 필요');
+          // 색만으로 알리지 않는다 — 글자가 본문이고 경고 색을 더한다.
+          expect(within(row).getByText('· 성별 설정 필요')).toHaveStyle({ color: 'var(--orange700)' });
+          const change = screen.getByRole('button', { name: /^선택한 팀 성수 2군 바꾸기/ });
+          expect(change).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
+        });
+
+        it('부문이 맞지 않는 팀 — 다른 말로 알린다', async () => {
+          arrange('female');
+          longList(6, [6]);
+          TEAM_GENDER['team-2'] = '남';
+          await pick(2);
+
+          expect(summary()!.parentElement).toHaveTextContent('· 부문이 맞지 않아요');
+          expect(summary()!.parentElement).not.toHaveTextContent('성별 설정 필요');
+          expect(screen.getByRole('button', { name: /^선택한 팀 성수 2군 바꾸기/ })).toHaveAccessibleDescription(/여성부/);
+        });
+
+        it('대조군 — 신청할 수 있는 팀이면 표시도 설명도 없다', async () => {
+          arrange('mixed');
+          longList(6, [2, 6]);
+          await pick(6, 2);
+
+          expect(summary()!.parentElement).not.toHaveTextContent('·');
+          expect(screen.getByRole('button', { name: /^선택한 팀 성수 6군 바꾸기/ })).not.toHaveAttribute('aria-describedby');
+        });
       });
 
       it('대조군 — 고른 팀이 없으면(모두 막힘) 줄도 없고 이유 안내만 있다', async () => {

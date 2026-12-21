@@ -57,8 +57,15 @@ describe('전술보드 대기 줄 — 데스크톱 두 칸 (실제 배치는 alp
 
   it('칩 간격이 좁아져 한 칸에 8명과 제목이 코트 높이 안에 든다', () => {
     const chipGap = Number(/^(\d+)px$/.exec(prop(rule(desktopBlock, '  .tm-waiting-rail[data-groups="two"]'), '--tm-waiting-chip-gap') ?? '')?.[1]);
-    const [, ...terms] = /calc\(100dvh((?: - \d+px)+)\)/.exec(tournamentsCss)!;
-    const chrome = (terms[0].match(/\d+/g) ?? []).reduce((sum, n) => sum + Number(n), 0);
+    const pitchHeight = /--tm-pitch-max-h:\s*clamp\(\s*\d+px,\s*calc\(100dvh((?: - (?:\d+px|var\(--[\w-]+\)))+)\)/.exec(tournamentsCss)?.[1];
+    expect(pitchHeight, '--tm-pitch-max-h 의 calc(100dvh - …) 를 찾지 못했다').toBeDefined();
+    // 데스크톱 머리줄 높이 같은 var() 항은 globals.css 의 토큰 값으로 풀어서 더한다.
+    const chrome = [...pitchHeight!.matchAll(/(\d+)px|var\((--[\w-]+)\)/g)].reduce((sum, [, px, token]) => {
+      if (px) return sum + Number(px);
+      const resolved = new RegExp(`${token}:\\s*(\\d+)px;`).exec(globalsCss)?.[1];
+      expect(resolved, `${token} 값을 globals.css 에서 찾지 못했다`).toBeDefined();
+      return sum + Number(resolved);
+    }, 0);
     const courtAt900 = 900 - chrome;
     const heading = 16 + 8; // tm-text-caption 줄 높이 + 제목 아래 여백
     expect(8 * 44 + 7 * chipGap + heading).toBeLessThanOrEqual(courtAt900);

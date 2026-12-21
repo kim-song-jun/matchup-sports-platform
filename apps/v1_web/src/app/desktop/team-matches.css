@@ -184,7 +184,7 @@
   /* Right column: sticky — host-team card + CTA card */
   .tm-team-match-detail-right {
     position: sticky;
-    top: 88px; /* 64px nav + 24px breathing */
+    top: calc(var(--v1-desktop-nav-height) + 24px); /* nav + 24px breathing */
     min-width: 0;
     display: flex;
     flex-direction: column;

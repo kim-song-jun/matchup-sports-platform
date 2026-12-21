@@ -28,7 +28,7 @@
  *
  * .tm-tournament-rail
  *   Right sticky panel within .tm-tournament-detail-grid. Mobile: static block.
- *   Desktop ≥1024: position sticky, top 88px (64px nav + 24px breathing).
+ *   Desktop ≥1024: position sticky, top nav height + 24px breathing.
  *
  * .tm-tournament-bleed
  *   A child of any tournament grid that must span the full width.
@@ -178,7 +178,7 @@
 @media (min-width: 1024px) {
   .tm-tournament-detail-aside {
     position: sticky;
-    top: 88px; /* 64px desktop nav + 24px breathing */
+    top: calc(var(--v1-desktop-nav-height) + 24px); /* desktop nav + 24px breathing */
     margin-top: 0;
     padding: 0;
     gap: 20px;
@@ -264,7 +264,7 @@
   /* Right column (desktop only — .tm-show-desktop or explicit display). */
   .tm-tournament-form-rail {
     position: sticky;
-    top: 88px;
+    top: calc(var(--v1-desktop-nav-height) + 24px);
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius-container);
@@ -850,7 +850,7 @@
    * 들어오도록 한다(모바일/태블릿은 건드리지 않음 — 그쪽은 스크롤이 기본 탐색이라
    * 이 문제가 없다).
    *
-   * 고정 비율(dvh)만 쓰면 뷰포트가 낮을수록 위쪽 고정 chrome(데스크톱 nav 64px +
+   * 고정 비율(dvh)만 쓰면 뷰포트가 낮을수록 위쪽 고정 chrome(데스크톱 nav +
    * 하단 고정 CTA 87px + 헤더·카드·섹션타이틀 ~304px)이 차지하는 "비율"이 커져
    * 똑같은 dvh 비율로는 짧은 뷰포트에서 다시 겹친다 — calc로 그 고정 chrome을
    * 뷰포트 높이에서 직접 빼서 뷰포트 높이와 무관하게 항상 CTA 위에서 끝나도록
@@ -864,7 +864,7 @@
        빼고 폭을 거기에 연동해, 높이가 잘리는 만큼 폭도 함께 줄어 비율이 항상 유지되게
        한다. 폭은 인라인 style 이 var(--tm-pitch-max-width) 로 읽어 간다 — 인라인이
        클래스보다 우선하므로 CSS 가 값을 넘겨주는 형태여야 덮어쓸 수 있다. */
-    --tm-pitch-max-h: clamp(260px, calc(100dvh - 64px - 304px - 87px - 24px), 560px);
+    --tm-pitch-max-h: clamp(260px, calc(100dvh - var(--v1-desktop-nav-height) - 304px - 87px - 24px), 560px);
     --tm-pitch-max-width: min(420px, calc(var(--tm-pitch-max-h) / 1.54412));
     /* 풋살 코트(1:2, 전술보드)도 같은 높이 상한에 폭을 묶는다. 인라인 flex-basis 가 읽는다. */
     --tm-court-max-width: min(320px, calc(var(--tm-pitch-max-h) / 2));

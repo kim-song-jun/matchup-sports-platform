@@ -291,8 +291,8 @@ html[data-v1-session="member"][data-home-featured="unknown"]:not([data-home-hold
     min-width: 0;
     /* Stick to viewport top when scrolling long content */
     position: sticky;
-    top: 88px; /* 64px nav + 24px breathing room */
-    max-height: calc(100dvh - 100px);
+    top: calc(var(--v1-desktop-nav-height) + 24px); /* nav + 24px breathing room */
+    max-height: calc(100dvh - var(--v1-desktop-nav-height) - 36px);
     overflow-y: auto;
     /* Subtle scroll without visible scrollbar chrome */
     scrollbar-width: none;

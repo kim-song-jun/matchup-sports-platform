@@ -1286,3 +1286,85 @@ describe('로그인 하단 링크 누름 영역 간격', () => {
     expect(marginTop('.tm-auth-business-link')).toBeGreaterThanOrEqual(16);
   });
 });
+
+// jsdom 은 미디어 쿼리·레이아웃을 계산하지 못한다. 대신 실제 _shell.css 의 데스크톱 규칙이 어떤 DOM 에 매칭되는지와
+// 값을 본다. 콘텐츠 영역이 한 화면 높이를 보장해야, 첫 그림 뒤 데이터가 늘어날 때 화면 안에 있던 푸터가 밀려나지 않는다.
+describe('desktop shell — content area keeps the footer below the first screen', () => {
+  const MIN_HEIGHT = 'calc(100dvh - var(--member-access-height, 0px) - var(--v1-desktop-nav-height))';
+  const NAV_TOKEN = 'var(--v1-desktop-nav-height)';
+  const isDesktopMedia = (node: postcss.Container | postcss.Document | undefined) =>
+    node?.type === 'atrule' && /min-width:\s*1024px/.test((node as postcss.AtRule).params);
+
+  const desktopRules: postcss.Rule[] = [];
+  postcss.parse(desktopShellCss).walkRules((rule) => {
+    if (isDesktopMedia(rule.parent)) desktopRules.push(rule);
+  });
+  const declared = (rule: postcss.Rule, property: string) =>
+    rule.nodes.filter((node): node is postcss.Declaration => node.type === 'decl' && node.prop === property).map((node) => node.value.trim());
+  const ruleFor = (selector: string) => desktopRules.find((rule) => rule.selectors.includes(selector));
+
+  const minHeightOf = (element: Element) =>
+    desktopRules
+      .filter((rule) => rule.selectors.some((selector) => selector.includes('.tm-scroll-area') && element.matches(selector)))
+      .flatMap((rule) => declared(rule, 'min-height'));
+  const frame = (frameClass: string, inner = '<p>content</p>') =>
+    `<div class="tm-app-frame ${frameClass}"><main class="tm-scroll-area">${inner}</main></div>`;
+  const scrollArea = () => document.querySelector('.tm-scroll-area')!;
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('fills one screen below the nav in every app frame variant, on desktop widths only', () => {
+    expect(ruleFor('.tm-app-frame > .tm-scroll-area:not(:has(.tm-chat-room))')).toBeDefined();
+    for (const frameClass of ['', 'tm-app-frame-no-topbar', 'tm-app-frame-no-bottom']) {
+      document.body.innerHTML = frame(frameClass);
+      expect(minHeightOf(scrollArea()).at(-1), frameClass).toBe(MIN_HEIGHT);
+    }
+
+    // The mobile scroller is absolutely positioned: outside the desktop media only the base reset applies.
+    document.body.innerHTML = frame('');
+    expect(declaredValues(scrollArea(), 'min-height', '.tm-scroll-area').at(-1)).toBe('0');
+  });
+
+  it('only sizes the content area that is a direct child of the app frame', () => {
+    document.body.innerHTML = '<div class="tm-app-frame"><div class="wrapper"><main class="tm-scroll-area"></main></div></div>';
+
+    expect(minHeightOf(scrollArea()).at(-1)).toBe('0');
+  });
+
+  it('subtracts the admin banner height from the content area exactly as the frame does', () => {
+    const memberAccessCss = readFileSync(resolve(process.cwd(), 'src/components/admin/member-access.css'), 'utf8');
+    const banner = 'var(--member-access-height, 0px)';
+    const frameMinHeight = memberAccessCss.match(/html\[data-member-access\]\s+\.tm-app-frame\s*\{[^}]*min-height:\s*([^;]+);/)?.[1];
+
+    expect(frameMinHeight).toBe(`calc(100dvh - ${banner})`);
+    expect(MIN_HEIGHT).toContain(banner);
+  });
+
+  it('leaves the chat room to size itself', () => {
+    document.body.innerHTML = frame('tm-app-frame-no-bottom', '<section class="tm-chat-room"></section>');
+
+    expect(minHeightOf(scrollArea()).at(-1)).toBe('0');
+  });
+
+  it('does not reach scroll containers outside the app frame (admin shell, auth frame)', () => {
+    for (const html of [
+      '<div class="tm-admin-shell"><main class="tm-scroll-area"></main></div>',
+      '<div class="tm-auth-frame"><div class="tm-scroll-area"></div></div>',
+      '<main class="tm-scroll-area"></main>',
+    ]) {
+      document.body.innerHTML = html;
+      expect(minHeightOf(scrollArea()).at(-1), html).toBe('0');
+    }
+  });
+
+  it('subtracts the same nav height the frame reserves and the nav occupies', () => {
+    const navHeight = globalsCss.match(/--v1-desktop-nav-height:\s*([^;]+);/)?.[1];
+    expect(navHeight).toBe('64px');
+
+    // If these drifted apart the footer would no longer start exactly at the fold.
+    expect(declared(ruleFor('.tm-app-frame')!, 'padding-top')).toEqual([NAV_TOKEN]);
+    expect(declared(ruleFor('.tm-desktop-nav')!, 'height')).toEqual([NAV_TOKEN]);
+  });
+});

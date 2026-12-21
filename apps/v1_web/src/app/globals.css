@@ -299,6 +299,8 @@
   --v1-app-chrome-frame-width: 480px;
   --v1-shell-wide-frame-width: 480px;
   --v1-shell-topbar-height: 56px;
+  /* Height of the fixed desktop nav (>=1024px); the app frame reserves the same space above its content. */
+  --v1-desktop-nav-height: 64px;
   --v1-shell-wide-topbar-height: 58px;
   --v1-shell-bottom-nav-height: 74px;
   --v1-shell-wide-bottom-nav-height: 76px;
@@ -8550,7 +8552,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
  * 콘텐츠만큼 계속 자라 스레드가 스크롤러가 되지 못한다. 래퍼와 채팅방 사이의 pane 들은
  * display:contents 라 박스가 없어, 이 래퍼가 곧 채팅방의 퍼센트 기준이다.
  * 데스크톱(≥1024px)은 스크롤 영역이 static·height:auto 라 이 100% 도 auto 가 되고, 채팅방
- * 높이는 .tm-chat-desktop-workspace 의 calc(100dvh - 112px) 가 정한다 — 실측 1440 에서 변화 0.
+ * 높이는 .tm-chat-desktop-workspace 의 calc(100dvh - nav - 위 여백 - 아래 패딩) 이 정한다 — 실측 1440 에서 변화 0.
  */
 .tm-scroll-area > .tm-page-transition-enter:has(.tm-chat-room) {
   height: 100%;

@@ -164,6 +164,35 @@ describe('chat list: ended match group', () => {
     expect(inGroup().getByRole('button', { name: '펼치기' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('shows only room-row placeholders inside the group while its rooms load, and no page-level skeleton', async () => {
+    let release = () => {};
+    server$.endedGate = new Promise<void>((resolve) => { release = resolve; });
+    const { pane, group, inGroup } = await mountList();
+    await pane.findByRole('heading', { name: '끝난 매치 3' });
+    expect(group()).not.toHaveAttribute('aria-busy');
+
+    fireEvent.click(inGroup().getByRole('button', { name: '펼치기' }));
+
+    await waitFor(() => expect(group()).toHaveAttribute('aria-busy', 'true'));
+    const region = group()!;
+    // The page skeleton is a search bar, chips and cards; none of that belongs inside the group or anywhere on the list.
+    expect(region.querySelector('.tm-skeleton-page')).toBeNull();
+    expect(region.closest('.tm-chat-mobile-pane')?.querySelector('.tm-skeleton-page')).toBeNull();
+    const placeholders = [...region.querySelectorAll('.tm-chat-row')];
+    expect(placeholders).toHaveLength(3);
+    for (const placeholder of placeholders) {
+      expect(placeholder.closest('[aria-hidden="true"]')).not.toBeNull();
+      expect(placeholder.querySelectorAll('.tm-skeleton').length).toBeGreaterThan(0);
+    }
+    expect(inGroup().getByRole('heading', { name: '끝난 매치 3' })).toBeVisible();
+    expect(inGroup().getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
+
+    release();
+    await waitFor(() => expect(inGroup().getAllByRole('link')).toHaveLength(3));
+    expect(group()).not.toHaveAttribute('aria-busy');
+    expect(group()!.querySelector('.tm-skeleton')).toBeNull();
+  });
+
   it('keeps the swipe actions on an ended row', async () => {
     const { pane, inGroup } = await mountList();
     await pane.findByRole('heading', { name: '끝난 매치 3' });

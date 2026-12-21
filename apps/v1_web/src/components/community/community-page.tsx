@@ -914,12 +914,34 @@ function ChatThreadSkeleton() {
   );
 }
 
+const ROOM_ROW_SKELETON_COUNT = 3;
+
+/** Placeholders shaped like `ChatRoomRow`, for a group whose header is already on screen while its rooms load. */
+function ChatRoomRowsSkeleton() {
+  return (
+    <div className="tm-chat-card-stack" aria-hidden="true">
+      {Array.from({ length: ROOM_ROW_SKELETON_COUNT }, (_, index) => (
+        <div key={index} className="tm-chat-row">
+          <div className="tm-chat-row-main">
+            <div className="tm-skeleton" style={{ width: 46, height: 46, borderRadius: 'var(--radius-container)', flex: '0 0 auto' }} />
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="tm-skeleton" style={{ width: '55%', height: 16, borderRadius: 'var(--radius-chip)' }} />
+              <div className="tm-skeleton" style={{ width: '80%', height: 12, borderRadius: 'var(--radius-tight)' }} />
+            </div>
+            <div className="tm-skeleton" style={{ width: 36, height: 12, borderRadius: 'var(--radius-tight)', flex: '0 0 auto' }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Match rooms that are over and quiet: a header with the count and an expand button, the rooms below only when open. */
 function ChatEndedMatches({ group, selectedRoomId }: { group: NonNullable<ChatListViewModel['endedMatches']>; selectedRoomId?: string }) {
   const headingId = useId();
   const panelId = useId();
   return (
-    <section className="tm-chat-ended-matches" aria-labelledby={headingId}>
+    <section className="tm-chat-ended-matches" aria-labelledby={headingId} aria-busy={group.visible && group.status === 'loading' ? true : undefined}>
       <div className="tm-chat-ended-matches-head">
         <h2 id={headingId} className="tm-chat-section-label">끝난 매치 {group.count}</h2>
         <button
@@ -935,7 +957,7 @@ function ChatEndedMatches({ group, selectedRoomId }: { group: NonNullable<ChatLi
       </div>
       <p className="tm-chat-ended-matches-note">경기가 끝나거나 취소된 방이에요. 새 메시지가 오면 위로 올라가요.</p>
       <div id={panelId}>
-        {group.visible && group.status === 'loading' ? <PageSkeleton variant="list" /> : null}
+        {group.visible && group.status === 'loading' ? <ChatRoomRowsSkeleton /> : null}
         {group.visible && group.status === 'error' ? (
           <ErrorState title="끝난 매치를 불러오지 못했어요" message={group.errorMessage ?? '잠시 후 다시 시도해 주세요.'} onRetry={group.onRetry} retryLabel="다시 불러오기" />
         ) : null}

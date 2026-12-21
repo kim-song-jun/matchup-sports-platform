@@ -1368,6 +1368,7 @@ describe('ChatListPageClient — 취소된 개인매치 배지', () => {
     teamContact: null,
     linkedTarget: { type: 'match' as const, id: `m-${id}`, title, route: `/matches/m-${id}` },
     linkedTargetCancelled,
+    createdAt: '2026-12-01T00:00:00.000Z',
     lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
   });
 
@@ -1406,7 +1407,7 @@ describe('ChatListPageClient — 팀컨택 필터·배지', () => {
       fromTeam: { id: 'team-a', name: '가팀' }, toTeam: { id: 'team-b', name: '나팀' },
     },
     linkedTarget: { type: 'team_contact' as const, id: 'c1', title: '가팀', route: '/teams/team-a' },
-    lastMessage: null, unreadCount: 1, pinned: false, muted: false, mutedUntil: null,
+    createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 1, pinned: false, muted: false, mutedUntil: null,
   });
 
   beforeEach(() => {

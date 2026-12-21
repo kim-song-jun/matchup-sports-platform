@@ -2636,6 +2636,8 @@ export type V1ChatRoom = {
   };
   /** 연결된 개인매치가 취소됐으면 true(그 외·다른 방 종류는 false). */
   linkedTargetCancelled: boolean;
+  /** The list's second order key after the last message time: newest created first. */
+  createdAt: string;
   lastMessage: {
     messageId: string;
     contentPreview: string;

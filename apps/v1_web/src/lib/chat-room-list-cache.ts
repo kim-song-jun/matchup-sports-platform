@@ -18,14 +18,22 @@ export function listedRooms(data: unknown): V1ChatRoom[] {
   return isRoomListPage(data) ? data.items : [];
 }
 
-/** Where the server's list order (newest last message first, rooms without one last) puts `room` among a page's rows. */
-export function recencyIndex(rows: readonly V1ChatRoom[], room: V1ChatRoom): number {
+/**
+ * Whether the server's list order puts `a` before `b`: newest last message first (rooms without one last), then newest
+ * created, then the higher room id. The last message's time stands in for the room's `lastMessageAt`.
+ */
+function listsBefore(a: V1ChatRoom, b: V1ChatRoom): boolean {
   const sentAt = (row: V1ChatRoom) => (row.lastMessage ? Date.parse(row.lastMessage.sentAt) : null);
-  const time = sentAt(room);
-  const index = rows.findIndex((row) => {
-    const other = sentAt(row);
-    return other === null ? time !== null : time !== null && time > other;
-  });
+  const [aSent, bSent] = [sentAt(a), sentAt(b)];
+  if (aSent !== bSent) return aSent !== null && (bSent === null || aSent > bSent);
+  const [aCreated, bCreated] = [Date.parse(a.createdAt), Date.parse(b.createdAt)];
+  if (aCreated !== bCreated) return aCreated > bCreated;
+  return a.roomId > b.roomId;
+}
+
+/** Where the server's list order puts `room` among a page's rows. */
+export function recencyIndex(rows: readonly V1ChatRoom[], room: V1ChatRoom): number {
+  const index = rows.findIndex((row) => listsBefore(room, row));
   return index === -1 ? rows.length : index;
 }
 

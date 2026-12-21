@@ -70,6 +70,7 @@ function chatRoom(index: number) {
     teamContact: null,
     linkedTarget: { type: null, id: null, title: '', route: null },
     linkedTargetCancelled: false,
+    createdAt: '2026-12-01T00:00:00.000Z',
     lastMessage: { messageId: `m-${index}`, contentPreview: '안녕하세요', sentAt: new Date(Date.UTC(2026, 0, 1, index)).toISOString() },
     unreadCount: 0,
     pinned: false,

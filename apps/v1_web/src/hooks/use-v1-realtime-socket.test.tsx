@@ -744,6 +744,7 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     return {
       roomId, roomType: 'team', title: roomId, status: 'active', teamContact: null,
       linkedTarget: { type: 'team', id: 'team-1', title: roomId, route: null }, linkedTargetCancelled: false,
+      createdAt: '2026-12-01T00:00:00.000Z',
       lastMessage: { messageId: lastId, contentPreview: lastId, sentAt }, unreadCount, pinned: false, muted: false, canLeave: false,
     };
   }

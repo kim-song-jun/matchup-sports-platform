@@ -7025,6 +7025,7 @@ Response data:
       "title": "string",
       "status": "active | archived | expired",
       "linkedTarget": { "type": "match | team_match", "id": "uuid", "title": "string" },
+      "createdAt": "datetime",
       "lastMessage": { "messageId": "uuid", "contentPreview": "string", "sentAt": "datetime" } | null,
       "unreadCount": number,
       "pinned": true,

@@ -20,7 +20,7 @@ vi.mock('@/lib/v1-socket', () => ({ getV1Socket: () => ({ on: vi.fn(), off: vi.f
 const baseRoom = (roomId: string, over: Partial<V1ChatRoom> = {}): V1ChatRoom => ({
   roomId, roomType: 'match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'match', id: `m-${roomId}`, title: `방 ${roomId}`, route: `/matches/m-${roomId}` },
-  linkedTargetCancelled: false, lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
+  linkedTargetCancelled: false, createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
   ...over,
 });
 

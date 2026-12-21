@@ -76,7 +76,7 @@ describe('채팅방 열기 — 요청 중복', () => {
       items: [{
         roomId: 'room-1', roomType: 'team', title: '동기화 테스트 팀', status: 'active', teamContact: null,
         linkedTarget: { type: 'team', id: 'team-1', title: '동기화 테스트 팀', route: '/teams/team-1' },
-        linkedTargetCancelled: false, unreadCount: 3, pinned: false, muted: false, canLeave: false,
+        linkedTargetCancelled: false, createdAt: '2026-12-01T00:00:00.000Z', unreadCount: 3, pinned: false, muted: false, canLeave: false,
         lastMessage: { messageId: 'msg-old', contentPreview: '이전 메시지', sentAt: timestamp },
       }],
     } })));

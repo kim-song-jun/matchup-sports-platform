@@ -57,7 +57,7 @@ afterEach(() => {
 const room = (roomId: string, muted = false): V1ChatRoom => ({
   roomId, roomType: 'team_match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'team_match', id: `target-${roomId}`, title: `방 ${roomId}`, route: `/team-matches/target-${roomId}` },
-  linkedTargetCancelled: false, unreadCount: 2, pinned: false, muted, canLeave: true,
+  linkedTargetCancelled: false, createdAt: '2026-12-01T00:00:00.000Z', unreadCount: 2, pinned: false, muted, canLeave: true,
   mutedUntil: muted ? CHAT_MUTE_INDEFINITE : null,
   lastMessage: null,
 });
@@ -319,6 +319,24 @@ describe('useV1UpdateChatRoomMe: a pin from the ended group', () => {
     // The rooms after `k` are still on the next page: its cursor is still the last row that is shown.
     expect(ids(client, liveKey())).toEqual(['n', 'm', 'room-a', 'k']);
     expect(client.getQueryData<V1ChatRoomList>(liveKey())?.pageInfo).toEqual({ nextCursor: 'k', hasNext: true });
+  });
+
+  // The server breaks a tie on the last message time by creation time (newest first): the room goes ahead of the page's
+  // last row only when it was created after it, and otherwise belongs on the next page.
+  it.each([
+    ['after', 9, ['n', 'room-a', 't']],
+    ['before', 2, ['n', 't']],
+  ] as const)('places the room by its creation time against a last row that shares its message time: created %s it', async (_label, createdDay, expected) => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client);
+    client.setQueryData(endedKey, endedPages(withMessage('room-a', 10, { createdAt: sentAt(createdDay) })));
+    client.setQueryData(liveKey(), livePage([withMessage('n', 21), withMessage('t', 10, { createdAt: sentAt(5) })], 3, true));
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+    expect(ids(client, liveKey())).toEqual(expected);
+    expect(client.getQueryData<V1ChatRoomList>(liveKey())?.pageInfo).toEqual({ nextCursor: 't', hasNext: true });
+    expect(client.getQueryData<V1ChatRoomList>(liveKey())?.endedCount).toBe(2);
   });
 
   it('adds nothing and counts nothing for a room the live list already holds', async () => {

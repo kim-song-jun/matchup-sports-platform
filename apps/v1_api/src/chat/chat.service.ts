@@ -1400,6 +1400,7 @@ export class ChatService {
       linkedTarget: getLinkedTarget(room, counterpartTeamId(teamContact)),
       linkedTargetCancelled: room.match?.status === 'cancelled',
       teamContact,
+      createdAt: room.createdAt,
       lastMessage: lastMessage
         ? { messageId: lastMessage.id, contentPreview: maskUrlSecrets(visibleMessageText(lastMessage.messageType, lastShareCard, lastMessage.body)).slice(0, 80), sentAt: lastMessage.sentAt }
         : null,

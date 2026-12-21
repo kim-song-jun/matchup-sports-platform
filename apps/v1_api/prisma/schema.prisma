@@ -1867,7 +1867,8 @@ model V1TeamInviteLink {
   createdByUserId String    @map("created_by_user_id")
   tokenSalt       String    @map("token_salt")
   tokenHash       String    @unique(map: "v1_team_invite_links_token_hash_key") @map("token_hash")
-  expiresAt       DateTime  @map("expires_at")
+  /// null = 만료 없음. 새 링크는 항상 null 이고, 날짜가 든 행은 만료를 없애기 전에 만든 옛 기록이다.
+  expiresAt       DateTime? @map("expires_at")
   revokedAt       DateTime? @map("revoked_at")
   revokedByUserId String?   @map("revoked_by_user_id")
   createdAt       DateTime  @default(now()) @map("created_at")

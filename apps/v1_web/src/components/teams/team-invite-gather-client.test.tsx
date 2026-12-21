@@ -82,7 +82,8 @@ describe('초대 링크', () => {
 
     expect(await screen.findByRole('textbox', { name: '초대 링크' })).toHaveValue(expectedUrl(1));
     expect(linkPosts().map((r) => r.path)).toEqual([LINK]);
-    expect(screen.getByText(/가입 신청으로 접수돼요 · 10월 8일 \(목\) 오전 9:00까지 쓸 수 있어요/)).toBeInTheDocument();
+    expect(screen.getByText(/가입 신청으로 접수돼요 · 새 링크로 바꾸기 전까지 계속 쓸 수 있어요/)).toBeInTheDocument();
+    expect(screen.queryByText(/까지 쓸 수 있어요/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '복사' }));
     await expect(navigator.clipboard.readText()).resolves.toBe(expectedUrl(1));
@@ -122,18 +123,14 @@ describe('초대 링크', () => {
     expect(linkPosts().map((r) => r.path)).toEqual([`${LINK}/reissue`]);
   });
 
-  it('만료된 링크는 만료 안내와 함께 새로 만들 때까지 주소를 보여 주지 않는다', async () => {
-    const user = userEvent.setup();
+  it('만료를 없애기 전의 옛 링크가 남아 있어도 만료 안내 없이 없는 링크처럼 한 번만 새로 만든다', async () => {
     const expired: V1TeamInviteLink = { teamId, status: 'expired', token: null, expiresAt: '2026-09-30T03:00:00.000Z', createdAt: '2026-09-23T03:00:00.000Z' };
     start('owner', { link: expired });
     renderPage();
 
-    expect(await screen.findByText('9월 30일 (수) 오후 12:00에 링크가 만료됐어요.')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: '초대 링크' })).not.toBeInTheDocument();
-    expect(linkPosts()).toHaveLength(0);
-
-    await user.click(screen.getByRole('button', { name: '새 링크 만들기' }));
     expect(await screen.findByRole('textbox', { name: '초대 링크' })).toHaveValue(expectedUrl(1));
+    expect(screen.queryByText(/만료됐어요/)).not.toBeInTheDocument();
+    expect(linkPosts().map((r) => r.path)).toEqual([LINK]);
   });
 
   it.each([
@@ -275,8 +272,7 @@ describe('초대 링크', () => {
     { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '초대 링크를 만들지 못했어요.' },
   ])('직접 누른 「새 링크 만들기」가 $label 로 실패하면 창은 뜨지 않고 카드 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
     const user = userEvent.setup();
-    const expired: V1TeamInviteLink = { teamId, status: 'expired', token: null, expiresAt: '2026-09-30T03:00:00.000Z', createdAt: '2026-09-23T03:00:00.000Z' };
-    start('owner', { link: expired });
+    start('owner');
     server.use(http.post(`*/api/v1/teams/${teamId}/invite-link`, respond));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(

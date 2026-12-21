@@ -746,6 +746,14 @@ describe('ShareCardOverlay', () => {
       }));
     });
 
+    it('만료가 없는 링크는 마감 시각 없이 열려 있다', async () => {
+      const view = await present({ invites: [inviteRow('i1', { expiresAt: null })] }, inviteCard());
+
+      expect(view.live).toEqual(expect.objectContaining({
+        state: 'open', collapsed: false, deadlineAt: null, extra: { overall: null, appearances: 0, tier: null, expiresAt: null },
+      }));
+    });
+
     it('만료가 하루 안이면 마감 임박이다', async () => {
       const view = await present({ invites: [inviteRow('i1', { expiresAt: hours(5) })] }, inviteCard());
 

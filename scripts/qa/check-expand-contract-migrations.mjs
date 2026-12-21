@@ -43,6 +43,19 @@ class UnparsableSqlError extends Error {}
 // the gate exists to catch does not apply. Keep this list SHORT: every entry
 // weakens the gate for exactly one (file, statement) pair and nothing else.
 const REVIEWED_NON_ADDITIVE = [
+  // --- team invite link no expiry (2026-12-21) --------------------------------
+  {
+    file: "apps/v1_api/prisma/migrations/20261221120000_v1_team_invite_link_no_expiry/migration.sql",
+    statement: "ALTER TABLE \"v1_team_invite_links\" ALTER COLUMN \"expires_at\" DROP NOT NULL",
+    reason:
+      "Reviewed 2026-12-21 (product owner decided on 2026-12-21 that team invite links no longer expire). Dropping NOT NULL on v1_team_invite_links.expires_at only loosens the column; no existing row or write path breaks. The rolling-deploy hazard is a NEW row with expires_at NULL read by an OLD container: old inviteLinkStatus compares `link.expiresAt <= now` (null coerces to 0 so the link reads as expired and preview answers 410 TEAM_INVITE_LINK_EXPIRED) and the old chat share-card overlay calls `link.expiresAt.toISOString()` (TypeError for a card pointing at such a link). That window is the seconds between prisma migrate deploy and the container swap on a table with a handful of rows (one live link per team), and only links the NEW code created or the UPDATE below cleared can hit it. Rollback after the new release has run: restore dates with UPDATE v1_team_invite_links SET expires_at = now() + interval '7 days' WHERE expires_at IS NULL before starting the old containers. A strictly two-release expand-contract (tolerate null first, write null later) was considered and rejected as disproportionate for a one-table, seconds-long window.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261221120000_v1_team_invite_link_no_expiry/migration.sql",
+    statement: "UPDATE \"v1_team_invite_links\" SET \"expires_at\" = NULL WHERE \"revoked_at\" IS NULL AND \"expires_at\" IS NOT NULL",
+    reason:
+      "Reviewed 2026-12-21. Same decision as the DROP NOT NULL above: live links (revoked_at IS NULL, at most one per team) lose their 7-day expiry so links already posted in group chats keep working. Idempotent (re-running matches no row), touches only live rows, and revoked rows keep their dates because inviteLinkStatus uses them to tell expired from replaced. Same rolling-deploy window and rollback statement as above.",
+  },
   // --- chat client message ids (2026-12-20) -----------------------------------
   {
     file: "apps/v1_api/prisma/migrations/20261220180000_v1_chat_message_client_message_id/migration.sql",

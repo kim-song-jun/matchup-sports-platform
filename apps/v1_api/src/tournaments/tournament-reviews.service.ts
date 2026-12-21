@@ -612,11 +612,12 @@ export class TournamentReviewsService {
 
     // 로스터 전용 강제 — 이름만 비교하면 동명이인을 잘못 연결할 수 있으므로 계정 ID,
     // 이름 스냅샷, 팀을 같은 confirmed 등록 행에서 교차 검증한다.
-    let awards: Array<TournamentAwardItemDto & { teamName: string; bracketTrack: string }> = [];
+    let awards: Array<TournamentAwardItemDto & { teamName: string; teamId: string; bracketTrack: string }> = [];
     if (submittedAwards.length > 0) {
       const registrations = await this.prisma.v1TournamentRegistration.findMany({
         where: { tournamentId, status: 'confirmed' },
         select: {
+          teamId: true,
           team: { select: { name: true } },
           players: { where: { removedAt: null }, select: { userId: true, realName: true } },
         },
@@ -627,6 +628,7 @@ export class TournamentReviewsService {
           userId: player.userId,
           realName: player.realName.trim(),
           teamName,
+          teamId: registration.teamId,
         }));
       });
 
@@ -670,6 +672,8 @@ export class TournamentReviewsService {
           // 다음 저장(전체 replace 특성상 매번 전 행을 다시 씀)에서 스냅샷이 스스로
           // 최신화된다.
           teamName: recipient.teamName,
+          // 팀 id 도 같은 명단 행에서 함께 남긴다 — 개명해도 같은 팀으로 이어 붙이는 열쇠다.
+          teamId: recipient.teamId,
         };
       });
     }
@@ -729,6 +733,7 @@ export class TournamentReviewsService {
             recipientName: a.recipientName,
             recipientUserId: a.recipientUserId,
             teamName: a.teamName,
+            teamId: a.teamId,
             note: a.note ?? null,
             sortOrder: a.sortOrder ?? idx,
           },

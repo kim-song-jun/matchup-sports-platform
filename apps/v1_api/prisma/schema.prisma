@@ -1562,6 +1562,7 @@ model V1Team {
   postEventReviewsWritten      V1PostEventReview[]        @relation("V1PostEventReviewReviewerTeam")
   postEventTeamReviewsReceived V1PostEventReview[]        @relation("V1PostEventReviewTargetTeam")
   tournamentRegistrations      V1TournamentRegistration[]
+  tournamentAwards             V1TournamentAward[]           @relation("V1TournamentAwardTeam")
   tournamentReviews            V1TournamentReview[]       @relation("V1TournamentReviewTeam")
   leaguePromotions             V1LeaguePromotion[]         @relation("V1LeaguePromotionTeam")
   lineupPresets                V1TeamLineupPreset[]
@@ -3371,7 +3372,11 @@ model V1TournamentAward {
   iconKey       String?  @map("icon_key") // trophy | crown | goal | shield | glove | handshake | sparkles | medal | star
   recipientName   String  @map("recipient_name") // 수상자 이름
   recipientUserId String? @map("recipient_user_id")
-  teamName      String?  @map("team_name") // 수상자 팀명
+  teamName      String?  @map("team_name") // 수상자 팀명(수상 당시 스냅샷 — 표시용)
+  /// 수상 당시의 팀. 팀이 개명해도 같은 팀으로 이어 붙이는 열쇠다(내 활동 기록의 팀 필터).
+  /// 수상 저장 때 확정 명단의 소속 팀으로 채운다. 이 컬럼이 생기기 전 행은 마이그레이션이 명단으로 채우고,
+  /// 채울 수 없던 행은 NULL 이라 조회가 team_name 비교로 대신한다.
+  teamId        String?  @map("team_id")
   note          String? // 추가 설명
   sortOrder     Int      @default(0) @map("sort_order") // 표시 순서
   createdAt     DateTime @default(now()) @map("created_at")
@@ -3379,10 +3384,12 @@ model V1TournamentAward {
 
   tournament V1Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   recipient  V1User?      @relation("V1TournamentAwardRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  team       V1Team?      @relation("V1TournamentAwardTeam", fields: [teamId], references: [id], onDelete: SetNull)
 
   @@unique([tournamentId, bracketTrack, awardType])
   @@index([tournamentId, sortOrder])
   @@index([recipientUserId, createdAt])
+  @@index([teamId])
   @@map("v1_tournament_awards")
 }
 

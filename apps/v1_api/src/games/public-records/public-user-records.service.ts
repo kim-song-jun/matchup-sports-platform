@@ -150,12 +150,19 @@ export class PublicUserRecordsService {
 
     const awardsOfSeason =
       viewerIsOwner || consent?.state === 'GRANTED' ? await this.loadTournamentAwards(userId, query.season) : [];
-    // 수상 기록에는 팀 id 가 없고 팀 이름 문자열만 저장돼 있다 — 팀을 고르면 그 팀의 지금 이름과 같은 것만 남긴다.
+    // 수상 기록은 수상 당시의 팀 id 를 갖고 있다(개명해도 같은 팀). 팀 id 가 비어 있는 옛 행(명단으로 채울 수 없었던 것)만
+    // 팀의 지금 이름과 같은 팀 이름 스냅샷으로 대신 맞춘다.
     const selectedTeamName = query.teamId === undefined ? null : (context.teamNameById.get(query.teamId) ?? null);
-    const tournamentAwards =
-      query.teamId === undefined
-        ? awardsOfSeason
-        : awardsOfSeason.filter((award) => selectedTeamName !== null && award.teamName === selectedTeamName);
+    // 팀 id 는 거르는 데만 쓰고 응답에는 싣지 않는다(응답 모양은 그대로).
+    const tournamentAwards = awardsOfSeason
+      .filter((award) =>
+        query.teamId === undefined
+          ? true
+          : award.teamId !== null
+            ? award.teamId === query.teamId
+            : selectedTeamName !== null && award.teamName === selectedTeamName,
+      )
+      .map(({ teamId: _teamId, ...award }) => award);
 
     const cursor = decodeRecordCursor(query.cursor);
     const limit = query.limit ?? 20;
@@ -287,6 +294,7 @@ export class PublicUserRecordsService {
         awardLabel: true,
         iconKey: true,
         teamName: true,
+        teamId: true,
         note: true,
         createdAt: true,
         tournament: {
@@ -307,6 +315,7 @@ export class PublicUserRecordsService {
           awardLabel: award.awardLabel,
           iconKey: award.iconKey,
           teamName: award.teamName,
+          teamId: award.teamId,
           note: award.note,
           awardedAt: awardedAt.toISOString(),
         };

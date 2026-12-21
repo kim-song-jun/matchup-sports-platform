@@ -214,6 +214,7 @@ function tournamentAwardRow() {
     awardLabel: '베스트 플레이메이커',
     iconKey: 'star',
     teamName: '우리팀',
+    teamId: null,
     note: '결승전 2도움',
     createdAt: new Date('2026-08-10T00:00:00Z'),
     sortOrder: 0,
@@ -804,6 +805,40 @@ describe('PublicUserRecordsService', () => {
       const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, { teamId: 'team-b' }, OWNER_ID);
       expect(result.seasonCounts.map((row) => [row.season, row.played])).toEqual([['2026', 1], ['2025', 0]]);
       expect(result.seasonCounts[0]?.byType).toEqual({ league: 1, tournament: 0, friendly: 0 });
+    });
+
+    it('수상은 수상 당시의 팀 id 로 거르므로 팀이 개명해도 그 팀의 옛 수상이 남는다 — 응답에 teamId 는 싣지 않는다', async () => {
+      const prisma = teamScenarioPrisma();
+      // team-a 의 지금 이름은 'FC 한강' 이지만 수상 스냅샷은 개명 전 이름이다.
+      (prisma.v1TournamentAward.findMany as jest.Mock).mockResolvedValue([
+        { ...tournamentAwardRow(), id: 'award-renamed', teamName: '옛 이름 FC', teamId: 'team-a' },
+        { ...tournamentAwardRow(), id: 'award-other', teamName: 'FC 한강', teamId: 'team-b' },
+      ]);
+      const result = await new PublicUserRecordsService(prisma).getRecords(OWNER_ID, { teamId: 'team-a' }, OWNER_ID);
+      expect(result.tournamentAwards.map((award) => award.id)).toEqual(['award-renamed']);
+      expect(result.tournamentAwards[0]).not.toHaveProperty('teamId');
+      expect(result.summary.tournamentAwardCount).toBe(1);
+    });
+
+    it('팀 id 가 비어 있는 옛 수상 행은 팀의 지금 이름과 같은 스냅샷일 때만 남는다', async () => {
+      const prisma = teamScenarioPrisma();
+      (prisma.v1TournamentAward.findMany as jest.Mock).mockResolvedValue([
+        { ...tournamentAwardRow(), id: 'legacy-same', teamName: 'FC 한강', teamId: null },
+        { ...tournamentAwardRow(), id: 'legacy-other', teamName: '수요 풋살회', teamId: null },
+        { ...tournamentAwardRow(), id: 'legacy-none', teamName: null, teamId: null },
+      ]);
+      const result = await new PublicUserRecordsService(prisma).getRecords(OWNER_ID, { teamId: 'team-a' }, OWNER_ID);
+      expect(result.tournamentAwards.map((award) => award.id)).toEqual(['legacy-same']);
+    });
+
+    it('팀을 고르지 않으면 팀 id 와 상관없이 수상이 전부 나온다', async () => {
+      const prisma = teamScenarioPrisma();
+      (prisma.v1TournamentAward.findMany as jest.Mock).mockResolvedValue([
+        { ...tournamentAwardRow(), id: 'a1', teamId: 'team-a' },
+        { ...tournamentAwardRow(), id: 'a2', teamId: null },
+      ]);
+      const result = await new PublicUserRecordsService(prisma).getRecords(OWNER_ID, {}, OWNER_ID);
+      expect(result.tournamentAwards.map((award) => award.id)).toEqual(['a1', 'a2']);
     });
 
     it('없는 팀 id 는 에러가 아니라 빈 결과다', async () => {

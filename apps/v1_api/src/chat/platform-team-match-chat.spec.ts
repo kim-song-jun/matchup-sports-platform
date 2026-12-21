@@ -5,6 +5,8 @@ type Row = Record<string, any>;
 
 const PINNED = new Date('2026-10-12T00:00:00.000Z');
 const MUTED = new Date('2999-01-01T00:00:00.000Z');
+const LATER = new Date('2026-11-01T00:00:00.000Z');
+const ROOM_CREATED_AT = new Date('2026-10-01T00:00:00.000Z');
 
 describe('ensurePlatformTeamMatchChat — operator seat', () => {
   let participants: Row[];
@@ -14,16 +16,16 @@ describe('ensurePlatformTeamMatchChat — operator seat', () => {
 
   beforeEach(() => {
     participants = [
-      { chatRoomId: 'room-1', userId: 'operator', status: 'left', leftAt: PINNED, pinnedAt: PINNED, mutedUntil: MUTED },
-      { chatRoomId: 'room-1', userId: 'left-manager', status: 'left', leftAt: PINNED, pinnedAt: PINNED, mutedUntil: MUTED },
-      { chatRoomId: 'room-1', userId: 'active-manager', status: 'active', leftAt: null, pinnedAt: PINNED, mutedUntil: MUTED },
-      { chatRoomId: 'room-2', userId: 'operator', status: 'left', leftAt: PINNED, pinnedAt: PINNED, mutedUntil: MUTED },
+      { chatRoomId: 'room-1', userId: 'operator', status: 'left', leftAt: PINNED, pinnedAt: PINNED, mutedUntil: MUTED, lastReadMessageId: 'old-read', visibleFromAt: LATER },
+      { chatRoomId: 'room-1', userId: 'left-manager', status: 'left', leftAt: PINNED, pinnedAt: PINNED, mutedUntil: MUTED, lastReadMessageId: 'old-read', visibleFromAt: LATER },
+      { chatRoomId: 'room-1', userId: 'active-manager', status: 'active', leftAt: null, pinnedAt: PINNED, mutedUntil: MUTED, lastReadMessageId: 'old-read', visibleFromAt: LATER },
+      { chatRoomId: 'room-2', userId: 'operator', status: 'left', leftAt: PINNED, pinnedAt: PINNED, mutedUntil: MUTED, lastReadMessageId: 'old-read', visibleFromAt: LATER },
     ];
     tx = {
       v1TeamMatch: {
         findUniqueOrThrow: jest.fn(async () => ({ platformManaged: true, createdByUserId: 'operator', hostTeamId: 'team-1', approvedApplicantTeamId: null, deletedAt: null })),
       },
-      v1ChatRoom: { upsert: jest.fn(async () => ({ id: 'room-1', createdAt: PINNED })) },
+      v1ChatRoom: { upsert: jest.fn(async () => ({ id: 'room-1', createdAt: ROOM_CREATED_AT })) },
       v1TeamMembership: { findMany: jest.fn(async () => [{ userId: 'left-manager' }, { userId: 'active-manager' }]) },
       v1AdminUser: { findFirst: jest.fn(async () => ({ userId: 'operator' })) },
       v1ChatRoomParticipant: {
@@ -40,9 +42,13 @@ describe('ensurePlatformTeamMatchChat — operator seat', () => {
   it('seats the operator again on a left row without the pin and mute of the earlier stay; no other row changes', async () => {
     await ensurePlatformTeamMatchChat(tx as unknown as Prisma.TransactionClient, 'team-match-1');
 
-    expect(row('room-1', 'operator')).toMatchObject({ status: 'active', leftAt: null, pinnedAt: null, mutedUntil: null });
-    expect(row('room-1', 'left-manager')).toMatchObject({ status: 'left', pinnedAt: PINNED, mutedUntil: MUTED });
-    expect(row('room-1', 'active-manager')).toMatchObject({ status: 'active', pinnedAt: PINNED, mutedUntil: MUTED });
-    expect(row('room-2', 'operator')).toMatchObject({ status: 'left', pinnedAt: PINNED, mutedUntil: MUTED });
+    expect(row('room-1', 'operator')).toMatchObject({
+      status: 'active', leftAt: null, pinnedAt: null, mutedUntil: null, lastReadMessageId: null, visibleFromAt: ROOM_CREATED_AT,
+    });
+    for (const untouched of [row('room-1', 'left-manager'), row('room-1', 'active-manager'), row('room-2', 'operator')]) {
+      expect(untouched).toMatchObject({ pinnedAt: PINNED, mutedUntil: MUTED, lastReadMessageId: 'old-read', visibleFromAt: LATER });
+    }
+    expect(row('room-1', 'left-manager').status).toBe('left');
+    expect(row('room-2', 'operator').status).toBe('left');
   });
 });

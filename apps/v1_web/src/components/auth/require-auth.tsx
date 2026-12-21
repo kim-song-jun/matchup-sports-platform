@@ -13,7 +13,7 @@ import {
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { markEntryAuthGated, replaceDocument } from '@/lib/navigation-history';
 import { disconnectV1Socket } from '@/lib/v1-socket';
-import { SessionFallback } from './session-entry-gate';
+import { SessionWaitInline } from './session-wait';
 import { ErrorState } from '@/components/v1-ui/primitives';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -59,5 +59,5 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     );
   }
 
-  return <SessionFallback />;
+  return <SessionWaitInline />;
 }

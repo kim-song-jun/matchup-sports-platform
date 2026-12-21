@@ -124,17 +124,20 @@ describe('session_expired event wherever a 401 clears the sign-in hint', () => {
   });
 
   describe('a protected page inside the app-wide gate', () => {
-    it('counts a fresh entry once, at the app-wide gate, and the page behind it adds nothing', async () => {
+    // The page's gate is mounted from the first render, so it may notice the 401 before the app gate does;
+    // either may name itself, but the expiry is counted once.
+    it('counts a fresh entry once, though both gates see it', async () => {
       vi.stubEnv('NODE_ENV', 'production');
       saveStoredV1Session({ userId: 'user-1' });
       answerAuthMe(401, 'UNAUTHENTICATED');
 
       renderWithQuery(<ProtectedPageInAppTree />);
 
-      // The page's own gate still sends the visitor to the login screen after the app gate acted.
       await waitFor(() => expect(window.location.replace).toHaveBeenCalledTimes(1));
       await letLateEffectsRun();
-      expect(expiredEvents()).toEqual([['session_expired', { gate: 'app_gate', app_shell: 'web' }]]);
+      expect(expiredEvents()).toEqual([
+        ['session_expired', { gate: expect.stringMatching(/^(app_gate|require_auth)$/), app_shell: 'web' }],
+      ]);
       expect(hasStoredV1Session()).toBe(false);
     });
 

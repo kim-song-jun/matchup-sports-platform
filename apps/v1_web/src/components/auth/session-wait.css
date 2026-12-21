@@ -1,0 +1,39 @@
+.tm-session-wait-shell {
+  display: contents;
+}
+
+/* Stays transparent for the first 300ms: the usual answer arrives sooner, and a full-screen flash for it is worse than
+   a shell that is briefly not clickable. The delay is not motion, so reduced-motion keeps it. */
+.tm-session-wait-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal-top);
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--foreground);
+  font-family: var(--font);
+  opacity: 0;
+  animation: tm-session-wait-reveal 0.01ms linear 300ms forwards;
+}
+
+.tm-session-wait-overlay:focus {
+  outline: none;
+}
+
+.tm-session-wait-body {
+  width: min(100%, var(--v1-shell-frame-width));
+  height: 100%;
+}
+
+.tm-session-wait-inline {
+  width: min(100%, var(--v1-shell-frame-width));
+  margin: 0 auto;
+}
+
+@keyframes tm-session-wait-reveal {
+  to {
+    opacity: 1;
+  }
+}

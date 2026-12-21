@@ -1,0 +1,69 @@
+'use client';
+
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { BrandMark } from '@/components/v1-ui/brand-logo';
+import './session-wait.css';
+
+const SessionWaitContext = createContext(false);
+
+/** True while the app gate waits for the first `/auth/me` answer. Surfaces that open on their own must stay closed. */
+export function useSessionWaiting(): boolean {
+  return useContext(SessionWaitContext);
+}
+
+/**
+ * Wraps the app shell in the same element in every gate branch, so the shell is never remounted while the session
+ * is checked. `display: contents` keeps the wrapper out of layout. `inert` also removes the shell from the
+ * accessibility tree and tab order.
+ */
+export function SessionWaitShell({ waiting, children }: { waiting: boolean; children: ReactNode }) {
+  return (
+    <SessionWaitContext.Provider value={waiting}>
+      <div className="tm-session-wait-shell" inert={waiting}>{children}</div>
+    </SessionWaitContext.Provider>
+  );
+}
+
+export function SessionWaitBrand() {
+  return (
+    <div>
+      <div className="tm-auth-logo" style={{ background: 'var(--surface)', boxShadow: 'inset 0 0 0 1px var(--grey200)' }}>
+        <BrandMark size={42} alt="Teameet" />
+      </div>
+      <h1 className="tm-text-heading tm-auth-title">Teameet</h1>
+      <p className="tm-text-body tm-auth-sub">로그인 정보를 확인하고 있어요.</p>
+    </div>
+  );
+}
+
+/** Fixed, input-blocking cover over the inert shell. Stays transparent for the first moments (see the css). */
+export function SessionWaitOverlay() {
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Focus inside the shell would otherwise fall to <body> when the shell turns inert.
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body) ref.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <div ref={ref} className="tm-session-wait-overlay" role="status" tabIndex={-1}>
+      <div className="tm-session-wait-body">
+        <div className="tm-auth-login">
+          <SessionWaitBrand />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Page-area placeholder for a protected page that renders inside the shell. It must not use `.tm-auth-frame`: the desktop shell css moves html and body for that class. */
+export function SessionWaitInline() {
+  return (
+    <div className="tm-session-wait-inline">
+      <div className="tm-auth-login">
+        <SessionWaitBrand />
+      </div>
+    </div>
+  );
+}

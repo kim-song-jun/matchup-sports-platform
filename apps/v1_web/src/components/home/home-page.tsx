@@ -25,7 +25,7 @@ import { optimizedCssUrl } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { formatTournamentDateRangeShort } from '@/lib/date-utils';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
-import { userRecordResultLabel } from '@/components/public-game-records/format';
+import { userRecordResultLabel } from '@/components/public-game-records/result-label';
 import { resultChipStyle } from '@/components/public-game-records/result-emphasis';
 import { useV1AllTournaments, useV1LeagueMatches, useV1TeamMatches, useV1Tournaments } from '@/hooks/use-v1-api';
 import type { V1TournamentListItem } from '@/types/api';
@@ -41,6 +41,8 @@ import { writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
 /** `.tm-match-card-media` 가 가장 넓어지는 폭 — 데스크톱 2열 그리드 한 칸(주 컬럼 688px). 모바일 레일은 220px. */
 const HOME_MATCH_CARD_MEDIA_PX = 336;
 const SIDEBAR_TOURNAMENT_COUNT = 4;
+/** 첫 방문에 추천 블록 아래를 비워 두는 최대 시간 — 응답이 끝내 오지 않아도 화면이 비지 않게 한다. */
+const FEATURED_HOLD_MAX_MS = 3000;
 
 export function HomePageView({ model }: { model: HomeViewModel }) {
   const [, refreshClock] = useState(0);
@@ -114,6 +116,15 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   }, [featuredSettled, hasFeaturedContent]);
   // 카드가 하나도 없고 홈 응답·대회는 끝났는데 리그·팀매치만 남은 동안 — 잡아 둔 블록이 제목만 남지 않게 한 칸 높이의 자리표시를 그린다.
   const showTailSlotSkeleton = !hasFeaturedContent && !model.statsLoading && !tournaments.isPending && featuredPending;
+  // 추천이 있을지 아직 모른다 — 기억이 없는 첫 방문이면 그 아래(채팅·추천 매치·모바일 사이드바)를 이 동안 그리지 않는다(home.css).
+  const featuredUndecided = !hasFeaturedContent && featuredPending;
+  const [holdExpired, setHoldExpired] = useState(false);
+  useEffect(() => {
+    if (!featuredUndecided) return;
+    const timer = window.setTimeout(() => setHoldExpired(true), FEATURED_HOLD_MAX_MS);
+    return () => window.clearTimeout(timer);
+  }, [featuredUndecided]);
+  const featuredHold = featuredUndecided && !holdExpired ? 'true' : undefined;
   const hasRecommendedMatches = model.network || model.recommendedMatches.length > 0;
   const weatherPermission = model.weatherPermission ?? 'prompt';
   const weatherPermissionCopy = getWeatherPermissionCopy(weatherPermission);
@@ -332,6 +343,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           </div>
           ) : null}
 
+          <div className="tm-home-below-featured" data-featured-hold={featuredHold}>
           {/* 라인업을 아직 넣지 않은 경기가 있으면 가장 먼저 보여준다 — 놓치면 경기 당일에
               발을 구르게 되는 일이라, 추천 매치나 채팅보다 위에 온다. 할 일이 없으면
               컴포넌트가 스스로 아무것도 그리지 않으므로 빈 자리가 생기지 않는다. */}
@@ -354,11 +366,12 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             )}
           </div>
           ) : null}
+          </div>{/* /tm-home-below-featured */}
 
         </div>{/* /tm-home-main */}
 
         {/* ── RIGHT: sticky sidebar ─────────────────────────────────────── */}
-        <div className="tm-home-sidebar">
+        <div className="tm-home-sidebar" data-featured-hold={featuredHold}>
 
           {/* Quick-action shortcuts: 매치 / 팀매치 / 팀 / 나의팀 */}
           <div className="tm-home-sidebar-quickgrid-wrap">

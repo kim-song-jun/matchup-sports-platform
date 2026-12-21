@@ -26,11 +26,11 @@ describe('HOME_LAYOUT_INIT_SCRIPT', () => {
     vi.restoreAllMocks();
   });
 
-  it('힌트가 없으면 손님, 있으면 로그인 — 기억이 없을 때는 가장 흔한 모양(다음 경기 + 버튼 둘)', () => {
-    expect(runInitScript()).toEqual({ session: 'guest', next: '1', reviews: 'double', featured: '1', chat: '3' });
+  it('힌트가 없으면 손님, 있으면 로그인 — 기억이 없을 때는 가장 흔한 모양(다음 경기 + 버튼 둘)이고 추천은 모름', () => {
+    expect(runInitScript()).toEqual({ session: 'guest', next: '1', reviews: 'double', featured: 'unknown', chat: '3' });
 
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
-    expect(runInitScript()).toEqual({ session: 'member', next: '1', reviews: 'double', featured: '1', chat: '3' });
+    expect(runInitScript()).toEqual({ session: 'member', next: '1', reviews: 'double', featured: 'unknown', chat: '3' });
   });
 
   it('저장된 모양을 따르고, 모양이 깨진 값은 무시한다', () => {
@@ -38,7 +38,7 @@ describe('HOME_LAYOUT_INIT_SCRIPT', () => {
     expect(runInitScript()).toMatchObject({ next: '0', reviews: 'none', featured: '0' });
 
     window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({ nextGame: 'yes', pendingReviews: 'triple', featured: false }));
-    expect(runInitScript()).toMatchObject({ next: '1', reviews: 'double', featured: '1' });
+    expect(runInitScript()).toMatchObject({ next: '1', reviews: 'double', featured: 'unknown' });
 
   });
 
@@ -58,18 +58,21 @@ describe('HOME_LAYOUT_INIT_SCRIPT', () => {
     expect(runInitScript()).toMatchObject({ next: '0', chat: '3' });
   });
 
-  it('추천 칸이 없는 예전 기억은 맨 위 카드 모양은 따르고 추천 자리는 기본(잡는다)으로 둔다', () => {
+  it('추천 칸이 없거나 쓸 수 없는 예전 기억은 맨 위 카드 모양은 따르고 추천은 모름으로 둔다', () => {
     window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({ nextGame: false, pendingReviews: 'single' }));
-    expect(runInitScript()).toMatchObject({ next: '0', reviews: 'single', featured: '1' });
+    expect(runInitScript()).toMatchObject({ next: '0', reviews: 'single', featured: 'unknown' });
 
     window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({ nextGame: false, pendingReviews: 'single', featured: 'no' }));
-    expect(runInitScript()).toMatchObject({ featured: '1' });
+    expect(runInitScript()).toMatchObject({ featured: 'unknown' });
+
+    window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({ nextGame: false, pendingReviews: 'single', featured: null }));
+    expect(runInitScript()).toMatchObject({ featured: 'unknown' });
   });
 
   it('모양 기억이 깨져도 로그인한 사람은 로그인으로 두고 모양만 기본값', () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
     window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, '{not json');
-    expect(runInitScript()).toEqual({ session: 'member', next: '1', reviews: 'double', featured: '1', chat: '3' });
+    expect(runInitScript()).toEqual({ session: 'member', next: '1', reviews: 'double', featured: 'unknown', chat: '3' });
   });
 
   it('운영 빌드는 로그인 힌트(teameet.v1.session=active)만 보고, 깨진 모양 기억에도 로그인을 유지한다', async () => {
@@ -116,7 +119,7 @@ describe('로그인·로그아웃이 속성과 기억을 함께 고친다', () =
     clearStoredV1Session();
 
     expect(window.localStorage.getItem(HOME_LAYOUT_MEMORY_KEY)).toBeNull();
-    expect(runInitScript()).toEqual({ session: 'guest', next: '1', reviews: 'double', featured: '1', chat: '3' });
+    expect(runInitScript()).toEqual({ session: 'guest', next: '1', reviews: 'double', featured: 'unknown', chat: '3' });
   });
 
   it('로그아웃 직후 같은 문서에서도 속성이 바로 손님·기본 모양으로 바뀐다', () => {
@@ -129,7 +132,7 @@ describe('로그인·로그아웃이 속성과 기억을 함께 고친다', () =
     expect(html.getAttribute('data-home-chat')).toBe('3');
     expect(html.getAttribute('data-home-next')).toBe('1');
     expect(html.getAttribute('data-home-reviews')).toBe('double');
-    expect(html.getAttribute('data-home-featured')).toBe('1');
+    expect(html.getAttribute('data-home-featured')).toBe('unknown');
   });
 });
 
@@ -150,6 +153,18 @@ describe('writeHomeTopCardsMemory — 쓰는 곳이 둘이라 넘긴 칸만 바�
     writeHomeTopCardsMemory({ nextGame: true, pendingReviews: null });
     expect(stored()).toEqual({ nextGame: true, pendingReviews: null, featured: false, chatRooms: 1 });
     expect(html.getAttribute('data-home-featured')).toBe('0');
+  });
+
+  it('맨 위 카드만 써도 추천은 모름으로 남는다 — 추천이 정해지기 전에 「없음」이 저장되지 않는다', () => {
+    writeHomeTopCardsMemory({ nextGame: false, pendingReviews: null });
+
+    expect(stored()).toEqual({ nextGame: false, pendingReviews: null, featured: null, chatRooms: 3 });
+    expect(html.getAttribute('data-home-featured')).toBe('unknown');
+    expect(runInitScript()).toMatchObject({ next: '0', featured: 'unknown' });
+
+    writeHomeTopCardsMemory({ featured: true });
+    expect(html.getAttribute('data-home-featured')).toBe('1');
+    expect(runInitScript()).toMatchObject({ featured: '1' });
   });
 
   it('기억이 깨져 있으면 기본 모양 위에 넘긴 칸만 얹는다', () => {

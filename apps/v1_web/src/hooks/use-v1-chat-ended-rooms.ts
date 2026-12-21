@@ -15,8 +15,10 @@ export const CHAT_ENDED_PAGE_SIZE = 50;
  * once) reach every page; `loadMore` adds the next page by the cursor the last one returned.
  */
 export function useV1ChatEndedRooms(roomType: V1ChatRoom['roomType'] | undefined, enabled: boolean) {
-  // Cursors belong to one room type: another type starts again from the first page.
+  // Cursors belong to one room type: another type, and coming back to this one, starts again from the first page.
   const [paging, setPaging] = useState<{ roomType: typeof roomType; cursors: string[] }>({ roomType, cursors: [] });
+  if (paging.roomType !== roomType) setPaging({ roomType, cursors: [] });
+  // The pass that notices the change is rendered again at once; it must not read pages with the old type's cursors.
   const cursors = paging.roomType === roomType ? paging.cursors : [];
   const filtersFor = (cursor?: string): V1ChatRoomsFilters => ({
     ...(roomType ? { roomType } : {}),

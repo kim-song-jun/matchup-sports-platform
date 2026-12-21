@@ -161,7 +161,7 @@ describe('chat list: ended match group', () => {
     expect(endedReads()).toEqual(['?section=ended&limit=50', '?section=ended&limit=50&cursor=old2']);
   });
 
-  it('starts a new type from its first page instead of the cursors of the previous type', async () => {
+  it('starts a type from its first page, instead of the cursors of the type before or of its own earlier visit', async () => {
     server$.endedPageSize = 2;
     server$.ended = [room('old1'), room('tm1', { roomType: 'team_match' }), room('old2'), room('old3')];
     const { pane, inGroup } = await mountList();
@@ -177,6 +177,14 @@ describe('chat list: ended match group', () => {
     await waitFor(() => expect(inGroup().getAllByRole('link')).toHaveLength(2));
     expect(inGroup().getByRole('link', { name: /방 old2/ })).toBeVisible();
     expect(endedReads()).toEqual(['?roomType=match&section=ended&limit=50']);
+    expect(inGroup().getByRole('button', { name: '더 보기' })).toBeVisible();
+
+    fireEvent.click(pane.getByRole('button', { name: /^전체/ }));
+
+    // Back on the first type the group is one page again, not the chain of pages it had before.
+    await waitFor(() => expect(inGroup().getAllByRole('link')).toHaveLength(2));
+    expect(inGroup().getByRole('link', { name: /방 tm1/ })).toBeVisible();
+    expect(inGroup().queryByRole('link', { name: /방 old3/ })).not.toBeInTheDocument();
     expect(inGroup().getByRole('button', { name: '더 보기' })).toBeVisible();
   });
 

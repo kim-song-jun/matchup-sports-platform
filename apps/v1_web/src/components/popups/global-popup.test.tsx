@@ -12,6 +12,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionWaitShell } from '@/components/auth/session-wait';
 import { GlobalPopup } from './global-popup';
 
 const { pathnameMock, searchMock } = vi.hoisted(() => ({
@@ -114,6 +115,26 @@ describe('GlobalPopup', () => {
       '/tournaments/tournament-1',
       '/tournaments/tournament-2',
     ]);
+  });
+
+  it('로그인 확인 중에는 팝업을 조회하지도 열지도 않고, 확인이 끝나면 그때 띄운다', async () => {
+    pathnameMock.mockReturnValue('/tournaments/tournament-1');
+    const client = createClient();
+    const tree = (waiting: boolean) => (
+      <QueryClientProvider client={client}>
+        <SessionWaitShell waiting={waiting}><GlobalPopup /></SessionWaitShell>
+      </QueryClientProvider>
+    );
+    const view = render(tree(true));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+
+    expect(requestedUrls).toHaveLength(0);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    view.rerender(tree(false));
+
+    expect(await screen.findByText('대회 1 전용 팝업')).toBeInTheDocument();
+    expect(requestedUrls).toHaveLength(1);
   });
 
   it('백엔드 DTO 가 거부할 경로는 싣지 않는다', async () => {

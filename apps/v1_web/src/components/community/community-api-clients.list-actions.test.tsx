@@ -20,7 +20,7 @@ vi.mock('@/lib/v1-socket', () => ({ getV1Socket: () => ({ on: vi.fn(), off: vi.f
 const baseRoom = (roomId: string, over: Partial<V1ChatRoom> = {}): V1ChatRoom => ({
   roomId, roomType: 'match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'match', id: `m-${roomId}`, title: `방 ${roomId}`, route: `/matches/m-${roomId}` },
-  linkedTargetCancelled: false, lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
+  linkedTargetCancelled: false, lastMessageAt: null, createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
   ...over,
 });
 
@@ -85,9 +85,9 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   Object.assign(server$, { meFailure: null, leaveFailure: null, held: null, listHold: null, calls: [] });
   server$.rooms = [
-    baseRoom('loud', { unreadCount: 3, lastMessage: { messageId: 'm1', contentPreview: '구장 예약 확인했어요', sentAt: '2026-12-22T01:00:00.000Z' } }),
+    baseRoom('loud', { unreadCount: 3, lastMessageAt: '2026-12-22T01:00:00.000Z', lastMessage: { messageId: 'm1', contentPreview: '구장 예약 확인했어요', sentAt: '2026-12-22T01:00:00.000Z' } }),
     baseRoom('quiet', {
-      unreadCount: 12, muted: true, mutedUntil: CHAT_MUTE_INDEFINITE,
+      unreadCount: 12, muted: true, mutedUntil: CHAT_MUTE_INDEFINITE, lastMessageAt: '2026-12-22T00:30:00.000Z',
       lastMessage: { messageId: 'm2', contentPreview: '내일 몇 시에 모여요', sentAt: '2026-12-22T00:30:00.000Z' },
     }),
     baseRoom('team', { roomType: 'team', canLeave: false, linkedTarget: { type: 'team', id: 't1', title: '방 team', route: '/teams/t1' } }),

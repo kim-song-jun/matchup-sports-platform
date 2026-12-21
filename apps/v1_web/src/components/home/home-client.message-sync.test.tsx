@@ -83,7 +83,7 @@ beforeEach(() => {
   room = {
     roomId: 'room-1', roomType: 'team', title: '동기화 팀', status: 'active',
     linkedTarget: { type: 'team', id: 'team-1', title: '동기화 팀', route: '/teams/team-1' },
-    linkedTargetCancelled: false, teamContact: null, pinned: false, muted: false, canLeave: false, unreadCount: 1,
+    linkedTargetCancelled: false, lastMessageAt: timestamp, createdAt: '2026-12-01T00:00:00.000Z', teamContact: null, pinned: false, muted: false, canLeave: false, unreadCount: 1,
     lastMessage: { messageId: 'msg-old', contentPreview: '이전 홈 미리보기', sentAt: timestamp },
   };
 });
@@ -130,7 +130,7 @@ describe('HomePageClient 실제 최근 채팅 HTTP 소비자', () => {
     expect(screen.getByText('읽지 않은 메시지 1개')).toBeInTheDocument();
     // Without the member-access hint the home screen does not ask for the status at all.
     expect(memberAccessReads).toBe(0);
-    room = { ...room, unreadCount: 2,
+    room = { ...room, unreadCount: 2, lastMessageAt: timestamp,
       lastMessage: { messageId: 'msg-new', contentPreview: '다른 탭에서 갱신한 홈 메시지', sentAt: timestamp } };
     // When the same-account event arrives, without notification:new or navigation.
     emitMessage();

@@ -5,23 +5,30 @@ import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { v1Keys } from '@/lib/query-keys';
-import type { CursorPage, V1ChatRoom, V1ChatRoomDetail } from '@/types/api';
+import type { CursorPage, V1ChatRoom, V1ChatRoomDetail, V1ChatRoomList } from '@/types/api';
 import { CHAT_MUTE_INDEFINITE, isChatRoomMuted, useV1LeaveChatRoom, useV1SetChatRoomMuted } from './use-chat-room-menu';
-import { useV1ResolveChatRoom } from './use-v1-api';
+import { useV1ResolveChatRoom, useV1UpdateChatRoomMe } from './use-v1-api';
 
 const timestamp = '2026-12-21T00:00:00.000Z';
 const requests: { method: string; path: string; body: unknown }[] = [];
+// A held answer keeps the optimistic state on screen; a refused one rolls it back.
+const patchAnswer: { gate: Promise<void> | null; refuse: boolean } = { gate: null, refuse: false };
 
 const server = setupServer(
   http.patch('*/api/v1/chat/rooms/:roomId/me', async ({ request, params }) => {
-    const body = await request.json() as { mutedUntil: string | null };
+    const body = await request.json() as { mutedUntil?: string | null; pinned?: boolean };
     requests.push({ method: 'PATCH', path: `/chat/rooms/${String(params.roomId)}/me`, body });
+    await patchAnswer.gate;
+    if (patchAnswer.refuse) {
+      return HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '고정하지 못했어요.' }, { status: 500 });
+    }
     return HttpResponse.json({
       status: 'success',
-      data: { roomId: params.roomId, status: 'active', pinned: false, mutedUntil: body.mutedUntil, lastReadMessageId: null },
+      data: { roomId: params.roomId, status: 'active', pinned: body.pinned ?? false, mutedUntil: body.mutedUntil ?? null, lastReadMessageId: null },
       timestamp,
     });
   }),
+  http.post('*/api/v1/logs/client-error', () => HttpResponse.json({ status: 'success', data: null })),
   http.post('*/api/v1/chat/rooms/:roomId/leave', ({ params }) => {
     requests.push({ method: 'POST', path: `/chat/rooms/${String(params.roomId)}/leave`, body: null });
     return HttpResponse.json({ status: 'success', data: { roomId: params.roomId, status: 'left', leftAt: timestamp }, timestamp });
@@ -40,6 +47,7 @@ afterAll(() => server.close());
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   requests.length = 0;
+  Object.assign(patchAnswer, { gate: null, refuse: false });
 });
 afterEach(() => {
   server.resetHandlers();
@@ -49,7 +57,7 @@ afterEach(() => {
 const room = (roomId: string, muted = false): V1ChatRoom => ({
   roomId, roomType: 'team_match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'team_match', id: `target-${roomId}`, title: `방 ${roomId}`, route: `/team-matches/target-${roomId}` },
-  linkedTargetCancelled: false, unreadCount: 2, pinned: false, muted, canLeave: true,
+  linkedTargetCancelled: false, lastMessageAt: null, createdAt: '2026-12-01T00:00:00.000Z', unreadCount: 2, pinned: false, muted, canLeave: true,
   mutedUntil: muted ? CHAT_MUTE_INDEFINITE : null,
   lastMessage: null,
 });
@@ -194,6 +202,179 @@ describe('lists read page by page', () => {
 
       expect(counts(client)).toEqual([undefined, 2, 5]);
     });
+  });
+});
+
+describe('useV1UpdateChatRoomMe: a pin from the ended group', () => {
+  const sentAt = (day: number) => `2026-12-${String(day).padStart(2, '0')}T00:00:00.000Z`;
+  const withMessage = (roomId: string, day: number, over: Partial<V1ChatRoom> = {}): V1ChatRoom => ({
+    ...room(roomId), lastMessageAt: sentAt(day), lastMessage: { messageId: `msg-${roomId}`, contentPreview: '안녕하세요', sentAt: sentAt(day) }, ...over,
+  });
+  const liveKey = (roomType?: string) => [...v1Keys.chatRooms(), 'list', { ...(roomType ? { roomType } : {}), section: 'active', limit: 50 }] as const;
+  const endedKey = [...v1Keys.chatRooms(), 'list', { section: 'ended', limit: 50 }] as const;
+  const livePage = (items: V1ChatRoom[], endedCount: number | undefined, hasNext = false): V1ChatRoomList => ({
+    items, nextCursor: null, pageInfo: { nextCursor: hasNext ? items.at(-1)?.roomId ?? null : null, hasNext }, endedCount,
+  });
+  const endedPages = (...items: V1ChatRoom[]) => ({ pages: [{ items, nextCursor: null, pageInfo: { nextCursor: null, hasNext: false } }], pageParams: [null] });
+  const allKeys = [unfilteredKey, filteredKey, liveKey(), liveKey('team_match'), liveKey('match'), endedKey];
+
+  // room-a is a team match room that went quiet on the 10th; the live lists hold rooms newer and older than it.
+  function seed(client: QueryClient, live = [withMessage('n', 21), withMessage('m', 15), withMessage('k', 1)]) {
+    client.setQueryData(liveKey(), livePage(live, 3));
+    client.setQueryData(liveKey('team_match'), livePage(live, 2));
+    client.setQueryData(liveKey('match'), livePage([withMessage('mx', 20, { roomType: 'match' })], 5));
+    client.setQueryData(endedKey, endedPages(withMessage('room-a', 10), withMessage('room-b', 9)));
+  }
+  const snapshot = (client: QueryClient) => allKeys.map((key) => JSON.parse(JSON.stringify(client.getQueryData(key))) as unknown);
+  const ids = (client: QueryClient, key: readonly unknown[]) => listed(client, key)?.map((item) => item.roomId);
+  const counts = (client: QueryClient) => [liveKey(), liveKey('team_match'), liveKey('match')].map((key) => client.getQueryData<V1ChatRoomList>(key)?.endedCount);
+  const inEnded = (client: QueryClient) => client.getQueryData<{ pages: Array<{ items: V1ChatRoom[] }> }>(endedKey)?.pages.flatMap((item) => item.items.map((row) => row.roomId));
+  function holdAnswer() {
+    let release = () => {};
+    patchAnswer.gate = new Promise<void>((resolve) => { release = resolve; });
+    return release;
+  }
+  // The PATCH leaves after the optimistic write, so a seen request means only the cache can have moved the room.
+  async function pinWhileHeld(result: { current: ReturnType<typeof useV1UpdateChatRoomMe> }, pinned = true) {
+    act(() => { result.current.mutate({ roomId: 'room-a', pinned }); });
+    await waitFor(() => expect(requests).toHaveLength(1));
+  }
+
+  it('takes the room into the live lists of its type by its last message, and the group one smaller, before the server answers', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client);
+    const release = holdAnswer();
+
+    await pinWhileHeld(result);
+
+    expect(requests[0]?.body).toEqual({ pinned: true });
+    for (const key of [liveKey(), liveKey('team_match')]) expect(ids(client, key)).toEqual(['n', 'm', 'room-a', 'k']);
+    expect(listed(client, liveKey())?.[2]).toMatchObject({ roomId: 'room-a', pinned: true, roomType: 'team_match' });
+    expect(ids(client, liveKey('match'))).toEqual(['mx']);
+    expect(counts(client)).toEqual([2, 1, 5]);
+    expect(inEnded(client)).toEqual(['room-b']);
+    // A list that holds every room only flips the switch.
+    expect(listed(client, unfilteredKey)?.map((item) => [item.roomId, item.pinned])).toEqual([['room-a', true], ['room-b', false]]);
+    release();
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    // The answer is followed by a re-read of the lists, which settles whatever the cache could not know.
+    expect(client.getQueryState(liveKey())?.isInvalidated).toBe(true);
+    expect(client.getQueryState(endedKey)?.isInvalidated).toBe(true);
+  });
+
+  it('puts every list back when the server refuses the pin', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client);
+    const before = snapshot(client);
+    patchAnswer.refuse = true;
+    const release = holdAnswer();
+    await pinWhileHeld(result);
+    expect(ids(client, liveKey())).toContain('room-a');
+
+    release();
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(snapshot(client)).toEqual(before);
+  });
+
+  it('keeps what another write put into a list meanwhile when the pin is refused, and marks that list for a re-read', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client);
+    patchAnswer.refuse = true;
+    const release = holdAnswer();
+    await pinWhileHeld(result);
+    // A message lands while the pin is on its way.
+    client.setQueryData<V1ChatRoomList>(liveKey(), (page) => page && { ...page, items: [withMessage('fresh', 22), ...page.items] });
+
+    release();
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(ids(client, liveKey())?.[0]).toBe('fresh');
+    expect(client.getQueryState(liveKey())?.isInvalidated).toBe(true);
+    // The lists nothing else wrote to are put back.
+    expect(ids(client, liveKey('team_match'))).toEqual(['n', 'm', 'k']);
+    expect(inEnded(client)).toEqual(['room-a', 'room-b']);
+  });
+
+  it('counts the group down without a row when the room belongs on a later page of a longer live list', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client);
+    client.setQueryData(liveKey(), livePage([withMessage('n', 21), withMessage('m', 15)], 3, true));
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+    expect(ids(client, liveKey())).toEqual(['n', 'm']);
+    expect(client.getQueryData<V1ChatRoomList>(liveKey())?.endedCount).toBe(2);
+    // The same room on a list that ends there is the last row.
+    expect(ids(client, liveKey('team_match'))).toEqual(['n', 'm', 'room-a', 'k']);
+  });
+
+  it('keeps the cursor of a longer live list on its last row when the room goes in ahead of it', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client);
+    client.setQueryData(liveKey(), livePage([withMessage('n', 21), withMessage('m', 15), withMessage('k', 1)], 3, true));
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+    // The rooms after `k` are still on the next page: its cursor is still the last row that is shown.
+    expect(ids(client, liveKey())).toEqual(['n', 'm', 'room-a', 'k']);
+    expect(client.getQueryData<V1ChatRoomList>(liveKey())?.pageInfo).toEqual({ nextCursor: 'k', hasNext: true });
+  });
+
+  // The server breaks a tie on the last message time by creation time (newest first): the room goes ahead of the page's
+  // last row only when it was created after it, and otherwise belongs on the next page.
+  it.each([
+    ['after', 9, ['n', 'room-a', 't']],
+    ['before', 2, ['n', 't']],
+  ] as const)('places the room by its creation time against a last row that shares its message time: created %s it', async (_label, createdDay, expected) => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client);
+    client.setQueryData(endedKey, endedPages(withMessage('room-a', 10, { createdAt: sentAt(createdDay) })));
+    client.setQueryData(liveKey(), livePage([withMessage('n', 21), withMessage('t', 10, { createdAt: sentAt(5) })], 3, true));
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+    expect(ids(client, liveKey())).toEqual(expected);
+    expect(client.getQueryData<V1ChatRoomList>(liveKey())?.pageInfo).toEqual({ nextCursor: 't', hasNext: true });
+    expect(client.getQueryData<V1ChatRoomList>(liveKey())?.endedCount).toBe(2);
+  });
+
+  it('adds nothing and counts nothing for a room the live list already holds', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client, [withMessage('n', 21), withMessage('room-a', 10), withMessage('k', 1)]);
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+    expect(ids(client, liveKey())).toEqual(['n', 'room-a', 'k']);
+    expect(counts(client)).toEqual([3, 2, 5]);
+    expect(listed(client, liveKey())?.[1]?.pinned).toBe(true);
+  });
+
+  it('only flips the switch for a room that is not in a cached ended group', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client, [withMessage('n', 21), withMessage('room-a', 10), withMessage('k', 1)]);
+    client.setQueryData(endedKey, endedPages(withMessage('room-b', 9)));
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+    expect(ids(client, liveKey())).toEqual(['n', 'room-a', 'k']);
+    expect(counts(client)).toEqual([3, 2, 5]);
+    expect(inEnded(client)).toEqual(['room-b']);
+  });
+
+  it('leaves an unpin to the re-read: the row stays in the live list and nothing is counted', async () => {
+    const { client, result } = mount(() => useV1UpdateChatRoomMe());
+    seed(client, [withMessage('n', 21), withMessage('room-a', 10, { pinned: true }), withMessage('k', 1)]);
+    client.setQueryData(endedKey, endedPages(withMessage('room-b', 9)));
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: false }); });
+
+    expect(ids(client, liveKey())).toEqual(['n', 'room-a', 'k']);
+    expect(listed(client, liveKey())?.[1]?.pinned).toBe(false);
+    expect(counts(client)).toEqual([3, 2, 5]);
+    // The room may belong back in the group: both sections are read again.
+    expect(client.getQueryState(liveKey())?.isInvalidated).toBe(true);
+    expect(client.getQueryState(endedKey)?.isInvalidated).toBe(true);
   });
 });
 

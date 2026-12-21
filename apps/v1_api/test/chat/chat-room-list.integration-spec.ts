@@ -71,6 +71,10 @@ describe('chat room list ordering and visibility with PostgreSQL', () => {
     const expected = [talkedNew, talkedOld, emptyNew, emptyOld];
 
     expect(await listIds('roomType=match&limit=20')).toEqual(expected);
+    // Each row carries the keys a client needs to place a room the way this order does.
+    const listed: Array<{ createdAt: string; lastMessageAt: string | null }> = (await list('roomType=match&limit=20')).items;
+    expect(listed.map((item) => item.createdAt)).toEqual([day(1), day(1), day(6), day(5)].map((at) => at.toISOString()));
+    expect(listed.map((item) => item.lastMessageAt)).toEqual([day(4).toISOString(), day(2).toISOString(), null, null]);
 
     for (const limit of [1, 2]) {
       const seen: string[] = [];

@@ -22,7 +22,7 @@ const timestamp = '2026-12-22T00:00:00.000Z';
 const listRoom = (roomId: string): V1ChatRoom => ({
   roomId, roomType: 'match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'match', id: `m-${roomId}`, title: `방 ${roomId}`, route: `/matches/m-${roomId}` },
-  linkedTargetCancelled: false, lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
+  linkedTargetCancelled: false, lastMessageAt: null, createdAt: '2026-12-01T00:00:00.000Z', lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
 });
 const detail: V1ChatRoomDetail = {
   roomId: 'open', roomType: 'match', title: '방 open', status: 'active', teamContact: null,

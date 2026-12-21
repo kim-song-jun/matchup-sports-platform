@@ -18,6 +18,22 @@ export function listedRooms(data: unknown): V1ChatRoom[] {
   return isRoomListPage(data) ? data.items : [];
 }
 
+/** Whether the server's list order puts `a` before `b`: newest last message first (rooms without one last), then newest created, then the higher room id. */
+function listsBefore(a: V1ChatRoom, b: V1ChatRoom): boolean {
+  const lastAt = (row: V1ChatRoom) => (row.lastMessageAt ? Date.parse(row.lastMessageAt) : null);
+  const [aLast, bLast] = [lastAt(a), lastAt(b)];
+  if (aLast !== bLast) return aLast !== null && (bLast === null || aLast > bLast);
+  const [aCreated, bCreated] = [Date.parse(a.createdAt), Date.parse(b.createdAt)];
+  if (aCreated !== bCreated) return aCreated > bCreated;
+  return a.roomId > b.roomId;
+}
+
+/** Where the server's list order puts `room` among a page's rows. */
+export function recencyIndex(rows: readonly V1ChatRoom[], room: V1ChatRoom): number {
+  const index = rows.findIndex((row) => listsBefore(room, row));
+  return index === -1 ? rows.length : index;
+}
+
 /** The same list with each page's rows replaced by `update(rows)`. */
 export function mapListedRooms(data: ChatRoomListData, update: (rows: V1ChatRoom[]) => V1ChatRoom[]): ChatRoomListData {
   if (isRoomListPages(data)) return { ...data, pages: data.pages.map((page) => ({ ...page, items: update(page.items) })) };

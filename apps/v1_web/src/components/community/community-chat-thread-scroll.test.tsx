@@ -340,8 +340,6 @@ describe('많이 불러온 대화의 가상화', () => {
     expect(rendered()).toBeLessThan(40);
     // Still at the bottom once the newest rows are measured, with the newest message drawn.
     act(() => { fireEvent.scroll(room.thread); });
-    // The newest row was drawn at its estimated size; measuring it grew the list (the thread's box did not change).
-    resized(document.querySelector('.tm-chat-virtual-list'));
     expect(room.thread.scrollTop).toBe(room.bottom());
     expect(room.topOf(`m${CHAT_VIRTUALIZE_AFTER + 1}`)).toBe(VIEWPORT - 100);
 
@@ -350,9 +348,11 @@ describe('많이 불러온 대화의 가상화', () => {
     const newest = `m${CHAT_VIRTUALIZE_AFTER + 1}`;
     grown.set(newest, 160);
     resized(document.querySelector(`[data-chat-item="${newest}"]`)?.parentElement);
-    resized(document.querySelector('.tm-chat-virtual-list'));
     expect(room.thread.scrollTop).toBe(room.bottom());
     expect(room.topOf(newest)).toBe(VIEWPORT - 160);
+    // The list grows inside the virtualizer's own ResizeObserver callback: observing it as well is a ResizeObserver loop.
+    const list = document.querySelector('.tm-chat-virtual-list');
+    expect([...observers].some((observer) => list && observer.targets.has(list))).toBe(false);
   }, 60_000);
 
   it('이전 대화가 붙어 가상화로 바뀌어도 보던 말풍선은 같은 자리에 머문다', () => {
@@ -382,6 +382,39 @@ describe('많이 불러온 대화의 가상화', () => {
 
     expect(room.topOf(anchor)).toBe(before);
   }, 60_000);
+
+  // Messages here are 100px against a 64px estimate, so every row measured after the restore moves what is below it.
+  const measureRows = () => {
+    for (const row of document.querySelectorAll('.tm-chat-virtual-row')) resized(row);
+  };
+  const firstVisible = () => [...document.querySelectorAll<HTMLElement>('.tm-chat-thread [data-chat-item]')]
+    .find((item) => item.getBoundingClientRect().bottom > 0)?.dataset.chatItem ?? '';
+  /** The browser reports the position with a scroll event and the rows it then draws are measured, until nothing moves. */
+  const settle = (room: ReturnType<typeof renderRoom>) => {
+    for (let round = 0; round < 4; round += 1) {
+      act(() => { fireEvent.scroll(room.thread); });
+      measureRows();
+    }
+  };
+  // The virtualizer treats the list as scrolling for 150ms after a scroll event; a page that arrives later is drawn
+  // with its new rows measured on mount, before the thread restores its place.
+  const scrollingEnds = () => act(() => new Promise((done) => { setTimeout(done, 200); }));
+
+  it('가상화된 뒤 이전 대화가 연달아 붙고 새 줄이 그 뒤에 재져도, 보던 말풍선은 1px 안에서 머문다', async () => {
+    const room = renderRoom(model(messages(151, 450)));
+    room.scrollTo(30);
+    settle(room);
+    await scrollingEnds();
+    const anchor = firstVisible();
+    const before = room.topOf(anchor);
+
+    room.update(model(messages(101, 450)));
+    room.update(model(messages(51, 450)));
+    settle(room);
+
+    expect(Math.abs(room.topOf(anchor) - before)).toBeLessThanOrEqual(1);
+  }, 60_000);
+
   it('다시 불러오기에 실패해 오류를 보여도, 남아 있는 많은 메시지는 가상화된 채로 그린다', () => {
     renderRoom(model(messages(1, 350), { status: 'error', emptyTitle: '메시지를 불러오지 못했어요' }));
 

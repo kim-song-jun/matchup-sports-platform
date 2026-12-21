@@ -72,7 +72,10 @@ export function useChatThreadScroll({
   olderStatus: 'more' | 'loading' | 'error' | 'start' | undefined;
   virtual?: {
     layout: () => ChatThreadLayout | null;
-    contentRef: RefObject<HTMLElement | null>;
+    /** The list's height, which grows as rows are measured. */
+    totalSize: number;
+    /** Tells the list the thread moved its scroll position by this much. */
+    followScroll: (delta: number) => void;
   } | null;
 }) {
   const virtualRef = useRef(virtual);
@@ -100,8 +103,10 @@ export function useChatThreadScroll({
   const [armed, setArmed] = useState(false);
 
   const setScrollTop = useCallback((thread: HTMLElement, top: number) => {
+    const from = thread.scrollTop;
     thread.scrollTop = top;
     ownScrollTopRef.current = thread.scrollTop;
+    virtualRef.current?.followScroll(thread.scrollTop - from);
   }, []);
 
   const layoutOf = useCallback((thread: HTMLElement) => virtualRef.current?.layout() ?? domLayout(thread), []);
@@ -205,9 +210,7 @@ export function useChatThreadScroll({
     const onInput = () => {
       jumpingRef.current = false;
     };
-    // The keyboard opening or the composer growing resizes the thread: stay at the bottom or on the anchor. A virtual
-    // list also grows as its rows are measured; at the bottom it follows, elsewhere the virtualizer keeps the place.
-    const content = virtualActive ? virtualRef.current?.contentRef.current ?? null : null;
+    // The keyboard opening or the composer growing resizes the thread: stay at the bottom or on the anchor.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
       if (statusRef.current === 'error') setScrollTop(thread, 0);
       else if (stickRef.current) setScrollTop(thread, thread.scrollHeight);
@@ -215,7 +218,6 @@ export function useChatThreadScroll({
       settle(thread);
     });
     observer?.observe(thread);
-    if (content) observer?.observe(content);
     thread.addEventListener('scroll', onScroll, { passive: true });
     thread.addEventListener('wheel', onInput, { passive: true });
     thread.addEventListener('touchstart', onInput, { passive: true });
@@ -230,6 +232,17 @@ export function useChatThreadScroll({
       thread.removeEventListener('pointerdown', onInput);
     };
   }, [threadRef, virtualActive, layoutOf, settle, clearNew, restoreAnchor, setScrollTop]);
+
+  // A virtual list grows as its rows are measured, inside the virtualizer's ResizeObserver callback, which renders
+  // synchronously: following it here rather than observing the list, whose resize in that callback the browser reports
+  // as a ResizeObserver loop.
+  const totalSize = virtual?.totalSize;
+  useLayoutEffect(() => {
+    const thread = threadRef.current;
+    if (!thread || totalSize === undefined || statusRef.current === 'error') return;
+    if (stickRef.current) setScrollTop(thread, thread.scrollHeight);
+    settle(thread);
+  }, [totalSize, threadRef, setScrollTop, settle]);
 
   useEffect(() => () => {
     clearTimeout(chipTimer.current);

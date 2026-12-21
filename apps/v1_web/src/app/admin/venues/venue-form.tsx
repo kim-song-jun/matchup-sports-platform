@@ -8,7 +8,7 @@ import { useCreateVenue, useUpdateVenue } from '@/hooks/use-v1-rental';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { AMENITY_OPTIONS, type RentalCourtInput, type RentalVenue } from '@/types/rental';
 
-const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)]';
+const INPUT = 'h-10 w-full rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
 const CARD = 'rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5';
 
 const emptyCourt = (n: number): RentalCourtInput => ({

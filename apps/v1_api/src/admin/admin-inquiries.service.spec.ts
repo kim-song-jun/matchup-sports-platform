@@ -61,12 +61,14 @@ describe('AdminService — inquiries null-safety (guest inquiries)', () => {
   let prisma: {
     v1AdminUser: { findUnique: jest.Mock };
     v1Inquiry: { findMany: jest.Mock; findUnique: jest.Mock; count: jest.Mock; groupBy: jest.Mock };
+    v1PostEventReview: { findUnique: jest.Mock };
   };
 
   beforeEach(async () => {
     prisma = {
       v1AdminUser: { findUnique: jest.fn() },
       v1Inquiry: { findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn(), groupBy: jest.fn().mockResolvedValue([]) },
+      v1PostEventReview: { findUnique: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -138,6 +140,58 @@ describe('AdminService — inquiries null-safety (guest inquiries)', () => {
       requesterEmail: 'guest@teameet.test',
       guestPhone: '010-1234-5678',
       replies: [],
+    });
+  });
+
+  describe('getInquiry — review reports', () => {
+    const reviewReportRow = () => ({
+      ...makeGuestInquiryRow({ id: 'inquiry-review-1', userId: 'reporter-1', category: 'report', relatedType: 'review', relatedId: 'review-1',
+        user: { email: 'reporter@teameet.test', profile: { nickname: '신고자', displayName: null } } }),
+      body: '내용',
+      contact: null,
+      reportedTeam: null,
+      replies: [],
+    });
+
+    it('resolves who wrote the reported review and leaves reportedTeam empty', async () => {
+      prisma.v1Inquiry.findUnique.mockResolvedValue(reviewReportRow());
+      prisma.v1PostEventReview.findUnique.mockResolvedValue({
+        id: 'review-1',
+        reviewerUserId: 'writer-1',
+        reviewerUser: { email: 'writer@teameet.test', profile: { nickname: '작성자', displayName: null } },
+        reviewerTeamId: 'team-7',
+        reviewerTeam: { name: '작성 팀' },
+      });
+
+      const result = await service.getInquiry(adminAuthUser, 'inquiry-review-1');
+
+      expect(prisma.v1PostEventReview.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'review-1' } }));
+      expect(result.reportedTeam).toBeNull();
+      expect(result.relatedReview).toEqual({
+        reviewId: 'review-1',
+        reviewerUser: { userId: 'writer-1', name: '작성자' },
+        reviewerTeam: { teamId: 'team-7', name: '작성 팀' },
+      });
+    });
+
+    it('gives a null team for a review written without a team, and null when the review is gone', async () => {
+      prisma.v1Inquiry.findUnique.mockResolvedValue(reviewReportRow());
+      prisma.v1PostEventReview.findUnique.mockResolvedValueOnce({
+        id: 'review-1', reviewerUserId: 'writer-1', reviewerUser: { email: null, profile: null }, reviewerTeamId: null, reviewerTeam: null,
+      });
+      await expect(service.getInquiry(adminAuthUser, 'inquiry-review-1')).resolves.toMatchObject({
+        relatedReview: { reviewerUser: { userId: 'writer-1', name: null }, reviewerTeam: null },
+      });
+
+      prisma.v1PostEventReview.findUnique.mockResolvedValueOnce(null);
+      await expect(service.getInquiry(adminAuthUser, 'inquiry-review-1')).resolves.toMatchObject({ relatedReview: null });
+    });
+
+    it('does not look up reviews for inquiries about anything else', async () => {
+      prisma.v1Inquiry.findUnique.mockResolvedValue({ ...makeGuestInquiryRow(), body: '문의', contact: null, reportedTeam: null, replies: [] });
+
+      await expect(service.getInquiry(adminAuthUser, 'inquiry-guest-1')).resolves.toMatchObject({ relatedReview: null });
+      expect(prisma.v1PostEventReview.findUnique).not.toHaveBeenCalled();
     });
   });
 

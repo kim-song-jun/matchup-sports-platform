@@ -300,3 +300,38 @@ describe('ChatService.rooms current content access', () => {
     expect(prisma.v1TeamContact.updateMany).not.toHaveBeenCalled();
   });
 });
+
+// A row's `canLeave` is the room detail's rule (`leaveBlockCode`): the swipe action must never offer a leave that the
+// endpoint refuses, and must not hide one it allows. Every room kind and both sides of each rule sit in one list.
+describe('ChatService.rooms canLeave', () => {
+  const canLeaveByRoom = (items: Array<{ roomId: string; canLeave: boolean }>) => Object.fromEntries(items.map((item) => [item.roomId, item.canLeave]));
+
+  it('answers each row with the leave rule of its own room, in one page', async () => {
+    const endedContact = fixture('team_contact', 'ended-contact');
+    Object.assign(relation(endedContact, 'teamContact'), { status: 'declined' });
+    const expiredRequest = fixture('team_contact', 'expired-request');
+    Object.assign(relation(expiredRequest, 'teamContact'), { status: 'requested', expiresAt: new Date('2000-01-01T00:00:00Z') });
+    const { service } = await world([
+      fixture('team', 'team'),
+      fixture('match', 'personal'),
+      fixture('team_match', 'platform-mine', true),
+      fixture('team_match', 'plain-team-match'),
+      fixture('team_contact', 'open-contact'),
+      endedContact,
+      expiredRequest,
+    ]);
+
+    const active = await service.rooms(viewer, {});
+    const archived = await service.rooms(viewer, { status: 'archived' });
+
+    expect(canLeaveByRoom(active.items)).toEqual({
+      team: false,
+      personal: true,
+      'platform-mine': false,
+      'plain-team-match': true,
+      'open-contact': false,
+    });
+    // A contact that ended (declined, or a request past its expiry) can be left even though its room row is still active.
+    expect(canLeaveByRoom(archived.items)).toEqual({ 'ended-contact': true, 'expired-request': true });
+  });
+});

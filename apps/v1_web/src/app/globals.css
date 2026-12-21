@@ -31,6 +31,8 @@
   /* 라이트·다크 공통 흰 글자(--static-white) 위 WCAG AA(≥5.1:1) 채움 색. :root.dark 오버라이드 금지 */
   --static-green: #037a4a;
   --static-red: #b42332;
+  /* 테마가 뒤집혀도 값이 고정되는 중간 회색 채움(흰 글자 위 7.5:1) — 밀기 버튼처럼 흰 글자를 얹는 자리. :root.dark 오버라이드 금지 */
+  --static-grey: #4e5968;
   /* 테마와 무관하게 늘 검은 지면(전광판 TV 준비 화면) 위의 글자·선. :root.dark 오버라이드 금지.
    * 검정 위 대비: soft 19.05 · muted 8.33 · line 4.55(비텍스트 3 이상) */
   --static-on-black-soft: #f2f4f6;
@@ -2716,6 +2718,16 @@ label.tm-btn:focus-within {
        위에서 4.19:1 이다. hover 일 때만 거는 이유는 이 클래스가 .tm-list-row 없이
        흰 지면에도 쓰이기 때문이다(league-awards-page-client). 거기서는 grey600 이
        4.62:1 로 이미 기준을 넘고, 굳이 올리면 본문과의 위계만 좁아진다. */
+    --text-caption: var(--grey700);
+    --text-muted: var(--grey700);
+  }
+}
+
+/* 시트·팝오버 메뉴 행(ActionSheet·ActionMenuPopover) — hover 로 지면이 --surface-soft 로 눌리면 그 위 설명 글자(--text-muted)가
+   grey600 에서 4.19:1 이라 한 단계 올린다. 다크는 두 값이 같아 달라지지 않는다. */
+@media (hover: hover) {
+  .tm-menu-row:hover {
+    background: var(--surface-soft);
     --text-caption: var(--grey700);
     --text-muted: var(--grey700);
   }
@@ -5600,7 +5612,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 
 /* 실제 타일과 같은 폭·높이 — 타일 높이는 168px 로 고정이라(.tm-recruit-tile 의 min-height) 줄 높이가 설명 글 길이에 따라 달라지지 않는다. */
 .tm-recruit-tile-skeleton {
-  flex: 0 0 160px;
+  flex: 0 0 136px;
   height: 168px;
   border-radius: var(--radius-container);
 }
@@ -5619,7 +5631,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   margin: -8px 0 0;
 }
 
-/* 가로 줄 타일은 모든 폭에서 160px 고정이다(2026-12-21 나이대를 한 줄에 담으려고 136→160) — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
+/* 가로 줄 타일은 모든 폭에서 136px 고정이다(12-21 나이대 때문에 160px 로 넓혔다가 옆 타일이 안 보여 되돌림) — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
 /* 키보드 포커스 링(2px + 간격 2px)이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고,
  * 같은 만큼 바깥 여백을 당겨 타일이 놓이는 자리는 그대로 둔다(2026-12-17 alpha에서 아래·왼쪽이 잘린 것 확인). */
 .tm-recruit-strip-row {
@@ -5636,7 +5648,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 }
 
 .tm-recruit-tile {
-  flex: 0 0 160px;
+  flex: 0 0 136px;
   /* 안쪽이 가장 길 때(배지 둘 + 설명 두 줄)의 높이다 — 이보다 짧은 타일도 같은 높이라 스켈레톤과 줄 높이가 늘 맞는다. */
   min-height: 168px;
   box-sizing: border-box;
@@ -8331,8 +8343,9 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 
 .tm-chat-row-swipe {
   display: grid;
-  grid-template-columns: minmax(0, calc(100% - 72px)) 72px;
-  width: calc(100% + 72px);
+  /* ChatRoomRow 가 버튼 수에 맞춰 --tm-chat-actions-width 를 정한다(버튼 하나 72px). */
+  grid-template-columns: minmax(0, calc(100% - var(--tm-chat-actions-width, 72px))) var(--tm-chat-actions-width, 72px);
+  width: calc(100% + var(--tm-chat-actions-width, 72px));
   min-height: 76px;
   transition: transform .18s ease;
   will-change: transform;
@@ -8385,7 +8398,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 
 .tm-chat-row-actions {
   display: flex;
-  width: 72px;
+  width: var(--tm-chat-actions-width, 72px);
   align-items: stretch;
   grid-column: 2;
 }
@@ -8407,6 +8420,16 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 
 .tm-chat-row-action:disabled {
   opacity: .55;
+}
+
+.tm-chat-row-action-mute {
+  background: var(--static-grey);
+  color: var(--static-white);
+}
+
+.tm-chat-row-action-leave {
+  background: var(--button-fill-danger);
+  color: var(--static-white);
 }
 
 .tm-chat-row-unread .tm-chat-avatar {
@@ -8436,6 +8459,17 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 
 .tm-chat-row-title {
   flex: 1 1 auto;
+}
+
+/* 알림 끈 방: 종 아이콘이 제목 바로 뒤에 붙도록 제목이 남는 폭을 다 차지하지 않는다. */
+.tm-chat-row-title-hug {
+  flex: 0 1 auto;
+}
+
+.tm-chat-muted-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-muted);
 }
 
 .tm-chat-last-line {
@@ -8482,6 +8516,12 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   font-size: var(--font-size-caption); /* 12px — R-T2 토큰 */
   font-weight: 800;
   flex: 0 0 auto;
+}
+
+/* 알림 끈 방의 안 읽은 숫자 — 개수는 보이되 파란 강조는 알림을 켠 방에만 둔다. */
+.tm-chat-inline-unread-muted {
+  background: var(--grey200);
+  color: var(--text-strong);
 }
 
 .tm-chat-room {
@@ -13262,6 +13302,27 @@ button:has(> .tm-toggle):focus-visible {
   scroll-padding-bottom: calc(156px + var(--v1-shell-safe-bottom));
 }
 
+
+/* 코트 옆 대기 줄(풋살 전술보드·라인업 편집기). 폭 108px 은 390 에서 코트가 약 234px 남는 값이다.
+   목록은 절대 위치로 띄워 코트 높이를 늘리지 않는다 — 높이는 코트가 정하고 넘치면 안에서 스크롤한다.
+   데스크톱에서 두 묶음을 나란히 놓는 규칙은 desktop/tournaments.css 에 있다. */
+.tm-waiting-rail {
+  position: relative;
+  flex: 0 0 108px;
+  align-self: stretch;
+}
+
+.tm-waiting-rail-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tm-waiting-group + .tm-waiting-group {
+  margin-top: 12px;
+}
+
 .tm-lineup-formation-sheet {
   overscroll-behavior: contain;
   scroll-padding-bottom: calc(32px + var(--v1-shell-safe-bottom));
@@ -15149,13 +15210,18 @@ a.tm-rank-sheet-name {
 
 /* iOS zooms the page when a field under 16px takes focus, so phone widths raise field text to 16px.
  * This block must stay after every rule it overrides (same specificity, later wins). New text fields
- * with their own font-size must be added here. */
+ * with their own font-size must be added here; `.tm-field-text` is for a field that also carries a
+ * typography class (.tm-text-*). `v1-pattern-check` fails a text field that is left out. */
 @media (max-width: 767px) {
   .tm-input,
   .tm-list-search-field,
   .tm-region-sheet-search input,
   .tm-reviews-searchbar input,
-  textarea.tm-chat-input-placeholder {
+  textarea.tm-chat-input-placeholder,
+  .tm-create-native-input,
+  .tm-date-picker-native,
+  .tm-calendar-connect-url,
+  .tm-field-text {
     font-size: var(--font-size-input);
   }
 }

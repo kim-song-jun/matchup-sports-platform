@@ -4,7 +4,6 @@ import { V1AuthUser } from '../auth/v1-auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { findInviteLinkByToken, inviteLinkState, inviteLinkStatus } from './team-invite-link-state';
 import {
-  TEAM_INVITE_LINK_TTL_MS,
   deriveInviteLinkToken,
   displayableInviteLinkToken,
   hashInviteLinkToken,
@@ -15,6 +14,7 @@ import { TeamsService, formatRegionDisplayName } from './teams.service';
 export type TeamInviteLinkView = {
   teamId: string;
   /** none: 링크가 없거나(또는 서버 시크릿이 바뀌어) 보여 줄 수 없다 — 새로 만들면 된다. */
+  /** expired 는 만료를 없애기 전에 만든 옛 링크가 남았을 때뿐이다. */
   status: 'active' | 'expired' | 'none';
   token: string | null;
   expiresAt: Date | null;
@@ -34,7 +34,7 @@ export class TeamInviteLinksService {
     return presentLink(teamId, link, new Date());
   }
 
-  /** 살아 있는 링크가 있으면 그대로 돌려주고, 없거나 만료됐으면 새로 만든다. */
+  /** 살아 있는 링크가 있으면 그대로 돌려주고, 없으면 새로 만든다. 링크는 만료되지 않는다(옛 날짜가 든 링크만 지나면 새로 만든다). */
   issue(user: V1AuthUser, teamId: string) {
     return this.writeLink(user, teamId, 'issue');
   }
@@ -103,7 +103,7 @@ export class TeamInviteLinksService {
           createdByUserId: user.id,
           tokenSalt,
           tokenHash: hashInviteLinkToken(token),
-          expiresAt: new Date(now.getTime() + TEAM_INVITE_LINK_TTL_MS),
+          expiresAt: null,
         },
       });
       return { ...presentLink(teamId, created, now), created: true };

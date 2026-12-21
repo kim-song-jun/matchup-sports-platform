@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { buildPhoneVerifyHref } from '@/components/auth/phone-verification/phone-verify-route';
-import { AnswerButtons } from '@/components/teams/team-schedule-calendar';
+import { AnswerButtons } from '@/components/teams/answer-buttons';
 import {
   answerableSchedule,
   dayLabel,

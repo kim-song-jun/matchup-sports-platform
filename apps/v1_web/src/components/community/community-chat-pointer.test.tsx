@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatListPageView } from './community-page';
-import type { ChatListViewModel } from './community.types';
+import type { ChatListViewModel, ChatRoomModel } from './community.types';
 import { observeClickTracking } from '@/lib/click-analytics';
 
 const trackEvent = vi.hoisted(() => vi.fn());
@@ -20,7 +20,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderRow(width = 390, pinned = false) {
+function renderRow(width = 390, pinned = false, extra: Partial<ChatRoomModel> = {}) {
   // Width selects the existing media-query branch; jsdom does not measure responsive layout.
   vi.stubGlobal('matchMedia', (query: string): MediaQueryList => ({
     matches: query === '(min-width: 1024px)' && width >= 1024,
@@ -32,7 +32,7 @@ function renderRow(width = 390, pinned = false) {
   const model: ChatListViewModel = {
     categories: [{ label: '전체', active: true }], pinnedRooms: [], status: 'ready',
     rooms: [{ id: 'pointer-room', href: '/chat/pointer-room', title: '포인터 방', type: '팀',
-      last: '마지막 대화', time: '오후 3:00', unread: 0, initials: '포', pinned, onTogglePin }],
+      last: '마지막 대화', time: '오후 3:00', unread: 0, initials: '포', pinned, onTogglePin, ...extra }],
   };
   const { container } = render(<ChatListPageView model={model} />);
   const pane = container.querySelector('.tm-chat-mobile-pane');
@@ -47,6 +47,8 @@ function renderRow(width = 390, pinned = false) {
   Object.assign(swipe, { setPointerCapture: capture, releasePointerCapture: release,
     hasPointerCapture: (id: number) => captured.has(id) });
   return { link, swipe, capture, release, onTogglePin,
+    mute: within(pane).queryByRole('button', { name: /포인터 방 알림 (끄기|켜기)/ }),
+    leave: within(pane).queryByRole('button', { name: '포인터 방 나가기' }),
     pin: within(pane).getByRole('button', { name: pinned ? '포인터 방 고정 해제' : '포인터 방 고정' }) };
 }
 
@@ -264,5 +266,84 @@ describe('ChatRoomRow click tracking', () => {
     expect(allowsClick(row.link)).toBe(true);
     expect(trackEvent).toHaveBeenCalledExactlyOnceWith('ui_click', { screen: 'chat', control: 'chat_room_open', section: 'list', position: 1 });
     stop();
+  });
+});
+
+describe('ChatRoomRow swipe actions — mute and leave', () => {
+  const full = () => ({ onToggleMute: vi.fn(), onLeave: vi.fn() });
+
+  it('slides open by one button width per button: 72px for pin alone, 216px with mute and leave', () => {
+    const pinOnly = renderRow();
+    openRow(pinOnly);
+    expect(pinOnly.swipe).toHaveStyle({ transform: 'translateX(-72px)' });
+    cleanup();
+
+    const row = renderRow(390, false, full());
+    openRow(row);
+    expect(row.swipe).toHaveStyle({ transform: 'translateX(-216px)' });
+    expect(row.swipe.style.getPropertyValue('--tm-chat-actions-width')).toBe('216px');
+  });
+
+  it('opens the row with a short slip only when it has the one button, not the wide three-button track', () => {
+    const slip = (row: ReturnType<typeof renderRow>) => {
+      pointer(row.link, 'pointerdown', 200);
+      pointer(row.link, 'pointermove', 176);
+      pointer(row.swipe, 'pointerup', 176);
+    };
+    const pinOnly = renderRow();
+    slip(pinOnly);
+    expect(pinOnly.swipe).toHaveStyle({ transform: 'translateX(-72px)' });
+    cleanup();
+
+    const wide = renderRow(390, false, full());
+    slip(wide);
+    expect(wide.swipe).toHaveStyle({ transform: 'translateX(0px)' });
+  });
+
+  it('runs mute and leave from their own buttons and closes the row each time', () => {
+    const actions = full();
+    const row = renderRow(390, false, actions);
+    openRow(row);
+
+    fireEvent.click(row.mute!);
+    expect(actions.onToggleMute).toHaveBeenCalledTimes(1);
+    expect(row.swipe).toHaveStyle({ transform: 'translateX(0px)' });
+
+    openRow(row);
+    fireEvent.click(row.leave!);
+    expect(actions.onLeave).toHaveBeenCalledTimes(1);
+    expect(actions.onToggleMute).toHaveBeenCalledTimes(1);
+    expect(row.swipe).toHaveStyle({ transform: 'translateX(0px)' });
+  });
+
+  it('labels the mute button by what it will do, and renders no leave button for a room that cannot be left', () => {
+    const muted = renderRow(390, false, { muted: true, onToggleMute: vi.fn() });
+    expect(muted.mute).toHaveAccessibleName('포인터 방 알림 켜기');
+    expect(muted.leave).toBeNull();
+    cleanup();
+    const loud = renderRow(390, false, { muted: false, onToggleMute: vi.fn() });
+    expect(loud.mute).toHaveAccessibleName('포인터 방 알림 끄기');
+  });
+
+  it('opens the row when focus reaches a hidden button and closes it when focus leaves the buttons', () => {
+    const row = renderRow(390, false, full());
+    expect(row.swipe).toHaveStyle({ transform: 'translateX(0px)' });
+
+    act(() => row.mute!.focus());
+    expect(row.swipe).toHaveStyle({ transform: 'translateX(-216px)' });
+
+    act(() => row.leave!.focus());
+    expect(row.swipe).toHaveStyle({ transform: 'translateX(-216px)' });
+
+    act(() => row.link.focus());
+    expect(row.swipe).toHaveStyle({ transform: 'translateX(0px)' });
+  });
+
+  it('leaves a row the user swiped open alone when focus moves away from its buttons', () => {
+    const row = renderRow(390, false, full());
+    openRow(row);
+    act(() => row.mute!.focus());
+    act(() => row.link.focus());
+    expect(row.swipe).toHaveStyle({ transform: 'translateX(-216px)' });
   });
 });

@@ -51,8 +51,6 @@ const COURT_ASPECT: Record<CourtKind, string> = {
 const TOKEN_SIZE_PCT = 11; // 피치 너비 대비 토큰 지름 비율
 /** 인터랙티브 요소 최소 터치 타겟(프로젝트 규칙). */
 const TOUCH_TARGET_PX = 44;
-/** 풋살 코트 옆 대기 칩 줄 폭 — 390 폭에서 코트가 약 234px 남는다(A-1). */
-const WAITING_COLUMN_PX = 108;
 
 export type PitchFormationEditorProps = {
   court: CourtKind;
@@ -575,10 +573,11 @@ function WaitingChips({
   if (layout === 'row') {
     return <div style={{ width: '100%', maxWidth: 'var(--tm-pitch-max-width, 420px)' }}>{groups}</div>;
   }
-  // 목록이 코트 높이를 늘리지 않도록 절대 위치로 띄운다 — 줄의 높이는 코트가 정하고, 넘치면 여기서 스크롤한다.
+  // 줄 크기·스크롤은 globals.css(.tm-waiting-rail*)가 정한다 — 데스크톱(≥1024)에서 두 묶음이 있으면
+  // desktop/tournaments.css 가 같은 DOM 을 두 칸으로 바꾼다. 인라인으로 정하면 그 덮어쓰기가 막힌다.
   return (
-    <div style={{ position: 'relative', flex: `0 0 ${WAITING_COLUMN_PX}px`, alignSelf: 'stretch' }}>
-      <div style={{ position: 'absolute', inset: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>{groups}</div>
+    <div className="tm-waiting-rail" data-groups={offRoster.length === 0 ? 'one' : 'two'}>
+      <div className="tm-waiting-rail-scroll">{groups}</div>
     </div>
   );
 }
@@ -608,12 +607,13 @@ function WaitingGroup({
 }) {
   const headingId = useId();
   return (
-    <div style={offRoster ? { marginTop: 12 } : undefined}>
+    <div className="tm-waiting-group">
       <div id={headingId} className="tm-text-caption" style={{ color: 'var(--text-muted)', fontWeight: 700, marginBottom: 8 }}>
         {heading}
       </div>
       <ul
         aria-labelledby={headingId}
+        className="tm-waiting-list"
         style={{
           listStyle: 'none',
           margin: 0,
@@ -621,7 +621,7 @@ function WaitingGroup({
           display: 'flex',
           flexDirection: layout === 'column' ? 'column' : 'row',
           flexWrap: layout === 'row' ? 'wrap' : 'nowrap',
-          gap: 8,
+          gap: 'var(--tm-waiting-chip-gap, 8px)',
         }}
       >
         {entries.map((entry) => {

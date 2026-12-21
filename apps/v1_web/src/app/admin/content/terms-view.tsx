@@ -495,7 +495,7 @@ export function TermsView() {
                     <label className="flex items-center gap-2">
                       <span className="whitespace-nowrap text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">노출 순서</span>
                       <input
-                        className="h-[40px] w-[72px] rounded-xl border border-transparent bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] tabular-nums transition-colors focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="h-[40px] w-[72px] rounded-xl border border-transparent bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] tabular-nums transition-colors focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50"
                         type="number"
                         min={0}
                         max={1000}

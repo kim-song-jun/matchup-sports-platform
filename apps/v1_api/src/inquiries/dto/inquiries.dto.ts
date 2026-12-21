@@ -20,6 +20,7 @@ export const inquiryRelatedTypes = [
   'payment',
   'user',
   'team_contact',
+  'review',
 ] as const;
 
 export const inquiryReportReasons = [

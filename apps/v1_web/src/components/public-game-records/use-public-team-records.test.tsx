@@ -11,7 +11,8 @@ vi.mock('@/lib/api-client', async (importOriginal) => ({
   v1Get,
 }));
 
-import { publicGameRecordsKeys, usePublicTeamRecords } from './use-public-game-records';
+import { publicGameRecordsKeys } from './public-game-records-keys';
+import { usePublicTeamRecords } from './use-public-game-records';
 
 function response(teamName: string): PublicTeamRecordsResponse {
   return {

@@ -5,6 +5,7 @@ import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { useInfiniteQuery, useQuery, type Query, type UseQueryResult } from '@tanstack/react-query';
 import { V1ApiError, v1Get } from '@/lib/api-client';
 import { PUBLIC_LIVE_POLL_INTERVAL_MS, publicLivePollDelay } from '@/lib/public-live-polling';
+import { publicGameRecordsKeys } from './public-game-records-keys';
 import type {
   PublicMatchDetail,
   PublicTeamRecordsResponse,
@@ -15,34 +16,6 @@ import type {
   TeamRecordCategory,
   PublicTournamentPlayerRecordsResponse,
 } from './types';
-
-/**
- * Task 24 -- query keys for the public-records lane. Kept local to this
- * component directory (not `@/lib/query-keys.ts`, which is not a declared
- * Task 24 output) since these are unauthenticated, identity-independent
- * reads that never need the global cache-clear-on-login sweep.
- */
-export const publicGameRecordsKeys = {
-  all: ['v1', 'public-game-records'] as const,
-  schedule: (tournamentId: string, filters: { round?: string; groupId?: string }) =>
-    [...publicGameRecordsKeys.all, 'schedule', tournamentId, filters] as const,
-  match: (tournamentId: string, fixtureId: string) =>
-    [...publicGameRecordsKeys.all, 'match', tournamentId, fixtureId] as const,
-  teamRecords: (teamId: string, season: string | undefined, type: TeamRecordCategory | null) =>
-    [...publicGameRecordsKeys.all, 'team-records', teamId, season ?? null, type] as const,
-  userRecords: (userId: string, season: string | undefined, type: TeamRecordCategory | null) =>
-    [...publicGameRecordsKeys.all, 'user-records', userId, season ?? null, type] as const,
-  /** 팀 기록 탭의 선수 기록 — 팀원 전용이지만 같은 기록 묶음에 둔다(신원 전환 때 `v1` 접두사로 함께 지워진다). */
-  teamPlayerRecords: (teamId: string, season: string | undefined, type: TeamRecordCategory | null) =>
-    [...publicGameRecordsKeys.all, 'team-player-records', teamId, season ?? null, type] as const,
-  playerRecords: (tournamentId: string) =>
-    [...publicGameRecordsKeys.all, 'player-records', tournamentId] as const,
-  /** 리그 하나의 모든 경기 기록 — `leagueFixtureRecord` 의 prefix. */
-  leagueFixtureRecords: (leagueId: string) =>
-    [...publicGameRecordsKeys.all, 'league-fixture-record', leagueId] as const,
-  leagueFixtureRecord: (leagueId: string, teamMatchId: string) =>
-    [...publicGameRecordsKeys.leagueFixtureRecords(leagueId), teamMatchId] as const,
-};
 
 export interface ScheduleFilters {
   readonly round?: string;

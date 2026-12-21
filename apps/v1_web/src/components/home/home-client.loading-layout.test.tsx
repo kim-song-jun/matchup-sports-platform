@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
@@ -18,6 +18,9 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn(), getGaMeasurementId: () => undefined }));
 
 const LAYOUT_KEY = 'teameet.home.layout';
+/** 추천 칸까지 기억이 있는 재방문 — 채팅 칸을 비워 두지 않는 보통의 화면. */
+const rememberKnownLayout = () =>
+  window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: true, pendingReviews: 'double', featured: true }));
 const GUEST_CHAT_COPY = '로그인하면 매치와 팀 채팅을 이어볼 수 있어요.';
 const CHAT_LOADING_COPY = '채팅방을 불러오고 있어요';
 
@@ -71,6 +74,7 @@ function chatRoom(index: number) {
     unreadCount: 0,
     pinned: false,
     muted: false,
+    canLeave: false,
   };
 }
 
@@ -131,18 +135,24 @@ vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
  * 하이드레이션 전 무엇이 보일지는 home.css 의 `<html>` 속성 규칙이 정한다. jsdom 은 스타일시트로 display 를 계산하지
  * 않으므로, 그 규칙의 선택자를 파일에서 그대로 읽어 요소(또는 조상)가 걸리는지로 판정한다 — 규칙을 지우거나 바꾸면 여기서 깨진다.
  */
-const HIDE_SELECTORS = (() => {
-  const css = readFileSync(resolve(process.cwd(), 'src/app/desktop/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const selectors = [...css.matchAll(/([^{}]+)\{\s*display:\s*none;?\s*\}/g)]
+const HOME_CSS = readFileSync(resolve(process.cwd(), 'src/app/desktop/home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const htmlAttributeSelectors = (declaration: RegExp) =>
+  [...HOME_CSS.matchAll(declaration)]
     .flatMap((match) => match[1].split(','))
     .map((selector) => selector.trim())
     .filter((selector) => selector.startsWith('html') && selector.includes('[data-'));
-  if (selectors.length === 0) throw new Error('home.css 에 <html> 속성으로 숨기는 규칙이 없어요');
-  return selectors;
-})();
+/** 자리까지 빠지는 규칙(display:none)과 자리는 남기고 안 보이게만 하는 규칙(visibility:hidden). */
+const REMOVE_SELECTORS = htmlAttributeSelectors(/([^{}]+)\{\s*display:\s*none;?\s*\}/g);
+const INVISIBLE_SELECTORS = htmlAttributeSelectors(/([^{}]+)\{\s*visibility:\s*hidden;?\s*\}/g);
+if (REMOVE_SELECTORS.length === 0 && INVISIBLE_SELECTORS.length === 0) throw new Error('home.css 에 <html> 속성으로 숨기는 규칙이 없어요');
 
+const matchesAny = (element: Element, selectors: string[]) => selectors.some((selector) => element.closest(selector) !== null);
 function isShown(element: Element) {
-  return !HIDE_SELECTORS.some((selector) => element.closest(selector) !== null);
+  return !matchesAny(element, REMOVE_SELECTORS) && !matchesAny(element, INVISIBLE_SELECTORS);
+}
+/** 보이지 않더라도 레이아웃에서 자리를 차지하는가 — 풀릴 때 아래 요소가 움직이지 않으려면 차지해야 한다. */
+function occupiesSpace(element: Element) {
+  return !matchesAny(element, REMOVE_SELECTORS);
 }
 
 function shownByText(container: HTMLElement, text: string) {
@@ -188,7 +198,7 @@ function firstPaint() {
   return host;
 }
 
-const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat'];
+const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat', 'data-home-hold-released'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -218,6 +228,7 @@ describe('하이드레이션 전 화면 — 서버 HTML + <html> 속성 CSS', ()
 
   it('로그인 힌트가 있으면 첫 페인트부터 로그인 뼈대 — 손님 문구는 보이지 않는다', () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    rememberKnownLayout();
     const host = firstPaint();
 
     expect(shownTopBlocks(host)).toEqual(['next-game', 'pending-reviews', 'greeting', 'chat']);
@@ -243,6 +254,7 @@ describe('하이드레이션 전 화면 — 서버 HTML + <html> 속성 CSS', ()
 describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
   it('뼈대가 완성 화면과 같은 순서(다음 경기 → 남은 후기 → 인사 → 채팅)로 자리를 잡는다', async () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    rememberKnownLayout();
     new Function(HOME_LAYOUT_INIT_SCRIPT)();
     const { container, rerender } = render(tree());
 
@@ -261,6 +273,7 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
 
   it('홈 응답을 기다리는 동안 손님 문구는 한 번도 보이지 않는다', async () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    rememberKnownLayout();
     new Function(HOME_LAYOUT_INIT_SCRIPT)();
     const { container } = render(tree());
 
@@ -312,7 +325,7 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     state.tournamentReviews = [];
     const first = render(tree());
 
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: false, pendingReviews: null, featured: true, chatRooms: 3 }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: false, pendingReviews: null, featured: null, chatRooms: 3 }));
     expect(document.documentElement.getAttribute('data-home-next')).toBe('0');
     expect(document.documentElement.getAttribute('data-home-reviews')).toBe('none');
     first.unmount();
@@ -321,7 +334,7 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     state.reviews = { items: [{ remainingCount: 1 }] };
     const second = render(tree());
     await second.findByRole('heading', { name: 'vs 합정 유나이티드' });
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: true, pendingReviews: 'single', featured: true, chatRooms: 3 }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: true, pendingReviews: 'single', featured: null, chatRooms: 3 }));
     expect(document.documentElement.getAttribute('data-home-reviews')).toBe('single');
   });
 });
@@ -335,13 +348,13 @@ describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에�
     state.tournamentReviews = [];
   };
 
-  it('첫 페인트는 지난 방문을 따른다 — 기억이 없거나 예전 모양(featured 없음)이면 자리를 잡고, 추천이 없었다면 잡지 않는다', () => {
+  it('첫 페인트는 지난 방문을 따른다 — 기억이 없거나 예전 모양(featured 없음)이면 자리는 잡되 그 아래는 비우고, 추천이 없었다면 잡지 않는다', () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
-    expect(shownTopBlocks(firstPaint(), { featured: true })).toEqual(['next-game', 'pending-reviews', 'greeting', 'featured', 'chat']);
+    expect(shownTopBlocks(firstPaint(), { featured: true })).toEqual(['next-game', 'pending-reviews', 'greeting', 'featured']);
 
     document.body.innerHTML = '';
     remember();
-    expect(shownTopBlocks(firstPaint(), { featured: true })).toEqual(['greeting', 'featured', 'chat']);
+    expect(shownTopBlocks(firstPaint(), { featured: true })).toEqual(['greeting', 'featured']);
 
     document.body.innerHTML = '';
     remember(true);
@@ -393,7 +406,7 @@ describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에�
     expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: true });
   });
 
-  it('첫 방문의 추천 없는 계정은 한 번 접히지만 그 방문이 기억되어 다음 방문의 첫 페인트는 자리를 잡지 않는다', async () => {
+  it('첫 방문의 추천 없는 계정 — 그 방문이 기억되어 다음 방문의 첫 페인트는 자리를 잡지 않는다', async () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
     new Function(HOME_LAYOUT_INIT_SCRIPT)();
     const first = render(tree());
@@ -477,6 +490,146 @@ describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에�
   });
 });
 
+describe('첫 방문(추천 기억 없음) — 추천이 있을지 정해질 때까지 그 아래를 보이지 않게 둔다', () => {
+  const settleTopCards = () => {
+    state.home = memberHome(true);
+    state.reviews = { items: [{ remainingCount: 2 }] };
+    state.tournamentReviews = [{ tournamentId: 't-1', tournamentTitle: '겨울 컵' }];
+  };
+  const mountFirstVisit = () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    return render(tree());
+  };
+  const sidebarShown = (container: HTMLElement) => isShown(container.querySelector('.tm-home-sidebar') as Element);
+
+  it('서버 HTML 의 첫 페인트부터 추천 자리는 잡고 그 아래(채팅·모바일 사이드바)는 보이지 않는다', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    const host = firstPaint();
+
+    expect(shownTopBlocks(host, { featured: true })).toEqual(['next-game', 'pending-reviews', 'greeting', 'featured']);
+    expect(sidebarShown(host)).toBe(false);
+    expect(shownByText(host, CHAT_LOADING_COPY)).toHaveLength(0);
+  });
+
+  it('보이지 않을 뿐 자리는 그대로 차지한다 — 풀릴 때 데스크톱 푸터 같은 아래 요소가 움직이지 않는다', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    const host = firstPaint();
+    const chat = host.querySelector('.tm-home-chat-block') as Element;
+    const sidebar = host.querySelector('.tm-home-sidebar') as Element;
+
+    expect(isShown(chat)).toBe(false);
+    expect(occupiesSpace(chat)).toBe(true);
+    expect(isShown(sidebar)).toBe(false);
+    expect(occupiesSpace(sidebar)).toBe(true);
+  });
+
+  it('React 가 뜨기 전에도 3초가 지나면 풀린다 — 하이드레이션이 늦거나 실패해도 영영 비어 있지 않다', () => {
+    vi.useFakeTimers();
+    try {
+      window.history.pushState({}, '', '/home');
+      window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+      const host = firstPaint();
+      expect(shownTopBlocks(host, { featured: true })).not.toContain('chat');
+
+      vi.advanceTimersByTime(2999);
+      expect(shownTopBlocks(host, { featured: true })).not.toContain('chat');
+      expect(sidebarShown(host)).toBe(false);
+
+      vi.advanceTimersByTime(1);
+      expect(shownTopBlocks(host, { featured: true })).toContain('chat');
+      expect(sidebarShown(host)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('추천이 없는 계정 — 보이던 블록은 하나도 밀리지 않고, 접히는 추천 자리는 맨 아래라 끌어올릴 것이 없다', async () => {
+    const { container, rerender } = mountFirstVisit();
+    const before = shownTopBlocks(container, { featured: true });
+    expect(before.at(-1)).toBe('featured');
+
+    settleTopCards();
+    state.recommendations = 'none';
+    rerender(tree());
+
+    await waitFor(() => expect(container.querySelector('.tm-home-featured-block')).toBeNull());
+    expect(shownTopBlocks(container, { featured: true })).toEqual([...before.slice(0, -1), 'chat']);
+    expect(sidebarShown(container)).toBe(true);
+    expect(document.documentElement.getAttribute('data-home-featured')).toBe('0');
+  });
+
+  it('추천이 있는 계정 — 잡아 둔 자리가 그대로 진짜 추천이 되고 그 아래가 이어서 나타난다', async () => {
+    const { container, rerender } = mountFirstVisit();
+    const before = shownTopBlocks(container, { featured: true });
+    const reserved = container.querySelector('.tm-home-featured-block');
+
+    settleTopCards();
+    state.recommendations = 'some';
+    rerender(tree());
+
+    await screen.findByText('토요일 친선전');
+    expect(container.querySelector('.tm-home-featured-block')).toBe(reserved);
+    expect(shownTopBlocks(container, { featured: true })).toEqual([...before, 'chat']);
+    expect(sidebarShown(container)).toBe(true);
+    expect(document.documentElement.getAttribute('data-home-featured')).toBe('1');
+  });
+
+  it('추천 재료 하나라도 먼저 도착해 블록이 확실히 남게 되면, 홈 응답을 기다리지 않고 바로 푼다', () => {
+    state.recommendations = 'some';
+    const { container } = mountFirstVisit();
+
+    expect(shownTopBlocks(container, { featured: true })).toContain('chat');
+  });
+
+  it('조회가 실패해도 영원히 비워 두지 않는다 — 정해지지 않은 것이 아니라 끝난 것이다', () => {
+    settleTopCards();
+    state.recommendations = 'leagues-error';
+    const { container } = mountFirstVisit();
+
+    expect(shownTopBlocks(container, { featured: true })).toContain('chat');
+  });
+
+  it('앱 안에서 넘어와 홈이 새로 그려질 때는 React 타이머가 3초에 푼다', () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = mountFirstVisit();
+      expect(shownTopBlocks(container, { featured: true })).not.toContain('chat');
+
+      act(() => {
+        vi.advanceTimersByTime(2999);
+      });
+      expect(shownTopBlocks(container, { featured: true })).not.toContain('chat');
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(shownTopBlocks(container, { featured: true })).toContain('chat');
+      expect(sidebarShown(container)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('추천 기억이 있는 재방문은 비우지 않는다 — 기억한 자리가 이미 맞다', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    rememberKnownLayout();
+    const host = firstPaint();
+
+    expect(shownTopBlocks(host, { featured: true })).toEqual(['next-game', 'pending-reviews', 'greeting', 'featured', 'chat']);
+    expect(sidebarShown(host)).toBe(true);
+  });
+
+  it('손님은 비우지 않는다 — 기억을 저장하지 않아 늘 「모름」이라 첫 페인트가 늦어지면 안 된다', () => {
+    const host = firstPaint();
+
+    expect(document.documentElement.getAttribute('data-v1-session')).toBe('guest');
+    expect(shownTopBlocks(host, { featured: true })).toEqual(['greeting', 'featured', 'chat']);
+    expect(sidebarShown(host)).toBe(true);
+  });
+});
+
 describe('최근 채팅 자리 — 불러오는 동안 지난 방문의 줄 수만큼 자리를 잡는다', () => {
   const remember = (chatRooms?: number) =>
     window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: false, pendingReviews: null, featured: false, ...(chatRooms === undefined ? {} : { chatRooms }) }));
@@ -501,7 +654,8 @@ describe('최근 채팅 자리 — 불러오는 동안 지난 방문의 줄 수�
 
   it('기억이 없거나 채팅 칸이 없는 예전 기억이면 가장 흔한 3줄을 잡는다', () => {
     window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
-    expect(chatShape(firstPaint())).toEqual(shapeOf(3));
+    firstPaint();
+    expect(document.documentElement.getAttribute('data-home-chat')).toBe('3');
 
     document.body.innerHTML = '';
     remember();

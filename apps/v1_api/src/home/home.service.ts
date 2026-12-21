@@ -149,7 +149,8 @@ export class HomeService {
       include: {
         sport: { select: { name: true } },
         region: { select: { name: true } },
-        participants: { select: { id: true } },
+        // Count in SQL; loading every participant row only to take `.length` grows with the match size.
+        _count: { select: { participants: true } },
       },
     });
 
@@ -159,7 +160,7 @@ export class HomeService {
       sportName: match.sport.name,
       regionName: match.region?.name ?? null,
       startsAt: match.startAt,
-      participantCount: match.participants.length,
+      participantCount: match._count.participants,
       capacity: match.maxParticipants,
     }));
   }

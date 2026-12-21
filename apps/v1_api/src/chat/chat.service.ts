@@ -18,7 +18,8 @@ import {
   matchChatSendBlock, matchChatHistoryParticipantWhere, teamMatchChatEntitlementWhere,
 } from './chat-entitlement';
 import { enrollTeamMatchChatMembers, TeamMatchChatSource } from './platform-team-match-chat';
-import { moveReadMarker, readChatNotificationsOnLeave, recordChatNotifications } from './chat-notification-delivery';
+import { moveReadMarker, readRoomChatNotifications, recordChatNotifications } from './chat-notification-delivery';
+import { MEMBERSHIP_SETTINGS_CLEARED } from './chat-participant-settings';
 import { chatMessageReaders, chatRoomLastMessages, ChatMessageReader, ChatRoomLastMessage } from './chat-room-reads';
 import { chatSafetyVersion } from './chat-safety-version';
 import { ENDED_CONTACT_STATUSES } from '../team-contacts/contact-room-archive';
@@ -341,7 +342,7 @@ export class ChatService {
     // DTO 의 @IsIn 이 targetType 을 네 값으로 제한하므로 여기 도달할 일은 없다.
     // 도달했다면 새 방 종류가 이 분기 없이 추가된 것이다 — 조용히 마지막 분기로
     // 새느니 크게 실패한다. assertCurrentRoomEntitlement 와 같은 규약이다.
-    throw validationError('Unsupported chat target type', 'targetType');
+    throw validationError('지원하지 않는 채팅 대상이에요.', 'targetType');
   }
 
   async detail(user: V1AuthUser, roomId: string) {
@@ -375,8 +376,9 @@ export class ChatService {
     const limit = Math.min(Math.max(query.limit ?? 30, 1), 100);
     const direction = query.direction ?? 'before';
     const order = direction === 'after' ? 'asc' : 'desc';
+    const visibleWhere: Prisma.V1ChatMessageWhereInput = { chatRoomId: roomId, sentAt: { gte: visibleFromAt }, senderUser: chatVisibleUserWhere(user.id) };
     const readPage = () => this.prisma.v1ChatMessage.findMany({
-      where: { chatRoomId: roomId, sentAt: { gte: visibleFromAt }, senderUser: chatVisibleUserWhere(user.id) },
+      where: visibleWhere,
       include: {
         attachmentAsset: { select: { url: true, originalName: true, byteSize: true, mimeType: true } },
         senderUser: {
@@ -407,6 +409,17 @@ export class ChatService {
     }
     const pageItems = messages.slice(0, limit);
     const hasNext = messages.length > limit;
+    // Nothing visible means no message id for a read marker, so the room's bell rows (a contact room whose only message
+    // is from a blocked sender) would never be read. Opening the room is what tapping them does. The room lock waits for
+    // a send that was in flight during the page read, and the read happens only if that send left nothing visible.
+    if (pageItems.length === 0 && !query.cursor) {
+      const count = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM v1_chat_rooms WHERE id = ${roomId} FOR UPDATE`;
+        if (await tx.v1ChatMessage.findFirst({ where: visibleWhere, select: { id: true } })) return 0;
+        return readRoomChatNotifications(tx, { roomId, userId: user.id, now: new Date() });
+      });
+      this.announceNotificationsRead(user.id, roomId, count);
+    }
     const senderUserIds = [...new Set(pageItems.filter((message) => message.messageType !== 'system').map((message) => message.senderUserId))];
     const readers = senderUserIds.length > 0 ? await chatMessageReaders(this.prisma, roomId, senderUserIds) : [];
     const receipts = direction === 'after' && query.cursor && query.receiptsFrom
@@ -550,9 +563,9 @@ export class ChatService {
     const imageUrl = dto.imageUrl?.trim() ?? '';
     const sentKinds = [content, imageUrl, dto.share, dto.fileId].filter(Boolean).length;
     if (sentKinds > 1) {
-      throw validationError('send exactly one of content, imageUrl, share and fileId', dto.fileId ? 'fileId' : dto.share ? 'share' : 'imageUrl');
+      throw validationError('글, 사진, 공유 카드, 파일 중 하나만 보낼 수 있어요.', dto.fileId ? 'fileId' : dto.share ? 'share' : 'imageUrl');
     }
-    if (sentKinds === 0) throw validationError('content is required', 'content');
+    if (sentKinds === 0) throw validationError('보낼 내용을 입력해 주세요.', 'content');
     const room = await this.getActiveParticipantRoom(user.id, roomId, this.findFullRoom);
     // fullRoomSelect loaded only the sender's own participant row, profile included.
     const senderProfile = room.participants[0].user.profile;
@@ -571,7 +584,7 @@ export class ChatService {
       const status = contactDisplayStatus(room.teamContact.status, room.teamContact.expiresAt);
       if (status !== 'accepted') throw stateConflict('수락한 뒤에 대화할 수 있어요.', 'TEAM_CONTACT_NOT_ACCEPTED');
     }
-    if (room.status !== 'active') throw stateConflict('Chat room is not active');
+    if (room.status !== 'active') throw stateConflict('보관된 채팅방이라 메시지를 보낼 수 없어요.');
 
     // 사진은 **보내는 사람이 올린 이미지 업로드**만 싣는다 — 남의 업로드나 임의 URL 을 채팅에 붙이지 못하게.
     const image = imageUrl
@@ -617,6 +630,12 @@ export class ChatService {
         const [locked] = await tx.$queryRaw<Array<{ lastMessageAt: Date | null }>>`
           SELECT last_message_at AS "lastMessageAt" FROM v1_chat_rooms WHERE id = ${room.id} FOR UPDATE
         `;
+        // Eligibility was read before the lock: a leave or removal that committed while this send waited ends it.
+        const stillActive = await tx.v1ChatRoomParticipant.findFirst({
+          where: { chatRoomId: room.id, userId: user.id, status: 'active' },
+          select: { id: true },
+        });
+        if (!stillActive) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금은 이 채팅방에 참여 중이 아니에요.' });
         const sentAt = new Date(Math.max(Date.now(), (locked?.lastMessageAt?.getTime() ?? 0) + 1));
         const created = await tx.v1ChatMessage.create({
           data: image
@@ -836,7 +855,7 @@ export class ChatService {
     // 다시 본다 — 취소돼 있던 동안의 대화가 재승인 뒤에 보이면 안 된다(#1427 리뷰).
     await tx.v1ChatRoomParticipant.upsert({
       where: { chatRoomId_userId: { chatRoomId: room.id, userId: input.userId } },
-      update: { status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: input.approvedAt },
+      update: { status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: input.approvedAt, ...MEMBERSHIP_SETTINGS_CLEARED },
       create: { chatRoomId: room.id, userId: input.userId, status: 'active', visibleFromAt: input.approvedAt },
     });
     return this.recordSystemLine(tx, { chatRoomId: room.id, userId: input.userId, event: 'joined', at: input.approvedAt });
@@ -895,7 +914,7 @@ export class ChatService {
         select: { id: true, chatRoomId: true, sentAt: true },
       });
       if (!readMessage || readMessage.chatRoomId !== roomId || readMessage.sentAt < visibleFromAt) {
-        throw validationError('lastReadMessageId must reference a visible message in this chat room', 'lastReadMessageId');
+        throw validationError('읽은 메시지를 이 채팅방에서 찾을 수 없어요.', 'lastReadMessageId');
       }
       read = { messageId: readMessage.id, sentAt: readMessage.sentAt };
     }
@@ -919,14 +938,7 @@ export class ChatService {
     }).catch((err: unknown) => {
       throw err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025' ? participantNotFound() : err;
     });
-    const readNotifications = moved?.readNotifications ?? 0;
-    if (readNotifications > 0) {
-      try {
-        this.realtimeGateway.emitToUser(user.id, 'notification:read', { targetType: 'chat', targetId: roomId, count: readNotifications });
-      } catch (err) {
-        this.logger.warn({ userId: user.id, roomId, err }, '채팅 알림 읽음 실시간 전송 실패');
-      }
-    }
+    this.announceNotificationsRead(user.id, roomId, moved?.readNotifications ?? 0);
 
     return {
       roomId,
@@ -937,6 +949,53 @@ export class ChatService {
     };
   }
 
+  /**
+   * The one way a participant row goes active → left — the room menu, leaving a team and being removed from one all end
+   * here. Clears the pin and mute, reads the member's unread chat notifications for the room and writes the status log.
+   * Returns null when the row was not active. The room lock is the one `sendMessage` takes: a send either committed its
+   * notification rows before this reads them, or starts after the commit and no longer sees this member as a recipient.
+   * Call `announceNotificationsRead` after the transaction commits.
+   */
+  async leaveParticipant(
+    tx: Prisma.TransactionClient,
+    input: { chatRoomId: string; userId: string; leftAt: Date; actorUserId: string; reason: string },
+  ): Promise<{ readNotifications: number } | null> {
+    await tx.$queryRaw`SELECT id FROM v1_chat_rooms WHERE id = ${input.chatRoomId} FOR UPDATE`;
+    const participant = await tx.v1ChatRoomParticipant.findUnique({
+      where: { chatRoomId_userId: { chatRoomId: input.chatRoomId, userId: input.userId } },
+      select: { id: true, status: true },
+    });
+    if (participant?.status !== 'active') return null;
+    const { count } = await tx.v1ChatRoomParticipant.updateMany({
+      where: { id: participant.id, status: 'active' },
+      data: { status: 'left', leftAt: input.leftAt, ...MEMBERSHIP_SETTINGS_CLEARED },
+    });
+    if (count === 0) return null;
+    const readNotifications = await readRoomChatNotifications(tx, { roomId: input.chatRoomId, userId: input.userId, now: input.leftAt });
+    await tx.v1StatusChangeLog.create({
+      data: {
+        targetType: 'chat_room_participant',
+        targetId: participant.id,
+        fromStatus: 'active',
+        toStatus: 'left',
+        actorType: 'user',
+        actorUserId: input.actorUserId,
+        reason: input.reason,
+      },
+    });
+    return { readNotifications };
+  }
+
+  /** Tells the member's open clients how many bell rows of the room turned read, so they can lower the count. */
+  announceNotificationsRead(userId: string, roomId: string, count: number): void {
+    if (count <= 0) return;
+    try {
+      this.realtimeGateway.emitToUser(userId, 'notification:read', { targetType: 'chat', targetId: roomId, count });
+    } catch (err) {
+      this.logger.warn({ userId, roomId, err }, '채팅 알림 읽음 실시간 전송 실패');
+    }
+  }
+
   async leave(user: V1AuthUser, roomId: string, dto: LeaveChatRoomDto) {
     const room = await this.getRoomParticipant(user.id, roomId, this.findLeaveRoom);
     const blocked = leaveBlockCode(room, user.id, new Date());
@@ -945,37 +1004,11 @@ export class ChatService {
     }
     if (blocked) throw stateConflict(LEAVE_BLOCK_MESSAGES[blocked], blocked);
     const leftAt = new Date();
-    let readNotifications = 0;
-    await this.prisma.$transaction(async (tx) => {
-      // The room lock serializes this with sendMessage: a send either committed its notification rows before this
-      // reads them, or starts after the leave commit and no longer sees this member as a recipient.
-      await tx.$queryRaw`SELECT id FROM v1_chat_rooms WHERE id = ${roomId} FOR UPDATE`;
-      // Pin and mute are per-membership settings: a later rejoin starts clean instead of silently muted.
-      const { count } = await tx.v1ChatRoomParticipant.updateMany({
-        where: { chatRoomId: roomId, userId: user.id, status: 'active' },
-        data: { status: 'left', leftAt, pinnedAt: null, mutedUntil: null },
-      });
-      if (count === 0) throw new ConflictException({ code: 'ALREADY_PROCESSED', message: 'Already left this chat room' });
-      readNotifications = await readChatNotificationsOnLeave(tx, { roomId, userId: user.id, now: leftAt });
-      await tx.v1StatusChangeLog.create({
-        data: {
-          targetType: 'chat_room_participant',
-          targetId: room.participants[0].id,
-          fromStatus: 'active',
-          toStatus: 'left',
-          actorType: 'user',
-          actorUserId: user.id,
-          reason: dto.reason ?? 'chat_room_left',
-        },
-      });
-    });
-    if (readNotifications > 0) {
-      try {
-        this.realtimeGateway.emitToUser(user.id, 'notification:read', { targetType: 'chat', targetId: roomId, count: readNotifications });
-      } catch (err) {
-        this.logger.warn({ userId: user.id, roomId, err }, '채팅 알림 읽음 실시간 전송 실패');
-      }
-    }
+    const left = await this.prisma.$transaction((tx) => this.leaveParticipant(tx, {
+      chatRoomId: roomId, userId: user.id, leftAt, actorUserId: user.id, reason: dto.reason ?? 'chat_room_left',
+    }));
+    if (!left) throw new ConflictException({ code: 'ALREADY_PROCESSED', message: '이미 나간 채팅방이에요.' });
+    this.announceNotificationsRead(user.id, roomId, left.readNotifications);
     return { roomId, status: 'left' as const, leftAt };
   }
 
@@ -1019,7 +1052,7 @@ export class ChatService {
       if (!keepLeft) {
         await this.prisma.v1ChatRoomParticipant.update({
           where: { id: participant.id },
-          data: { status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: room.createdAt },
+          data: { status: 'active', leftAt: null, visibleFromAt: room.createdAt, ...MEMBERSHIP_SETTINGS_CLEARED },
         });
       }
     } else if (!participant.visibleFromAt || participant.visibleFromAt > room.createdAt) {
@@ -1050,8 +1083,8 @@ export class ChatService {
     if (match) return matchChatSendBlock(match, userId);
 
     const exists = await this.prisma.v1Match.findFirst({ where: { id: matchId, deletedAt: null }, select: { id: true } });
-    if (!exists) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Match was not found' });
-    throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Match chat requires confirmed participation' });
+    if (!exists) throw new NotFoundException({ code: 'NOT_FOUND', message: '매치를 찾을 수 없어요.' });
+    throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '참가가 확정된 사람만 매치 채팅을 쓸 수 있어요.' });
   }
 
   private assertMatchChatSendable(block: MatchChatSendBlock | null) {
@@ -1073,7 +1106,7 @@ export class ChatService {
       },
       select: { id: true },
     });
-    if (!membership) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Team chat requires active team membership' });
+    if (!membership) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀 멤버만 팀 채팅을 쓸 수 있어요.' });
   }
 
   private findEntitledTeamMatch(userId: string, teamMatchId: string): Promise<TeamMatchChatSource | null> {
@@ -1085,7 +1118,7 @@ export class ChatService {
 
   private async assertCanUseTeamMatchChat(userId: string, teamMatchId: string): Promise<TeamMatchChatSource> {
     const entitled = await this.findEntitledTeamMatch(userId, teamMatchId);
-    if (!entitled) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Team match chat requires assigned team management or the active platform organizer' });
+    if (!entitled) throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '경기에 배정된 팀의 팀장·매니저나 운영자만 팀 매치 채팅을 쓸 수 있어요.' });
     return entitled;
   }
 
@@ -1117,7 +1150,7 @@ export class ChatService {
   private async getActiveParticipantRoom<R extends ParticipantRoom>(userId: string, roomId: string, find: RoomFinder<R>) {
     const room = await this.getRoomParticipant(userId, roomId, find);
     if (room.participants[0].status !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Chat room participant is not active' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금은 이 채팅방에 참여 중이 아니에요.' });
     }
     const sendBlock = await this.assertCurrentRoomEntitlement(userId, room);
     return { ...room, sendBlock };
@@ -1136,7 +1169,7 @@ export class ChatService {
     if (room.teamId) await this.assertCanUseTeamChat(userId, room.teamId);
     else if (room.teamMatchId) await this.assertCanUseTeamMatchChat(userId, room.teamMatchId);
     else if (room.teamContactId) await this.assertCanUseTeamContactChat(userId, room.teamContactId);
-    else throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Chat room is not linked to an active target' });
+    else throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '연결된 대상이 없어 이 채팅방을 쓸 수 없어요.' });
     return null;
   }
 
@@ -1153,15 +1186,15 @@ export class ChatService {
 
   private async getRoomParticipant<R extends ParticipantRoom>(userId: string, roomId: string, find: RoomFinder<R>): Promise<R> {
     let room = await find(userId, roomId);
-    if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room was not found' });
+    if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: '채팅방을 찾을 수 없어요.' });
     if (room.participants.length === 0 && room.teamMatchId && await this.findEntitledTeamMatch(userId, room.teamMatchId)) {
       // 팀매치 방은 자격 있는 운영진이면 직접 주소로 들어와도 열린다(상대 팀이 먼저 열어 둔 방).
       await enrollTeamMatchChatMembers(this.prisma, room, room.teamMatch!);
       room = await find(userId, roomId);
-      if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room was not found' });
+      if (!room) throw new NotFoundException({ code: 'NOT_FOUND', message: '채팅방을 찾을 수 없어요.' });
     }
     if (room.participants.length === 0) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Chat room access is denied' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '이 채팅방에는 들어갈 수 없어요.' });
     }
     return room;
   }
@@ -1177,9 +1210,11 @@ export class ChatService {
       return;
     }
     if (existing.status === 'left' && !keepLeft) {
+      // The read position stays: where the room shares its history, visibleFromAt returns to the shared boundary and a
+      // reset position would count every message the member already read as unread again.
       await this.prisma.v1ChatRoomParticipant.update({
         where: { id: existing.id },
-        data: { status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: null },
+        data: { status: 'active', leftAt: null, visibleFromAt: null, ...MEMBERSHIP_SETTINGS_CLEARED },
       });
     }
   }
@@ -1330,7 +1365,7 @@ export class ChatService {
     const lastCards = rooms.map((room) => ({ card: parseShareCard(lastMessages.get(room.id)?.shareCard ?? null), roomTeamId: room.teamId }));
     const shownCards = await this.shareCardOverlay.present(lastCards, { viewerId: userId, now, lite: true });
     return mine.map(({ room, me }, index) =>
-      this.toRoomListItem(room, me, lastMessages.get(room.id) ?? null, unread.get(room.id) ?? 0, now, shownCards[index]),
+      this.toRoomListItem(room, me, lastMessages.get(room.id) ?? null, unread.get(room.id) ?? 0, now, shownCards[index], userId),
     );
   }
 
@@ -1341,6 +1376,7 @@ export class ChatService {
     unreadCount: number,
     now: Date,
     lastShareCard: ChatShareCardView | null,
+    userId: string,
   ) {
     const teamContact = this.toTeamContactBlock(room);
     return {
@@ -1357,6 +1393,8 @@ export class ChatService {
       unreadCount,
       pinned: Boolean(me?.pinnedAt),
       muted: Boolean(me?.mutedUntil && me.mutedUntil.getTime() > Date.now()),
+      // Same rule as the room detail and `leave`, so a row's leave action never offers what the endpoint refuses.
+      canLeave: leaveBlockCode(room, userId, now) === null,
     };
   }
 
@@ -1528,7 +1566,7 @@ function validationError(message: string, field: string) {
 }
 
 function participantNotFound() {
-  return new NotFoundException({ code: 'NOT_FOUND', message: 'Chat room participant was not found' });
+  return new NotFoundException({ code: 'NOT_FOUND', message: '채팅방 참여자를 찾을 수 없어요.' });
 }
 
 function stateConflict(message: string, code = 'STATE_CONFLICT') {

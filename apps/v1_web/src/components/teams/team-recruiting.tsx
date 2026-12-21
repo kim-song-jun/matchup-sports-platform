@@ -71,6 +71,8 @@ export type RecruitingCardModel = {
   logoUrl: string | null;
   myPosition: boolean;
   positionsLabel: string;
+  /** 가로 줄 타일용 짧은 포지션 — '무관' · '골레이로' · '골레이로 외 1'. */
+  positionsShort: string;
   /** 구하는 나이대(예: '20~30대'). 무관이면 null. */
   ageLabel: string | null;
   daysLeft: number;
@@ -92,12 +94,23 @@ export function toRecruitingCard(team: V1RecruitingTeam, masterSports: ReadonlyA
     logoUrl: team.logoUrl ?? null,
     myPosition: team.recruitment.myPositionMatch,
     positionsLabel: recruitmentPositionsLabel(team.recruitment.positions, options),
+    positionsShort: recruitingPositionsShort(team.recruitment.positions, options),
     ageLabel: recruitmentAgeLabel(team.recruitment.ageGroups),
     daysLeft,
     endingSoon: daysLeft <= RECRUITING_ENDING_SOON_DAYS,
     note: team.recruitment.message?.trim() || team.introductionPreview?.trim() || '',
     message: team.recruitment.message?.trim() ?? '',
   };
+}
+
+/**
+ * 136px 타일 맨 아래 줄에 쓰는 짧은 포지션 — 무관이면 '무관', 둘 이상이면 '첫 포지션 외 N'(2026-12-21 사용자 선택 A안).
+ * 전체 이름은 화면 낭독용 문장과 팀 상세·모집 목록에서 본다.
+ */
+export function recruitingPositionsShort(positions: readonly string[], options: ReadonlyArray<{ code: string; label: string }>): string {
+  if (positions.length === 0) return '무관';
+  const first = options.find((option) => option.code === positions[0])?.label ?? positions[0];
+  return positions.length === 1 ? first : `${first} 외 ${positions.length - 1}`;
 }
 
 /** 구하는 포지션 줄의 문장. 포지션 무관이면 '구해요'를 붙이지 않는다. */
@@ -134,8 +147,8 @@ export function RecruitingTeamCard({ card, position }: { readonly card: Recruiti
  * /teams 가로 줄의 작은 세로 타일(폭 고정 — 팀이 하나여도 늘어나지 않는다). 로고·이름 한 줄·구하는 포지션 한 줄이고,
  * 오른쪽 위에 '추천'(내 포지션·같은 종목 무관이고 나이대·활동 시/도가 맞는 팀, 초록)과 마감 임박 D-N(주황, 7일 이하만) 배지를 세로로 쌓는다.
  * 이름 아래에는 팀장이 모집을 켤 때 적은 설명을 두 줄까지 보여 준다 — 팀 소개로 대신 채우지 않고, 없으면 비워 둔다.
- * 맨 아래 줄은 '구하는 포지션 · 나이대'를 아이콘 없이 글로만 한 줄에 쓴다 — 나이대가 잘리지 않게 타일 폭을 160px 로 넓혔다
- * (2026-12-21 사용자 선택, 이전엔 136px + 파란 사람+ 아이콘). 아주 길면 끝이 …로 잘린다.
+ * 맨 아래 줄은 아이콘 없이 '짧은 포지션 · 나이대' 한 줄이다 — '무관 · 10~20대', '아라 외 1 · 20~30대'(2026-12-21 사용자 선택).
+ * 160px 로 넓혔더니 옆 타일이 안 보여 넘겨 볼 게 있는지 몰라서 136px 로 되돌렸다. 아주 길면 끝이 …로 잘린다.
  * 윗부분에 로고를 흐리게 깔던 방식은 보기에 별로라 걷어냈다(2026-12-17 사용자 피드백).
  */
 export function RecruitingStripTile({ card, position }: { readonly card: RecruitingCardModel; readonly position: number }) {
@@ -161,7 +174,8 @@ export function RecruitingStripTile({ card, position }: { readonly card: Recruit
       <span className="tm-text-body tm-recruit-tile-name">{card.name}</span>
       {card.message ? <span className="tm-text-caption tm-recruit-tile-message">{card.message}</span> : null}
       <span className="tm-text-caption tm-recruit-tile-pos">
-        <span className="tm-recruit-tile-pos-text tab-num">{card.ageLabel ? `${card.positionsLabel} · ${card.ageLabel}` : card.positionsLabel}</span>
+        <span className="tm-recruit-tile-pos-text tab-num" aria-hidden="true">{card.ageLabel ? `${card.positionsShort} · ${card.ageLabel}` : card.positionsShort}</span>
+        <span className="sr-only">{card.ageLabel ? `${card.positionsLabel} · ${card.ageLabel}` : card.positionsLabel}</span>
       </span>
     </Link>
   );

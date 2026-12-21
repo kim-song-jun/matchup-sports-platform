@@ -15,6 +15,7 @@
   알파 오버레이/스크림도 `--scrim`·`--overlay-text` 류 토큰으로(값 동일하게 정의 후 var() 참조).
   모달 배경 요소의 `tm-modal-scrim`은 페이드만 정의한다. 새 창에는 `bg-[var(--scrim-dark-32)]`를 함께 넣는다. `--scrim-*` 토큰이나 기존 `bg-gray-900/숫자`가 없으면 `v1-pattern-check.mjs`가 막는다.
 - 폰트: `globals.css` `:root`의 `--font-size-*` 토큰(치수 토큰은 `tokens.css` `@theme` — `DESIGN.md` §1). `text-[Npx]`/`font-size:Npx` 임의값 금지.
+- 텍스트 입력·textarea 의 폰 폭 글자 크기는 16px 이상이다(iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다). Tailwind 는 데스크톱 크기를 `md:` 로 되돌려 폰 폭만 올리고(`text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)]`), `tm-*` 클래스는 `globals.css` 폰 폭 블록(`@media (max-width: 767px)`)에 올리고, `.tm-text-*` 같은 글자 클래스와 같이 쓰는 입력에는 `tm-field-text` 를 함께 붙인다. 놓치면 `v1-pattern-check.mjs`가 막는다(부모에서 상속받거나 다른 파일에서 오는 클래스는 판단하지 않는다).
 - 컴포넌트 CSS가 참조하는 토큰은 반드시 `:root`에 정의(미정의 var는 런타임 silent fail — WS1 사고).
 - 다크모드(2026-08-10 도입, `bb9600797`): 사용자가 라이트/다크/시스템을 고른다. 기본값은 light이고 OS 설정을 자동으로
   따르지 않는다(`lib/theme.ts`, 서버 enum `V1ThemePreference`). `components/providers/theme-provider.tsx`가

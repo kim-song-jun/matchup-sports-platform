@@ -379,7 +379,7 @@ export class TeamSchedulesService {
       select: { id: true },
     });
     if (!team) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const isMember = user ? await this.isActiveMember(teamId, user.id) : false;
@@ -441,7 +441,7 @@ export class TeamSchedulesService {
       select: { id: true },
     });
     if (!team) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const schedule = await this.prisma.v1TeamSchedule.findFirst({
@@ -452,17 +452,17 @@ export class TeamSchedulesService {
       },
     });
     if (!schedule) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const isMember = user ? await this.isActiveMember(teamId, user.id) : false;
     if (schedule.visibility !== V1ScheduleVisibility.PUBLIC && !isMember) {
       // Existence-hiding: never 403 for a private schedule seen by a non-member/anonymous caller.
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
     // 비공개(PRIVATE) 일정은 팀장·매니저만 — 일반 팀원에게도 있는지 드러내지 않는다.
     if (schedule.visibility === V1ScheduleVisibility.PRIVATE && (await operatorTeamIds(this.prisma, user?.id, [teamId])).length === 0) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
 
     const myAttendance = user ? schedule.attendance.find((row) => row.userId === user.id) ?? null : null;
@@ -640,7 +640,7 @@ export class TeamSchedulesService {
     if (dto.type === V1ScheduleType.MATCH) {
       throw new UnprocessableEntityException({
         code: 'SCHEDULE_MATCH_TYPE_SYSTEM_ONLY',
-        message: 'MATCH-type schedules are created automatically from team matches and cannot be created directly',
+        message: '경기 일정은 팀매치에서 자동으로 만들어져서 직접 만들 수 없어요.',
       });
     }
 
@@ -728,12 +728,12 @@ export class TeamSchedulesService {
       if (schedule.version !== dto.expectedVersion) {
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Schedule version is stale',
+          message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: schedule.version },
         });
       }
       if (schedule.state !== V1ScheduleState.SCHEDULED) {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' });
       }
 
       const nextStartAt = dto.startAt ? new Date(dto.startAt) : schedule.startAt;
@@ -801,7 +801,7 @@ export class TeamSchedulesService {
         WHERE id = ${scheduleId} AND version = ${dto.expectedVersion}
       `;
       if (updated !== 1) {
-        throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Schedule version changed during the write' });
+        throw new ConflictException({ code: 'VERSION_CONFLICT', message: '처리하는 사이 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
       }
       await enqueueAutoRsvpReminder(tx, scheduleId, nextRsvpDeadlineAt);
       await enqueueScheduleChangedNotice(tx, {
@@ -899,12 +899,12 @@ export class TeamSchedulesService {
       if (schedule.version !== dto.expectedVersion) {
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Schedule version is stale',
+          message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: schedule.version },
         });
       }
       if (schedule.state !== V1ScheduleState.SCHEDULED) {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' });
       }
 
       const updated = await tx.$executeRaw`
@@ -916,7 +916,7 @@ export class TeamSchedulesService {
         WHERE id = ${scheduleId} AND version = ${dto.expectedVersion}
       `;
       if (updated !== 1) {
-        throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Schedule version changed during the write' });
+        throw new ConflictException({ code: 'VERSION_CONFLICT', message: '처리하는 사이 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
       }
 
       // Same transaction: close any attached OPEN guest-recruitment. Applications are never
@@ -981,17 +981,17 @@ export class TeamSchedulesService {
       if (schedule.version !== dto.expectedVersion) {
         throw new ConflictException({
           code: 'VERSION_CONFLICT',
-          message: 'Schedule version is stale',
+          message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion: dto.expectedVersion, currentVersion: schedule.version },
         });
       }
       if (schedule.state !== V1ScheduleState.SCHEDULED) {
-        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' });
+        throw new ConflictException({ code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' });
       }
       if (schedule.endAt.getTime() > Date.now()) {
         throw new ConflictException({
           code: 'SCHEDULE_NOT_YET_ENDED',
-          message: 'Schedule cannot be completed before its end time',
+          message: '종료 시각이 지난 뒤에 일정을 완료 처리할 수 있어요.',
         });
       }
 
@@ -1003,7 +1003,7 @@ export class TeamSchedulesService {
         WHERE id = ${scheduleId} AND version = ${dto.expectedVersion}
       `;
       if (updated !== 1) {
-        throw new ConflictException({ code: 'VERSION_CONFLICT', message: 'Schedule version changed during the write' });
+        throw new ConflictException({ code: 'VERSION_CONFLICT', message: '처리하는 사이 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
       }
 
       // P1-3 fix: cancel() (above) closes any attached OPEN guest-recruitment in the same
@@ -1228,7 +1228,7 @@ export class TeamSchedulesService {
       SELECT id FROM v1_teams WHERE id = ${teamId} AND status = 'active' AND deleted_at IS NULL FOR SHARE
     `;
     if (teamRows.length === 0) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 팀이에요. 목록에서 다시 찾아 주세요.' });
     }
     const membershipRows = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM v1_team_memberships
@@ -1236,7 +1236,7 @@ export class TeamSchedulesService {
       FOR SHARE
     `;
     if (membershipRows.length === 0) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Only team owners or managers can manage schedules' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀장·매니저만 일정을 관리할 수 있어요.' });
     }
   }
 
@@ -1245,7 +1245,7 @@ export class TeamSchedulesService {
       SELECT id FROM v1_team_schedules WHERE id = ${scheduleId} AND team_id = ${teamId} FOR UPDATE
     `;
     if (lock.length === 0) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
     return tx.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
   }
@@ -1298,7 +1298,7 @@ export class TeamSchedulesService {
     if (existing.payloadHash !== payloadHash) {
       throw new ConflictException({
         code: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
-        message: 'Idempotency key was already used with a different payload',
+        message: '같은 요청 키로 다른 내용을 이미 보냈어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
     return { ...(existing.responseBody as Prisma.JsonObject), replayed: true };
@@ -1340,7 +1340,7 @@ export class TeamSchedulesService {
 
   private assertActiveAccount(user: V1AuthUser): void {
     if (user.accountStatus !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot mutate schedules' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 일정을 바꿀 수 없어요.' });
     }
   }
 }

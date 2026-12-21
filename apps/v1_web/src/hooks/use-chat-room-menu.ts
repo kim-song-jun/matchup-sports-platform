@@ -19,6 +19,16 @@ function chatListQueries(queryClient: QueryClient) {
   return queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
 }
 
+/** A list read already on its way carries the switches as they were, so it must not land on an optimistic row. */
+export function cancelChatListReads(queryClient: QueryClient): Promise<void> {
+  return queryClient.cancelQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
+}
+
+/** Re-reads every list, including the ones a cancelled read left unrefreshed. */
+export function invalidateChatLists(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
+}
+
 /** Keeps a list's `updatedAt`, so a list that was marked stale stays refetchable. */
 function updateChatLists(queryClient: QueryClient, update: (items: V1ChatRoom[]) => V1ChatRoom[]): void {
   for (const query of chatListQueries(queryClient)) {
@@ -70,7 +80,7 @@ export function useV1SetChatRoomMuted() {
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, { mutedUntil: muted ? CHAT_MUTE_INDEFINITE : null }),
     onMutate: async ({ roomId, muted }) => {
       // An older read of the room must not land on top of the switch.
-      await queryClient.cancelQueries({ queryKey: v1Keys.chatRoom(roomId), exact: true });
+      await Promise.all([cancelChatListReads(queryClient), queryClient.cancelQueries({ queryKey: v1Keys.chatRoom(roomId), exact: true })]);
       const previous = queryClient.getQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId))?.me.mutedUntil;
       const mutedUntil = muted ? CHAT_MUTE_INDEFINITE : null;
       setDetailMutedUntil(queryClient, roomId, mutedUntil);
@@ -79,12 +89,14 @@ export function useV1SetChatRoomMuted() {
     onError: (_error, { roomId }, context) => {
       if (context?.previous !== undefined) setDetailMutedUntil(queryClient, roomId, context.previous);
       context?.undoLists();
+      void invalidateChatLists(queryClient);
     },
     onSuccess: (updated, { roomId }) => {
       setDetailMutedUntil(queryClient, roomId, updated.mutedUntil);
       updateChatLists(queryClient, (items) => items.map((room) => (
         room.roomId === roomId ? { ...room, mutedUntil: updated.mutedUntil, muted: isChatRoomMuted(updated.mutedUntil) } : room
       )));
+      void invalidateChatLists(queryClient);
     },
   });
 }
@@ -99,7 +111,7 @@ export function useV1LeaveChatRoom() {
     mutationFn: (roomId: string) => v1Post<V1ChatRoomLeaveResult>(`/chat/rooms/${roomId}/leave`, {}),
     onSuccess: (_result, roomId) => {
       updateChatLists(queryClient, (items) => items.filter((room) => room.roomId !== roomId));
-      void queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => isChatListKey(query.queryKey) });
+      void invalidateChatLists(queryClient);
       // Leaving reads the room's chat notifications.
       void queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });
     },

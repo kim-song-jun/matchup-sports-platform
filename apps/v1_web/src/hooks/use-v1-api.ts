@@ -11,7 +11,7 @@ import { earliestPublicLivePollDelay, leagueFixturesPollDelay } from '@/lib/publ
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { v1Keys } from '@/lib/query-keys';
 import { invalidateV1ChatMessageQueries, isChatListKey, refreshChatAfterSafetyChange } from './use-v1-realtime-socket';
-import { patchChatRoomInLists } from './use-chat-room-menu';
+import { cancelChatListReads, invalidateChatLists, patchChatRoomInLists } from './use-chat-room-menu';
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
@@ -2967,8 +2967,15 @@ export function useV1UpdateChatRoomMe() {
     mutationFn: ({ roomId, ...body }: { roomId: string; pinned?: boolean; lastReadMessageId?: string | null; mutedUntil?: string | null }) =>
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body),
     // A pin moves the row between the list's sections at once; a refusal puts it back.
-    onMutate: ({ roomId, pinned }) => ({ undoLists: pinned === undefined ? null : patchChatRoomInLists(queryClient, roomId, { pinned }) }),
-    onError: (_error, _variables, context) => context?.undoLists?.(),
+    onMutate: async ({ roomId, pinned }) => {
+      if (pinned === undefined) return { undoLists: null };
+      await cancelChatListReads(queryClient);
+      return { undoLists: patchChatRoomInLists(queryClient, roomId, { pinned }) };
+    },
+    onError: (_error, _variables, context) => {
+      context?.undoLists?.();
+      void invalidateChatLists(queryClient);
+    },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
       queryClient.invalidateQueries({ queryKey: v1Keys.chatRoom(variables.roomId) });

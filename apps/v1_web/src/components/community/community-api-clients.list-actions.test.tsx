@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1ChatRoom } from '@/types/api';
 import { CHAT_MUTE_INDEFINITE } from '@/hooks/use-chat-room-menu';
+import { v1Keys } from '@/lib/query-keys';
 import { ChatListPageClient } from './community-api-clients';
 
 vi.mock('next/navigation', () => ({
@@ -36,15 +37,21 @@ const server$ = {
   meFailure: null as string | null,
   leaveFailure: null as string | null,
   held: null as Gate | null,
+  /** Holds the next room-list read open; it answers with the rooms as they were when it started. */
+  listHold: null as Gate | null,
   calls: [] as string[],
 };
 
 const server = setupServer(
   // A refused write reports itself to the client-error log; the page does not depend on that call.
   http.post('*/api/v1/logs/client-error', () => HttpResponse.json({ status: 'success', data: null })),
-  http.get('*/api/v1/chat/rooms', () => HttpResponse.json({
-    status: 'success', data: { items: server$.rooms, nextCursor: null, pageInfo: { hasNext: false, nextCursor: null } },
-  })),
+  http.get('*/api/v1/chat/rooms', async () => {
+    const items = structuredClone(server$.rooms);
+    const hold = server$.listHold;
+    server$.listHold = null;
+    if (hold) await hold.wait;
+    return HttpResponse.json({ status: 'success', data: { items, nextCursor: null, pageInfo: { hasNext: false, nextCursor: null } } });
+  }),
   http.patch('*/api/v1/chat/rooms/:roomId/me', async ({ request, params }) => {
     const body = await request.json() as { pinned?: boolean; mutedUntil?: string | null };
     server$.calls.push(`PATCH ${String(params.roomId)} ${JSON.stringify(body)}`);
@@ -76,7 +83,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
-  Object.assign(server$, { meFailure: null, leaveFailure: null, held: null, calls: [] });
+  Object.assign(server$, { meFailure: null, leaveFailure: null, held: null, listHold: null, calls: [] });
   server$.rooms = [
     baseRoom('loud', { unreadCount: 3, lastMessage: { messageId: 'm1', contentPreview: '구장 예약 확인했어요', sentAt: '2026-12-22T01:00:00.000Z' } }),
     baseRoom('quiet', {
@@ -177,6 +184,29 @@ describe('chat list: swipe actions', () => {
     expect(await screen.findByText('고정할 수 없어요.')).toBeInTheDocument();
     expect(pane.queryByText('고정 1')).not.toBeInTheDocument();
     expect(pane.getByText('채팅방 3')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['mute', '방 loud 알림 끄기', (pane: ReturnType<typeof within>, rowOf: (id: string) => HTMLElement) => expect(within(rowOf('loud')).getByText('알림 꺼짐')).toBeInTheDocument()],
+    ['pin', '방 loud 고정', (pane: ReturnType<typeof within>) => expect(pane.getByText('고정 1')).toBeInTheDocument()],
+  ])('keeps the %s on screen when a list read that started before the tap answers while the request is still out', async (_name, buttonName, shown) => {
+    const { client, pane, rowOf } = await mountList();
+    server$.held = gate();
+    server$.listHold = gate();
+    const staleRead = server$.listHold;
+    // A read that began before the tap, so it carries the row as it was.
+    void client.refetchQueries({ queryKey: v1Keys.chatRooms() });
+    await waitFor(() => expect(server$.listHold).toBeNull());
+
+    fireEvent.click(pane.getByRole('button', { name: buttonName }));
+    await waitFor(() => expect(server$.calls).toHaveLength(1));
+    shown(pane, rowOf);
+    staleRead.release();
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+
+    shown(pane, rowOf);
+    server$.held.release();
+    await waitFor(() => shown(pane, rowOf));
   });
 
   it('pins optimistically while the server is still answering', async () => {

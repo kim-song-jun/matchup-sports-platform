@@ -8,7 +8,7 @@ import { v1Keys } from '@/lib/query-keys';
 import type { GameRosterAdjustmentReason, MemberUnavailabilityReason } from '@/lib/v1-status-labels';
 import type { V1GameState } from '@/types/api';
 import { invalidateRosterViews, patchPlayerJersey, type V1GameRosterSummary } from '@/hooks/use-v1-api';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
 
 /**
  * Task 179 경기별 출전 명단 — 데이터 계층.

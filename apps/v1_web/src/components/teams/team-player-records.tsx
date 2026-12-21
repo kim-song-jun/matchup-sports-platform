@@ -11,7 +11,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { overlayLinkClick } from '@/lib/overlay-history';
 import { useTeamPlayerRecords } from '@/components/public-game-records/use-public-game-records';
 import type { TeamPlayerRecordRow } from '@/components/public-game-records/types';
-import { TeamParticipationSkeleton } from './team-detail-profile';
+import { TeamParticipationSkeleton } from './team-participation-skeleton';
 import { teamRecordScopeLabel, type TeamRecordFilterValue } from './team-records-filter';
 
 export type TeamPlayerSortKey = 'goals' | 'assists' | 'appearances';

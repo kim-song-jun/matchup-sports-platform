@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { lazy, Suspense, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
-import { Legend } from '@/components/teams/team-schedule-calendar';
+import { Legend } from '@/components/teams/team-calendar-legend';
 import {
   TEAM_CALENDAR_KINDS,
   TEAM_CALENDAR_KIND_LABEL,
@@ -21,8 +21,7 @@ import {
   weekdayIndex,
 } from '@/components/teams/team-schedule-calendar.model';
 import { attendanceStatusLabel } from '@/components/team-schedules/team-schedules.view-model';
-import { TeamParticipationSkeleton } from '@/components/teams/team-detail-profile';
-import { MyScheduleMonthCard } from './my-schedule-month-card';
+import { TeamParticipationSkeleton } from '@/components/teams/team-participation-skeleton';
 import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1MySchedule } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
@@ -35,6 +34,8 @@ const SWIPE_PX = 40;
 
 const monthDay = (dateKey: string) => `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
 
+const MyScheduleMonthCard = lazy(() => import('./my-schedule-month-card').then((module) => ({ default: module.MyScheduleMonthCard })));
+
 /** 마이페이지의 일정 — 내가 속한 모든 팀의 일정(`/me/schedule`). 폰·앱은 한 주, 넓은 화면은 월 달력. */
 export function MyScheduleCalendarCard({ now, reveal = true }: {
   /** 시험용 — 오늘을 고정한다. */
@@ -43,7 +44,13 @@ export function MyScheduleCalendarCard({ now, reveal = true }: {
   reveal?: boolean;
 }) {
   const wide = useMediaQuery(LG_UP_MEDIA_QUERY);
-  return wide ? <MyScheduleMonthCard now={now} reveal={reveal} /> : <MyScheduleWeek now={now} reveal={reveal} />;
+  if (!wide) return <MyScheduleWeek now={now} reveal={reveal} />;
+  // The month grid is wide-screen only; phones never fetch it. The week card holds the place until it arrives.
+  return (
+    <Suspense fallback={<MyScheduleWeek now={now} reveal={reveal} />}>
+      <MyScheduleMonthCard now={now} reveal={reveal} />
+    </Suspense>
+  );
 }
 
 /** 한 주 보기. 옆으로 밀거나 화살표로 주를 넘긴다. */

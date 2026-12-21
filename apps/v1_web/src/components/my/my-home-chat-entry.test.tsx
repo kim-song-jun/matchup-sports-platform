@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render as rtlRender, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MyHomePageClient } from './my-api-clients';
+import { MyHomePageClient } from './my-home-client';
 import type { V1Profile } from '@/types/api';
 
 const apiMocks = vi.hoisted(() => ({

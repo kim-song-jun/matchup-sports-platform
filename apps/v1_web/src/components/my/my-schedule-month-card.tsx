@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
-import { Legend, MonthView } from '@/components/teams/team-schedule-calendar';
+import { MonthView } from '@/components/teams/team-schedule-calendar';
+import { Legend } from '@/components/teams/team-calendar-legend';
 import {
   TEAM_CALENDAR_KIND_LABEL,
   TEAM_CALENDAR_KIND_TONE,
@@ -17,7 +18,7 @@ import {
   type TeamCalendarEntry,
 } from '@/components/teams/team-schedule-calendar.model';
 import { attendanceStatusLabel } from '@/components/team-schedules/team-schedules.view-model';
-import { TeamParticipationSkeleton } from '@/components/teams/team-detail-profile';
+import { TeamParticipationSkeleton } from '@/components/teams/team-participation-skeleton';
 import { useV1MySchedule } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
 import { gaClick } from '@/lib/click-analytics';

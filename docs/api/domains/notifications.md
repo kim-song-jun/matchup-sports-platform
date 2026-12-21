@@ -250,7 +250,7 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
 | `team_owner_received` · `team_owner_changed` | 새 팀장 · 나머지 매니저(넘긴 본인 제외) | 팀장이 되었어요 / 팀장이 바뀌었어요 · `"팀명" · 새 팀장은 ○○님이에요.` | 새 팀장 `/teams/:id/members`, 나머지 팀 상세 |
 | `team_membership_removed` | 내보내진 본인(이유 없음) | 팀에서 제외됐어요 / `"팀명" · 이 팀의 일정과 채팅은 더 볼 수 없어요.` | 공개 팀 상세 |
 | `team_member_left` | 팀장·매니저 | ○○님이 팀을 나갔어요 / `"팀명" · 지금 멤버는 N명이에요.` | `/teams/:id/members` |
-| `team_invitation_declined` | 초대한 사람 | ○○님이 초대를 거절했어요 | `/teams/:id/members?tab=invitations` |
+| `team_invitation_declined` | 초대한 사람 | ○○님이 초대를 거절했어요 | `/teams/:id/invite` |
 | `team_recruitment_ending` | 팀장·매니저(워커) | 팀원 모집이 3일 뒤 끝나요 / `"팀명" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.` | 팀 상세 |
 | `team_recruitment_closed` | 팀장·매니저(워커) | 팀원 모집이 끝났어요 / `"팀명" · {끝난 이유}`(30일 지남·정원 마감·가입 닫힘) | 팀 상세 |
 | `team_join_application_received` | 팀장·매니저 — **팀별 한 줄** | ○○님이 가입을 신청했어요 → 두 건 이상 `가입 신청 N건이 기다려요` / `"팀명" · ○○님 외 N명 · 승인하거나 거절해 주세요.` | `/teams/:id/members?tab=requests` |

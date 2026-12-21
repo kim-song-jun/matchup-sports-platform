@@ -538,7 +538,7 @@ function deepLinkForEvent(
     return `/teams/${targetId}/members?tab=requests`;
   }
   if (type === 'team_invitation_declined' && targetId) {
-    return `/teams/${targetId}/members?tab=invitations`;
+    return `/teams/${targetId}/invite`;
   }
   if (type === 'social_identity_linked' || type === 'social_identity_unlinked' || type === 'email_changed') {
     return '/my/settings';

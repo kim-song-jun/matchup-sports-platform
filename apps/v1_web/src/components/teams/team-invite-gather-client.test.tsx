@@ -32,11 +32,14 @@ const invitation = (id: string, name: string) => ({
   invitedUser: { userId: `u-${id}`, displayName: name, profileImageUrl: null },
 });
 
+/** true 면 멤버 수가 정원(24)과 같아진다. 테스트마다 start() 가 되돌린다. */
+let teamFull = false;
+
 function teamDetail(role: string) {
   return {
     teamId,
     name: teamName,
-    memberCount: 1,
+    memberCount: teamFull ? 24 : 1,
     profile: { memberGoalCount: 24, logoUrl: null },
     viewer: { role, membershipId: 'mem-me', joinState: role === 'none' ? 'none' : 'member', canRequestJoin: false, disabledReason: null, manageRoute: null },
   };
@@ -44,6 +47,7 @@ function teamDetail(role: string) {
 
 function start(role: string, init: Parameters<typeof createV1TeamInviteLinkMswHandlers>[0] = {}, invitations: typeof invitationList = { items: [], pastItems: [] }) {
   invitationList = invitations;
+  teamFull = false;
   mock = createV1TeamInviteLinkMswHandlers(init);
   server = setupServer(
     http.get(`*/api/v1/teams/${teamId}`, () => HttpResponse.json({ status: 'success', data: teamDetail(role) })),
@@ -598,5 +602,36 @@ describe('보낸 초대', () => {
     expect(screen.queryByText('활동하려면 정보를 먼저 입력해 주세요.')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: '김도윤님 초대 취소' })).toBeEnabled());
+  });
+});
+
+describe('정원이 다 찬 팀', () => {
+  it('배너와 함께 링크·여러 명 초대를 잠그고, 링크는 만들지 않는다', async () => {
+    start('owner', { link: { teamId, status: 'none', token: null, expiresAt: null, createdAt: null } });
+    teamFull = true;
+    renderPage();
+
+    expect(await screen.findByText('정원 24/24명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '정원 바꾸기' })).toHaveAttribute('href', `/teams/${teamId}/edit`);
+    // 두 카드 모두 같은 이유를 보여 준다.
+    expect(screen.getAllByText('정원이 다 차서 지금은 쓸 수 없어요. 정원을 늘리면 다시 쓸 수 있어요.')).toHaveLength(2);
+    expect(screen.queryByRole('textbox', { name: '초대 링크' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '새 링크 만들기' })).not.toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText('닉네임 또는 이메일 추가');
+    expect(input).toBeDisabled();
+    expect(input).toHaveAccessibleDescription(/정원이 다 차서 지금은 쓸 수 없어요/);
+    expect(screen.getByRole('button', { name: '초대 보내기' })).toBeDisabled();
+    // 잠긴 링크 카드는 링크를 새로 만들려고 서버를 부르지 않는다.
+    expect(linkPosts()).toHaveLength(0);
+  });
+
+  it('정원에 여유가 있으면 잠그지 않는다', async () => {
+    start('owner');
+    renderPage();
+
+    expect(await screen.findByRole('textbox', { name: '초대 링크' })).toBeInTheDocument();
+    expect(screen.queryByText(/정원이 다 차서 지금은 쓸 수 없어요/)).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('닉네임 또는 이메일 추가')).toBeEnabled();
   });
 });

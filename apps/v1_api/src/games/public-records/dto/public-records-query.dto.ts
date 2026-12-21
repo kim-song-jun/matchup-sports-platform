@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import type { TeamRecordCategory } from '../team-record-category';
 
 export class TournamentRecordScopeQueryDto {
@@ -78,6 +78,15 @@ export class UserRecordsQueryDto extends PublicRecordsQueryDto {
   @IsOptional()
   @IsIn(['league', 'tournament', 'friendly'])
   type?: TeamRecordCategory;
+
+  /**
+   * 한 팀으로 뛴 기록만(2026-12-21 마이페이지 '팀별 내 기록'). 시즌처럼 요약(`summary`)과 목록(`items`)을 함께 좁힌다.
+   * 팀 id 는 길이만 본다 — 없는 팀이면 에러 대신 빈 결과다.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  teamId?: string;
 }
 
 /**

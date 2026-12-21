@@ -2088,7 +2088,7 @@ export function TeamMembershipFeeField({ value, optional, onChange }: { value?: 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
           <span className="tm-text-body">월</span>
           <input
-            className="tm-create-input"
+            className="tm-create-input tm-field-text"
             inputMode="numeric"
             aria-label="월 회비(원)"
             placeholder="10,000"

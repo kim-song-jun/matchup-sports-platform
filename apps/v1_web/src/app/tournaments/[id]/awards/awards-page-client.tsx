@@ -696,7 +696,7 @@ export function ReviewFormModal({
           rows={4}
           style={{
             width: '100%', padding: '12px', borderRadius: 'var(--radius-chip)',
-            border: '1px solid var(--grey200)', fontSize: 13, lineHeight: 1.6,
+            border: '1px solid var(--grey200)', fontSize: 'var(--font-size-input)', lineHeight: 1.6,
             color: 'var(--text-strong)', background: 'var(--surface)',
             resize: 'none', boxSizing: 'border-box',
           }}

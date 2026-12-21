@@ -15142,13 +15142,18 @@ a.tm-rank-sheet-name {
 
 /* iOS zooms the page when a field under 16px takes focus, so phone widths raise field text to 16px.
  * This block must stay after every rule it overrides (same specificity, later wins). New text fields
- * with their own font-size must be added here. */
+ * with their own font-size must be added here; `.tm-field-text` is for a field that also carries a
+ * typography class (.tm-text-*). `v1-pattern-check` fails a text field that is left out. */
 @media (max-width: 767px) {
   .tm-input,
   .tm-list-search-field,
   .tm-region-sheet-search input,
   .tm-reviews-searchbar input,
-  textarea.tm-chat-input-placeholder {
+  textarea.tm-chat-input-placeholder,
+  .tm-create-native-input,
+  .tm-date-picker-native,
+  .tm-calendar-connect-url,
+  .tm-field-text {
     font-size: var(--font-size-input);
   }
 }

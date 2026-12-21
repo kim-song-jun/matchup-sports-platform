@@ -228,7 +228,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="검색어를 입력해 주세요"
             style={{ flex: 1, minWidth: 0, border: 0, outline: 0, background: 'transparent', color: 'var(--text-strong)' }}
-            className="tm-text-body"
+            className="tm-text-body tm-field-text"
             autoFocus
           />
           {query ? (

@@ -43,8 +43,8 @@ const server = setupServer(
       roomId: room.roomId, roomType: room.roomType, title: room.title, status: room.status,
       teamContact: room.teamContact, linkedTarget: room.linkedTarget,
       composer: { canSend: true, blockedReason: null },
-      canLeave: true,
-      leaveBlockedReason: null,
+      canLeave: false,
+      leaveBlockedReason: 'TEAM_CHAT_LEAVE_NOT_ALLOWED',
       me: { participantId: 'participant-1', status: 'active', pinned: serverPinned,
         mutedUntil: null, lastReadMessageId: null }, participants: [],
     };

@@ -193,11 +193,17 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
     await edit(1, { rsvpDeadlineAt: nextDeadline.toISOString() });
     expect(await changedRows()).toHaveLength(1);
 
-    // 시각과 마감을 함께 바꾸면 한 건에 둘 다 싣는다.
+    // 시각과 마감을 함께 바꾸면 한 건에 둘 다 싣는다. 앞선 알림이 아직 안 나갔으면 그 알림의 옛 마감을 이어받는다.
+    // (마감을 처음 값으로 되돌리면 알릴 변화가 없어 마감은 싣지 않는다 — 시각 변경과 같은 합치기 규칙이다.)
     const nextStart = new Date(startAt.getTime() + HOUR);
-    await edit(2, { startAt: nextStart.toISOString(), endAt: new Date(endAt.getTime() + HOUR).toISOString(), rsvpDeadlineAt: deadline.toISOString() });
+    const lastDeadline = new Date(deadline.getTime() - 12 * HOUR);
+    await edit(2, { startAt: nextStart.toISOString(), endAt: new Date(endAt.getTime() + HOUR).toISOString(), rsvpDeadlineAt: lastDeadline.toISOString() });
     const latest = (await changedRows()).find((r) => r.businessKey.endsWith(':3'));
-    expect(latest?.payload).toMatchObject({ startAt: nextStart.toISOString(), rsvpDeadlineAt: deadline.toISOString() });
+    expect(latest?.payload).toMatchObject({
+      startAt: nextStart.toISOString(),
+      previousRsvpDeadlineAt: deadline.toISOString(),
+      rsvpDeadlineAt: lastDeadline.toISOString(),
+    });
   });
 
   it('연달아 고치면 한 건으로 합쳐 처음 시각 → 마지막 시각을 알리고, 처음 시각으로 되돌리면 알리지 않는다', async () => {

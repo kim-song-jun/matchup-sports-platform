@@ -18,6 +18,7 @@ import {
   recordConsentNudgeDismissedKey,
   shouldShowRecordConsentNudge,
 } from './session-storage';
+import { TEAMS_MY_TEAMS_ATTRIBUTE, TEAMS_MY_TEAMS_MEMORY_KEY, writeTeamsMyTeamsMemory } from './teams-my-teams-hint';
 
 afterEach(() => {
   window.localStorage.clear();
@@ -105,6 +106,15 @@ describe('production session hint', () => {
     clearStoredV1Session();
 
     expect(window.localStorage.length).toBe(0);
+  });
+
+  it('forgets that the previous user had a "my teams" row so the next person on this device does not get its reserved slot', () => {
+    writeTeamsMyTeamsMemory(true);
+
+    clearStoredV1Session();
+
+    expect(window.localStorage.getItem(TEAMS_MY_TEAMS_MEMORY_KEY)).toBeNull();
+    expect(document.documentElement.getAttribute(TEAMS_MY_TEAMS_ATTRIBUTE)).toBe('0');
   });
 
   it('still probes the HttpOnly cookie when browser storage was cleared', () => {

@@ -1,4 +1,5 @@
 import { clearHomeTopCardsMemory, SESSION_ATTRIBUTE } from './home-layout-hint';
+import { writeTeamsMyTeamsMemory } from './teams-my-teams-hint';
 
 export const V1_USER_ID_KEY = 'teameet.v1.userId';
 export const V1_USER_EMAIL_KEY = 'teameet.v1.userEmail';
@@ -56,6 +57,7 @@ export function clearStoredV1Session() {
   window.localStorage.removeItem(V1_USER_EMAIL_KEY);
   document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'guest');
   clearHomeTopCardsMemory();
+  writeTeamsMyTeamsMemory(false);
 }
 
 /**

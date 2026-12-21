@@ -21,7 +21,7 @@ describe('chat participant state across leaving, removal, re-approval and empty 
   let secondTeamId: string;
   let secondRoomId: string;
   let sportId: string;
-  let regionId: string | null;
+  let regionId: string;
 
   beforeAll(async () => {
     ({ app, cleanup } = await createV1IntegrationApp());

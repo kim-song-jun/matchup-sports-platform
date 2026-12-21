@@ -17,10 +17,16 @@ export type ChatRoomModel = {
   time: string;
   unread: number;
   pinned?: boolean;
+  /** 이 방의 알림을 꺼 둠 — 제목 옆 종 아이콘과 회색 안 읽은 숫자로 보인다(숫자는 계속 올라간다). */
+  muted?: boolean;
   initials: string;
   avatarUrl?: string;
+  /** 고정·알림·나가기 중 하나가 진행 중이면 밀기 버튼을 잠근다. */
   actionPending?: boolean;
   onTogglePin?: () => void;
+  onToggleMute?: () => void;
+  /** 서버가 나갈 수 있다고 한 방에만 있다 — 없으면 밀기 버튼에 「나가기」를 그리지 않는다. */
+  onLeave?: () => void;
 };
 
 export type ChatListViewModel = {

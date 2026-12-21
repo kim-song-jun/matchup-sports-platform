@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import type { MouseEvent, PointerEvent, ReactNode } from 'react';
+import type { CSSProperties, FocusEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, Check, Download, FileText, MoreHorizontal, Pin, Send, Settings } from 'lucide-react';
+import { ArrowDown, Bell, BellOff, Check, Download, FileText, LogOut, MoreHorizontal, Pin, Send, Settings } from 'lucide-react';
 import { ActionSheet } from '@/components/v1-ui/action-sheet';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
@@ -920,8 +920,13 @@ function ChatSection({ title, children }: { title: string; children: ReactNode }
 }
 
 
+/** One swipe action's width; the row slides open by this much per action it has. */
+const ROW_ACTION_WIDTH = 72;
+
 function ChatRoomRow({ room, selected = false, section, position }: { room: ChatRoomModel; selected?: boolean; section: 'pinned' | 'list' | 'ended'; position: number }) {
   const [isOpen, setIsOpen] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const openedByFocusRef = useRef(false);
   const [dragOffset, setDragOffset] = useState(0);
   const startXRef = useRef(0);
   const startYRef = useRef(0);
@@ -929,7 +934,7 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
   const dragOffsetRef = useRef(0);
   const draggingRef = useRef(false);
   const movedRef = useRef(false);
-  const actionWidth = 72;
+  const actionWidth = ROW_ACTION_WIDTH * (1 + (room.onToggleMute ? 1 : 0) + (room.onLeave ? 1 : 0));
 
   const resetPointerGesture = (element: HTMLDivElement) => {
     const pointerId = pointerIdRef.current;
@@ -991,10 +996,12 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
     pointerIdRef.current = null;
     const deltaX = event.clientX - startXRef.current;
     const cancelled = event.type === 'pointercancel';
+    // The distance that opens the row grows with its width, so a wide three-action row is not opened by a small slip.
     const shouldOpen = cancelled || !movedRef.current
       ? isOpen
-      : deltaX < -16 || (deltaX <= 16 && dragOffsetRef.current < -actionWidth / 2);
+      : deltaX < -Math.max(16, actionWidth / 6) || (deltaX <= 16 && dragOffsetRef.current < -actionWidth / 2);
     if (cancelled) movedRef.current = false;
+    if (movedRef.current) openedByFocusRef.current = false;
     setIsOpen(shouldOpen);
     const settledOffset = shouldOpen ? -actionWidth : 0;
     dragOffsetRef.current = settledOffset;
@@ -1016,23 +1023,46 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
     movedRef.current = false;
   };
 
-  const handleTogglePin = () => {
+  const closeRow = () => {
+    openedByFocusRef.current = false;
     setIsOpen(false);
     setDragOffset(0);
     dragOffsetRef.current = 0;
-    room.onTogglePin?.();
+  };
+
+  const runAction = (action?: () => void) => () => {
+    closeRow();
+    action?.();
+  };
+
+  // A keyboard or screen-reader user reaches the buttons by focus, not by swipe: focus slides the row open so the
+  // focused button is on screen, and moving focus out of the buttons closes it again.
+  const handleActionsFocus = () => {
+    if (rowRef.current) rowRef.current.scrollLeft = 0;
+    if (isOpen) return;
+    openedByFocusRef.current = true;
+    setIsOpen(true);
+  };
+
+  const handleActionsBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (!openedByFocusRef.current || event.currentTarget.contains(event.relatedTarget)) return;
+    closeRow();
   };
 
   const offset = draggingRef.current ? dragOffset : isOpen ? -actionWidth : 0;
+  // A muted room still counts its unread messages, but its row does not call for attention like an unmuted one.
+  const emphasized = room.unread > 0 && !room.muted;
+  const unreadBadgeClass = `tm-chat-inline-unread ${room.muted ? 'tm-chat-inline-unread-muted' : ''}`;
 
   return (
-    <div className={`tm-chat-row ${room.unread ? 'tm-chat-row-unread' : ''} ${selected ? 'tm-chat-row-selected' : ''}`}>
+    <div ref={rowRef} className={`tm-chat-row ${emphasized ? 'tm-chat-row-unread' : ''} ${selected ? 'tm-chat-row-selected' : ''}`}>
       <div
         className="tm-chat-row-swipe"
         style={{
           transform: `translateX(${offset}px)`,
           transition: draggingRef.current ? 'none' : undefined,
-        }}
+          '--tm-chat-actions-width': `${actionWidth}px`,
+        } as CSSProperties}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
@@ -1044,7 +1074,13 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
           <div className="tm-chat-avatar" style={room.avatarUrl ? { backgroundImage: optimizedCssUrl(room.avatarUrl, CHAT_AVATAR_SIZE) } : undefined}>{room.avatarUrl ? null : room.initials}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-              <div className="tm-text-body-lg tm-chat-row-title">{room.title}</div>
+              <div className={`tm-text-body-lg tm-chat-row-title ${room.muted ? 'tm-chat-row-title-hug' : ''}`}>{room.title}</div>
+              {room.muted ? (
+                <span className="tm-chat-muted-icon">
+                  <BellOff size={15} strokeWidth={2.1} aria-hidden="true" />
+                  <span className="sr-only">알림 꺼짐</span>
+                </span>
+              ) : null}
               {room.pinned ? <span className="tm-badge tm-badge-blue tm-chat-pinned-badge">고정</span> : null}
               {room.linkedTargetCancelled ? <span className="tm-badge tm-badge-grey">취소됨</span> : null}
               {/* 팀컨택 방: 컨택 상태를 텍스트 배지로 병기한다(컬러만으로 구분 금지). 받는 팀의 미응답 요청은 "답장 필요". */}
@@ -1056,30 +1092,56 @@ function ChatRoomRow({ room, selected = false, section, position }: { room: Chat
             </div>
             <div className="tm-chat-last-line" style={{ marginTop: 3 }}>
               <span className="tm-chat-room-type">{room.type}</span>
-              <span className={`tm-chat-last-message ${room.unread > 0 ? 'tm-chat-last-message-unread' : ''}`}>{room.last}</span>
+              <span className={`tm-chat-last-message ${emphasized ? 'tm-chat-last-message-unread' : ''}`}>{room.last}</span>
               {/* (2) 모바일: last-line 안에서 배지 노출. 데스크톱에서는 meta 열로 이동하므로 숨긴다. */}
-              {room.unread > 0 ? <span className="tm-chat-inline-unread tm-hide-desktop" aria-label={`읽지 않은 메시지 ${room.unread}개`}>{room.unread}</span> : null}
+              {room.unread > 0 ? <span className={`${unreadBadgeClass} tm-hide-desktop`} aria-label={`읽지 않은 메시지 ${room.unread}개`}>{room.unread}</span> : null}
             </div>
           </div>
           {/* (2) 데스크톱: 타임스탬프 아래에 배지를 배치. meta 열이 column flex이므로 자연스럽게 적층된다. */}
           <div className="tm-chat-row-meta">
             <div className="tm-text-micro">{room.time}</div>
-            {room.unread > 0 ? <span className="tm-chat-inline-unread tm-show-desktop" aria-label={`읽지 않은 메시지 ${room.unread}개`}>{room.unread}</span> : null}
+            {room.unread > 0 ? <span className={`${unreadBadgeClass} tm-show-desktop`} aria-label={`읽지 않은 메시지 ${room.unread}개`}>{room.unread}</span> : null}
           </div>
         </Link>
-        <div className="tm-chat-row-actions" aria-label={`${room.title} 채팅방 작업`}>
+        <div className="tm-chat-row-actions" role="group" aria-label={`${room.title} 채팅방 작업`} onFocus={handleActionsFocus} onBlur={handleActionsBlur}>
           <button
             className={`tm-chat-row-action ${room.pinned ? 'tm-chat-row-action-active' : ''}`}
             type="button"
             aria-label={room.pinned ? `${room.title} 고정 해제` : `${room.title} 고정`}
             title={room.pinned ? '고정 해제' : '고정'}
             disabled={room.actionPending}
-            onClick={handleTogglePin}
+            onClick={runAction(room.onTogglePin)}
             {...gaClick('chat_pin')}
           >
             <Pin size={18} strokeWidth={2.1} />
             <span>{room.pinned ? '고정 해제' : '고정'}</span>
           </button>
+          {room.onToggleMute ? (
+            <button
+              className="tm-chat-row-action tm-chat-row-action-mute tm-chat-row-action-swipe-only"
+              type="button"
+              aria-label={room.muted ? `${room.title} 알림 켜기` : `${room.title} 알림 끄기`}
+              disabled={room.actionPending}
+              onClick={runAction(room.onToggleMute)}
+              {...gaClick('chat_mute')}
+            >
+              {room.muted ? <Bell size={18} strokeWidth={2.1} aria-hidden="true" /> : <BellOff size={18} strokeWidth={2.1} aria-hidden="true" />}
+              <span>{room.muted ? '알림 켜기' : '알림 끄기'}</span>
+            </button>
+          ) : null}
+          {room.onLeave ? (
+            <button
+              className="tm-chat-row-action tm-chat-row-action-leave tm-chat-row-action-swipe-only"
+              type="button"
+              aria-label={`${room.title} 나가기`}
+              disabled={room.actionPending}
+              onClick={runAction(room.onLeave)}
+              {...gaClick('chat_leave')}
+            >
+              <LogOut size={18} strokeWidth={2.1} aria-hidden="true" />
+              <span>나가기</span>
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

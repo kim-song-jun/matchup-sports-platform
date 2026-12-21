@@ -69,6 +69,8 @@ const UI_CONTROLS = {
   chat_category: { options: ['all', 'personal_match', 'team_match', 'team', 'team_contact'] },
   chat_room_open: { sections: ['pinned', 'list', 'ended'] },
   chat_pin: {},
+  chat_mute: {},
+  chat_leave: {},
   chat_send: {},
   // My and notifications
   my_shortcut: { options: ['chat', 'teams', 'activity', 'player_card'] },

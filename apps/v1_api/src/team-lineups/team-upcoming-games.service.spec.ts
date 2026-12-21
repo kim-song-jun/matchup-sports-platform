@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { computeGameRoster } from '../games/roster/game-roster-computation';
 import { loadCompetitionRosterBase, loadGameRoster } from '../games/roster/game-roster-loader';
+import { loadTeamCompetitionGameOrder } from '../tournaments/discipline/team-game-order';
 import { PrismaService } from '../prisma/prisma.service';
 import { LineupTodoService } from './lineup-todo.service';
 import { TeamUpcomingGamesService } from './team-upcoming-games.service';
@@ -495,6 +496,127 @@ describe('TeamUpcomingGamesService.listForTeam — 팀 상세 "다가오는 경�
     const { service, moduleRef } = await buildService(db());
     try {
       await expect(service.listForTeam({ id: OUTSIDER } as never, TEAM_A, NOW)).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await moduleRef.close();
+    }
+  });
+});
+
+describe('홈 "다음 경기" 읽기 비용', () => {
+  type ReadArgs = { where: { status?: string; AND?: Array<{ startAt?: null }> } };
+  const isUntimedRead = ([args]: [ReadArgs]) => args.where.AND?.some((clause) => clause.startAt === null) ?? false;
+  const isCandidateRead = ([args]: [ReadArgs]) => args.where.status === 'matched';
+  const untimedExtras = (): FakeMatch[] => [
+    untimedFixture('match-a-r1', TEAM_A, 'league_r1', 1),
+    untimedFixture('match-t-r1', TEAM_T, 'league_r1', 1),
+  ];
+
+  it('시각 있는 경기가 있으면 시각 미정 대진을 읽지 않고, 홈 카드가 쓰지 않는 라인업 상태도 읽지 않는다', async () => {
+    const { service, prisma, moduleRef } = await buildService({ lineups: [], participants: [], extraMatches: untimedExtras() });
+    try {
+      const next = await service.nextForMemberships(PLAYER_IN, [{ teamId: TEAM_A, role: 'member' }], NOW);
+
+      expect(next?.gameId).toBe('game-match-league');
+      const reads = prisma.v1TeamMatch.findMany.mock.calls.filter(isCandidateRead as never) as unknown as Array<[ReadArgs]>;
+      expect(reads).toHaveLength(1);
+      expect(reads.some(isUntimedRead)).toBe(false);
+      expect(prisma.v1GameLineup.findMany).not.toHaveBeenCalled();
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('시각 있는 경기가 하나도 없을 때만 시각 미정 대진을 읽는다', async () => {
+    const { service, prisma, moduleRef } = await buildService({ lineups: [], participants: [], extraMatches: untimedExtras() });
+    try {
+      const next = await service.nextForMemberships(PLAYER_IN, [{ teamId: TEAM_T, role: 'member' }], NOW);
+
+      expect(next?.gameId).toBe('game-match-t-r1');
+      const reads = prisma.v1TeamMatch.findMany.mock.calls.filter(isCandidateRead as never) as unknown as Array<[ReadArgs]>;
+      expect(reads.map(isUntimedRead)).toEqual([false, true]);
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('다음 경기의 기준 명단과 팀 경기 순서를 한꺼번에 읽는다 — 하나가 끝나야 다음을 시작하면 멈춘다', async () => {
+    const { service, moduleRef } = await buildService({ lineups: [], participants: [] });
+    try {
+      let started = 0;
+      let release!: () => void;
+      const bothStarted = new Promise<void>((resolve) => (release = resolve));
+      const gate = async () => {
+        if (++started === 2) release();
+        await bothStarted;
+      };
+      const base = { source: 'REGISTRATION' as const, entries: [entry(PLAYER_IN), entry(PLAYER_OUT)] };
+      jest.mocked(loadCompetitionRosterBase).mockImplementationOnce(async () => {
+        await gate();
+        return base;
+      });
+      jest.mocked(loadTeamCompetitionGameOrder).mockImplementationOnce(async () => {
+        await gate();
+        return [];
+      });
+
+      const next = await service.nextForMemberships(PLAYER_IN, [{ teamId: TEAM_A, role: 'member' }], NOW);
+
+      expect(started).toBe(2);
+      expect(next).toMatchObject({ gameId: 'game-match-league', viewerParticipating: true, participantCount: 1 });
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('어느 시각·어느 팀 조합에서도 다음 경기 목록의 첫 경기와 같다', async () => {
+    const { moduleRef } = await buildService({ lineups: [], participants: [], extraMatches: untimedExtras() });
+    try {
+      const lineupTodos = moduleRef.get(LineupTodoService);
+      const options = { startedWithinMs: 3 * HOUR, includeUntimedTournamentGames: true };
+      const cases: Array<[string[], Date]> = [
+        [[TEAM_A], NOW],
+        [[TEAM_A], LEAGUE_STARTED],
+        [[TEAM_A], LEAGUE_GRACE_OVER],
+        [[TEAM_A], new Date(FRIENDLY_KICKOFF.getTime() + HOUR)],
+        [[TEAM_T], NOW],
+        [[TEAM_A, TEAM_T], NOW],
+        [[TEAM_A, TEAM_B, TEAM_T], LEAGUE_GRACE_OVER],
+        [[TEAM_B], new Date('2026-10-06T00:00:00.000Z')],
+        [[], NOW],
+      ];
+      for (const [teamIds, now] of cases) {
+        const first = (await lineupTodos.listUpcomingForTeams(teamIds, now, options))[0] ?? null;
+        const next = await lineupTodos.nextUpcomingForTeams(teamIds, now, options);
+        const expected = first === null ? null : Object.fromEntries(Object.entries(first).filter(([key]) => key !== 'lineupState'));
+        expect({ teamIds, now, next }).toEqual({ teamIds, now, next: expected });
+      }
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('목록 수집은 시각 있는 경기와 시각 미정 경기를 한꺼번에 읽는다 — 하나가 끝나야 다른 하나를 시작하면 멈춘다', async () => {
+    const { prisma, moduleRef } = await buildService({ lineups: [], participants: [], extraMatches: untimedExtras() });
+    try {
+      const lineupTodos = moduleRef.get(LineupTodoService);
+      const answer = prisma.v1TeamMatch.findMany.getMockImplementation() as (args: ReadArgs) => Promise<unknown>;
+      let release!: () => void;
+      const bothStarted = new Promise<void>((resolve) => (release = resolve));
+      let started = 0;
+      prisma.v1TeamMatch.findMany.mockImplementation(((args: ReadArgs) => {
+        if (args.where.status === 'matched' && ++started === 2) release();
+        return args.where.status === 'matched' ? bothStarted.then(() => answer(args)) : answer(args);
+      }) as never);
+
+      const list = await lineupTodos.listUpcomingForTeams([TEAM_A, TEAM_T], NOW, { includeUntimedTournamentGames: true });
+
+      expect(started).toBe(2);
+      expect(list.map((game) => game.gameId)).toEqual([
+        'game-match-league',
+        'game-match-friendly',
+        'game-match-a-r1',
+        'game-match-t-r1',
+      ]);
     } finally {
       await moduleRef.close();
     }

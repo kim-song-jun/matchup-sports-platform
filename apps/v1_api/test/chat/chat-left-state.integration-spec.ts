@@ -1,0 +1,199 @@
+import type { INestApplication } from '@nestjs/common';
+import request = require('supertest');
+import { ChatService } from '../../src/chat/chat.service';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
+import { createV1IntegrationApp } from '../integration/integration-app';
+import { createChatSafetyFixture, chatSafetyIds as ids } from '../fixtures/chat-safety';
+
+const FAR_FUTURE = '9999-12-31T23:59:59.999Z';
+
+/**
+ * Participant state that must not outlive a stay in a room, with PostgreSQL. Two team rooms (the fixture team's and a second
+ * team's) and several members give each check a control: what one member leaves behind in one room is cleared, while the same
+ * member's other room and the other members of the same room keep theirs.
+ */
+describe('chat participant state across leaving, removal, re-approval and empty rooms with PostgreSQL', () => {
+  let app: INestApplication;
+  let cleanup: () => Promise<void>;
+  let prisma: PrismaService;
+  let chat: ChatService;
+  let secondTeamId: string;
+  let secondRoomId: string;
+  let sportId: string;
+  let regionId: string | null;
+
+  beforeAll(async () => {
+    ({ app, cleanup } = await createV1IntegrationApp());
+    prisma = app.get(PrismaService);
+    chat = app.get(ChatService);
+    await createChatSafetyFixture(prisma);
+    const home = await prisma.v1Team.findUniqueOrThrow({ where: { id: ids.team } });
+    sportId = home.sportId;
+    regionId = home.regionId;
+    const second = await prisma.v1Team.create({ data: {
+      ownerUserId: ids.outsider, sportId, regionId, name: 'Left State QA Second', memberCount: 2,
+      memberships: { create: [{ userId: ids.outsider, role: 'owner' }, { userId: ids.b, role: 'member' }] },
+    } });
+    secondTeamId = second.id;
+    secondRoomId = (await prisma.v1ChatRoom.create({ data: {
+      teamId: second.id, lastMessageAt: new Date(),
+      participants: { create: [ids.outsider, ids.b].map((userId) => ({ userId, visibleFromAt: new Date('2020-01-01') })) },
+    } })).id;
+  });
+  afterAll(async () => { await cleanup?.(); });
+
+  const http = () => request(app.getHttpServer());
+  const send = (userId: string, roomId: string, content: string) => http().post(`/api/v1/chat/rooms/${roomId}/messages`)
+    .set('x-v1-user-id', userId).send({ content });
+  const settle = (userId: string, roomId: string, body: Record<string, unknown>) => http().patch(`/api/v1/chat/rooms/${roomId}/me`)
+    .set('x-v1-user-id', userId).send(body);
+  const pinAndMute = (userId: string, roomId: string) => settle(userId, roomId, { pinned: true, mutedUntil: FAR_FUTURE }).expect(200);
+  const participant = (userId: string, roomId: string) => prisma.v1ChatRoomParticipant.findUniqueOrThrow({
+    where: { chatRoomId_userId: { chatRoomId: roomId, userId } },
+  });
+  const unreadRows = (recipientUserId: string, roomId: string) => prisma.v1Notification.count({
+    where: { recipientUserId, targetType: 'chat', targetId: roomId, readAt: null },
+  });
+  const settingsOf = async (userId: string, roomId: string) => {
+    const row = await participant(userId, roomId);
+    return { status: row.status, pinned: row.pinnedAt !== null, muted: row.mutedUntil !== null };
+  };
+  const notificationReads = (events: jest.SpyInstance) => events.mock.calls
+    .filter(([, event]) => event === 'notification:read').map(([userId, , payload]) => [userId, payload]);
+
+  it('leaving the team clears the member\'s pin and mute and reads that room\'s chat notifications; the other room and the other members keep theirs', async () => {
+    await send(ids.c, ids.room, '팀 채팅이에요').expect(201);
+    await send(ids.outsider, secondRoomId, '둘째 팀 채팅이에요').expect(201);
+    await pinAndMute(ids.b, ids.room);
+    await pinAndMute(ids.b, secondRoomId);
+    await settle(ids.a, ids.room, { pinned: true }).expect(200);
+    expect(await unreadRows(ids.b, ids.room)).toBe(1);
+    expect(await unreadRows(ids.b, secondRoomId)).toBe(1);
+
+    const events = jest.spyOn(app.get(RealtimeGateway), 'emitToUser');
+    await http().post(`/api/v1/teams/${ids.team}/leave`).set('x-v1-user-id', ids.b).send({}).expect(201);
+    const reads = notificationReads(events);
+    events.mockRestore();
+
+    expect(await settingsOf(ids.b, ids.room)).toEqual({ status: 'left', pinned: false, muted: false });
+    expect(await unreadRows(ids.b, ids.room)).toBe(0);
+    expect(reads).toEqual([[ids.b, { targetType: 'chat', targetId: ids.room, count: 1 }]]);
+    expect(await settingsOf(ids.b, secondRoomId)).toEqual({ status: 'active', pinned: true, muted: true });
+    expect(await unreadRows(ids.b, secondRoomId)).toBe(1);
+    expect(await settingsOf(ids.a, ids.room)).toEqual({ status: 'active', pinned: true, muted: false });
+    expect(await unreadRows(ids.a, ids.room)).toBe(1);
+  });
+
+  it('being removed from the team does the same for the removed member only', async () => {
+    await send(ids.a, ids.room, '내보내기 전 메시지').expect(201);
+    await pinAndMute(ids.c, ids.room);
+    expect(await unreadRows(ids.c, ids.room)).toBe(1);
+    const membership = await prisma.v1TeamMembership.findFirstOrThrow({ where: { teamId: ids.team, userId: ids.c } });
+
+    const events = jest.spyOn(app.get(RealtimeGateway), 'emitToUser');
+    await http().post(`/api/v1/teams/team-memberships/${membership.id}/remove`).set('x-v1-user-id', ids.a).send({}).expect(201);
+    const reads = notificationReads(events);
+    events.mockRestore();
+
+    expect(await settingsOf(ids.c, ids.room)).toEqual({ status: 'left', pinned: false, muted: false });
+    expect(await unreadRows(ids.c, ids.room)).toBe(0);
+    expect(reads).toEqual([[ids.c, { targetType: 'chat', targetId: ids.room, count: 1 }]]);
+    expect(await settingsOf(ids.a, ids.room)).toEqual({ status: 'active', pinned: true, muted: false });
+  });
+
+  it('a row left behind with a pin and mute (by an earlier version) comes back clean on an explicit open, and nobody else\'s settings change', async () => {
+    await prisma.v1TeamMembership.update({
+      where: { id: (await prisma.v1TeamMembership.findFirstOrThrow({ where: { teamId: ids.team, userId: ids.b } })).id },
+      data: { status: 'active', leftAt: null },
+    });
+    await prisma.v1ChatRoomParticipant.update({
+      where: { chatRoomId_userId: { chatRoomId: ids.room, userId: ids.b } },
+      data: { pinnedAt: new Date(), mutedUntil: new Date(FAR_FUTURE) },
+    });
+
+    await http().post('/api/v1/chat/rooms/resolve').set('x-v1-user-id', ids.b).send({ targetType: 'team', targetId: ids.team }).expect(201);
+
+    expect(await settingsOf(ids.b, ids.room)).toEqual({ status: 'active', pinned: false, muted: false });
+    expect(await settingsOf(ids.b, secondRoomId)).toEqual({ status: 'active', pinned: true, muted: true });
+    expect(await settingsOf(ids.a, ids.room)).toEqual({ status: 'active', pinned: true, muted: false });
+  });
+
+  it('approving a participant who was cancelled and approved again starts their match chat without the old pin and mute', async () => {
+    const match = await prisma.v1Match.create({ data: {
+      hostUserId: ids.a, sportId, regionId, title: 'Left State QA Match', placeName: 'Left State QA Court',
+      startAt: new Date('2030-01-01T12:00:00Z'), maxParticipants: 10, status: 'recruiting',
+      participants: { create: { userId: ids.a, role: 'host' as const, status: 'active' as const } },
+    } });
+    const approve = async (userId: string) => {
+      await prisma.v1MatchParticipant.upsert({
+        where: { matchId_userId: { matchId: match.id, userId } },
+        create: { matchId: match.id, userId, role: 'participant', status: 'active', approvedAt: new Date() },
+        update: { status: 'active', cancelledAt: null, approvedAt: new Date() },
+      });
+      await prisma.$transaction((tx) => chat.joinMatchChatOnApproval(tx, { matchId: match.id, hostUserId: ids.a, userId, approvedAt: new Date() }));
+    };
+    await approve(ids.b);
+    await approve(ids.c);
+    const roomId = (await prisma.v1ChatRoom.findUniqueOrThrow({ where: { matchId: match.id } })).id;
+    await pinAndMute(ids.b, roomId);
+    await pinAndMute(ids.c, roomId);
+
+    // b cancels out of the match (the chat row stays), then the host approves b again.
+    await prisma.v1MatchParticipant.update({
+      where: { matchId_userId: { matchId: match.id, userId: ids.b } }, data: { status: 'cancelled', cancelledAt: new Date() },
+    });
+    await approve(ids.b);
+
+    expect(await settingsOf(ids.b, roomId)).toEqual({ status: 'active', pinned: false, muted: false });
+    expect(await settingsOf(ids.c, roomId)).toEqual({ status: 'active', pinned: true, muted: true });
+  });
+
+  describe('a room with nothing visible to the viewer', () => {
+    let contactRoomId: string;
+
+    beforeAll(async () => {
+      const contact = await prisma.v1TeamContact.create({ data: {
+        fromTeamId: ids.team, toTeamId: secondTeamId, requestedByUserId: ids.a, message: '컨택해요', status: 'requested',
+        expiresAt: new Date('2099-01-01T00:00:00Z'),
+      } });
+      contactRoomId = (await prisma.v1ChatRoom.create({ data: {
+        teamContactId: contact.id, lastMessageAt: new Date('2026-01-02T00:00:00Z'),
+        participants: { create: [ids.a, ids.outsider].map((userId) => ({ userId, visibleFromAt: new Date('2020-01-01') })) },
+      } })).id;
+      await prisma.v1ChatMessage.create({ data: { chatRoomId: contactRoomId, senderUserId: ids.a, body: '컨택 요청이에요', sentAt: new Date('2026-01-02T00:00:00Z') } });
+      // The only message is the requester's, and the receiving manager has blocked the requester.
+      await prisma.v1ChatUserBlock.create({ data: { blockerUserId: ids.outsider, blockedUserId: ids.a } });
+      const row = (recipientUserId: string, targetId: string) => prisma.v1Notification.create({
+        data: { recipientUserId, targetType: 'chat', targetId, title: '컨택 알림' },
+      });
+      await row(ids.outsider, contactRoomId);
+      await row(ids.a, contactRoomId);
+      await row(ids.outsider, secondRoomId);
+    });
+
+    const messages = (userId: string) => http().get(`/api/v1/chat/rooms/${contactRoomId}/messages`).set('x-v1-user-id', userId).expect(200);
+
+    it('opening it reads that viewer\'s notifications for the room — not another room\'s, not the other member\'s', async () => {
+      expect(await unreadRows(ids.outsider, contactRoomId)).toBe(1);
+      const events = jest.spyOn(app.get(RealtimeGateway), 'emitToUser');
+
+      const page = await messages(ids.outsider);
+      const reads = notificationReads(events);
+      events.mockRestore();
+
+      expect(page.body.data.items).toEqual([]);
+      expect(await unreadRows(ids.outsider, contactRoomId)).toBe(0);
+      expect(reads).toEqual([[ids.outsider, { targetType: 'chat', targetId: contactRoomId, count: 1 }]]);
+      expect(await unreadRows(ids.outsider, secondRoomId)).toBe(1);
+      expect(await unreadRows(ids.a, contactRoomId)).toBe(1);
+    });
+
+    it('a viewer who sees messages is not read by merely listing them — the read marker does that', async () => {
+      const page = await messages(ids.a);
+
+      expect(page.body.data.items).toHaveLength(1);
+      expect(await unreadRows(ids.a, contactRoomId)).toBe(1);
+    });
+  });
+});

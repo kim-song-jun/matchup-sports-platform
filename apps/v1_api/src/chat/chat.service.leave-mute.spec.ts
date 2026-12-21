@@ -250,6 +250,32 @@ describe('ChatService — 채팅방 나가기·알림 끄기', () => {
     expect(participant(awayManager.id, 'room-1')).toMatchObject({ status: 'active', pinnedAt: null, mutedUntil: null });
   });
 
+  it('나가기는 그 방의 내 안 읽은 알림만 읽는다 — 다른 방과 같은 방의 다른 참여자 알림은 그대로다', async () => {
+    const row = (recipientUserId: string, targetId: string) => ({ id: `${recipientUserId}@${targetId}`, recipientUserId, targetType: 'chat', targetId, readAt: null });
+    w.notifications.push(row(awayManager.id, 'room-1'), row(awayManager.id, 'room-2'), row(awayCaptain.id, 'room-1'));
+    w.as(awayManager.id);
+
+    await service.leave(awayManager, 'room-1', {});
+
+    expect(w.notifications.filter((n) => !n.readAt).map((n) => n.id).sort())
+      .toEqual([`${awayCaptain.id}@room-1`, `${awayManager.id}@room-2`].sort());
+    expect(realtimeGateway.emitToUser).toHaveBeenCalledWith(awayManager.id, 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 1 });
+  });
+
+  it('고정·알림 끄기를 지우지 않고 나간 행(이전 버전이 남긴 것)도 다시 들어갈 때 깨끗이 시작한다 — 다른 방·다른 참여자 설정은 그대로다', async () => {
+    const staleLeft = { status: 'left', leftAt: new Date(), pinnedAt: new Date(), mutedUntil: FUTURE };
+    Object.assign(participant(awayManager.id, 'room-1'), staleLeft);
+    Object.assign(participant(awayManager.id, 'room-2'), { pinnedAt: new Date(), mutedUntil: FUTURE });
+    Object.assign(participant(awayCaptain.id, 'room-1'), { pinnedAt: new Date(), mutedUntil: FUTURE });
+    w.as(awayManager.id);
+
+    await service.resolve(awayManager, { targetType: 'team_match', targetId: 'tm-1' });
+
+    expect(participant(awayManager.id, 'room-1')).toMatchObject({ status: 'active', pinnedAt: null, mutedUntil: null });
+    expect(participant(awayManager.id, 'room-2')).toMatchObject({ pinnedAt: expect.any(Date), mutedUntil: FUTURE });
+    expect(participant(awayCaptain.id, 'room-1')).toMatchObject({ pinnedAt: expect.any(Date), mutedUntil: FUTURE });
+  });
+
   it('화면 진입 때 자동으로 부른 resolve(keepLeft)는 나간 방을 두고, 직접 연 resolve 만 다시 들어간다', async () => {
     w.as(awayManager.id);
     await service.leave(awayManager, 'room-1', {});

@@ -194,6 +194,7 @@ describe('ChatService — team_contact', () => {
   ] as const)('컨택 방 나가기 — %s', (_label, status, expiresAt, leavable) => {
     it(leavable ? 'detail 이 canLeave 를 열고, leave 가 참여를 끝내며 이 방의 알림을 모두 읽음 처리한다' : 'detail 이 canLeave=false 를 알리고, leave 는 409 TEAM_CONTACT_ACTIVE 로 아무것도 바꾸지 않는다', async () => {
       prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom(status, expiresAt));
+      prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: 'p-u1', status: 'active' });
 
       const detail = await service.detail(userU1, 'room-1');
       expect(detail).toMatchObject(leavable

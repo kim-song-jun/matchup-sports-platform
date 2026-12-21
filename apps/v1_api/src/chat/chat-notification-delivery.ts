@@ -510,15 +510,23 @@ export class ChatPushDeliveryService {
 }
 
 /**
- * Reads the leaver's unread chat notifications for the room, so the bell keeps no badge that opens a room they can no
- * longer enter. A team-contact room can be left only once its contact has ended, so every row for the room is moot.
+ * Reads the user's unread chat notifications for a room. Without `createdUpTo` every row goes: a leaver keeps no badge
+ * for a room they can no longer enter (a team-contact room can be left only once its contact has ended, so every row
+ * for it is moot). With it, only rows created by then: the user opened a room with nothing visible to read, so nothing
+ * newer than that read can have been seen.
  */
-export async function readChatNotificationsOnLeave(
+export async function readRoomChatNotifications(
   tx: Pick<Prisma.TransactionClient, 'v1Notification'>,
-  input: { roomId: string; userId: string; now: Date },
+  input: { roomId: string; userId: string; now: Date; createdUpTo?: Date },
 ): Promise<number> {
   const { count } = await tx.v1Notification.updateMany({
-    where: { recipientUserId: input.userId, targetType: 'chat', targetId: input.roomId, readAt: null },
+    where: {
+      recipientUserId: input.userId,
+      targetType: 'chat',
+      targetId: input.roomId,
+      readAt: null,
+      ...(input.createdUpTo ? { createdAt: { lte: input.createdUpTo } } : {}),
+    },
     data: { readAt: input.now },
   });
   return count;

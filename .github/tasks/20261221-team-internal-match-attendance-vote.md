@@ -60,7 +60,7 @@ Expected: 참석한 팀원(+더한 미응답자)만 편성되고, 더한 사람�
 
 ## Parallel Work Breakdown
 ### Backend
-- [ ] `V1TeamInternalMatch.scheduleId`(unique, nullable)·`formedAt` 추가 + 멱등 마이그레이션(기존 행 `formed_at = created_at`).
+- [ ] `V1TeamInternalMatch.scheduleId`(unique, nullable)·`formedAt` 추가 + 추가 전용 마이그레이션(`formed_at` 기본값 `CURRENT_TIMESTAMP` 라 기존 행·바로 짠 경기는 편성 완료, 투표 열 때만 null 명시. expand-contract 게이트가 UPDATE 백필·DO 블록을 막아 이렇게 함).
 - [ ] `POST internal-matches/votes`(투표 열기), `POST internal-matches/:id/formation`(마감하고 확정), detail/list 확장, 삭제·결과 기록 가드.
 - [ ] 기존 일정 알림·자동 리마인드 재사용(`enqueueScheduleNotice`, `enqueueAutoRsvpReminder`).
 ### Frontend (시안 선행 완료: 2026-12-21 B안 + 참석 버튼·명단 수정)

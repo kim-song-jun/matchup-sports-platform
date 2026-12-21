@@ -39,9 +39,9 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
 
   async function onDelete() {
     const message = voting
-      ? '팀 일정과 참석 응답이 모두 지워지고 되돌릴 수 없어요.'
+      ? '팀 일정이 취소되고 팀원에게 취소 알림이 가요. 지금까지의 참석 응답은 되돌릴 수 없어요.'
       : match.scheduleId
-        ? '편성과 기록, 팀 일정이 모두 지워지고 되돌릴 수 없어요.'
+        ? '편성과 기록이 지워지고 되돌릴 수 없어요. 아직 지나지 않은 팀 일정은 취소되고 팀원에게 알림이 가요.'
         : '편성과 기록이 모두 지워지고 되돌릴 수 없어요.';
     const ok = await confirm({ title: voting ? '이 투표를 지울까요?' : '이 경기를 지울까요?', message, confirmLabel: '지우기', tone: 'danger' });
     if (!ok) return;

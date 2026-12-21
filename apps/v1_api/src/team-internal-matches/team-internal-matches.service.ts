@@ -281,9 +281,19 @@ export class TeamInternalMatchesService {
       await this.requireManager(tx, user, teamId);
       const match = await this.findMatch(tx, teamId, matchId);
       await tx.v1TeamInternalMatch.delete({ where: { id: matchId } });
-      // 투표로 연 경기는 팀 일정도 함께 지운다 — 남기면 달력에 주인 없는 「팀 내 경기」가 남는다(응답은 일정과 함께 사라진다).
       if (match.scheduleId !== null) {
-        await tx.v1TeamSchedule.deleteMany({ where: { id: match.scheduleId, teamId } });
+        // 아직 열려 있는 일정은 지우지 않고 취소로 바꿔 팀원에게 취소 알림을 보낸다 — 일정 행을 바로 지우면
+        // 이미 「새 일정」 알림을 받은 팀원에게 취소가 전해지지 않는다(워커는 CANCELLED 상태일 때만 보낸다).
+        const cancelled = await tx.v1TeamSchedule.updateMany({
+          where: { id: match.scheduleId, teamId, state: 'SCHEDULED', endAt: { gt: new Date() } },
+          data: { state: 'CANCELLED', cancelReason: '팀 내 경기가 취소됐어요', version: { increment: 1 } },
+        });
+        if (cancelled.count === 1) {
+          await enqueueScheduleNotice(tx, 'cancelled', match.scheduleId, user.id);
+        } else {
+          // 이미 끝났거나 닫힌 일정은 알릴 사람이 없다 — 달력에 주인 없는 「팀 내 경기」가 남지 않게 함께 지운다.
+          await tx.v1TeamSchedule.deleteMany({ where: { id: match.scheduleId, teamId } });
+        }
       }
     });
     return { id: matchId, deleted: true };

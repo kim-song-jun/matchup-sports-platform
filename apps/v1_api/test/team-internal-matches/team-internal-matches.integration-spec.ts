@@ -222,10 +222,13 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
       await as(owner).put(`${base()}/${opened.id}/result`).send({ scores: [2, 1] }).expect(200);
     });
 
-    it('삭제하면 함께 만든 팀 일정도 지워진다', async () => {
+    it('투표를 지우면 일정은 취소로 남고 팀원에게 취소 알림이 나간다', async () => {
       const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(48), rsvpDeadlineAt: inHours(24) }).expect(201)).body.data;
       await as(owner).del(`${base()}/${opened.id}`).expect(200);
-      expect(await db.v1TeamSchedule.count({ where: { id: opened.scheduleId } })).toBe(0);
+      expect(await db.v1TeamSchedule.findUniqueOrThrow({ where: { id: opened.scheduleId } })).toMatchObject({ state: 'CANCELLED' });
+      expect(await db.v1TeamInternalMatch.count({ where: { id: opened.id } })).toBe(0);
+      const notices = await db.v1OutboxEvent.findMany({ where: { aggregateId: opened.scheduleId, type: 'SCHEDULE_CANCELLED_NOTIFICATION' } });
+      expect(notices).toHaveLength(1);
     });
 
     it('투표 없이 바로 짠 경기는 처음부터 formed 이고 scheduleId 가 없다', async () => {

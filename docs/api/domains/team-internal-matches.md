@@ -13,7 +13,7 @@
 | PUT | `/teams/:teamId/internal-matches/:matchId/result` | 팀장·매니저 | `{ scores: number[], goals?: [{ sideNumber, scorerUserId, assistUserId? }] }`. 몇 번이든 덮어써서 고칠 수 있다. |
 | POST | `/teams/:teamId/internal-matches/votes` | 팀장·매니저 | 참석 투표 열기. `{ playedAt, rsvpDeadlineAt }`(마감은 시작보다 앞·지금보다 뒤). 팀 일정(이벤트 `팀 내 경기`)이 함께 만들어져 팀원에게 새 일정 알림이 가고, 마감 3시간 전 자동 리마인더가 예약된다. 팀 수는 묻지 않는다. |
 | POST | `/teams/:teamId/internal-matches/:matchId/formation` | 팀장·매니저 | 마감하고 팀 짜기. `{ sides: [{ userIds }] }` 로 편성을 확정하고 투표를 닫는다. 불참자는 422 `INTERNAL_MATCH_PLAYER_NOT_GOING`, 이미 짠 경기는 409 `INTERNAL_MATCH_NOT_VOTING`. 참석으로 답하지 않은(미응답·미정) 팀원을 넣으면 참석으로 함께 기록한다. |
-| DELETE | `/teams/:teamId/internal-matches/:matchId` | 팀장·매니저 | 경기와 기록을 지운다(복구 없음). 투표로 연 경기는 함께 만든 팀 일정과 응답도 지운다. |
+| DELETE | `/teams/:teamId/internal-matches/:matchId` | 팀장·매니저 | 경기와 기록을 지운다(복구 없음). 투표로 연 경기의 팀 일정이 아직 열려 있으면 지우지 않고 취소(`CANCELLED`)로 바꿔 팀원에게 취소 알림을 보낸다(응답은 일정에 남는다). 이미 끝난 일정은 함께 지운다. |
 
 ## 규칙
 - **상태**: 목록·상세의 `status` 는 `voting`(참석 투표 중, 편성 없음)·`formed`(편성 확정)이다. 투표 없이 바로 짠 경기와 기존 경기는 `formed`·`scheduleId: null`·`vote: null` 이다.

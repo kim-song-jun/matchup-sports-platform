@@ -175,9 +175,9 @@
 
   .tm-chat-desktop-workspace {
     width: 100%;
-    /* 위 여백은 다른 데스크톱 페이지의 헤더 상단 패딩(28px)과 같다. 높이에서 nav 64 + 위 여백 + 아래 패딩 48 을 뺀다. */
+    /* 위 여백은 다른 데스크톱 페이지의 헤더 상단 패딩(28px)과 같다. 높이에서 nav + 위 여백 + 아래 패딩 48 을 뺀다. */
     margin-top: var(--spacing-7);
-    height: calc(100dvh - 64px - var(--spacing-7) - var(--spacing-12));
+    height: calc(100dvh - var(--v1-desktop-nav-height) - var(--spacing-7) - var(--spacing-12));
     min-height: 560px;
     display: grid;
     grid-template-columns: minmax(320px, 360px) minmax(0, 1fr);

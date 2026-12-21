@@ -251,7 +251,7 @@
   /* RIGHT: sticky sidebar card */
   .tm-team-detail-desktop-sidebar {
     position: sticky;
-    top: 80px; /* 64px nav + 16px breathing room */
+    top: calc(var(--v1-desktop-nav-height) + 16px); /* nav + 16px breathing room */
     background: var(--bg);
     border: 1px solid var(--grey150);
     border-radius: var(--radius-hero);
@@ -420,7 +420,7 @@
     flex-direction: column;
     gap: 12px;
     position: sticky;
-    top: 88px;
+    top: calc(var(--v1-desktop-nav-height) + 24px);
   }
 
   /* Belt-and-suspenders: the mobile fixed CTA already carries .tm-hide-desktop. */

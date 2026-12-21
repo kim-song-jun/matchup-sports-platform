@@ -235,7 +235,7 @@
   /* Sticky right panel containing the CTA (replaces .tm-fixed-cta on desktop). */
   .tm-match-detail-desktop-cta {
     position: sticky;
-    top: 80px; /* 64px nav + 16px breathing */
+    top: calc(var(--v1-desktop-nav-height) + 16px); /* nav + 16px breathing */
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius-container);

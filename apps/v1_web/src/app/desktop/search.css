@@ -31,7 +31,7 @@
     flex-direction: column !important;
     gap: 0;
     /* Add top padding so the sticky search bar sits below the fixed desktop nav
-       (64px) + the .tm-scroll-area's own padding-top is already applied). */
+       (--v1-desktop-nav-height) + the .tm-scroll-area's own padding-top is already applied). */
     padding-top: 8px;
   }
 }
@@ -39,13 +39,13 @@
 /* ─── 2. Search form bar — centered, prominent, sticky ────────────────────────
  * On mobile: a flush topbar-height row spanning the 480px frame.
  * On desktop: a centered pill bar (max-width 640px) that sticks at the top
- * of the content column (below the 64px desktop nav).
+ * of the content column (below the desktop nav).
  */
 @media (min-width: 1024px) {
   .tm-search-form-bar {
     /* Override inline flex + minHeight */
     position: sticky !important;
-    top: 72px !important; /* 64px nav + 8px breathing room */
+    top: calc(var(--v1-desktop-nav-height) + 8px) !important; /* nav + 8px breathing room */
     z-index: 20;
     /* Remove the mobile left/right edge-to-edge style */
     padding: 12px 0 16px !important;
@@ -121,8 +121,8 @@
     gap: 0;
     /* Stick to viewport when results scroll long */
     position: sticky;
-    top: 152px; /* 64px nav + 52px search bar + 36px spacing — 148→152 보정 */
-    max-height: calc(100dvh - 160px);
+    top: calc(var(--v1-desktop-nav-height) + 88px); /* nav + 52px search bar + 36px spacing — 148→152 보정 */
+    max-height: calc(100dvh - var(--v1-desktop-nav-height) - 96px);
     overflow-y: auto;
     scrollbar-width: none;
     background: var(--grey50);

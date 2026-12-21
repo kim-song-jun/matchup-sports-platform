@@ -186,6 +186,66 @@ describe('PitchFormationEditor — 토큰 표기(N-1)', () => {
   });
 });
 
+describe('PitchFormationEditor — 대기 줄 구조 (데스크톱에서 두 칸으로 나뉘는 뼈대)', () => {
+  const rostered = [makeEntry({ key: 'a', displayName: '선수다섯', jerseyNumber: 5 })];
+  const benched = [
+    makeEntry({ key: 'b', displayName: '선수여섯', jerseyNumber: 6 }),
+    makeEntry({ key: 'c', displayName: '선수일곱', jerseyNumber: 7 }),
+  ];
+  const railOf = (list: HTMLElement) => list.closest('.tm-waiting-rail') as HTMLElement;
+
+  it('풋살에서 「출전 안 함」이 있으면 두 묶음이 한 줄 안의 서로 다른 칸이고, 칸마다 제목이 자기 목록 위에 있다', () => {
+    renderEditor({ waiting: [...rostered, ...benched], offRosterKeys: new Set(['b', 'c']) });
+
+    const ready = screen.getByRole('list', { name: '출전 대기 1명' });
+    const off = screen.getByRole('list', { name: '출전 안 함 2명' });
+    const rail = railOf(ready);
+    expect(railOf(off)).toBe(rail);
+    expect(rail).toHaveAttribute('data-groups', 'two');
+
+    const groups = Array.from(rail.querySelectorAll('.tm-waiting-group'));
+    expect(groups).toHaveLength(2);
+    // 칸 하나 = 제목 + 그 칸의 목록. 제목이 목록 앞에 있어 칸 안에서 위에 고정된다.
+    for (const [group, list] of [[groups[0], ready], [groups[1], off]] as const) {
+      expect(group.contains(list)).toBe(true);
+      const heading = group.querySelector(`[id="${list.getAttribute('aria-labelledby')}"]`) as HTMLElement;
+      expect(heading).not.toBeNull();
+      expect(isBefore(heading, list)).toBe(true);
+    }
+    expect(isBefore(groups[0], groups[1])).toBe(true);
+  });
+
+  it('칸을 나눠도 「출전 안 함」 칩은 눌러서 놓을 수 있다', () => {
+    const props = renderEditor({ waiting: [...rostered, ...benched], offRosterKeys: new Set(['b', 'c']) });
+
+    fireEvent.click(screen.getByRole('button', { name: '선수여섯(6번) 코트에 놓기, 이번 경기 명단에 없어요' }));
+    expect(props.onPlaceInSlot).toHaveBeenCalledWith('b', expect.objectContaining({ positionCode: 'GK' }));
+  });
+
+  it.each([
+    ['명단 정보가 없으면', undefined],
+    ['명단 밖 선수가 없으면', new Set<string>()],
+  ])('%s 한 칸 그대로다', (_label, offRosterKeys) => {
+    renderEditor({ waiting: [...rostered, ...benched], offRosterKeys });
+
+    const rail = railOf(screen.getByRole('list', { name: /대기 3명$/ }));
+    expect(rail).toHaveAttribute('data-groups', 'one');
+    expect(rail.querySelectorAll('.tm-waiting-group')).toHaveLength(1);
+  });
+
+  it('읽기 전용에서도 같은 두 칸이다', () => {
+    renderEditor({ editable: false, waiting: [...rostered, ...benched], offRosterKeys: new Set(['b', 'c']) });
+
+    expect(railOf(screen.getByRole('list', { name: '출전 안 함 2명' }))).toHaveAttribute('data-groups', 'two');
+  });
+
+  it('축구는 코트 옆 줄이 아니라 피치 아래 가로 줄이라 칸 나누기와 상관없다', () => {
+    renderEditor({ court: 'football', formation: null, formationOptions: [], waiting: [...rostered, ...benched], offRosterKeys: new Set(['b', 'c']) });
+
+    expect(screen.getByRole('list', { name: '출전 안 함 2명' }).closest('.tm-waiting-rail')).toBeNull();
+  });
+});
+
 describe('PitchFormationEditor — 읽기 전용(팀원)', () => {
   it('놓기·빼기·자리 고르기·대형 바꾸기를 모두 막고, 대기 명단은 글자로만 보인다', () => {
     renderEditor({

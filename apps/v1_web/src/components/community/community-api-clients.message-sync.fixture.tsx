@@ -66,7 +66,7 @@ function roomListItem(): V1ChatRoom {
   const last = state.messages.at(-1);
   return {
     roomId: 'room-1', roomType: 'team', title: roomDetail.title, status: 'active', linkedTarget,
-    linkedTargetCancelled: false, teamContact: null, unreadCount: 0, pinned: false, muted: false,
+    linkedTargetCancelled: false, teamContact: null, unreadCount: 0, pinned: false, muted: false, canLeave: true,
     lastMessage: last ? { messageId: last.messageId, contentPreview: last.content ?? '', sentAt: last.sentAt } : null,
   };
 }

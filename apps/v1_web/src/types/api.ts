@@ -2644,6 +2644,8 @@ export type V1ChatRoom = {
   pinned: boolean;
   muted: boolean;
   mutedUntil?: string | null;
+  /** Same rule as `V1ChatRoomDetail.canLeave`; a list row offers "leave" only when this is true. */
+  canLeave: boolean;
 };
 
 /** `GET .../messages?direction=after&receiptsFrom=` — one of the viewer's own messages and its current unread count. */

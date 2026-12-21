@@ -60,10 +60,25 @@ const CHAT_AVATARS = {
 } satisfies Record<ChatRoomModel['type'], string>;
 
 export function ChatListPageClient() {
-  const model = useChatListPageModel(true);
+  const { confirm, ConfirmModal } = useConfirm();
+  const { showToast, toast } = useToast();
+  const model = useChatListPageModel(true, { confirm, notify: (message) => showToast(message, 'info') });
 
-  return <ChatListPageView model={model} />;
+  return <><ChatListPageView model={model} />{ConfirmModal}{toast}</>;
 }
+
+const LEAVE_CONFIRM = {
+  title: '채팅방에서 나갈까요?',
+  message: '목록에서 사라지고 이 방의 새 메시지를 받지 않아요.',
+  confirmLabel: '나가기',
+  tone: 'danger',
+} as const;
+const LEAVE_FAILED = '채팅방에서 나가지 못했어요. 잠시 후 다시 시도해 주세요.';
+const MUTE_FAILED = '알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.';
+const PIN_FAILED = '고정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+/** What the list's row actions need from the page: a confirm dialog and a place to report a refusal. */
+type ChatListRowDialogs = { confirm: ReturnType<typeof useConfirm>['confirm']; notify: (message: string) => void };
 
 /** `/chat?category=team_contact` — 마이 메뉴·팀 관리 메뉴의 "받은 컨택" 입구가 팀컨택 필터로 바로 연다. */
 function initialChatCategory(category: string | null): ChatCategory {
@@ -89,7 +104,7 @@ const CATEGORY_ROOM_TYPE: Record<Exclude<ChatCategory, '전체'>, V1ChatRoom['ro
  * `listVisible` 이 false 면 목록이 화면에 없으므로(폰의 채팅방 화면) 목록을 받지 않는다. 소켓은 그대로 붙여 둔다 —
  * 캐시된 목록을 "오래됨"으로 표시만 해서 다음에 목록을 보여 주는 화면이 다시 받게 한다.
  */
-function useChatListPageModel(listVisible: boolean): ChatListViewModel {
+function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs): ChatListViewModel {
   useV1ChatListSocket();
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get('category');
@@ -121,22 +136,41 @@ function useChatListPageModel(listVisible: boolean): ChatListViewModel {
   const isError = activeQuery.isError;
   const listError = activeQuery.error;
   const updateMe = useV1UpdateChatRoomMe();
-  const baseRooms = query.data?.items.map(toChatRoomModel) ?? [];
-  const categoryRooms = filteredQuery.data?.items.map(toChatRoomModel);
-  const withActions = (room: ChatRoomModel) => ({
-    ...room,
-    actionPending: updateMe.isPending && updateMe.variables?.roomId === room.id,
-    onTogglePin: () => updateMe.mutate({ roomId: room.id, pinned: !room.pinned }),
+  const setMuted = useV1SetChatRoomMuted();
+  const leaveRoom = useV1LeaveChatRoom();
+  const { confirm, notify } = dialogs;
+  const reportFailure = (err: unknown, fallback: string) => {
+    const reason = extractErrorMessageUnlessGated(err, fallback);
+    if (reason) notify(reason);
+  };
+  const leave = async (roomId: string) => {
+    if (!(await confirm(LEAVE_CONFIRM))) return;
+    try {
+      await leaveRoom.mutateAsync(roomId);
+    } catch (err) {
+      reportFailure(err, LEAVE_FAILED);
+    }
+  };
+  // Pin and mute show at once and go back when the server refuses (the hooks own the undo); the toast says why.
+  const toRow = (room: V1ChatRoom): ChatRoomModel => ({
+    ...toChatRoomModel(room),
+    actionPending:
+      (updateMe.isPending && updateMe.variables?.roomId === room.roomId)
+      || (setMuted.isPending && setMuted.variables?.roomId === room.roomId)
+      || (leaveRoom.isPending && leaveRoom.variables === room.roomId),
+    onTogglePin: () => updateMe.mutate({ roomId: room.roomId, pinned: !room.pinned }, { onError: (err) => reportFailure(err, PIN_FAILED) }),
+    onToggleMute: () => setMuted.mutate({ roomId: room.roomId, muted: !room.muted }, { onError: (err) => reportFailure(err, MUTE_FAILED) }),
+    onLeave: room.canLeave ? () => void leave(room.roomId) : undefined,
   });
-  const rooms = baseRooms.map(withActions);
+  const rooms = query.data?.items.map(toRow) ?? [];
+  const categoryRooms = filteredQuery.data?.items.map(toRow);
   // 서버 결과가 없으면 전체 목록의 기존 방을 문맥으로 남긴다. 실패 상태·재시도는 별도로
   // 노출하므로 이 캐시를 선택된 카테고리의 최신 조회 성공으로 표시하지 않는다.
   const visibleRooms =
     selectedCategory === '전체'
       ? rooms
       : categoryRooms
-        ? categoryRooms.map(withActions)
-        : rooms.filter((room) => room.type === selectedCategory);
+        ?? rooms.filter((room) => room.type === selectedCategory);
   const categories: ChatCategory[] = ['전체', '개인매치', '팀매치', '팀', '팀컨택'];
   const isEmpty = visibleRooms.length === 0;
   const model: ChatListViewModel = {
@@ -169,7 +203,7 @@ function useChatListPageModel(listVisible: boolean): ChatListViewModel {
         ? {
             visible: showEnded,
             onToggle: () => setShowEnded((v) => !v),
-            rooms: showEnded ? (endedQuery.data?.items.map(toChatRoomModel) ?? []).map(withActions) : [],
+            rooms: showEnded ? (endedQuery.data?.items.map(toRow) ?? []) : [],
             status: !showEnded ? 'ready' : endedQuery.isError ? 'error' : endedQuery.isPending ? 'loading' : 'ready',
             errorMessage: endedError ? extractErrorMessage(endedQuery.error, '잠시 후 다시 시도해 주세요.') : undefined,
             onRetry: endedError ? () => { void endedQuery.refetch(); } : undefined,
@@ -190,14 +224,14 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   useV1ChatRoomSocket(roomId);
   // 방 목록은 데스크톱 분할 화면에서만 보인다 — 폰에서는 목록을 받지 않는다(CSS 로 숨기는 것과 같은 폭).
   const listVisible = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
-  const listModel = useChatListPageModel(listVisible);
+  const { confirm, ConfirmModal } = useConfirm();
+  const { showToast, toast } = useToast();
+  const listModel = useChatListPageModel(listVisible, { confirm, notify: (message) => showToast(message, 'info') });
   const room = useV1ChatRoom(roomId);
   const messages = useV1ChatMessages(roomId);
   const send = useV1SendChatMessage(roomId);
   const setMuted = useV1SetChatRoomMuted();
   const leaveRoom = useV1LeaveChatRoom();
-  const { confirm, ConfirmModal } = useConfirm();
-  const { showToast, toast } = useToast();
   const [muteError, setMuteError] = useState<string>();
   // Counts menu closings: a mute request that fails after its sheet closed must not leave an alert for the next opening.
   const menuClosings = useRef(0);
@@ -296,18 +330,12 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
         : undefined;
   const muted = isChatRoomMuted(room.data?.me.mutedUntil);
   const leave = async () => {
-    const ok = await confirm({
-      title: '채팅방에서 나갈까요?',
-      message: '목록에서 사라지고 이 방의 새 메시지를 받지 않아요.',
-      confirmLabel: '나가기',
-      tone: 'danger',
-    });
-    if (!ok) return;
+    if (!(await confirm(LEAVE_CONFIRM))) return;
     try {
       await leaveRoom.mutateAsync(roomId);
     } catch (err) {
       // The menu sheet is closed by now, so the failure goes to the toast.
-      const reason = extractErrorMessageUnlessGated(err, '채팅방에서 나가지 못했어요. 잠시 후 다시 시도해 주세요.');
+      const reason = extractErrorMessageUnlessGated(err, LEAVE_FAILED);
       if (reason) showToast(reason, 'info');
       return;
     }
@@ -326,7 +354,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
             setMuteError(undefined);
             setMuted.mutate({ roomId, muted: !muted }, {
               onError: (err) => {
-                const reason = extractErrorMessageUnlessGated(err, '알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.');
+                const reason = extractErrorMessageUnlessGated(err, MUTE_FAILED);
                 if (!reason) return;
                 if (menuClosings.current === closingsAtStart) setMuteError(reason);
                 else showToast(reason, 'info');
@@ -614,7 +642,7 @@ async function readOutcome(read: Promise<unknown>): Promise<'ok' | 'failed' | 's
   }
 }
 
-function toChatRoomModel(room: V1ChatRoom): ChatRoomModel {
+function toChatRoomModel(room: V1ChatRoom): Omit<ChatRoomModel, 'actionPending' | 'onTogglePin' | 'onToggleMute' | 'onLeave'> {
   const type = chatRoomTypeLabel(room.roomType);
   return {
     id: room.roomId,
@@ -628,6 +656,7 @@ function toChatRoomModel(room: V1ChatRoom): ChatRoomModel {
     time: room.lastMessage ? formatChatListTimestamp(room.lastMessage.sentAt) : '',
     unread: room.unreadCount,
     pinned: room.pinned,
+    muted: room.muted,
     initials: displayInitials(room.title, { fallback: '채' }),
     avatarUrl: CHAT_AVATARS[type],
   };

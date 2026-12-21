@@ -1368,7 +1368,7 @@ describe('ChatListPageClient — 취소된 개인매치 배지', () => {
     teamContact: null,
     linkedTarget: { type: 'match' as const, id: `m-${id}`, title, route: `/matches/m-${id}` },
     linkedTargetCancelled,
-    lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null,
+    lastMessage: null, unreadCount: 0, pinned: false, muted: false, mutedUntil: null, canLeave: true,
   });
 
   beforeEach(() => {

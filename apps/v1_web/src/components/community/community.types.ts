@@ -58,6 +58,23 @@ export type ChatListViewModel = {
     errorMessage?: string;
     onRetry?: () => void;
   };
+  /**
+   * 끝났고 3일 넘게 조용한 매치 방 묶음(서버 `section=ended`). 위 목록 아래에 접힌 채로 있다가 펼치면 그 방들이 보인다.
+   * `count` 는 방을 받기 전에 머리글에 쓰는 개수이고, 0 이면 이 값 자체가 없다.
+   */
+  endedMatches?: {
+    count: number;
+    visible: boolean;
+    onToggle: () => void;
+    rooms: ChatRoomModel[];
+    status: 'loading' | 'error' | 'ready';
+    errorMessage?: string;
+    onRetry?: () => void;
+    hasMore: boolean;
+    loadingMore: boolean;
+    loadMoreFailed: boolean;
+    onLoadMore: () => void;
+  };
 };
 
 /** One row of the share sheet. With `blockedReason` the row cannot be sent to this room and shows the reason instead. */

@@ -52,7 +52,9 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
   // "종료된 컨택 보기" 가 켜져 있으면 목록이 (아직) 비어 있어도 빈 상태를 띄우지 않는다 — 보관 목록이
   // 로딩 중이거나 0건일 때 "아직 채팅방이 없어요" 가 잠깐 겹쳐 보이던 결함(#992 Copilot).
   const endedVisible = Boolean(ended?.visible);
-  const hasRooms = model.pinnedRooms.length > 0 || model.rooms.length > 0 || endedVisible;
+  const endedMatches = model.endedMatches;
+  const hasActiveRooms = model.pinnedRooms.length > 0 || model.rooms.length > 0;
+  const hasRooms = hasActiveRooms || endedVisible || Boolean(endedMatches);
 
   return (
     // 방이 없을 때만 tm-list-empty — 목록이 있는 평소 레이아웃은 그대로 둔다.
@@ -100,7 +102,7 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
                   {model.pinnedRooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="pinned" position={index + 1} />)}
                 </ChatSection>
               ) : null}
-              {model.rooms.length > 0 || !endedVisible ? (
+              {model.rooms.length > 0 || !(endedVisible || endedMatches) ? (
                 <ChatSection title={`채팅방 ${model.rooms.length}`}>
                   {model.rooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="list" position={index + 1} />)}
                 </ChatSection>
@@ -112,6 +114,10 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
               ) : null}
             </>
           ) : null}
+          {endedMatches && !hasActiveRooms ? (
+            <div role="status" className="tm-chat-ended-matches-note">진행 중인 채팅방이 없어요.</div>
+          ) : null}
+          {endedMatches ? <ChatEndedMatches group={endedMatches} selectedRoomId={selectedRoomId} /> : null}
           {ended?.visible && ended.status === 'loading' ? <PageSkeleton variant="list" /> : null}
           {ended?.visible && ended.status === 'error' ? (
               <ErrorState title="종료된 컨택을 불러오지 못했어요" message={ended.errorMessage ?? '잠시 후 다시 시도해 주세요.'} onRetry={ended.onRetry} retryLabel="다시 불러오기" />
@@ -908,6 +914,54 @@ function ChatThreadSkeleton() {
   );
 }
 
+/** Match rooms that are over and quiet: a header with the count and an expand button, the rooms below only when open. */
+function ChatEndedMatches({ group, selectedRoomId }: { group: NonNullable<ChatListViewModel['endedMatches']>; selectedRoomId?: string }) {
+  const headingId = useId();
+  const panelId = useId();
+  return (
+    <section className="tm-chat-ended-matches" aria-labelledby={headingId}>
+      <div className="tm-chat-ended-matches-head">
+        <h2 id={headingId} className="tm-chat-section-label">끝난 매치 {group.count}</h2>
+        <button
+          type="button"
+          className="tm-btn tm-btn-sm tm-btn-ghost"
+          aria-expanded={group.visible}
+          aria-controls={panelId}
+          onClick={group.onToggle}
+          {...gaClick('chat_ended_toggle')}
+        >
+          {group.visible ? '접기' : '펼치기'}
+        </button>
+      </div>
+      <p className="tm-chat-ended-matches-note">경기가 끝나거나 취소된 방이에요. 새 메시지가 오면 위로 올라가요.</p>
+      <div id={panelId}>
+        {group.visible && group.status === 'loading' ? <PageSkeleton variant="list" /> : null}
+        {group.visible && group.status === 'error' ? (
+          <ErrorState title="끝난 매치를 불러오지 못했어요" message={group.errorMessage ?? '잠시 후 다시 시도해 주세요.'} onRetry={group.onRetry} retryLabel="다시 불러오기" />
+        ) : null}
+        {group.visible && group.status === 'ready' ? (
+          <>
+            <div className="tm-chat-card-stack">
+              {group.rooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="ended_matches" position={index + 1} />)}
+            </div>
+            {group.loadMoreFailed ? (
+              <div role="alert" className="tm-chat-ended-more">
+                <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={group.onRetry}>더 불러오지 못했어요. 다시 불러오기</button>
+              </div>
+            ) : group.hasMore || group.loadingMore ? (
+              <div className="tm-chat-ended-more">
+                <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" disabled={group.loadingMore} onClick={group.onLoadMore}>
+                  {group.loadingMore ? '불러오는 중이에요' : '더 보기'}
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 function ChatSection({ title, children }: { title: string; children: ReactNode }) {
   /* useId(): 다중 인스턴스 렌더 시 id 충돌 방지 (v1-coding-patterns §3) */
   const labelId = useId();
@@ -923,7 +977,7 @@ function ChatSection({ title, children }: { title: string; children: ReactNode }
 /** One swipe action's width; the row slides open by this much per action it has. */
 const ROW_ACTION_WIDTH = 72;
 
-function ChatRoomRow({ room, selected = false, section, position }: { room: ChatRoomModel; selected?: boolean; section: 'pinned' | 'list' | 'ended'; position: number }) {
+function ChatRoomRow({ room, selected = false, section, position }: { room: ChatRoomModel; selected?: boolean; section: 'pinned' | 'list' | 'ended' | 'ended_matches'; position: number }) {
   const [isOpen, setIsOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const openedByFocusRef = useRef(false);

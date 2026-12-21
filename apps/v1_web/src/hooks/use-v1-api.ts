@@ -56,6 +56,7 @@ import type {
   V1ChatSharePickableKind,
   V1ChatFileUploadResult,
   V1ChatRoom,
+  V1ChatRoomList,
   V1ChatRoomDetail,
   V1ChatRoomMeUpdate,
   V1ChatRoomResolveResult,
@@ -2725,7 +2726,14 @@ export function useV1SubmitReview() {
   });
 }
 
-export type V1ChatRoomsFilters = { roomType?: V1ChatRoom['roomType']; status?: 'active' | 'archived'; limit?: number };
+/** `section` splits the active list: `ended` is the over-and-quiet match rooms, `active` the rest (plus `endedCount`). */
+export type V1ChatRoomsFilters = {
+  roomType?: V1ChatRoom['roomType'];
+  status?: 'active' | 'archived';
+  section?: 'active' | 'ended';
+  cursor?: string;
+  limit?: number;
+};
 
 /**
  * 방 목록. `filters` 가 있으면 서버 필터(`roomType`)·페이지 크기를 그대로 넘긴다 — 목록 화면의
@@ -2745,7 +2753,7 @@ export function useV1ChatRooms(
   const expectedErrorCodes = options?.expectUnauthenticated ? ['UNAUTHENTICATED'] : undefined;
   const query = useQuery({
     queryKey: filters ? ([...v1Keys.chatRooms(), 'list', filters] as const) : v1Keys.chatRooms(),
-    queryFn: () => v1Get<CursorPage<V1ChatRoom>>('/chat/rooms', filters, expectedErrorCodes ? { expectedErrorCodes } : undefined),
+    queryFn: () => v1Get<V1ChatRoomList>('/chat/rooms', filters, expectedErrorCodes ? { expectedErrorCodes } : undefined),
     refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
     ...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
     enabled: options?.enabled ?? true,

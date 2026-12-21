@@ -7,7 +7,7 @@ V1 session authentication and current room entitlement are required. Development
 
 | Method | Path | Contract |
 | --- | --- | --- |
-| GET | `/chat/rooms` | `roomType`, `status`, `cursor`, `limit` (1–50); `{ items, pageInfo: { nextCursor, hasNext } }`. Order is `lastMessageAt` desc with rooms that have no message last, then `createdAt` desc, then room id desc; the cursor continues strictly after the cursor room in that order. Each item carries `linkedTargetCancelled` (`true` only when the linked personal match is `cancelled`; the room stays listed). Each item also carries `muted` and `canLeave` (the same answer as `canLeave` on the room detail, from one shared function, so a list row never offers a leave the endpoint refuses). Platform team-match rooms with no real message (system lines excluded) are omitted — see below |
+| GET | `/chat/rooms` | `roomType`, `status`, `section` (`active` \| `ended`, see "Ended match rooms"), `cursor`, `limit` (1–50); `{ items, pageInfo: { nextCursor, hasNext } }`. Order is `lastMessageAt` desc with rooms that have no message last, then `createdAt` desc, then room id desc; the cursor continues strictly after the cursor room in that order. Each item carries `linkedTargetCancelled` (`true` only when the linked personal match is `cancelled`; the room stays listed). Each item also carries `muted` and `canLeave` (the same answer as `canLeave` on the room detail, from one shared function, so a list row never offers a leave the endpoint refuses). Platform team-match rooms with no real message (system lines excluded) are omitted — see below |
 | POST | `/chat/rooms/resolve` | `{ targetType: match \| team \| team_match \| team_contact, targetId, keepLeft? }`; checks domain membership. `keepLeft: true` (sent by page-entry resolves the user did not ask for) leaves a room the caller already left as it is; without it an open brings a left room back — see "Leaving and muting" |
 | GET | `/chat/rooms/:roomId` | room, linked target, current participant and context; `canLeave` / `leaveBlockedReason` say whether the caller may leave (see "Leaving and muting") |
 | GET | `/chat/rooms/:roomId/messages` | `cursor`, `limit` (1–100), `direction: before \| after`; cursor page ordered by `(sentAt, messageId)` (desc for `before`, asc for `after`), so messages sharing a millisecond keep a stable cursor boundary; only messages since the participant's visibility boundary. `receiptsFrom` (with `direction=after` and `cursor`): the response adds `receipts: [{ messageId, unreadCount }]` for the viewer's own non-system messages from that message through the cursor, newest first, at most 100 — a client catching up from its newest loaded message refreshes the read counts it already shows; `[]` when either bound is not a message of the room, absent when not asked. Every page also carries `safetyVersion` (opaque string; compare for equality only): it changes whenever a block in which the viewer is the blocker or the blocked user is created or removed, so a client that missed `chat:safety-changed` while disconnected sees a different value on its next read and resets its cached pages; it is read before and after the page's messages and the page is read once more when they differ; when they differ again the request fails with 503 `CHAT_SAFETY_CHANGING` (no items; safe to retry). Each item carries `clientMessageId`: the `X-Client-Message-Id` it was sent with on the viewer's own messages (`mine: true`), `null` on everyone else's and on sends that named none |
@@ -71,6 +71,24 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   `unreadCount: 0`.
 - The list does not write. A still-active room of a declined, withdrawn, expired or overdue
   requested contact is listed and reported as `archived`.
+
+### Ended match rooms
+
+`section` splits the active list in two so a long list of finished matches does not crowd out live rooms. Without
+`section` the list is unchanged and holds every room (the home screen reads it that way, so its unread total still
+counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILED`.
+
+- A room is **ended** for a viewer when its personal match or team match is `completed` or `cancelled`, no message is
+  newer than three days (a room that never had one counts from its creation), and the viewer has not pinned it. A new
+  message therefore moves the room back to `active` at once, and a pin keeps a room where the viewer put it.
+  `section=active` is the exact complement of `section=ended`: every listed room is in exactly one of them. Team rooms
+  and team-contact rooms are never ended (contacts have their own `status=archived` list).
+- `section=ended` returns only ended rooms in the usual order with its own cursor. `section=active` returns the rest and
+  adds `endedCount` (how many rooms `section=ended` holds, for the same `roomType`) so a client can size a collapsed
+  group without loading it. `endedCount` is a `COUNT` over the same predicate and the existing `(user_id, status)` and
+  `last_message_at` indexes; no schema change.
+- Previews, `unreadCount` and `canLeave` are the same on both sections. Messages in ended rooms still count toward
+  unread totals read from the unsectioned list.
 
 ### Platform team-match rooms
 

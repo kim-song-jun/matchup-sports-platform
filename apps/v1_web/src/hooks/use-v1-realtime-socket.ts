@@ -137,6 +137,12 @@ export function isChatListKey(queryKey: readonly unknown[]): boolean {
     || (queryKey.length === root.length + 2 && queryKey[root.length] === 'list' && typeof queryKey[root.length + 1] === 'object');
 }
 
+/** The "ended matches" group's list: a message starts a new quiet period, so it can only take a room out of it. */
+function isEndedSectionKey(queryKey: readonly unknown[]): boolean {
+  const filters = queryKey[v1Keys.chatRooms().length + 1];
+  return typeof filters === 'object' && filters !== null && 'section' in filters && filters.section === 'ended';
+}
+
 export function invalidateV1ChatMessageQueries(
   queryClient: QueryClient,
   message: ChatMessageIdentity,
@@ -225,6 +231,19 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
     if (!isChatListKey(query.queryKey)) continue;
     const data = query.state.data;
     const room = isCursorPage<V1ChatRoom>(data) ? data.items.find((item) => item.roomId === identity.roomId) : undefined;
+    if (isEndedSectionKey(query.queryKey)) {
+      if (!room) continue;
+      if (hasSettledData(query)) {
+        queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+          query.queryKey,
+          (page) => page && { ...page, items: page.items.filter((item) => item.roomId !== identity.roomId) },
+          { updatedAt: query.state.dataUpdatedAt },
+        );
+      } else {
+        fallback.add(query);
+      }
+      continue;
+    }
     const previous = room?.lastMessage;
     if (!event || !viewerId || !hasSettledData(query) || !room || (event.messageType === 'text' && hasUrlSecret(event.content))
       || (previous && previous.messageId !== event.messageId && Date.parse(previous.sentAt) > Date.parse(event.sentAt))) {

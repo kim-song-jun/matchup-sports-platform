@@ -11,6 +11,11 @@ export class ChatRoomsQueryDto {
   @IsIn(['active', 'archived'])
   status?: 'active' | 'archived';
 
+  /** Splits the active list: `ended` is the match rooms that are over and quiet, `active` is everything else. */
+  @IsOptional()
+  @IsIn(['active', 'ended'])
+  section?: 'active' | 'ended';
+
   @IsOptional()
   @IsString()
   cursor?: string;

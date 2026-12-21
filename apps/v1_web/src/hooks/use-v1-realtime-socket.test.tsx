@@ -794,4 +794,45 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     expect(server.reads.list).toBe(2);
     cleanup();
   });
+
+  describe('끝난 매치 묶음 목록', () => {
+    const endedKey = [...v1Keys.chatRooms(), 'list', { section: 'ended', limit: 50 }];
+    async function mountEnded(rooms: V1ChatRoom[]) {
+      const { useV1ChatListSocket } = await import('./use-v1-realtime-socket');
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+      queryClient.setQueryData(v1Keys.authMe(), { user: { id: me.userId } });
+      let reads = 0;
+      const observer = new QueryObserver(queryClient, {
+        queryKey: endedKey,
+        queryFn: async (): Promise<CursorPage<V1ChatRoom>> => { reads += 1; return { items: [...rooms], nextCursor: null }; },
+      });
+      const stop = observer.subscribe(() => {});
+      const { unmount } = renderHook(() => useV1ChatListSocket(), { wrapper: createWrapper(queryClient) });
+      await waitFor(() => expect(reads).toBe(1));
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      const ids = () => queryClient.getQueryData<CursorPage<V1ChatRoom>>(endedKey)?.items.map((item) => item.roomId);
+      return { ids, reads: () => reads, cleanup: () => { unmount(); stop(); queryClient.clear(); } };
+    }
+
+    it('새 메시지가 온 방은 묶음 캐시에서 빠지고(위 목록으로 올라가므로) 묶음을 다시 받지 않는다', async () => {
+      const { ids, reads, cleanup } = await mountEnded([roomItem('room-1', 0, 'b-0', '2026-12-10T10:00:00.000Z'), roomItem('room-2', 0, 'c-0', '2026-12-09T10:00:00.000Z')]);
+
+      listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z'));
+      await waitFor(() => expect(ids()).toEqual(['room-2']));
+
+      expect(reads()).toBe(1);
+      cleanup();
+    });
+
+    it('묶음에 없는 방의 메시지는 묶음을 건드리지도 다시 받지도 않는다', async () => {
+      const { ids, reads, cleanup } = await mountEnded([roomItem('room-2', 0, 'c-0', '2026-12-09T10:00:00.000Z')]);
+
+      listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(ids()).toEqual(['room-2']);
+      expect(reads()).toBe(1);
+      cleanup();
+    });
+  });
 });

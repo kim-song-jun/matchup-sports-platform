@@ -8564,6 +8564,35 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   padding: 0 16px 4px;
 }
 
+/* 끝난 매치 묶음: 머리글은 개수(왼쪽)와 펼치기 버튼(오른쪽 끝), 아래에 안내 한 줄, 펼치면 방 목록이 이어진다. */
+.tm-chat-ended-matches {
+  margin-top: var(--spacing-2);
+}
+
+.tm-chat-ended-matches-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--spacing-3);
+}
+
+.tm-chat-ended-matches-head .tm-chat-section-label {
+  margin: 0;
+}
+
+.tm-chat-ended-matches-note {
+  margin: 0;
+  padding: 0 var(--spacing-5) var(--spacing-3);
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.tm-chat-ended-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--spacing-2) var(--spacing-4);
+}
+
 .tm-chat-contact-team-link {
   color: var(--text-strong);
   text-decoration: none;

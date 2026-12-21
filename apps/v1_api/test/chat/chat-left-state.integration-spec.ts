@@ -92,7 +92,7 @@ describe('chat participant state across leaving, removal, re-approval and empty 
     const membership = await prisma.v1TeamMembership.findFirstOrThrow({ where: { teamId: ids.team, userId: ids.c } });
 
     const events = jest.spyOn(app.get(RealtimeGateway), 'emitToUser');
-    await http().post(`/api/v1/teams/team-memberships/${membership.id}/remove`).set('x-v1-user-id', ids.a).send({}).expect(201);
+    await http().post(`/api/v1/team-memberships/${membership.id}/remove`).set('x-v1-user-id', ids.a).send({}).expect(201);
     const reads = notificationReads(events);
     events.mockRestore();
 

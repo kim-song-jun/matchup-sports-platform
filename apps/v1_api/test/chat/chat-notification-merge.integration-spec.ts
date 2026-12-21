@@ -444,8 +444,8 @@ describe('chat notifications merge per room and push through the outbox (Postgre
     await request(app.getHttpServer()).patch(`/api/v1/chat/rooms/${room.id}/me`).set('x-v1-user-id', ids.a).send({ lastReadMessageId: message.id }).expect(200);
 
     const readAt = async (id: string) => (await prisma.v1Notification.findUniqueOrThrow({ where: { id } })).readAt;
-    for (const { id } of readerRows) expect(await readAt(id), `reader row ${id}`).not.toBeNull();
-    for (const { id } of stayRows) expect(await readAt(id), `other row ${id}`).toBeNull();
+    expect((await Promise.all(readerRows.map(({ id }) => readAt(id)))).map((value) => value !== null)).toEqual([true, true, true]);
+    expect(await Promise.all(stayRows.map(({ id }) => readAt(id)))).toEqual([null, null, null, null, null]);
   });
 
   it('a muted recipient and a recipient who blocked the sender get no row change; the others do', async () => {

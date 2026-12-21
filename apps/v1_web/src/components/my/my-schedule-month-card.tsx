@@ -7,19 +7,14 @@ import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { MonthView } from '@/components/teams/team-schedule-calendar';
 import { Legend } from '@/components/teams/team-calendar-legend';
 import {
-  TEAM_CALENDAR_KIND_LABEL,
-  TEAM_CALENDAR_KIND_TONE,
   dayLabel,
   groupByDate,
   mergeTeamCalendarEntries,
-  myAnswer,
   todayKey,
-  type TeamCalendarEntry,
 } from '@/components/teams/team-schedule-calendar.model';
-import { attendanceStatusLabel } from '@/components/team-schedules/team-schedules.view-model';
 import { TeamParticipationSkeleton } from '@/components/teams/team-participation-skeleton';
-import { formatKstTime } from '@/lib/date-utils';
 import { gaClick } from '@/lib/click-analytics';
+import { MyScheduleEntryRow } from './my-schedule-entry-row';
 import { useMyMonthSchedule } from './use-my-month-schedule';
 
 const UPCOMING_COUNT = 2;
@@ -43,30 +38,6 @@ export function MyScheduleMonthCard({ now: nowProp, reveal }: { /** 시험용 �
       && entry.source === 'schedule' && entry.state === 'SCHEDULED' && !entry.ended)
     .slice(0, UPCOMING_COUNT);
   const dayEntries = byDate.get(selected) ?? [];
-  const row = (entry: TeamCalendarEntry, withDate?: boolean) => {
-    const item = items?.find((candidate) => `schedule-${candidate.id}` === entry.key);
-    if (!item || !entry.dateKey || !entry.startAt) return null;
-    const answer = myAnswer(entry);
-    return (
-      <li key={entry.key}>
-        <Link className="tm-my-row tm-pressable" href={`/teams/${item.teamId}/schedules/${item.id}`}>
-          <span className={`tm-team-cal-dot tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
-          <span className="tm-my-row-body">
-            <span className="tm-text-label">{entry.title}</span>
-            <span className="tm-text-caption">
-              {[
-                `${withDate ? `${dayLabel(entry.dateKey)} ` : ''}${formatKstTime(entry.startAt)}`,
-                item.teamName,
-                TEAM_CALENDAR_KIND_LABEL[entry.kind],
-                item.state === 'CANCELLED' ? '취소됨' : answer ? attendanceStatusLabel(answer) : null,
-              ].filter(Boolean).join(' · ')}
-            </span>
-          </span>
-          <ChevronRightIcon size={17} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-        </Link>
-      </li>
-    );
-  };
   const titleId = useId();
   const helpId = useId();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -117,7 +88,7 @@ export function MyScheduleMonthCard({ now: nowProp, reveal }: { /** 시험용 �
                       {selected === today ? `오늘 · ${dayLabel(selected)}` : dayLabel(selected)}
                     </h3>
                     {dayEntries.length > 0 ? (
-                      <ul className="tm-my-rows">{dayEntries.map((entry) => row(entry))}</ul>
+                      <ul className="tm-my-rows">{dayEntries.map((entry) => <MyScheduleEntryRow key={entry.key} entry={entry} items={items} />)}</ul>
                     ) : (
                       <p className="tm-text-caption">이 날은 일정이 없어요</p>
                     )}
@@ -125,7 +96,7 @@ export function MyScheduleMonthCard({ now: nowProp, reveal }: { /** 시험용 �
                   {upcoming.length > 0 ? (
                     <div>
                       <h3 className="tm-text-label">다가오는 일정</h3>
-                      <ul className="tm-my-rows">{upcoming.map((entry) => row(entry, true))}</ul>
+                      <ul className="tm-my-rows">{upcoming.map((entry) => <MyScheduleEntryRow key={entry.key} entry={entry} items={items} withDate />)}</ul>
                     </div>
                   ) : null}
                 </>

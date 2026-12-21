@@ -10375,6 +10375,13 @@ textarea.tm-chat-input-placeholder::placeholder {
 }
 .tm-my-week-num.is-today { background: var(--grey900); color: var(--surface); }
 .tm-my-week-empty { display: grid; justify-items: center; gap: 12px; padding: 20px 0; }
+/* 폰 마이페이지 [달력 펼치기](2026-12-22 A안) — 팀 일정 달력과 같은 버튼과 월 달력. */
+.tm-my-cal-toggle { margin-top: 4px; }
+.tm-my-month-panel { margin-top: 8px; }
+.tm-my-month-panel-day { display: grid; gap: 4px; margin-top: 8px; }
+.tm-my-month-panel-day h3 { margin: 0; }
+.tm-my-month-panel-day .tm-my-month-today { color: var(--blue700); }
+.tm-my-month-panel-empty { margin: 0; padding: 12px 0 20px; text-align: center; }
 .tm-my-activity-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; text-align: center; }
 
 /* 카드가 도착하기 전의 빈 자리(스켈레톤이 아니라 높이만). 프레임 높이는 카드와 같은

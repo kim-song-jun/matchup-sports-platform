@@ -1,14 +1,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MyScheduleCalendarCard } from './my-schedule-calendar-card';
 
 const monthCardLoaded = vi.fn();
+const monthPanelLoaded = vi.fn();
 
 // The factory runs only when the module is first imported.
 vi.mock('./my-schedule-month-card', () => {
   monthCardLoaded();
   return { MyScheduleMonthCard: () => <div data-testid="month-card" /> };
+});
+
+vi.mock('./my-schedule-month-panel', () => {
+  monthPanelLoaded();
+  return { MyScheduleMonthPanel: () => <div data-testid="month-panel" /> };
 });
 
 vi.mock('@/hooks/use-v1-api', async (original) => ({
@@ -33,6 +39,17 @@ describe('MyScheduleCalendarCard month chunk', () => {
     stubViewport(false);
     renderCard();
     expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+    expect(monthCardLoaded).not.toHaveBeenCalled();
+    expect(monthPanelLoaded).not.toHaveBeenCalled();
+  });
+
+  it('폰 폭에서는 [달력 펼치기]를 누를 때 처음으로 한 달 달력 모듈을 불러온다', async () => {
+    stubViewport(false);
+    renderCard();
+    expect(monthPanelLoaded).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '달력 펼치기' }));
+    expect(await screen.findByTestId('month-panel')).toBeInTheDocument();
+    expect(monthPanelLoaded).toHaveBeenCalledTimes(1);
     expect(monthCardLoaded).not.toHaveBeenCalled();
   });
 

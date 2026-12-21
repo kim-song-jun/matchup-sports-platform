@@ -95,7 +95,7 @@ async function untilWithClockFrozen(done: () => boolean, what: string) {
 const room = (roomId: string, unreadCount: number, preview = '이전 메시지'): V1ChatRoom => ({
   roomId, roomType: 'team', title: roomId, status: 'active', teamContact: null,
   linkedTarget: { type: 'team', id: 'team-1', title: roomId, route: '/teams/team-1' },
-  linkedTargetCancelled: false, unreadCount, pinned: false, muted: false, canLeave: true,
+  linkedTargetCancelled: false, unreadCount, pinned: false, muted: false, canLeave: false,
   lastMessage: { messageId: 'msg-old', contentPreview: preview, sentAt: timestamp },
 });
 const roomsResponse = (items: V1ChatRoom[]) => HttpResponse.json({ status: 'success', timestamp, data: { items, pageInfo } });

@@ -83,7 +83,7 @@ beforeEach(() => {
   room = {
     roomId: 'room-1', roomType: 'team', title: '동기화 팀', status: 'active',
     linkedTarget: { type: 'team', id: 'team-1', title: '동기화 팀', route: '/teams/team-1' },
-    linkedTargetCancelled: false, teamContact: null, pinned: false, muted: false, canLeave: true, unreadCount: 1,
+    linkedTargetCancelled: false, teamContact: null, pinned: false, muted: false, canLeave: false, unreadCount: 1,
     lastMessage: { messageId: 'msg-old', contentPreview: '이전 홈 미리보기', sentAt: timestamp },
   };
 });

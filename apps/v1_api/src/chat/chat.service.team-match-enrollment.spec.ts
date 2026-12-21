@@ -60,6 +60,9 @@ function teamMatchWorld() {
       findUnique: jest.fn(async ({ where }: { where: Row }) => participants.find((p) => (where.id
         ? p.id === where.id
         : p.chatRoomId === where.chatRoomId_userId.chatRoomId && p.userId === where.chatRoomId_userId.userId)) ?? null),
+      findFirst: jest.fn(async ({ where }: { where: Row }) => participants.find(
+        (p) => p.chatRoomId === where.chatRoomId && p.userId === where.userId && p.status === where.status,
+      ) ?? null),
       create: jest.fn(async ({ data }: { data: Row }) => { participants.push({ id: `p-${participants.length}`, ...data }); }),
       createMany: jest.fn(async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates: boolean }) => {
         expect(skipDuplicates).toBe(true);

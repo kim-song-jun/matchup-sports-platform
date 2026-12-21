@@ -144,6 +144,7 @@ describe('TeamsService', () => {
     v1ChatRoom: { findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock; create: jest.Mock; upsert: jest.Mock };
     v1ChatRoomParticipant: { findUnique: jest.Mock; findMany: jest.Mock; update: jest.Mock; updateMany: jest.Mock; create: jest.Mock; upsert: jest.Mock };
     v1ChatMessage: { create: jest.Mock };
+    v1Notification: { updateMany: jest.Mock };
     v1PostEventReview: { findMany: jest.Mock };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
@@ -202,6 +203,7 @@ describe('TeamsService', () => {
       v1ChatRoom: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }), create: jest.fn(), upsert: jest.fn() },
       v1ChatRoomParticipant: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn(), updateMany: jest.fn(), create: jest.fn(), upsert: jest.fn() },
       v1ChatMessage: { create: jest.fn() },
+      v1Notification: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1PostEventReview: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(),
       $queryRaw: jest.fn(),
@@ -2025,7 +2027,6 @@ describe('TeamsService', () => {
     });
     realtime.emitToUser.mockImplementation((userId: string, event: string) => order.push(`${event}:${userId}`));
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValueOnce({ id: 'participant-1', status: 'active' });
-    prisma.v1ChatRoomParticipant.update.mockResolvedValueOnce({ id: 'participant-1' });
     prisma.v1TeamMembership.updateMany.mockResolvedValueOnce({ count: 1 });
     prisma.v1TeamMembership.findUniqueOrThrow.mockResolvedValueOnce({
       id: 'mem-member',
@@ -2067,17 +2068,16 @@ describe('TeamsService', () => {
 
     // owner-only 확인 경로(count/row lock)는 member에게는 호출되지 않는다
     expect(prisma.v1TeamMembership.count).not.toHaveBeenCalled();
-    // The only raw statement is the chat room lock the '나갔어요' line takes.
+    // The only raw statements are the chat room lock: the shared leave routine takes it, then the '나갔어요' line takes it again.
     expect((prisma.$queryRaw.mock.calls as Array<[string[]]>).map(([sql]) => sql.join('?').trim()))
-      .toEqual([expect.stringContaining('FROM v1_chat_rooms WHERE id = ? FOR UPDATE')]);
+      .toEqual(Array(2).fill(expect.stringContaining('FROM v1_chat_rooms WHERE id = ? FOR UPDATE')));
     expect(prisma.v1Team.update).toHaveBeenCalledWith({
       where: { id: 'team-1' },
       data: { memberCount: { decrement: 1 } },
     });
-    expect(prisma.v1ChatRoomParticipant.update).toHaveBeenCalledWith({
-      where: { id: 'participant-1' },
-      data: { status: 'left', leftAt: expect.any(Date) },
-      select: { id: true },
+    expect(prisma.v1ChatRoomParticipant.updateMany).toHaveBeenCalledWith({
+      where: { id: 'participant-1', status: 'active' },
+      data: { status: 'left', leftAt: expect.any(Date), pinnedAt: null, mutedUntil: null },
     });
     expect(result).toMatchObject({ membershipId: 'mem-member', status: 'left', memberCount: 4 });
     // 참가 명단 없이 팀원 기준으로 뛰는 리그 경기도 다시 계산한다(대회 명단 정리 0건이어도) — 이 트랜잭션은
@@ -2461,6 +2461,45 @@ describe('TeamsService', () => {
     ]);
   });
 
+  describe('approveJoinApplication: 팀 채팅에 다시 들어올 때', () => {
+    const arrangeApproval = (existing: { id: string; status: 'active' | 'left' }) => {
+      const application = applicationRow({
+        status: 'requested',
+        team: teamRow({ joinPolicy: 'approval_required', status: 'active', memberCount: 5 }),
+      });
+      prisma.v1TeamJoinApplication.findFirst.mockResolvedValueOnce(application);
+      prisma.v1TeamMembership.findFirst.mockResolvedValueOnce({ id: 'manager-mem', role: 'manager' });
+      prisma.v1TeamJoinApplication.update.mockResolvedValue({ ...application, status: 'approved' });
+      prisma.v1TeamMembership.findUnique.mockResolvedValue(null);
+      prisma.v1TeamMembership.upsert.mockResolvedValue(membershipRow({ teamId: application.teamId, userId: application.applicantUserId, role: 'member', status: 'active' }));
+      prisma.v1Team.update.mockResolvedValue(teamRow({ memberCount: 6 }));
+      prisma.v1ChatRoom.upsert.mockResolvedValue({ id: 'team-room-1' });
+      prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue(existing);
+      prisma.v1ChatRoomParticipant.upsert.mockResolvedValue({ id: existing.id });
+      prisma.v1StatusChangeLog.create.mockResolvedValue({ id: 'chat-log-1' });
+      return application;
+    };
+    const participantUpdate = () => (prisma.v1ChatRoomParticipant.upsert.mock.calls[0][0] as { update: Record<string, unknown> }).update;
+
+    it('나가 있던 행은 이전 고정·알림 끄기·읽은 위치 없이 다시 시작한다', async () => {
+      const application = arrangeApproval({ id: 'team-room-participant-1', status: 'left' });
+
+      await service.approveJoinApplication(manager, application.id, {});
+
+      expect(participantUpdate()).toEqual({
+        status: 'active', leftAt: null, lastReadMessageId: null, visibleFromAt: null, pinnedAt: null, mutedUntil: null,
+      });
+    });
+
+    it('이미 참여 중인 행의 고정·알림 끄기는 건드리지 않는다', async () => {
+      const application = arrangeApproval({ id: 'team-room-participant-1', status: 'active' });
+
+      await service.approveJoinApplication(manager, application.id, {});
+
+      expect(participantUpdate()).toEqual({ status: 'active', leftAt: null });
+    });
+  });
+
   // ─── withdrawJoinApplication: 본인이 아닌 사용자가 철회 불가 → 403 ───────────
 
   it('withdrawJoinApplication: 신청자 본인이 아닌 사용자가 철회 시도하면 403 PERMISSION_DENIED', async () => {
@@ -2773,7 +2812,6 @@ describe('TeamsService', () => {
       { chatRoomId: 'room-2', userId: 'other-team-user', status: 'active' },
     ]);
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: 'participant-t', status: 'active' });
-    prisma.v1ChatRoomParticipant.update.mockResolvedValue({ id: 'participant-t' });
     prisma.v1User.findUnique.mockResolvedValue({ profile: { nickname: '선수14', displayName: null } });
 
     await service.removeMembership(owner, 'mem-1', {});
@@ -2790,6 +2828,81 @@ describe('TeamsService', () => {
     const emits = chatMessageEmits();
     expect(emits.map((call: unknown[]) => call[0])).toEqual([owner.id, member.id]);
     expect(emits[0][2]).toMatchObject({ roomId: 'room-1', content: '선수14님이 나갔어요', systemEventType: 'left' });
+  });
+
+  describe('팀 채팅에서 나가는 참여자 행', () => {
+    const seedRooms = (target: string, targetStatus: 'active' | 'left') => {
+      seedTeamChatRooms([
+        { chatRoomId: 'room-1', userId: owner.id, status: 'active' },
+        { chatRoomId: 'room-1', userId: target, status: targetStatus },
+        { chatRoomId: 'room-2', userId: 'other-team-user', status: 'active' },
+      ]);
+      prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: 'participant-t', status: targetStatus });
+    };
+    const readRows = () => realtime.emitToUser.mock.calls.filter((call: unknown[]) => call[1] === 'notification:read');
+    const leaveTeamAs = (user: typeof member) => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({ ...teamRow(), memberships: [membershipRow({ id: 'mem-member', role: 'member', userId: user.id, status: 'active' })] });
+      prisma.v1TeamMembership.updateMany.mockResolvedValueOnce({ count: 1 });
+      prisma.v1TeamMembership.findUniqueOrThrow.mockResolvedValueOnce({ id: 'mem-member', teamId: 'team-1', status: 'left' });
+      prisma.v1Team.update.mockResolvedValueOnce({ memberCount: 4, managerCount: 1 });
+      prisma.v1TeamMembership.findMany.mockResolvedValueOnce([{ userId: owner.id }]);
+      return service.leaveTeam(user, 'team-1', {});
+    };
+    const removeMemberOf = (userId: string) => {
+      prisma.v1TeamMembership.findFirst
+        .mockResolvedValueOnce(membershipRow({ role: 'member', userId }))
+        .mockResolvedValueOnce({ role: 'owner' });
+      prisma.v1TeamMembership.update.mockResolvedValue({ id: 'mem-1', teamId: 'team-1', status: 'removed' });
+      prisma.v1Team.update.mockResolvedValue({ memberCount: 4 });
+      return service.removeMembership(owner, 'mem-1', {});
+    };
+
+    it('자진 탈퇴: 고정·알림 끄기를 지우고 그 팀 방의 안 읽은 채팅 알림만 읽는다', async () => {
+      seedRooms(member.id, 'active');
+      prisma.v1Notification.updateMany.mockResolvedValue({ count: 2 });
+
+      await leaveTeamAs(member);
+
+      expect(prisma.v1ChatRoomParticipant.updateMany).toHaveBeenCalledWith({
+        where: { id: 'participant-t', status: 'active' },
+        data: { status: 'left', leftAt: expect.any(Date), pinnedAt: null, mutedUntil: null },
+      });
+      expect(prisma.v1Notification.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith({
+        where: { recipientUserId: member.id, targetType: 'chat', targetId: 'room-1', readAt: null },
+        data: { readAt: expect.any(Date) },
+      });
+      expect(readRows()).toEqual([[member.id, 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 2 }]]);
+    });
+
+    it('추방: 같은 절차로 내보낸다 — 알림은 내보내진 사람의 것만 읽는다', async () => {
+      seedRooms('target-user', 'active');
+      prisma.v1Notification.updateMany.mockResolvedValue({ count: 1 });
+      prisma.v1User.findUnique.mockResolvedValue({ profile: { nickname: '선수14', displayName: null } });
+
+      await removeMemberOf('target-user');
+
+      expect(prisma.v1ChatRoomParticipant.updateMany).toHaveBeenCalledWith({
+        where: { id: 'participant-t', status: 'active' },
+        data: { status: 'left', leftAt: expect.any(Date), pinnedAt: null, mutedUntil: null },
+      });
+      expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith({
+        where: { recipientUserId: 'target-user', targetType: 'chat', targetId: 'room-1', readAt: null },
+        data: { readAt: expect.any(Date) },
+      });
+      expect(readRows()).toEqual([['target-user', 'notification:read', { targetType: 'chat', targetId: 'room-1', count: 1 }]]);
+    });
+
+    it('이미 나가 있던 행이면 아무것도 쓰지 않고 읽지도 알리지도 않는다', async () => {
+      seedRooms(member.id, 'left');
+
+      await leaveTeamAs(member);
+
+      expect(prisma.v1ChatRoomParticipant.updateMany).not.toHaveBeenCalled();
+      expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+      expect(prisma.v1ChatMessage.create).not.toHaveBeenCalled();
+      expect(readRows()).toEqual([]);
+    });
   });
 
   it('removeMembership: manager는 다른 manager를 추방할 수 없다 → 403 PERMISSION_DENIED', async () => {

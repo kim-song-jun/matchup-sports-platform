@@ -510,10 +510,11 @@ export class ChatPushDeliveryService {
 }
 
 /**
- * Reads the leaver's unread chat notifications for the room, so the bell keeps no badge that opens a room they can no
- * longer enter. A team-contact room can be left only once its contact has ended, so every row for the room is moot.
+ * Reads every unread chat notification the user has for a room: a leaver keeps no badge for a room they can no longer
+ * enter (a team-contact room can be left only once its contact has ended, so every row for it is moot), and opening a
+ * room with nothing visible reads the rows that link to it.
  */
-export async function readChatNotificationsOnLeave(
+export async function readRoomChatNotifications(
   tx: Pick<Prisma.TransactionClient, 'v1Notification'>,
   input: { roomId: string; userId: string; now: Date },
 ): Promise<number> {

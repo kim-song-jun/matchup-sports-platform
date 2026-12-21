@@ -61,9 +61,9 @@ describe('ChatService room polish', () => {
     v1ChatRoom: { findFirst: jest.Mock; findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     v1Match: { findFirst: jest.Mock; findUnique: jest.Mock; findMany: jest.Mock };
     v1MatchParticipant: { findFirst: jest.Mock; groupBy: jest.Mock };
-    v1ChatMessage: { findMany: jest.Mock; findUnique: jest.Mock; create: jest.Mock; count: jest.Mock };
+    v1ChatMessage: { findMany: jest.Mock; findFirst: jest.Mock; findUnique: jest.Mock; create: jest.Mock; count: jest.Mock };
     v1ChatRoomParticipant: { findMany: jest.Mock; findUnique: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
-    v1Notification: { createMany: jest.Mock };
+    v1Notification: { createMany: jest.Mock; updateMany: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock };
     v1ChatUserBlock: { findMany: jest.Mock };
     $queryRaw: jest.Mock;
@@ -86,9 +86,9 @@ describe('ChatService room polish', () => {
         }),
       },
       v1MatchParticipant: { findFirst: jest.fn().mockResolvedValue({ id: 'match-participant-a' }), groupBy: jest.fn().mockResolvedValue([]) },
-      v1ChatMessage: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), count: jest.fn() },
+      v1ChatMessage: { findMany: jest.fn(), findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn(), create: jest.fn(), count: jest.fn() },
       v1ChatRoomParticipant: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
-      v1Notification: { createMany: jest.fn() },
+      v1Notification: { createMany: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1StatusChangeLog: { create: jest.fn() },
       v1ChatUserBlock: { findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),

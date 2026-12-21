@@ -4,8 +4,8 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { v1Patch, v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import { listedRooms, mapListedRooms, type ChatRoomListData } from '@/lib/chat-room-list-cache';
-import type { V1ChatRoom, V1ChatRoomDetail, V1ChatRoomLeaveResult, V1ChatRoomMeUpdate } from '@/types/api';
-import { isChatListKey } from './use-v1-realtime-socket';
+import type { V1ChatRoom, V1ChatRoomDetail, V1ChatRoomLeaveResult, V1ChatRoomList, V1ChatRoomMeUpdate } from '@/types/api';
+import { isChatListKey, listRoomType, listSection } from './use-v1-realtime-socket';
 
 /** The server stores a time, and a room is muted while that time is ahead: "off until further notice" is a time that never comes. */
 export const CHAT_MUTE_INDEFINITE = '9999-12-31T23:59:59.999Z';
@@ -36,6 +36,28 @@ function updateChatLists(queryClient: QueryClient, update: (items: V1ChatRoom[])
     queryClient.setQueryData<ChatRoomListData>(
       query.queryKey,
       (data) => data && mapListedRooms(data, update),
+      { updatedAt: query.state.dataUpdatedAt },
+    );
+  }
+}
+
+/**
+ * Takes a left room off every cached list. A room that leaves the "ended" group also lowers the group's size
+ * (`endedCount`, carried by the active lists of its type), which a failed or slow re-read would leave stale.
+ */
+function removeRoomFromLists(queryClient: QueryClient, roomId: string): void {
+  const inEnded = chatListQueries(queryClient)
+    .filter((query) => listSection(query.queryKey) === 'ended')
+    .map((query) => listedRooms(query.state.data).find((item) => item.roomId === roomId))
+    .find((found) => found !== undefined);
+  updateChatLists(queryClient, (items) => items.filter((room) => room.roomId !== roomId));
+  if (!inEnded) return;
+  for (const query of chatListQueries(queryClient)) {
+    const type = listRoomType(query.queryKey);
+    if (type !== undefined && type !== inEnded.roomType) continue;
+    queryClient.setQueryData<V1ChatRoomList>(
+      query.queryKey,
+      (page) => page && (page.endedCount === undefined ? page : { ...page, endedCount: Math.max(0, page.endedCount - 1) }),
       { updatedAt: query.state.dataUpdatedAt },
     );
   }
@@ -111,7 +133,7 @@ export function useV1LeaveChatRoom() {
   return useMutation({
     mutationFn: (roomId: string) => v1Post<V1ChatRoomLeaveResult>(`/chat/rooms/${roomId}/leave`, {}),
     onSuccess: (_result, roomId) => {
-      updateChatLists(queryClient, (items) => items.filter((room) => room.roomId !== roomId));
+      removeRoomFromLists(queryClient, roomId);
       void invalidateChatLists(queryClient);
       // Leaving reads the room's chat notifications.
       void queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });

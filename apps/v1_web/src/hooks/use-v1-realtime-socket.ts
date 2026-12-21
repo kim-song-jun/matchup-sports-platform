@@ -139,12 +139,12 @@ export function isChatListKey(queryKey: readonly unknown[]): boolean {
 }
 
 /** The section a room-list read asked for; a message starts a new quiet period, so it can only take a room out of `ended`. */
-function listSection(queryKey: readonly unknown[]): unknown {
+export function listSection(queryKey: readonly unknown[]): unknown {
   const filters = queryKey[v1Keys.chatRooms().length + 1];
   return typeof filters === 'object' && filters !== null && 'section' in filters ? filters.section : undefined;
 }
 
-function listRoomType(queryKey: readonly unknown[]): unknown {
+export function listRoomType(queryKey: readonly unknown[]): unknown {
   const filters = queryKey[v1Keys.chatRooms().length + 1];
   return typeof filters === 'object' && filters !== null && 'roomType' in filters ? filters.roomType : undefined;
 }

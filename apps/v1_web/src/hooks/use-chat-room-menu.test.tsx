@@ -163,6 +163,38 @@ describe('lists read page by page', () => {
 
     expect(pagedRooms(client)?.map((items) => items.map((item) => item.roomId))).toEqual([['room-b'], []]);
   });
+
+  describe('the size of the ended group on the live lists', () => {
+    const activeKey = (roomType?: string) => [...v1Keys.chatRooms(), 'list', { ...(roomType ? { roomType } : {}), section: 'active', limit: 50 }] as const;
+    const withCount = (key: readonly unknown[], endedCount: number | undefined) => ({ key, page: { items: [room('room-b')], pageInfo: { nextCursor: null, hasNext: false }, endedCount } });
+    const counts = (client: QueryClient) => [activeKey(), activeKey('team_match'), activeKey('match')].map((key) => client.getQueryData<{ endedCount?: number }>(key)?.endedCount);
+    const seedCounts = (client: QueryClient) => {
+      for (const { key, page } of [withCount(activeKey(), 3), withCount(activeKey('team_match'), 2), withCount(activeKey('match'), 5)]) client.setQueryData(key, page);
+    };
+
+    it('drops by one, on the lists of the left room\'s type only, when the room was in the ended group', async () => {
+      const { client, result } = mount(() => useV1LeaveChatRoom());
+      seedPaged(client);
+      seedCounts(client);
+
+      await act(async () => { await result.current.mutateAsync('room-a'); });
+
+      expect(counts(client)).toEqual([2, 1, 5]);
+    });
+
+    it('stays as it is when the room was not in the ended group, and when a live list carries no size', async () => {
+      const { client, result } = mount(() => useV1LeaveChatRoom());
+      seedPaged(client);
+      seedCounts(client);
+      client.setQueryData(activeKey(), withCount(activeKey(), undefined).page);
+      // room-b is read in the ended group; a live room (not in any cached ended page) leaves the lists without touching the sizes.
+      client.setQueryData(pagedKey, { pages: [{ items: [room('room-b')], pageInfo: { nextCursor: null, hasNext: false } }], pageParams: [null] });
+
+      await act(async () => { await result.current.mutateAsync('room-a'); });
+
+      expect(counts(client)).toEqual([undefined, 2, 5]);
+    });
+  });
 });
 
 describe('useV1ResolveChatRoom', () => {

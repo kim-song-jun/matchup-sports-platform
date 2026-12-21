@@ -8184,6 +8184,13 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 }
 
 /* 멤버 관리 — 팀 이름 아래 한 줄 요약과 탭(A안, 2026-12-05). 숫자 카드 3장을 대신한다. */
+.tm-team-members-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+
 .tm-team-members-summary {
   margin: var(--spacing-1) 0 0;
 }

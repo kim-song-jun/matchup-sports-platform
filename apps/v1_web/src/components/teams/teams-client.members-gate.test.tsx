@@ -1,5 +1,5 @@
 /**
- * 멤버 관리 — 실제 훅이 MSW 서버에 보내는 쓰기(역할 변경·내보내기·가입 승인/거절·초대·등번호·나가기)가
+ * 멤버 관리 — 실제 훅이 MSW 서버에 보내는 쓰기(역할 변경·내보내기·가입 승인/거절·등번호·나가기)가
  * 활동 정보·휴대폰 인증 게이트에 막힐 때, 전역 안내 창만 뜨고 화면 안에는 같은 뜻의 오류 줄이 겹치지 않는지 본다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -78,20 +78,6 @@ const SCENARIOS: Scenario[] = [
     serverError: '서버에서 문제가 생겼어요.', networkError: '가입 신청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.', retryButton: '이서준 가입 신청 거절',
   },
   {
-    name: '초대 보내기', viewer: 'owner', method: 'post', path: '*/api/v1/teams/team-1/invitations',
-    act: async () => {
-      fireEvent.click(screen.getByRole('tab', { name: /^초대/ }));
-      fireEvent.change(await screen.findByLabelText('이메일'), { target: { value: 'friend@example.com' } });
-      fireEvent.click(screen.getByRole('button', { name: '초대 보내기' }));
-    },
-    serverError: '서버에서 문제가 생겼어요.', networkError: '초대를 보내지 못했어요. 다시 시도해 주세요.', retryButton: '초대 보내기',
-  },
-  {
-    name: '초대 취소', viewer: 'owner', method: 'post', path: '*/api/v1/teams/team-1/invitations/inv-1/cancel',
-    act: async () => { fireEvent.click(screen.getByRole('tab', { name: /^초대/ })); fireEvent.click(await screen.findByRole('button', { name: '김초대님 초대 취소' })); await confirmIn('초대 취소', '초대 취소'); },
-    serverError: '서버에서 문제가 생겼어요.', networkError: '초대를 취소하지 못했어요. 잠시 후 다시 시도해 주세요.', retryButton: '김초대님 초대 취소',
-  },
-  {
     name: '등번호 저장', viewer: 'owner', method: 'patch', path: '*/api/v1/team-memberships/m-member/jersey',
     act: async () => {
       fireEvent.click(sheetOf('이멤버').getByRole('button', { name: /^등번호 지정/ }));
@@ -142,12 +128,6 @@ function start(scenario: Scenario, respond: Parameters<typeof http.post>[1]) {
           { applicationId: 'app-1', status: 'requested', message: null, createdAt: NOW, applicant: { userId: 'u-a', displayName: '이서준', profileImageUrl: null, trustState: 'sample' } },
           { applicationId: 'app-2', status: 'requested', message: null, createdAt: NOW, applicant: { userId: 'u-b', displayName: '최민준', profileImageUrl: null, trustState: 'sample' } },
         ],
-      }),
-    ),
-    http.get('*/api/v1/teams/team-1/invitations', () =>
-      ok({
-        teamId: 'team-1', pastItems: [],
-        items: [{ invitationId: 'inv-1', teamId: 'team-1', invitedUserId: 'u-c', status: 'pending', message: null, createdAt: NOW, invitedUser: { userId: 'u-c', displayName: '김초대', profileImageUrl: null } }],
       }),
     ),
     http[scenario.method](scenario.path, respond),

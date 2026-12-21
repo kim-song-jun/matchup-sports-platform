@@ -11,8 +11,6 @@ import type { TeamMemberRowModel } from './teams.types';
 /** 이 인원부터 이름·등번호 검색을 둔다 — 그보다 적으면 한 화면에 다 보여 검색이 자리만 차지한다(H2 A-1). */
 export const MEMBER_SEARCH_MIN = 8;
 
-const RISKY_GROUP_LABEL = '되돌리기 어려운 동작';
-
 /** 이름 일부 또는 등번호('7', '7번')로 찾는다. */
 export function filterTeamMembers<T extends Pick<TeamMemberRowModel, 'name' | 'jerseyNumber'>>(members: readonly T[], query: string): readonly T[] {
   const needle = query.trim().toLowerCase();
@@ -27,7 +25,7 @@ export function filterTeamMembers<T extends Pick<TeamMemberRowModel, 'name' | 'j
 
 /**
  * 멤버 탭 — 행 64px 에 ⋯ 하나, 동작은 시트에서 고른다(H2 A-1·A-2). 시트는 위험하지 않은 동작을 위에,
- * 되돌리기 어려운 동작(팀장 넘기기·내보내기·나가기)을 소제목 아래로 떼어 둔다.
+ * 되돌리기 어려운 동작(팀장 넘기기·내보내기·나가기)을 맨 아래에 둔다.
  */
 export function TeamMembersSection({ members, loading = false, searchQuery, onSearchQueryChange }: {
   members: readonly TeamMemberRowModel[];
@@ -138,14 +136,13 @@ function TeamMemberRow({ member, onOpen }: { member: TeamMemberRowModel; onOpen:
 }
 
 function toSheetActions(member: TeamMemberRowModel, close: () => void): ActionSheetAction[] {
-  // 위험 동작은 원래 순서를 지킨 채 맨 아래 묶음으로 보낸다.
+  // 위험 동작은 원래 순서를 지킨 채 맨 아래로 보낸다.
   const ordered = [...member.actions.filter((action) => !action.risky), ...member.actions.filter((action) => action.risky)];
   return ordered.map((action) => ({
     key: action.key,
     label: action.label,
     description: action.description,
     destructive: action.destructive,
-    groupLabel: action.risky ? RISKY_GROUP_LABEL : undefined,
     disabled: Boolean(action.disabledReason),
     disabledReason: action.disabledReason,
     // 시트를 먼저 닫아야 뒤이어 뜨는 확인 창과 겹치지 않는다(ActionSheet 계약).

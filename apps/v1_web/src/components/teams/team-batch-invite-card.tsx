@@ -27,9 +27,10 @@ function batchSummary(result: V1TeamInvitationBatchResult) {
 }
 
 /** 닉네임·이메일을 칩으로 담아 한 번에 초대한다(G12 B-2 F27). 못 찾은 사람만 칩에 남겨 고쳐 다시 보내게 한다. */
-export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToast: (text: string) => void }) {
+export function TeamBatchInviteCard({ teamId, onToast, locked = false }: { teamId: string; onToast: (text: string) => void; locked?: boolean }) {
   const inputId = useId();
   const hintId = useId();
+  const lockedId = useId();
   const [draft, setDraft] = useState('');
   const [recipients, setRecipients] = useState<string[]>([]);
   const [failures, setFailures] = useState<Array<{ recipient: string; label: string }>>([]);
@@ -101,6 +102,11 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
       <div id={hintId} className="tm-text-caption" style={{ marginTop: 4 }}>
         닉네임이나 이메일을 정확히 적으면 한 번에 담겨요. 쉼표로 여러 명을 붙여 넣어도 돼요.
       </div>
+      {locked ? (
+        <div id={lockedId} className="tm-text-caption" role="status" style={{ marginTop: 8 }}>
+          정원이 다 차서 지금은 쓸 수 없어요. 정원을 늘리면 다시 쓸 수 있어요.
+        </div>
+      ) : null}
       {recipients.length > 0 ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
           {recipients.map((recipient) => (
@@ -135,8 +141,8 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
           placeholder="닉네임 또는 이메일 추가"
           autoComplete="off"
           enterKeyHint="done"
-          aria-describedby={hintId}
-          disabled={send.isPending}
+          aria-describedby={locked ? `${hintId} ${lockedId}` : hintId}
+          disabled={locked || send.isPending}
           onChange={(event) => {
             const value = event.target.value;
             if (/[,;]/.test(value)) add(value);
@@ -159,7 +165,8 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
         className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block"
         type="button"
         style={{ marginTop: 12 }}
-        disabled={count === 0 || send.isPending}
+        disabled={locked || count === 0 || send.isPending}
+        aria-describedby={locked ? lockedId : undefined}
         onClick={submit}
       >
         {send.isPending ? '보내는 중' : count > 0 ? `${count}명에게 초대 보내기` : '초대 보내기'}

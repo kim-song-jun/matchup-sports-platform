@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Copy, Link2, RefreshCw, Share2, UserPlus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AlertBanner, Card, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useConfirm, type ConfirmOptions } from '@/components/v1-ui/confirm-modal';
@@ -11,7 +11,9 @@ import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { useV1TeamDetail, useV1TeamInviteLink, useV1WriteTeamInviteLink } from '@/hooks/use-v1-api';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
+import { isTeamAtCapacity } from '@/lib/v1-status-labels';
 import { TeamBatchInviteCard } from './team-batch-invite-card';
+import { TeamSentInvitations } from './team-sent-invitations';
 
 /** 링크를 담을 웹 주소. 서버는 토큰만 주고 주소는 지금 열린 사이트(alpha·prod)를 따른다. */
 export function teamInviteLinkUrl(token: string) {
@@ -30,7 +32,7 @@ async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
-/** 팀장 첫 5분 "멤버 모으기"(Task 180 G12 B-2) — 초대 링크와 여러 명 초대. */
+/** 팀장 첫 5분 "멤버 모으기"(Task 180 G12 B-2) — 초대 링크·여러 명 초대와, 보낸 초대가 어떻게 됐는지 보는 목록. */
 export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
   const teamHref = `/teams/${teamId}`;
   const team = useV1TeamDetail(teamId);
@@ -55,6 +57,7 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
   }
 
   const goal = team.data.profile.memberGoalCount;
+  const full = goal !== null && isTeamAtCapacity({ memberCount: team.data.memberCount, memberGoalCount: goal });
   return (
     <>
       <div style={{ padding: '16px var(--v1-shell-page-x) calc(120px + var(--v1-shell-safe-bottom))' }}>
@@ -70,10 +73,17 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
             지금 <b>{team.data.memberCount}명</b>{goal !== null ? ` · 정원 ${goal}명` : ''}
           </div>
         </div>
+        {full ? (
+          <div style={{ marginTop: 20 }}>
+            <AlertBanner tone="warning" message={`정원 ${team.data.memberCount}/${goal}명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.`} />
+            <Link className="tm-btn tm-btn-md tm-btn-neutral" href={`${teamHref}/edit`} style={{ marginTop: 8, minHeight: 44 }}>정원 바꾸기</Link>
+          </div>
+        ) : null}
         <div style={{ marginTop: 20, display: 'grid', gap: 12 }}>
-          <TeamInviteLinkCard teamId={teamId} teamName={team.data.name} confirm={confirm} onToast={showToast} />
-          <TeamBatchInviteCard teamId={teamId} onToast={showToast} />
+          <TeamInviteLinkCard teamId={teamId} teamName={team.data.name} confirm={confirm} onToast={showToast} locked={full} />
+          <TeamBatchInviteCard teamId={teamId} onToast={showToast} locked={full} />
         </div>
+        <TeamSentInvitations teamId={teamId} confirm={confirm} onToast={showToast} />
       </div>
       <div ref={fixedCtaRef} className="tm-fixed-cta">
         <Link className="tm-btn tm-btn-lg tm-btn-neutral tm-btn-block" href={teamHref}>팀 홈으로</Link>
@@ -89,12 +99,16 @@ function TeamInviteLinkCard({
   teamName,
   confirm,
   onToast,
+  locked,
 }: {
   teamId: string;
   teamName: string;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   onToast: (text: string) => void;
+  /** 정원이 다 찬 팀 — 새 가입 신청을 받을 수 없으니 링크를 만들거나 보여 주지 않는다. */
+  locked: boolean;
 }) {
+  const lockedId = useId();
   const link = useV1TeamInviteLink(teamId);
   const write = useV1WriteTeamInviteLink(teamId);
   const issue = write.mutate;
@@ -116,10 +130,10 @@ function TeamInviteLinkCard({
 
   // 처음 열었는데 링크가 없으면 바로 만든다 — 살아 있는 링크가 있으면 서버가 그대로 돌려준다(새로 만들지 않는다).
   useEffect(() => {
-    if (!missing || autoIssued.current) return;
+    if (locked || !missing || autoIssued.current) return;
     autoIssued.current = true;
     issue({ reissue: false, automatic: true }, { onError: showIssueError });
-  }, [missing, issue, showIssueError]);
+  }, [locked, missing, issue, showIssueError]);
 
   const writeLink = (reissue: boolean, done: string | null) => {
     setError(null);
@@ -169,7 +183,11 @@ function TeamInviteLinkCard({
         <Link2 size={18} aria-hidden="true" />초대 링크로 한 번에 부르기
       </div>
       <div className="tm-text-caption" style={{ marginTop: 4 }}>단톡방에 링크를 올리면 눌러서 바로 가입 신청해요.</div>
-      {link.isPending || (missing && !error && !gateBlocked) ? (
+      {locked ? (
+        <div id={lockedId} className="tm-text-caption" role="status" style={{ marginTop: 12 }}>
+          정원이 다 차서 지금은 쓸 수 없어요. 정원을 늘리면 다시 쓸 수 있어요.
+        </div>
+      ) : link.isPending || (missing && !error && !gateBlocked) ? (
         <div className="tm-text-caption" role="status" style={{ marginTop: 12 }}>링크를 준비하고 있어요…</div>
       ) : link.isError ? (
         <div style={{ marginTop: 12 }}>

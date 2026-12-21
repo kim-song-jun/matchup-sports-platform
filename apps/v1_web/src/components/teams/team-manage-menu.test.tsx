@@ -26,6 +26,7 @@ function menu(overrides: Partial<TeamManageMenuModel> = {}): TeamManageMenuModel
     editHref: `/teams/${teamId}/edit`,
     inviteHref: `/teams/${teamId}/invite`,
     gameRostersHref: `/teams/${teamId}/game-rosters`,
+    competitionEntriesHref: `/teams/${teamId}/competition-entries`,
     contactInboxHref: '/chat?category=team_contact',
     contactSettingsHref: `/teams/${teamId}/contact/settings`,
     pendingApplications: 0,
@@ -79,7 +80,7 @@ describe('팀 관리 메뉴 — ⋯ 버튼과 시트', () => {
     expect(trigger.querySelector('.tm-team-manage-badge')).toHaveTextContent('5');
   });
 
-  it('누르면 사람·팀·경기·컨택 묶음의 여섯 줄이 열리고, 줄을 누르면 시트가 닫힌다', async () => {
+  it('누르면 사람·팀·경기·컨택 묶음의 일곱 줄이 열리고, 줄을 누르면 시트가 닫힌다', async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
     renderMenu(menu({ pendingApplications: 4, pendingContacts: 1 }));
@@ -93,6 +94,7 @@ describe('팀 관리 메뉴 — ⋯ 버튼과 시트', () => {
     expect(within(members).getByLabelText('기다리는 가입 신청 4건')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: /^팀 정보 수정/ })).toHaveAttribute('href', `/teams/${teamId}/edit`);
     expect(within(sheet).getByRole('link', { name: /^경기 명단 관리/ })).toHaveAttribute('href', `/teams/${teamId}/game-rosters`);
+    expect(within(sheet).getByRole('link', { name: /^참가 선수 관리/ })).toHaveAttribute('href', `/teams/${teamId}/competition-entries`);
     expect(within(sheet).getByRole('link', { name: /^받은 컨택/ })).toHaveAttribute('href', '/chat?category=team_contact');
     expect(within(sheet).getByLabelText('답장을 기다리는 컨택 1건')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: /^컨택 설정/ })).toHaveAttribute('href', `/teams/${teamId}/contact/settings`);

@@ -80,6 +80,16 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
+    // 팀 관리 시트 "참가 선수 관리" — 신청한 대회·리그 목록. 상세 화면은 따로 있어 탭바는 숨긴다.
+    pattern: '/teams/:id/competition-entries',
+    chrome: {
+      title: '참가 선수 관리',
+      activeTab: 'teams',
+      bottomNav: false,
+      backHref: (p) => `/teams/${p.id}`,
+    },
+  },
+  {
     // Task 179 팀 B — 선수 × 다가오는 대회·리그 경기. 저장 버튼이 하단 고정이라 탭바를 숨긴다.
     pattern: '/teams/:id/game-rosters',
     chrome: {

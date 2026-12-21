@@ -390,6 +390,7 @@ export type TeamManageMenuModel = {
   /** 팀을 막 만든 뒤 안내 카드의 멤버 초대 링크. 시트 줄은 아니다(초대는 멤버 관리 안에 있다). */
   inviteHref: string;
   gameRostersHref: string;
+  competitionEntriesHref: string;
   contactInboxHref: string;
   contactSettingsHref: string;
   /** 기다리는 가입 신청 수. 아직 모르면 0. */

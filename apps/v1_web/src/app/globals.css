@@ -299,6 +299,8 @@
   --v1-app-chrome-frame-width: 480px;
   --v1-shell-wide-frame-width: 480px;
   --v1-shell-topbar-height: 56px;
+  /* Height of the fixed desktop nav (>=1024px); the app frame reserves the same space above its content. */
+  --v1-desktop-nav-height: 64px;
   --v1-shell-wide-topbar-height: 58px;
   --v1-shell-bottom-nav-height: 74px;
   --v1-shell-wide-bottom-nav-height: 76px;

@@ -25,8 +25,8 @@ WORKDIR /app/apps/v1_api
 # accidental schema edit fails the build instead of shipping a silent drift.
 # Task 172 adds shared record/history tables after Task 149 platformManaged; the frozen StageB builder below retains its own pin.
 RUN npx prisma generate \
-  && test "$(sha256sum prisma/schema.prisma | awk '{print $1}')" = ea2037f4323bd9247723494161468e26ea1de3195a9837cf821486b8c571616b \
-  && printf '{"schemaVersion":1,"stage":"final","schemaSha256":"ea2037f4323bd9247723494161468e26ea1de3195a9837cf821486b8c571616b","generatedClient":true}\n' > .task168-runtime-client-attestation.json
+  && test "$(sha256sum prisma/schema.prisma | awk '{print $1}')" = 50577963c9bb1a7e7afe72fb8622e4fb2e6e07b6ff24e66e1511f470211b66ab \
+  && printf '{"schemaVersion":1,"stage":"final","schemaSha256":"50577963c9bb1a7e7afe72fb8622e4fb2e6e07b6ff24e66e1511f470211b66ab","generatedClient":true}\n' > .task168-runtime-client-attestation.json
 RUN npx nest build
 
 # This image is an executable view of the immutable v7 tar. No retired source

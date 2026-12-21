@@ -727,7 +727,7 @@ GET /tournaments/:id/player-records 및 GET /admin/tournaments/:id/player-record
 마이페이지 「팀별 내 기록」(내 팀 카드의 `내 기록 N경기 · N골 · N도움` 줄과 활동 기록 필터)을 위해 `GET /users/:id/records`를 넓혔다. 숫자는 이 API의 기존 기준 그대로다(명예의 전당 기준이 아니다).
 
 **필터(메모리에서 겹겹이 적용).** 모집단은 `전체(보이는 행) ⊃ season ⊃ teamId ⊃ type` 순이다.
-- `teamId?` — 그 팀 쪽 side 로 뛴 경기만. `summary`(합계·`byType`·MVP 수)와 `items`를 함께 좁힌다. 없는 팀 id 는 에러가 아니라 빈 결과다. `tournamentAwards`는 수상 당시의 팀 id(`v1_tournament_awards.team_id`)로 걸러서 그 팀이 개명해도 옛 수상이 남는다. 응답 항목에는 `team_id`를 싣지 않는다. 팀 id 가 비어 있는 옛 행(마이그레이션이 확정 명단으로도 채우지 못한 것)만 팀의 지금 이름과 같은 `teamName` 스냅샷일 때 남긴다.
+- `teamId?` — 그 팀 쪽 side 로 뛴 경기만. `summary`(합계·`byType`·MVP 수)와 `items`를 함께 좁힌다. 없는 팀 id 는 에러가 아니라 빈 결과다. `tournamentAwards`는 수상 당시의 팀 id(`v1_tournament_awards.team_id`)로 걸러서 그 팀이 개명해도 옛 수상이 남는다. 응답 항목에는 `team_id`를 싣지 않는다. 팀 id 가 비어 있는 옛 행(이 컬럼이 생기기 전에 저장된 수상 — 다시 저장하면 채워진다)만 팀의 지금 이름과 같은 `teamName` 스냅샷일 때 남긴다.
 - `summary`는 `type`과 무관하다(`byType`으로 탭을 바꿔 읽는 기존 계약 그대로). `season`·`teamId`는 `summary`에 반영된다.
 
 **가산 필드(기존 필드는 값·모양 그대로).**

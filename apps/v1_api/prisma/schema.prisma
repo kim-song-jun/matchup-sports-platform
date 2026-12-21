@@ -3374,8 +3374,8 @@ model V1TournamentAward {
   recipientUserId String? @map("recipient_user_id")
   teamName      String?  @map("team_name") // 수상자 팀명(수상 당시 스냅샷 — 표시용)
   /// 수상 당시의 팀. 팀이 개명해도 같은 팀으로 이어 붙이는 열쇠다(내 활동 기록의 팀 필터).
-  /// 수상 저장 때 확정 명단의 소속 팀으로 채운다. 이 컬럼이 생기기 전 행은 마이그레이션이 명단으로 채우고,
-  /// 채울 수 없던 행은 NULL 이라 조회가 team_name 비교로 대신한다.
+  /// 수상 저장 때 확정 명단의 소속 팀으로 채운다. 이 컬럼이 생기기 전에 저장된 행은 NULL 이라
+  /// 조회가 team_name 비교로 대신한다(수상을 다시 저장하면 채워진다).
   teamId        String?  @map("team_id")
   note          String? // 추가 설명
   sortOrder     Int      @default(0) @map("sort_order") // 표시 순서

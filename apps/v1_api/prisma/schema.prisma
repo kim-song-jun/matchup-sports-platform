@@ -4206,6 +4206,7 @@ model V1GameResultParticipant {
   resultRevision   V1GameResultRevision @relation(fields: [resultRevisionId], references: [id], onDelete: Restrict, map: "v1_result_participants_revision_fk")
 
   @@unique([resultRevisionId, participantId], map: "v1_game_result_participants_revision_participant_key")
+  @@index([participantId])
   @@map("v1_game_result_participants")
 }
 

@@ -11,7 +11,7 @@ export function parseClientMessageId(header: string | undefined): string | null 
   if (!CLIENT_MESSAGE_ID_PATTERN.test(header)) {
     throw new BadRequestException({
       code: 'VALIDATION_FAILED',
-      message: 'X-Client-Message-Id must be 1-64 letters, digits or hyphens',
+      message: '메시지 전송 id 는 1~64자의 영문·숫자·하이픈만 쓸 수 있어요.',
       details: { field: 'X-Client-Message-Id' },
     });
   }

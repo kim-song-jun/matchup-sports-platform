@@ -92,21 +92,21 @@ export class TeamUpcomingGamesService {
     memberships: readonly { teamId: string; role: string }[],
     now: Date,
   ): Promise<NextTeamGame | null> {
-    const games = await this.lineupTodos.listUpcomingForTeams(
+    const next = await this.lineupTodos.nextUpcomingForTeams(
       memberships.map((membership) => membership.teamId),
       now,
       { startedWithinMs: NEXT_GAME_STARTED_GRACE_MS, includeUntimedTournamentGames: true },
     );
-    const next = games[0];
-    if (next === undefined) return null;
+    if (next === null) return null;
 
     const rosters = await loadRosterSummaries(this.prisma, next.teamId, [next]);
     const roster = rosters.get(next.gameId);
-    const participating = await loadViewerParticipation(this.prisma, { userId, games: [next], rosters });
-    const place =
+    const [participating, place] = await Promise.all([
+      loadViewerParticipation(this.prisma, { userId, games: [next], rosters }),
       roster?.teamMatchId == null
         ? null
-        : await this.prisma.v1TeamMatch.findUnique({ where: { id: roster.teamMatchId }, select: { placeName: true } });
+        : this.prisma.v1TeamMatch.findUnique({ where: { id: roster.teamMatchId }, select: { placeName: true } }),
+    ]);
     const role = memberships.find((membership) => membership.teamId === next.teamId)?.role;
 
     return {

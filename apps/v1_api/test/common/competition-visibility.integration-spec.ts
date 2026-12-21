@@ -14,7 +14,7 @@ import { loadPlayerCardRecordStats } from '../../src/games/public-records/player
 import { countOwnerVisibleParticipations, findLatestPublicParticipation } from '../../src/games/public-records/public-consent';
 import { loadReminderGameSides } from '../../src/jobs/lineup-reminders/game-attendee-reminders';
 import { PrismaService } from '../../src/prisma/prisma.service';
-import { activityMonth, countOfficialGameAppearances } from '../../src/profile/activity-counts';
+import { activityMonth, countMonthlyOfficialGames, countOfficialGameAppearances } from '../../src/profile/activity-counts';
 import { LineupTodoService } from '../../src/team-lineups/lineup-todo.service';
 import { createTeamMatchScheduleInTx } from '../../src/team-schedules/team-match-schedule';
 import { ManagedTermsRuntimeService } from '../../src/terms/managed-terms-runtime.service';
@@ -291,6 +291,14 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
     const month = activityMonth(now);
     expect((await countOfficialGameAppearances(prisma, player, month, { publicOnly: true })).total).toBe(PUBLIC.length);
     expect((await countOfficialGameAppearances(prisma, player, month)).total).toBe(LIVE.length);
+    // 홈의 이번 달 몫은 마이 활동의 monthly 와 같은 모집단이다 — 공개 경기 3건이 든 달과 비공개 리그 1건만 든 달에서 맞는다.
+    for (const [key, expected] of [['leagueLive', PUBLIC.length], ['leaguePrivate', 1]] as const) {
+      const playedMonth = activityMonth(PLAYED_AT[key]);
+      expect(await countMonthlyOfficialGames(prisma, player, playedMonth)).toBe(expected);
+      expect(await countMonthlyOfficialGames(prisma, player, playedMonth)).toBe(
+        (await countOfficialGameAppearances(prisma, player, playedMonth)).monthly,
+      );
+    }
     expect((await loadPlayerCardRecordStats(prisma, player)).appearances).toBe(PUBLIC.length);
     expect(await countOwnerVisibleParticipations(prisma, player)).toBe(PUBLIC.length);
     // 가장 최근 공개 경기는 2025-10-03 친선(확정은 2시간 뒤)이다 — 더 최근인 숨길 경기를 고르면 날짜가 달라진다.
@@ -351,8 +359,13 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
 
   it('홈 다음 경기·위젯: 다가오는 경기·진행 중·지난 결과·일정이 같은 live 기준을 쓴다', async () => {
     const ours = new Set(KEYS.map((key) => current[key].gameId));
-    const upcoming = await app.get(LineupTodoService).listUpcomingForTeams([teamA], now, { startedWithinMs: 3 * 60 * 60_000, includeUntimedTournamentGames: true });
+    const nextOptions = { startedWithinMs: 3 * 60 * 60_000, includeUntimedTournamentGames: true };
+    const upcoming = await app.get(LineupTodoService).listUpcomingForTeams([teamA], now, nextOptions);
     expect(sorted(upcoming.map((game) => game.gameId).filter((id) => ours.has(id)))).toEqual(idsOf(current, LIVE, 'gameId'));
+    // 홈 다음 경기 카드가 쓰는 첫 경기 읽기는 같은 live 기준의 목록 첫 경기와 같다.
+    const next = await app.get(LineupTodoService).nextUpcomingForTeams([teamA], now, nextOptions);
+    expect(next).not.toBeNull();
+    expect(next?.gameId).toBe(upcoming[0]?.gameId);
 
     const widgetGames = await app.get(WidgetService).games(ownerA, 10, now);
     expect(sorted(new Set(widgetGames.items.map((game) => game.gameId).filter((id) => ours.has(id))))).toEqual(idsOf(current, LIVE, 'gameId'));

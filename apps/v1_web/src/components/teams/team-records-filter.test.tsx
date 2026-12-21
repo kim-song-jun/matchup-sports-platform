@@ -84,6 +84,8 @@ describe('기록 필터 시트의 시즌 라디오 — 키보드', () => {
 
     await user.keyboard('{Enter}');
     expect(dialog.getByRole('button', { name: '시즌: 2024 시즌' })).toBeInTheDocument();
+    // 고르면 목록과 함께 포커스 줄이 사라지므로 포커스는 시즌 칸 버튼으로 돌아온다(body 로 떨어지지 않는다).
+    expect(dialog.getByRole('button', { name: '시즌: 2024 시즌' })).toHaveFocus();
     expect(onChange).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: '적용하기' }));

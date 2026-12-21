@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { v1Patch, v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
-import { listedRooms, mapListedRooms, type ChatRoomListData } from '@/lib/chat-room-list-cache';
+import { isRoomListPages, listedRooms, mapListedRooms, recencyIndex, type ChatRoomListData } from '@/lib/chat-room-list-cache';
 import type { V1ChatRoom, V1ChatRoomDetail, V1ChatRoomLeaveResult, V1ChatRoomList, V1ChatRoomMeUpdate } from '@/types/api';
 import { isChatListKey, listRoomType, listSection } from './use-v1-realtime-socket';
 
@@ -69,7 +69,7 @@ type ChatRowSwitches = Pick<V1ChatRoom, 'pinned' | 'muted' | 'mutedUntil'>;
  * Writes `patch` on one room's row in every cached list and returns the undo. The undo puts back only the fields it
  * wrote, as each list held them: a refresh or another switch that landed meanwhile keeps its own values.
  */
-export function patchChatRoomInLists(queryClient: QueryClient, roomId: string, patch: Partial<ChatRowSwitches>): () => void {
+function patchChatRoomInLists(queryClient: QueryClient, roomId: string, patch: Partial<ChatRowSwitches>): () => void {
   const undo: Array<() => void> = [];
   for (const query of chatListQueries(queryClient)) {
     const row = listedRooms(queryClient.getQueryData(query.queryKey)).find((item) => item.roomId === roomId);
@@ -84,6 +84,75 @@ export function patchChatRoomInLists(queryClient: QueryClient, roomId: string, p
     undo.push(() => write(Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof ChatRowSwitches]]))));
   }
   return () => undo.forEach((restore) => restore());
+}
+
+type ChatListQuery = ReturnType<typeof chatListQueries>[number];
+
+/** Writes a list and returns its undo, which puts the old data back only while nothing else has written to the list since. */
+function writeChatList(queryClient: QueryClient, query: ChatListQuery, next: ChatRoomListData): () => void {
+  const before = query.state.data;
+  queryClient.setQueryData(query.queryKey, next, { updatedAt: query.state.dataUpdatedAt });
+  const written = queryClient.getQueryData(query.queryKey);
+  return () => {
+    if (queryClient.getQueryData(query.queryKey) === written) {
+      queryClient.setQueryData(query.queryKey, before, { updatedAt: query.state.dataUpdatedAt });
+    }
+  };
+}
+
+/** The live page with `room` where its last message puts it (not at all when that is a later page), and the ended group one smaller. */
+function takeRoomIn(page: V1ChatRoomList, room: V1ChatRoom): V1ChatRoomList {
+  if (page.items.some((item) => item.roomId === room.roomId)) return page;
+  const at = recencyIndex(page.items, room);
+  const onLaterPage = at === page.items.length && page.pageInfo?.hasNext === true;
+  return {
+    ...page,
+    items: onLaterPage ? page.items : [...page.items.slice(0, at), room, ...page.items.slice(at)],
+    ...(page.endedCount === undefined ? {} : { endedCount: Math.max(0, page.endedCount - 1) }),
+  };
+}
+
+/**
+ * The server keeps a pinned room out of the "ended" group, so a room pinned from the group leaves it at once: the live
+ * lists of its type take it in and their `endedCount` drops by one. Returns the undo.
+ */
+function moveEndedRoomToLiveLists(queryClient: QueryClient, roomId: string): () => void {
+  const lists = chatListQueries(queryClient);
+  const inEnded = lists
+    .filter((query) => listSection(query.queryKey) === 'ended')
+    .map((query) => listedRooms(query.state.data).find((item) => item.roomId === roomId))
+    .find((found) => found !== undefined);
+  if (!inEnded) return () => {};
+  const room = { ...inEnded, pinned: true };
+  const undo: Array<() => void> = [];
+  for (const query of lists) {
+    const data = queryClient.getQueryData<ChatRoomListData>(query.queryKey);
+    if (!data) continue;
+    const section = listSection(query.queryKey);
+    const type = listRoomType(query.queryKey);
+    if (section === 'ended') {
+      if (listedRooms(data).some((item) => item.roomId === roomId)) {
+        undo.push(writeChatList(queryClient, query, mapListedRooms(data, (rows) => rows.filter((item) => item.roomId !== roomId))));
+      }
+    } else if (section === 'active' && (type === undefined || type === room.roomType) && !isRoomListPages(data)) {
+      undo.push(writeChatList(queryClient, query, takeRoomIn(data, room)));
+    }
+  }
+  return () => undo.forEach((restore) => restore());
+}
+
+/**
+ * A pin writes the switch on the room's row in every cached list and returns the undo; a room pinned from the "ended"
+ * group also leaves it. An unpin has no mirror: whether the room goes back to the group depends on its match and quiet
+ * time, which a row does not carry, so the re-read after the server's answer settles it.
+ */
+export function setChatRoomPinnedInLists(queryClient: QueryClient, roomId: string, pinned: boolean): () => void {
+  const undoSwitch = patchChatRoomInLists(queryClient, roomId, { pinned });
+  const undoMove = pinned ? moveEndedRoomToLiveLists(queryClient, roomId) : () => {};
+  return () => {
+    undoMove();
+    undoSwitch();
+  };
 }
 
 /** A detail whose last read failed (access lost) is left alone: writing to it would make a blocked room look open. */

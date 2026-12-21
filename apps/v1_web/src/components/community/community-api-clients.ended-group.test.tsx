@@ -34,6 +34,10 @@ const server$ = {
   endedFailure: false,
   endedGate: null as Promise<void> | null,
   activeGate: null as Promise<void> | null,
+  pinGate: null as Promise<void> | null,
+  pinFailure: false,
+  // Rooms that sit in the ended group only because they are quiet: unpinned, they go back to it.
+  quiet: new Set<string>(),
   reads: [] as string[],
 };
 
@@ -45,6 +49,28 @@ const page = (items: V1ChatRoom[], hasNext = false, extra: Record<string, unknow
 const server = setupServer(
   // A refused read reports itself to the client-error log; the page does not depend on that call.
   http.post('*/api/v1/logs/client-error', () => HttpResponse.json({ status: 'success', data: null })),
+  http.patch('*/api/v1/chat/rooms/:roomId/me', async ({ request, params }) => {
+    const { pinned } = await request.json() as { pinned: boolean };
+    const roomId = String(params.roomId);
+    await server$.pinGate;
+    if (server$.pinFailure) {
+      return HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '고정을 바꾸지 못했어요.' }, { status: 500 });
+    }
+    // Like the server: a pinned room is never in the ended group, and a quiet one goes back to it when unpinned.
+    const from = pinned ? server$.ended : server$.active;
+    const moving = from.find((item) => item.roomId === roomId);
+    if (pinned && moving) {
+      server$.quiet.add(roomId);
+      server$.ended = server$.ended.filter((item) => item.roomId !== roomId);
+      server$.active = [...server$.active, { ...moving, pinned }];
+    } else if (!pinned && moving && server$.quiet.has(roomId)) {
+      server$.active = server$.active.filter((item) => item.roomId !== roomId);
+      server$.ended = [...server$.ended, { ...moving, pinned }];
+    } else {
+      server$.active = server$.active.map((item) => (item.roomId === roomId ? { ...item, pinned } : item));
+    }
+    return HttpResponse.json({ status: 'success', data: { roomId, status: 'active', pinned, mutedUntil: null, lastReadMessageId: null } });
+  }),
   http.get('*/api/v1/chat/rooms', async ({ request }) => {
     const url = new URL(request.url);
     const [section, roomType, cursor] = ['section', 'roomType', 'cursor'].map((name) => url.searchParams.get(name));
@@ -70,7 +96,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
-  Object.assign(server$, { endedPageSize: 50, endedFailure: false, endedGate: null, activeGate: null, reads: [] });
+  Object.assign(server$, { endedPageSize: 50, endedFailure: false, endedGate: null, activeGate: null, pinGate: null, pinFailure: false, quiet: new Set<string>(), reads: [] });
   server$.active = [room('live1'), room('live2')];
   server$.ended = [room('old1'), room('old2'), room('old3')];
 });
@@ -368,5 +394,73 @@ describe('chat list: ended match group', () => {
     expect(pane.getAllByRole('link')[0]).toBe(liveLink);
     expect(liveLink).toHaveTextContent('후기 올렸어요');
     release();
+  });
+
+  describe('pinning a room from the group', () => {
+    // Both reads are stuck, so only the cached lists can show where the room is until the pin is answered.
+    function holdReads() {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      server$.endedGate = held;
+      server$.activeGate = held;
+      return release;
+    }
+    function holdPin() {
+      let release = () => {};
+      server$.pinGate = new Promise<void>((resolve) => { release = resolve; });
+      return release;
+    }
+    async function openGroup() {
+      const view = await mountList();
+      await view.pane.findByRole('heading', { name: '끝난 매치 3' });
+      fireEvent.click(view.inGroup().getByRole('button', { name: '펼치기' }));
+      await waitFor(() => expect(shownIn(view.inGroup())).toEqual(['old1', 'old2', 'old3']));
+      return view;
+    }
+
+    it('moves the room to the pinned rooms of the live list and counts the group down at once, and back again when the server refuses', async () => {
+      const { pane, group, inGroup } = await openGroup();
+      const releaseReads = holdReads();
+      const releasePin = holdPin();
+      server$.pinFailure = true;
+
+      fireEvent.click(inGroup().getByRole('button', { name: '방 old2 고정' }));
+
+      await waitFor(() => expect(pane.getByRole('heading', { name: '끝난 매치 2' })).toBeVisible());
+      expect(shownIn(inGroup())).toEqual(['old1', 'old3']);
+      expect(pane.getByText('고정 1')).toBeVisible();
+      const pinned = pane.getAllByRole('link', { name: /방 old2/ });
+      expect(pinned).toHaveLength(1);
+      expect(group()?.contains(pinned[0] ?? null)).toBe(false);
+
+      releasePin();
+
+      await waitFor(() => expect(pane.getByRole('heading', { name: '끝난 매치 3' })).toBeVisible());
+      expect(shownIn(inGroup())).toEqual(['old1', 'old2', 'old3']);
+      expect(pane.queryByText('고정 1')).not.toBeInTheDocument();
+      expect(pane.getAllByRole('link', { name: /방 old2/ })).toHaveLength(1);
+      releaseReads();
+    });
+
+    it('keeps the room out of the group once the server accepts the pin, and takes it back into the group when it is unpinned', async () => {
+      const { pane, inGroup } = await openGroup();
+      const releaseReads = holdReads();
+
+      fireEvent.click(inGroup().getByRole('button', { name: '방 old2 고정' }));
+
+      await waitFor(() => expect(pane.getByRole('heading', { name: '끝난 매치 2' })).toBeVisible());
+      await waitFor(() => expect(server$.active.map((item) => item.roomId)).toContain('old2'));
+      releaseReads();
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['old1', 'old3']));
+      expect(pane.getByRole('heading', { name: '끝난 매치 2' })).toBeVisible();
+      expect(pane.getByText('고정 1')).toBeVisible();
+
+      fireEvent.click(pane.getByRole('button', { name: '방 old2 고정 해제' }));
+
+      await waitFor(() => expect(pane.getByRole('heading', { name: '끝난 매치 3' })).toBeVisible());
+      await waitFor(() => expect([...shownIn(inGroup())].sort()).toEqual(['old1', 'old2', 'old3']));
+      expect(pane.queryByText('고정 1')).not.toBeInTheDocument();
+      expect(pane.getAllByRole('link', { name: /방 old2/ })).toHaveLength(1);
+    });
   });
 });

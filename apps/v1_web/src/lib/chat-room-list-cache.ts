@@ -18,6 +18,17 @@ export function listedRooms(data: unknown): V1ChatRoom[] {
   return isRoomListPage(data) ? data.items : [];
 }
 
+/** Where the server's list order (newest last message first, rooms without one last) puts `room` among a page's rows. */
+export function recencyIndex(rows: readonly V1ChatRoom[], room: V1ChatRoom): number {
+  const sentAt = (row: V1ChatRoom) => (row.lastMessage ? Date.parse(row.lastMessage.sentAt) : null);
+  const time = sentAt(room);
+  const index = rows.findIndex((row) => {
+    const other = sentAt(row);
+    return other === null ? time !== null : time !== null && time > other;
+  });
+  return index === -1 ? rows.length : index;
+}
+
 /** The same list with each page's rows replaced by `update(rows)`. */
 export function mapListedRooms(data: ChatRoomListData, update: (rows: V1ChatRoom[]) => V1ChatRoom[]): ChatRoomListData {
   if (isRoomListPages(data)) return { ...data, pages: data.pages.map((page) => ({ ...page, items: update(page.items) })) };

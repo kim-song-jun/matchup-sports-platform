@@ -191,7 +191,7 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
       const cancelled = await as(owner)
         .post(`/teams/${teamId}/schedules/${opened.scheduleId}/cancel`)
         .set('idempotency-key', randomUUID())
-        .send({ expectedVersion: 0, reason: '취소' })
+        .send({ expectedVersion: 0, cancelReason: '취소' })
         .expect(409);
       expect(cancelled.body.code).toBe('SCHEDULE_MANAGED_BY_INTERNAL_MATCH');
       await as(owner).del(`${base()}/${opened.id}`).expect(200);

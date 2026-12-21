@@ -135,6 +135,36 @@ describe('useV1LeaveChatRoom', () => {
   });
 });
 
+describe('lists read page by page', () => {
+  const pagedKey = [...v1Keys.chatRooms(), 'list', { section: 'ended', limit: 50 }] as const;
+  const seedPaged = (client: QueryClient) => client.setQueryData(pagedKey, {
+    pages: [
+      { items: [room('room-b')], pageInfo: { nextCursor: 'room-b', hasNext: true } },
+      { items: [room('room-a')], pageInfo: { nextCursor: null, hasNext: false } },
+    ],
+    pageParams: [null, 'room-b'],
+  });
+  const pagedRooms = (client: QueryClient) => client.getQueryData<{ pages: Array<{ items: V1ChatRoom[] }> }>(pagedKey)?.pages.map((item) => item.items);
+
+  it('mute switches the row on whichever page holds it', async () => {
+    const { client, result } = mount(() => useV1SetChatRoomMuted());
+    seedPaged(client);
+
+    await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', muted: true }); });
+
+    expect(pagedRooms(client)).toMatchObject([[{ roomId: 'room-b', muted: false }], [{ roomId: 'room-a', muted: true, mutedUntil: CHAT_MUTE_INDEFINITE }]]);
+  });
+
+  it('leaving takes the room off its page and keeps the pages', async () => {
+    const { client, result } = mount(() => useV1LeaveChatRoom());
+    seedPaged(client);
+
+    await act(async () => { await result.current.mutateAsync('room-a'); });
+
+    expect(pagedRooms(client)?.map((items) => items.map((item) => item.roomId))).toEqual([['room-b'], []]);
+  });
+});
+
 describe('useV1ResolveChatRoom', () => {
   it('an automatic resolve keeps a left room left; an explicit one does not say so', async () => {
     const { result } = mount(() => useV1ResolveChatRoom());

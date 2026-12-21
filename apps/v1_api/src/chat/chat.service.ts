@@ -301,8 +301,9 @@ export class ChatService {
     // Sizes the collapsed "ended" group under the active list without loading its rooms; every active page carries it.
     const endedCount = async () => (query.section === 'active' ? { endedCount: await this.prisma.v1ChatRoom.count({ where: listWhere('ended') }) } : {});
     // Prisma 의 id 커서는 null 정렬 키 경계에서 행을 빠뜨릴 수 있어, 커서 방의 정렬 키로 keyset 조건을 직접 만든다.
+    // The cursor room is looked up without the section: one that moved to the other section meanwhile still marks its place.
     const cursor = query.cursor
-      ? await this.prisma.v1ChatRoom.findFirst({ where: { AND: [where, { id: query.cursor }] }, select: { id: true, lastMessageAt: true, createdAt: true } })
+      ? await this.prisma.v1ChatRoom.findFirst({ where: { AND: [listWhere(), { id: query.cursor }] }, select: { id: true, lastMessageAt: true, createdAt: true } })
       : null;
     // 목록에서 사라진 커서(숨김·퇴장)는 처음부터 다시 돌지 않고 끝으로 취급한다.
     if (query.cursor && !cursor) return { items: [], pageInfo: { nextCursor: null, hasNext: false }, ...(await endedCount()) };

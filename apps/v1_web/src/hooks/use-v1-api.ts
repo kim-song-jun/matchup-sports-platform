@@ -10,6 +10,7 @@ import { compressImagesForUpload, type CompressOptions } from '@/lib/image-compr
 import { earliestPublicLivePollDelay, leagueFixturesPollDelay } from '@/lib/public-live-polling';
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { v1Keys } from '@/lib/query-keys';
+import { mapListedRooms, type ChatRoomListData } from '@/lib/chat-room-list-cache';
 import { invalidateV1ChatMessageQueries, isChatListKey, refreshChatAfterSafetyChange } from './use-v1-realtime-socket';
 import { cancelChatListReads, invalidateChatLists, patchChatRoomInLists } from './use-chat-room-menu';
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
@@ -2937,12 +2938,9 @@ async function markChatRoomReadInLists(queryClient: QueryClient, roomId: string)
   const stale = new Set<Query>(lists.filter((query) => query.state.isInvalidated && !fetching.has(query)));
   await Promise.all([...fetching].map((query) => queryClient.cancelQueries({ queryKey: query.queryKey, exact: true })));
   for (const query of lists) {
-    queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+    queryClient.setQueryData<ChatRoomListData>(
       query.queryKey,
-      (page) => page && {
-        ...page,
-        items: page.items.map((room) => (room.roomId === roomId && room.unreadCount !== 0 ? { ...room, unreadCount: 0 } : room)),
-      },
+      (data) => data && mapListedRooms(data, (rows) => rows.map((room) => (room.roomId === roomId && room.unreadCount !== 0 ? { ...room, unreadCount: 0 } : room))),
       { updatedAt: query.state.dataUpdatedAt },
     );
   }

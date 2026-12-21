@@ -3,7 +3,8 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { v1Patch, v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
-import type { CursorPage, V1ChatRoom, V1ChatRoomDetail, V1ChatRoomLeaveResult, V1ChatRoomMeUpdate } from '@/types/api';
+import { listedRooms, mapListedRooms, type ChatRoomListData } from '@/lib/chat-room-list-cache';
+import type { V1ChatRoom, V1ChatRoomDetail, V1ChatRoomLeaveResult, V1ChatRoomMeUpdate } from '@/types/api';
 import { isChatListKey } from './use-v1-realtime-socket';
 
 /** The server stores a time, and a room is muted while that time is ahead: "off until further notice" is a time that never comes. */
@@ -32,9 +33,9 @@ export function invalidateChatLists(queryClient: QueryClient): Promise<void> {
 /** Keeps a list's `updatedAt`, so a list that was marked stale stays refetchable. */
 function updateChatLists(queryClient: QueryClient, update: (items: V1ChatRoom[]) => V1ChatRoom[]): void {
   for (const query of chatListQueries(queryClient)) {
-    queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+    queryClient.setQueryData<ChatRoomListData>(
       query.queryKey,
-      (page) => page && { ...page, items: update(page.items) },
+      (data) => data && mapListedRooms(data, update),
       { updatedAt: query.state.dataUpdatedAt },
     );
   }
@@ -49,12 +50,12 @@ type ChatRowSwitches = Pick<V1ChatRoom, 'pinned' | 'muted' | 'mutedUntil'>;
 export function patchChatRoomInLists(queryClient: QueryClient, roomId: string, patch: Partial<ChatRowSwitches>): () => void {
   const undo: Array<() => void> = [];
   for (const query of chatListQueries(queryClient)) {
-    const row = queryClient.getQueryData<CursorPage<V1ChatRoom>>(query.queryKey)?.items.find((item) => item.roomId === roomId);
+    const row = listedRooms(queryClient.getQueryData(query.queryKey)).find((item) => item.roomId === roomId);
     if (!row) continue;
     const before = { pinned: row.pinned, muted: row.muted, mutedUntil: row.mutedUntil };
-    const write = (fields: Partial<ChatRowSwitches>) => queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+    const write = (fields: Partial<ChatRowSwitches>) => queryClient.setQueryData<ChatRoomListData>(
       query.queryKey,
-      (page) => page && { ...page, items: page.items.map((item) => (item.roomId === roomId ? { ...item, ...fields } : item)) },
+      (data) => data && mapListedRooms(data, (rows) => rows.map((item) => (item.roomId === roomId ? { ...item, ...fields } : item))),
       { updatedAt: query.state.dataUpdatedAt },
     );
     write(patch);

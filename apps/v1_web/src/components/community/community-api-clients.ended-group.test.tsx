@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
@@ -56,6 +56,8 @@ const server = setupServer(
         return HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '끝난 매치를 읽지 못했어요.' }, { status: 500 });
       }
       const all = ofType(server$.ended);
+      // A cursor room that is no longer in the group has moved to the front of the list (it got a new message): the
+      // page it opens starts from the top, like the real list.
       const start = cursor ? all.findIndex((item) => item.roomId === cursor) + 1 : 0;
       return page(all.slice(start, start + server$.endedPageSize), start + server$.endedPageSize < all.length);
     }
@@ -98,6 +100,8 @@ async function mountList() {
 }
 
 const endedReads = () => server$.reads.filter((search) => search.includes('section=ended'));
+const shownIn = (group: ReturnType<typeof within>) => group.getAllByRole('link').map((link: HTMLElement) => /방 (\w+)/.exec(link.textContent ?? '')?.[1]);
+const refocus = () => act(() => { window.dispatchEvent(new Event('focus')); });
 
 describe('chat list: ended match group', () => {
   it('sizes a collapsed group by the server count, under the live rooms, without reading its rooms', async () => {
@@ -161,7 +165,7 @@ describe('chat list: ended match group', () => {
     expect(endedReads()).toEqual(['?section=ended&limit=50', '?section=ended&limit=50&cursor=old2']);
   });
 
-  it('starts a type from its first page, instead of the cursors of the type before or of its own earlier visit', async () => {
+  it('starts a type from its first page, and walks the pages it already had again from a fresh first page on return', async () => {
     server$.endedPageSize = 2;
     server$.ended = [room('old1'), room('tm1', { roomType: 'team_match' }), room('old2'), room('old3')];
     const { pane, inGroup } = await mountList();
@@ -181,11 +185,102 @@ describe('chat list: ended match group', () => {
 
     fireEvent.click(pane.getByRole('button', { name: /^전체/ }));
 
-    // Back on the first type the group is one page again, not the chain of pages it had before.
-    await waitFor(() => expect(inGroup().getAllByRole('link')).toHaveLength(2));
-    expect(inGroup().getByRole('link', { name: /방 tm1/ })).toBeVisible();
-    expect(inGroup().queryByRole('link', { name: /방 old3/ })).not.toBeInTheDocument();
-    expect(inGroup().getByRole('button', { name: '더 보기' })).toBeVisible();
+    // Back on the first type its pages are shown at once and read again, the second by the cursor of the fresh first.
+    await waitFor(() => expect(endedReads()).toEqual([
+      '?roomType=match&section=ended&limit=50', '?section=ended&limit=50', '?section=ended&limit=50&cursor=tm1',
+    ]));
+    expect(shownIn(inGroup())).toEqual(['old1', 'tm1', 'old2', 'old3']);
+  });
+
+  describe('when the group changes while its pages are open', () => {
+    async function openTwoPages() {
+      server$.endedPageSize = 2;
+      server$.ended = [room('o1'), room('o2'), room('o3'), room('o4')];
+      const view = await mountList();
+      await view.pane.findByRole('heading', { name: '끝난 매치 4' });
+      fireEvent.click(view.inGroup().getByRole('button', { name: '펼치기' }));
+      await waitFor(() => expect(shownIn(view.inGroup())).toEqual(['o1', 'o2']));
+      fireEvent.click(view.inGroup().getByRole('button', { name: '더 보기' }));
+      await waitFor(() => expect(shownIn(view.inGroup())).toEqual(['o1', 'o2', 'o3', 'o4']));
+      return view;
+    }
+
+    it('shows no room twice when a room of the first page leaves and the next ones move up', async () => {
+      const { inGroup } = await openTwoPages();
+      server$.ended = server$.ended.filter((item) => item.roomId !== 'o1');
+
+      await refocus();
+
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['o2', 'o3', 'o4']));
+    });
+
+    it('hides no room when a room enters the group at the top and pushes the page boundary down', async () => {
+      const { inGroup } = await openTwoPages();
+      server$.ended = [room('n0'), ...server$.ended];
+
+      await refocus();
+
+      // Still two pages of two, now from the new first page: nothing between them is skipped.
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['n0', 'o1', 'o2', 'o3']));
+      fireEvent.click(inGroup().getByRole('button', { name: '더 보기' }));
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['n0', 'o1', 'o2', 'o3', 'o4']));
+    });
+
+    it('keeps the next pages when the room a cursor points at has left the group', async () => {
+      server$.endedPageSize = 2;
+      server$.ended = [room('o1'), room('o2'), room('o3'), room('o4')];
+      const { pane, inGroup } = await mountList();
+      await pane.findByRole('heading', { name: '끝난 매치 4' });
+      fireEvent.click(inGroup().getByRole('button', { name: '펼치기' }));
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1', 'o2']));
+      // o2, the cursor of the next page, gets a message and leaves the group.
+      server$.ended = server$.ended.filter((item) => item.roomId !== 'o2');
+      socketHandlers['chat:message']({
+        messageId: 'new-1', roomId: 'o2', messageType: 'text', content: '후기', imageUrl: null, shareCard: null, file: null,
+        status: 'sent', sentAt: '2026-12-22T01:00:00.000Z', senderUserId: 'someone', sender: { userId: 'someone', displayName: '상대', profileImageUrl: null },
+      });
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1']));
+
+      fireEvent.click(inGroup().getByRole('button', { name: '더 보기' }));
+
+      // The page o2 opens starts at the top again: o1 comes back once, and nothing after o2 is lost.
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1', 'o3']));
+      fireEvent.click(inGroup().getByRole('button', { name: '더 보기' }));
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1', 'o3', 'o4']));
+    });
+
+    it('keeps the rooms read so far when the next page fails, and reads that page again on request', async () => {
+      server$.endedPageSize = 2;
+      server$.ended = [room('o1'), room('o2'), room('o3')];
+      const { pane, inGroup } = await mountList();
+      await pane.findByRole('heading', { name: '끝난 매치 3' });
+      fireEvent.click(inGroup().getByRole('button', { name: '펼치기' }));
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1', 'o2']));
+      server$.endedFailure = true;
+      fireEvent.click(inGroup().getByRole('button', { name: '더 보기' }));
+      const retry = await inGroup().findByRole('button', { name: '더 불러오지 못했어요. 다시 불러오기' });
+      expect(shownIn(inGroup())).toEqual(['o1', 'o2']);
+
+      server$.endedFailure = false;
+      fireEvent.click(retry);
+
+      await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1', 'o2', 'o3']));
+    });
+
+    it('keeps the rooms on screen when a refresh in the background fails', async () => {
+      const { pane, inGroup } = await openTwoPages();
+      server$.endedFailure = true;
+
+      const before = endedReads().length;
+
+      await refocus();
+
+      await waitFor(() => expect(endedReads()).toHaveLength(before + 1));
+      // The failing answer lands after the request was seen.
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+      expect(shownIn(inGroup())).toEqual(['o1', 'o2', 'o3', 'o4']);
+      expect(pane.queryByText('끝난 매치를 불러오지 못했어요')).not.toBeInTheDocument();
+    });
   });
 
   it('shows no group when nothing ended, and none on a chip that has no match rooms', async () => {

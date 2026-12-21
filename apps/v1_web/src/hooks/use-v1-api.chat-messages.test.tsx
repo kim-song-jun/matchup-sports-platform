@@ -171,6 +171,24 @@ describe('useV1UpdateMyChatRoom', () => {
     client.clear();
   });
 
+  it('zeroes that room\'s unread count on every cached list, whether it is one page or the pages of a group', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const row = (roomId: string) => ({ roomId, unreadCount: 3 });
+    const single = [...v1Keys.chatRooms(), 'list', { section: 'active', limit: 50 }] as const;
+    const paged = [...v1Keys.chatRooms(), 'list', { section: 'ended', limit: 50 }] as const;
+    client.setQueryData(single, { items: [row('room-1'), row('room-2')], pageInfo: { nextCursor: null, hasNext: false } });
+    client.setQueryData(paged, {
+      pages: [{ items: [row('room-2')], pageInfo: { nextCursor: 'room-2', hasNext: true } }, { items: [row('room-1')], pageInfo: { nextCursor: null, hasNext: false } }],
+      pageParams: [null, 'room-2'],
+    });
+
+    await markRead(client);
+
+    expect(client.getQueryData<{ items: Array<ReturnType<typeof row>> }>(single)?.items).toEqual([{ roomId: 'room-1', unreadCount: 0 }, row('room-2')]);
+    expect(client.getQueryData<{ pages: Array<{ items: Array<ReturnType<typeof row>> }> }>(paged)?.pages.map((item) => item.items)).toEqual([[row('room-2')], [{ roomId: 'room-1', unreadCount: 0 }]]);
+    client.clear();
+  });
+
   it('leaves a room detail whose last read failed (lost access) failed, instead of reopening it with old data', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(v1Keys.chatRoom('room-1'), detail);

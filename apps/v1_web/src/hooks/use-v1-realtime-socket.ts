@@ -6,6 +6,7 @@ import { getV1Socket, type V1Socket } from '@/lib/v1-socket';
 import { v1Keys } from '@/lib/query-keys';
 import { isTransientFailure, v1Get } from '@/lib/api-client';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
+import { listedRooms, mapListedRooms, type ChatRoomListData } from '@/lib/chat-room-list-cache';
 import { insertIntoNewestChatPage, isChatMessagePages, rereadChatPages, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
 import { canChatCatchUp, recordChatFullRead, requestChatCatchUp } from '@/lib/chat-catch-up';
 import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatRoomList, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
@@ -166,10 +167,6 @@ function hasSettledData(query: Query): boolean {
   return query.state.status === 'success' && query.state.fetchStatus === 'idle' && query.state.data !== undefined;
 }
 
-function isCursorPage<T>(data: unknown): data is CursorPage<T> {
-  return typeof data === 'object' && data !== null && 'items' in data && Array.isArray(data.items);
-}
-
 /**
  * Puts a message from another participant into the open room's newest page instead of refetching it.
  * Returns false when the cache cannot represent it exactly — the caller then refetches the room as before.
@@ -233,7 +230,7 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
   const viewerId = queryClient.getQueryData<V1AuthMe>(v1Keys.authMe())?.user?.id;
   const fallback = new Set<Query>();
   const lists = queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() }).filter((query) => isChatListKey(query.queryKey));
-  const roomIn = (query: Query) => (isCursorPage<V1ChatRoom>(query.state.data) ? query.state.data.items.find((item) => item.roomId === identity.roomId) : undefined);
+  const roomIn = (query: Query) => listedRooms(query.state.data).find((item) => item.roomId === identity.roomId);
   // The row as the expanded "ended" group holds it: it moves to the matching active lists below without waiting for a read.
   const leaving = lists.filter((query) => listSection(query.queryKey) === 'ended').map(roomIn).find((found) => found !== undefined);
   for (const query of lists) {
@@ -241,9 +238,9 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
     if (listSection(query.queryKey) === 'ended') {
       if (!room) continue;
       if (hasSettledData(query)) {
-        queryClient.setQueryData<CursorPage<V1ChatRoom>>(
+        queryClient.setQueryData<ChatRoomListData>(
           query.queryKey,
-          (page) => page && { ...page, items: page.items.filter((item) => item.roomId !== identity.roomId) },
+          (data) => data && mapListedRooms(data, (rows) => rows.filter((item) => item.roomId !== identity.roomId)),
           { updatedAt: query.state.dataUpdatedAt },
         );
       } else {

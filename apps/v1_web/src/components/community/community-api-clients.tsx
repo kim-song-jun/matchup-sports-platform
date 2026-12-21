@@ -224,7 +224,7 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
           rooms: showEndedMatches ? endedMatches.rooms.map(toRow) : [],
           status: !showEndedMatches ? 'ready' : endedMatches.isError ? 'error' : endedMatches.isPending ? 'loading' : 'ready',
           errorMessage: showEndedMatches && endedMatches.isError ? extractErrorMessage(endedMatches.error, '잠시 후 다시 시도해 주세요.') : undefined,
-          onRetry: endedMatches.refetch,
+          onRetry: endedMatches.retry,
           hasMore: endedMatches.hasMore,
           loadingMore: endedMatches.isLoadingMore,
           loadMoreFailed: endedMatches.loadMoreFailed,

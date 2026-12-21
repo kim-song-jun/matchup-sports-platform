@@ -226,7 +226,11 @@ describe('ChatService.rooms current content access', () => {
   it('keeps disappeared cursors at the end instead of restarting the list', async () => {
     const lost = fixture('team', 'lost');
     firstRelation(relation(lost, 'team'), 'memberships').status = 'left';
-    const { service } = await world([fixture('team'), lost]);
+    // The left room is the newest one, so a cursor that still resolved to it would continue into the visible room.
+    const visible = fixture('team');
+    visible.lastMessageAt = new Date(Date.now() - 3_600_000);
+    lost.lastMessageAt = new Date();
+    const { service } = await world([visible, lost]);
     expect(await service.rooms(viewer, { roomType: 'team', cursor: 'missing' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
     expect(await service.rooms(viewer, { roomType: 'team', cursor: 'lost' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
   });
@@ -397,10 +401,10 @@ describe('ChatService.rooms ended-match section', () => {
     expect(unsectioned.items).toHaveLength(8);
   });
 
-  it('keeps sizing the ended group when the active cursor points at a room that has since ended', async () => {
+  it('keeps sizing the ended group on an active page whose cursor room has left the list', async () => {
     const { service } = await world(sectionRooms());
 
-    const page = await service.rooms(viewer, { section: 'active', cursor: 'completed-quiet' });
+    const page = await service.rooms(viewer, { section: 'active', cursor: 'missing' });
 
     expect(page).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null }, endedCount: 3 });
   });
@@ -446,6 +450,29 @@ describe('ChatService.rooms ended-match section', () => {
     }
 
     expect(seen).toEqual(['ended-0', 'ended-1', 'ended-2', 'ended-3', 'ended-4']);
+  });
+
+  it('keeps paging the ended group when the cursor room has moved to the active list, and ends it when the room is gone', async () => {
+    const rooms = [96, 120, 144, 168, 192].map((hours, index) => matchRoom(`ended-${index}`, 'completed', ago(hours)));
+    const { service } = await world(rooms);
+    const first = await service.rooms(viewer, { section: 'ended', limit: 2 });
+    expect(idsOf(first.items)).toEqual(['ended-0', 'ended-1']);
+
+    // A new message on the last room of page one takes it out of the group.
+    rooms[1].lastMessageAt = new Date();
+    const seen: string[] = [];
+    let cursor = first.pageInfo.nextCursor ?? undefined;
+    for (let guard = 0; guard < 6 && cursor; guard++) {
+      const page = await service.rooms(viewer, { section: 'ended', limit: 2, cursor });
+      seen.push(...idsOf(page.items));
+      cursor = page.pageInfo.hasNext ? page.pageInfo.nextCursor ?? undefined : undefined;
+    }
+
+    // The rooms after it are all reached. The moved room now sits at the front of the list, so the page it opened
+    // starts with a room already delivered (clients drop it by roomId).
+    expect(seen).toEqual(['ended-0', 'ended-2', 'ended-3', 'ended-4']);
+    expect(idsOf((await service.rooms(viewer, { section: 'active' })).items)).toContain('ended-1');
+    expect(await service.rooms(viewer, { section: 'ended', cursor: 'missing' })).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null } });
   });
 
   it('rejects a section on the archived list', async () => {

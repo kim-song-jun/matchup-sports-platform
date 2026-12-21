@@ -87,6 +87,9 @@ counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILE
   adds `endedCount` (how many rooms `section=ended` holds, for the same `roomType`) so a client can size a collapsed
   group without loading it. `endedCount` is a `COUNT` over the same predicate and the existing `(user_id, status)` and
   `last_message_at` indexes; no schema change.
+- The cursor room is found among the rooms the viewer can see, whatever its section. One that moved to the other
+  section meanwhile (a new message) continues from where it now sits, so that page may repeat a room already delivered
+  — clients drop repeats by `roomId`. One the viewer left or can no longer see ends the list (`items: []`).
 - Previews, `unreadCount` and `canLeave` are the same on both sections. Messages in ended rooms still count toward
   unread totals read from the unsectioned list.
 

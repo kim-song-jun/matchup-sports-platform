@@ -1,7 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BracketPageContent } from './bracket-page-client';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';

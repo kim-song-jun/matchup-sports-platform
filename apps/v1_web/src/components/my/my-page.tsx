@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { CalendarDays, Award,
   Ban,
-  BarChart3,
   Bell,
   ClipboardList,
   Crown,
@@ -27,20 +26,14 @@ import { CalendarDays, Award,
 } from 'lucide-react';
 import { LogoutButton } from '@/components/auth/logout-button';
 import { buildPhoneVerifyHref } from '@/components/auth/phone-verification/phone-verify-route';
-import { EmailVerifyBanner } from './email-verify-banner';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
-import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, ListItem } from '@/components/v1-ui/primitives';
 import { MyPlayerCardSection, useMyPlayerCardAbsent } from './my-player-card-section';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
-import { UserAvatar } from '@/components/v1-ui/user-avatar';
-import { NotificationBellLink } from '@/components/v1-ui/notification-bell';
-import { MyHomeMain, MyHomeMainSkeleton, MyProfileRowSkeleton } from './my-home-main';
 import { useV1PublicProfile } from '@/hooks/use-v1-api';
 import type {
   MyActivityViewModel,
-  MyHomeViewModel,
   MyInvitationsViewModel,
   MyJoinApplicationItem,
   MyJoinApplicationsViewModel,
@@ -83,69 +76,6 @@ const MENU_ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   UserCheck,
   Smartphone,
 };
-
-export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
-  // 셸 승격(U36): title/activeTab은 route-chrome/fragments/my-home.ts의 정적 테이블에 있다.
-  // 알림 점과 상단 버튼(알림·설정)만 여기서 override로 밀어넣는다(§0.4-3).
-  useShellOverride({
-    hasNewNotification: model.hasNewNotification,
-    topbarActions: (
-      <>
-        <NotificationBellLink className="tm-btn tm-btn-icon tm-btn-ghost" forceUnread={model.hasNewNotification} prefetch={false} />
-        <Link className="tm-btn tm-btn-icon tm-btn-ghost" href="/my/settings" aria-label="설정">
-          <Settings size={21} strokeWidth={2} aria-hidden="true" />
-        </Link>
-      </>
-    ),
-  });
-  const shortcuts = [
-    { option: 'chat', label: '채팅', href: '/chat', Icon: MessageCircle, badge: model.chatBadge, badgeLabel: `답장을 기다리는 컨택 ${model.chatBadge}건` },
-    { option: 'teams', label: '내 팀', href: '/my/teams', Icon: Users, badge: 0 },
-    { option: 'activity', label: '내 활동', href: '/my/activity', Icon: BarChart3, badge: model.invitationBadge, badgeLabel: `받은 초대 ${model.invitationBadge}건` },
-    { option: 'player_card', label: '선수 카드', href: '/my/player-card', Icon: Award, badge: 0 },
-  ];
-
-  return (
-    <>
-      <h1 className="sr-only">마이페이지</h1>
-      <div className="tm-my-shell tm-my-home-shell tm-content-enter">
-        {model.emailVerifyNudgeUserId ? (
-          <EmailVerifyBanner userId={model.emailVerifyNudgeUserId} className="tm-my-top-notice" />
-        ) : null}
-        <div className="tm-my-desktop-layout">
-          <div className="tm-my-desktop-sidebar">
-            {model.userId !== null ? (
-              <Link className="tm-my-profile-row tm-pressable" href={`/users/${encodeURIComponent(model.userId)}`}>
-                <UserAvatar imageUrl={model.profileImageUrl} size={48} />
-                <span className="tm-my-row-body">
-                  <span className="tm-text-body-lg">{model.name}</span>
-                  <span className="tm-text-caption">{model.meta}</span>
-                </span>
-                <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-              </Link>
-            ) : <MyProfileRowSkeleton />}
-            <nav className="tm-my-shortcuts" aria-label="바로가기">
-              {shortcuts.map(({ option, label, href, Icon, badge, badgeLabel }) => (
-                <Link key={href} className="tm-my-shortcut tm-pressable" href={href} {...gaClick('my_shortcut', { option })}>
-                  <span className="tm-my-shortcut-icon" aria-hidden="true"><Icon size={20} strokeWidth={1.75} /></span>
-                  <span>{label}</span>
-                  {badge ? <span className="tm-my-shortcut-badge tab-num" aria-label={badgeLabel}>{badge}</span> : null}
-                </Link>
-              ))}
-            </nav>
-            {/* 데스크톱에는 모바일 상단 바가 없어 설정 버튼을 여기 둔다. */}
-            <div className="tm-show-desktop">
-              <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href="/my/settings">설정</Link>
-            </div>
-          </div>
-          <div className="tm-my-desktop-main">
-            {model.userId !== null ? <MyHomeMain phoneVerified={model.phoneVerified} /> : <MyHomeMainSkeleton />}
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
 
 export function MyActivityPageView({ model }: { model: MyActivityViewModel }) {
   const [inbox, ...rest] = model.sections;

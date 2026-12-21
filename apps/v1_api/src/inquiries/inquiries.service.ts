@@ -93,6 +93,9 @@ export class InquiriesService {
         message: '신고 사유는 신고하기에서만 보낼 수 있어요.',
       });
     }
+    if (dto.relatedType === 'review' && relatedId) {
+      await this.assertReviewReceivedByReporter(user.id, relatedId);
+    }
     // 신고 대상 팀을 신고 시점에 확정한다. 조회 때 추론하면 신고자가 팀을 옮겼을 때 답이 달라진다.
     // 대상을 못 정해도 신고 접수는 실패시키지 않는다 — 신고를 막는 것보다 대상 미상으로 받는 편이 낫다.
     // 부수 효과로 권한 검사가 된다: 남의 컨택 id 를 넣어도 신고자가 그 컨택의 어느 팀에도 속하지
@@ -219,6 +222,30 @@ export class InquiriesService {
       });
       return created;
     });
+  }
+
+  /** A review can only be attached by the person it is about (or an active member of the reviewed team). Missing and foreign reviews answer the same. */
+  private async assertReviewReceivedByReporter(userId: string, reviewId: string): Promise<void> {
+    const review = await this.prisma.v1PostEventReview.findUnique({
+      where: { id: reviewId },
+      select: { targetUserId: true, targetTeamId: true },
+    });
+    const received =
+      review !== null &&
+      (review.targetUserId === userId ||
+        (review.targetTeamId !== null &&
+          Boolean(
+            await this.prisma.v1TeamMembership.findFirst({
+              where: { teamId: review.targetTeamId, userId, status: 'active' },
+              select: { id: true },
+            }),
+          )));
+    if (!received) {
+      throw new BadRequestException({
+        code: 'INVALID_INQUIRY_RELATED_TARGET',
+        message: '내가 받은 후기만 신고할 수 있어요.',
+      });
+    }
   }
 
   private async resolveReportedTeamId(userId: string, dto: CreateInquiryDto): Promise<string | null> {

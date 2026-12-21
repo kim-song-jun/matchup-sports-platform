@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { ErrorState } from '@/components/v1-ui/primitives';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
-import { Legend } from '@/components/teams/team-schedule-calendar';
+import { Legend } from '@/components/teams/team-calendar-legend';
 import {
   TEAM_CALENDAR_KINDS,
   TEAM_CALENDAR_KIND_LABEL,
@@ -15,18 +15,19 @@ import {
   dayLabel,
   groupByDate,
   mergeTeamCalendarEntries,
+  monthGrid,
   myAnswer,
   todayKey,
   weekDays,
   weekdayIndex,
 } from '@/components/teams/team-schedule-calendar.model';
 import { attendanceStatusLabel } from '@/components/team-schedules/team-schedules.view-model';
-import { TeamParticipationSkeleton } from '@/components/teams/team-detail-profile';
-import { MyScheduleMonthCard } from './my-schedule-month-card';
+import { TeamParticipationSkeleton } from '@/components/teams/team-participation-skeleton';
 import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1MySchedule } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
 import { gaClick } from '@/lib/click-analytics';
+import { useMyMonthSchedule } from './use-my-month-schedule';
 
 // ponytail: 한 주에 100건(서버 상한)까지. 넘는 사용자가 생기면 커서로 이어 읽는다.
 const LIMIT = 100;
@@ -34,6 +35,18 @@ const LIMIT = 100;
 const SWIPE_PX = 40;
 
 const monthDay = (dateKey: string) => `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
+
+const loadMonthCard = () => import('./my-schedule-month-card');
+const MyScheduleMonthCard = lazy(() => loadMonthCard().then((module) => ({ default: module.MyScheduleMonthCard })));
+
+/** Starts downloading the month grid on wide screens, e.g. while the profile request is still in flight. */
+export function useMyScheduleMonthPreload() {
+  const wide = useMediaQuery(LG_UP_MEDIA_QUERY);
+  useEffect(() => {
+    // A failed hint is harmless: the lazy import that renders the card reports the real failure.
+    if (wide) loadMonthCard().catch(() => undefined);
+  }, [wide]);
+}
 
 /** 마이페이지의 일정 — 내가 속한 모든 팀의 일정(`/me/schedule`). 폰·앱은 한 주, 넓은 화면은 월 달력. */
 export function MyScheduleCalendarCard({ now, reveal = true }: {
@@ -43,7 +56,45 @@ export function MyScheduleCalendarCard({ now, reveal = true }: {
   reveal?: boolean;
 }) {
   const wide = useMediaQuery(LG_UP_MEDIA_QUERY);
-  return wide ? <MyScheduleMonthCard now={now} reveal={reveal} /> : <MyScheduleWeek now={now} reveal={reveal} />;
+  if (!wide) return <MyScheduleWeek now={now} reveal={reveal} />;
+  // The month grid is wide-screen only; phones never load it.
+  return (
+    <Suspense fallback={<MyScheduleMonthPlaceholder now={now} reveal={reveal} />}>
+      <MyScheduleMonthCard now={now} reveal={reveal} />
+    </Suspense>
+  );
+}
+
+/**
+ * Holds the month card's slot while its chunk loads, and already requests the month the card will open on.
+ * It reuses the real card's frame (Card, `.tm-team-cal`, head, body margins) and sizes the calendar column
+ * to the month's week count, so the swap moves nothing below it.
+ */
+function MyScheduleMonthPlaceholder({ now, reveal }: { now?: Date; reveal: boolean }) {
+  const today = todayKey(now ?? new Date());
+  useMyMonthSchedule(today);
+  if (!reveal) return null;
+  const weeks = monthGrid(today).length / 7;
+  return (
+    <div className="tm-my-month">
+      <Card pad={20} aria-busy="true">
+        <p className="sr-only" role="status">내 일정을 불러오는 중이에요.</p>
+        <section className="tm-team-cal" aria-hidden="true">
+          <div className="tm-my-block-head tm-my-month-skeleton-head">
+            <div className="tm-skeleton tm-my-block-title-skeleton" />
+          </div>
+          <div className="tm-my-month-body">
+            <div className="tm-skeleton tm-my-month-skeleton-grid" style={{ '--weeks': weeks } as CSSProperties} />
+            <div className="tm-my-month-side">
+              <div className="tm-my-rows-skeleton">
+                {[0, 1, 2].map((index) => <div key={index} className="tm-skeleton tm-my-row-skeleton" />)}
+              </div>
+            </div>
+          </div>
+        </section>
+      </Card>
+    </div>
+  );
 }
 
 /** 한 주 보기. 옆으로 밀거나 화살표로 주를 넘긴다. */

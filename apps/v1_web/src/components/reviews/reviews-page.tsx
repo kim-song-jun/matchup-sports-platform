@@ -812,10 +812,10 @@ function ReceivedGroupSection({ groups, title }: { groups: ReviewsReceivedPageMo
 
 function ReceivedReviewRow({ review }: { review: V1ReceivedReviewDetail }) {
   const firstTag = review.tags[0]?.label ?? '별점만';
-  // 후기를 신고하면 그 후기를 남긴 쪽(팀 대상 후기는 보낸 팀, 아니면 작성자)이 신고 대상이다. 작성자를 모르면 신고할 대상이 없다.
+  // 신고 대상은 이 후기이고, 양식에는 후기를 남긴 쪽(팀 대상 후기는 보낸 팀, 아니면 작성자)을 보여 준다. 작성자를 모르면 양식에 보일 대상이 없어 메뉴를 그리지 않는다.
   const reportTarget: ReportTarget | null = review.reviewerTeam
-    ? { type: 'team', id: review.reviewerTeam.teamId, from: 'review' }
-    : review.reviewerUser?.userId ? { type: 'user', id: review.reviewerUser.userId, from: 'review' } : null;
+    ? { type: 'team', id: review.reviewerTeam.teamId, from: 'review', reviewId: review.reviewId }
+    : review.reviewerUser?.userId ? { type: 'user', id: review.reviewerUser.userId, from: 'review', reviewId: review.reviewId } : null;
   const reviewerName = review.reviewerTeam?.name ?? review.reviewerUser?.name ?? '작성자 미상';
   return (
     <div className="tm-review-received-row">

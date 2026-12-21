@@ -4,13 +4,9 @@ import type { V1InquiryRelatedType } from '@/types/api';
 type ReportTargetType = Extract<V1InquiryRelatedType, 'user' | 'team' | 'match' | 'team_match'>;
 
 export type ReportTarget =
-  | {
-      type: 'user' | 'team';
-      id: string;
-      /** 후기 카드에서 열었으면 `'review'` — 대상은 후기를 남긴 사용자·팀이다. */
-      from?: 'review';
-    }
-  | { type: 'match' | 'team_match'; id: string; from?: undefined };
+  | { type: ReportTargetType; id: string; from?: undefined; reviewId?: undefined }
+  /** 후기 카드에서 열었으면 신고 대상은 그 후기이고, 양식에는 후기를 남긴 사용자·팀을 보여 준다. */
+  | { type: 'user' | 'team'; id: string; from: 'review'; reviewId: string };
 
 const TARGET_TYPES: readonly ReportTargetType[] = ['user', 'team', 'match', 'team_match'];
 
@@ -22,7 +18,10 @@ type QueryRecord = Readonly<Record<string, string | string[] | undefined>>;
 /** `/my/inquiries/new` 가 받는 주소 꼬리표. 신고 진입점과 양식이 같은 계약을 쓴다. */
 export function buildReportHref(target: ReportTarget): string {
   const query = new URLSearchParams({ category: 'report', relatedType: target.type, relatedId: target.id });
-  if (target.from) query.set('from', target.from);
+  if (target.from === 'review') {
+    query.set('from', 'review');
+    query.set('reviewId', target.reviewId);
+  }
   return `/my/inquiries/new?${query.toString()}`;
 }
 
@@ -33,8 +32,19 @@ export function parseReportTarget(query: QueryRecord): ReportTarget | null {
   const id = query.relatedId;
   if (!type || typeof id !== 'string' || !REPORT_TARGET_ID_PATTERN.test(id)) return null;
   // 후기는 사용자·팀 대상이라 매치 주소에 `from=review` 가 붙어 와도 후기 문구를 쓰지 않는다.
-  if (query.from === 'review' && (type === 'user' || type === 'team')) return { type, id, from: 'review' };
+  // 후기 식별자가 없거나 잘못됐으면 후기에서 연 신고가 아니라 그 사용자·팀 신고다.
+  const reviewId = query.reviewId;
+  if (query.from === 'review' && (type === 'user' || type === 'team') && typeof reviewId === 'string' && REPORT_TARGET_ID_PATTERN.test(reviewId)) {
+    return { type, id, from: 'review', reviewId };
+  }
   return { type, id };
+}
+
+/** `POST /inquiries` 에 실을 대상. 후기에서 연 신고는 후기 자체가 대상이라 후기 id 를 보낸다. */
+export function reportRelatedFields(target: ReportTarget): { relatedType: V1InquiryRelatedType; relatedId: string } {
+  return target.from === 'review'
+    ? { relatedType: 'review', relatedId: target.reviewId }
+    : { relatedType: target.type, relatedId: target.id };
 }
 
 const TYPE_LABEL: Record<ReportTargetType, string> = {

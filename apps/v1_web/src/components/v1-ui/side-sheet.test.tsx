@@ -161,8 +161,9 @@ describe('SideSheet', () => {
     const confirm = await screen.findByRole('dialog', { name: SIDE_SHEET_DISCARD_CONFIRM.title });
     fireEvent.click(within(confirm).getByRole('button', { name: '닫기' }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // The sheet unmounts in a later commit than the onClose call, so wait for the end state, not the call.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('dirty 시트의 ESC 는 확인 창만 닫고 시트·onClose 는 그대로다', async () => {

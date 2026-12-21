@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, type RenderResult } from '@testing-library/react';
 import { BracketPageContent } from './bracket-page-client';
-import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
+import { publicGameRecordsKeys } from '@/components/public-game-records/public-game-records-keys';
 import type { PublicTournamentScheduleResponse } from '@/components/public-game-records/types';
 import type { V1TournamentDetail } from '@/types/api';
 

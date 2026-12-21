@@ -14,7 +14,7 @@ import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
 import type { TeamRecordSeasonCount, TeamRecordTypeFilter } from '@/components/public-game-records/types';
-import { TeamParticipationSkeleton } from './team-detail-profile';
+import { TeamParticipationSkeleton } from './team-participation-skeleton';
 import { TeamHallOfFame } from './team-player-records';
 import { TeamRecordsFilterBar, type TeamRecordFilterValue } from './team-records-filter';
 import { TEAM_RECORDS_HIDDEN_CODE, TeamRecordsLocked } from './team-records-locked';

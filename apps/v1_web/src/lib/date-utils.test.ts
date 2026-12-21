@@ -70,8 +70,20 @@ describe('formatMonthDay', () => {
   });
 });
 
+// ko-KR day-period words come from the host's ICU data, not from the code under test: Node builds on ICU 78.2
+// print "AM", others print "오전". Only that word is taken from the host (the same Intl call the formatter uses);
+// the date, time and timezone parts of every expected string stay literal.
+const HOST_KO_AM = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' })
+  .formatToParts(new Date('2026-10-11T16:24:00.000Z')) // 01:24 KST
+  .find((part) => part.type === 'dayPeriod')?.value;
+
 describe('formatAdminKstDateTimeShort / 기존 local admin family (관리자 대회 목록 · MD-QA #27)', () => {
   const dateUtilsUrl = runtimeModuleUrl('src/lib/date-utils.ts');
+
+  it('knows the one host-dependent spelling of the ko-KR morning marker', () => {
+    expect(['오전', 'AM']).toContain(HOST_KO_AM);
+  });
+
   const overviewUtilsUrl = runtimeModuleUrl('src/app/admin/tournaments/[id]/tournament-admin-shared.ts');
 
   it.each([
@@ -114,8 +126,8 @@ describe('formatAdminKstDateTimeShort / 기존 local admin family (관리자 대
         hostOffset: offset,
         listSchedule: '10.12 01:24 ~ 10.12 09:24',
         listDeadline: '10.5 00:24',
-        overviewSchedule: '2026. 10. 12. 오전 01:24 ~ 2026. 10. 12. 오전 09:24',
-        overviewDeadline: '2026. 10. 5. 오전 12:24',
+        overviewSchedule: `2026. 10. 12. ${HOST_KO_AM} 01:24 ~ 2026. 10. 12. ${HOST_KO_AM} 09:24`,
+        overviewDeadline: `2026. 10. 5. ${HOST_KO_AM} 12:24`,
         localFamily,
       });
     },

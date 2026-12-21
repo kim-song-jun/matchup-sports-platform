@@ -379,6 +379,7 @@ enum V1InquiryRelatedType {
   payment
   user
   team_contact
+  review
 }
 
 enum V1UploadKind {

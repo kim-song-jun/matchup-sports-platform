@@ -13265,6 +13265,27 @@ button:has(> .tm-toggle):focus-visible {
   scroll-padding-bottom: calc(156px + var(--v1-shell-safe-bottom));
 }
 
+
+/* 코트 옆 대기 줄(풋살 전술보드·라인업 편집기). 폭 108px 은 390 에서 코트가 약 234px 남는 값이다.
+   목록은 절대 위치로 띄워 코트 높이를 늘리지 않는다 — 높이는 코트가 정하고 넘치면 안에서 스크롤한다.
+   데스크톱에서 두 묶음을 나란히 놓는 규칙은 desktop/tournaments.css 에 있다. */
+.tm-waiting-rail {
+  position: relative;
+  flex: 0 0 108px;
+  align-self: stretch;
+}
+
+.tm-waiting-rail-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tm-waiting-group + .tm-waiting-group {
+  margin-top: 12px;
+}
+
 .tm-lineup-formation-sheet {
   overscroll-behavior: contain;
   scroll-padding-bottom: calc(32px + var(--v1-shell-safe-bottom));
@@ -15152,13 +15173,18 @@ a.tm-rank-sheet-name {
 
 /* iOS zooms the page when a field under 16px takes focus, so phone widths raise field text to 16px.
  * This block must stay after every rule it overrides (same specificity, later wins). New text fields
- * with their own font-size must be added here. */
+ * with their own font-size must be added here; `.tm-field-text` is for a field that also carries a
+ * typography class (.tm-text-*). `v1-pattern-check` fails a text field that is left out. */
 @media (max-width: 767px) {
   .tm-input,
   .tm-list-search-field,
   .tm-region-sheet-search input,
   .tm-reviews-searchbar input,
-  textarea.tm-chat-input-placeholder {
+  textarea.tm-chat-input-placeholder,
+  .tm-create-native-input,
+  .tm-date-picker-native,
+  .tm-calendar-connect-url,
+  .tm-field-text {
     font-size: var(--font-size-input);
   }
 }

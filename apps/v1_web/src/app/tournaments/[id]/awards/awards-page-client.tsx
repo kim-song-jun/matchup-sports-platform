@@ -694,9 +694,10 @@ export function ReviewFormModal({
           placeholder={`${noun} 운영, 경기장, ${noun === '리그' ? '일정' : '대진표'} 등 솔직한 후기를 남겨주세요. (선택)`}
           maxLength={500}
           rows={4}
+          className="text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)]"
           style={{
             width: '100%', padding: '12px', borderRadius: 'var(--radius-chip)',
-            border: '1px solid var(--grey200)', fontSize: 13, lineHeight: 1.6,
+            border: '1px solid var(--grey200)', lineHeight: 1.6,
             color: 'var(--text-strong)', background: 'var(--surface)',
             resize: 'none', boxSizing: 'border-box',
           }}

@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { onRadioFocusKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
 
@@ -27,6 +28,7 @@ export function RecordFilterDropdown({
   onOpenChange,
   onSelect,
   disabled = false,
+  footer,
 }: {
   /** 칸 위의 이름(「팀」「시즌」). 접근성 이름에도 쓴다. */
   label: string;
@@ -38,6 +40,8 @@ export function RecordFilterDropdown({
   onOpenChange: (open: boolean) => void;
   onSelect: (id: string) => void;
   disabled?: boolean;
+  /** 목록 맨 아래에 붙는 버튼(예: [이전 시즌 N개 더 보기]). 라디오가 아니라서 화살표 이동에 끼지 않는다. */
+  footer?: ReactNode;
 }) {
   const tabStops = rovingTabIndexes(options.map((option) => ({ selected: option.id === selectedId })));
   return (
@@ -78,6 +82,7 @@ export function RecordFilterDropdown({
               </button>
             );
           })}
+          {footer}
         </div>
       ) : null}
     </div>

@@ -16,6 +16,7 @@ import {
 } from '@/hooks/use-team-internal-matches';
 import { V1ApiError } from '@/lib/api-client';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
+import { InternalMatchVoteHeader } from './internal-match-vote-header';
 import { InternalMatchVotePanel } from './internal-match-vote-panel';
 
 /** 팀 내 경기 상세 — 편성·점수·득점 기록. 팀장·매니저는 결과를 기록·수정하고 경기를 지울 수 있다. */
@@ -54,13 +55,7 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
 
   return (
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {voting ? (
-        <Card>
-          <span className="tm-badge tm-badge-sm tm-badge-grey" style={{ marginBottom: 8 }}>참석 투표 중</span>
-          <div className="tm-text-body-lg">팀 내 경기</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>{formatTournamentDateTimeShort(match.playedAt)}</div>
-        </Card>
-      ) : null}
+      {voting ? <InternalMatchVoteHeader teamId={teamId} match={match} /> : null}
 
       {match.vote ? <InternalMatchVotePanel teamId={teamId} match={match} /> : null}
 

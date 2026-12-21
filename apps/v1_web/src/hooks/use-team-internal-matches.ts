@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { V1ApiError, v1Delete, v1Get, v1Post, v1Put } from '@/lib/api-client';
+import { V1ApiError, v1Delete, v1Get, v1Patch, v1Post, v1Put } from '@/lib/api-client';
 import { isGloballyHandledError } from '@/lib/error-message';
 import { invalidateScheduleAttendanceQueries, putMyScheduleAttendance } from '@/hooks/use-v1-api';
 
@@ -112,6 +112,20 @@ export function useOpenInternalMatchVote(teamId: string) {
     mutationFn: (body: { playedAt: string; rsvpDeadlineAt: string }) =>
       v1Post<InternalMatchDetail>(`/teams/${teamId}/internal-matches/votes`, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all(teamId) }),
+  });
+}
+
+/** 투표 중인 경기의 시작 시각·응답 마감 고치기 — 낸 응답은 남고, 바뀐 내용이 팀원에게 알림으로 간다. */
+export function useUpdateInternalMatchVote(teamId: string, matchId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { playedAt?: string; rsvpDeadlineAt?: string }) =>
+      v1Patch<InternalMatchDetail>(`/teams/${teamId}/internal-matches/${matchId}/vote`, body),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(keys.detail(teamId, matchId), detail);
+      void queryClient.invalidateQueries({ queryKey: [...keys.all(teamId), 'list'] });
+      if (detail.scheduleId) invalidateScheduleAttendanceQueries(queryClient, teamId, detail.scheduleId);
+    },
   });
 }
 

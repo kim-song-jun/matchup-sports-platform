@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   answer: vi.fn(),
   preview: vi.fn(),
   form: vi.fn(),
+  update: vi.fn(),
   replace: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn(), back: vi.fn() }) }));
@@ -17,8 +18,10 @@ vi.mock('@/hooks/use-team-internal-matches', () => ({
   useAnswerInternalMatchVote: () => ({ mutate: mocks.answer, isPending: false }),
   usePreviewInternalMatch: () => ({ mutate: mocks.preview, isPending: false }),
   useFormInternalMatch: () => ({ mutate: mocks.form, isPending: false }),
+  useUpdateInternalMatchVote: () => ({ mutate: mocks.update, isPending: false }),
 }));
 
+import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { TeamInternalMatchDetailPageClient } from './team-internal-match-detail';
 import { TeamInternalMatchFormationPageClient } from './team-internal-match-formation';
 
@@ -128,5 +131,60 @@ describe('마감하고 팀 짜기', () => {
     mocks.query.mockReturnValue({ isLoading: false, isError: false, data: voting({ canManage: false }, { attendees: null }) });
     render(<TeamInternalMatchFormationPageClient teamId="t1" matchId="m1" />);
     expect(screen.getByText('팀을 짤 권한이 없어요')).toBeTruthy();
+  });
+});
+
+describe('팀 내 경기 상세 — 투표 시작·마감 수정', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const open = (over: Record<string, unknown> = {}) => {
+    mocks.query.mockReturnValue({ isLoading: false, isError: false, data: voting(over) });
+    render(<TeamInternalMatchDetailPageClient teamId="t1" matchId="m1" />);
+  };
+
+  it('경기 시작·응답 마감을 보여 주고, 팀장·매니저에게만 「수정」 버튼이 있다', () => {
+    open();
+    expect(screen.getByText('경기 시작')).toBeTruthy();
+    expect(screen.getByText('응답 마감')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '수정' })).toBeTruthy();
+  });
+
+  it('일반 팀원에게는 수정 버튼이 없다', () => {
+    open({ canManage: false });
+    expect(screen.getByText('응답 마감')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '수정' })).toBeNull();
+  });
+
+  it('수정을 누르면 입력칸이 열리고, 바꾸기 전에는 저장이 꺼져 있으며, 바꾼 값만 보낸다', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '수정' }));
+    const save = screen.getByRole('button', { name: '저장' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect((screen.getByLabelText('경기 시작') as HTMLInputElement).value).toBe('2099-01-02T19:00');
+    expect((screen.getByLabelText('참석 응답 마감') as HTMLInputElement).value).toBe('2099-01-01T13:00');
+    expect(screen.getByText('저장하면 팀원에게 바뀐 내용이 알림으로 가요. 이미 낸 응답은 그대로 남아요.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('참석 응답 마감'), { target: { value: '2099-01-01T15:00' } });
+    expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    expect(mocks.update.mock.calls[0][0]).toEqual({ rsvpDeadlineAt: kstDatetimeLocalToIso('2099-01-01T15:00') });
+  });
+
+  it('마감이 시작보다 뒤면 서버로 보내지 않고 안내한다', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '수정' }));
+    fireEvent.change(screen.getByLabelText('참석 응답 마감'), { target: { value: '2099-01-02T20:00' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(screen.getByText('응답 마감은 경기 시작보다 앞이어야 해요.')).toBeTruthy();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('취소하면 바꾼 값을 버리고 글자 화면으로 돌아간다', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '수정' }));
+    fireEvent.change(screen.getByLabelText('참석 응답 마감'), { target: { value: '2099-01-01T15:00' } });
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(screen.queryByLabelText('참석 응답 마감')).toBeNull();
+    expect(screen.getByRole('button', { name: '수정' })).toBeTruthy();
   });
 });

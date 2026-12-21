@@ -232,7 +232,7 @@ describe('팀 일정 폼 — 칸별 오류', () => {
 
   it('서버가 입력칸을 가리키지 않는 거절은 폼 아래 배너에 그대로 둔다', async () => {
     patchResponse = () => HttpResponse.json({
-      status: 'error', statusCode: 409, code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal', timestamp: NOW,
+      status: 'error', statusCode: 409, code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.', timestamp: NOW,
     }, { status: 409 });
     await renderForm('edit');
 

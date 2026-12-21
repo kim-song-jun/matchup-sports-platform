@@ -1668,7 +1668,7 @@ export const v1MswHandlers = [
     if (expectedVersion !== v1ScheduleFixture.version) {
       return HttpResponse.json(
         {
-          status: 'error', statusCode: 409, code: 'VERSION_CONFLICT', message: 'Schedule version is stale',
+          status: 'error', statusCode: 409, code: 'VERSION_CONFLICT', message: '다른 곳에서 먼저 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           details: { expectedVersion, currentVersion: v1ScheduleFixture.version },
         },
         { status: 409 },
@@ -1676,7 +1676,7 @@ export const v1MswHandlers = [
     }
     if (v1ScheduleFixture.state !== 'SCHEDULED') {
       return HttpResponse.json(
-        { status: 'error', statusCode: 409, code: 'SCHEDULE_TERMINAL', message: 'Schedule is already terminal' },
+        { status: 'error', statusCode: 409, code: 'SCHEDULE_TERMINAL', message: '이미 종료된 일정이에요. 새로고침한 뒤 확인해 주세요.' },
         { status: 409 },
       );
     }
@@ -1760,7 +1760,7 @@ export const v1MswHandlers = [
   }),
   http.patch(`${api}/teams/:teamId/schedules/:scheduleId/guest-recruitment`, async ({ request }) => {
     const body = await request.json() as V1UpdateGuestRecruitmentDto;
-    if (!v1GuestRecruitmentFixture) return notFound('Guest recruitment was not found');
+    if (!v1GuestRecruitmentFixture) return notFound('삭제됐거나 볼 수 없는 용병 모집이에요.');
     if (body.slots !== undefined) v1GuestRecruitmentFixture.slots = body.slots;
     if (body.closesAt !== undefined) v1GuestRecruitmentFixture.closesAt = body.closesAt;
     if (body.note !== undefined) v1GuestRecruitmentFixture.note = body.note;

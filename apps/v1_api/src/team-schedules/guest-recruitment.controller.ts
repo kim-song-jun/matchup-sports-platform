@@ -132,7 +132,7 @@ export class GuestRecruitmentController {
     if (normalized === undefined || normalized.length === 0) {
       throw new UnprocessableEntityException({
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key header is required',
+        message: '요청에 Idempotency-Key 헤더가 빠졌어요.',
       });
     }
     return normalized;

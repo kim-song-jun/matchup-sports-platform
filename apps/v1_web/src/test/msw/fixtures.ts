@@ -671,6 +671,7 @@ export const v1ChatRoomsFixture: CursorPage<V1ChatRoom> = {
       pinned: false,
       muted: false,
       mutedUntil: null,
+      canLeave: true,
     },
   ],
   nextCursor: null,
@@ -704,6 +705,7 @@ v1ChatRoomsFixture.items = [
     pinned: true,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-match-2',
@@ -718,6 +720,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-team-1',
@@ -732,6 +735,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: false,
   },
   {
     roomId: 'chat-team-2',
@@ -746,6 +750,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: false,
   },
   {
     roomId: 'chat-team-match-1',
@@ -760,6 +765,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
   {
     roomId: 'chat-team-match-2',
@@ -774,6 +780,7 @@ v1ChatRoomsFixture.items = [
     pinned: false,
     muted: false,
     mutedUntil: null,
+    canLeave: true,
   },
 ];
 

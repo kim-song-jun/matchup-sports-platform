@@ -49,7 +49,7 @@ afterEach(() => {
 const room = (roomId: string, muted = false): V1ChatRoom => ({
   roomId, roomType: 'team_match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'team_match', id: `target-${roomId}`, title: `방 ${roomId}`, route: `/team-matches/target-${roomId}` },
-  linkedTargetCancelled: false, unreadCount: 2, pinned: false, muted,
+  linkedTargetCancelled: false, unreadCount: 2, pinned: false, muted, canLeave: true,
   mutedUntil: muted ? CHAT_MUTE_INDEFINITE : null,
   lastMessage: null,
 });

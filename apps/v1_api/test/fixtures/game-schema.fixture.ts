@@ -648,8 +648,9 @@ export const gameSchemaSourceManifest = {
   // 2026-12-20: additive V1ChatMessage.clientMessageId + (sender_user_id, client_message_id) unique, redundant (sender_user_id) index dropped (20261220180000_v1_chat_message_client_message_id); historical game migration unchanged.
   // 2026-12-20: additive V1Notification.mergedCount + pushDueAt (+ index) + pushedMergedCount + pushInFlightUntil (20261220170000_v1_notification_chat_merge, 20261220190000_v1_notification_chat_pushed, 20261221090000_v1_notification_chat_push_lease); historical game migration unchanged.
   // 2026-12-21: additive V1InquiryRelatedType value 'review' (20261221100000_v1_inquiry_related_type_review); historical game migration unchanged.
-  // 2026-12-21: additive V1TeamInternalMatch.scheduleId + formedAt (20261221120000_v1_team_internal_match_attendance_vote); historical game migration unchanged.
-  schema: '1aaf8bb1d0f76fa97df3f2a351d6c3354aa3340f350da1a8e05a363550e6f958',
+  // 2026-12-21: V1TeamInviteLink.expiresAt made nullable (null = no expiry) (20261221120000_v1_team_invite_link_no_expiry); historical game migration unchanged.
+  // 2026-12-21: additive V1TeamInternalMatch.scheduleId + formedAt (20261221130000_v1_team_internal_match_attendance_vote); historical game migration unchanged.
+  schema: '31a1432d8503faa81fc6136b9fce162c4b19c80ce2c02697b20f07ef79884151',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

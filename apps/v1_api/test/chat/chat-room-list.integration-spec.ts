@@ -116,4 +116,23 @@ describe('chat room list ordering and visibility with PostgreSQL', () => {
     expect(teamRoom.length).toBeGreaterThan(0);
     expect(teamRoom.every((item) => item.linkedTargetCancelled === false)).toBe(true);
   });
+
+  it('gives each row the same canLeave as the room detail, and the leave endpoint refuses exactly the rows that say false', async () => {
+    const personal = await personalMatchRoom('leave-flag-personal', { createdAt: new Date('2026-05-01T00:00:00Z') });
+    const platform = await teamMatchRoom('leave-flag-platform', { platformManaged: true });
+    await addMessage(platform.roomId, 'text');
+
+    const items: Array<{ roomId: string; canLeave: boolean }> = (await list('limit=50')).items;
+    const flag = (roomId: string) => items.find((item) => item.roomId === roomId)?.canLeave;
+    expect(flag(personal)).toBe(true);
+    expect(flag(platform.roomId)).toBe(false);
+    expect(flag(ids.room)).toBe(false);
+
+    for (const roomId of [personal, platform.roomId, ids.room]) {
+      const detail = (await http().get(`/api/v1/chat/rooms/${roomId}`).set('x-v1-user-id', ids.a).expect(200)).body.data;
+      expect({ roomId, canLeave: flag(roomId) }).toEqual({ roomId, canLeave: detail.canLeave });
+    }
+    await http().post(`/api/v1/chat/rooms/${platform.roomId}/leave`).set('x-v1-user-id', ids.a).send({}).expect(403);
+    await http().post(`/api/v1/chat/rooms/${ids.room}/leave`).set('x-v1-user-id', ids.a).send({}).expect(409);
+  });
 });

@@ -1868,7 +1868,8 @@ model V1TeamInviteLink {
   createdByUserId String    @map("created_by_user_id")
   tokenSalt       String    @map("token_salt")
   tokenHash       String    @unique(map: "v1_team_invite_links_token_hash_key") @map("token_hash")
-  expiresAt       DateTime  @map("expires_at")
+  /// null = 만료 없음. 새 링크는 항상 null 이고, 날짜가 든 행은 만료를 없애기 전에 만든 옛 기록이다.
+  expiresAt       DateTime? @map("expires_at")
   revokedAt       DateTime? @map("revoked_at")
   revokedByUserId String?   @map("revoked_by_user_id")
   createdAt       DateTime  @default(now()) @map("created_at")
@@ -4729,8 +4730,8 @@ model V1TeamInternalMatch {
   resultRecordedAt DateTime? @map("result_recorded_at")
   /// 참석 투표로 연 경기의 팀 일정(`V1TeamSchedule`). 참석 응답·마감·알림을 그 일정이 맡는다. null 이면 투표 없이 바로 짠 경기.
   scheduleId       String?   @unique @map("schedule_id")
-  /// 팀 편성을 확정한 시각. null 이면 아직 참석 투표 중(편성 없음). 투표 없이 만든 경기·옛 경기는 만든 시각으로 채운다.
-  formedAt         DateTime? @map("formed_at")
+  /// 팀 편성을 확정한 시각. null 이면 아직 참석 투표 중(편성 없음). 기본값이 now() 라 투표 없이 만든 경기·옛 경기는 편성 완료로 취급하고, 투표를 열 때만 null 을 명시한다.
+  formedAt         DateTime? @default(now()) @map("formed_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 

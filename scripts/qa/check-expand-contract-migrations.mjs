@@ -52,9 +52,9 @@ const REVIEWED_NON_ADDITIVE = [
   },
   {
     file: "apps/v1_api/prisma/migrations/20261221120000_v1_team_invite_link_no_expiry/migration.sql",
-    statement: "UPDATE \"v1_team_invite_links\" SET \"expires_at\" = NULL WHERE \"revoked_at\" IS NULL AND \"expires_at\" IS NOT NULL",
+    statement: "UPDATE \"v1_team_invite_links\" SET \"expires_at\" = NULL WHERE \"revoked_at\" IS NULL AND \"expires_at\" > NOW()",
     reason:
-      "Reviewed 2026-12-21. Same decision as the DROP NOT NULL above: live links (revoked_at IS NULL, at most one per team) lose their 7-day expiry so links already posted in group chats keep working. Idempotent (re-running matches no row), touches only live rows, and revoked rows keep their dates because inviteLinkStatus uses them to tell expired from replaced. Same rolling-deploy window and rollback statement as above.",
+      "Reviewed 2026-12-21. Same decision as the DROP NOT NULL above: live links (revoked_at IS NULL and expires_at in the future, at most one per team) lose their 7-day expiry so links already posted in group chats keep working. Idempotent (re-running matches no row), touches only links that are neither revoked nor already expired, so a link that had expired before the deploy stays expired (it must not come back to life). Revoked and expired rows keep their dates because inviteLinkStatus uses them to tell expired from replaced. Same rolling-deploy window and rollback statement as above.",
   },
   // --- chat client message ids (2026-12-20) -----------------------------------
   {

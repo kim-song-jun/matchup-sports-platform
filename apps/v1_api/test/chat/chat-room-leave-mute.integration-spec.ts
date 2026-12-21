@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import request = require('supertest');
+import { recordChatNotifications } from '../../src/chat/chat-notification-delivery';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { RealtimeGateway } from '../../src/realtime/realtime.gateway';
 import { createV1IntegrationApp } from '../integration/integration-app';
@@ -15,6 +16,7 @@ describe('leaving and muting chat rooms with PostgreSQL', () => {
   let prisma: PrismaService;
   let matchIds: [string, string];
   let roomIds: [string, string];
+  let awayTeamId: string;
   const away = ids.outsider;
 
   beforeAll(async () => {
@@ -30,6 +32,7 @@ describe('leaving and muting chat rooms with PostgreSQL', () => {
       title, sportId: home.sportId, regionId: home.regionId, placeName: 'Leave QA Court', startAt: new Date('2030-01-01T12:00:00Z'),
       createdByUserId: ids.a, hostTeamId: ids.team, approvedApplicantTeamId: awayTeam.id, status: 'matched',
     } });
+    awayTeamId = awayTeam.id;
     matchIds = [(await makeMatch('Leave QA 1')).id, (await makeMatch('Leave QA 2')).id];
   });
   afterAll(async () => { await cleanup?.(); });
@@ -49,6 +52,10 @@ describe('leaving and muting chat rooms with PostgreSQL', () => {
   const unreadRows = (recipientUserId: string, roomId: string) => prisma.v1Notification.count({
     where: { recipientUserId, targetType: 'chat', targetId: roomId, readAt: null },
   });
+  /** Unread messages the bell holds for the room: a message either adds a row or merges into the unread one. */
+  const unreadMessages = async (recipientUserId: string, roomId: string) => (await prisma.v1Notification.aggregate({
+    where: { recipientUserId, targetType: 'chat', targetId: roomId, readAt: null }, _sum: { mergedCount: true },
+  }))._sum.mergedCount ?? 0;
 
   it('opens both rooms for both managers and lists them', async () => {
     const opened: string[] = [];
@@ -111,6 +118,7 @@ describe('leaving and muting chat rooms with PostgreSQL', () => {
     const before = (await listed(ids.b)).find((item) => item.roomId === ids.room)!;
     expect(before.muted).toBe(true);
     const rowsBefore = await prisma.v1Notification.count({ where: { recipientUserId: ids.b, targetId: ids.room } });
+    const unreadBefore = await unreadMessages(ids.a, ids.room);
     const events = jest.spyOn(app.get(RealtimeGateway), 'emitToUser');
     await send(ids.c, ids.room, '음소거한 방').expect(201);
 
@@ -120,6 +128,77 @@ describe('leaving and muting chat rooms with PostgreSQL', () => {
     events.mockRestore();
     expect(await prisma.v1Notification.count({ where: { recipientUserId: ids.b, targetId: ids.room } })).toBe(rowsBefore);
     // Another member of the same room is unaffected by b's mute.
-    expect(await unreadRows(ids.a, ids.room)).toBeGreaterThan(0);
+    expect(await unreadMessages(ids.a, ids.room)).toBe(unreadBefore + 1);
+  });
+
+  it('refuses to leave a team contact room until the contact ends — the room is where it is accepted or declined', async () => {
+    const contact = await prisma.v1TeamContact.create({ data: {
+      fromTeamId: ids.team, toTeamId: awayTeamId, requestedByUserId: ids.a, message: 'hello', status: 'requested', expiresAt: new Date('2099-01-01T00:00:00Z'),
+    } });
+    const room = await prisma.v1ChatRoom.create({ data: {
+      teamContactId: contact.id, participants: { create: [{ userId: away, visibleFromAt: new Date('2020-01-01') }] },
+    } });
+    const detail = async () => (await http().get(`/api/v1/chat/rooms/${room.id}`).set('x-v1-user-id', away).expect(200)).body.data;
+
+    expect(await detail()).toMatchObject({ canLeave: false, leaveBlockedReason: 'TEAM_CONTACT_ACTIVE' });
+    expect((await leave(away, room.id).expect(409)).body.code).toBe('TEAM_CONTACT_ACTIVE');
+    await prisma.v1TeamContact.update({ where: { id: contact.id }, data: { status: 'accepted' } });
+    expect(await detail()).toMatchObject({ canLeave: false, leaveBlockedReason: 'TEAM_CONTACT_ACTIVE' });
+    await leave(away, room.id).expect(409);
+    expect(await status(away, room.id)).toBe('active');
+
+    await prisma.v1TeamContact.update({ where: { id: contact.id }, data: { status: 'declined' } });
+    expect(await detail()).toMatchObject({ canLeave: true, leaveBlockedReason: null });
+    await leave(away, room.id).expect(201);
+    expect(await status(away, room.id)).toBe('left');
+  });
+
+  it('writes no notification row for a member who left after the recipients were chosen', async () => {
+    await prisma.v1ChatRoomParticipant.update({ where: { chatRoomId_userId: { chatRoomId: roomIds[1], userId: away } }, data: { status: 'left' } });
+    const before = await prisma.v1Notification.count({ where: { recipientUserId: away, targetId: roomIds[1] } });
+
+    const result = await prisma.$transaction((tx) => recordChatNotifications(tx, {
+      roomId: roomIds[1], messageId: 'message-after-leave', sentAt: new Date(), recipientUserIds: [away, ids.a], title: 't', body: 'b',
+    }));
+
+    expect([...result.created.keys(), ...result.merged]).toEqual([ids.a]);
+    expect(await prisma.v1Notification.count({ where: { recipientUserId: away, targetId: roomIds[1] } })).toBe(before);
+    await resolve(away, matchIds[1]).expect(201);
+    expect(await status(away, roomIds[1])).toBe('active');
+  });
+
+  it('a leave waits for the room lock a send holds, so it cannot slip between the send\'s recipient choice and its writes', async () => {
+    let lockTaken!: () => void;
+    let release!: () => void;
+    const taken = new Promise<void>((resolveLock) => { lockTaken = resolveLock; });
+    const gate = new Promise<void>((resolveGate) => { release = resolveGate; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM v1_chat_rooms WHERE id = ${roomIds[1]} FOR UPDATE`;
+      lockTaken();
+      await gate;
+    });
+    await taken;
+
+    let finished = false;
+    const leaving = leave(away, roomIds[1]).then((res) => { finished = true; return res; });
+    await new Promise((resolveWait) => setTimeout(resolveWait, 400));
+    expect(finished).toBe(false);
+    release();
+    await holder;
+    expect((await leaving).status).toBe(201);
+    expect(await status(away, roomIds[1])).toBe('left');
+    await resolve(away, matchIds[1]).expect(201);
+  });
+
+  it('two concurrent leaves by the same member end in one success, one 409 and one status log row', async () => {
+    const participantId = (await prisma.v1ChatRoomParticipant.findUniqueOrThrow({
+      where: { chatRoomId_userId: { chatRoomId: roomIds[1], userId: away } },
+    })).id;
+    const logsBefore = await prisma.v1StatusChangeLog.count({ where: { targetType: 'chat_room_participant', targetId: participantId, toStatus: 'left' } });
+
+    const codes = (await Promise.all([leave(away, roomIds[1]), leave(away, roomIds[1])])).map((res) => res.status).sort();
+
+    expect(codes).toEqual([201, 409]);
+    expect(await prisma.v1StatusChangeLog.count({ where: { targetType: 'chat_room_participant', targetId: participantId, toStatus: 'left' } })).toBe(logsBefore + 1);
   });
 });

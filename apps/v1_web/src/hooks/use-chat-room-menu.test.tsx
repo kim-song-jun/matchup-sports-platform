@@ -58,6 +58,8 @@ const detail = (roomId: string): V1ChatRoomDetail => ({
   roomId, roomType: 'team_match', title: `방 ${roomId}`, status: 'active', teamContact: null,
   linkedTarget: { type: 'team_match', id: `target-${roomId}`, title: `방 ${roomId}`, route: `/team-matches/target-${roomId}` },
   composer: { canSend: true, blockedReason: null },
+  canLeave: true,
+  leaveBlockedReason: null,
   me: { participantId: `p-${roomId}`, status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
   participants: [],
 });

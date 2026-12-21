@@ -88,6 +88,14 @@ function entryRoomSelect(userId: string) {
   } satisfies Prisma.V1ChatRoomSelect;
 }
 
+/** Entry select plus the contact status, which decides whether the contact's room may be left. */
+function leaveRoomSelect(userId: string) {
+  return {
+    ...entryRoomSelect(userId),
+    teamContact: { select: { status: true, expiresAt: true } },
+  } satisfies Prisma.V1ChatRoomSelect;
+}
+
 /** Titles, linked target and contact block — what a list row or the room header shows. */
 function roomHeaderSelect(userId: string) {
   return {
@@ -339,15 +347,19 @@ export class ChatService {
   async detail(user: V1AuthUser, roomId: string) {
     const room = await this.ensureEntered(user.id, await this.getActiveParticipantRoom(user.id, roomId, this.findFullRoom));
     const teamContact = this.toTeamContactBlock(room);
+    const now = new Date();
+    const leaveBlock = leaveBlockCode(room, user.id, now);
     return {
       roomId: room.id,
       roomType: getRoomType(room),
-      status: effectiveRoomStatus(room, new Date()),
+      status: effectiveRoomStatus(room, now),
       title: getRoomTitle(room),
       linkedTarget: getLinkedTarget(room, counterpartTeamId(teamContact)),
       teamContact,
       me: this.toMe(room, user.id),
       composer: { canSend: room.sendBlock === null, blockedReason: room.sendBlock },
+      canLeave: leaveBlock === null,
+      leaveBlockedReason: leaveBlock,
       participants: room.participants.slice(0, 20).map((participant) => ({
         userId: participant.userId,
         displayName: participant.user.profile?.nickname ?? participant.user.profile?.displayName ?? '참여자',
@@ -925,41 +937,36 @@ export class ChatService {
   }
 
   async leave(user: V1AuthUser, roomId: string, dto: LeaveChatRoomDto) {
-    const room = await this.getRoomParticipant(user.id, roomId, this.findEntryRoom);
-    if (room.teamMatch?.platformManaged && room.teamMatch.createdByUserId === user.id) {
-      throw new ForbiddenException({ code: 'PLATFORM_OPERATOR_REQUIRED', message: '플랫폼 주관 운영자는 해당 채팅방에서 나갈 수 없어요.' });
+    const room = await this.getRoomParticipant(user.id, roomId, this.findLeaveRoom);
+    const blocked = leaveBlockCode(room, user.id, new Date());
+    if (blocked === 'PLATFORM_OPERATOR_REQUIRED') {
+      throw new ForbiddenException({ code: blocked, message: LEAVE_BLOCK_MESSAGES[blocked] });
     }
-    // Team chat membership follows team membership (joining re-enrols, leaving the team writes the 'left' line).
-    if (room.teamId) {
-      throw stateConflict('팀 채팅은 팀에서 나갈 때 함께 나가져요. 알림만 끌 수 있어요.', 'TEAM_CHAT_LEAVE_NOT_ALLOWED');
-    }
-    const participant = room.participants[0];
-    if (participant.status === 'left') {
-      throw new ConflictException({ code: 'ALREADY_PROCESSED', message: 'Already left this chat room' });
-    }
+    if (blocked) throw stateConflict(LEAVE_BLOCK_MESSAGES[blocked], blocked);
     const leftAt = new Date();
     let readNotifications = 0;
-    const updated = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
+      // The room lock serializes this with sendMessage: a send either committed its notification rows before this
+      // reads them, or starts after the leave commit and no longer sees this member as a recipient.
+      await tx.$queryRaw`SELECT id FROM v1_chat_rooms WHERE id = ${roomId} FOR UPDATE`;
       // Pin and mute are per-membership settings: a later rejoin starts clean instead of silently muted.
-      const next = await tx.v1ChatRoomParticipant.update({
-        where: { chatRoomId_userId: { chatRoomId: roomId, userId: user.id } },
+      const { count } = await tx.v1ChatRoomParticipant.updateMany({
+        where: { chatRoomId: roomId, userId: user.id, status: 'active' },
         data: { status: 'left', leftAt, pinnedAt: null, mutedUntil: null },
       });
-      readNotifications = await readChatNotificationsOnLeave(tx, {
-        roomId, userId: user.id, isContactRoom: Boolean(room.teamContactId), now: leftAt,
-      });
+      if (count === 0) throw new ConflictException({ code: 'ALREADY_PROCESSED', message: 'Already left this chat room' });
+      readNotifications = await readChatNotificationsOnLeave(tx, { roomId, userId: user.id, now: leftAt });
       await tx.v1StatusChangeLog.create({
         data: {
           targetType: 'chat_room_participant',
-          targetId: next.id,
-          fromStatus: participant.status,
+          targetId: room.participants[0].id,
+          fromStatus: 'active',
           toStatus: 'left',
           actorType: 'user',
           actorUserId: user.id,
           reason: dto.reason ?? 'chat_room_left',
         },
       });
-      return next;
     });
     if (readNotifications > 0) {
       try {
@@ -968,7 +975,7 @@ export class ChatService {
         this.logger.warn({ userId: user.id, roomId, err }, '채팅 알림 읽음 실시간 전송 실패');
       }
     }
-    return { roomId, status: updated.status, leftAt };
+    return { roomId, status: 'left' as const, leftAt };
   }
 
   private async resolveMatchRoom(userId: string, matchId: string, keepLeft: boolean) {
@@ -1135,6 +1142,9 @@ export class ChatService {
   /** Messages, read marker, file and leave paths: entitlement and entry only. */
   private readonly findEntryRoom = (userId: string, roomId: string) =>
     this.prisma.v1ChatRoom.findFirst({ where: { id: roomId }, select: entryRoomSelect(userId) });
+
+  private readonly findLeaveRoom = (userId: string, roomId: string) =>
+    this.prisma.v1ChatRoom.findFirst({ where: { id: roomId }, select: leaveRoomSelect(userId) });
 
   /** Room header and send paths, which also need titles and the contact block. */
   private readonly findFullRoom = (userId: string, roomId: string) =>
@@ -1461,9 +1471,39 @@ export function effectiveRoomStatus(
 ): V1ChatRoomStatus {
   const contact = room.teamContact;
   if (room.status !== 'active' || !contact) return room.status;
-  const ended = (ENDED_CONTACT_STATUSES as readonly string[]).includes(contact.status)
+  return isContactEnded(contact, now) ? 'archived' : 'active';
+}
+
+/** A contact that was declined, withdrawn or expired, or is still `requested` past its expiry (the DB flips lazily). */
+function isContactEnded(contact: { status: string; expiresAt: Date }, now: Date) {
+  return (ENDED_CONTACT_STATUSES as readonly string[]).includes(contact.status)
     || (contact.status === 'requested' && contact.expiresAt < now);
-  return ended ? 'archived' : 'active';
+}
+
+type LeaveBlockCode = 'PLATFORM_OPERATOR_REQUIRED' | 'TEAM_CHAT_LEAVE_NOT_ALLOWED' | 'TEAM_CONTACT_ACTIVE';
+
+const LEAVE_BLOCK_MESSAGES: Record<LeaveBlockCode, string> = {
+  PLATFORM_OPERATOR_REQUIRED: '플랫폼 주관 운영자는 해당 채팅방에서 나갈 수 없어요.',
+  // Team chat membership follows team membership: joining re-enrols, leaving the team writes the 'left' line.
+  TEAM_CHAT_LEAVE_NOT_ALLOWED: '팀 채팅은 팀에서 나갈 때 함께 나가져요. 알림만 끌 수 있어요.',
+  // Accepting or declining the contact happens only in this room, so leaving would strand it.
+  TEAM_CONTACT_ACTIVE: '진행 중인 팀 컨택 대화는 나갈 수 없어요. 컨택이 끝나면 나갈 수 있고, 그동안은 알림만 끌 수 있어요.',
+};
+
+/** Why `leave` refuses this room for this member, or null when leaving is allowed. Room detail and `leave` share it. */
+function leaveBlockCode(
+  room: {
+    teamId: string | null;
+    teamMatch: { platformManaged: boolean; createdByUserId: string | null } | null;
+    teamContact: { status: string; expiresAt: Date } | null;
+  },
+  userId: string,
+  now: Date,
+): LeaveBlockCode | null {
+  if (room.teamMatch?.platformManaged && room.teamMatch.createdByUserId === userId) return 'PLATFORM_OPERATOR_REQUIRED';
+  if (room.teamId) return 'TEAM_CHAT_LEAVE_NOT_ALLOWED';
+  if (room.teamContact && !isContactEnded(room.teamContact, now)) return 'TEAM_CONTACT_ACTIVE';
+  return null;
 }
 
 /** 컨택 표시 상태 — requested 인데 만료 시각이 지났으면 expired 로 본다(DB 는 lazy-flip). */

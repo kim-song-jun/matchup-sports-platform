@@ -1,7 +1,8 @@
 /**
  * Leaving a chat room and muting it, walked through the real service on a stateful in-memory fake. Two team-match
  * rooms and three managers give the controls a narrowing change needs: leaving one room leaves the other room and the
- * other members alone, and a muted member differs from an unmuted one in the same room.
+ * other members alone, and a muted member differs from an unmuted one in the same room. Room row locks are modelled
+ * (`FOR UPDATE` holds until the transaction ends), so a leave that races a send can be walked through step by step.
  */
 import { Test } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
@@ -20,6 +21,15 @@ const awayManager = user('away-manager');
 const ROOM_CREATED_AT = new Date('2026-10-11T00:00:00.000Z');
 const FUTURE = new Date('2999-01-01T00:00:00.000Z');
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+/** Lets every request that can make progress without waiting on a lock or a gate do so. */
+const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
 function world() {
   const memberships: Row[] = [
     { userId: hostCaptain.id, teamId: 'team-host', role: 'owner', status: 'active' },
@@ -34,6 +44,10 @@ function world() {
   const participants: Row[] = [];
   const notifications: Row[] = [];
   const messages: Row[] = [];
+  const statusLogs: Row[] = [];
+  const roomLocks = new Map<string, Promise<void>>();
+  /** Runs at the named point of a send, so a test can let another request act in between. */
+  const hooks: { beforeMerge?: () => Promise<void>; afterRecipientsChosen?: () => Promise<void> } = {};
   let caller = hostCaptain.id;
 
   const isManager = (userId: string, teamId: string | null) => memberships.some(
@@ -78,14 +92,18 @@ function world() {
         return target;
       }),
       updateMany: jest.fn(async ({ where, data }: { where: Row; data: Row }) => {
-        const target = participants.find((p) => p.id === where.id && (where.visibleFromAt !== null || p.visibleFromAt === null));
+        const target = where.id
+          ? participants.find((p) => p.id === where.id && (where.visibleFromAt !== null || p.visibleFromAt === null))
+          : participants.find((p) => p.chatRoomId === where.chatRoomId && p.userId === where.userId && p.status === where.status);
         if (target) Object.assign(target, data);
         return { count: target ? 1 : 0 };
       }),
-      // Recipient selection: room, status and sender exclusion come from the query; entitlement is the managers' membership.
+      // Recipient selection and the write-time recheck: room, status, sender exclusion and the `in` narrowing come from
+      // the query; entitlement is the managers' membership.
       findMany: jest.fn(async ({ where }: { where: Row }) => participants.filter((p) => {
         const match = roomMatch(rooms.find((r) => r.id === p.chatRoomId)!);
         return p.chatRoomId === where.chatRoomId && p.status === where.status && p.userId !== where.userId.not
+          && (!where.userId.in || where.userId.in.includes(p.userId))
           && (isManager(p.userId, match.hostTeamId) || isManager(p.userId, match.approvedApplicantTeamId));
       })),
     },
@@ -112,16 +130,45 @@ function world() {
       ) ?? null),
     },
     $queryRaw: jest.fn(async () => []),
-    v1NotificationPreference: { findMany: jest.fn(async () => []) },
+    v1NotificationPreference: { findMany: jest.fn(async () => { await hooks.afterRecipientsChosen?.(); return []; }) },
     v1Notification: {
       createMany: jest.fn(async ({ data }: { data: Row[] }) => { notifications.push(...data); }),
-      updateMany: jest.fn(async () => ({ count: 0 })),
+      updateMany: jest.fn(async ({ where, data }: { where: Row; data: Row }) => {
+        const rows = notifications.filter((n) => n.recipientUserId === where.recipientUserId && n.targetId === where.targetId && !n.readAt);
+        for (const row of rows) Object.assign(row, data);
+        return { count: rows.length };
+      }),
     },
     v1OutboxEvent: { createMany: jest.fn(async () => ({ count: 1 })) },
-    v1StatusChangeLog: { create: jest.fn(async () => ({})) },
-    $transaction: jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
+    v1StatusChangeLog: { create: jest.fn(async ({ data }: { data: Row }) => { statusLogs.push(data); return data; }) },
+    // Each transaction gets its own `$queryRaw`: a room's `FOR UPDATE` waits for the holder and is released when the
+    // transaction ends. The merge statement is where a send can be paused with its recipients already chosen.
+    $transaction: jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+      const held: Array<() => void> = [];
+      const tx = {
+        ...prisma,
+        $queryRaw: jest.fn(async (strings: string[], ...values: unknown[]) => {
+          const text = strings.join('?');
+          if (/FROM v1_chat_rooms WHERE id = \? FOR UPDATE/.test(text)) {
+            const roomId = String(values[0]);
+            while (roomLocks.has(roomId)) await roomLocks.get(roomId);
+            let release!: () => void;
+            roomLocks.set(roomId, new Promise<void>((resolve) => { release = () => { roomLocks.delete(roomId); resolve(); }; }));
+            held.push(release);
+          } else if (/UPDATE v1_notifications n/.test(text)) {
+            await hooks.beforeMerge?.();
+          }
+          return [];
+        }),
+      };
+      try {
+        return await callback(tx);
+      } finally {
+        for (const release of held) release();
+      }
+    }),
   };
-  return { prisma, participants, notifications, as: (id: string) => { caller = id; } };
+  return { prisma, participants, notifications, statusLogs, hooks, as: (id: string) => { caller = id; } };
 }
 
 describe('ChatService — 채팅방 나가기·알림 끄기', () => {
@@ -130,6 +177,7 @@ describe('ChatService — 채팅방 나가기·알림 끄기', () => {
   const realtimeGateway = { emitToUser: jest.fn() };
   const logger = { warn: jest.fn() };
   const notified = (roomId: string) => w.notifications.filter((n) => n.targetId === roomId).map((n) => n.recipientUserId).sort();
+  const unread = (userId: string, roomId: string) => w.notifications.filter((n) => n.recipientUserId === userId && n.targetId === roomId && !n.readAt);
   const participant = (userId: string, roomId: string) => w.participants.find((p) => p.userId === userId && p.chatRoomId === roomId)!;
   const liveTo = (userId: string) => realtimeGateway.emitToUser.mock.calls.filter(([id, event]) => id === userId && event === 'chat:message');
 
@@ -235,5 +283,45 @@ describe('ChatService — 채팅방 나가기·알림 끄기', () => {
     await service.sendMessage(hostCaptain, 'room-2', { content: '다른 방' });
 
     expect(notified('room-2')).toEqual([awayCaptain.id, awayManager.id].sort());
+  });
+
+  it('나가기와 메시지 전송이 겹쳐도 — 보내는 쪽이 받는 사람을 고른 뒤 나가도 — 나간 사람에게 안 읽은 채팅 알림이 남지 않는다', async () => {
+    const choseRecipients = deferred();
+    const proceed = deferred();
+    w.hooks.beforeMerge = async () => { choseRecipients.resolve(); await proceed.promise; };
+
+    w.as(hostCaptain.id);
+    const sending = service.sendMessage(hostCaptain, 'room-1', { content: '겹쳐요' });
+    await choseRecipients.promise;
+    w.as(awayManager.id);
+    const leaving = service.leave(awayManager, 'room-1', {});
+    await settle();
+    proceed.resolve();
+    await Promise.all([sending, leaving]);
+
+    expect(participant(awayManager.id, 'room-1')).toMatchObject({ status: 'left' });
+    expect(unread(awayManager.id, 'room-1')).toEqual([]);
+    // The message itself was sent and the other member still got it.
+    expect(notified('room-1')).toEqual([awayCaptain.id, awayManager.id].sort());
+  });
+
+  it('받는 사람을 고른 뒤 잠금 없이 나간 사람(팀 탈퇴 등)에게는 알림 행을 쓰지 않는다', async () => {
+    w.hooks.afterRecipientsChosen = async () => { Object.assign(participant(awayManager.id, 'room-1'), { status: 'left' }); };
+
+    w.as(hostCaptain.id);
+    await service.sendMessage(hostCaptain, 'room-1', { content: '그새 나갔어요' });
+
+    expect(notified('room-1')).toEqual([awayCaptain.id]);
+  });
+
+  it('같은 사람의 나가기가 동시에 두 번 와도 한 번만 처리된다 — 두 번째는 409 이고 이력은 한 줄이다', async () => {
+    w.as(awayManager.id);
+
+    const results = await Promise.allSettled([service.leave(awayManager, 'room-1', {}), service.leave(awayManager, 'room-1', {})]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const [failure] = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+    expect(failure.reason).toMatchObject({ response: { code: 'ALREADY_PROCESSED' } });
+    expect(w.statusLogs.filter((log) => log.targetId === participant(awayManager.id, 'room-1').id)).toHaveLength(1);
   });
 });

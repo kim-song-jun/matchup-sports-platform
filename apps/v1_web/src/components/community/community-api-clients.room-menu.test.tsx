@@ -25,6 +25,8 @@ const INDEFINITE = '9999-12-31T23:59:59.999Z';
 /** The room as the server holds it, and every request the room menu sent. */
 const room = {
   roomType: 'team_match' as V1ChatRoomDetail['roomType'],
+  canLeave: true,
+  leaveBlockedReason: null as V1ChatRoomDetail['leaveBlockedReason'],
   detailStatus: 200,
   mutedUntil: null as string | null,
   patches: [] as unknown[],
@@ -42,6 +44,8 @@ const detail = (): V1ChatRoomDetail => ({
   teamContact: null,
   linkedTarget: { type: room.roomType === 'team' ? 'team' : 'team_match', id: 'target-1', title: '주말 팀 매치', route: '/team-matches/target-1' },
   composer: { canSend: true, blockedReason: null },
+  canLeave: room.canLeave,
+  leaveBlockedReason: room.leaveBlockedReason,
   me: { participantId: 'p-1', status: 'active', pinned: false, mutedUntil: room.mutedUntil, lastReadMessageId: null },
   participants: [],
 });
@@ -85,7 +89,7 @@ afterAll(() => server.close());
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   Object.assign(room, {
-    roomType: 'team_match', detailStatus: 200, mutedUntil: null, patches: [], patchStatus: 200, patchGate: undefined, leaves: 0, leaveStatus: 200,
+    roomType: 'team_match', canLeave: true, leaveBlockedReason: null, detailStatus: 200, mutedUntil: null, patches: [], patchStatus: 200, patchGate: undefined, leaves: 0, leaveStatus: 200,
   });
   router.replace.mockClear();
 });
@@ -115,11 +119,23 @@ describe('채팅방 ⋯ 메뉴 — 알림 끄기·나가기', () => {
     expect(await leaveRow()).toBeInTheDocument();
   });
 
-  it('팀 채팅방은 알림만 끌 수 있고 나가기 줄이 없다', async () => {
-    room.roomType = 'team';
+  // The menu follows the server's answer, not the room type: an ended contact room (`team_contact`) can be left, a
+  // platform match's operator (`team_match`) cannot.
+  it.each([
+    ['팀 채팅방', 'team', 'TEAM_CHAT_LEAVE_NOT_ALLOWED'],
+    ['진행 중인 팀 컨택 방', 'team_contact', 'TEAM_CONTACT_ACTIVE'],
+    ['플랫폼 주관 팀 매치의 운영자', 'team_match', 'PLATFORM_OPERATOR_REQUIRED'],
+  ] as const)('%s: 서버가 나갈 수 없다고 하면 알림만 끌 수 있고 나가기 줄이 없다', async (_label, roomType, reason) => {
+    Object.assign(room, { roomType, canLeave: false, leaveBlockedReason: reason });
     openRoomMenu();
     await muteSwitch();
     expect(screen.queryByRole('button', { name: /채팅방 나가기/ })).toBeNull();
+  });
+
+  it('끝난 팀 컨택 방은 서버가 나가도 된다고 하므로 나가기 줄이 보인다', async () => {
+    Object.assign(room, { roomType: 'team_contact', canLeave: true, leaveBlockedReason: null });
+    openRoomMenu();
+    expect(await leaveRow()).toBeInTheDocument();
   });
 
   it('방을 불러오지 못하면 알림 끄기·나가기 줄은 없고 차단 관리만 남는다', async () => {
@@ -167,6 +183,23 @@ describe('채팅방 ⋯ 메뉴 — 알림 끄기·나가기', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: '채팅방 메뉴' }));
+    expect(await muteSwitch()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('요청이 끝나기 전에 시트를 닫으면, 늦게 실패해도 다음에 여는 시트에는 옛 이유가 없고 이유는 안내로 보인다', async () => {
+    let fail = () => {};
+    room.patchStatus = 500;
+    room.patchGate = new Promise<void>((resolve) => { fail = resolve; });
+    openRoomMenu();
+    fireEvent.click(await muteSwitch());
+    await waitFor(() => expect(room.patches).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    fireEvent.click(screen.getByRole('button', { name: '채팅방 메뉴' }));
+    fail();
+
+    expect((await screen.findByText('알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')).closest('[role="status"]')).not.toBeNull();
     expect(await muteSwitch()).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByRole('alert')).toBeNull();
   });

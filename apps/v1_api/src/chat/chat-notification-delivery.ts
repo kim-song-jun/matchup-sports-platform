@@ -82,6 +82,12 @@ export async function recordChatNotifications(
 ): Promise<{ created: Map<string, string>; merged: Set<string> }> {
   const created = new Map<string, string>();
   if (input.recipientUserIds.length === 0) return { created, merged: new Set() };
+  // The caller picked recipients earlier in its transaction; a member who left since then gets no row.
+  const recipientUserIds = (await tx.v1ChatRoomParticipant.findMany({
+    where: { chatRoomId: input.roomId, userId: { in: input.recipientUserIds }, status: 'active' },
+    select: { userId: true },
+  })).map((participant) => participant.userId);
+  if (recipientUserIds.length === 0) return { created, merged: new Set() };
   const dueAt = new Date(input.sentAt.getTime() + CHAT_PUSH_COALESCE_MS);
   const merged = await tx.$queryRaw<Array<{ recipientUserId: string; pushDueAt: Date | null }>>`
     UPDATE v1_notifications n
@@ -94,7 +100,7 @@ export async function recordChatNotifications(
     FROM (
       SELECT DISTINCT ON (recipient_user_id) id
       FROM v1_notifications
-      WHERE recipient_user_id = ANY(${input.recipientUserIds}::text[])
+      WHERE recipient_user_id = ANY(${recipientUserIds}::text[])
         AND target_type = 'chat'
         AND target_id = ${input.roomId}
         AND read_at IS NULL
@@ -110,7 +116,7 @@ export async function recordChatNotifications(
   for (const { pushDueAt } of merged) {
     if (pushDueAt && (pushDueAt.getTime() === dueAt.getTime() || pushDueAt <= input.sentAt)) dues.set(pushDueAt.getTime(), pushDueAt);
   }
-  const fresh = input.recipientUserIds.filter((userId) => !mergedUserIds.has(userId));
+  const fresh = recipientUserIds.filter((userId) => !mergedUserIds.has(userId));
   if (fresh.length > 0) {
     const rows = fresh.map((recipientUserId) => ({
       id: randomUUID(),
@@ -501,21 +507,14 @@ export class ChatPushDeliveryService {
 
 /**
  * Reads the leaver's unread chat notifications for the room, so the bell keeps no badge that opens a room they can no
- * longer enter. A team-contact room's own notifications (`team_contact_*`) share the target and carry no business key,
- * so only the keyed chat-message rows are read there.
+ * longer enter. A team-contact room can be left only once its contact has ended, so every row for the room is moot.
  */
 export async function readChatNotificationsOnLeave(
   tx: Pick<Prisma.TransactionClient, 'v1Notification'>,
-  input: { roomId: string; userId: string; isContactRoom: boolean; now: Date },
+  input: { roomId: string; userId: string; now: Date },
 ): Promise<number> {
   const { count } = await tx.v1Notification.updateMany({
-    where: {
-      recipientUserId: input.userId,
-      targetType: 'chat',
-      targetId: input.roomId,
-      readAt: null,
-      ...(input.isContactRoom ? { businessKey: { startsWith: CHAT_MESSAGE_KEY_PREFIX } } : {}),
-    },
+    where: { recipientUserId: input.userId, targetType: 'chat', targetId: input.roomId, readAt: null },
     data: { readAt: input.now },
   });
   return count;

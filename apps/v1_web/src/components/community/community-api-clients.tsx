@@ -198,6 +198,9 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const leaveRoom = useV1LeaveChatRoom();
   const { confirm, ConfirmModal } = useConfirm();
   const { showToast, toast } = useToast();
+  const [muteError, setMuteError] = useState<string>();
+  // Counts menu closings: a mute request that fails after its sheet closed must not leave an alert for the next opening.
+  const menuClosings = useRef(0);
   // 채팅 사진은 크기와 무관하게 다시 그려 촬영 위치(EXIF GPS)·기기 정보를 지운다.
   const uploadImages = useV1UploadImages({ stripMetadata: true });
   const [draft, setDraft] = useState('');
@@ -318,15 +321,23 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
       ? {
           muted,
           onToggleMute: () => {
-            if (!setMuted.isPending) setMuted.mutate({ roomId, muted: !muted });
+            if (setMuted.isPending) return;
+            const closingsAtStart = menuClosings.current;
+            setMuteError(undefined);
+            setMuted.mutate({ roomId, muted: !muted }, {
+              onError: (err) => {
+                const reason = extractErrorMessageUnlessGated(err, '알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.');
+                if (!reason) return;
+                if (menuClosings.current === closingsAtStart) setMuteError(reason);
+                else showToast(reason, 'info');
+              },
+            });
           },
-          muteError: setMuted.isError
-            ? (extractErrorMessageUnlessGated(setMuted.error, '알림 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.') ?? undefined)
-            : undefined,
-          // Team chat membership follows team membership, so its room only offers the notification switch.
-          onLeave: room.data.roomType === 'team' ? undefined : () => void leave(),
+          muteError,
+          onLeave: room.data.canLeave ? () => void leave() : undefined,
           onClose: () => {
-            if (!setMuted.isPending) setMuted.reset();
+            menuClosings.current += 1;
+            setMuteError(undefined);
           },
         }
       : undefined,

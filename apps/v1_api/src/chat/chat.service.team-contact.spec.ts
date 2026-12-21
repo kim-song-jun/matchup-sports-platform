@@ -35,14 +35,15 @@ function makeRoom(status: string, expiresAt = new Date(Date.now() + 86400000), t
 
 describe('ChatService — team_contact', () => {
   let service: ChatService;
-  const realtimeGateway = {} as unknown as RealtimeGateway;
+  const realtimeGateway = { emitToUser: jest.fn() } as unknown as RealtimeGateway;
   const logger = { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() };
 
   let prisma: {
     v1ChatRoom: { findFirst: jest.Mock; findMany: jest.Mock; findUnique: jest.Mock; create: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
     v1ChatMessage: { findMany: jest.Mock; findUnique: jest.Mock; create: jest.Mock; count: jest.Mock; groupBy: jest.Mock };
     v1ChatRoomParticipant: { create: jest.Mock; findUnique: jest.Mock; findMany: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
-    v1Notification: { createMany: jest.Mock };
+    v1Notification: { createMany: jest.Mock; updateMany: jest.Mock };
+    v1StatusChangeLog: { create: jest.Mock };
     v1NotificationPreference: { findMany: jest.Mock };
     v1TeamContact: { findFirst: jest.Mock; updateMany: jest.Mock };
     v1TeamMembership: { findFirst: jest.Mock };
@@ -54,8 +55,9 @@ describe('ChatService — team_contact', () => {
     prisma = {
       v1ChatRoom: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1ChatMessage: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), count: jest.fn().mockResolvedValue(0), groupBy: jest.fn().mockResolvedValue([]) },
-      v1ChatRoomParticipant: { create: jest.fn(), findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn(), updateMany: jest.fn() },
-      v1Notification: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1ChatRoomParticipant: { create: jest.fn(), findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      v1Notification: { createMany: jest.fn().mockResolvedValue({ count: 0 }), updateMany: jest.fn().mockResolvedValue({ count: 3 }) },
+      v1StatusChangeLog: { create: jest.fn().mockResolvedValue({}) },
       v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
       v1TeamContact: { findFirst: jest.fn().mockResolvedValue({ fromTeamId: 'A', toTeamId: 'B' }), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1TeamMembership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership-1' }) },
@@ -178,5 +180,39 @@ describe('ChatService — team_contact', () => {
 
     expect(result.items[0].teamContact).toMatchObject({ mySide: 'to' });
     expect(result.items[0].linkedTarget).toMatchObject({ route: '/teams/A' });
+  });
+
+  // 컨택의 수락·거절은 이 방 안에서만 한다 — 컨택이 끝나기 전에 나가면 받는 팀 운영진이 그 컨택을 처리할 곳을 잃는다.
+  const PAST = new Date(Date.now() - 1000);
+  describe.each([
+    ['요청 중(requested)', 'requested', undefined, false],
+    ['수락됨(accepted)', 'accepted', undefined, false],
+    ['거절됨(declined)', 'declined', undefined, true],
+    ['철회됨(withdrawn)', 'withdrawn', undefined, true],
+    ['만료됨(expired)', 'expired', undefined, true],
+    ['요청 중인데 만료 시각이 지남', 'requested', PAST, true],
+  ] as const)('컨택 방 나가기 — %s', (_label, status, expiresAt, leavable) => {
+    it(leavable ? 'detail 이 canLeave 를 열고, leave 가 참여를 끝내며 이 방의 알림을 모두 읽음 처리한다' : 'detail 이 canLeave=false 를 알리고, leave 는 409 TEAM_CONTACT_ACTIVE 로 아무것도 바꾸지 않는다', async () => {
+      prisma.v1ChatRoom.findFirst.mockResolvedValue(makeRoom(status, expiresAt));
+
+      const detail = await service.detail(userU1, 'room-1');
+      expect(detail).toMatchObject(leavable
+        ? { canLeave: true, leaveBlockedReason: null }
+        : { canLeave: false, leaveBlockedReason: 'TEAM_CONTACT_ACTIVE' });
+
+      if (leavable) {
+        await expect(service.leave(userU1, 'room-1', {})).resolves.toMatchObject({ roomId: 'room-1', status: 'left' });
+        // The contact's own notifications share this target and no longer need a separate guard: the contact is over.
+        expect(prisma.v1Notification.updateMany).toHaveBeenCalledWith({
+          where: { recipientUserId: 'u1', targetType: 'chat', targetId: 'room-1', readAt: null },
+          data: { readAt: expect.any(Date) },
+        });
+      } else {
+        await expect(service.leave(userU1, 'room-1', {})).rejects.toMatchObject({ response: { code: 'TEAM_CONTACT_ACTIVE' } });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.v1ChatRoomParticipant.updateMany).not.toHaveBeenCalled();
+        expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+      }
+    });
   });
 });

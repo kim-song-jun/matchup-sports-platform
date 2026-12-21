@@ -238,6 +238,8 @@ describe('ChatRoomPageClient', () => {
         title: 'Read test',
         linkedTarget: { type: 'team', id: 'team-1', title: 'Test team', route: '/teams/team-1' },
         composer: { canSend: true, blockedReason: null },
+        canLeave: true,
+        leaveBlockedReason: null,
         me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
         participants: [],
       },
@@ -449,6 +451,8 @@ describe('ChatRoomPageClient', () => {
         title: '(QA0929) 마포 주말 리그 1주차',
         linkedTarget: { type: 'team_match', id: 'tm-1', title: '(QA0929) 마포 주말 리그 1주차', route: '/team-matches/tm-1' },
         composer: { canSend: true, blockedReason: null },
+        canLeave: true,
+        leaveBlockedReason: null,
         me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
         participants: [],
       },
@@ -478,6 +482,8 @@ describe('ChatRoomPageClient', () => {
           roomId: 'room-h',
           status: 'active',
           composer: { canSend: true, blockedReason: null },
+          canLeave: true,
+          leaveBlockedReason: null,
           me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
           participants: [],
           ...overrides,
@@ -545,6 +551,8 @@ describe('ChatRoomPageClient', () => {
         title: '취소된 매치',
         linkedTarget: { type: 'match', id: 'm-2', title: '취소된 매치', route: '/matches/m-2' },
         composer: { canSend: false, blockedReason: 'MATCH_CANCELLED' },
+        canLeave: true,
+        leaveBlockedReason: null,
       });
 
       const { container } = renderWithClient(<ChatRoomPageClient roomId="room-h" />, seedViewer);
@@ -564,6 +572,8 @@ describe('ChatRoomPageClient', () => {
         title: 'Timestamp test',
         linkedTarget: { type: 'team', id: 'team-1', title: 'Test team', route: '/teams/team-1' },
         composer: { canSend: true, blockedReason: null },
+        canLeave: true,
+        leaveBlockedReason: null,
         me: {
           participantId: 'participant-me',
           status: 'active',
@@ -702,6 +712,8 @@ describe('ChatRoomPageClient — 입장 전 대화 안내 (H2)', () => {
       roomId: 'room-1', roomType, status: 'active', title: '성수 풋살 크루', teamContact: null,
       linkedTarget: { type: 'team', id: 'team-1', title: '성수 풋살 크루', route: '/teams/team-1' },
       composer: { canSend: true, blockedReason: null },
+      canLeave: true,
+      leaveBlockedReason: null,
       me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
       participants: [],
     };
@@ -757,6 +769,8 @@ function contactRoomDetail(status: 'requested' | 'accepted' | 'declined', mySide
     },
     linkedTarget: { type: 'team_contact' as const, id: 'contact-1', title: '가팀', route: '/teams/team-a' },
     composer: { canSend: true, blockedReason: null },
+    canLeave: true,
+    leaveBlockedReason: null,
     me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
     participants: [],
   };
@@ -1490,6 +1504,8 @@ describe('ChatRoomPageClient — 읽기 전용 매치 방', () => {
     teamContact: null,
     linkedTarget: { type: 'match' as const, id: 'm-1', title: '수요일 풋살', route: '/matches/m-1' },
     composer,
+    canLeave: true,
+    leaveBlockedReason: null,
     me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
     participants: [],
   });

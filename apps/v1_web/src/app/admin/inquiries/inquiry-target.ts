@@ -1,5 +1,5 @@
 import { REPORT_TARGET_ID_PATTERN } from '@/lib/report-target';
-import type { V1InquiryRelatedType } from '@/types/api';
+import type { V1AdminRelatedReview, V1InquiryRelatedType } from '@/types/api';
 
 const ADMIN_TARGET_ROUTES: Partial<Record<V1InquiryRelatedType, { label: string; path: string }>> = {
   user: { label: '사용자', path: '/admin/users' },
@@ -25,4 +25,15 @@ export function inquiryTargetReference(
 ): { label: string; id: string } | null {
   if (relatedType !== 'review' || !relatedId || !REPORT_TARGET_ID_PATTERN.test(relatedId)) return null;
   return { label: '후기', id: relatedId };
+}
+
+/** 신고된 후기를 쓴 사용자·팀의 어드민 상세 링크. 식별자가 경로로 쓸 수 없는 글자를 가지면 그 링크만 뺀다. */
+export function reviewAuthorLinks(review: V1AdminRelatedReview | null): { label: string; href: string }[] {
+  if (!review) return [];
+  const user = inquiryTargetLink('user', review.reviewerUser.userId);
+  const team = review.reviewerTeam ? inquiryTargetLink('team', review.reviewerTeam.teamId) : null;
+  return [
+    ...(user ? [{ label: `후기 작성자 ${review.reviewerUser.name ?? '이름 없음'}`, href: user.href }] : []),
+    ...(team && review.reviewerTeam ? [{ label: `후기 작성 팀 ${review.reviewerTeam.name}`, href: team.href }] : []),
+  ];
 }

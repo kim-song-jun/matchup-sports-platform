@@ -11,7 +11,8 @@ function setup() {
     findUniqueOrThrow: jest.fn() });
   const prisma = { v1User: delegate(), v1Team: delegate(), v1Inquiry: delegate(), v1StatusChangeLog: delegate(),
     v1TeamJoinApplication: delegate(), v1TeamMatch: delegate(), v1MatchParticipant: delegate(),
-    v1TournamentRegistration: delegate(), v1ParticipantIdentityLinkCurrent: delegate(), v1GameResultParticipant: delegate() };
+    v1TournamentRegistration: delegate(), v1ParticipantIdentityLinkCurrent: delegate(), v1GameResultParticipant: delegate(),
+    v1PostEventReview: delegate() };
   const admins = { getActiveAdmin: jest.fn().mockResolvedValue({ id: 'admin-record', userId: 'admin' }) };
   return { prisma, admins, service: new AdminEntityOperationsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService) };
 }
@@ -55,6 +56,39 @@ describe('AdminEntityOperationsService', () => {
     expect(result.items.map((item) => item.description)).toEqual(['본인 작성 · 처리 완료', '대상 관련']);
     expect(result.pageInfo).toEqual({ page: 1, pageSize: 10, total: 11, hasNext: true });
     expect(result.items[1].href).toBe('/admin/inquiries/reported');
+  });
+
+  describe('review reports reach the author through the reviews they wrote', () => {
+    const reviewReport = { id: 'review-report', title: '후기 신고', userId: 'reporter', status: 'received', category: 'report',
+      relatedType: 'review', createdAt: NOW, closedAt: null };
+
+    it.each([
+      ['users', { reviewerUserId: 'target' }, { reviewerUserId: 'target' }],
+      ['teams', { reviewerTeamId: 'target' }, { reviewerTeamId: 'target' }],
+    ] as const)('%s: looks up the reviews written by that account and matches inquiries on those ids', async (entity, reviewWhere) => {
+      const { service, prisma } = setup();
+      prisma.v1PostEventReview.findMany.mockResolvedValue([{ id: 'review-1' }, { id: 'review-2' }]);
+      prisma.v1Inquiry.findMany.mockResolvedValue([reviewReport]);
+      prisma.v1Inquiry.count.mockResolvedValue(1);
+
+      const result = await service.list('admin', entity, 'target', 'inquiries', 1);
+
+      expect(prisma.v1PostEventReview.findMany).toHaveBeenCalledWith({ where: reviewWhere, select: { id: true } });
+      const where = prisma.v1Inquiry.findMany.mock.calls[0][0].where;
+      expect(where.OR).toContainEqual({ relatedType: 'review', relatedId: { in: ['review-1', 'review-2'] } });
+      expect(prisma.v1Inquiry.count).toHaveBeenCalledWith({ where });
+      expect(result.items).toEqual([expect.objectContaining({ id: 'review-report', href: '/admin/inquiries/review-report', description: '작성한 후기 관련' })]);
+    });
+
+    it('adds no review clause when the account wrote no reviews, and keeps the existing user/team clauses', async () => {
+      const { service, prisma } = setup();
+      await service.list('admin', 'users', 'target', 'inquiries', 1);
+      await service.list('admin', 'teams', 'target', 'inquiries', 1);
+
+      const [userWhere, teamWhere] = prisma.v1Inquiry.findMany.mock.calls.map((call: any[]) => call[0].where);
+      expect(userWhere.OR).toEqual([{ userId: 'target' }, { relatedType: 'user', relatedId: 'target' }]);
+      expect(teamWhere.OR).toEqual([{ reportedTeamId: 'target' }, { relatedType: 'team', relatedId: 'target' }]);
+    });
   });
 
   it('links league and tournament fixtures to their admin surface, with away matches included', async () => {

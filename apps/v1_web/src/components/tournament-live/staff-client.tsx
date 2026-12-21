@@ -237,7 +237,7 @@ function TournamentFieldsSection({
                         onChange={(e) => setEditingName(e.target.value)}
                         maxLength={120}
                         disabled={updateField.isPending}
-                        className="min-h-[44px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
+                        className="min-h-[44px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 tm-field-text text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
                       />
                       <AdminButton
                         type="submit"

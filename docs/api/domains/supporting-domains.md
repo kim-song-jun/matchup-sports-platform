@@ -137,6 +137,7 @@
   - `relatedType?`: `match | team | team_match | tournament | registration | payment | user | team_contact | review`
   - `relatedId?`: string, max 80. For `relatedType=review` it is the review id (`reviewId` of the received-review item the reporter reported).
 - If `relatedType` is provided, `relatedId` is required. If `relatedId` is provided, `relatedType` is required.
+- `relatedType=review` is accepted only from the person the review is about: `targetUserId` equals the caller, or the caller is an active member of `targetTeamId`. Any other review id, including an id that does not exist, returns `400 INVALID_INQUIRY_RELATED_TARGET` (`내가 받은 후기만 신고할 수 있어요.`).
 
 ### Response Contract
 
@@ -146,6 +147,7 @@
 - `status`: `received | reviewing | answered | closed`.
 - List response is cursor-shaped: `{ items, pageInfo: { nextCursor, hasNext } }`.
 - Detail response may include `replies`: `{ replyId, adminName, adminRole, body, createdAt, updatedAt }[]`.
+- Admin detail also carries `relatedReview` (`null` unless `relatedType=review` and the review still exists): `{ reviewId, reviewerUser: { userId, name }, reviewerTeam: { teamId, name } | null }`, so the admin can open the author's user/team page. `reportedTeam` stays `null` for review reports.
 - Admin list item fields: `inquiryId`, `userId`, `requesterName`, `requesterEmail`, `category`, `title`, `status`, `relatedType`, `relatedId`, `replyCount`, `createdAt`, `updatedAt`, `closedAt`.
 - `ReplyInquiryDto`: `body` string, max 2000.
 - `ChangeInquiryStatusDto`: `status` plus optional `reason` string, max 500.

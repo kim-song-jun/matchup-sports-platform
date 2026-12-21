@@ -27,7 +27,7 @@ import {
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractOperatorErrorMessage } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';
-import { inquiryTargetLink, inquiryTargetReference } from '../inquiry-target';
+import { inquiryTargetLink, inquiryTargetReference, reviewAuthorLinks } from '../inquiry-target';
 import type { V1AdminReportedTeamSummary, V1InquiryCategory, V1InquiryStatus } from '@/types/api';
 
 const STATUS_LABEL: Record<V1InquiryStatus, string> = {
@@ -421,6 +421,7 @@ export default function AdminInquiryDetailPage() {
   const purged = Boolean(inquiry.purgedAt);
   const targetLink = inquiryTargetLink(inquiry.relatedType, inquiry.relatedId);
   const targetReference = inquiryTargetReference(inquiry.relatedType, inquiry.relatedId);
+  const reviewLinks = reviewAuthorLinks(inquiry.relatedReview);
   const canEditInquiry = canWrite && !purged;
 
   return (
@@ -492,6 +493,15 @@ export default function AdminInquiryDetailPage() {
                 {inquiry.category === 'report' ? '신고 대상' : '연결된'} {targetReference.label}{' '}
                 <span className="select-all font-mono text-[var(--text-body)]">{targetReference.id}</span>
               </p>
+            ) : null}
+            {reviewLinks.length ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {reviewLinks.map((link) => (
+                  <AdminLinkButton key={link.href} href={link.href} variant="subtle" size="sm" icon={<ArrowUpRight size={14} aria-hidden="true" />}>
+                    {link.label} 열기
+                  </AdminLinkButton>
+                ))}
+              </div>
             ) : null}
 
             {inquiry.purgedAt ? (

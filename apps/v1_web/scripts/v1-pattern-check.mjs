@@ -153,7 +153,7 @@ function checkMobileInputFontSize() {
   for (const { file, line, reason } of findSmallPhoneTextFields({ cssFiles, tsxFiles, tokens })) {
     violations.push(
       `[폰 폭 입력 글자 16px 미만] ${file}:${line}: ${reason} — iOS 가 포커스 때 화면을 확대한다. ` +
-        'Tailwind 는 text-[length:var(--font-size-input)], tm-* 클래스는 globals.css 의 폰 폭 블록(.tm-field-text 포함)에 올릴 것',
+        '폰 폭에서만 16px 로 올릴 것 — Tailwind 는 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] 처럼 md: 로 데스크톱 크기를 되돌리고, tm-* 클래스는 globals.css 의 폰 폭 블록(.tm-field-text 포함)에 넣는다. 인라인 fontSize 는 폰 폭만 따로 줄 수 없으니 클래스로 옮길 것',
     );
   }
 }

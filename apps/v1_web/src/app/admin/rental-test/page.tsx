@@ -13,7 +13,7 @@ import { BOOKING_NEXT, BOOKING_STATUS_LABEL, type RentalBookingStatus } from '@/
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 /** 여는 시간은 요일마다 한 건이다. 평일·주말을 고르면 요일 수만큼 나눠 저장한다. */
 const DAY_GROUPS: Record<string, number[]> = { 평일: [1, 2, 3, 4, 5], 주말: [6, 0] };
-const INPUT = 'h-9 rounded border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-input)]';
+const INPUT = 'h-9 rounded border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)]';
 const fmtMinute = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const toMinute = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 const kstTime = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3_600_000).toISOString().slice(5, 16).replace('T', ' ');

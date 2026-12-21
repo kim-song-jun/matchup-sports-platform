@@ -192,7 +192,7 @@ export function BracketTeamTray({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="팀 검색…"
-              className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none"
             />
             <label className="flex min-h-[32px] cursor-pointer items-center gap-1.5 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
               <input

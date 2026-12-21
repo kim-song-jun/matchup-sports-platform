@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inquiryTargetLink, inquiryTargetReference } from './inquiry-target';
+import { inquiryTargetLink, inquiryTargetReference, reviewAuthorLinks } from './inquiry-target';
 
 describe('inquiryTargetLink', () => {
   it.each([
@@ -48,5 +48,30 @@ describe('inquiryTargetReference', () => {
   it('대상이 없으면 없다', () => {
     expect(inquiryTargetReference(null, null)).toBeNull();
     expect(inquiryTargetReference('review', null)).toBeNull();
+  });
+});
+
+describe('reviewAuthorLinks', () => {
+  const review = {
+    reviewId: 'review-1',
+    reviewerUser: { userId: 'user-5', name: '작성자' },
+    reviewerTeam: { teamId: 'team-3', name: '작성 FC' },
+  };
+
+  it('후기를 쓴 사용자와 팀의 어드민 상세로 잇는다', () => {
+    expect(reviewAuthorLinks(review)).toEqual([
+      { label: '후기 작성자 작성자', href: '/admin/users/user-5' },
+      { label: '후기 작성 팀 작성 FC', href: '/admin/teams/team-3' },
+    ]);
+  });
+
+  it('팀이 없으면 사용자 링크만, 후기를 못 찾았으면 링크가 없다', () => {
+    expect(reviewAuthorLinks({ ...review, reviewerTeam: null })).toEqual([{ label: '후기 작성자 작성자', href: '/admin/users/user-5' }]);
+    expect(reviewAuthorLinks(null)).toEqual([]);
+  });
+
+  it('경로로 쓸 수 없는 식별자는 그 링크만 뺀다', () => {
+    const links = reviewAuthorLinks({ ...review, reviewerUser: { userId: '../admin', name: null }, reviewerTeam: { teamId: 'team-3', name: '작성 FC' } });
+    expect(links).toEqual([{ label: '후기 작성 팀 작성 FC', href: '/admin/teams/team-3' }]);
   });
 });

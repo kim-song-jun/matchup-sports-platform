@@ -3534,12 +3534,20 @@ export type V1AdminReportedTeamRow = {
   lastReportedAt: string | null;
 };
 
+/** 후기 신고(`relatedType: 'review'`)의 후기를 쓴 쪽 — 어드민이 작성자 상세로 가는 링크용. 후기가 없어졌으면 문의의 relatedReview 가 null 이다. */
+export type V1AdminRelatedReview = {
+  reviewId: string;
+  reviewerUser: { userId: string; name: string | null };
+  reviewerTeam: { teamId: string; name: string } | null;
+};
+
 export type V1AdminInquiryDetail = V1AdminInquiryRow & {
   body: string;
   contact: string | null;
   replies: V1AdminInquiryReply[];
-  /** 신고(`category: 'report'`) 문의만 채워진다 — 그 외 문의·대상 팀 조회 실패 시 null. */
+  /** 신고(`category: 'report'`) 문의만 채워진다 — 그 외 문의·대상 팀 조회 실패 시 null. 후기 신고에는 대상 팀을 정하지 않아 항상 null 이다. */
   reportedTeam: V1AdminReportedTeamSummary | null;
+  relatedReview: V1AdminRelatedReview | null;
 };
 
 export type V1AdminInquiryReplyPayload = {

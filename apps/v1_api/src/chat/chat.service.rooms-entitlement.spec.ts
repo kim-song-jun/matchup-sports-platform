@@ -397,6 +397,14 @@ describe('ChatService.rooms ended-match section', () => {
     expect(unsectioned.items).toHaveLength(8);
   });
 
+  it('keeps sizing the ended group when the active cursor points at a room that has since ended', async () => {
+    const { service } = await world(sectionRooms());
+
+    const page = await service.rooms(viewer, { section: 'active', cursor: 'completed-quiet' });
+
+    expect(page).toEqual({ items: [], pageInfo: { hasNext: false, nextCursor: null }, endedCount: 3 });
+  });
+
   it('brings an ended room back to the active list as soon as a new message arrives', async () => {
     const rooms = sectionRooms();
     const { service } = await world(rooms);

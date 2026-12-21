@@ -8,7 +8,7 @@ import { isTransientFailure, v1Get } from '@/lib/api-client';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
 import { insertIntoNewestChatPage, isChatMessagePages, rereadChatPages, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
 import { canChatCatchUp, recordChatFullRead, requestChatCatchUp } from '@/lib/chat-catch-up';
-import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
+import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatRoomList, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
 const MAX_RECENT_CHAT_MESSAGES = 100;
@@ -137,10 +137,15 @@ export function isChatListKey(queryKey: readonly unknown[]): boolean {
     || (queryKey.length === root.length + 2 && queryKey[root.length] === 'list' && typeof queryKey[root.length + 1] === 'object');
 }
 
-/** The "ended matches" group's list: a message starts a new quiet period, so it can only take a room out of it. */
-function isEndedSectionKey(queryKey: readonly unknown[]): boolean {
+/** The section a room-list read asked for; a message starts a new quiet period, so it can only take a room out of `ended`. */
+function listSection(queryKey: readonly unknown[]): unknown {
   const filters = queryKey[v1Keys.chatRooms().length + 1];
-  return typeof filters === 'object' && filters !== null && 'section' in filters && filters.section === 'ended';
+  return typeof filters === 'object' && filters !== null && 'section' in filters ? filters.section : undefined;
+}
+
+function listRoomType(queryKey: readonly unknown[]): unknown {
+  const filters = queryKey[v1Keys.chatRooms().length + 1];
+  return typeof filters === 'object' && filters !== null && 'roomType' in filters ? filters.roomType : undefined;
 }
 
 export function invalidateV1ChatMessageQueries(
@@ -227,11 +232,13 @@ function hasUrlSecret(content: string): boolean {
 function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMessageIdentity, event: ChatMessageEvent | null): void {
   const viewerId = queryClient.getQueryData<V1AuthMe>(v1Keys.authMe())?.user?.id;
   const fallback = new Set<Query>();
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() })) {
-    if (!isChatListKey(query.queryKey)) continue;
-    const data = query.state.data;
-    const room = isCursorPage<V1ChatRoom>(data) ? data.items.find((item) => item.roomId === identity.roomId) : undefined;
-    if (isEndedSectionKey(query.queryKey)) {
+  const lists = queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() }).filter((query) => isChatListKey(query.queryKey));
+  const roomIn = (query: Query) => (isCursorPage<V1ChatRoom>(query.state.data) ? query.state.data.items.find((item) => item.roomId === identity.roomId) : undefined);
+  // The row as the expanded "ended" group holds it: it moves to the matching active lists below without waiting for a read.
+  const leaving = lists.filter((query) => listSection(query.queryKey) === 'ended').map(roomIn).find((found) => found !== undefined);
+  for (const query of lists) {
+    const room = roomIn(query);
+    if (listSection(query.queryKey) === 'ended') {
       if (!room) continue;
       if (hasSettledData(query)) {
         queryClient.setQueryData<CursorPage<V1ChatRoom>>(
@@ -243,6 +250,23 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
         fallback.add(query);
       }
       continue;
+    }
+    const listType = listRoomType(query.queryKey);
+    if (leaving && !room && event && viewerId && hasSettledData(query)
+      && (listType === undefined || listType === leaving.roomType)
+      && !(event.messageType === 'text' && hasUrlSecret(event.content))) {
+      queryClient.setQueryData<V1ChatRoomList>(query.queryKey, (page) => page && {
+        ...page,
+        items: [
+          {
+            ...leaving,
+            lastMessage: { messageId: event.messageId, contentPreview: event.content.slice(0, 80), sentAt: event.sentAt },
+            unreadCount: leaving.unreadCount + (event.senderUserId === viewerId ? 0 : 1),
+          },
+          ...page.items,
+        ],
+        ...(page.endedCount === undefined ? {} : { endedCount: Math.max(0, page.endedCount - 1) }),
+      }, { updatedAt: query.state.dataUpdatedAt });
     }
     const previous = room?.lastMessage;
     if (!event || !viewerId || !hasSettledData(query) || !room || (event.messageType === 'text' && hasUrlSecret(event.content))

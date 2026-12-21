@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { v1Keys } from '@/lib/query-keys';
 import type { V1ChatRoom } from '@/types/api';
 import { ChatListPageClient } from './community-api-clients';
 
@@ -32,6 +33,7 @@ const server$ = {
   endedPageSize: 50,
   endedFailure: false,
   endedGate: null as Promise<void> | null,
+  activeGate: null as Promise<void> | null,
   reads: [] as string[],
 };
 
@@ -57,6 +59,7 @@ const server = setupServer(
       const start = cursor ? all.findIndex((item) => item.roomId === cursor) + 1 : 0;
       return page(all.slice(start, start + server$.endedPageSize), start + server$.endedPageSize < all.length);
     }
+    await server$.activeGate;
     return page(ofType(server$.active), false, section === 'active' ? { endedCount: ofType(server$.ended).length } : {});
   }),
 );
@@ -65,7 +68,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
-  Object.assign(server$, { endedPageSize: 50, endedFailure: false, endedGate: null, reads: [] });
+  Object.assign(server$, { endedPageSize: 50, endedFailure: false, endedGate: null, activeGate: null, reads: [] });
   server$.active = [room('live1'), room('live2')];
   server$.ended = [room('old1'), room('old2'), room('old3')];
 });
@@ -78,6 +81,7 @@ afterEach(() => {
 
 async function mountList() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  client.setQueryData(v1Keys.authMe(), { user: { id: 'viewer' } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { container } = render(<ChatListPageClient />, { wrapper });
   const element = container.querySelector('.tm-chat-mobile-pane');
@@ -236,9 +240,11 @@ describe('chat list: ended match group', () => {
     await pane.findByRole('heading', { name: '끝난 매치 3' });
     fireEvent.click(inGroup().getByRole('button', { name: '펼치기' }));
     await waitFor(() => expect(inGroup().getAllByRole('link')).toHaveLength(3));
-    // The group's own read is stuck, so only the cached page can take the room out at once.
+    // Both reads are stuck, so only the cached pages can move the room at once.
     let release = () => {};
-    server$.endedGate = new Promise<void>((resolve) => { release = resolve; });
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    server$.endedGate = held;
+    server$.activeGate = held;
     // The server moves the room: a new message ends its quiet period.
     const moved = { ...room('old2'), lastMessage: { messageId: 'new-1', contentPreview: '후기 올렸어요', sentAt: '2026-12-22T01:00:00.000Z' }, unreadCount: 1 };
     server$.ended = server$.ended.filter((item) => item.roomId !== 'old2');
@@ -255,6 +261,9 @@ describe('chat list: ended match group', () => {
     const liveLink = pane.getByRole('link', { name: /방 old2/ });
     expect(group()?.contains(liveLink)).toBe(false);
     expect(pane.getAllByRole('link', { name: /방 old2/ })).toHaveLength(1);
+    // It heads the live list with the new message and counts as unread, and a room of another type is not touched.
+    expect(pane.getAllByRole('link')[0]).toBe(liveLink);
+    expect(liveLink).toHaveTextContent('후기 올렸어요');
     release();
   });
 });

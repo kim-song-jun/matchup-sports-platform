@@ -274,7 +274,7 @@ export class ChatService {
     // expired-but-unflipped contact counts as archived here and in toRoomListItem/detail.
     const now = new Date();
     if (query.section && query.status === 'archived') {
-      throw validationError('section applies to the active list only', 'section');
+      throw validationError('끝난 매치로 나누는 건 진행 중인 채팅방 목록에서만 쓸 수 있어요.', 'section');
     }
     const listWhere = (section?: ChatListSection): Prisma.V1ChatRoomWhereInput => ({
       ...(query.roomType === 'match' ? { matchId: { not: null } } : {}),
@@ -298,21 +298,22 @@ export class ChatService {
       ],
     });
     const where = listWhere(query.section);
+    // Sizes the collapsed "ended" group under the active list without loading its rooms; every active page carries it.
+    const endedCount = async () => (query.section === 'active' ? { endedCount: await this.prisma.v1ChatRoom.count({ where: listWhere('ended') }) } : {});
     // Prisma 의 id 커서는 null 정렬 키 경계에서 행을 빠뜨릴 수 있어, 커서 방의 정렬 키로 keyset 조건을 직접 만든다.
     const cursor = query.cursor
       ? await this.prisma.v1ChatRoom.findFirst({ where: { AND: [where, { id: query.cursor }] }, select: { id: true, lastMessageAt: true, createdAt: true } })
       : null;
     // 목록에서 사라진 커서(숨김·퇴장)는 처음부터 다시 돌지 않고 끝으로 취급한다.
-    if (query.cursor && !cursor) return { items: [], pageInfo: { nextCursor: null, hasNext: false } };
-    const [rooms, endedCount] = await Promise.all([
+    if (query.cursor && !cursor) return { items: [], pageInfo: { nextCursor: null, hasNext: false }, ...(await endedCount()) };
+    const [rooms, ended] = await Promise.all([
       this.prisma.v1ChatRoom.findMany({
         where: cursor ? { AND: [where, afterRoomCursor(cursor)] } : where,
         orderBy: ROOM_LIST_ORDER,
         take: limit + 1,
         select: roomListSelect(user.id),
       }),
-      // Sizes the collapsed "ended" group under the active list without loading its rooms.
-      query.section === 'active' ? this.prisma.v1ChatRoom.count({ where: listWhere('ended') }) : undefined,
+      endedCount(),
     ]);
     const pageItems = rooms.slice(0, limit);
     const hasNext = rooms.length > limit;
@@ -320,7 +321,7 @@ export class ChatService {
     return {
       items: await this.toRoomListItems(pageItems, user.id, now),
       pageInfo: { nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null, hasNext },
-      ...(endedCount === undefined ? {} : { endedCount }),
+      ...ended,
     };
   }
 

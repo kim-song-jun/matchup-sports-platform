@@ -8,7 +8,7 @@ import { V1ApiError } from '@/lib/api-client';
 import { olderChatPageCursor, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
 import { chatMessagesPage } from '@/test/msw/handlers';
 import { chatShareCardFixture, chatShareRoomSnapshot, legacyChatShareCardFixture } from '@/test/msw/chat-share-cards';
-import type { CursorPage, V1ChatMessage, V1ChatRoom } from '@/types/api';
+import type { CursorPage, V1ChatMessage, V1ChatRoom, V1ChatRoomList } from '@/types/api';
 
 const listeners: Record<string, (payload: unknown) => void> = {};
 const mockSocket = {
@@ -833,6 +833,36 @@ describe('chat:message 를 캐시에 바로 반영', () => {
       expect(ids()).toEqual(['room-2']);
       expect(reads()).toBe(1);
       cleanup();
+    });
+
+    it('새 메시지가 온 방은 맞는 종류의 진행 중 목록 맨 위로 옮기고 묶음 개수를 줄인다(다른 종류 목록은 그대로)', async () => {
+      const { useV1ChatListSocket } = await import('./use-v1-realtime-socket');
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+      queryClient.setQueryData(v1Keys.authMe(), { user: { id: me.userId } });
+      const page = (items: V1ChatRoom[], endedCount: number) => ({ items, nextCursor: null, endedCount });
+      const keyOf = (filters: object) => [...v1Keys.chatRooms(), 'list', filters];
+      const matchRoom: V1ChatRoom = { ...roomItem('room-1', 0, 'b-0', '2026-12-10T10:00:00.000Z'), roomType: 'match' };
+      const live = roomItem('room-9', 0, 'z-0', '2026-12-20T09:00:00.000Z');
+      queryClient.setQueryData(endedKey, page([matchRoom], 1));
+      queryClient.setQueryData(keyOf({ section: 'active', limit: 50 }), page([live], 3));
+      queryClient.setQueryData(keyOf({ roomType: 'match', section: 'active', limit: 50 }), page([], 1));
+      queryClient.setQueryData(keyOf({ roomType: 'team', section: 'active', limit: 50 }), page([live], 5));
+      queryClient.setQueryData(keyOf({ limit: 50 }), { items: [live], nextCursor: null });
+      const { unmount } = renderHook(() => useV1ChatListSocket(), { wrapper: createWrapper(queryClient) });
+      const read = (filters: object) => queryClient.getQueryData<V1ChatRoomList>(keyOf(filters));
+
+      listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z', { content: '후기 올렸어요' }));
+
+      const moved = { unreadCount: 1, lastMessage: { messageId: 'b-1', contentPreview: '후기 올렸어요', sentAt: '2026-12-20T10:01:00.000Z' } };
+      expect(read({ section: 'active', limit: 50 })).toMatchObject({ endedCount: 2 });
+      expect(read({ section: 'active', limit: 50 })?.items.map((item) => item.roomId)).toEqual(['room-1', 'room-9']);
+      expect(read({ section: 'active', limit: 50 })?.items[0]).toMatchObject(moved);
+      expect(read({ roomType: 'match', section: 'active', limit: 50 })).toMatchObject({ endedCount: 0, items: [moved] });
+      expect(read({ limit: 50 })?.items.map((item) => item.roomId)).toEqual(['room-1', 'room-9']);
+      expect(read({ roomType: 'team', section: 'active', limit: 50 })).toMatchObject({ endedCount: 5 });
+      expect(read({ roomType: 'team', section: 'active', limit: 50 })?.items.map((item) => item.roomId)).toEqual(['room-9']);
+      unmount();
+      queryClient.clear();
     });
   });
 });

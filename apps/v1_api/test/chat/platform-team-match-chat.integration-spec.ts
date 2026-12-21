@@ -75,6 +75,20 @@ describe('platform team match chat with PostgreSQL', () => {
     await send(ids.b).expect(201);
   });
 
+  it('seats the operator again on a row left earlier with a pin and mute — clean — and leaves the other members\' settings alone', async () => {
+    const mutedUntil = new Date('2999-01-01T00:00:00Z');
+    const where = (userId: string) => ({ chatRoomId_userId: { chatRoomId: roomId, userId } });
+    await prisma.v1ChatRoomParticipant.update({ where: where(ids.outsider), data: { status: 'left', leftAt: new Date(), pinnedAt: new Date(), mutedUntil } });
+    await prisma.v1ChatRoomParticipant.update({ where: where(ids.b), data: { pinnedAt: new Date(), mutedUntil } });
+
+    await prisma.$transaction((tx) => ensurePlatformTeamMatchChat(tx, matchId));
+
+    expect(await prisma.v1ChatRoomParticipant.findUniqueOrThrow({ where: where(ids.outsider) }))
+      .toMatchObject({ status: 'active', leftAt: null, pinnedAt: null, mutedUntil: null });
+    expect(await prisma.v1ChatRoomParticipant.findUniqueOrThrow({ where: where(ids.b) }))
+      .toMatchObject({ status: 'active', mutedUntil, pinnedAt: expect.any(Date) });
+  });
+
   it('backfills missing rooms twice without changing existing history, preferences or team exits', async () => {
     const original = await prisma.v1ChatRoom.findUniqueOrThrow({ where: { id: roomId } });
     const messages = await prisma.v1ChatMessage.count({ where: { chatRoomId: roomId } });

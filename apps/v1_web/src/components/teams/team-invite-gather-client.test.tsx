@@ -25,22 +25,36 @@ const LINK = `/api/v1/teams/${teamId}/invite-link`;
 
 let server: ReturnType<typeof setupServer>;
 let mock: ReturnType<typeof createV1TeamInviteLinkMswHandlers>;
+/** 보낸 초대·지난 초대 목록 — 테스트마다 start() 가 비운다. */
+let invitationList: { items: unknown[]; pastItems: unknown[] } = { items: [], pastItems: [] };
+const invitation = (id: string, name: string) => ({
+  invitationId: id, teamId, invitedUserId: `u-${id}`, status: 'pending', message: null, createdAt: '2026-10-01T06:24:58.000Z',
+  invitedUser: { userId: `u-${id}`, displayName: name, profileImageUrl: null },
+});
+
+/** true 면 멤버 수가 정원(24)과 같아진다. 테스트마다 start() 가 되돌린다. */
+let teamFull = false;
 
 function teamDetail(role: string) {
   return {
     teamId,
     name: teamName,
-    memberCount: 1,
+    memberCount: teamFull ? 24 : 1,
     profile: { memberGoalCount: 24, logoUrl: null },
     viewer: { role, membershipId: 'mem-me', joinState: role === 'none' ? 'none' : 'member', canRequestJoin: false, disabledReason: null, manageRoute: null },
   };
 }
 
-function start(role: string, init: Parameters<typeof createV1TeamInviteLinkMswHandlers>[0] = {}) {
+function start(role: string, init: Parameters<typeof createV1TeamInviteLinkMswHandlers>[0] = {}, invitations: typeof invitationList = { items: [], pastItems: [] }) {
+  invitationList = invitations;
+  teamFull = false;
   mock = createV1TeamInviteLinkMswHandlers(init);
   server = setupServer(
     http.get(`*/api/v1/teams/${teamId}`, () => HttpResponse.json({ status: 'success', data: teamDetail(role) })),
     ...mock.handlers,
+    http.get(`*/api/v1/teams/${teamId}/invitations`, () =>
+      HttpResponse.json({ status: 'success', data: { teamId, ...invitationList }, timestamp: '2026-10-01T00:00:00.000Z' }),
+    ),
     http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
   );
   server.listen({ onUnhandledRequest: 'error' });
@@ -495,5 +509,129 @@ describe('여러 명 초대', () => {
         if (offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
       }
     });
+  });
+});
+
+describe('보낸 초대', () => {
+  it('보낸 초대가 없으면 빈 안내를, 있으면 「초대 중」 카드와 지난 초대(끝난 이유)를 링크·여러 명 초대 아래에 보여 준다', async () => {
+    start('owner');
+    const { unmount } = renderPage();
+    expect(await screen.findByText('보낸 초대가 없어요')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: '지난 초대' })).toBeNull();
+    unmount();
+    server.close();
+
+    start('owner', undefined, {
+      items: [invitation('inv-a', '김도윤')],
+      pastItems: [
+        { ...invitation('inv-d', '선수17'), status: 'declined', closedAt: '2026-09-29T15:00:00Z' },
+        { ...invitation('inv-c', '선수18'), status: 'cancelled', closedAt: '2026-09-28T15:00:00Z' },
+      ],
+    });
+    renderPage();
+
+    const card = (await screen.findByRole('button', { name: '김도윤님 초대 취소' })).closest('.tm-invitation-card') as HTMLElement;
+    expect(within(card).getByText('초대 중')).toBeInTheDocument();
+    expect(within(card).getByText('10/1 (목) 15:24 초대')).toBeInTheDocument();
+    const past = screen.getByRole('list', { name: '지난 초대' });
+    expect(within(past).getByText('선수17')).toBeInTheDocument();
+    expect(within(past).getByText('거절')).toBeInTheDocument();
+    expect(within(past).getByText('취소')).toBeInTheDocument();
+    // 끝난 초대는 되돌릴 수 없다 — 취소 버튼이 없다.
+    expect(within(past).queryByRole('button')).toBeNull();
+  });
+
+  it('초대 취소는 확인 창에서 동의해야 서버로 가고, 이미 눌린 카드만 잠기며 성공하면 안내를 띄운다', async () => {
+    const user = userEvent.setup();
+    const cancelled: string[] = [];
+    start('owner', undefined, { items: [invitation('inv-a', '김도윤'), invitation('inv-b', '박서준')], pastItems: [] });
+    server.use(http.post(`*/api/v1/teams/${teamId}/invitations/:invitationId/cancel`, ({ params }) => {
+      cancelled.push(String(params.invitationId));
+      return HttpResponse.json({ status: 'success', data: { invitationId: params.invitationId, status: 'cancelled' } });
+    }));
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: '김도윤님 초대 취소' }));
+    let dialog = await screen.findByRole('dialog', { name: '초대 취소' });
+    await user.click(within(dialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '초대 취소' })).not.toBeInTheDocument());
+    expect(cancelled).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: '김도윤님 초대 취소' }));
+    dialog = await screen.findByRole('dialog', { name: '초대 취소' });
+    await user.click(within(dialog).getByRole('button', { name: '초대 취소' }));
+    await waitFor(() => expect(cancelled).toEqual(['inv-a']));
+    expect(await screen.findByText('김도윤님에 대한 초대를 취소했어요')).toBeInTheDocument();
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null }, { status: 500 }) },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error() },
+  ])('초대 취소가 $label 로 실패하면 오류 줄을 보여 주고 다시 누를 수 있다', async ({ respond }) => {
+    const user = userEvent.setup();
+    start('owner', undefined, { items: [invitation('inv-a', '김도윤')], pastItems: [] });
+    server.use(http.post(`*/api/v1/teams/${teamId}/invitations/inv-a/cancel`, respond));
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: '김도윤님 초대 취소' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '초대 취소' })).getByRole('button', { name: '초대 취소' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '김도윤님 초대 취소' })).toBeEnabled());
+  });
+
+  it('초대 취소가 활동 정보 게이트에 막히면 창만 뜨고, 창을 닫은 화면에는 오류 줄이 없다', async () => {
+    const user = userEvent.setup();
+    start('owner', undefined, { items: [invitation('inv-a', '김도윤')], pastItems: [] });
+    server.use(http.post(`*/api/v1/teams/${teamId}/invitations/inv-a/cancel`, () =>
+      HttpResponse.json({ status: 'error', statusCode: 403, code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] } }, { status: 403 })));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamInviteGatherPageClient teamId={teamId} />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: '김도윤님 초대 취소' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '초대 취소' })).getByRole('button', { name: '초대 취소' }));
+    const gate = await screen.findByRole('dialog', { name: '1가지가 더 필요해요' });
+    await user.click(within(gate).getByRole('button', { name: '다음에 할게요' }));
+
+    expect(screen.queryByText('활동하려면 정보를 먼저 입력해 주세요.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '김도윤님 초대 취소' })).toBeEnabled());
+  });
+});
+
+describe('정원이 다 찬 팀', () => {
+  it('배너와 함께 링크·여러 명 초대를 잠그고, 링크는 만들지 않는다', async () => {
+    start('owner', { link: { teamId, status: 'none', token: null, expiresAt: null, createdAt: null } });
+    teamFull = true;
+    renderPage();
+
+    expect(await screen.findByText('정원 24/24명이 다 찼어요. 정원을 늘리면 다시 초대할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '정원 바꾸기' })).toHaveAttribute('href', `/teams/${teamId}/edit`);
+    // 두 카드 모두 같은 이유를 보여 준다.
+    expect(screen.getAllByText('정원이 다 차서 지금은 쓸 수 없어요. 정원을 늘리면 다시 쓸 수 있어요.')).toHaveLength(2);
+    expect(screen.queryByRole('textbox', { name: '초대 링크' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '새 링크 만들기' })).not.toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText('닉네임 또는 이메일 추가');
+    expect(input).toBeDisabled();
+    expect(input).toHaveAccessibleDescription(/정원이 다 차서 지금은 쓸 수 없어요/);
+    expect(screen.getByRole('button', { name: '초대 보내기' })).toBeDisabled();
+    // 잠긴 링크 카드는 링크를 새로 만들려고 서버를 부르지 않는다.
+    expect(linkPosts()).toHaveLength(0);
+  });
+
+  it('정원에 여유가 있으면 잠그지 않는다', async () => {
+    start('owner');
+    renderPage();
+
+    expect(await screen.findByRole('textbox', { name: '초대 링크' })).toBeInTheDocument();
+    expect(screen.queryByText(/정원이 다 차서 지금은 쓸 수 없어요/)).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('닉네임 또는 이메일 추가')).toBeEnabled();
   });
 });

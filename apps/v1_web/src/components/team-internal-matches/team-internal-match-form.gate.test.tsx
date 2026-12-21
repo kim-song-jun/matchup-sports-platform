@@ -69,6 +69,7 @@ function renderPage() {
 }
 
 async function pickEveryoneAndPreview(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: /^투표 없이 바로 짜기/ }));
   await user.click(await screen.findByRole('button', { name: '전체 선택' }));
   await user.click(screen.getByRole('button', { name: '자동 편성하기' }));
 }

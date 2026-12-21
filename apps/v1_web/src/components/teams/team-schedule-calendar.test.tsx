@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InternalMatchListItem } from '@/hooks/use-team-internal-matches';
@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   games: vi.fn(),
   internal: vi.fn(),
   mutate: vi.fn(),
+  voteAnswer: vi.fn(),
   attendanceHookArgs: [] as Array<[string, string]>,
 }));
 
@@ -31,7 +32,11 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
     return { mutate: (body: unknown, options: unknown) => mocks.mutate(scheduleId, body, options), isPending: false };
   },
 }));
-vi.mock('@/hooks/use-team-internal-matches', () => ({ useTeamInternalMatches: () => mocks.internal() }));
+vi.mock('@/hooks/use-team-internal-matches', () => ({
+  useTeamInternalMatches: () => mocks.internal(),
+  useAnswerInternalMatchVote: () => ({ mutate: (body: unknown, options: unknown) => mocks.voteAnswer(body, options), isPending: false }),
+  internalMatchErrorMessageUnlessGated: (_err: unknown, fallback: string) => fallback,
+}));
 
 const TEAM_ID = 'team-1';
 const NOW = new Date('2026-12-03T03:00:00.000Z'); // 12월 3일(목) 12:00 KST
@@ -399,13 +404,37 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
   });
 
   it('팀 내 경기는 점수·내 팀과 함께 상세로 이어진다', () => {
-    data({ internal: [{ id: 'im-1', playedAt: '2026-12-03T01:00:00.000Z', resultRecorded: true, viewerSideNumber: 1, sides: [{ sideNumber: 1, name: '1팀', score: 3, playerCount: 5 }, { sideNumber: 2, name: '2팀', score: 2, playerCount: 5 }] }] });
+    data({ internal: [{ id: 'im-1', playedAt: '2026-12-03T01:00:00.000Z', status: 'formed', scheduleId: null, vote: null, resultRecorded: true, viewerSideNumber: 1, sides: [{ sideNumber: 1, name: '1팀', score: 3, playerCount: 5 }, { sideNumber: 2, name: '2팀', score: 2, playerCount: 5 }] }] });
     renderCalendar();
     const link = screen.getByRole('link', { name: /팀 내 경기/ });
     expect(link).toHaveAttribute('href', `/teams/${TEAM_ID}/internal-matches/im-1`);
     expect(link).toHaveTextContent('내 팀 1팀');
     expect(link).toHaveTextContent('1팀 3 : 2팀 2');
     expect(within(link).getByText('자체전')).toBeInTheDocument();
+  });
+
+  it('참석 투표 중인 팀 내 경기는 응답 현황과 참석/불참 버튼을 보이고, 같은 일정이 줄로 두 번 나오지 않는다', () => {
+    data({
+      schedules: [schedule({ id: 'sc-vote', type: 'EVENT', title: '팀 내 경기', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' })],
+      internal: [{
+        id: 'im-v', playedAt: '2026-12-03T10:00:00.000Z', status: 'voting', scheduleId: 'sc-vote', resultRecorded: false, viewerSideNumber: null, sides: [],
+        vote: { scheduleId: 'sc-vote', rsvpDeadlineAt: '2026-12-03T08:00:00.000Z', closed: false, counts: { going: 14, notGoing: 3, noResponse: 5 }, myStatus: null, myVersion: 2, attendees: null },
+      }],
+    });
+    renderCalendar();
+    expect(screen.getAllByText('팀 내 경기')).toHaveLength(1);
+    const link = screen.getByRole('link', { name: /팀 내 경기/ });
+    expect(link).toHaveAttribute('href', `/teams/${TEAM_ID}/internal-matches/im-v`);
+    expect(link).toHaveTextContent('참석 투표 중');
+    expect(link).toHaveTextContent('참석 14');
+    expect(link).toHaveTextContent('불참 3');
+    expect(link).toHaveTextContent('미응답 5');
+
+    const going = screen.getByRole('button', { name: '참석' });
+    expect(going).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '불참' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(going);
+    expect(mocks.voteAnswer).toHaveBeenCalledWith({ scheduleId: 'sc-vote', status: 'GOING', expectedVersion: 2 }, expect.anything());
   });
 
   it('팀 일정을 못 불러오면 다시 시도할 수 있다', () => {

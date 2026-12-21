@@ -82,11 +82,24 @@ describe('팀 일정 달력 — 세 출처 합치기', () => {
     const entries = mergeTeamCalendarEntries({
       schedules: [schedule({ id: 'sc-late', startAt: '2026-12-06T10:00:00.000Z', endAt: '2026-12-06T11:00:00.000Z' })],
       games: [game({ gameId: 'g-tbd', scheduledAt: null }), game({ gameId: 'g-early', scheduledAt: '2026-12-04T10:00:00.000Z' })],
-      internalMatches: [{ id: 'im-1', playedAt: '2026-12-05T01:00:00.000Z', resultRecorded: true, sides: [], viewerSideNumber: null }],
+      internalMatches: [{ id: 'im-1', playedAt: '2026-12-05T01:00:00.000Z', status: 'formed', scheduleId: null, vote: null, resultRecorded: true, sides: [], viewerSideNumber: null }],
       now: NOW,
     });
     expect(entries.map((entry) => entry.key)).toEqual(['game-g-early', 'internal-im-1', 'schedule-sc-late', 'game-g-tbd']);
     expect(entries.at(-1)?.dateKey).toBeNull();
+  });
+
+  it('참석 투표로 연 팀 내 경기가 만든 일정은 줄로 두 번 나오지 않고 자체전 줄 하나만 남는다', () => {
+    const entries = mergeTeamCalendarEntries({
+      schedules: [
+        schedule({ id: 'sc-vote', type: 'EVENT', startAt: '2026-12-05T10:00:00.000Z', endAt: '2026-12-05T12:00:00.000Z' }),
+        schedule({ id: 'sc-other', type: 'EVENT', startAt: '2026-12-06T10:00:00.000Z', endAt: '2026-12-06T11:00:00.000Z' }),
+      ],
+      games: [],
+      internalMatches: [{ id: 'im-vote', playedAt: '2026-12-05T10:00:00.000Z', status: 'voting', scheduleId: 'sc-vote', vote: null, resultRecorded: false, sides: [], viewerSideNumber: null }],
+      now: NOW,
+    });
+    expect(entries.map((entry) => entry.key)).toEqual(['internal-im-vote', 'schedule-sc-other']);
   });
 
   it('MATCH 일정의 종류는 이어진 경기로 — 리그·대회·친선', () => {

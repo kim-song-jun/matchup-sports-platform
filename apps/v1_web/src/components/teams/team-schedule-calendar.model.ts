@@ -114,6 +114,8 @@ export function mergeTeamCalendarEntries({
   internalMatches: readonly InternalMatchListItem[];
   now: Date;
 }): TeamCalendarEntry[] {
+  // 참석 투표로 연 팀 내 경기는 팀 일정(이벤트)을 함께 만든다 — 줄은 자체전 쪽 하나만 보인다(투표 중에는 그 줄에서 참석/불참을 받는다).
+  const linkedScheduleIds = new Set(internalMatches.flatMap((match) => (match.scheduleId ? [match.scheduleId] : [])));
   const scheduleByMatch = new Map<string, V1TeamScheduleListItem>();
   for (const schedule of schedules) if (schedule.teamMatchId) scheduleByMatch.set(schedule.teamMatchId, schedule);
   const matchedIds = new Set<string>();
@@ -134,7 +136,7 @@ export function mergeTeamCalendarEntries({
   });
 
   const scheduleEntries: TeamCalendarScheduleEntry[] = schedules
-    .filter((schedule) => !matchedIds.has(schedule.id))
+    .filter((schedule) => !matchedIds.has(schedule.id) && !linkedScheduleIds.has(schedule.id))
     .map((schedule) => ({
       source: 'schedule',
       key: `schedule-${schedule.id}`,

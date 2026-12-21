@@ -178,7 +178,7 @@ export class ReviewsService {
       if (query.tournamentId) {
         throw new BadRequestException({
           code: 'TOURNAMENT_FILTER_PENDING_ONLY',
-          message: 'tournamentId filter is only available for pending reviews',
+          message: '대회 필터는 아직 쓰지 않은 후기에서만 쓸 수 있어요.',
         });
       }
       return this.written(user, query);
@@ -636,7 +636,7 @@ export class ReviewsService {
         if (!match.approvedApplicantTeamId) return [];
         assertTeamReviewTeams(match);
         const completedAt = match.completedAt ?? match.startAt;
-        if (completedAt === null) throw conflict('TEAM_MATCH_NOT_READY', 'Completed team match has no review date');
+        if (completedAt === null) throw conflict('TEAM_MATCH_NOT_READY', '경기 종료 시각이 정해지지 않아 후기를 쓸 수 없어요.');
         // 양 팀 모두의 멤버면 두 방향이 각각 별도의 후기 항목이 된다.
         return resolveReviewerTeamIds(teamIds, match.hostTeamId, match.approvedApplicantTeamId).flatMap((reviewerTeamId) => {
           // 작성자 쪽 명단이 있는 경기는 명단에서 빠진 팀원에게 후기 의무를 만들지 않는다.
@@ -703,12 +703,12 @@ export class ReviewsService {
         },
       },
     });
-    if (!match || match.deletedAt) throw notFound('SOURCE_NOT_FOUND', 'Review source was not found');
-    if (!isCompleted(match)) throw conflict('SOURCE_NOT_COMPLETED', 'Review source is not completed');
+    if (!match || match.deletedAt) throw notFound('SOURCE_NOT_FOUND', '후기를 쓸 경기를 찾을 수 없어요.');
+    if (!isCompleted(match)) throw conflict('SOURCE_NOT_COMPLETED', '아직 끝나지 않은 경기라 후기를 쓸 수 없어요.');
     const isHost = match.hostUserId === user.id;
     const isParticipant = match.participants.some((participant) => participant.userId === user.id);
     if (!isHost && !isParticipant) {
-      throw forbidden('NOT_SOURCE_PARTICIPANT', 'Only participants can review this match');
+      throw forbidden('NOT_SOURCE_PARTICIPANT', '이 경기에 참여한 사람만 후기를 쓸 수 있어요.');
     }
     if (reviewWindowClosed(match.completedAt ?? match.startAt, new Date(), PERSONAL_REVIEW_WINDOW_HOURS)) {
       throw gone('REVIEW_WINDOW_CLOSED', '평가 가능 기간(7일)이 지났어요.');
@@ -787,12 +787,12 @@ export class ReviewsService {
         game: { select: { currentOfficialRevision: { select: { state: true, reason: true, outcomeReason: true } } } },
       },
     });
-    if (!teamMatch) throw notFound('SOURCE_NOT_FOUND', 'Review source was not found');
-    if (teamMatch.deletedAt) throw notFound('SOURCE_NOT_FOUND', 'Review source was not found');
+    if (!teamMatch) throw notFound('SOURCE_NOT_FOUND', '후기를 쓸 경기를 찾을 수 없어요.');
+    if (teamMatch.deletedAt) throw notFound('SOURCE_NOT_FOUND', '후기를 쓸 경기를 찾을 수 없어요.');
     if (teamMatch.tournamentId && teamMatch.leagueId === null) {
-      throw conflict('TOURNAMENT_REVIEW_SOURCE_REQUIRED', 'Tournament matches use the tournament review source');
+      throw conflict('TOURNAMENT_REVIEW_SOURCE_REQUIRED', '대회 경기 후기는 대회 경기 화면에서 쓸 수 있어요.');
     }
-    if (!isCompleted(teamMatch)) throw conflict('SOURCE_NOT_COMPLETED', 'Review source is not completed');
+    if (!isCompleted(teamMatch)) throw conflict('SOURCE_NOT_COMPLETED', '아직 끝나지 않은 경기라 후기를 쓸 수 없어요.');
     if (isResultVoided(teamMatch.game)) {
       throw conflict('SOURCE_RESULT_VOIDED', '결과가 무효 처리된 경기예요. 평가를 남길 수 없어요.');
     }
@@ -802,7 +802,7 @@ export class ReviewsService {
     // team_match 앵커는 completedAt(games.service.ts 결과 확정 시 채워짐, 스펙 §6.1) — 정정 승인 시
     // 앵커가 갱신되면 이 판정도 매 요청마다 다시 계산되므로 마감이 함께 연장된다(D-6, 저장 안 함).
     const reviewAt = teamMatch.completedAt ?? teamMatch.startAt;
-    if (reviewAt === null) throw conflict('TEAM_MATCH_NOT_READY', 'Completed team match has no review date');
+    if (reviewAt === null) throw conflict('TEAM_MATCH_NOT_READY', '경기 종료 시각이 정해지지 않아 후기를 쓸 수 없어요.');
     const windowHours = await this.reviewPolicySettings.getWindowHours();
     if (reviewWindowClosed(reviewAt, new Date(), windowHours)) {
       throw gone('REVIEW_WINDOW_CLOSED', `평가 가능 기간(${formatReviewWindow(windowHours)})이 지났어요.`);
@@ -985,11 +985,11 @@ export class ReviewsService {
   }
 
   private async submitPersonalReview(user: V1AuthUser, dto: SubmitReviewDto, tagCodes: ReviewTagCode[]) {
-    if (!dto.targetUserId) throw badRequest('TARGET_USER_REQUIRED', 'targetUserId is required');
+    if (!dto.targetUserId) throw badRequest('TARGET_USER_REQUIRED', '후기를 받을 선수를 골라 주세요.');
     const targetUserId = dto.targetUserId;
     const source = await this.matchSource(user, dto.sourceId);
     const target = source.targets.find((item) => item.targetUserId === targetUserId);
-    if (!target) throw forbidden('TARGET_NOT_REVIEWABLE', 'Target user is not reviewable for this source');
+    if (!target) throw forbidden('TARGET_NOT_REVIEWABLE', '이 경기에서는 후기를 쓸 수 없는 선수예요.');
     const existing = target.review;
     if (existing) return { review: existing, alreadySubmitted: true };
 
@@ -1024,14 +1024,14 @@ export class ReviewsService {
   }
 
   private async submitTeamMatchPlayerReview(user: V1AuthUser, dto: SubmitReviewDto, tagCodes: ReviewTagCode[]) {
-    if (!dto.targetUserId) throw badRequest('TARGET_USER_REQUIRED', 'targetUserId is required');
+    if (!dto.targetUserId) throw badRequest('TARGET_USER_REQUIRED', '후기를 받을 선수를 골라 주세요.');
     const targetUserId = dto.targetUserId;
     const { payload: source, benchedTargetUserIds } = await this.teamMatchSourceContext(user, dto.sourceId);
     const target = source.targets.find((item) => item.targetType === 'user' && item.targetUserId === targetUserId);
     if (!target) {
       // 겸직자가 한쪽 사이드 명단에서만 빠진 경우, 그 방향의 상대 선수는 대상 문제가 아니라 명단 문제다.
       if (benchedTargetUserIds.has(targetUserId)) throw notActualParticipant();
-      throw forbidden('TARGET_NOT_REVIEWABLE', 'Target user is not reviewable for this source');
+      throw forbidden('TARGET_NOT_REVIEWABLE', '이 경기에서는 후기를 쓸 수 없는 선수예요.');
     }
     const existing = target.review;
     if (existing) return { review: existing, alreadySubmitted: true };
@@ -1040,7 +1040,7 @@ export class ReviewsService {
       await this.lockTeamMatchGame(tx, dto.sourceId);
       const { payload: lockedSource } = await this.teamMatchSourceContext(user, dto.sourceId, tx);
       const lockedTarget = lockedSource.targets.find((item) => item.targetType === 'user' && item.targetUserId === targetUserId);
-      if (!lockedTarget) throw forbidden('TARGET_NOT_REVIEWABLE', 'Target user is not reviewable for this source');
+      if (!lockedTarget) throw forbidden('TARGET_NOT_REVIEWABLE', '이 경기에서는 후기를 쓸 수 없는 선수예요.');
       const lockedExisting = await tx.v1PostEventReview.findFirst({
         where: { reviewerUserId: user.id, sourceType: 'team_match', sourceId: dto.sourceId, targetUserId },
         include: reviewInclude(),
@@ -1079,12 +1079,12 @@ export class ReviewsService {
       where: { reviewerUserId, sourceType: 'team_match', sourceId, targetUserId },
       include: reviewInclude(),
     });
-    if (!review) throw conflict('DUPLICATE_REVIEW_RETRY', 'Duplicate review was detected but existing review was not found');
+    if (!review) throw conflict('DUPLICATE_REVIEW_RETRY', '후기를 저장하는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.');
     return markExistingReviewResult(review);
   }
 
   private async submitTeamReview(user: V1AuthUser, dto: SubmitReviewDto, tagCodes: ReviewTagCode[]) {
-    if (!dto.targetTeamId) throw badRequest('TARGET_TEAM_REQUIRED', 'targetTeamId is required');
+    if (!dto.targetTeamId) throw badRequest('TARGET_TEAM_REQUIRED', '후기를 받을 팀을 골라 주세요.');
     const targetTeamId = dto.targetTeamId;
     const { payload: source, reviewerTeams, benchedTeamIds, opponentOf } = await this.teamMatchSourceContext(user, dto.sourceId);
     const target = source.targets.find((item) => item.targetType === 'team' && item.targetTeamId === targetTeamId);
@@ -1099,7 +1099,7 @@ export class ReviewsService {
       if (blockedByRole) {
         throw forbidden('TEAM_REVIEW_ROLE_REQUIRED', '상대팀 후기는 팀장·매니저만 작성할 수 있어요.');
       }
-      throw forbidden('TARGET_NOT_REVIEWABLE', 'Target team is not reviewable for this source');
+      throw forbidden('TARGET_NOT_REVIEWABLE', '이 경기에서는 후기를 쓸 수 없는 팀이에요.');
     }
     // 2팀 경기에서는 대상 팀이 곧 작성자 팀을 결정한다(B를 평가하면 나는 A 입장) —
     // 겸직이어도 별도의 reviewerTeamId 를 받을 필요가 없다.
@@ -1113,7 +1113,7 @@ export class ReviewsService {
       await this.lockTeamMatchGame(tx, dto.sourceId, false);
       const { payload: lockedSource } = await this.teamMatchSourceContext(user, dto.sourceId, tx);
       const lockedTarget = lockedSource.targets.find((item) => item.targetType === 'team' && item.targetTeamId === targetTeamId);
-      if (!lockedTarget) throw forbidden('TARGET_NOT_REVIEWABLE', 'Target team is not reviewable for this source');
+      if (!lockedTarget) throw forbidden('TARGET_NOT_REVIEWABLE', '이 경기에서는 후기를 쓸 수 없는 팀이에요.');
       const lockedExisting = await tx.v1PostEventReview.findFirst({
         where: { reviewerUserId: user.id, sourceType: 'team_match', sourceId: dto.sourceId, targetTeamId },
         include: reviewInclude(),
@@ -1154,9 +1154,9 @@ export class ReviewsService {
       await tx.$queryRaw`SELECT id FROM v1_games WHERE id = ${game.id} FOR UPDATE`;
       return;
     }
-    if (requireGame) throw notFound('SOURCE_NOT_FOUND', 'Review source was not found');
+    if (requireGame) throw notFound('SOURCE_NOT_FOUND', '후기를 쓸 경기를 찾을 수 없어요.');
     const teamMatch = await tx.v1TeamMatch.findUnique({ where: { id: teamMatchId }, select: { id: true } });
-    if (!teamMatch) throw notFound('SOURCE_NOT_FOUND', 'Review source was not found');
+    if (!teamMatch) throw notFound('SOURCE_NOT_FOUND', '후기를 쓸 경기를 찾을 수 없어요.');
     await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ${teamMatch.id} FOR UPDATE`;
   }
 
@@ -1165,7 +1165,7 @@ export class ReviewsService {
       where: { reviewerUserId, sourceType: 'match', sourceId, targetUserId },
       include: reviewInclude(),
     });
-    if (!review) throw conflict('DUPLICATE_REVIEW_RETRY', 'Duplicate review was detected but existing review was not found');
+    if (!review) throw conflict('DUPLICATE_REVIEW_RETRY', '후기를 저장하는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.');
     return markExistingReviewResult(review);
   }
 
@@ -1174,7 +1174,7 @@ export class ReviewsService {
       where: { reviewerUserId, sourceType: 'team_match', sourceId, targetTeamId },
       include: reviewInclude(),
     });
-    if (!review) throw conflict('DUPLICATE_REVIEW_RETRY', 'Duplicate review was detected but existing review was not found');
+    if (!review) throw conflict('DUPLICATE_REVIEW_RETRY', '후기를 저장하는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.');
     return markExistingReviewResult(review);
   }
 
@@ -1443,12 +1443,12 @@ export class ReviewsService {
 
   private assertSubmitShape(dto: SubmitReviewDto) {
     if (dto.sourceType === 'match' && (dto.targetType !== 'user' || !dto.targetUserId || dto.targetTeamId)) {
-      throw badRequest('INVALID_MATCH_REVIEW_TARGET', 'Match reviews require targetType=user and targetUserId only');
+      throw badRequest('INVALID_MATCH_REVIEW_TARGET', '개인 매치 후기는 선수 한 명을 골라서 써야 해요.');
     }
     // 4항목 채점은 사람에게만 -- 팀에 "시간약속" 점수를 주는 것은 의미가 없고,
     // 조용히 버리면 클라이언트는 저장된 줄 안다(무시 대신 명시적 거부).
     if (dto.metricScores && dto.targetType !== 'user') {
-      throw badRequest('METRIC_SCORES_USER_ONLY', 'metricScores is only allowed for user targets');
+      throw badRequest('METRIC_SCORES_USER_ONLY', '항목별 점수는 선수에게만 줄 수 있어요.');
     }
     // team_match도 대회 경기와 같은 두 대상을 받는다. 개인 대상 명단의 근거는 그 경기에 제출된
     // 라인업(V1GameParticipant.userId)이다 — 팀 매치 라인업은 연동 팀원의 userId를 그대로 저장하고
@@ -1462,7 +1462,7 @@ export class ReviewsService {
           dto.sourceType === 'team_match'
             ? 'INVALID_TEAM_MATCH_REVIEW_TARGET'
             : 'INVALID_TOURNAMENT_FIXTURE_REVIEW_TARGET',
-          'Reviews require either targetType=team with targetTeamId or targetType=user with targetUserId',
+          '후기를 받을 팀 또는 선수 중 하나만 골라 주세요.',
         );
       }
     }
@@ -1542,7 +1542,7 @@ function assertTeamReviewTeams<T extends {
 } {
   if (!match.hostTeamId || !match.approvedApplicantTeamId || !match.hostTeam || !match.approvedApplicantTeam ||
       match.hostTeam.id !== match.hostTeamId || match.approvedApplicantTeam.id !== match.approvedApplicantTeamId) {
-    throw conflict('TEAM_MATCH_NOT_READY', 'Team review requires both assigned teams');
+    throw conflict('TEAM_MATCH_NOT_READY', '두 팀이 모두 정해진 뒤에 팀 후기를 쓸 수 있어요.');
   }
 }
 

@@ -42,13 +42,13 @@ describe('v1Api error reporting', () => {
           status: 'error',
           statusCode: 401,
           code: 'UNAUTHENTICATED',
-          message: 'V1 authentication is required',
+          message: '로그인이 필요해요.',
           timestamp: new Date().toISOString(),
         }),
       }),
     );
 
-    await expect(v1Get('/auth/me')).rejects.toThrow('V1 authentication is required');
+    await expect(v1Get('/auth/me')).rejects.toThrow('로그인이 필요해요.');
 
     expect(reportSpy).not.toHaveBeenCalled();
   });
@@ -64,13 +64,13 @@ describe('v1Api error reporting', () => {
           status: 'error',
           statusCode: 401,
           code: 'UNAUTHENTICATED',
-          message: 'V1 authentication is required',
+          message: '로그인이 필요해요.',
           timestamp: new Date().toISOString(),
         }),
       }),
     );
 
-    await expect(v1Get('/tournaments/public-1')).rejects.toThrow('V1 authentication is required');
+    await expect(v1Get('/tournaments/public-1')).rejects.toThrow('로그인이 필요해요.');
 
     expect(reportSpy).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
   });

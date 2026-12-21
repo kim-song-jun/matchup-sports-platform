@@ -100,6 +100,33 @@ function removeLayout() {
   if (saved.offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', saved.offsetHeight);
 }
 
+// jsdom has no ResizeObserver: this one reports a size change of an element when the test says it changed.
+type ObserverEntry = { targets: Set<Element>; run: (target: Element) => void };
+const observers = new Set<ObserverEntry>();
+function installResizeObserver() {
+  observers.clear();
+  vi.stubGlobal('ResizeObserver', class {
+    private readonly entry: ObserverEntry;
+    constructor(callback: ResizeObserverCallback) {
+      this.entry = {
+        targets: new Set(),
+        run: (target) => {
+          const { height } = target.getBoundingClientRect();
+          const size = [{ blockSize: height, inlineSize: 0 }];
+          callback([{ target, borderBoxSize: size, contentBoxSize: size, devicePixelContentBoxSize: size, contentRect: target.getBoundingClientRect() }], this as unknown as ResizeObserver);
+        },
+      };
+      observers.add(this.entry);
+    }
+    observe(target: Element) { this.entry.targets.add(target); }
+    unobserve(target: Element) { this.entry.targets.delete(target); }
+    disconnect() { observers.delete(this.entry); }
+  });
+}
+const resized = (element: Element | null | undefined) => act(() => {
+  for (const observer of observers) if (element && observer.targets.has(element)) observer.run(element);
+});
+
 beforeEach(() => {
   installLayout();
   // Instant jumps, as with reduced motion; jsdom has no smooth scrolling either.
@@ -302,31 +329,7 @@ describe('채팅 스레드 스크롤', () => {
 
 describe('많이 불러온 대화의 가상화', () => {
   const rendered = () => document.querySelectorAll('.tm-chat-thread [data-chat-item]').length;
-  // jsdom has no ResizeObserver: this one reports a size change of an element when the test says it changed.
-  const observers = new Set<{ targets: Set<Element>; run: (target: Element) => void }>();
-  beforeEach(() => {
-    observers.clear();
-    vi.stubGlobal('ResizeObserver', class {
-      private readonly entry: { targets: Set<Element>; run: (target: Element) => void };
-      constructor(callback: ResizeObserverCallback) {
-        this.entry = {
-          targets: new Set(),
-          run: (target) => {
-            const { height } = target.getBoundingClientRect();
-            const size = [{ blockSize: height, inlineSize: 0 }];
-            callback([{ target, borderBoxSize: size, contentBoxSize: size, devicePixelContentBoxSize: size, contentRect: target.getBoundingClientRect() }], this as unknown as ResizeObserver);
-          },
-        };
-        observers.add(this.entry);
-      }
-      observe(target: Element) { this.entry.targets.add(target); }
-      unobserve(target: Element) { this.entry.targets.delete(target); }
-      disconnect() { observers.delete(this.entry); }
-    });
-  });
-  const resized = (element: Element | null | undefined) => act(() => {
-    for (const observer of observers) if (element && observer.targets.has(element)) observer.run(element);
-  });
+  beforeEach(installResizeObserver);
 
   it(`${CHAT_VIRTUALIZE_AFTER}개까지는 전부 그리고, 넘으면 보이는 근처만 그린다`, () => {
     const room = renderRoom(model(messages(1, CHAT_VIRTUALIZE_AFTER)));
@@ -454,6 +457,74 @@ describe('많이 불러온 대화의 가상화', () => {
 
     expect(document.querySelector('[data-chat-item="m350"]')).toBeNull();
   }, 60_000);
+});
+
+describe('가상화 전 스레드의 말풍선 높이 변화', () => {
+  beforeEach(installResizeObserver);
+  const bubble = (id: string) => document.querySelector(`.tm-chat-thread > [data-chat-item="${id}"]`);
+  // The thread picks up messages that arrive later through a MutationObserver, which reports after the current task.
+  const arrived = () => act(async () => { await Promise.resolve(); });
+
+  it('맨 아래에 있으면, 위쪽 말풍선의 사진이 뒤늦게 커져도 맨 아래에 머문다', () => {
+    const room = renderRoom(model(messages(1, 20)));
+    const before = room.bottom();
+    expect(room.thread.scrollTop).toBe(before);
+
+    grown.set('m010', 300);
+    resized(bubble('m010'));
+
+    expect(room.bottom()).toBe(before + 200);
+    expect(room.thread.scrollTop).toBe(room.bottom());
+  });
+
+  it('나중에 도착한 말풍선의 사진이 커져도 맨 아래에 머문다', async () => {
+    const room = renderRoom(model(messages(1, 20)));
+    room.update(model(messages(1, 21)));
+    await arrived();
+    expect(room.thread.scrollTop).toBe(room.bottom());
+
+    grown.set('m021', 260);
+    resized(bubble('m021'));
+
+    expect(room.thread.scrollTop).toBe(room.bottom());
+  });
+
+  it('위에서 읽는 중이면 아래쪽이 커져도 끌려 내려가지 않고, 읽던 말풍선 위가 커지면 그 말풍선을 같은 자리에 둔다', () => {
+    const room = renderRoom(model(messages(1, 20)));
+    room.scrollTo(500);
+    const before = room.topOf('m007');
+
+    grown.set('m018', 300);
+    resized(bubble('m018'));
+    expect(room.thread.scrollTop).toBe(500);
+    expect(room.topOf('m007')).toBe(before);
+
+    grown.set('m002', 260);
+    resized(bubble('m002'));
+    expect(room.thread.scrollTop).toBe(500 + 160);
+    expect(room.topOf('m007')).toBe(before);
+    expect(screen.getByRole('button', { name: '맨 아래로' })).toBeInTheDocument();
+  });
+
+  it('보내는 중이던 말풍선이 서버 메시지로 바뀌면, 사라진 말풍선은 더 관찰하지 않는다', async () => {
+    const pending: Message = { ...messages(6, 6, 'me')[0], id: 'client-1', delivery: 'sending' };
+    const room = renderRoom(model([...messages(1, 5), pending]));
+    room.update(model([...messages(1, 5), messages(6, 6, 'me')[0]]));
+    await arrived();
+
+    const watched = [...observers].flatMap((observer) => [...observer.targets]);
+    expect(watched.length).toBeGreaterThan(0);
+    expect(watched.every((element) => element.isConnected)).toBe(true);
+  });
+
+  it('스레드가 닫히면 말풍선 관찰을 모두 거둔다', () => {
+    renderRoom(model(messages(1, 20)));
+    expect(observers.size).toBeGreaterThan(0);
+
+    cleanup();
+
+    expect(observers.size).toBe(0);
+  });
 });
 
 describe('가상 목록 첫 줄의 위 간격', () => {

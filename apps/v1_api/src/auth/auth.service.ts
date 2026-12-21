@@ -158,7 +158,7 @@ export class AuthService {
     if (!dto.requiredTermsAccepted) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Required terms must be accepted before registration',
+        message: '필수 약관에 동의해 주세요.',
       });
     }
 
@@ -177,7 +177,7 @@ export class AuthService {
     if (!isValidBirthDateDigits(birthDate)) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Birth date must be a valid YYYYMMDD value',
+        message: '생년월일을 8자리 숫자로 정확히 입력해 주세요.',
       });
     }
 
@@ -193,7 +193,7 @@ export class AuthService {
     if (existing) {
       throw new ConflictException({
         code: 'EMAIL_CONFLICT',
-        message: 'Email is already registered',
+        message: '이미 가입된 이메일이에요.',
       });
     }
 
@@ -205,7 +205,7 @@ export class AuthService {
     if (existingNickname) {
       throw new ConflictException({
         code: 'NICKNAME_CONFLICT',
-        message: 'Nickname is already registered',
+        message: '이미 사용 중인 닉네임이에요.',
       });
     }
 
@@ -301,7 +301,7 @@ export class AuthService {
     if (!email || email.length < 3) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Email is required',
+        message: '이메일을 입력해 주세요.',
       });
     }
 
@@ -318,7 +318,7 @@ export class AuthService {
     if (nickname.length < 2) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Nickname must be at least 2 characters',
+        message: '닉네임은 2자 이상 입력해 주세요.',
       });
     }
 
@@ -370,7 +370,7 @@ export class AuthService {
       await this.recordLoginAttempt('failed', keys);
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'Email or password is incorrect',
+        message: '이메일 또는 비밀번호가 맞지 않아요.',
       });
     }
 
@@ -386,7 +386,7 @@ export class AuthService {
     if (!identity) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'Email or password is incorrect',
+        message: '이메일 또는 비밀번호가 맞지 않아요.',
       });
     }
     return this.completeEmailLogin(identity, { emailKey, ipKey: loginIpKey(context.ip) });
@@ -407,7 +407,7 @@ export class AuthService {
       this.assertNotWithdrawalPending(identity.user.accountStatus, identity.status === 'active' ? identity.user : undefined);
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'This account cannot sign in',
+        message: '이 계정으로는 로그인할 수 없어요.',
       });
     }
 
@@ -420,7 +420,7 @@ export class AuthService {
         data: { lastLoginAt: now },
       });
       if (touched.count === 0) {
-        throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Email or password is incorrect' });
+        throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: '이메일 또는 비밀번호가 맞지 않아요.' });
       }
       await tx.v1User.update({ where: { id: identity.user.id }, data: { lastLoginAt: now } });
     });
@@ -449,7 +449,7 @@ export class AuthService {
     if (!expectedAppId || !Number.isFinite(Number(expectedAppId))) {
       throw new BadRequestException({
         code: 'OAUTH_NOT_CONFIGURED',
-        message: 'Kakao login is not configured',
+        message: '카카오 로그인 설정이 아직 완료되지 않았어요.',
       });
     }
 
@@ -460,7 +460,7 @@ export class AuthService {
     if (!info.id || info.app_id === undefined || Number(info.app_id) !== Number(expectedAppId)) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'Kakao token is not valid for this app',
+        message: '카카오 인증 정보가 올바르지 않아요. 다시 로그인해 주세요.',
       });
     }
 
@@ -468,7 +468,7 @@ export class AuthService {
     if (profile.providerUserKey !== String(info.id)) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'Kakao token is not valid for this app',
+        message: '카카오 인증 정보가 올바르지 않아요. 다시 로그인해 주세요.',
       });
     }
     return profile;
@@ -657,7 +657,7 @@ export class AuthService {
       });
       if (!candidate) throw this.kakaoContactConflict(profile, [userId]);
       if (candidate.accountStatus !== 'active' && candidate.accountStatus !== 'withdrawal_pending') {
-        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'This account cannot sign in' });
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '이 계정으로는 로그인할 수 없어요.' });
       }
       if ((email && candidate.email && email !== candidate.email) || (phone && candidate.phone && phone !== candidate.phone)) {
         throw this.kakaoContactConflict(profile, [userId]);
@@ -924,7 +924,7 @@ export class AuthService {
         );
       }
       if (candidate.accountStatus !== 'active') {
-        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'This account cannot sign in' });
+        throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '이 계정으로는 로그인할 수 없어요.' });
       }
       assertLinkableByEmail(candidate, claims);
       if (isOperatorAccount(candidate.adminUser)) throw operatorLinkRefusal('social');
@@ -994,14 +994,14 @@ export class AuthService {
     if (!dto.requiredTermsAccepted) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Required terms must be accepted before registration',
+        message: '필수 약관에 동의해 주세요.',
       });
     }
 
     if (!dto.ageConfirmed) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Age confirmation is required before registration',
+        message: '만 14세 이상인지 확인해 주세요.',
       });
     }
 
@@ -1024,21 +1024,21 @@ export class AuthService {
     if (!user) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'V1 user was not found',
+        message: '계정을 찾을 수 없어요.',
       });
     }
 
     if (user.accountStatus !== 'active' || user.authIdentities.length === 0) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'This account cannot complete social terms',
+        message: '이 계정으로는 약관 동의를 진행할 수 없어요.',
       });
     }
 
     if (user.onboardingStatus !== 'social_terms_required') {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Social terms can only be completed from the required terms state',
+        message: '지금은 약관 동의 단계가 아니에요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
 
@@ -1046,7 +1046,7 @@ export class AuthService {
       await this.resetExpiredSocialSignup(userId);
       throw new UnauthorizedException({
         code: 'SOCIAL_SIGNUP_EXPIRED',
-        message: 'Social signup session expired. Please sign in again.',
+        message: '소셜 가입 시간이 지났어요. 다시 로그인해 주세요.',
       });
     }
 
@@ -1067,7 +1067,7 @@ export class AuthService {
       if (transition.count !== 1) {
         throw new BadRequestException({
           code: 'VALIDATION_ERROR',
-          message: 'Social signup state changed before terms completion',
+          message: '가입 단계가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
         });
       }
 
@@ -1155,7 +1155,7 @@ export class AuthService {
     if (!isValidBirthDateDigits(birthDate)) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Birth date must be a valid YYYYMMDD value',
+        message: '생년월일을 8자리 숫자로 정확히 입력해 주세요.',
       });
     }
 
@@ -1190,21 +1190,21 @@ export class AuthService {
     if (!user) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'V1 user was not found',
+        message: '계정을 찾을 수 없어요.',
       });
     }
 
     if (user.accountStatus !== 'active' || user.authIdentities.length === 0) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'This account cannot complete social signup',
+        message: '이 계정으로는 소셜 가입을 마칠 수 없어요.',
       });
     }
 
     if (user.onboardingStatus === 'social_terms_required') {
       throw new BadRequestException({
         code: 'TERMS_REQUIRED',
-        message: 'Required terms must be accepted before social profile registration',
+        message: '프로필을 등록하기 전에 필수 약관에 동의해 주세요.',
       });
     }
 
@@ -1212,7 +1212,7 @@ export class AuthService {
     if (previousStatus !== 'social_profile_required' && previousStatus !== 'social_profile_deferred') {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Social profile can only be completed from the required or deferred profile state',
+        message: '지금은 프로필을 등록할 수 있는 단계가 아니에요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
     const wasDeferred = previousStatus === 'social_profile_deferred';
@@ -1221,7 +1221,7 @@ export class AuthService {
       await this.resetExpiredSocialSignup(userId);
       throw new UnauthorizedException({
         code: 'SOCIAL_SIGNUP_EXPIRED',
-        message: 'Social signup session expired. Please sign in again.',
+        message: '소셜 가입 시간이 지났어요. 다시 로그인해 주세요.',
       });
     }
 
@@ -1283,7 +1283,7 @@ export class AuthService {
         if (claims) throw signInThenLinkHint('PHONE_CONFLICT', claims.provider);
         throw new ConflictException({
           code: 'PHONE_CONFLICT',
-          message: 'Phone is already registered',
+          message: '이미 가입된 휴대폰 번호예요.',
         });
       }
     }
@@ -1300,7 +1300,7 @@ export class AuthService {
       if (transition.count !== 1) {
         throw new BadRequestException({
           code: 'VALIDATION_ERROR',
-          message: 'Social signup state changed before profile completion',
+          message: '가입 단계가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
         });
       }
 
@@ -1373,28 +1373,28 @@ export class AuthService {
     if (!user) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'V1 user was not found',
+        message: '계정을 찾을 수 없어요.',
       });
     }
 
     if (user.accountStatus !== 'active' || user.authIdentities.length === 0) {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'This account cannot defer social signup',
+        message: '이 계정으로는 프로필 등록을 나중으로 미룰 수 없어요.',
       });
     }
 
     if (user.onboardingStatus === 'social_terms_required') {
       throw new BadRequestException({
         code: 'TERMS_REQUIRED',
-        message: 'Required terms must be accepted before social profile registration',
+        message: '프로필을 등록하기 전에 필수 약관에 동의해 주세요.',
       });
     }
 
     if (user.onboardingStatus !== 'social_profile_required') {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
-        message: 'Social profile can only be deferred from the required profile state',
+        message: '지금은 프로필 등록을 나중으로 미룰 수 없어요.',
       });
     }
 
@@ -1402,7 +1402,7 @@ export class AuthService {
       await this.resetExpiredSocialSignup(userId);
       throw new UnauthorizedException({
         code: 'SOCIAL_SIGNUP_EXPIRED',
-        message: 'Social signup session expired. Please sign in again.',
+        message: '소셜 가입 시간이 지났어요. 다시 로그인해 주세요.',
       });
     }
 
@@ -1412,7 +1412,7 @@ export class AuthService {
       await this.resetExpiredSocialSignup(userId);
       throw new BadRequestException({
         code: 'TERMS_REQUIRED',
-        message: 'Required terms must be accepted before social profile registration',
+        message: '프로필을 등록하기 전에 필수 약관에 동의해 주세요.',
       });
     }
 
@@ -1433,7 +1433,7 @@ export class AuthService {
       if (transition.count !== 1) {
         throw new BadRequestException({
           code: 'VALIDATION_ERROR',
-          message: 'Social signup state changed before profile deferral',
+          message: '가입 단계가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
         });
       }
 
@@ -1491,14 +1491,14 @@ export class AuthService {
     if (!user) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
-        message: 'V1 user was not found',
+        message: '계정을 찾을 수 없어요.',
       });
     }
 
     if (user.accountStatus === 'deleted') {
       throw new ForbiddenException({
         code: 'PERMISSION_DENIED',
-        message: 'Deleted account cannot access v1 API',
+        message: '탈퇴한 계정으로는 이용할 수 없어요.',
       });
     }
 
@@ -1629,7 +1629,7 @@ export class AuthService {
     }
     throw new ForbiddenException({
       code: 'PERMISSION_DENIED',
-      message: 'This account cannot sign in',
+      message: '이 계정으로는 로그인할 수 없어요.',
     });
   }
 
@@ -1668,7 +1668,7 @@ export class AuthService {
     if (!clientId || !clientSecret || !redirect) {
       throw new BadRequestException({
         code: 'OAUTH_NOT_CONFIGURED',
-        message: 'Kakao login is not configured',
+        message: '카카오 로그인 설정이 아직 완료되지 않았어요.',
       });
     }
 
@@ -1694,7 +1694,7 @@ export class AuthService {
     if (!tokenRes.ok) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'Kakao token exchange failed',
+        message: '카카오 인증을 완료하지 못했어요. 다시 로그인해 주세요.',
       });
     }
 
@@ -1702,7 +1702,7 @@ export class AuthService {
     if (!tokenData.access_token) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'Kakao token response is invalid',
+        message: '카카오 인증 정보가 올바르지 않아요. 다시 로그인해 주세요.',
       });
     }
     return tokenData.access_token;
@@ -1728,7 +1728,7 @@ export class AuthService {
       if (kakaoCode === -1 || res.status >= 500) throw kakaoUnavailable();
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'Kakao profile fetch failed',
+        message: '카카오 계정 정보를 가져오지 못했어요. 다시 로그인해 주세요.',
       });
     }
     return res.json();
@@ -1755,7 +1755,7 @@ export class AuthService {
     if (!userData.id) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
-        message: 'Kakao profile response is invalid',
+        message: '카카오 계정 정보가 올바르지 않아요. 다시 로그인해 주세요.',
       });
     }
 
@@ -1781,7 +1781,7 @@ const KAKAO_FETCH_TIMEOUT_MS = 8_000;
 function kakaoUnavailable() {
   return new ServiceUnavailableException({
     code: 'KAKAO_UNAVAILABLE',
-    message: 'Kakao is temporarily unavailable',
+    message: '카카오가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요.',
   });
 }
 
@@ -1806,7 +1806,7 @@ function getAuthNextRoute(onboarding: { status: string; missing: string[]; curre
 }
 
 function phoneConflict() {
-  return new ConflictException({ code: 'PHONE_CONFLICT', message: 'Phone is already registered' });
+  return new ConflictException({ code: 'PHONE_CONFLICT', message: '이미 가입된 휴대폰 번호예요.' });
 }
 
 function readAutoNickname(draftJson: unknown): string | null {

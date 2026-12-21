@@ -14,7 +14,7 @@ import { invalidateV1ChatMessageQueries, isChatListKey, refreshChatAfterSafetyCh
 import { useV1WindowFocusRefetch } from './use-v1-window-focus-refetch';
 import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
-import { catchUpNewestChatPage, chatSafetyVersions, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
+import { applyOlderChatReceipts, catchUpNewestChatPage, chatSafetyVersions, joinNewestChatPage, newestChatPageMeetsCache, olderChatPageCursor, olderChatPageFromCache, type ChatCatchUpPage, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
 import { recordChatFullRead, takeChatCatchUp } from '@/lib/chat-catch-up';
 import type { GameLineup } from '@/types/game-operations';
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
@@ -2762,7 +2762,8 @@ export const CHAT_MESSAGES_PAGE_SIZE = 50;
  * (`olderChatPageFromCache`), so sends and live events cost one request however far the viewer scrolled. When more
  * messages arrived than a page holds, the messages between are read with `direction=after` and joined into the
  * newest page, so the loaded older pages never shift (`joinNewestChatPage`). A resync the realtime bridge marked
- * (`requestChatCatchUp`) reads only the messages after the newest loaded one instead (`catchUpNewestChatPage`); when
+ * (`requestChatCatchUp`) reads only the messages after the newest loaded one instead (`catchUpNewestChatPage`), which
+ * also refreshes the read counts of the viewer's newest 100 loaded messages on every page; when
  * every loaded page was last read more than `CHAT_FULL_READ_MAX_AGE_MS` ago the bridge replaces the pages with a
  * server-only re-read instead (`rereadChatPages`), so moderation, names and photos in older pages catch up too.
  * Between those, older pages keep the read counts and statuses they were loaded with. A block change resets the whole
@@ -2792,7 +2793,13 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
         const caughtUp = await catchUpNewestChatPage(loaded, (params) => v1Get<ChatCatchUpPage>(path, params), limit)
           .catch(() => null);
         if (caughtUp === 'safety-changed') return resetAfterMissedSafetyChange(client, loaded);
-        if (caughtUp) return caughtUp;
+        if (caughtUp) {
+          // The older pages are cut from the cache by the reads that follow, so their refreshed counts go in first.
+          const current = client.getQueryData<ChatMessagePages>(queryKey);
+          const counted = current && applyOlderChatReceipts(current, caughtUp.receipts);
+          if (counted && counted !== current) client.setQueryData<ChatMessagePages>(queryKey, counted);
+          return caughtUp.newest;
+        }
       }
       const readAt = Date.now();
       const versions = chatSafetyVersions(loaded?.pages[0]?.safetyVersion);

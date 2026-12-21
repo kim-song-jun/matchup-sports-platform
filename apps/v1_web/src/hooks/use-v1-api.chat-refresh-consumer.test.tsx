@@ -113,6 +113,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: () => void) { resizeThread = callback; }
     observe() {}
+    unobserve() {}
     disconnect() {}
   });
   focusManager.setFocused(undefined);

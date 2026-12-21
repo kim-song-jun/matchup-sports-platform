@@ -67,7 +67,7 @@ export interface ActionSheetProps {
 }
 
 const ROW_CLASS =
-  'flex min-h-[56px] w-full flex-row items-center gap-3 rounded-xl border border-[var(--border)] px-4 py-2 text-left transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+  'flex min-h-[56px] w-full flex-row items-center gap-3 rounded-xl border border-[var(--border)] px-4 py-2 text-left transition-colors tm-menu-row disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /**
  * ⋯ 더보기 시트 — 자주 누르지 않거나 잘못 누르면 되돌릴 수 없는 동작을 주 조작 줄에서 떼어

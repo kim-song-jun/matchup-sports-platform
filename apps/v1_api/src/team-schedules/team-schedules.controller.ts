@@ -112,7 +112,7 @@ export class TeamSchedulesController {
     if (normalized === undefined || normalized.length === 0) {
       throw new UnprocessableEntityException({
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key header is required for this mutation',
+        message: '이 요청에는 Idempotency-Key 헤더가 필요해요.',
       });
     }
     return normalized;

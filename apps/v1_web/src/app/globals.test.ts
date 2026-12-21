@@ -1290,7 +1290,7 @@ describe('로그인 하단 링크 누름 영역 간격', () => {
 // jsdom 은 미디어 쿼리·레이아웃을 계산하지 못한다. 대신 실제 _shell.css 의 데스크톱 규칙이 어떤 DOM 에 매칭되는지와
 // 값을 본다. 콘텐츠 영역이 한 화면 높이를 보장해야, 첫 그림 뒤 데이터가 늘어날 때 화면 안에 있던 푸터가 밀려나지 않는다.
 describe('desktop shell — content area keeps the footer below the first screen', () => {
-  const MIN_HEIGHT = 'calc(100dvh - var(--v1-desktop-nav-height))';
+  const MIN_HEIGHT = 'calc(100dvh - var(--member-access-height, 0px) - var(--v1-desktop-nav-height))';
   const NAV_TOKEN = 'var(--v1-desktop-nav-height)';
   const isDesktopMedia = (node: postcss.Container | postcss.Document | undefined) =>
     node?.type === 'atrule' && /min-width:\s*1024px/.test((node as postcss.AtRule).params);
@@ -1322,9 +1322,24 @@ describe('desktop shell — content area keeps the footer below the first screen
       expect(minHeightOf(scrollArea()).at(-1), frameClass).toBe(MIN_HEIGHT);
     }
 
-    // The mobile scroller is absolutely positioned: a min-height outside the desktop media would stretch it.
+    // The mobile scroller is absolutely positioned: outside the desktop media only the base reset applies.
     document.body.innerHTML = frame('');
-    expect(declaredValues(scrollArea(), 'min-height', '.tm-scroll-area')).toEqual([]);
+    expect(declaredValues(scrollArea(), 'min-height', '.tm-scroll-area').at(-1)).toBe('0');
+  });
+
+  it('only sizes the content area that is a direct child of the app frame', () => {
+    document.body.innerHTML = '<div class="tm-app-frame"><div class="wrapper"><main class="tm-scroll-area"></main></div></div>';
+
+    expect(minHeightOf(scrollArea()).at(-1)).toBe('0');
+  });
+
+  it('subtracts the admin banner height from the content area exactly as the frame does', () => {
+    const memberAccessCss = readFileSync(resolve(process.cwd(), 'src/components/admin/member-access.css'), 'utf8');
+    const banner = 'var(--member-access-height, 0px)';
+    const frameMinHeight = memberAccessCss.match(/html\[data-member-access\]\s+\.tm-app-frame\s*\{[^}]*min-height:\s*([^;]+);/)?.[1];
+
+    expect(frameMinHeight).toBe(`calc(100dvh - ${banner})`);
+    expect(MIN_HEIGHT).toContain(banner);
   });
 
   it('leaves the chat room to size itself', () => {

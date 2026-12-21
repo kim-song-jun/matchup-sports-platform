@@ -97,9 +97,11 @@
    * 4b. Content growing after first paint (data arriving) must not push an in-view footer out of the
    *     viewport: keep the content area at least one screen tall so the footer always starts below the
    *     fold. The chat room sizes itself with its own calc(100dvh - 112px), so it keeps that.
+   *     The admin member-access banner shortens the frame by --member-access-height (member-access.css, 0px
+   *     when absent); the content area subtracts the same height or the page gets that much blank space.
    */
   .tm-app-frame > .tm-scroll-area:not(:has(.tm-chat-room)) {
-    min-height: calc(100dvh - var(--v1-desktop-nav-height));
+    min-height: calc(100dvh - var(--member-access-height, 0px) - var(--v1-desktop-nav-height));
   }
 
   /* Variants that adjusted top/bottom on mobile — reset on desktop */

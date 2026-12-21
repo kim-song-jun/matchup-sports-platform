@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
 import type { V1MyTeam, V1TournamentDetail, V1TournamentRegistration } from '@/types/api';
@@ -1472,6 +1472,162 @@ describe('TournamentApplyPageClient GA events', () => {
           expect(button).toBeEnabled();
           expect(button).not.toHaveAttribute('aria-describedby');
         }
+      });
+    });
+
+    describe('고른 팀이 긴 목록의 아래쪽이어도 맨 위에서 어느 팀인지 보인다', () => {
+      /** `eligible` 에 든 번호의 팀만 성별이 정해져 있다 — 나머지는 막혀 있어 자동 선택이 건너뛴다. */
+      const longList = (count: number, eligible: number[]) => {
+        for (let n = 1; n <= count; n += 1) TEAM_GENDER[`team-${n}`] = eligible.includes(n) ? '성별 무관' : null;
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue({
+          data: {
+            items: Array.from({ length: count }, (_, index) => makeTeam({
+              teamId: `team-${index + 1}`,
+              membershipId: `membership-${index + 1}`,
+              name: `성수 ${index + 1}군`,
+              genderRule: eligible.includes(index + 1) ? '성별 무관' : null,
+            })),
+          },
+          isLoading: false,
+        });
+      };
+      const summary = () => screen.queryByText(/선택한 팀:/);
+      const scrollIntoView = vi.fn();
+      const originalMatchMedia = window.matchMedia;
+
+      beforeEach(() => {
+        scrollIntoView.mockReset();
+        Element.prototype.scrollIntoView = scrollIntoView;
+      });
+
+      afterEach(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+        window.matchMedia = originalMatchMedia;
+      });
+
+      it('12팀 중 12번째가 자동으로 골라져도 목록 위에 「선택한 팀: 이름」이 있고, 모바일·태블릿에서만 보인다', async () => {
+        arrange('mixed');
+        longList(12, [12]);
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(/성수 12군/));
+        const line = summary();
+        expect(line).toHaveTextContent('선택한 팀: 성수 12군');
+        // 목록 뒤가 아니라 앞에 있어야 첫 화면에서 보인다.
+        expect(line!.compareDocumentPosition(screen.getByRole('radiogroup')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // 데스크톱에는 신청 요약 레일이 같은 말을 이미 한다.
+        expect(line!.closest('.tm-hide-desktop')).not.toBeNull();
+      });
+
+      it('「바꾸기」는 고른 카드로 스크롤하고 그 카드에 포커스를 둔다', async () => {
+        arrange('mixed');
+        longList(12, [12]);
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        await waitFor(() => expect(summary()).toBeInTheDocument());
+
+        const button = screen.getByRole('button', { name: '선택한 팀 성수 12군 바꾸기' });
+        expect(button).toHaveTextContent('바꾸기');
+        fireEvent.click(button);
+
+        const checked = screen.getByRole('radio', { checked: true });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(scrollIntoView.mock.contexts[0]).toBe(checked);
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+        expect(checked).toHaveFocus();
+      });
+
+      it('움직임 줄이기 설정이면 부드럽게 스크롤하지 않는다', async () => {
+        window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia;
+        arrange('mixed');
+        longList(12, [12]);
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        await waitFor(() => expect(summary()).toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: /바꾸기$/ }));
+
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+      });
+
+      it('다른 팀을 고르면 같은 줄이 새 이름으로 바뀌고 줄이 새로 끼어들지 않는다(누른 자리가 밀리지 않게)', async () => {
+        arrange('mixed');
+        longList(12, [3, 12]);
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        await waitFor(() => expect(summary()).toHaveTextContent('선택한 팀: 성수 3군'));
+        const line = summary();
+
+        fireEvent.click(screen.getByRole('radio', { name: /성수 12군/ }));
+
+        await waitFor(() => expect(summary()).toHaveTextContent('선택한 팀: 성수 12군'));
+        expect(summary()).toBe(line);
+      });
+
+      // 경계: 5팀부터 줄이 있고 4팀까지는 없다 — 고른 팀이 마지막 칸이어도 같다.
+      it.each([
+        [4, false],
+        [5, true],
+      ])('팀이 %i개이고 마지막 팀이 골라졌을 때 줄이 있는가: %s', async (count, hasRow) => {
+        arrange('mixed');
+        longList(count, [count]);
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        await waitFor(() => expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(new RegExp(`성수 ${count}군`)));
+        if (hasRow) expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${count}군`);
+        else expect(summary()).toBeNull();
+      });
+
+      describe('고른 팀이 막힌 팀이면 줄에서도 알리고 같은 안내로 잇는다', () => {
+        /** 자동으로 골라진 팀(`initial`)을 확인한 뒤 `teamNumber` 팀을 직접 누른다. */
+        const pick = async (teamNumber: number, initial = 6) => {
+          render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+          await waitFor(() => expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${initial}군`));
+          fireEvent.click(screen.getByRole('radio', { name: new RegExp(`성수 ${teamNumber}군`) }));
+          await waitFor(() => expect(summary()).toHaveTextContent(`선택한 팀: 성수 ${teamNumber}군`));
+        };
+
+        it('성별을 정하지 않은 팀 — 「성별 설정 필요」와 바꾸기 버튼의 설명', async () => {
+          arrange('mixed');
+          longList(6, [6]);
+          await pick(2);
+
+          const row = summary()!.parentElement!;
+          expect(row).toHaveTextContent('· 성별 설정 필요');
+          // 색만으로 알리지 않는다 — 글자가 본문이고 경고 색을 더한다.
+          expect(within(row).getByText('· 성별 설정 필요')).toHaveStyle({ color: 'var(--orange700)' });
+          const change = screen.getByRole('button', { name: /^선택한 팀 성수 2군 바꾸기/ });
+          expect(change).toHaveAccessibleDescription(/팀 성별을 먼저 정해 주세요/);
+        });
+
+        it('부문이 맞지 않는 팀 — 다른 말로 알린다', async () => {
+          arrange('female');
+          longList(6, [6]);
+          TEAM_GENDER['team-2'] = '남';
+          await pick(2);
+
+          expect(summary()!.parentElement).toHaveTextContent('· 부문이 맞지 않아요');
+          expect(summary()!.parentElement).not.toHaveTextContent('성별 설정 필요');
+          expect(screen.getByRole('button', { name: /^선택한 팀 성수 2군 바꾸기/ })).toHaveAccessibleDescription(/여성부/);
+        });
+
+        it('대조군 — 신청할 수 있는 팀이면 표시도 설명도 없다', async () => {
+          arrange('mixed');
+          longList(6, [2, 6]);
+          await pick(6, 2);
+
+          expect(summary()!.parentElement).not.toHaveTextContent('·');
+          expect(screen.getByRole('button', { name: /^선택한 팀 성수 6군 바꾸기/ })).not.toHaveAttribute('aria-describedby');
+        });
+      });
+
+      it('대조군 — 고른 팀이 없으면(모두 막힘) 줄도 없고 이유 안내만 있다', async () => {
+        arrange('mixed');
+        longList(6, []);
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('신청할 수 있는 팀이 없어요')).toBeVisible();
+        expect(summary()).toBeNull();
       });
     });
 

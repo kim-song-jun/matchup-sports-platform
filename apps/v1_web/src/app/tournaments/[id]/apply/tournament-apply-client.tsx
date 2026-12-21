@@ -41,6 +41,7 @@ import {
   firstUnblockedTeam,
   getTournamentTeamEmptyState,
   resolveTeamGenderBlock,
+  teamGenderBlockCue,
   type TeamGenderBlock,
 } from '@/lib/tournament-team-eligibility';
 import {
@@ -334,10 +335,13 @@ function DesktopRailSummary({
 
 /* ── Step 1: Team selection ── */
 
-type TeamGenderNoticeProps = { title: string; detail: string; settingsHref?: string };
+type TeamGenderNoticeProps = { title: string; detail: string; settingsHref?: string; cue?: string };
 
 /** Id the disabled 다음 buttons point at (aria-describedby) while a gender notice explains why they are off. */
 const TEAM_BLOCK_NOTICE_ID = 'apply-team-block';
+
+/** From this many teams on, the checked card can sit below the first screen at 390, so the pick is also stated above the list. */
+const SELECTED_TEAM_SUMMARY_MIN_TEAMS = 5;
 
 /** 서버가 신청 생성을 거절할 팀(성별 미설정·부문 불일치)을 누르기 전에 알린다. */
 function TeamGenderNotice({ title, detail, settingsHref }: TeamGenderNoticeProps) {
@@ -409,6 +413,18 @@ function TeamSelectStep({
   );
   const emptyState = getTournamentTeamEmptyState(hasAnyTeam, tournament.kind === 'regular_league');
   const nextBlockNoticeId = teamGenderNotice || noSelectableTeamNotice ? TEAM_BLOCK_NOTICE_ID : undefined;
+  const listRef = useRef<HTMLDivElement>(null);
+  const selectedTeam = teams.find((team) => team.teamId === selectedTeamId);
+  const showSelectedSummary = selectedTeam !== undefined && teams.length >= SELECTED_TEAM_SUMMARY_MIN_TEAMS;
+
+  const revealSelectedTeam = () => {
+    const radio = listRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    if (!radio) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // jsdom has no layout, so scrollIntoView does not exist there.
+    radio.scrollIntoView?.({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    radio.focus({ preventScroll: true });
+  };
 
   return (
     <div style={{ padding: '0 20px 168px' }}>
@@ -445,12 +461,46 @@ function TeamSelectStep({
           </div>
         ) : (
           <>
+          {showSelectedSummary ? (
+            // The rail already states the team on desktop.
+            <div
+              className="tm-hide-desktop tm-text-label tm-on-tint"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                marginBottom: 12,
+                padding: '8px 8px 8px 16px',
+                borderRadius: 'var(--radius-control)',
+                background: 'var(--grey50)',
+              }}
+            >
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 4, color: 'var(--text-muted)' }}>
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  선택한 팀: <strong style={{ color: 'var(--text-strong)', fontWeight: 700 }}>{selectedTeam.name}</strong>
+                </span>
+                {teamGenderNotice?.cue ? (
+                  <span style={{ flexShrink: 0, whiteSpace: 'nowrap', color: 'var(--orange700)', fontWeight: 700 }}>· {teamGenderNotice.cue}</span>
+                ) : null}
+              </span>
+              <button
+                type="button"
+                className="tm-btn tm-btn-sm tm-btn-neutral"
+                aria-label={`선택한 팀 ${selectedTeam.name} 바꾸기`}
+                aria-describedby={teamGenderNotice ? TEAM_BLOCK_NOTICE_ID : undefined}
+                onClick={revealSelectedTeam}
+              >
+                바꾸기
+              </button>
+            </div>
+          ) : null}
           {noSelectableTeamNotice ? (
             <div style={{ marginBottom: 12 }}>
               <TeamGenderNotice {...noSelectableTeamNotice} />
             </div>
           ) : null}
           <div
+            ref={listRef}
             role="radiogroup"
             aria-labelledby="team-select-heading"
             onKeyDown={onRadioGroupKeyDown}
@@ -1967,6 +2017,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
                     teamGenderBlock && selectedTeam
                       ? {
                           ...describeTeamGenderBlock(teamGenderBlock, competitionNoun),
+                          cue: teamGenderBlockCue(teamGenderBlock),
                           settingsHref: `/teams/${selectedTeam.teamId}/edit`,
                         }
                       : null

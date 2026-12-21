@@ -146,7 +146,7 @@ export const RECRUITMENT_ROW_LOADING_COPY = '모집 상태를 확인하고 있�
 export const RECRUITMENT_ROW_ERROR_COPY = '모집 상태를 불러오지 못했어요 · 눌러서 다시 확인해요';
 
 /**
- * 운영 메뉴 줄의 설명. 모집 중이면 앞부분(포지션 모집 중)을 강조한다.
+ * 팀 관리 시트 줄의 설명. 모집 중이면 앞부분(포지션 모집 중)을 강조한다.
  * 값을 받기 전에는 '꺼져 있어요'라고 하지 않는다 — 잠긴 팀·모집 중인 팀이 잠깐 꺼진 것처럼 보이면 안 된다.
  */
 export function recruitmentRowSub(
@@ -240,41 +240,52 @@ function lockedWarning(reason: V1TeamRecruitmentLockReason, operation: TeamRecru
 }
 
 /**
- * 운영 메뉴 맨 위 '팀원 모집' 줄 — 누르면 모집 설정 시트가 올라온다(새 화면으로 가지 않는다).
+ * 팀 관리 시트의 '팀원 모집' 줄 — 누르면 `onOpen` 을 부른다(시트를 닫고 모집 설정 시트를 연다).
+ * 줄 설명은 지금 모집 상태를 보여 주므로 이 줄이 그려질 때(관리 시트가 열릴 때) 상태를 조회한다.
  * 팀장·매니저에게만 그려진다(서버도 같은 역할만 허용한다).
  */
-export function TeamRecruitmentOperationRow({ operation }: { operation: TeamRecruitmentOperation }) {
-  const [open, setOpen] = useState(false);
+export function TeamRecruitmentMenuRow({ operation, onOpen }: { operation: TeamRecruitmentOperation; onOpen: () => void }) {
   const query = useV1TeamRecruitment(operation.teamId);
-  const { showToast, hideToast, toast } = useToast();
-  const { confirm, ConfirmModal } = useConfirm();
   const sub = recruitmentRowSub(query.data, new Date(), query.isError);
 
   return (
+    <button type="button" className="tm-team-ops-row tm-team-ops-row-button tm-pressable" aria-haspopup="dialog" onClick={onOpen}>
+      <span className="tm-team-ops-icon" aria-hidden="true">
+        <Megaphone size={20} strokeWidth={2} />
+      </span>
+      <span className="tm-team-ops-text">
+        <span className="tm-text-label">팀원 모집</span>
+        <span className="tm-text-caption tm-team-ops-sub">
+          {sub.strong ? <strong className="tm-recruit-row-strong">{sub.strong}</strong> : null}
+          {sub.rest}
+        </span>
+      </span>
+      <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
+ * 모집 설정 시트와 그 알림·확인 창. 관리 시트가 닫혀도 저장 알림(토스트)이 남아야 해서 항상 그려 두고,
+ * 시트만 `open` 으로 여닫는다. 상태는 시트가 열릴 때만 조회한다(줄 설명이 같은 조회를 먼저 받아 두면 그대로 쓴다).
+ */
+export function TeamRecruitmentSheetHost({
+  operation,
+  open,
+  onClose,
+}: {
+  operation: TeamRecruitmentOperation;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const query = useV1TeamRecruitment(operation.teamId, { enabled: open });
+  const { showToast, toast } = useToast();
+  const { confirm, ConfirmModal } = useConfirm();
+
+  return (
     <>
-      <button
-        type="button"
-        className="tm-team-ops-row tm-team-ops-row-button tm-pressable"
-        aria-haspopup="dialog"
-        onClick={() => {
-          hideToast();
-          setOpen(true);
-        }}
-      >
-        <span className="tm-team-ops-icon" aria-hidden="true">
-          <Megaphone size={20} strokeWidth={2} />
-        </span>
-        <span className="tm-team-ops-text">
-          <span className="tm-text-label">팀원 모집</span>
-          <span className="tm-text-caption tm-team-ops-sub">
-            {sub.strong ? <strong className="tm-recruit-row-strong">{sub.strong}</strong> : null}
-            {sub.rest}
-          </span>
-        </span>
-        <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-      </button>
       {open ? (
-        <BottomSheet open onClose={() => setOpen(false)} title="팀원 모집" hideClose>
+        <BottomSheet open onClose={onClose} title="팀원 모집" hideClose>
           {query.data ? (
             <TeamRecruitmentSheetBody
               // 다른 운영진이 바꿔 상태가 달라지면 입력을 새 값으로 다시 채운다.
@@ -283,11 +294,11 @@ export function TeamRecruitmentOperationRow({ operation }: { operation: TeamRecr
               operation={operation}
               confirm={confirm}
               onDone={(message) => {
-                setOpen(false);
+                onClose();
                 showToast(message);
               }}
               onNotice={(message) => showToast(message)}
-              onLeave={() => setOpen(false)}
+              onLeave={onClose}
             />
           ) : query.isError ? (
             <ErrorState

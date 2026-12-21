@@ -431,9 +431,21 @@ describe('팀 일정 달력 — 운영진', () => {
     expect(create).toHaveTextContent('만들기');
     expect(create).not.toHaveClass('tm-btn-block');
     await user.click(create);
-    const sheet = screen.getByRole('dialog');
+    const sheet = screen.getByRole('dialog', { name: '만들기' });
     expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new`);
     expect(within(sheet).getByRole('link', { name: /팀 내 경기\(자체전\)/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/internal-matches/new`);
+    // 팀매치는 운영 메뉴에서 이 시트로 옮겼다(2026-12-21) — 팀 id 를 실어 생성 화면으로 간다.
+    expect(within(sheet).getByRole('link', { name: /팀매치/ })).toHaveAttribute('href', `/team-matches/new/team?teamId=${TEAM_ID}`);
+    expect(within(sheet).getByText('상대 팀 모집')).toBeInTheDocument();
+  });
+
+  it('자체전 권한이 없으면 만들기 시트에는 훈련·이벤트와 팀매치만 있다', async () => {
+    data();
+    renderCalendar({ canManageSchedules: true, canManageInternalMatches: false });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '일정 만들기' }));
+    const sheet = screen.getByRole('dialog', { name: '만들기' });
+    expect(within(sheet).getAllByRole('link').map((link) => link.querySelector('.tm-text-label')?.textContent?.replace('상대 팀 모집', '').trim())).toEqual(['훈련·이벤트', '팀매치']);
   });
 
   it('팀원에게는 만들기 버튼이 없고, 팀 일정 전체 보기는 누구에게나 있다', () => {

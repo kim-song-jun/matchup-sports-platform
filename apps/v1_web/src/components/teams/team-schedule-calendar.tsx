@@ -58,7 +58,7 @@ import {
  * 아래에는 고른 날의 일정(접힌 상태에선 이번 주 남은 일정까지)을 경기·훈련·이벤트·팀 내 경기 구분 없이 시각순으로 보인다.
  * 응답하지 않은 일정은 줄에서 바로 참석·불참을 고른다(서버가 목록에 내 응답을 싣는다 — PR #2665).
  * 결정: 취소된 일정은 흐린 줄 + "취소됨"(달력 점 없음) · 지난 날도 고를 수 있고 지난 일정은 응답 버튼 없이 ·
- * 운영진 [일정 만들기]는 종류 고르는 시트 · 펼침 상태는 이 기기에 기억 · 친선 매치 칩은 "친선".
+ * 운영진 [만들기]는 종류 고르는 시트(훈련·이벤트/자체전/팀매치) · 펼침 상태는 이 기기에 기억 · 친선 매치 칩은 "친선".
  */
 
 const EXPANDED_STORAGE_KEY = 'tm-team-schedule-calendar-expanded';
@@ -276,7 +276,7 @@ export function TeamScheduleCalendar({
         </>
       )}
 
-      <BottomSheet open={createOpen} onClose={() => setCreateOpen(false)} title="일정 만들기">
+      <BottomSheet open={createOpen} onClose={() => setCreateOpen(false)} title="만들기">
         <div className="tm-team-more-menu">
           <Link className="tm-list-row tm-pressable" href={`/teams/${teamId}/schedules/new`} data-sheet-exit onClick={() => setCreateOpen(false)}>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -294,6 +294,16 @@ export function TeamScheduleCalendar({
               <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
             </Link>
           ) : null}
+          {/* 팀매치는 운영 메뉴에서 이 시트로 옮겼다(2026-12-21) — 만들면 팀 일정에도 자동으로 오른다. */}
+          <Link className="tm-list-row tm-pressable" href={`/team-matches/new/team?teamId=${encodeURIComponent(teamId)}`} data-sheet-exit onClick={() => setCreateOpen(false)}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="tm-text-label">
+                팀매치 <span className="tm-badge tm-badge-blue" style={{ marginLeft: 4 }}>상대 팀 모집</span>
+              </div>
+              <div className="tm-text-caption">우리 팀 명의로 상대 팀을 구해요</div>
+            </div>
+            <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
+          </Link>
         </div>
       </BottomSheet>
     </section>

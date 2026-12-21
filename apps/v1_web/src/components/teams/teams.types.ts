@@ -171,19 +171,15 @@ export type TeamDetailViewModel = {
    * "무엇을 기다리는 중인지"는 화면에 계속 남아 있어야 한다.
    */
   joinRequest?: { requestedAtLabel?: string };
-  /** 운영진 운영 메뉴 — 한 카드 목록의 줄(A안, 2026-12-06). icon 은 줄 왼쪽 아이콘 종류. */
-  operations?: Array<{ icon: TeamOperationIcon; label: string; sub: string; href: string; badge?: number; badgeLabel?: string }>;
-  /** 운영 메뉴 맨 위 '팀원 모집' 줄 — 누르면 설정 시트가 열린다(팀장·매니저). 정원 문구에 인원·정원을 쓴다. */
-  recruitmentOperation?: { teamId: string; memberCount: number; memberGoalCount: number | null };
+  /** 팀장·매니저의 ⋯ 팀 관리 시트 — 운영 기능의 입구를 한곳에 모은다(2026-12-21 사용자 확정). 운영진이 아니면 없다. */
+  manageMenu?: TeamManageMenuModel;
   /** 홈 맨 위 '팀원 모집 중 · 포지션 · N명 지원' 한 줄 띠. 모집 중이 아니면 비워 둔다. */
   recruitStrip?: TeamRecruitStripModel;
   /** 팀을 막 만든 팀장에게만 — 성공 안내와 다음 할 일(G12 F25). */
   justCreated?: boolean;
-  /** 팀장·매니저 바로가기 — 운영 메뉴 맨 아래에 묻혀 있던 두 가지를 히어로 바로 아래로(G12 F26). */
-  manageShortcuts?: { membersHref: string; editHref: string; inviteHref: string };
   /** 팀장·매니저가 팀 상세에서 바로 상단 이미지를 바꾼다 — 헤더 알약 버튼·시트·만든 직후 안내 카드. 없으면 버튼도 없다. */
   coverEditor?: TeamCoverEditorModel;
-  /** 신고 진입(⋯)을 보일지 — 팀장·매니저이거나 뷰어 상태를 아직 모르면 false. 운영진에게는 팀 관리 메뉴가 그 자리다. */
+  /** 신고 진입(⋯)을 보일지 — 팀장·매니저이거나 뷰어 상태를 아직 모르면 false. 운영진에게는 팀 관리 시트가 그 자리다. */
   reportable?: boolean;
   /** 팀장·매니저 — 다가오는 경기의 명단·참석명단 버튼(Task 179 팀 A). */
   canManageGameRosters?: boolean;
@@ -381,4 +377,23 @@ export type TeamMembersViewModel = {
   };
 };
 
-export type TeamOperationIcon = 'gameRosters' | 'teamMatch' | 'contactInbox' | 'contactSettings';
+/**
+ * ⋯ 팀 관리 시트의 모양. 숫자는 ⋯ 버튼 배지(가입 신청 + 받은 컨택)와 줄 배지에 쓴다.
+ * 입구만 모은다 — 공개 범위·팀 해체는 팀 정보 수정 화면에, 팀장 넘기기는 멤버 관리에 그대로 있다.
+ */
+export type TeamManageMenuModel = {
+  teamId: string;
+  memberCount: number;
+  memberGoalCount: number | null;
+  membersHref: string;
+  editHref: string;
+  /** 팀을 막 만든 뒤 안내 카드의 멤버 초대 링크. 시트 줄은 아니다(초대는 멤버 관리 안에 있다). */
+  inviteHref: string;
+  gameRostersHref: string;
+  contactInboxHref: string;
+  contactSettingsHref: string;
+  /** 기다리는 가입 신청 수. 아직 모르면 0. */
+  pendingApplications: number;
+  /** 답장을 기다리는 받은 컨택 수. 아직 모르면 0. */
+  pendingContacts: number;
+};

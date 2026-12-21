@@ -694,7 +694,7 @@ export class PublicUserRecordsService {
       teamIds.length === 0
         ? [[], []]
         : await Promise.all([
-            this.prisma.v1Team.findMany({ where: { id: { in: teamIds } }, select: { id: true, name: true, recordsVisible: true } }),
+            this.prisma.v1Team.findMany({ where: { id: { in: teamIds } }, select: { id: true, name: true, recordsVisible: true, membersVisible: true } }),
             this.prisma.v1TeamMembership.findMany({
               where: { userId: subjectUserId, status: 'active', teamId: { in: teamIds } },
               select: { teamId: true },
@@ -702,6 +702,9 @@ export class PublicUserRecordsService {
           ]);
     const teamNameById = new Map(teams.map((team) => [team.id, team.name]));
     const recordsOffTeamIds = new Set(teams.filter((team) => team.recordsVisible === false).map((team) => team.id));
+    // 「멤버 공개」를 끈 팀은 누가 지금 소속인지 남에게 알리지 않는다(프로필의 팀 목록과 같은 규칙) —
+    // 그런 팀의 현재 소속 여부는 기록 주인 본인에게만 실제 값을 주고, 남에게는 항상 false 로 내린다.
+    const membersHiddenTeamIds = new Set(teams.filter((team) => team.membersVisible === false).map((team) => team.id));
 
     // 기록 공개를 끈 팀의 멤버는 그 팀 경기를 본다 — 팀 전적(`GET /teams/:id/records`)과 같은 예외다.
     let viewerMemberTeamIds: ReadonlySet<string> = new Set();
@@ -731,7 +734,11 @@ export class PublicUserRecordsService {
     return {
       sidesByGame,
       teamNameById,
-      currentMemberTeamIds: new Set(subjectMemberships.map((membership) => membership.teamId)),
+      currentMemberTeamIds: new Set(
+        subjectMemberships
+          .map((membership) => membership.teamId)
+          .filter((teamId) => viewerIsOwner || !membersHiddenTeamIds.has(teamId)),
+      ),
       scopeByResultId,
     };
   }

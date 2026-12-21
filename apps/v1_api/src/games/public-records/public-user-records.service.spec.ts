@@ -37,7 +37,7 @@ function createFakePrisma(config: {
   tournaments?: ReadonlyArray<{ id: string; title: string }>;
   /** gameId → 공개 정책 mode. 적지 않은 경기는 LIVE, `null` 이면 정책 row 자체가 없다(fail-closed 확인용). */
   policyModes?: Readonly<Record<string, string | null>>;
-  teams?: ReadonlyArray<{ id: string; name: string; recordsVisible: boolean }>;
+  teams?: ReadonlyArray<{ id: string; name: string; recordsVisible: boolean; membersVisible?: boolean }>;
   memberships?: ReadonlyArray<{ userId: string; teamId: string; status: 'active' | 'left' }>;
 }) {
   /** 서비스가 `where: { id: { in: [...] } }` 로만 조회하므로(N+1 금지 계약) 그 형태를 그대로 흉내낸다. */
@@ -703,7 +703,7 @@ describe('PublicUserRecordsService', () => {
      * A: team-a 친선 2026-08-10(공개) · B: team-b 리그 2026-08-12(팀이 기록 공개를 끔) ·
      * C: team-a 친선 2026-08-14(경기 공개 정책 STATUS_ONLY) · D: team-a 친선 2025-06-01(공개).
      */
-    function teamScenarioPrisma(overrides: { policyModes?: Record<string, string | null> } = {}) {
+    function teamScenarioPrisma(overrides: { policyModes?: Record<string, string | null>; membersHiddenTeamIds?: string[] } = {}) {
       const ids = ['a', 'b', 'c', 'd'];
       return createFakePrisma({
         links: ids.map((id) => ({ participantId: `participant-${id}`, linkId: `link-${id}`, userId: OWNER_ID })),
@@ -729,8 +729,8 @@ describe('PublicUserRecordsService', () => {
         ],
         leagues: [{ id: 'league-1', title: '2026 서울 리그' }],
         teams: [
-          { id: 'team-a', name: 'FC 한강', recordsVisible: true },
-          { id: 'team-b', name: '수요 풋살회', recordsVisible: false },
+          { id: 'team-a', name: 'FC 한강', recordsVisible: true, membersVisible: !overrides.membersHiddenTeamIds?.includes('team-a') },
+          { id: 'team-b', name: '수요 풋살회', recordsVisible: false, membersVisible: !overrides.membersHiddenTeamIds?.includes('team-b') },
         ],
         memberships: [
           { userId: OWNER_ID, teamId: 'team-a', status: 'active' },
@@ -790,6 +790,20 @@ describe('PublicUserRecordsService', () => {
       const teamB = result.summary.byTeam.find((team) => team.teamId === 'team-b');
       expect(teamA).toMatchObject({ teamName: 'FC 한강', currentMember: true, appearances: 3, appearancesByType: { league: 0, tournament: 0, friendly: 3 } });
       expect(teamB).toMatchObject({ teamName: '수요 풋살회', currentMember: false, appearances: 1, appearancesByType: { league: 1, tournament: 0, friendly: 0 } });
+    });
+
+    it('멤버 공개를 끈 팀의 currentMember 는 남에게 false 로 내리고, 본인에게는 실제 값을 준다', async () => {
+      const prisma = () => teamScenarioPrisma({ membersHiddenTeamIds: ['team-a'] });
+      const currentMemberOf = async (viewerId: string | undefined) =>
+        (await new PublicUserRecordsService(prisma()).getRecords(OWNER_ID, {}, viewerId)).summary.byTeam.find((team) => team.teamId === 'team-a')?.currentMember;
+      expect(await currentMemberOf(OWNER_ID)).toBe(true);
+      expect(await currentMemberOf(STRANGER)).toBe(false);
+      expect(await currentMemberOf(undefined)).toBe(false);
+    });
+
+    it('멤버 공개 팀의 currentMember 는 남에게도 실제 값이다', async () => {
+      const result = await new PublicUserRecordsService(teamScenarioPrisma()).getRecords(OWNER_ID, {}, STRANGER);
+      expect(result.summary.byTeam.find((team) => team.teamId === 'team-a')?.currentMember).toBe(true);
     });
 
     it('?season 은 요약을 그 시즌으로 좁히지만 시즌 목록은 줄지 않는다', async () => {

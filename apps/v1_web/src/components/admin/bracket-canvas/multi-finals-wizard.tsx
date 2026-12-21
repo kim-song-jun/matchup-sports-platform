@@ -23,7 +23,7 @@ function trimTrailingNulls(values?: ReadonlyArray<string | null>): Array<string 
   while (last >= 0 && mapped[last] === null) last--;
   return last >= 0 ? mapped.slice(0, last + 1) : undefined;
 }
-const control = 'h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 tm-text-label';
+const control = 'h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 tm-text-label tm-field-text';
 function nextGroupName(existingCount: number): string {
   return existingCount < 26 ? `${String.fromCharCode(65 + existingCount)}조` : `${existingCount + 1}조`;
 }

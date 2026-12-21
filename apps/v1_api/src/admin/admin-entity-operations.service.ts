@@ -104,16 +104,22 @@ export class AdminEntityOperationsService {
         actor: row.adminUser?.user.profile?.nickname ?? row.actorUser?.profile?.nickname ?? row.adminUser?.userId ?? row.actorUserId ?? row.actorType }));
       total = count;
     } else if (section === 'inquiries') {
+      // A review report names the review, not its author, so the author's page finds it through the reviews they wrote.
+      const authored = await this.prisma.v1PostEventReview.findMany({
+        where: entity === 'users' ? { reviewerUserId: id } : { reviewerTeamId: id }, select: { id: true } });
+      const reviewReports: Prisma.V1InquiryWhereInput[] = authored.length
+        ? [{ relatedType: 'review', relatedId: { in: authored.map((review) => review.id) } }] : [];
       const where: Prisma.V1InquiryWhereInput = entity === 'users'
-        ? { OR: [{ userId: id }, { relatedType: 'user', relatedId: id }] }
-        : { OR: [{ reportedTeamId: id }, { relatedType: 'team', relatedId: id }] };
+        ? { OR: [{ userId: id }, { relatedType: 'user', relatedId: id }, ...reviewReports] }
+        : { OR: [{ reportedTeamId: id }, { relatedType: 'team', relatedId: id }, ...reviewReports] };
       const [rows, count] = await Promise.all([
         this.prisma.v1Inquiry.findMany({ where, ...args, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          select: { id: true, title: true, userId: true, status: true, category: true, createdAt: true, closedAt: true } }),
+          select: { id: true, title: true, userId: true, status: true, category: true, relatedType: true, createdAt: true, closedAt: true } }),
         this.prisma.v1Inquiry.count({ where }),
       ]);
       items = rows.map((row) => ({ id: row.id, title: row.title, href: `/admin/inquiries/${encodeURIComponent(row.id)}`,
-        status: row.status, at: row.createdAt, description: `${entity === 'users' && row.userId === id ? '본인 작성' : '대상 관련'}${row.closedAt ? ' · 처리 완료' : ''}` }));
+        status: row.status, at: row.createdAt,
+        description: `${entity === 'users' && row.userId === id ? '본인 작성' : row.relatedType === 'review' ? '작성한 후기 관련' : '대상 관련'}${row.closedAt ? ' · 처리 완료' : ''}` }));
       total = count;
     } else if (section === 'appearances') {
       const links = entity === 'users' ? await this.prisma.v1ParticipantIdentityLinkCurrent.findMany({

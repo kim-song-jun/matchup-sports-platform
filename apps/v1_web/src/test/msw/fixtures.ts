@@ -223,6 +223,9 @@ export function toAdminInquiryDetail(inquiry: V1Inquiry): V1AdminInquiryDetail {
     contact: inquiry.contact,
     replies: (inquiry.replies ?? []).map((reply) => ({ ...reply, adminUserId: 'admin-1' })),
     reportedTeam: reportedTeamId ? buildReportedTeamSummaryFixture(reportedTeamId) : null,
+    relatedReview: inquiry.relatedType === 'review' && inquiry.relatedId
+      ? { reviewId: inquiry.relatedId, reviewerUser: { userId: 'user-reviewer', name: '후기 작성자' }, reviewerTeam: null }
+      : null,
   };
 }
 

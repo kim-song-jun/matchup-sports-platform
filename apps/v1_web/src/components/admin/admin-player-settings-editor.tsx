@@ -66,7 +66,7 @@ export function AdminPlayerSettingsEditor({ registrationId, player, canWrite, sh
                 }
               }}
               disabled={update.isPending} placeholder="미지정" maxLength={3}
-              className="mt-1 block h-[44px] w-24 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 tm-text-label text-[var(--text-strong)]"
+              className="mt-1 block h-[44px] w-24 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 tm-text-label tm-field-text text-[var(--text-strong)]"
             />
           </label>
           <label className="flex min-h-[44px] items-center gap-2 px-2 tm-text-label text-[var(--text-strong)]">

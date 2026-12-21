@@ -70,6 +70,24 @@ describe('신고 진입점에서 연 문의 양식', () => {
     });
   });
 
+  it('후기에서 연 신고는 후기 id 를 대상으로 보내고, 양식에는 후기를 남긴 사용자를 보여 준다', () => {
+    render(<MyInquiryCreateClient reportTarget={{ type: 'user', id: 'u-2', from: 'review', reviewId: 'rev-7' }} />);
+
+    expect(screen.getByText('홍길동')).toBeInTheDocument();
+    expect(screen.getByText('사용자 · 후기에서 신고')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '괴롭힘·욕설' }));
+    fireEvent.change(screen.getByLabelText('내용'), { target: { value: '보복성 후기예요.' } });
+    fireEvent.click(screen.getByRole('button', { name: '접수하기' }));
+
+    expect(api.create.mock.calls[0][0]).toMatchObject({
+      category: 'report',
+      title: '홍길동님이 남긴 후기 신고',
+      relatedType: 'review',
+      relatedId: 'rev-7',
+      reportReason: 'harassment',
+    });
+  });
+
   it('사용자가 고친 제목은 그대로 보낸다', () => {
     render(<MyInquiryCreateClient reportTarget={target} />);
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '노쇼 반복' } });

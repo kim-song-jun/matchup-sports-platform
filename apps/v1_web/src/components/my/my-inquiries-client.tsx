@@ -10,7 +10,7 @@ import { AlertBanner, Card, EmptyState, ErrorState, ListItem, TextField } from '
 import { useV1CreateInquiry, useV1Inquiries, useV1Inquiry } from '@/hooks/use-v1-api';
 import { appRoute } from '@/lib/app-route';
 import { V1ApiError } from '@/lib/api-client';
-import { reportDefaultTitle, type ReportTarget } from '@/lib/report-target';
+import { reportDefaultTitle, reportRelatedFields, type ReportTarget } from '@/lib/report-target';
 import { getStoredV1Session } from '@/lib/session-storage';
 import { INQUIRY_REPORT_REASON_OPTIONS } from '@/lib/v1-status-labels';
 import type { V1CreateInquiryPayload, V1Inquiry, V1InquiryCategory, V1InquiryReportReason } from '@/types/api';
@@ -162,7 +162,7 @@ export function MyInquiryCreateClient({ reportTarget = null }: { reportTarget?: 
       title: title.trim(),
       body: body.trim(),
       contact: getStoredV1Session().userEmail ?? '\uacc4\uc815 \uc815\ubcf4',
-      ...(reportTarget && reason ? { relatedType: reportTarget.type, relatedId: reportTarget.id, reportReason: reason } : {}),
+      ...(reportTarget && reason ? { ...reportRelatedFields(reportTarget), reportReason: reason } : {}),
     };
 
     createInquiry.mutate(payload, {

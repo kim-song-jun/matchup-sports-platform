@@ -8,7 +8,7 @@ export const room: V1ChatRoom = {
   linkedTargetCancelled: false, lastMessage: null, unreadCount: 0, pinned: false, muted: false, canLeave: false,
 };
 export const archived: V1ChatRoom = {
-  ...room, roomId: 'room-archived', roomType: 'team_contact', status: 'archived', title: '종료된 컨택',
+  ...room, roomId: 'room-archived', roomType: 'team_contact', status: 'archived', title: '종료된 컨택', canLeave: true,
   teamContact: {
     contactId: 'contact-1', status: 'withdrawn', expiresAt: '2026-10-01T00:00:00Z', declineReason: null,
     mySide: 'from', fromTeam: { id: 'team-1', name: '우리 팀' }, toTeam: { id: 'team-2', name: '상대 팀' },
@@ -33,7 +33,7 @@ export function failedRead(denied = false) {
 }
 
 export const matchRoom: V1ChatRoom = {
-  ...room, roomId: 'match-room', roomType: 'match', title: '첫 페이지 밖 개인매치',
+  ...room, roomId: 'match-room', roomType: 'match', title: '첫 페이지 밖 개인매치', canLeave: true,
   linkedTarget: { type: 'match', id: 'match-1', title: '첫 페이지 밖 개인매치', route: '/matches/match-1' },
 };
 

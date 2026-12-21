@@ -20,6 +20,7 @@
  *     실제 클래스로 만들어 CSS 를 생성한다(`<이름>` 같은 걸 넣었더니 `<` 가 든
  *     CSS 가 나와 **빌드가 깨졌다** — 2026-08-18). 형태는 아래 정규식과 위반
  *     메시지가 이미 정확히 보여준다.
+ *  4) 폰 폭에서 16px 미만인 텍스트 입력(iOS 포커스 확대). 아래 checkMobileInputFontSize 참조.
  *  그 밖의 검사는 아래 각 함수의 주석을 본다.
  *
  * 사용: node scripts/v1-pattern-check.mjs   (apps/v1_web에서)
@@ -28,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { findGluedClassInterpolations } from './glued-class-interpolation.mjs';
+import { blankCssComments, collectTokenValues, findSmallPhoneTextFields } from './mobile-input-font-size.mjs';
 
 const violations = [];
 
@@ -126,6 +128,33 @@ function checkInertFontSizeClasses() {
         );
       }
     }
+  }
+}
+
+/* ── 폰 폭 텍스트 입력 글자 크기 검사 ───────────────────────────────
+ * iOS Safari 는 16px 미만 입력칸에 포커스하면 화면을 확대한다. globals.css 의 폰 폭 블록이
+ * 입력 클래스를 16px 로 올리는데, 새 입력 클래스를 거기 넣지 않거나 Tailwind·인라인으로 작은 크기를
+ * 주면 조용히 뚫린다. 정적 검사라 부모에서 상속받거나 다른 파일에서 오는 클래스는 판단하지 않는다 —
+ * `tm-*` 클래스가 붙은 입력은 폰 폭에서 명시적인 16px 이상 규칙이 있어야 통과한다.
+ * ────────────────────────────────────────────────────────────────── */
+function checkMobileInputFontSize() {
+  const cssFiles = [];
+  eachCssFile((file, text) => cssFiles.push({ file, text: blankCssComments(text) }));
+  let list;
+  try {
+    list = execSync('find src -name "*.tsx" -not -name "*.test.tsx"', { encoding: 'utf8' });
+  } catch (e) {
+    violations.push(`[게이트 실행 실패] TSX 목록을 만들 수 없다 (${e.message}). 검사를 건너뛰지 않는다`);
+    return;
+  }
+  const tsxFiles = list.split('\n').filter(Boolean).map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+  if (!cssFiles.length || !tsxFiles.length) return; // 목록 실패는 위 검사들이 이미 위반으로 올렸다
+  const tokens = collectTokenValues(cssFiles.map((f) => f.text));
+  for (const { file, line, reason } of findSmallPhoneTextFields({ cssFiles, tsxFiles, tokens })) {
+    violations.push(
+      `[폰 폭 입력 글자 16px 미만] ${file}:${line}: ${reason} — iOS 가 포커스 때 화면을 확대한다. ` +
+        '폰 폭에서만 16px 로 올릴 것 — Tailwind 는 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] 처럼 md: 로 데스크톱 크기를 되돌리고, tm-* 클래스는 globals.css 의 폰 폭 블록(.tm-field-text 포함)에 넣는다. 인라인 fontSize 는 폰 폭만 따로 줄 수 없으니 클래스로 옮길 것',
+    );
   }
 }
 
@@ -395,6 +424,7 @@ function checkLiteralBaseline({ label, baselinePath, count, hint }) {
 checkHapnida();
 checkUndefinedTokens();
 checkInertFontSizeClasses();
+checkMobileInputFontSize();
 checkModalScrimBackground();
 checkSpacingGrid();
 checkRadiusLiteral();
@@ -553,5 +583,5 @@ if (violations.length) {
   process.exit(1);
 }
 console.log(
-  '✓ v1 패턴 검사 통과 (합니다체 0, 미정의 CSS 토큰 0, 무효 폰트 크기 클래스 0, 모달 스크림 배경 누락 0, 간격 격자 이탈 0(CSS+TSX 임의값), 클래스 뒤 보간 붙음 0, radius 리터럴 0(CSS), 글자 크기·TSX radius baseline 유지)',
+  '✓ v1 패턴 검사 통과 (합니다체 0, 미정의 CSS 토큰 0, 무효 폰트 크기 클래스 0, 모달 스크림 배경 누락 0, 간격 격자 이탈 0(CSS+TSX 임의값), 클래스 뒤 보간 붙음 0, radius 리터럴 0(CSS), 폰 폭 입력 글자 16px 미만 0, 글자 크기·TSX radius baseline 유지)',
 );

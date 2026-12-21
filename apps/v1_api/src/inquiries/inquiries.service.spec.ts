@@ -24,6 +24,9 @@ describe('InquiriesService', () => {
     v1TeamMembership: {
       findFirst: jest.fn(),
     },
+    v1PostEventReview: {
+      findUnique: jest.fn(),
+    },
     v1OutboxEvent: {
       create: jest.fn(),
     },
@@ -230,6 +233,59 @@ describe('InquiriesService', () => {
       expect(prisma.v1Inquiry.create).toHaveBeenCalledWith(
         expect.objectContaining({ data: expect.objectContaining({ reportedTeamId: null }) }),
       );
+    });
+
+    describe('후기 신고 (relatedType=review)', () => {
+      const report = (relatedId = 'review-1') =>
+        ({ category: 'report', relatedType: 'review', relatedId, reportReason: 'harassment', title: '신고', body: '내용' }) as any;
+
+      it('내가 받은 개인 후기는 후기 id 를 그대로 저장하고 대상 팀을 정하지 않는다', async () => {
+        prisma.v1PostEventReview.findUnique.mockResolvedValue({ targetUserId: user.id, targetTeamId: null });
+
+        await service.create(user, report());
+
+        expect(prisma.v1PostEventReview.findUnique).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { id: 'review-1' } }),
+        );
+        expect(prisma.v1TeamContact.findUnique).not.toHaveBeenCalled();
+        expect(prisma.v1Inquiry.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ relatedType: 'review', relatedId: 'review-1', reportedTeamId: null }),
+        });
+      });
+
+      it('우리 팀이 받은 후기는 그 팀의 active 멤버가 신고할 수 있다', async () => {
+        prisma.v1PostEventReview.findUnique.mockResolvedValue({ targetUserId: null, targetTeamId: 'team-9' });
+        prisma.v1TeamMembership.findFirst.mockResolvedValue({ id: 'm1' });
+
+        await service.create(user, report());
+
+        expect(prisma.v1TeamMembership.findFirst).toHaveBeenCalledWith({
+          where: { teamId: 'team-9', userId: user.id, status: 'active' },
+          select: { id: true },
+        });
+        expect(prisma.v1Inquiry.create).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['남이 받은 개인 후기', { targetUserId: 'someone-else', targetTeamId: null }, null],
+        ['내가 속하지 않은 팀이 받은 후기', { targetUserId: null, targetTeamId: 'team-9' }, null],
+        ['존재하지 않는 후기 id', null, null],
+      ])('%s 는 접수하지 않는다', async (_label, review, membership) => {
+        prisma.v1PostEventReview.findUnique.mockResolvedValue(review);
+        prisma.v1TeamMembership.findFirst.mockResolvedValue(membership);
+
+        await expect(service.create(user, report())).rejects.toMatchObject({
+          response: { code: 'INVALID_INQUIRY_RELATED_TARGET', message: '내가 받은 후기만 신고할 수 있어요.' },
+        });
+        expect(prisma.v1Inquiry.create).not.toHaveBeenCalled();
+        expect(prisma.v1OutboxEvent.create).not.toHaveBeenCalled();
+      });
+
+      it('다른 연결 대상(user)은 후기 검사를 거치지 않는다', async () => {
+        await service.create(user, { category: 'report', relatedType: 'user', relatedId: 'u-2', reportReason: 'spam', title: '신고', body: '내용' } as any);
+
+        expect(prisma.v1PostEventReview.findUnique).not.toHaveBeenCalled();
+      });
     });
 
     it('신고가 아닌 문의는 컨택을 조회하지 않는다', async () => {

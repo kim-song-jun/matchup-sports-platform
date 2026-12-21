@@ -2481,7 +2481,31 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Inquiry was not found' });
     // 대상 팀이 없으면 집계 쿼리를 돌리지 않는다 — 신고가 아닌 문의 상세가 비용을 치를 이유가 없다.
     const reportedTeam = row.reportedTeam ? await this.buildReportedTeamSummary(row.reportedTeam) : null;
-    return this.toAdminInquiryDetail(row, reportedTeam);
+    const relatedReview = row.relatedType === 'review' && row.relatedId ? await this.buildRelatedReviewSummary(row.relatedId) : null;
+    return this.toAdminInquiryDetail(row, reportedTeam, relatedReview);
+  }
+
+  /** Who wrote the reported review, so the detail can link to their admin pages. Null when the review no longer exists. */
+  private async buildRelatedReviewSummary(reviewId: string) {
+    const review = await this.prisma.v1PostEventReview.findUnique({
+      where: { id: reviewId },
+      select: {
+        id: true,
+        reviewerUserId: true,
+        reviewerUser: { select: { email: true, profile: { select: { nickname: true, displayName: true } } } },
+        reviewerTeamId: true,
+        reviewerTeam: { select: { name: true } },
+      },
+    });
+    if (!review) return null;
+    return {
+      reviewId: review.id,
+      reviewerUser: {
+        userId: review.reviewerUserId,
+        name: review.reviewerUser.profile?.nickname ?? review.reviewerUser.profile?.displayName ?? review.reviewerUser.email ?? null,
+      },
+      reviewerTeam: review.reviewerTeamId && review.reviewerTeam ? { teamId: review.reviewerTeamId, name: review.reviewerTeam.name } : null,
+    };
   }
 
   /**
@@ -3637,6 +3661,10 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     windowDays: number;
     recentReportCount: number;
     reasonBreakdown: Record<string, number>;
+  } | null, relatedReview: {
+    reviewId: string;
+    reviewerUser: { userId: string; name: string | null };
+    reviewerTeam: { teamId: string; name: string } | null;
   } | null) {
     return {
       ...this.toAdminInquiryRow({
@@ -3673,6 +3701,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         updatedAt: reply.updatedAt,
       })),
       reportedTeam,
+      relatedReview,
     };
   }
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { ErrorState } from '@/components/v1-ui/primitives';
+import { CalendarHolidayName } from '@/components/teams/calendar-holiday-name';
 import { MonthView } from '@/components/teams/team-schedule-calendar';
 import { dayLabel, groupByDate, mergeTeamCalendarEntries } from '@/components/teams/team-schedule-calendar.model';
 import { TeamParticipationSkeleton } from '@/components/teams/team-participation-skeleton';
@@ -44,6 +45,7 @@ export function MyScheduleMonthPanel({ now, today, toggle }: {
         <div className="tm-my-month-panel-day">
           <h3 className="tm-text-label tm-my-month-today">
             {selected === today ? `오늘 · ${dayLabel(selected)}` : dayLabel(selected)}
+            <CalendarHolidayName dateKey={selected} />
           </h3>
           {dayEntries.length > 0 ? (
             <ul className="tm-my-rows">

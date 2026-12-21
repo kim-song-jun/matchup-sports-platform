@@ -11,6 +11,7 @@ import { useToast } from '@/components/v1-ui/toast';
 import { useV1TeamRecruitment, useV1TeamRecruitmentAction, type V1TeamRecruitmentAction } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { DAY_MS, toKstDateString } from '@/lib/kst-calendar';
+import { krHolidayName } from '@/lib/kr-holidays';
 import type { V1RecruitmentAgeGroup, V1TeamRecruitmentLockReason, V1TeamRecruitmentManager } from '@/types/api';
 
 /**
@@ -668,9 +669,12 @@ function RecruitmentPeriodCalendar({
           const isStart = date === period.start;
           const isEnd = date === period.end;
           const inRange = Boolean(period.start && period.end && date > period.start && date < period.end);
+          // 공휴일은 일요일처럼 빨간 숫자 + 읽기 라벨에 이름(팀·마이 일정 달력과 같은 규칙, 2026-12-22 A안).
+          const holiday = krHolidayName(date);
           const className = [
             'tm-team-cal-day',
             new Date(`${date}T00:00:00.000Z`).getUTCDay() === 0 ? 'is-sunday' : '',
+            holiday ? 'is-holiday' : '',
             outside ? 'is-outside' : '',
             date === today ? 'is-today' : '',
             !selectable ? 'is-disabled' : '',
@@ -681,7 +685,7 @@ function RecruitmentPeriodCalendar({
           ]
             .filter(Boolean)
             .join(' ');
-          const label = `${formatPeriodDate(date)}${isStart ? ', 시작일' : ''}${isEnd ? ', 마감일' : ''}`;
+          const label = `${formatPeriodDate(date)}${holiday ? `, ${holiday}` : ''}${isStart ? ', 시작일' : ''}${isEnd ? ', 마감일' : ''}`;
           return (
             <button
               key={date}

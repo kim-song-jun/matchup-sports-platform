@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
 import { shouldShowChatDate } from './chat-message-time';
 import { isNearBottom, type ScrollAnchor } from './chat-thread-scroll';
@@ -165,6 +165,7 @@ export function useChatThreadVirtual({
   }, [virtual]);
   // Read during render so the measurements match this render's rows when the layout effects run.
   const items = virtual ? virtualizer.getVirtualItems() : [];
+  const totalSize = virtual ? virtualizer.getTotalSize() : 0;
 
   useLayoutEffect(() => {
     const thread = threadRef.current;
@@ -183,9 +184,11 @@ export function useChatThreadVirtual({
     const list = listRef.current;
     if (!thread || !list) return null;
     const { virtualizer: instance, messages: current, days: currentDays, messageRows: rowOf } = latest.current;
+    // `measurementsCache` is only rebuilt when the items are read: rows measured since the last render (on mount, by
+    // the ResizeObserver) are missing from it until then. Read the items first, then the cache they rebuilt.
+    const first = instance.getVirtualItems()[0];
     const measurements = instance.measurementsCache;
     // While the virtualizer holds a correction (the viewer is scrolling), rendered rows are shifted from the layout.
-    const first = instance.getVirtualItems()[0];
     const shift = first && measurements[first.index] ? first.start - measurements[first.index].start : 0;
     const listTop = list.getBoundingClientRect().top - thread.getBoundingClientRect().top - instance.options.scrollMargin + shift;
     return {
@@ -200,5 +203,21 @@ export function useChatThreadVirtual({
     };
   };
 
-  return { virtual, rows, items, virtualizer, listRef, scrollVirtual: virtual ? { layout, contentRef: listRef } : null };
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
+  /**
+   * The thread moved its own scroll position by `delta`. The virtualizer hears of it only at the scroll event, and until
+   * then judges rows measured meanwhile against the old position: rows above the viewport would go uncorrected. Its own
+   * corrections move its position along at once; so does this.
+   */
+  const followScroll = (delta: number) => {
+    if (delta === 0 || virtualizer.scrollOffset === null) return;
+    virtualizer.scrollOffset += delta;
+    // That scroll event reports no change then: draw the rows at the new position now.
+    redraw();
+  };
+
+  return {
+    virtual, rows, items, totalSize, virtualizer, listRef,
+    scrollVirtual: virtual ? { layout, totalSize, followScroll } : null,
+  };
 }

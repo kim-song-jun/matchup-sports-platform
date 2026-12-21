@@ -14,7 +14,7 @@ import { MyHomePageView } from './my-home-view';
 import { useMyScheduleMonthPreload } from './my-schedule-calendar-card';
 import { myHomeModel } from './my.view-model';
 
-// Kept apart from my-api-clients.tsx: /my loads this module, and that file carries every /my/* settings screen.
+// Kept apart from the per-screen /my/* clients: /my must not pull their settings, profile or player-card code.
 export function MyHomePageClient() {
   // The calendar below mounts only after the profile arrives; its chunk can download meanwhile.
   useMyScheduleMonthPreload();

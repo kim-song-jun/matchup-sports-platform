@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { v1Get, v1Put } from '@/lib/api-client';
 import { ownerRecordItem, ownerRecordsResponse } from '@/components/public-game-records/user-records.fixtures';
-import { RecordConsentSettingsPageClient } from './my-api-clients';
+import { RecordConsentSettingsPageClient } from './record-consent-settings-page-client';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),

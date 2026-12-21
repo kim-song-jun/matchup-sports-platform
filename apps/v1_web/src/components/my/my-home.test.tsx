@@ -2,10 +2,11 @@ import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MyActivityPageClient, MyPlayerCardPageClient } from './my-api-clients';
+import { MyActivityPageClient } from './my-activity-page-client';
+import { MyPlayerCardPageClient } from './my-player-card-page-client';
 import { MyHomePageClient } from './my-home-client';
 import { MY_TODO_SETTLE_CAP_MS } from './my-todo-section';
-import { SettingsPageView } from './my-page';
+import { SettingsPageView } from './settings-page-view';
 import { settingsModel } from './my.view-model';
 import type { V1Profile } from '@/types/api';
 

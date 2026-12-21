@@ -1,26 +1,5 @@
 import type { ReactNode } from 'react';
 
-export type MyUser = {
-  /**
-   * 공개 프로필(`/users/:id`) 진입에 쓴다. 로딩·에러 중에는 아직 모르므로 `null` 이고,
-   * 그때는 진입점을 렌더하지 않는다 — 링크를 먼저 그려 두고 눌렀을 때 깨지는 것보다
-   * 안 보이는 편이 낫다.
-   */
-  userId: string | null;
-  name: string;
-  handle: string;
-  region: string;
-  genderLabel: string;
-  sports: string[];
-  intro: string;
-  initials: string;
-  profileImageUrl?: string | null;
-  loginMethod?: string;
-  loginMethodProvider?: 'kakao' | 'email' | 'naver' | string | null;
-  stats: Array<{ label: string; value: number | string; unit?: string }>;
-  monthly: Array<{ label: string; value: number | string; unit?: string }>;
-};
-
 /** icon 값은 Lucide コンポーネント명 문자열 — MenuSection에서 매핑 후 렌더됨 */
 export type MyMenuItem = {
   label: string;
@@ -144,13 +123,6 @@ export type MyTeamsViewModel = {
   dissolvedSection?: ReactNode;
 };
 
-
-
-export type ProfileEditViewModel = {
-  user: MyUser;
-  fields: Array<{ label: string; value: string; multiline?: boolean }>;
-};
-
 export type SettingsViewModel = {
   title: string;
   account?: {
@@ -212,14 +184,4 @@ export type MyJoinApplicationsViewModel = {
   error: boolean;
   onWithdraw: (applicationId: string) => void;
   onRetry: () => void;
-};
-
-export type NotificationSetting = {
-  label: string;
-  sub: string;
-  enabled: boolean;
-};
-
-export type NotificationSettingsViewModel = {
-  settings: NotificationSetting[];
 };

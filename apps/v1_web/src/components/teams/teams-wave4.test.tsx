@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryImageBySrc } from '@/test/next-image';
 import { ScheduleListPageView } from '../team-schedules/team-schedules-page';
 import type { ScheduleListViewModel } from '../team-schedules/team-schedules.types';
-import { MyTeamsPageClient } from '../my/my-api-clients';
+import { MyTeamsPageClient } from '../my/my-teams-page-client';
 import { TeamListPageView } from './teams-page';
 import { TeamEditPageClient } from './teams-form-client';
 import { deriveTeamScope } from './teams.card-model';

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
-import { TournamentRealNameVisibilitySettingsPageClient } from './my-api-clients';
+import { TournamentRealNameVisibilitySettingsPageClient } from './tournament-real-name-settings-page-client';
 
 // 대회 경기 기록 실명 표시 토글(2026-08-18 사용자 결정) — record-consent와 같은 화면
 // 구조를 재사용하되 policyHash가 없다("동의"가 아니라 표시 선호도라서). mutation

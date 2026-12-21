@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ThemeSettingsPageClient } from '@/components/my/my-api-clients';
+import { ThemeSettingsPageClient } from '@/components/my/theme-settings-page-client';
 
 export const metadata: Metadata = { title: '화면 테마' };
 

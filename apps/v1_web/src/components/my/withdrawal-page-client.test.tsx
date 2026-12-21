@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { transferableAbortController } from 'node:util';
 import type { ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WithdrawalPageClient } from './my-api-clients';
+import { WithdrawalPageClient } from './withdrawal-page-client';
 import { RequireAuth } from '@/components/auth/require-auth';
 import { server } from '@/test/msw/server';
 import { clearStoredV1Session, saveStoredV1Session, V1_SESSION_HINT_KEY, V1_USER_ID_KEY } from '@/lib/session-storage';

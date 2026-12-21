@@ -4,7 +4,12 @@ import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { myHomeModel, settingsModel } from './my.view-model';
 import { MyHomePageView } from './my-home-view';
-import { SettingsPageView, LegalPageView, MyInvitationsPageView, MyJoinApplicationsPageView, MyMatchesPageView, MyTeamsPageView } from './my-page';
+import { SettingsPageView } from './settings-page-view';
+import { LegalPageView } from './legal-page-view';
+import { MyInvitationsPageView } from './my-invitations-page-view';
+import { MyJoinApplicationsPageView } from './my-join-applications-page-view';
+import { MyMatchesPageView } from './my-matches-page-view';
+import { MyTeamsPageView } from './my-teams-page-view';
 import type {
   MyHomeViewModel,
   MyInvitationsViewModel,

@@ -221,7 +221,7 @@ export type NotificationsViewModel = {
   /** 모두 읽기·읽음 처리가 실패했을 때 잠깐 띄우는 오류 안내. */
   readErrorVisible?: boolean;
   onReadAll?: () => void;
-  /** "더 보기" — my-page.tsx MyMatchesPageView 와 동일한 무한 목록 패턴. */
+  /** "더 보기" — my-matches-page-view.tsx MyMatchesPageView 와 동일한 무한 목록 패턴. */
   hasNext?: boolean;
   loadMorePending?: boolean;
   loadMoreError?: boolean;

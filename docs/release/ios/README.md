@@ -41,7 +41,7 @@
   함께 보여준다. 이 키가 없으면 그 항목을 누르는 순간 앱이 **강제 종료**된다(심사 2.1 크래시 거절 사유).
   #1280 이 `apps/v1_ios/project.yml` 의 `info.properties` 에 추가했다.
 - [x] **[#1280에서 해결] `NSLocationWhenInUseUsageDescription` 추가** — 웹이 `navigator.geolocation` 을
-  쓴다(`home-client.tsx:217`, `onboarding-client.tsx:255`, `my-api-clients.tsx:1250`). 키가 없으면 iOS
+  쓴다(`home-client.tsx:217`, `onboarding-client.tsx:255`, `location-settings-page-client.tsx`). 키가 없으면 iOS
   WKWebView 에서 위치 요청이 항상 실패한다.
 - [x] **[#1280에서 해결]** 마이크·사진 권한 문구(`NSMicrophoneUsageDescription` 등)와 `PrivacyInfo.xcprivacy` — PR #1280(fix/native-audit)이 추가한다. 머지 후 빌드의 Info.plist 에 들어갔는지 확인.
 - [ ] 개인정보처리방침에 **iOS 앱 절**(APNs 토큰·기기 정보, Apple 로그인으로 받는 이름·이메일, 카메라·위치

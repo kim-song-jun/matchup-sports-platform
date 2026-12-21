@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { ThemeSettingsPageClient } from './my-api-clients';
+import { ThemeSettingsPageClient } from './theme-settings-page-client';
 
 const hooks = vi.hoisted(() => ({
   useTheme: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock('@/components/providers/theme-provider', () => ({
 }));
 
 // AppChrome이 렌더하는 NotificationBellLink가 React Query 훅을 쓰므로 필요하다
-// (my-api-clients.notifications.test.tsx의 renderWithClient와 동일 패턴).
+// (notification-settings-page-client.test.tsx의 renderWithClient와 동일 패턴).
 function renderWithClient(ui: ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: {

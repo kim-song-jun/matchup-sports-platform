@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NotificationSettingsPageClient } from './my-api-clients';
+import { NotificationSettingsPageClient } from './notification-settings-page-client';
 
 // The real useV1PushRegistration runs here (only the browser APIs are stubbed): `permission` is set by a mount
 // effect while the subscription lookup is still pending, which is the ordering that used to flash the

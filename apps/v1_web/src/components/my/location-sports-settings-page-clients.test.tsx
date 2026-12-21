@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LocationSettingsPageClient, SportsSettingsPageClient } from './my-api-clients';
+import { LocationSettingsPageClient } from './location-settings-page-client';
+import { SportsSettingsPageClient } from './sports-settings-page-client';
 
 const hooks = vi.hoisted(() => ({
   profile: vi.fn(),

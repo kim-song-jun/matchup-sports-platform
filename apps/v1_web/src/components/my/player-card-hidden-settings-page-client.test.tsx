@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
-import { PlayerCardHiddenSettingsPageClient } from './my-api-clients';
+import { PlayerCardHiddenSettingsPageClient } from './player-card-hidden-settings-page-client';
 
 /**
  * 선수 카드 숨김 설정 (Task 155).

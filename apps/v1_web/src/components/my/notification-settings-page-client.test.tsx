@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { NotificationSettingsPageClient } from './my-api-clients';
+import { NotificationSettingsPageClient } from './notification-settings-page-client';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
 
 const hooks = vi.hoisted(() => ({

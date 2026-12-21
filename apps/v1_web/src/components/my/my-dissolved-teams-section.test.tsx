@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1TeamDissolutionMswHandlers, dissolvedTeamItem } from '@/test/msw/team-dissolution-handlers';
-import { MyTeamsPageClient } from './my-api-clients';
+import { MyTeamsPageClient } from './my-teams-page-client';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
 vi.mock('next/navigation', () => ({

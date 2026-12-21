@@ -8,7 +8,7 @@ import { EMAIL_CHANGE_MSW } from '@/test/msw/profile-email-change-handlers';
 import { v1ProfileFixture } from '@/test/msw/fixtures';
 import { server } from '@/test/msw/server';
 import type { V1Profile } from '@/types/api';
-import { PlayerCardHiddenSettingsPageClient } from './my-api-clients';
+import { PlayerCardHiddenSettingsPageClient } from './player-card-hidden-settings-page-client';
 
 /**
  * 카드 사진 위치 맞추기는 프로필 저장 API(`PATCH /me/profile`)로 사진만 바꾼다. 이 저장이 캐시의 이메일을 함께 실으면, 다른 기기에서

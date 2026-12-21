@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
-import { MyInvitationsPageClient } from './my-api-clients';
+import { MyInvitationsPageClient } from './my-invitations-page-client';
 
 const apiMocks = vi.hoisted(() => ({
   useV1ReceivedInvitations: vi.fn(),

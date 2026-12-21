@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { trackEvent } from '@/lib/analytics';
 import { TournamentsListPageClient as TournamentsPage } from './tournaments-list-client';
 
 /**
@@ -20,6 +21,11 @@ const navigation = vi.hoisted(() => ({ search: '', replace: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(navigation.search),
   useRouter: () => ({ replace: navigation.replace }),
+}));
+
+vi.mock('@/lib/analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/analytics')>()),
+  trackEvent: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-competition-discovery', () => ({
@@ -293,5 +299,52 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
 
     expect(screen.getByText('대회 t-1')).toBeInTheDocument();
     expect(screen.getByText('대회 t-2')).toBeInTheDocument();
+  });
+});
+
+describe('대회 목록 — 쪽 이동 GA 기록', () => {
+  beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    tournamentsMock.mockReset();
+    navigation.search = '';
+    navigation.replace.mockReset();
+    vi.mocked(trackEvent).mockClear();
+    window.history.replaceState(null, '', '/tournaments');
+    setViewport(true);
+    tournamentsMock.mockImplementation(({ page }: { page: number }) => listResult({
+      items: [card(`page-${page}`)],
+      pageInfo: { page, total: 53, totalPages: 3, hasNext: page < 3, nextCursor: null },
+    }));
+  });
+  afterEach(() => {
+    queryClient.clear();
+    window.matchMedia = originalMatchMedia;
+    window.history.replaceState(null, '', '/');
+  });
+
+  const pageEvents = () => vi.mocked(trackEvent).mock.calls.filter(([, params]) => params?.control === 'page');
+
+  it('쪽 번호·다음·이전을 누르면 가려는 쪽 번호를 ui_click 의 position 으로 보낸다', async () => {
+    renderPage();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: '2페이지' }));
+    await user.click(screen.getByRole('button', { name: '다음 페이지' }));
+    await user.click(screen.getByRole('button', { name: '이전 페이지' }));
+
+    expect(pageEvents()).toEqual([
+      ['ui_click', { screen: 'tournaments', control: 'page', position: 2 }],
+      ['ui_click', { screen: 'tournaments', control: 'page', position: 3 }],
+      ['ui_click', { screen: 'tournaments', control: 'page', position: 2 }],
+    ]);
+  });
+
+  it('지금 보는 쪽을 다시 눌러도 이벤트를 보내지 않는다', async () => {
+    renderPage();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: '1페이지' }));
+
+    expect(pageEvents()).toEqual([]);
   });
 });

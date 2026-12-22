@@ -7,6 +7,11 @@ const mocks = vi.hoisted(() => ({
   usePublicUserRecordsOverview: vi.fn(),
 }));
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/my/teams',
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1MyTeams: () => ({
     data: { items: [{ teamId: 'team-1', name: '성수 풋살', sport: { name: '풋살' }, role: 'member', memberCount: 8 }] },

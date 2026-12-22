@@ -20,6 +20,7 @@ import { getHomeViewModel } from './home.view-model';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
 import { HOME_CHAT_ROW_LIMIT, SESSION_ATTRIBUTE, writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
 import { hasStoredV1Session } from '@/lib/session-storage';
+import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
 import { decideHomeBanners } from '@/lib/home-banner-policy';
 import { usePendingReviewsSummary } from '@/components/tournaments/pending-review-card';
 
@@ -115,6 +116,12 @@ export function HomePageClient() {
   useEffect(() => {
     if (canRememberLayout) writeHomeTopCardsMemory({ nextGame: shownNextGame, pendingReviews: shownPendingReviews });
   }, [canRememberLayout, shownNextGame, shownPendingReviews]);
+  // 팀 목록의 「내 팀」 줄 자리도 여기서 기억한다 — 대개 홈을 먼저 열어서, 이 기기의 첫 팀 목록도 자리를 잡고 뜬다.
+  // `teamActivity` 가 null 이면 팀이 없는 게 아니라 서버가 계산하지 못한 것이라 기억을 바꾸지 않는다.
+  const hasTeam = isAuthenticated ? teamActivity?.hasTeam : undefined;
+  useEffect(() => {
+    if (hasTeam !== undefined) writeTeamsMyTeamsMemory(hasTeam);
+  }, [hasTeam]);
   // 채팅 줄 수는 방 목록이 실제로 도착했을 때만 기억한다 — 조회가 실패하거나 제한된 계정은 「방이 0개」가 아니다.
   const shownChatRooms = chatRooms.data ? Math.min(chatRooms.data.items.length, HOME_CHAT_ROW_LIMIT) : null;
   useEffect(() => {

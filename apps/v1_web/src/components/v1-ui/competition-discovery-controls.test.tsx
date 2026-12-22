@@ -6,7 +6,7 @@ const trackEvent = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/analytics', () => ({ trackEvent }));
 const navigation = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => navigation, usePathname: () => '/tournaments', useSearchParams: () => new URLSearchParams() }));
-const props = { filters: { kind: 'tournament' as const }, sports: [{ id: 'sport-1', label: '풋살' }], sheetOpen: false, desktop: true, total: 12, pending: false };
+const props = { filters: { kind: 'tournament' as const }, sports: [{ id: 'sport-1', label: '풋살' }], sheetOpen: false, total: 12, pending: false };
 afterEach(cleanup);
 beforeEach(() => vi.clearAllMocks());
 
@@ -160,34 +160,36 @@ describe('필터 선택·적용', () => {
   });
 });
 
-describe('모바일 B안 — 한 줄 목록 조작', () => {
-  it('건수와 필터를 같은 영역에 두고 정렬 버튼·외부 접수 토글·요약·초기화를 두지 않는다', () => {
-    render(<CompetitionDiscoveryControls {...props} desktop={false} filters={{ kind: 'tournament', stage: 'recruiting' }} total={1} />);
+describe('한 벌의 목록 조작 — 폭에 따른 배치는 CSS 가 한다', () => {
+  it('건수·필터·조건 요약·초기화를 한 번씩만 그리고 접수 토글과 정렬 선택은 두지 않는다', () => {
+    render(<CompetitionDiscoveryControls {...props} filters={{ kind: 'tournament', stage: 'recruiting' }} total={1} />);
     const controls = within(screen.getByRole('group', { name: '대회 목록 필터' }));
     expect(controls.getByText('총 1개')).toBeInTheDocument();
     expect(controls.getByRole('link', { name: '필터 열기 — 현재 신청 접수 중' })).toHaveTextContent('필터 1');
+    expect(controls.getByText('신청 접수 중', { exact: true })).toBeInTheDocument();
+    expect(controls.getByRole('link', { name: '초기화' })).toHaveAttribute('href', '/tournaments?kind=tournament');
     expect(screen.queryByRole('button', { name: /최신 등록순|정렬/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '접수 중만' })).not.toBeInTheDocument();
-    expect(screen.queryByText('신청 접수 중', { exact: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '초기화' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
-  it('모바일 상태와 초기화는 필터 시트에서 적용하며 페이지를 첫 장으로 돌린다', () => {
+  it('읽는 순서와 탭 순서는 필터 → 조건 요약·초기화 → 건수다', () => {
+    render(<CompetitionDiscoveryControls {...props} filters={{ kind: 'tournament', stage: 'recruiting' }} />);
+    const group = screen.getByRole('group', { name: '대회 목록 필터' });
+    const filter = within(group).getByRole('link', { name: /^필터 열기/ });
+    const reset = within(group).getByRole('link', { name: '초기화' });
+    expect(within(group).getAllByRole('link')).toEqual([filter, reset]);
+    expect(reset.compareDocumentPosition(within(group).getByText('총 12개'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  it('상태와 초기화는 필터 시트에서 적용하며 페이지를 첫 장으로 돌린다', () => {
     const filters = { kind: 'tournament' as const, stage: 'recruiting' as const };
-    const view = render(<CompetitionDiscoveryControls {...props} desktop={false} filters={filters} page={3} />);
+    const view = render(<CompetitionDiscoveryControls {...props} filters={filters} page={3} />);
     expect(screen.getByRole('link', { name: '필터 열기 — 현재 신청 접수 중' })).toHaveAttribute('href', '/tournaments?kind=tournament&stage=recruiting&page=3&filter=1');
-    view.rerender(<CompetitionDiscoveryControls {...props} desktop={false} filters={filters} page={3} sheetOpen />);
+    view.rerender(<CompetitionDiscoveryControls {...props} filters={filters} page={3} sheetOpen />);
     const dialog = within(screen.getByRole('dialog', { name: '대회·리그 필터' }));
     expect(dialog.getByRole('button', { name: /^신청 접수 중$/ })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(dialog.getByRole('button', { name: '초기화' }));
     expect(navigation.replace).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole('button', { name: '결과 보기' }));
     expect(navigation.replace).toHaveBeenCalledWith('/tournaments?kind=tournament', { scroll: false });
-  });
-  it('PC에서는 조건 요약·초기화를 두고 접수 토글과 정렬 선택은 두지 않는다', () => {
-    render(<CompetitionDiscoveryControls {...props} filters={{ kind: 'tournament', stage: 'recruiting' }} />);
-    expect(screen.queryByRole('link', { name: '접수 중만' })).not.toBeInTheDocument();
-    expect(screen.getByText('신청 접수 중', { exact: true })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '초기화' })).toHaveAttribute('href', '/tournaments?kind=tournament');
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 });

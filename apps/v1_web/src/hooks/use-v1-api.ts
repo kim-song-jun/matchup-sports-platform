@@ -205,6 +205,7 @@ import type {
   V1ChatMessage,
 } from '@/types/api';
 import { invalidateLoginMethodQueries } from './use-v1-app-shell';
+import { TOURNAMENT_PROMO_PAGE_SIZE } from '@/lib/public-list-seed';
 import { useServerSeed } from './use-server-seed';
 import type { ListFilters, QueryOptions, SeedOptions } from './v1-hook-options';
 
@@ -3487,7 +3488,7 @@ export async function fetchAllV1Tournaments(
     const page = await v1Get<V1TournamentListPage>('/tournaments', {
       ...params,
       cursor,
-      limit: 50,
+      limit: TOURNAMENT_PROMO_PAGE_SIZE,
     });
     for (const item of page.items) {
       if (seenItemIds.has(item.id)) continue;
@@ -3504,10 +3505,18 @@ export async function fetchAllV1Tournaments(
   }
 }
 
-export function useV1AllTournaments(params?: AllTournamentListFilters) {
+export function useV1AllTournaments(
+  params?: AllTournamentListFilters,
+  /** Server response for exactly these params — see `useServerSeed`. */
+  options?: { seed?: V1TournamentListPage['items']; seedFetchedAt?: number },
+) {
+  const queryKey = [...v1Keys.tournaments(params as Record<string, unknown>), 'all'];
+  const serverSeed = useServerSeed(queryKey, options?.seed, options?.seedFetchedAt);
   return useQuery({
-    queryKey: [...v1Keys.tournaments(params as Record<string, unknown>), 'all'],
+    queryKey,
     queryFn: () => fetchAllV1Tournaments(params),
+    ...serverSeed,
+    placeholderData: options?.seed,
   });
 }
 

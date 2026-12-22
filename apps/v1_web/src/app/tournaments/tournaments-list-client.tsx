@@ -26,7 +26,7 @@ import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cu
 import { PaginationBar } from '@/components/v1-ui/pagination-bar';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { extractErrorMessage } from '@/lib/error-message';
-import { TOURNAMENT_LIST_PAGE_SIZE, type TournamentListSeed } from '@/lib/public-list-seed';
+import { TOURNAMENT_LIST_PAGE_SIZE, tournamentPromoSeedPath, type TournamentListSeed, type TournamentPromoSeed } from '@/lib/public-list-seed';
 import { v1Keys } from '@/lib/query-keys';
 import { TournamentCard } from './tournament-card';
 import type { V1TournamentListItem } from '@/types/api';
@@ -105,13 +105,15 @@ type TournamentListFilters = CompetitionDiscoveryFilters & { limit: number; with
  * Suspense 경계가 없다 — page.tsx 가 요청 시점 렌더라 useSearchParams 가 suspend 하지 않는다.
  * 정적 프리렌더로 되돌리면 빌드가 missing-suspense 로 실패한다.
  */
-export function TournamentsListPageClient({ seed }: { readonly seed?: TournamentListSeed }) {
+type TournamentListSeeds = { readonly seed?: TournamentListSeed; readonly promoSeed?: TournamentPromoSeed };
+
+export function TournamentsListPageClient({ seed, promoSeed }: TournamentListSeeds) {
   const params = useSearchParams();
   const filters = readCompetitionDiscovery(new URLSearchParams(params.toString()), parseCompetitionKind(params.get('kind'), 'all'));
-  return <TournamentsListContent key={competitionDiscoveryHref(filters)} seed={seed} />;
+  return <TournamentsListContent key={competitionDiscoveryHref(filters)} seed={seed} promoSeed={promoSeed} />;
 }
 
-function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }) {
+function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
 
   /* 유형 필터(전체/정규 대회/정규 리그)는 **URL 이 소유한다** — 링크로 공유되고 뒤로가기가
@@ -190,12 +192,20 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
     // The seed is the cursor request; a numbered page answers with page counts the seed does not have.
     seedMatches && !isDesktop && !regionPreference.preferRegionId ? seed.fetchedAt : undefined,
   );
+  const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(querySportId) ? promoSeed : undefined;
   const promoTournaments = useV1AllTournaments({
     status: 'open',
     promo: 'list',
     // 목록과 **같은 값**을 쓴다 — 여기만 원본을 넘기면 이쪽 요청이 400 이 난다.
     sportId: querySportId,
-  });
+  }, { seed: matchedPromoSeed?.items, seedFetchedAt: matchedPromoSeed?.fetchedAt });
+  // A failed refetch drops the placeholder; the strip the server already drew stays.
+  const promoItems = promoTournaments.data ?? matchedPromoSeed?.items;
+  // Usually nothing is promoted, and a skeleton that then vanishes moves the whole page. So after a failed
+  // server read the first browser attempt holds nothing open. A retry does: the user asked for this strip,
+  // and the query is `pending` with no error again, which would otherwise remove it.
+  const holdNothing = matchedPromoSeed !== undefined && matchedPromoSeed.items === undefined
+    && promoTournaments.errorUpdateCount === 0;
 
   const pageItems = data?.items ?? [];
   // 데스크톱은 페이지를 **교체**하고, 모바일은 **누적**한다.
@@ -268,9 +278,9 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
 
       {/* ── 홍보 카드뉴스 캐러셀 — 관리자가 리스트 홍보를 켠 open 대회를 우선순위 순으로 노출 ── */}
       <TournamentPromoCarousel
-        items={promoTournaments.data ?? []}
-        loading={promoTournaments.isPending}
-        error={promoTournaments.isError}
+        items={promoItems ?? []}
+        loading={promoItems === undefined && !holdNothing && promoTournaments.isPending}
+        error={promoItems === undefined && promoTournaments.isError}
         onRetry={() => void promoTournaments.refetch()}
       />
 
@@ -285,7 +295,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
         <CompetitionKindSegment active={activeKind} filters={{ ...filters, sportId: querySportId }} />
         {searchParams.get('notice') === 'type-filters-cleared' && <p role="status" className="tm-text-caption">유형을 바꿔 대회 전용 필터를 해제했어요. 공통 조건은 유지해요.</p>}
         <CompetitionDiscoveryControls filters={{ ...filters, sportId: querySportId }} sports={filterSports}
-          sheetOpen={filterSheetOpen} desktop={isDesktop} page={page}
+          sheetOpen={filterSheetOpen} page={page}
           total={isError ? undefined : data?.pageInfo?.total} pending={isPending} />
         <ListRegionNotice notice={regionPreference.notice} />
 

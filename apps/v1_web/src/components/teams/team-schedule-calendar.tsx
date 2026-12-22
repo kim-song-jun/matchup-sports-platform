@@ -250,9 +250,10 @@ export function TeamScheduleCalendar({
                 <div className="tm-card tm-on-tint tm-team-cal-empty">
                   <div className="tm-text-label">이 날은 일정이 없어요</div>
                   {canManageSchedules ? (
-                    <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${teamId}/schedules/new?date=${selected}`}>
+                    // 제목 줄의 [만들기]와 같은 종류 고르기 시트를 연다(2026-12-21 A안) — 훈련·이벤트만 바로 열면 자체전·팀매치를 못 고른다.
+                    <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}>
                       이 날 일정 만들기
-                    </Link>
+                    </button>
                   ) : null}
                 </div>
               }
@@ -280,7 +281,8 @@ export function TeamScheduleCalendar({
 
       <BottomSheet open={createOpen} onClose={() => setCreateOpen(false)} title="만들기">
         <div className="tm-team-more-menu">
-          <Link className="tm-list-row tm-pressable" href={`/teams/${teamId}/schedules/new`} data-sheet-exit onClick={() => setCreateOpen(false)}>
+          {/* 달력에서 고른 날을 넘겨 만들기 화면이 그 날 19:00–21:00 으로 시작·종료를 채운다([이 날 일정 만들기]와 같다, 2026-12-21). */}
+          <Link className="tm-list-row tm-pressable" href={`/teams/${teamId}/schedules/new?date=${selected}`} data-sheet-exit onClick={() => setCreateOpen(false)}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="tm-text-label">훈련·이벤트</div>
               <div className="tm-text-caption">팀원에게 참석을 묻는 일정</div>

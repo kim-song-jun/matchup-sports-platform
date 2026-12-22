@@ -783,7 +783,8 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     await user.click(screen.getAllByRole('button', { name: '일정 만들기' })[0]);
     const sheet = screen.getByRole('dialog', { name: '만들기' });
     expect(within(sheet).getByRole('link', { name: /팀매치/ })).toHaveAttribute('href', '/team-matches/new/team?teamId=team-1');
-    expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', '/teams/team-1/schedules/new');
+    // 훈련·이벤트는 달력에서 고른 날(처음엔 오늘)을 실어 보낸다.
+    expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', expect.stringMatching(/^\/teams\/team-1\/schedules\/new\?date=\d{4}-\d{2}-\d{2}$/));
   });
 
   // G12(F25·F26·F24·F33): 만든 직후 성공·다음 할 일, 운영 바로가기는 히어로 아래, 팀원에게 관리 안내 없음.

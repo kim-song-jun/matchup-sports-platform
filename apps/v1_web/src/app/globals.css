@@ -5765,6 +5765,11 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   min-width: 0;
 }
 
+/* 띄어쓰기 단위로 줄을 바꾸면 한 줄 자르기가 「수용…」처럼 단어 하나만 남긴다. */
+.tm-recruit-card-title > .line-clamp-1 {
+  word-break: break-all;
+}
+
 .tm-recruit-card-seek {
   display: flex;
   align-items: center;
@@ -5801,7 +5806,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
+  padding: 12px var(--v1-shell-page-x) 0;
 }
 
 .tm-recruit-filter-btn {

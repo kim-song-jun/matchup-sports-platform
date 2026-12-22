@@ -70,7 +70,7 @@ export class GameResultStandingsProjectionService {
     if (revision.sourceType !== 'TEAM_MATCH') {
       throw new ConflictException({
         code: 'CANONICAL_MATCH_REQUIRED',
-        message: 'Tournament standings require a TEAM_MATCH source.',
+        message: '팀 경기 결과만 대회 순위에 반영할 수 있어요.',
       });
     }
 
@@ -110,7 +110,7 @@ export class GameResultStandingsProjectionService {
     if (detail === null || match == null) {
       throw new ConflictException({
         code: 'CANONICAL_MATCH_REQUIRED',
-        message: 'The official revision is not bound to a valid canonical tournament match.',
+        message: '이 결과와 연결된 대회 경기를 확인하지 못해 순위에 반영하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
     if (
@@ -127,7 +127,7 @@ export class GameResultStandingsProjectionService {
     ) {
       throw new ConflictException({
         code: 'CANONICAL_MATCH_REQUIRED',
-        message: 'The official revision is not bound to a valid canonical tournament match.',
+        message: '이 결과와 연결된 대회 경기를 확인하지 못해 순위에 반영하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
     if (detail.groupId === null) return;
@@ -151,7 +151,7 @@ export class GameResultStandingsProjectionService {
     if (targetGroup === null || targetGroup.tournament?.id !== detail.tournamentId) {
       throw new ConflictException({
         code: 'CANONICAL_MATCH_REQUIRED',
-        message: 'The canonical tournament group could not be resolved.',
+        message: '이 경기가 속한 조를 확인하지 못해 순위에 반영하지 못했어요. 조 편성을 확인해 주세요.',
       });
     }
     const stagePlan = targetGroup.tournament.stagePlan as unknown as StoredStagePlan | null;
@@ -169,7 +169,7 @@ export class GameResultStandingsProjectionService {
     if (group === undefined) {
       throw new ConflictException({
         code: 'CANONICAL_MATCH_REQUIRED',
-        message: 'The canonical tournament group could not be loaded.',
+        message: '이 경기가 속한 조를 불러오지 못해 순위에 반영하지 못했어요. 조 편성을 확인해 주세요.',
       });
     }
     const tournament = group.tournament;
@@ -282,7 +282,7 @@ export class GameResultStandingsProjectionService {
       ) {
         throw new ConflictException({
           code: 'CANONICAL_MATCH_REQUIRED',
-          message: 'A tournament group contains a non-canonical TeamMatch.',
+          message: '조에 확인할 수 없는 경기가 있어 순위에 반영하지 못했어요. 대진을 확인해 주세요.',
         });
       }
       if (match.status !== 'completed') continue;

@@ -419,7 +419,7 @@ export class TournamentOperationsStaffService {
     if (principal.role !== 'platform_ops' && principal.role !== 'tournament_director') {
       throw new ForbiddenException({
         code: 'STAFF_MANAGEMENT_DENIED',
-        message: 'Tournament staff management is denied',
+        message: '스태프를 관리할 권한이 없어요.',
         details: { reason: 'DIRECTOR_AUTHORITY_REQUIRED' },
       });
     }
@@ -487,7 +487,7 @@ export class TournamentOperationsStaffService {
       if (dto.fieldId !== undefined || (dto.fixtureIds !== undefined && dto.fixtureIds.length > 0)) {
         throw new BadRequestException({
           code: 'STAFF_SCOPE_NOT_ALLOWED',
-          message: 'Only field operators can receive field or fixture scopes',
+          message: '담당 경기장이나 경기는 구장 담당자에게만 지정할 수 있어요.',
         });
       }
 

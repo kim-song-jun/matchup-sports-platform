@@ -199,7 +199,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
   const query = teamMatchFilters ? filteredQuery : allQuery;
-  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData);
+  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData, Boolean(query.data));
 
   useCursorPaginationSnapshot(snapshotKey, { cursor, accumulated }, query);
 

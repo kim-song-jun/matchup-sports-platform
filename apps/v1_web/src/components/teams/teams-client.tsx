@@ -214,7 +214,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     initialCursor: cursorForCurrentFilters,
     metadataSeed: seedMatchesCurrentQuery ? seed.metadata : undefined,
   });
-  const regionHold = useListRegionHold(hold, query.isPending || query.isPlaceholderData);
+  const regionHold = useListRegionHold(hold, query.isPending || query.isPlaceholderData, Boolean(query.data));
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
   const selectedSportName = selectedSportId ? sports.data?.find((sport) => sport.id === selectedSportId)?.name : undefined;

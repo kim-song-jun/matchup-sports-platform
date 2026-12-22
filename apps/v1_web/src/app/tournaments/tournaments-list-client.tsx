@@ -2,7 +2,7 @@
 
 import { tournamentListTitle } from './tournament-list-copy';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ClipboardEdit, Wallet, ListChecks, Grid2x2, GitFork, Trophy, Sparkles } from 'lucide-react';
@@ -112,10 +112,12 @@ type TournamentListSeeds = { readonly seed?: TournamentListSeed; readonly promoS
 export function TournamentsListPageClient({ seed, promoSeed }: TournamentListSeeds) {
   const params = useSearchParams();
   const filters = readCompetitionDiscovery(new URLSearchParams(params.toString()), parseCompetitionKind(params.get('kind'), 'all'));
-  return <TournamentsListContent key={competitionDiscoveryHref(filters)} seed={seed} promoSeed={promoSeed} />;
+  // 필터마다 다시 마운트돼도 카드 가림은 목록을 열 때 한 번이다.
+  const cardsShown = useRef(false);
+  return <TournamentsListContent key={competitionDiscoveryHref(filters)} cardsShown={cardsShown} seed={seed} promoSeed={promoSeed} />;
 }
 
-function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
+function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListSeeds & { readonly cardsShown: { current: boolean } }) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
 
   /* 유형 필터(전체/정규 대회/정규 리그)는 **URL 이 소유한다** — 링크로 공유되고 뒤로가기가
@@ -165,6 +167,7 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
   const regionPreference = useListRegionPreference({
     listId: 'tournaments',
     viewKey: competitionDiscoveryHref(filters),
+    shownBefore: cardsShown,
     applicable: true,
     noun: activeKind === 'league' ? '리그' : activeKind === 'tournament' ? '대회' : '대회·리그',
   });
@@ -196,7 +199,7 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
     // The seed is the cursor request; a numbered page answers with page counts the seed does not have.
     seedMatches && !isDesktop && !regionPreference.preferRegionId ? seed.fetchedAt : undefined,
   );
-  const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData);
+  const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData, Boolean(data));
   const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(querySportId) ? promoSeed : undefined;
   const promoTournaments = useV1AllTournaments({
     status: 'open',

@@ -135,7 +135,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const regions = useV1MasterRegions();
   const query = matchFilters ? filteredMatches : allMatches;
   useCursorPaginationSnapshot(snapshotKey, { cursor, accumulated }, query);
-  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData);
+  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData, Boolean(query.data));
 
   // 다음 페이지 실패는 이미 쌓은 목록을 지우지 않는다 — 첫 페이지 실패만 전체 에러 화면이다.
   // 커서 페이지에 성공한 데이터가 없는 상태 — 실패했거나 재시도 중이다. 데이터가 남은 채 난 배경 재검증

@@ -37,7 +37,7 @@ export type ListRegionHoldState = 'auto' | 'on' | 'off';
  * 한 번 보여 준 뒤에는 가리지 않는다. `orderKey` 는 지금 보이는 데이터의 순서다 — 카드 묶음의 React key 로 써서,
  * 순서가 바뀔 때는 새 노드가 붙게 한다(남아 있는 카드가 움직이면 화면 밀림으로 잡힌다).
  */
-export function useListRegionHold(control: ListRegionHoldControl, dataPending: boolean) {
+export function useListRegionHold(control: ListRegionHoldControl, dataPending: boolean, hasData: boolean) {
   const { orderable, eligible, candidate, failed, orderKnown, hydrated, hydrating, revealed, preferRegionId, linkRegionId } = control;
   const [orderKey, setOrderKey] = useState(linkRegionId ?? 'default');
   const shownOrder = dataPending ? orderKey : preferRegionId ?? 'default';
@@ -52,7 +52,8 @@ export function useListRegionHold(control: ListRegionHoldControl, dataPending: b
   if (candidate) {
     if (failed) control.giveUp();
     else if (!waiting) control.settle();
-  } else if (hydrated && !revealed && !holding && !dataPending) {
+  // 새 답을 기다리는 중이어도 카드가 보였으면 보여 준 것이다.
+  } else if (hydrated && !revealed && !holding && (hasData || !dataPending)) {
     control.reveal();
   }
 

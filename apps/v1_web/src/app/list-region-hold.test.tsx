@@ -467,6 +467,51 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
     expect(seen).toEqual([DEFAULT]);
   });
 
+  it('/tournaments 는 필터마다 다시 마운트돼도 다시 가리거나 기다리지 않고 내 지역 순서를 지킨다', async () => {
+    const tournaments = LISTS[0][1];
+    rememberSeoul();
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(tournaments);
+    regionList = deferred();
+    requested = [];
+    const states: Array<string | null | undefined> = [];
+    const record = new MutationObserver(() => states.push(holdState()));
+    record.observe(container, { subtree: true, childList: true, attributes: true });
+
+    await navigate('stage=recruiting', tournaments);
+    await tick(3500);
+    regionList.resolve(reply(pageOf(REGION)));
+    await settle();
+    record.disconnect();
+
+    const filtered = requested.filter((path) => path.includes('stage=recruiting') && !path.includes('promo='));
+    expect(filtered.length).toBeGreaterThan(0);
+    expect(filtered.every((path) => path.includes('preferRegionId=r-seoul'))).toBe(true);
+    expect(states).not.toContain('on');
+    expect(content()).toContain(REGION);
+  });
+
+  it('시간 초과 뒤 임시 카드가 보이던 중에 필터를 바꿔도 다시 가리지 않는다', async () => {
+    const stale = () => <MatchListPageClient seed={{ ...seed<object>('/matches'), fetchedAt: undefined } as never} />;
+    rememberSeoul();
+    authMe = async () => deferred().promise;
+    defaultList = async () => deferred().promise;
+    await open(stale);
+    await tick(3000);
+    await settle();
+    expect(holdState()).toBe('off');
+    expect(content()).toContain(DEFAULT);
+    client.setQueryData(v1Keys.matches({ sportId: 'sport-futsal', preferRegionId: 'r-seoul' }), pageOf(REGION));
+    const states: Array<string | null | undefined> = [];
+    const record = new MutationObserver(() => states.push(holdState()));
+    record.observe(container, { subtree: true, childList: true, attributes: true });
+
+    await navigate('sportId=sport-futsal', MATCHES);
+    record.disconnect();
+
+    expect(states).not.toContain('on');
+  });
+
   it('상세에 다녀와도 기본 순서와 더 본 목록이 그대로다', async () => {
     nextCursor = 'c1';
     rememberSeoul();

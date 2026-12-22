@@ -35,7 +35,7 @@ export const LOCATION_SETTINGS_HREF = '/my/settings/location';
  * 기준은 저장한 활동 지역뿐이다(소속 팀이 있어도 대신하지 않는다). 위치 권한은 쓰지 않고, 비로그인은 프로필을 묻지 않는다.
  * 프로필이 오기 전에는 이 기기의 기억(`lib/list-region-memory.ts`)을 쓴다. 판정 규칙은 `lib/list-region-preference.ts` 하나다.
  */
-export function useListRegionPreference({ listId, applicable, noun, linkRegionId, isContinuation = false, viewKey }: {
+export function useListRegionPreference({ listId, applicable, noun, linkRegionId, isContinuation = false, viewKey, shownBefore }: {
   /** 화면을 다시 열 때 고정한 순서를 찾는 목록 이름. */
   listId: 'matches' | 'team-matches' | 'teams' | 'tournaments';
   /** 이 목록에 지금 지역 우선을 걸 수 있는가 — 지역을 직접 고른 목록에는 걸지 않는다. */
@@ -47,6 +47,8 @@ export function useListRegionPreference({ listId, applicable, noun, linkRegionId
   isContinuation?: boolean;
   /** 같은 화면 안에서 목록을 가르는 값(필터). 고정한 순서는 이 값이 바뀌면 버린다. */
   viewKey: string;
+  /** 필터마다 다시 마운트되는 화면이 그 바깥에 두는 '카드를 보여 준 적 있음'. */
+  shownBefore?: { current: boolean };
 }) {
   const regions = useV1MasterRegions();
   const authMe = useV1AuthMe({ enabled: true, retry: retryTransientFailure });
@@ -69,7 +71,10 @@ export function useListRegionPreference({ listId, applicable, noun, linkRegionId
   const [memoryAtOpen, setMemoryAtOpen] = useState(memory);
   if (memoryAtOpen === undefined && memory !== undefined) setMemoryAtOpen(memory);
   // 가림은 마운트 뒤 카드를 처음 보여 줄 때까지만이다. 그 뒤의 화면(필터·정렬 변경)은 시작할 때 순서를 정한다.
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(() => shownBefore?.current ?? false);
+  useEffect(() => {
+    if (revealed && shownBefore) shownBefore.current = true;
+  }, [revealed, shownBefore]);
   // 상세에 다녀와도 같은 순서여야 더 보기 누적분이 남는다 — 커서 snapshot 처럼 메모리 캐시에 둔다(계정 전환 clear·GC 를 따른다).
   const queryClient = useQueryClient();
   const [pin, setPin] = useState<PinnedView | null>(

@@ -45,7 +45,7 @@ describe('/tournaments 더 보기 — 배경 재검증과 분리', () => {
     expect(button).toBeEnabled();
     fireEvent.click(button);
 
-    expect(useV1TournamentsMock).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'cursor-2' }), undefined, undefined);
+    expect(useV1TournamentsMock).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'cursor-2' }), undefined, undefined, false);
   });
 
   it('서버 seed(placeholder)가 떠 있는 동안에는 cursor 가 없어도 더 보기를 잠근다', () => {
@@ -58,6 +58,6 @@ describe('/tournaments 더 보기 — 배경 재검증과 분리', () => {
 
     expect(screen.getByRole('button', { name: '더 보기' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
-    expect(useV1TournamentsMock).not.toHaveBeenCalledWith(expect.objectContaining({ cursor: 'seed-cursor' }), undefined);
+    expect(useV1TournamentsMock).not.toHaveBeenCalledWith(expect.objectContaining({ cursor: 'seed-cursor' }), undefined, undefined, false);
   });
 });

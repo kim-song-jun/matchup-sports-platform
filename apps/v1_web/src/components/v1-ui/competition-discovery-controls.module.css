@@ -1,4 +1,4 @@
-/* Below 1024px: one row, count and filter. From 1024px: filter button, condition summary, count. */
+/* DOM order is the desktop order (filter, summary, count); below 1024px count and filter share one row. */
 .resultbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -31,9 +31,11 @@
 .actions { grid-template-columns: 1fr 1fr; }
 
 @media (max-width: 1023.98px) {
-  .count { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .count { grid-column: 1; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .summary { display: none; }
   .resultbar .filter {
+    grid-column: 2;
+    grid-row: 1;
     min-height: 44px;
     padding-inline: var(--spacing-2);
     gap: var(--spacing-1);
@@ -53,6 +55,5 @@
     min-height: 0;
     margin-top: var(--spacing-3);
   }
-  .filter { order: -2; align-self: flex-start; }
-  .summary { order: -1; }
+  .filter { align-self: flex-start; }
 }

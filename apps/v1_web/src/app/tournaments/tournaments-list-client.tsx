@@ -202,8 +202,10 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
   // A failed refetch drops the placeholder; the strip the server already drew stays.
   const promoItems = promoTournaments.data ?? matchedPromoSeed?.items;
   // Usually nothing is promoted, and a skeleton that then vanishes moves the whole page. So after a failed
-  // server read nothing is held open; without a server read for this filter the skeleton stays.
-  const promoReadFailed = matchedPromoSeed !== undefined && matchedPromoSeed.items === undefined;
+  // server read the first browser attempt holds nothing open. A retry does: the user asked for this strip,
+  // and the query is `pending` with no error again, which would otherwise remove it.
+  const holdNothing = matchedPromoSeed !== undefined && matchedPromoSeed.items === undefined
+    && promoTournaments.errorUpdateCount === 0;
 
   const pageItems = data?.items ?? [];
   // 데스크톱은 페이지를 **교체**하고, 모바일은 **누적**한다.
@@ -277,7 +279,7 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
       {/* ── 홍보 카드뉴스 캐러셀 — 관리자가 리스트 홍보를 켠 open 대회를 우선순위 순으로 노출 ── */}
       <TournamentPromoCarousel
         items={promoItems ?? []}
-        loading={promoItems === undefined && !promoReadFailed && promoTournaments.isPending}
+        loading={promoItems === undefined && !holdNothing && promoTournaments.isPending}
         error={promoItems === undefined && promoTournaments.isError}
         onRetry={() => void promoTournaments.refetch()}
       />

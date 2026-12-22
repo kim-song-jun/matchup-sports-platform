@@ -135,12 +135,12 @@ export function CompetitionDiscoveryControls({ filters, sports, sheetOpen, total
   // One markup for both widths: the server cannot know the viewport, so a JS branch here moves the list after hydration.
   return <>
     <div className={styles.resultbar} role="group" aria-label="대회 목록 필터">
-      <span className={`tm-text-caption ${styles.count}`} aria-live="polite">{pending ? '불러오는 중…' : total === undefined ? '' : `총 ${total.toLocaleString()}개`}</span>
       <Link className={`tm-btn tm-btn-sm tm-btn-neutral ${styles.filter}`}
         aria-label={`필터 열기 — 현재 ${summary || '전체'}`} href={competitionDiscoveryHref(filters, { filter: true, page })} scroll={false} {...gaClick('filter_open')}>
         <FilterIcon size={18} aria-hidden="true" />필터{count > 0 && <> <span className={styles.filterCount}>{count}</span></>}
       </Link>
       {summary && <div className={styles.summary}><span>{summary}</span><Link href={competitionDiscoveryHref(reset)} scroll={false} {...gaClick('filter_reset')}>초기화</Link></div>}
+      <span className={`tm-text-caption ${styles.count}`} aria-live="polite">{pending ? '불러오는 중…' : total === undefined ? '' : `총 ${total.toLocaleString()}개`}</span>
     </div>
     {sheetOpen && <DiscoveryFilterSheet key={competitionDiscoveryHref(filters)} filters={filters} sports={sports} page={page} />}
   </>;

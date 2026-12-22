@@ -4,6 +4,7 @@
  * API 경계(fetch)만 바꾸고 페이지 → 클라이언트 → React Query 는 실제 코드로 렌더한다.
  */
 import { IsRestoringProvider, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +17,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/tournaments',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
 }));
+
+vi.mock('@/lib/client-error-reporter', () => ({ reportClientError: vi.fn() }));
 
 import TournamentsPage, { generateMetadata } from './page';
 import { TournamentsListPageClient } from './tournaments-list-client';
@@ -302,6 +305,62 @@ describe('/tournaments 추천 캐러셀 seed', () => {
 
     expect(html).not.toContain('다른 종목 홍보 대회');
     expect(html).toContain('추천 대회 불러오는 중');
+  });
+});
+
+describe('/tournaments 추천 캐러셀 — 브라우저 조회 실패', () => {
+  const promoQuery = '/tournaments?status=open&promo=list&limit=50';
+  let promoResponse: () => Promise<Response>;
+
+  beforeEach(() => {
+    searchParamsState.value = new URLSearchParams();
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
+    promoResponse = async () => new Response(
+      JSON.stringify({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '잠시 후 다시 시도해 주세요.' }),
+      { status: 500 },
+    );
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => String(input).includes('promo=list')
+      ? promoResponse()
+      : envelope(String(input).includes('/master/sports') ? [] : { items: [], pageInfo: { nextCursor: null, hasNext: false } })));
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function renderClient(items?: V1TournamentListItem[]) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TournamentsListPageClient promoSeed={{ query: promoQuery, items }} />
+      </QueryClientProvider>,
+    );
+    return client;
+  }
+
+  const skeleton = () => screen.queryByLabelText('추천 대회 불러오는 중');
+
+  it('서버·브라우저가 모두 실패한 뒤 「다시 불러오기」를 누르면 스켈레톤을 보여 준다', async () => {
+    renderClient();
+    expect(skeleton()).not.toBeInTheDocument();
+    const retry = await screen.findByRole('button', { name: '다시 불러오기' });
+    promoResponse = () => new Promise<Response>(() => {});
+
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(skeleton()).toBeInTheDocument());
+  });
+
+  it('재조회가 실패해도 서버가 그린 캐러셀은 남는다', async () => {
+    const client = renderClient([promoted('p-kept', '남는 홍보 대회')]);
+
+    await waitFor(() => expect(client.getQueryCache().getAll().some(
+      (query) => query.queryKey.includes('all') && query.state.status === 'error',
+    )).toBe(true));
+
+    expect(screen.getByRole('link', { name: '남는 홍보 대회 자세히 보기' })).toBeInTheDocument();
+    expect(screen.queryByText('추천 대회를 불러오지 못했어요.')).not.toBeInTheDocument();
   });
 });
 

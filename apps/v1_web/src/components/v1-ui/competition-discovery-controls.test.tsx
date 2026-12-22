@@ -172,6 +172,14 @@ describe('한 벌의 목록 조작 — 폭에 따른 배치는 CSS 가 한다', 
     expect(screen.queryByRole('link', { name: '접수 중만' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
+  it('읽는 순서와 탭 순서는 필터 → 조건 요약·초기화 → 건수다', () => {
+    render(<CompetitionDiscoveryControls {...props} filters={{ kind: 'tournament', stage: 'recruiting' }} />);
+    const group = screen.getByRole('group', { name: '대회 목록 필터' });
+    const filter = within(group).getByRole('link', { name: /^필터 열기/ });
+    const reset = within(group).getByRole('link', { name: '초기화' });
+    expect(within(group).getAllByRole('link')).toEqual([filter, reset]);
+    expect(reset.compareDocumentPosition(within(group).getByText('총 12개'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
   it('상태와 초기화는 필터 시트에서 적용하며 페이지를 첫 장으로 돌린다', () => {
     const filters = { kind: 'tournament' as const, stage: 'recruiting' as const };
     const view = render(<CompetitionDiscoveryControls {...props} filters={filters} page={3} />);

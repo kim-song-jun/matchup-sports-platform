@@ -6093,6 +6093,11 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
   pointer-events: none;
 }
 
+/* 카드 묶음의 위 여백은 가림 상자 밖으로 겹쳐 나간다 — 겹쳐 놓은 스켈레톤에 또 주면 그만큼 아래에서 시작한다. */
+.tm-list-hold-layer > .tm-team-card-stack {
+  margin-top: 0;
+}
+
 .tm-list-hold[data-list-hold="on"] > .tm-list-hold-content {
   visibility: hidden;
 }

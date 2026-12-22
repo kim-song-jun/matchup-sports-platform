@@ -115,6 +115,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
     seedFetchedAt: allMatchesFilters === undefined ? seed?.fetchedAt : undefined,
     regionShown: regionPreference.hold.revealed,
+    defaultOrder: regionPreference.hold.defaultOrder,
   });
   // 상단 숫자(전체·오늘·모집 중)와 종목 칩은 서버가 센 전체 건수다 — 불러온 20개만 세면 "전체 20"처럼 작게 보였다.
   // 정렬·보기 방식은 건수와 무관해 빼고, 한 건만 받는다(목록은 위 조회가 맡는다).
@@ -124,7 +125,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     delete countable.view;
     return { ...countable, includeFacets: true, limit: 1 };
   }, [matchFilters]);
-  const filteredMatches = useV1Matches(filteredMatchesFilters, { enabled: Boolean(matchFilters) });
+  const filteredMatches = useV1Matches(filteredMatchesFilters, { enabled: Boolean(matchFilters), defaultOrder: regionPreference.hold.defaultOrder });
   // 무필터 첫 화면은 서버 seed(includeFacets)가 같은 숫자를 이미 갖고 있다.
   // Only the counts are read here, and the seed carries the same unfiltered counts.
   const facetPage = useV1Matches(facetFilters, { seed: matchFilters ? undefined : seed?.page, seedFetchedAt: matchFilters ? undefined : seed?.fetchedAt }).data;

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { HOME_LAYOUT_INIT_SCRIPT } from '@/lib/home-layout-init-script';
 import { V1_USER_ID_KEY } from '@/lib/session-storage';
+import { TEAMS_MY_TEAMS_ATTRIBUTE, TEAMS_MY_TEAMS_INIT_SCRIPT, TEAMS_MY_TEAMS_MEMORY_KEY } from '@/lib/teams-my-teams-hint';
 import type { V1HomeNextGame } from '@/types/api';
 import { HomePageClient } from './home-client';
 
@@ -201,7 +202,7 @@ function firstPaint() {
   return host;
 }
 
-const HTML_ATTRIBUTES = ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat', 'data-home-hold-released'];
+const HTML_ATTRIBUTES = [TEAMS_MY_TEAMS_ATTRIBUTE, 'data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat', 'data-home-hold-released'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -729,5 +730,49 @@ describe('최근 채팅 자리 — 불러오는 동안 지난 방문의 줄 수�
     await waitFor(() => expect(state.chatRooms.at(-1)?.enabled).toBe(true));
     expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ chatRooms: 2 });
     expect(chatShape(container)).toEqual(shapeOf(2));
+  });
+});
+
+describe('팀 목록의 「내 팀」 줄 자리 — 홈이 먼저 기억한다', () => {
+  const reserved = () => {
+    document.documentElement.removeAttribute(TEAMS_MY_TEAMS_ATTRIBUTE);
+    new Function(TEAMS_MY_TEAMS_INIT_SCRIPT)();
+    return document.documentElement.getAttribute(TEAMS_MY_TEAMS_ATTRIBUTE);
+  };
+  const homeOf = (authenticated: boolean, teamActivity: { hasTeam: boolean } | null) => ({
+    viewer: { authenticated, onboardingStatus: 'pending', displayName: null },
+    teamActivity: teamActivity && { ...teamActivity, nextGame: null, pendingInvitations: null, pendingJoinRequests: null },
+  });
+
+  it('팀이 있는 회원이 홈을 열면, 이 기기에서 처음 여는 팀 목록도 첫 페인트부터 자리를 잡는다', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    state.home = homeOf(true, { hasTeam: true });
+    render(tree());
+
+    await waitFor(() => expect(document.documentElement.getAttribute(TEAMS_MY_TEAMS_ATTRIBUTE)).toBe('1'));
+    expect(reserved()).toBe('1');
+  });
+
+  it('팀을 나와 하나도 없으면 다음 팀 목록은 자리를 잡지 않는다', async () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    window.localStorage.setItem(TEAMS_MY_TEAMS_MEMORY_KEY, '1');
+    state.home = homeOf(true, { hasTeam: false });
+    render(tree());
+
+    await waitFor(() => expect(document.documentElement.getAttribute(TEAMS_MY_TEAMS_ATTRIBUTE)).toBe('0'));
+    expect(reserved()).toBe('0');
+  });
+
+  it.each([
+    ['서버가 팀 정보를 계산하지 못한 응답', homeOf(true, null)],
+    ['로그인 확인 전에 온 손님 응답', homeOf(false, { hasTeam: false })],
+  ])('%s은 기억을 바꾸지 않는다', async (_name, home) => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    window.localStorage.setItem(TEAMS_MY_TEAMS_MEMORY_KEY, '1');
+    state.home = home;
+    render(tree());
+
+    await waitFor(() => expect(document.documentElement.getAttribute('data-v1-session')).toBe('member'));
+    expect(reserved()).toBe('1');
   });
 });

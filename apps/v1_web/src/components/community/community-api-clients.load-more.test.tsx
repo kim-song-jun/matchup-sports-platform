@@ -120,7 +120,13 @@ describe('chat list: rooms past the first page', () => {
   it('pages a chosen type on its own, and leaves the whole list where it was', async () => {
     server$.rooms = [room('a'), room('t1', { roomType: 'team' }), room('t2', { roomType: 'team' }), room('b'), room('t3', { roomType: 'team' })];
     const { pane, shown, press } = await mountList();
+    const release = hold();
     fireEvent.click(pane.getByRole('button', { name: '팀' }));
+    // Rows of the whole list stand in until the type is read; how many there are, and whether there are more, is not known yet.
+    await waitFor(() => expect(shown()).toEqual(['t1']));
+    expect(pane.getByRole('button', { name: '팀' })).toHaveAttribute('aria-pressed', 'true');
+    expect(pane.getByRole('region', { name: '채팅방 1' })).toBeVisible();
+    release();
     await waitFor(() => expect(shown()).toEqual(['t1', 't2']));
     expect(pane.getByRole('button', { name: '팀 2+' })).toBeVisible();
 

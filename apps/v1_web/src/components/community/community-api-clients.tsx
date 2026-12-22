@@ -178,30 +178,27 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
       ? rooms
       : categoryRooms
         ?? rooms.filter((room) => room.type === selectedCategory);
-  // Rows of the unfiltered list standing in for a category are cut off where that list is.
-  const hasMoreRooms = (selectedCategory !== '전체' && categoryRooms ? filteredQuery : query).hasMore;
   const categories: ChatCategory[] = ['전체', '개인매치', '팀매치', '팀', '팀컨택'];
   const isEmpty = visibleRooms.length === 0;
   const model: ChatListViewModel = {
     categories: categories.map((category) => ({
       label: category,
       // '전체' 와 선택된 카테고리(서버 필터 결과)만 센다. 나머지 칩은 받아 둔 방 안에서만 센 값이라
-      // 눌렀을 때 숫자가 바뀌어 보이므로 아예 보여 주지 않는다(후속 리뷰 Important 1). 처음 고른 카테고리도
-      // 보여 줄 방이 아직 하나도 없으면 0 이 아니라 모르는 것이다.
+      // 눌렀을 때 숫자가 바뀌어 보이므로 아예 보여 주지 않는다(후속 리뷰 Important 1). 처음 고른 카테고리도 응답이 와야 안다.
       count:
         category === '전체'
           ? rooms.length
-          : category === selectedCategory && (categoryRooms || !isEmpty)
-            ? visibleRooms.length
+          : category === selectedCategory
+            ? categoryRooms?.length
             : undefined,
-      hasMore: category === '전체' ? query.hasMore : hasMoreRooms,
+      hasMore: category === '전체' ? query.hasMore : filteredQuery.hasMore,
       active: selectedCategory === category,
       onSelect: () => setSelectedCategory(category),
       tracking: gaClick('chat_category', { option: CHAT_CATEGORY_OPTION[category] }),
     })),
     pinnedRooms: visibleRooms.filter((room) => room.pinned),
     rooms: visibleRooms.filter((room) => !room.pinned),
-    hasMoreRooms,
+    hasMoreRooms: activeQuery.hasMore,
     loadMore: activeQuery.hasMore && !isError
       ? { pending: activeQuery.isLoadingMore, failed: activeQuery.loadMoreFailed, onLoad: activeQuery.loadMore }
       : undefined,

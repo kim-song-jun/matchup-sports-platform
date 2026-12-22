@@ -381,9 +381,10 @@ describe('chat list summaries, read counts and per-request query budget with Pos
   });
 
   it('leaves a hidden message out of the list preview for every member', async () => {
-    const room = await teamRoom('Reads hidden preview', [ids.c, ids.b], at(6));
-    await say(room.id, ids.b, 'still visible', at(5));
-    await prisma.v1ChatMessage.create({ data: { chatRoomId: room.id, senderUserId: ids.b, body: 'taken down', sentAt: at(6), status: 'hidden' } });
+    // Later than b's other rooms, which already fill more than one list page.
+    const room = await teamRoom('Reads hidden preview', [ids.c, ids.b], at(58));
+    await say(room.id, ids.b, 'still visible', at(57));
+    await prisma.v1ChatMessage.create({ data: { chatRoomId: room.id, senderUserId: ids.b, body: 'taken down', sentAt: at(58), status: 'hidden' } });
 
     for (const viewer of [ids.b, ids.c]) {
       expect(await rowFor(viewer, room.id)).toMatchObject({ lastMessage: { contentPreview: 'still visible' } });
@@ -391,6 +392,11 @@ describe('chat list summaries, read counts and per-request query budget with Pos
   });
 
   it('counts as unread only the people who can still read the room', async () => {
+    // A block also takes a reader out of the count, so the pairs the first test left behind would hide the difference.
+    await prisma.v1ChatUserBlock.deleteMany({ where: { OR: [
+      { blockerUserId: ids.a, blockedUserId: ids.b },
+      { blockerUserId: ids.outsider, blockedUserId: ids.a },
+    ] } });
     const startAt = new Date('2030-01-01T12:00:00Z');
     /** `b` hosts; `a` and `c` hold participant rows in the chat whatever became of their place in the match. */
     const matchRoomWith = async (status: 'recruiting' | 'cancelled', a: 'active' | 'cancelled', c: 'withdrawn') => {

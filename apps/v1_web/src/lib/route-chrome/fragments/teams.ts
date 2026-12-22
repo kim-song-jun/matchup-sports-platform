@@ -90,6 +90,16 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
+    // 팀 관리 시트 "매치 관리" — 친선 매치 처리 목록. 하단 탭바는 숨긴다.
+    pattern: '/teams/:id/match-management',
+    chrome: {
+      title: '매치 관리',
+      activeTab: 'teams',
+      bottomNav: false,
+      backHref: (p) => `/teams/${p.id}`,
+    },
+  },
+  {
     // 대회·리그 관리의 대회 화면(참가 명단·경기별 출전·신청 정보 탭). 제목은 본문 첫 줄이 대회 이름으로 싣는다.
     pattern: '/teams/:id/competition-entries/:registrationId',
     chrome: {

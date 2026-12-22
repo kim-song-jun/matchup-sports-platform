@@ -33,6 +33,12 @@
     padding: 0 0 48px;
   }
 
+  /* 목록 위 여백이 0 이라 팀 수와의 간격은 도구 줄이 잡는다. */
+  .tm-recruit-toolbar {
+    padding: 0;
+    margin-bottom: 8px;
+  }
+
   /* Sport chip row: unwrap from horizontal scroll */
   .tm-team-list .tm-sport-chip-row {
     flex-wrap: wrap;

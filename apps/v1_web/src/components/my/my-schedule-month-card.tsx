@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
+import { CalendarHolidayName } from '@/components/teams/calendar-holiday-name';
 import { MonthView } from '@/components/teams/team-schedule-calendar';
 import { Legend } from '@/components/teams/team-calendar-legend';
 import {
@@ -86,6 +87,7 @@ export function MyScheduleMonthCard({ now: nowProp, reveal }: { /** 시험용 �
                   <div>
                     <h3 className="tm-text-label tm-my-month-today">
                       {selected === today ? `오늘 · ${dayLabel(selected)}` : dayLabel(selected)}
+                      <CalendarHolidayName dateKey={selected} />
                     </h3>
                     {dayEntries.length > 0 ? (
                       <ul className="tm-my-rows">{dayEntries.map((entry) => <MyScheduleEntryRow key={entry.key} entry={entry} items={items} />)}</ul>

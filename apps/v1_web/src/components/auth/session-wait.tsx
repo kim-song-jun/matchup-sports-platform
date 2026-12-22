@@ -13,13 +13,13 @@ export function useSessionWaiting(): boolean {
 
 /**
  * Wraps the app shell in the same element in every gate branch, so the shell is never remounted while the session
- * is checked. `display: contents` keeps the wrapper out of layout. `inert` also removes the shell from the
- * accessibility tree and tab order.
+ * is checked. `display: contents` keeps the wrapper out of layout. `covered` makes the shell `inert`, which also
+ * removes it from the accessibility tree and tab order; on public pages the shell waits without being covered.
  */
-export function SessionWaitShell({ waiting, children }: { waiting: boolean; children: ReactNode }) {
+export function SessionWaitShell({ waiting, covered = waiting, children }: { waiting: boolean; covered?: boolean; children: ReactNode }) {
   return (
     <SessionWaitContext.Provider value={waiting}>
-      <div className="tm-session-wait-shell" inert={waiting}>{children}</div>
+      <div className="tm-session-wait-shell" inert={covered}>{children}</div>
     </SessionWaitContext.Provider>
   );
 }

@@ -1,14 +1,15 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createV1QueryClient } from '@/lib/query-client';
 import { hasStoredV1Session, saveStoredV1Session } from '@/lib/session-storage';
 import { PendingSocialSignupGate } from './pending-social-signup-gate';
 import { RequireAuth } from './require-auth';
+import { useSessionWaiting } from './session-wait';
 
 const mocks = vi.hoisted(() => ({
-  pathname: '/home',
+  pathname: '/my',
   replace: vi.fn(),
   disconnectV1Socket: vi.fn(),
 }));
@@ -30,6 +31,10 @@ function ShellProbe() {
     return () => { lifecycle.unmounts += 1; };
   }, []);
   return <button type="button">{SHELL_LABEL}</button>;
+}
+
+function Waiting() {
+  return <output data-testid="waiting">{String(useSessionWaiting())}</output>;
 }
 
 let meRequests: number;
@@ -70,7 +75,7 @@ describe('app gate while the first /auth/me answer is on its way', () => {
   beforeEach(() => {
     vi.stubEnv('NODE_ENV', 'production');
     saveStoredV1Session({ userId: 'user-1' });
-    mocks.pathname = '/home';
+    mocks.pathname = '/my';
     mocks.replace.mockReset();
     mocks.disconnectV1Socket.mockReset();
     lifecycle.mounts = 0;
@@ -110,7 +115,7 @@ describe('app gate while the first /auth/me answer is on its way', () => {
 
   it.each([
     ['a social signup that is not finished', meAnswer('social_profile_required', true), '/signup/social'],
-    ['terms that need renewing', meAnswer('completed', false), '/terms?mode=renewal&redirect=%2Fhome'],
+    ['terms that need renewing', meAnswer('completed', false), '/terms?mode=renewal&redirect=%2Fmy'],
   ])('still sends %s to its screen and takes the shell away', async (_label, answer, route) => {
     renderGate();
     await waitFor(() => expect(meRequests).toBe(1));
@@ -155,7 +160,7 @@ describe('app gate while the first /auth/me answer is on its way', () => {
     expect(document.activeElement).toBe(screen.getByText(SHELL_LABEL));
 
     saveStoredV1Session({ userId: 'user-1' });
-    mocks.pathname = '/home/next';
+    mocks.pathname = '/my/next';
     view.rerenderGate();
 
     await waitFor(() => expect(overlay()).not.toBeNull());
@@ -215,5 +220,104 @@ describe('app gate while the first /auth/me answer is on its way', () => {
     expect(screen.queryByText('마이페이지')).not.toBeInTheDocument();
     // Desktop shell css moves <html> and <body> down for `.tm-auth-frame`, which shifts the whole page.
     expect(document.querySelector('.tm-auth-frame')).toBeNull();
+  });
+
+  describe('on a page anyone can view', () => {
+    const PUBLIC_PATH = '/teams/team-1';
+    let pressed: number;
+    const page = (
+      <>
+        <ShellProbe />
+        <button type="button" onClick={() => { pressed += 1; }}>목록 링크</button>
+        <input aria-label="검색어" />
+        <Waiting />
+      </>
+    );
+
+    beforeEach(() => {
+      pressed = 0;
+      mocks.pathname = PUBLIC_PATH;
+    });
+
+    async function renderPending() {
+      const view = renderGate(page);
+      await waitFor(() => expect(meRequests).toBe(1));
+      return view;
+    }
+
+    it('neither covers nor blocks while the answer is pending, but still reports the wait', async () => {
+      await renderPending();
+
+      expect(overlay()).toBeNull();
+      expect(shellWrapper()).not.toHaveAttribute('inert');
+      fireEvent.click(screen.getByText('목록 링크'));
+      expect(pressed).toBe(1);
+      expect(screen.getByTestId('waiting')).toHaveTextContent('true');
+    });
+
+    it('keeps the same shell and ends the wait for a normal account', async () => {
+      await renderPending();
+      const shellButton = screen.getByText(SHELL_LABEL);
+
+      await act(async () => { answerMe(meAnswer('completed', true)); });
+
+      await waitFor(() => expect(screen.getByTestId('waiting')).toHaveTextContent('false'));
+      expect(screen.getByText(SHELL_LABEL)).toBe(shellButton);
+      expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 });
+      expect(mocks.replace).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['terms that need renewing', 'completed', false, `/terms?mode=renewal&redirect=${encodeURIComponent(PUBLIC_PATH)}`],
+      ['social terms not agreed yet', 'social_terms_required', true, '/terms?mode=social'],
+      ['a social profile not filled in yet', 'social_profile_required', true, '/signup/social'],
+    ])('still sends %s to its screen and takes the shell away', async (_label, status, compliant, route) => {
+      await renderPending();
+
+      await act(async () => { answerMe(meAnswer(status, compliant)); });
+
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(route));
+      expect(screen.queryByText(SHELL_LABEL)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['401', () => unauthenticated(), false],
+      ['a server error', () => jsonResponse(500, { status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: 'x', timestamp: 't' }), true],
+    ])('on %s stays on the page with the same shell and ends the wait', async (_label, answer, keepsHint) => {
+      await renderPending();
+      const shellButton = screen.getByText(SHELL_LABEL);
+
+      await act(async () => { answerMe(answer()); });
+
+      await waitFor(() => expect(screen.getByTestId('waiting')).toHaveTextContent('false'));
+      expect(hasStoredV1Session()).toBe(keepsHint);
+      expect(screen.getByText(SHELL_LABEL)).toBe(shellButton);
+      expect(mocks.replace).not.toHaveBeenCalled();
+    });
+
+    it('covers a protected page reached while pending and uncovers on the way back, without a remount', async () => {
+      const view = await renderPending();
+      const field = screen.getByLabelText('검색어');
+      fireEvent.change(field, { target: { value: '풋살' } });
+      field.focus();
+
+      mocks.pathname = '/teams/team-1/edit';
+      view.rerenderGate();
+
+      expect(overlay()).not.toBeNull();
+      expect(shellWrapper()).toHaveAttribute('inert');
+      expect(document.activeElement).toBe(overlay());
+
+      mocks.pathname = PUBLIC_PATH;
+      view.rerenderGate();
+
+      expect(overlay()).toBeNull();
+      expect(shellWrapper()).not.toHaveAttribute('inert');
+      expect(screen.getByLabelText('검색어')).toBe(field);
+      expect(field).toHaveValue('풋살');
+      expect(document.activeElement).toBe(field);
+      expect(lifecycle).toEqual({ mounts: 1, unmounts: 0 });
+      expect(meRequests).toBe(1);
+    });
   });
 });

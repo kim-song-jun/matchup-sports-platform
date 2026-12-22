@@ -286,6 +286,8 @@ describe('팀원 모집 설정 시트', () => {
     expect(within(sheet).getByRole('button', { name: '저장하기' })).toBeDisabled();
 
     await user.click(within(sheet).getByRole('button', { name: /^모집 기간/ }));
+    // 공휴일은 일요일처럼 빨간 날이고 읽기 라벨에 이름이 붙는다(2026-12-22 A안).
+    expect(within(sheet).getByRole('button', { name: /^12월 25일\(금\), 성탄절/ })).toHaveClass('is-holiday');
     await user.click(within(sheet).getByRole('button', { name: /12월 25일\(금\)/ }));
     await user.click(within(sheet).getByRole('button', { name: '피보' }));
     await user.click(within(sheet).getByRole('button', { name: '저장하기' }));

@@ -2,7 +2,7 @@
   display: contents;
 }
 
-/* Stays transparent for the first 300ms: the usual answer arrives sooner, and a full-screen flash for it is worse than
+/* Protected pages only. Stays transparent for the first 300ms: the usual answer arrives sooner, and a full-screen flash for it is worse than
    a shell that is briefly not clickable. The delay is not motion, so reduced-motion keeps it. */
 .tm-session-wait-overlay {
   position: fixed;

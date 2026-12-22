@@ -82,6 +82,23 @@ beforeEach(() => {
 });
 
 describe('팀 일정 달력 — 주·달 보기', () => {
+  it('공휴일은 일요일처럼 빨간 날로 칠하고, 이름은 읽기 라벨과 고른 날 제목에 붙인다(2026-12-22 A안)', async () => {
+    data();
+    renderCalendar();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '달력 펼치기' }));
+
+    const christmas = day(/^12월 25일 \(금\), 성탄절, 일정 없음/);
+    expect(christmas).toHaveClass('is-holiday');
+    expect(christmas).not.toHaveClass('is-sunday');
+    expect(day(/^12월 24일 \(목\), 일정 없음/)).not.toHaveClass('is-holiday');
+
+    await user.click(christmas);
+    expect(screen.getByRole('heading', { name: '12월 25일 (금) · 성탄절' })).toBeInTheDocument();
+    await user.click(day(/^12월 24일 \(목\)/));
+    expect(screen.getByRole('heading', { name: '12월 24일 (목)' })).toBeInTheDocument();
+  });
+
   it('처음엔 오늘이 든 주를 보이고 오늘 목록과 이번 주 남은 일정을 보인다', () => {
     data({ schedules: [schedule({ id: 'today', title: '오늘 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' }), schedule({ id: 'sat', title: '토요 훈련' })] });
     renderCalendar();

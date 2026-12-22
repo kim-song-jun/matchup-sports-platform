@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { v1Patch, v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
-import { isRoomListPages, listedRooms, mapListedRooms, recencyIndex, type ChatRoomListData } from '@/lib/chat-room-list-cache';
+import { listedRooms, mapFirstListPage, mapListedRooms, recencyIndex, type ChatRoomListData } from '@/lib/chat-room-list-cache';
 import type { V1ChatRoom, V1ChatRoomDetail, V1ChatRoomLeaveResult, V1ChatRoomList, V1ChatRoomMeUpdate } from '@/types/api';
 import { isChatListKey, listRoomType, listSection } from './use-v1-realtime-socket';
 
@@ -55,9 +55,9 @@ function removeRoomFromLists(queryClient: QueryClient, roomId: string): void {
   for (const query of chatListQueries(queryClient)) {
     const type = listRoomType(query.queryKey);
     if (type !== undefined && type !== inEnded.roomType) continue;
-    queryClient.setQueryData<V1ChatRoomList>(
+    queryClient.setQueryData<ChatRoomListData>(
       query.queryKey,
-      (page) => page && (page.endedCount === undefined ? page : { ...page, endedCount: Math.max(0, page.endedCount - 1) }),
+      (data) => data && mapFirstListPage(data, (page) => (page.endedCount === undefined ? page : { ...page, endedCount: Math.max(0, page.endedCount - 1) })),
       { updatedAt: query.state.dataUpdatedAt },
     );
   }
@@ -100,9 +100,8 @@ function writeChatList(queryClient: QueryClient, query: ChatListQuery, next: Cha
   };
 }
 
-/** The live page with the newly pinned `room` where its last message puts it, and the ended group one smaller. The server carries pins on the first page whatever their age. */
+/** The live list's first page with the newly pinned `room` where its last message puts it, and the ended group one smaller. The server carries pins on the first page whatever their age. */
 function takeRoomIn(page: V1ChatRoomList, room: V1ChatRoom): V1ChatRoomList {
-  if (page.items.some((item) => item.roomId === room.roomId)) return page;
   const at = recencyIndex(page.items, room);
   return {
     ...page,
@@ -133,8 +132,8 @@ function moveEndedRoomToLiveLists(queryClient: QueryClient, roomId: string): () 
       if (listedRooms(data).some((item) => item.roomId === roomId)) {
         undo.push(writeChatList(queryClient, query, mapListedRooms(data, (rows) => rows.filter((item) => item.roomId !== roomId))));
       }
-    } else if (section === 'active' && (type === undefined || type === room.roomType) && !isRoomListPages(data)) {
-      undo.push(writeChatList(queryClient, query, takeRoomIn(data, room)));
+    } else if (section === 'active' && (type === undefined || type === room.roomType) && !listedRooms(data).some((item) => item.roomId === roomId)) {
+      undo.push(writeChatList(queryClient, query, mapFirstListPage(data, (page) => takeRoomIn(page, room))));
     }
   }
   return () => undo.forEach((restore) => restore());

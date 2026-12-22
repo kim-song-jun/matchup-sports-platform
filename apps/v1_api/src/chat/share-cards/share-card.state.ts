@@ -1,3 +1,4 @@
+import type { V1ScheduleState } from '@prisma/client';
 import { matchApiStatus, MatchParticipantTally, MatchStatusFields } from '../../matches/match-list-group';
 import { TeamMatchListGroupRow, teamMatchListGroup } from '../../team-matches/team-match-list-group';
 import type { ChatShareLiveState } from './share-card.types';
@@ -59,4 +60,10 @@ export function teamMatchShareState(row: TeamMatchListGroupRow, now: Date): Chat
     case 'unscheduled':
       return 'scheduled';
   }
+}
+
+/** 팀 일정 카드의 상태. 끝난 일정도 완료 처리 전까지는 `SCHEDULED` 로 남으므로 종료 시각까지 본다(내 일정의 「지난」 묶음과 같은 경계). */
+export function scheduleShareState(row: { state: V1ScheduleState; endAt: Date }, now: Date): ChatShareLiveState {
+  if (row.state === 'CANCELLED') return 'cancelled';
+  return row.state === 'COMPLETED' || row.endAt <= now ? 'ended' : 'scheduled';
 }

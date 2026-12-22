@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { isUnauthenticatedError } from '@/lib/api-client';
 import { browserAppRoute } from '@/lib/app-route';
+import { isPublicPagePath } from '@/lib/public-page-paths';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { disconnectV1Socket } from '@/lib/v1-socket';
@@ -70,14 +71,18 @@ export function PendingSocialSignupGate({ children }: { children: ReactNode }) {
 
   // `children` is the sibling array providers.tsx passes in. A different wrapping shape per branch makes React read the
   // positions differently and remount the whole app shell (form drafts are lost), so every branch except the redirect
-  // fallback returns this one shape. While the first answer is pending the shell stays mounted and only input is
-  // blocked (inert + fixed cover): removing it shifts html/body on desktop and flashes and remounts it on mobile.
-  const renderShell = (waiting: boolean) => (
-    <>
-      <SessionWaitShell waiting={waiting}>{children}</SessionWaitShell>
-      {waiting ? <SessionWaitOverlay /> : hasSessionHint === true ? emailLinkToast : null}
-    </>
-  );
+  // fallback returns this one shape. While the first answer is pending the shell stays mounted: removing it shifts
+  // html/body on desktop and flashes and remounts it on mobile. Self-opening surfaces wait on every page; input is
+  // blocked (inert + fixed cover) only outside the public allow-list.
+  const renderShell = (waiting: boolean) => {
+    const covered = waiting && !isPublicPagePath(pathname);
+    return (
+      <>
+        <SessionWaitShell waiting={waiting} covered={covered}>{children}</SessionWaitShell>
+        {covered ? <SessionWaitOverlay /> : hasSessionHint === true ? emailLinkToast : null}
+      </>
+    );
+  };
   if (hasSessionHint === null) return renderShell(false);
   // A retry after a failed first answer puts the query back to `pending`; unmounting the children for it makes
   // their own observers ask again on remount, forever. `errorUpdatedAt` lives on the cached query, so

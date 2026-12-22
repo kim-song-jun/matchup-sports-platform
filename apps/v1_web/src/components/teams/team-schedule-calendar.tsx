@@ -11,6 +11,7 @@ import { internalMatchErrorMessageUnlessGated, useAnswerInternalMatchVote, useTe
 import { useV1TeamSchedules, useV1TeamUpcomingGames } from '@/hooks/use-v1-api';
 import { rosterPermissionHint } from '@/lib/competition-status';
 import { formatKstTime, formatTournamentDateTimeShort } from '@/lib/date-utils';
+import { krHolidayName } from '@/lib/kr-holidays';
 import { UPCOMING_GAME_TIME_TBD } from '@/lib/upcoming-game-time';
 import type { V1AttendanceStatus } from '@/types/api';
 import {
@@ -20,6 +21,7 @@ import {
 } from '@/components/team-schedules/team-schedules.view-model';
 import { internalMatchScoreText } from '@/components/team-internal-matches/internal-match-score';
 import { AnswerButtons } from './answer-buttons';
+import { CalendarHolidayName } from './calendar-holiday-name';
 import { InternalMatchRsvpButtons } from '@/components/team-internal-matches/internal-match-vote-panel';
 import { MyParticipationChip } from './my-participation-chip';
 import { Legend } from './team-calendar-legend';
@@ -235,6 +237,7 @@ export function TeamScheduleCalendar({
           {effectiveMode === 'day' ? (
             <DayBlock readOnly={!isMember}
               heading={selected === today ? `오늘 · ${dayLabel(selected)}` : dayLabel(selected)}
+              dateKey={selected}
               isToday={selected === today}
               showCount
               entries={selectedEntries}
@@ -327,13 +330,16 @@ function DayButton({ day, selected, today, entries, outside, onSelect, compact }
 }) {
   const kinds = dayKinds(entries);
   const count = (entries ?? []).filter(countsOnCalendar).length;
-  const label = `${dayLabel(day)}${today ? ', 오늘' : ''}${count > 0 ? `, 일정 ${count}개` : ', 일정 없음'}`;
+  // 공휴일은 일요일처럼 빨간 숫자로 칠하고(2026-12-22 사용자 확정 A안), 이름은 화면 읽기 라벨과 고른 날 제목에 글자로 둔다.
+  const holiday = krHolidayName(day);
+  const label = `${dayLabel(day)}${today ? ', 오늘' : ''}${holiday ? `, ${holiday}` : ''}${count > 0 ? `, 일정 ${count}개` : ', 일정 없음'}`;
   const className = [
     'tm-team-cal-day',
     selected ? 'is-selected' : '',
     today ? 'is-today' : '',
     outside ? 'is-outside' : '',
     weekdayIndex(day) === 6 ? 'is-sunday' : '',
+    holiday ? 'is-holiday' : '',
   ].filter(Boolean).join(' ');
   return (
     <button type="button" className={className} aria-pressed={selected} aria-label={label} onClick={() => onSelect(day)}>
@@ -521,12 +527,15 @@ type EntryListProps = {
 
 export function DayBlock({
   heading,
+  dateKey,
   isToday,
   showCount,
   empty,
   ...list
 }: EntryListProps & {
   heading: string;
+  /** 하루 묶음이면 그 날 — 공휴일이면 제목 뒤에 이름(" · 성탄절")을 붙인다. */
+  dateKey?: string;
   isToday?: boolean;
   /** 제목 오른쪽에 일정 개수("2개")를 둔다 — 고른 날 묶음에만. */
   showCount?: boolean;
@@ -536,7 +545,10 @@ export function DayBlock({
   return (
     <section className="tm-team-cal-day-block" aria-labelledby={headingId}>
       <div className="tm-team-cal-day-head">
-        <h3 id={headingId} className={`tm-team-cal-day-heading${isToday ? ' is-today' : ''}`}>{heading}</h3>
+        <h3 id={headingId} className={`tm-team-cal-day-heading${isToday ? ' is-today' : ''}`}>
+          {heading}
+          {dateKey ? <CalendarHolidayName dateKey={dateKey} /> : null}
+        </h3>
         {showCount && list.entries.length > 0 ? <span className="tm-text-caption tab-num">{`${list.entries.length}개`}</span> : null}
       </div>
       {list.entries.length === 0 ? empty ?? null : <EntryList {...list} />}

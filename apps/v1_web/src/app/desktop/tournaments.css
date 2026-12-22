@@ -55,11 +55,8 @@
   transition: opacity var(--duration-fast);
 }
 
-/* 세부 탭(kind=all/tournament/league) 재클릭이 useV1Tournaments 를 client-side 재요청한다.
- * placeholderData: keepPreviousData 라 카드 목록은 스크롤 보존을 위해 그대로 유지되는데(의도된
- * 설계), 그동안 아무 신호도 없으면 화면이 멈춘 것처럼 보인다(motion-audit 그룹3, F1 subtab).
- * route-progress.tsx 는 kind==='tab' 에서 진행바를 켜지 않으므로 이 opacity dim 이 유일한
- * 재요청 신호다 — isFetching 이 켜져 있는 동안만 살짝 흐려진다. */
+/* 페이지 번호를 누르면 새 페이지가 올 때까지 직전 카드를 그대로 두고(placeholderData) 흐리게 한다 —
+ * 진행바가 없는 이동이라 이 표시가 유일한 신호다. 30초마다 도는 배경 재요청에는 켜지지 않는다. */
 .tm-tournament-list-grid[aria-busy='true'] {
   opacity: 0.6;
 }

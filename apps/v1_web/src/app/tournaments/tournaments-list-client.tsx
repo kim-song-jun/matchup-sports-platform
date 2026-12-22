@@ -250,6 +250,10 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
   const emptyPreviousPage = isDesktop && isPlaceholderData && displayItems.length === 0
     && data?.pageInfo?.page !== page;
 
+  // 직전 페이지를 세워 둔 채 고른 페이지를 받는 동안만 흐리게 하고 번호를 잠근다 — 목록은 30초마다 다시 받으므로
+  // isFetching 에 걸면 가만히 있어도 화면이 깜빡이고 누르던 번호의 초점이 풀린다.
+  const replacingPage = isDesktop && isPlaceholderData && page !== (data?.pageInfo?.page ?? 1);
+
   // 다음 페이지 요청만 "불러오는 중"이다 — 배경 재검증(isFetching)은 버튼·자동 로딩과 무관하다.
   // 서버 seed 도 placeholder 라 첫 페이지 검증이 끝날 때까지 잠근다(seed 의 낡은 커서를 따라가지 않게).
   const cardsHeld = regionHold.state === 'on';
@@ -335,7 +339,7 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
                 role="list"
                 aria-label="대회 목록"
                 className="tm-tournament-list-grid"
-                aria-busy={isFetching || undefined}
+                aria-busy={replacingPage || undefined}
               >
                 {displayItems.map((item, index) => (
                   <TournamentCard key={item.id} item={item} position={index + 1} />
@@ -352,7 +356,7 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
                     total={total}
                     limit={TOURNAMENT_LIST_PAGE_SIZE}
                     onPageChange={handlePageChange}
-                    loading={isFetching || cardsHeld}
+                    loading={replacingPage || cardsHeld}
                     label="대회 목록 페이지"
                   />
                 </div>

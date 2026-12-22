@@ -55,13 +55,15 @@ export function PaginationBar({
     'inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-2 rounded-lg',
     'transition-colors',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-    'aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
+    'aria-disabled:opacity-40',
   ].join(' ');
 
   // `disabled` 를 쓰지 않는다 — 누른 버튼이 그 순간 잠기면 브라우저가 초점을 지워, 키보드로 넘기는 사람이
   // 페이지 맨 위에서 다시 시작한다. 초점은 두고 이동만 막는다.
+  // 커서도 인라인이다 — 레이어 밖의 `button { cursor: pointer }` 가 `aria-disabled:` 유틸리티를 이긴다.
   const goTo = (target: number, blocked: boolean) => ({
     'aria-disabled': blocked || undefined,
+    style: blocked ? { ...btnFont, cursor: 'default' } : btnFont,
     onClick: () => {
       if (!blocked) onPageChange(target);
     },
@@ -79,7 +81,6 @@ export function PaginationBar({
           type="button"
           {...goTo(page - 1, page <= 1 || Boolean(loading))}
           className={[btn, 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]'].join(' ')}
-          style={btnFont}
           aria-label="이전 페이지"
         >
           이전
@@ -110,7 +111,6 @@ export function PaginationBar({
                   ? 'bg-blue-500 text-white'
                   : 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]',
               ].join(' ')}
-              style={btnFont}
             >
               {token.page}
             </button>
@@ -121,7 +121,6 @@ export function PaginationBar({
           type="button"
           {...goTo(page + 1, page >= totalPages || Boolean(loading))}
           className={[btn, 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]'].join(' ')}
-          style={btnFont}
           aria-label="다음 페이지"
         >
           다음

@@ -55,8 +55,17 @@ export function PaginationBar({
     'inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-2 rounded-lg',
     'transition-colors',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-    'disabled:cursor-not-allowed disabled:opacity-40',
+    'aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
   ].join(' ');
+
+  // `disabled` 를 쓰지 않는다 — 누른 버튼이 그 순간 잠기면 브라우저가 초점을 지워, 키보드로 넘기는 사람이
+  // 페이지 맨 위에서 다시 시작한다. 초점은 두고 이동만 막는다.
+  const goTo = (target: number, blocked: boolean) => ({
+    'aria-disabled': blocked || undefined,
+    onClick: () => {
+      if (!blocked) onPageChange(target);
+    },
+  });
 
   return (
     <nav className="flex flex-wrap items-center justify-between gap-3 pt-1" aria-label={label}>
@@ -68,8 +77,7 @@ export function PaginationBar({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1 || loading}
+          {...goTo(page - 1, page <= 1 || Boolean(loading))}
           className={[btn, 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]'].join(' ')}
           style={btnFont}
           aria-label="이전 페이지"
@@ -91,8 +99,7 @@ export function PaginationBar({
             <button
               key={token.page}
               type="button"
-              onClick={() => onPageChange(token.page)}
-              disabled={loading}
+              {...goTo(token.page, Boolean(loading))}
               aria-current={token.page === page ? 'page' : undefined}
               aria-label={`${token.page}페이지`}
               className={[
@@ -112,8 +119,7 @@ export function PaginationBar({
 
         <button
           type="button"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages || loading}
+          {...goTo(page + 1, page >= totalPages || Boolean(loading))}
           className={[btn, 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]'].join(' ')}
           style={btnFont}
           aria-label="다음 페이지"

@@ -106,7 +106,7 @@ describe('/tournaments 목록 — 흐리게 하고 번호를 잠그는 때', () 
     render(<TournamentsPage />);
 
     expect(grid()).not.toHaveAttribute('aria-busy');
-    expect(nextPage()).toBeEnabled();
+    expect(nextPage()).not.toHaveAttribute('aria-disabled');
   });
 
   it('고른 페이지를 받는 동안에는 직전 카드를 흐리게 하고 번호를 잠근다', () => {
@@ -114,7 +114,7 @@ describe('/tournaments 목록 — 흐리게 하고 번호를 잠그는 때', () 
     render(<TournamentsPage />);
 
     expect(grid()).toHaveAttribute('aria-busy', 'true');
-    expect(nextPage()).toBeDisabled();
+    expect(nextPage()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('서버가 준 첫 페이지를 확인하는 동안에는 흐리게 하지 않는다', () => {

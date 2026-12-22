@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/v1-ui/toast';
 import { useV1ChatRooms, useV1Home } from '@/hooks/use-v1-api';
@@ -19,7 +19,7 @@ import type { HomeViewModel } from './home.types';
 import { getHomeViewModel } from './home.view-model';
 import { useHomeHoldExpired } from './use-home-block-height';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
-import { HOME_CHAT_ROW_LIMIT, SESSION_ATTRIBUTE, writeHomeTopCardsMemory, type HomeTopCardsMemory } from '@/lib/home-layout-hint';
+import { HOME_CHAT_ROW_LIMIT, refreshHomeBlockHeights, SESSION_ATTRIBUTE, writeHomeTopCardsMemory, type HomeTopCardsMemory } from '@/lib/home-layout-hint';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
 import { decideHomeBanners } from '@/lib/home-banner-policy';
@@ -43,6 +43,9 @@ export function HomePageClient() {
     setSessionHint(hint);
     // 첫 페인트 스크립트는 문서를 처음 열 때만 돈다 — 다른 탭에서 로그인·로그아웃한 뒤 이 탭에서 홈으로 넘어오면 속성이 낡아 있다.
     document.documentElement.setAttribute(SESSION_ATTRIBUTE, hint ? 'member' : 'guest');
+  }, []);
+  useLayoutEffect(() => {
+    if (hasStoredV1Session()) refreshHomeBlockHeights();
   }, []);
   // 로그인만 알면 되는 요청은 홈 응답을 기다리지 않고 세션 힌트로 바로 출발한다. 응답이 오면 응답이 이긴다.
   const signedIn = query.data ? isAuthenticated : sessionHint === true;
@@ -94,8 +97,7 @@ export function HomePageClient() {
   // 자리를 내주면 그 방문엔 유도 배너가 하나도 안 보이므로, 같은 훅으로 총계를 먼저
   // 확인한다(React Query 가 dedupe 하므로 요청은 늘지 않는다).
   const pendingReviews = usePendingReviewsSummary();
-  // 마운트 전에는 훅이 세션을 못 본 값이라 "아직 모름"으로 둔다.
-  const pendingReviewsKnown = sessionHint !== null && !pendingReviews.loading;
+  const pendingReviewsKnown = !pendingReviews.loading;
   const recordConsentKnown = !authMe.isPending && !recordConsent.pending;
   // 홈 응답 뒤에도 맨 위 카드를 정하는 답이 남아 있으면 자리표시를 두고 기다린다. 상한을 넘기면 온 답만으로 그린다.
   const topCardsUnknown = isAuthenticated && !(pendingReviewsKnown && recordConsentKnown);

@@ -63,8 +63,12 @@ function applyAttributes(memory: HomeTopCardsMemory) {
   for (const [name, value] of Object.entries(homeTopCardsAttributes(memory))) {
     document.documentElement.setAttribute(name, value);
   }
+  applyHeights(memory.heights);
+}
+
+function applyHeights(heights: HomeBlockHeights) {
   for (const block of HOME_HEIGHT_BLOCKS) {
-    const height = memory.heights.width === window.innerWidth ? memory.heights[block] : undefined;
+    const height = heights.width === window.innerWidth ? heights[block] : undefined;
     if (typeof height === 'number') document.documentElement.style.setProperty(HOME_HEIGHT_VARIABLE + block, `${height}px`);
     else document.documentElement.style.removeProperty(HOME_HEIGHT_VARIABLE + block);
   }
@@ -120,6 +124,11 @@ export function writeHomeBlockHeight(block: HomeHeightBlock, height: number) {
   const { heights } = readHomeTopCardsMemory();
   const width = window.innerWidth;
   writeHomeTopCardsMemory({ heights: { ...(heights.width === width ? heights : {}), width, [block]: height } });
+}
+
+/** 첫 페인트 스크립트는 문서를 열 때만 창 폭을 본다 — 앱 안에서 홈으로 돌아왔을 때 지금 폭의 높이만 남긴다. */
+export function refreshHomeBlockHeights() {
+  applyHeights(readHomeTopCardsMemory().heights);
 }
 
 /** 로그아웃 때 지운다 — 같은 기기의 다음 사람이 앞사람의 모양(다음 경기·후기·추천 유무)을 물려받지 않게. */

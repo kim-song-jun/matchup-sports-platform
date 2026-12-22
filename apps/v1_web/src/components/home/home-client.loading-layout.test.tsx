@@ -549,6 +549,34 @@ describe('맨 위 안내 카드 — 정하는 답이 다 오기 전에는 고르
     expect(await screen.findByText(/^남은 후기/)).toBeInTheDocument();
   });
 
+  it('답이 다 있는 채로 홈에 돌아오면 자리표시를 거치지 않고 바로 카드를 그린다', async () => {
+    const memory = { nextGame: false, pendingReviews: 'single', featured: true };
+    // 자리표시가 한 커밋만 스쳐도 DOM 에서 빠진 기록이 남는다.
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(document.body, { childList: true, subtree: true });
+    const droppedSlots = () => {
+      const dropped = [...records.splice(0), ...observer.takeRecords()].flatMap((record) => [...record.removedNodes]);
+      return dropped.filter((node) => node instanceof Element && (node.matches('[data-home-slot="pending-reviews"]') || node.querySelector('[data-home-slot="pending-reviews"]') !== null));
+    };
+    state.home = memberHome(false);
+    state.tournamentReviews = [];
+
+    const waiting = mount(memory);
+    await screen.findByText('안녕하세요, 테스터님');
+    state.reviews = { items: [{ remainingCount: 2 }] };
+    waiting.rerender(tree());
+    await screen.findByText(/^남은 후기/);
+    expect(droppedSlots()).not.toHaveLength(0);
+    waiting.unmount();
+    droppedSlots();
+
+    mount(memory);
+    await screen.findByText(/^남은 후기/);
+    expect(droppedSlots()).toHaveLength(0);
+    observer.disconnect();
+  });
+
   it('답 하나가 끝내 안 와도 3초 뒤에는 온 답으로 그린다. 그 모양은 기억하지 않는다', () => {
     vi.useFakeTimers();
     try {
@@ -684,6 +712,19 @@ describe('블록 높이 — 완성 화면에서 재어 두고 다음 방문의 �
     document.documentElement.removeAttribute('style');
     new Function(HOME_LAYOUT_INIT_SCRIPT)();
     expect(document.documentElement.style.getPropertyValue('--tm-home-height-top')).toBe(`${HEIGHT}px`);
+  });
+
+  it('앱 안에서 홈으로 돌아왔을 때 창 폭이 달라졌으면 옛 폭의 높이로 자리를 잡지 않는다', () => {
+    const topHeight = () => document.documentElement.style.getPropertyValue('--tm-home-height-top');
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: true, pendingReviews: 'double', featured: true, heights: { width: window.innerWidth, top: HEIGHT } }));
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const same = render(tree());
+    expect(topHeight()).toBe(`${HEIGHT}px`);
+    same.unmount();
+
+    vi.stubGlobal('innerWidth', window.innerWidth + 100);
+    render(tree());
+    expect(topHeight()).toBe('');
   });
 
   it.each([...HOME_HEIGHT_BLOCKS])('%s — 스타일시트가 그 변수를 최소 높이로 쓴다', (block) => {

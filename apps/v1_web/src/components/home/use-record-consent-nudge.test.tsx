@@ -144,6 +144,19 @@ describe('useRecordConsentNudge', () => {
     expect(v1GetMock).not.toHaveBeenCalledWith(expect.stringContaining('/records'), expect.anything());
   });
 
+  it('답이 저장돼 있는 채로 홈에 돌아오면 첫 렌더부터 뜬다 — 「아직 모름」을 한 번 거치면 카드가 깜빡인다', async () => {
+    const queryClient = newClient();
+    const first = mount({}, queryClient);
+    await waitFor(() => expect(first.result.current.nudge).toBeDefined());
+    first.unmount();
+
+    const renders: Array<ReturnType<typeof useRecordConsentNudge>> = [];
+    renderHook(() => renders.push(useRecordConsentNudge({ enabled: true, userId: USER })), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
+    expect(renders[0]).toMatchObject({ nudge: { pendingCount: 1 }, pending: false });
+  });
+
   it('다른 계정이 넘긴 기록은 내 배너를 가리지 않는다', async () => {
     const other = mount({ userId: 'user-b' });
     await waitFor(() => expect(other.result.current.nudge).toBeDefined());

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useV1RecordConsent, useV1UpdateRecordConsent } from '@/hooks/use-v1-api';
 import { usePublicUserRecords } from '@/components/public-game-records/use-public-game-records';
 import { appearsInRanking, describePendingRecord } from '@/components/public-game-records/record-consent-preview';
@@ -10,6 +10,8 @@ import {
   shouldShowRecordConsentNudge,
 } from '@/lib/session-storage';
 import type { HomeViewModel } from './home.types';
+
+const subscribeNothing = () => () => {};
 
 /**
  * 경기 기록 공개 동의 홈 배너 (Task 154 P0-3 → Task 180 G9).
@@ -44,9 +46,8 @@ export function useRecordConsentNudge({
   // /me/* 라 손님은 부르지 않는다(401).
   const consent = useV1RecordConsent({ enabled });
   const updateConsent = useV1UpdateRecordConsent();
-  // 브라우저 저장소는 서버 렌더에 없다 -- 마운트 뒤에만 읽어야 하이드레이션이 어긋나지 않는다.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // 브라우저 저장소는 서버 렌더에 없다 -- 하이드레이션이 끝난 뒤에만 읽는다. 앱 안에서 홈으로 돌아오면 첫 렌더부터 true 다.
+  const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
 
   const pendingCount = consent.data?.pendingRecordCount ?? 0;
@@ -59,7 +60,7 @@ export function useRecordConsentNudge({
   }, [candidate, userId, pendingCount]);
 
   const visible =
-    mounted &&
+    hydrated &&
     candidate &&
     userId !== null &&
     (dismissedAt === null || pendingCount > dismissedAt) &&
@@ -68,7 +69,7 @@ export function useRecordConsentNudge({
   const records = usePublicUserRecords(visible && userId !== null ? userId : '');
   const recordsSettled = records.isSuccess || records.isError;
   if (!visible || userId === null || !recordsSettled) {
-    return { nudge: undefined, pending: enabled && (!mounted || consent.isPending || (visible && !recordsSettled)) };
+    return { nudge: undefined, pending: enabled && (!hydrated || consent.isPending || (visible && !recordsSettled)) };
   }
 
   const firstPage = records.data?.pages[0];

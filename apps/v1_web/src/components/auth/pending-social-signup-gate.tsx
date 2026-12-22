@@ -11,7 +11,7 @@ import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 import { SessionFallback } from './session-entry-gate';
-import { SessionWaitOverlay, SessionWaitShell } from './session-wait';
+import { SessionWaitOverlay, SessionWaitProvider, SessionWaitShell } from './session-wait';
 import { usePendingEmailLinkOffer } from './use-pending-email-link-offer';
 import { usePendingSocialLinkResolver } from './use-pending-social-link-resolver';
 import {
@@ -19,7 +19,8 @@ import {
   isPendingSocialSignupRouteAllowed,
 } from './social-signup-access';
 
-export function PendingSocialSignupGate({ children }: { children: ReactNode }) {
+/** `selfOpening` takes the surfaces that open on their own: they are the only readers of the session wait. */
+export function PendingSocialSignupGate({ children, selfOpening }: { children: ReactNode; selfOpening?: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [hasSessionHint, setHasSessionHint] = useState<boolean | null>(null);
@@ -78,7 +79,10 @@ export function PendingSocialSignupGate({ children }: { children: ReactNode }) {
     const covered = waiting && !isPublicPagePath(pathname);
     return (
       <>
-        <SessionWaitShell waiting={waiting} covered={covered}>{children}</SessionWaitShell>
+        <SessionWaitShell covered={covered}>
+          {children}
+          <SessionWaitProvider waiting={waiting}>{selfOpening}</SessionWaitProvider>
+        </SessionWaitShell>
         {covered ? <SessionWaitOverlay /> : hasSessionHint === true ? emailLinkToast : null}
       </>
     );

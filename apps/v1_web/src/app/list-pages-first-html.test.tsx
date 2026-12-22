@@ -91,7 +91,7 @@ function healthyApi(path: string): Response {
   return new Response('unexpected', { status: 500 });
 }
 
-// 실제 앱은 PersistQueryClientProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetchStatus 'idle',
+// 실제 앱은 PersistedQueryProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetchStatus 'idle',
 // isLoading=false). 그 상태를 재현하지 않으면 로딩/빈 상태 단언이 실서버와 다르게 통과한다.
 type ListPage = (props: { searchParams: Promise<Record<string, string>> }) => Promise<ReactNode>;
 

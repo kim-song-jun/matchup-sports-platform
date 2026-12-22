@@ -11,17 +11,18 @@ export function useSessionWaiting(): boolean {
   return useContext(SessionWaitContext);
 }
 
+/** Wrap only the surfaces that wait, never the page: a context change above a page that has not hydrated yet makes React drop its server HTML. */
+export function SessionWaitProvider({ waiting, children }: { waiting: boolean; children: ReactNode }) {
+  return <SessionWaitContext.Provider value={waiting}>{children}</SessionWaitContext.Provider>;
+}
+
 /**
  * Wraps the app shell in the same element in every gate branch, so the shell is never remounted while the session
  * is checked. `display: contents` keeps the wrapper out of layout. `covered` makes the shell `inert`, which also
  * removes it from the accessibility tree and tab order; on public pages the shell waits without being covered.
  */
-export function SessionWaitShell({ waiting, covered = waiting, children }: { waiting: boolean; covered?: boolean; children: ReactNode }) {
-  return (
-    <SessionWaitContext.Provider value={waiting}>
-      <div className="tm-session-wait-shell" inert={covered}>{children}</div>
-    </SessionWaitContext.Provider>
-  );
+export function SessionWaitShell({ covered, children }: { covered: boolean; children: ReactNode }) {
+  return <div className="tm-session-wait-shell" inert={covered}>{children}</div>;
 }
 
 export function SessionWaitBrand() {

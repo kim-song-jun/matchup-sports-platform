@@ -12,7 +12,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SessionWaitShell } from '@/components/auth/session-wait';
+import { SessionWaitProvider } from '@/components/auth/session-wait';
 import { GlobalPopup } from './global-popup';
 
 const { pathnameMock, searchMock } = vi.hoisted(() => ({
@@ -122,8 +122,8 @@ describe('GlobalPopup', () => {
     const client = createClient();
     const tree = (waiting: boolean) => (
       <QueryClientProvider client={client}>
-        {/* 공개 화면은 덮지 않고 기다린다(covered=false) — 그래도 팝업은 닫혀 있어야 한다. */}
-        <SessionWaitShell waiting={waiting} covered={false}><GlobalPopup /></SessionWaitShell>
+        {/* 공개 화면은 덮지 않고 기다린다 — 그래도 팝업은 닫혀 있어야 한다. */}
+        <SessionWaitProvider waiting={waiting}><GlobalPopup /></SessionWaitProvider>
       </QueryClientProvider>
     );
     const view = render(tree(true));

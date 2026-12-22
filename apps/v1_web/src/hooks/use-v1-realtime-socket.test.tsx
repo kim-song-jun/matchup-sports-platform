@@ -1016,5 +1016,57 @@ describe('chat:message 를 캐시에 바로 반영', () => {
       unmount();
       queryClient.clear();
     });
+
+    describe('여러 쪽을 받아 둔 진행 중 목록', () => {
+      const pagedKey = [...v1Keys.chatRooms(), 'list', { section: 'active', limit: 50, paged: true }];
+      async function mountPaged() {
+        const { useV1ChatListSocket } = await import('./use-v1-realtime-socket');
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+        queryClient.setQueryData(v1Keys.authMe(), { user: { id: me.userId } });
+        const quiet = (roomId: string) => roomItem(roomId, 0, `${roomId}-0`, '2026-12-20T09:00:00.000Z');
+        const page = (ids: string[], cursor: string) => ({ items: ids.map(quiet), nextCursor: null, pageInfo: { nextCursor: cursor, hasNext: true }, endedCount: 3 });
+        queryClient.setQueryData(pagedKey, { pages: [page(['room-8', 'room-9'], 'room-9'), page(['room-1', 'room-2'], 'room-2')], pageParams: [null, 'room-9'] });
+        const { unmount } = renderHook(() => useV1ChatListSocket(), { wrapper: createWrapper(queryClient) });
+        const pages = () => queryClient.getQueryData<{ pages: V1ChatRoomList[] }>(pagedKey)?.pages;
+        return {
+          queryClient, pages,
+          ids: () => pages()?.map((item) => item.items.map((row) => row.roomId)),
+          marked: () => queryClient.getQueryState(pagedKey)?.isInvalidated,
+          cleanup: () => { unmount(); queryClient.clear(); },
+        };
+      }
+
+      it('뒤쪽 방에 온 메시지는 그 방을 첫 쪽 맨 위로 옮기고 목록을 다시 받지 않는다', async () => {
+        const { ids, pages, marked, cleanup } = await mountPaged();
+
+        listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z', { content: '안녕하세요' }));
+
+        expect(ids()).toEqual([['room-1', 'room-8', 'room-9'], ['room-2']]);
+        expect(pages()?.[0].items[0]).toMatchObject({ unreadCount: 1, lastMessage: { messageId: 'b-1', contentPreview: '안녕하세요' } });
+        expect(marked()).toBe(false);
+        cleanup();
+      });
+
+      it('다음 쪽이 이어질 자리의 방이 맨 위로 가면 목록을 다시 받게 표시한다', async () => {
+        const { ids, marked, cleanup } = await mountPaged();
+
+        listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z', { roomId: 'room-2' }));
+
+        expect(ids()).toEqual([['room-2', 'room-8', 'room-9'], ['room-1']]);
+        expect(marked()).toBe(true);
+        cleanup();
+      });
+
+      it('끝난 매치 묶음에서 올라오는 방은 첫 쪽 맨 위에 넣고 첫 쪽의 묶음 개수를 줄인다', async () => {
+        const { queryClient, ids, pages, cleanup } = await mountPaged();
+        queryClient.setQueryData(endedKey, { items: [roomItem('room-5', 0, 'e-0', '2026-12-10T10:00:00.000Z')], nextCursor: null });
+
+        listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z', { roomId: 'room-5' }));
+
+        expect(ids()).toEqual([['room-5', 'room-8', 'room-9'], ['room-1', 'room-2']]);
+        expect(pages()?.map((item) => item.endedCount)).toEqual([2, 3]);
+        cleanup();
+      });
+    });
   });
 });

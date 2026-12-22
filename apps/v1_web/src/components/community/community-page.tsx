@@ -59,7 +59,7 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
   return (
     // 방이 없을 때만 tm-list-empty — 목록이 있는 평소 레이아웃은 그대로 둔다.
     <div className={`tm-chat-list${!hasRooms ? ' tm-list-empty' : ''}`}>
-          <div className="tm-sport-chip-row" role="group" aria-label="채팅 카테고리 필터">{model.categories.map((category) => <button key={category.label} className={`tm-chip ${category.active ? 'tm-chip-active' : ''}`} type="button" onClick={category.onSelect} aria-pressed={category.active} {...category.tracking}>{category.label}{category.count === undefined ? '' : ` ${category.count}`}</button>)}</div>
+          <div className="tm-sport-chip-row" role="group" aria-label="채팅 카테고리 필터">{model.categories.map((category) => <button key={category.label} className={`tm-chip ${category.active ? 'tm-chip-active' : ''}`} type="button" onClick={category.onSelect} aria-pressed={category.active} {...category.tracking}>{category.label}{category.count === undefined ? '' : ` ${roomCount(category.count, category.hasMore)}`}</button>)}</div>
           {ended ? (
             <div className="tm-chat-ended-toggle">
               <button
@@ -103,10 +103,11 @@ function ChatListContent({ model, selectedRoomId }: { model: ChatListViewModel; 
                 </ChatSection>
               ) : null}
               {model.rooms.length > 0 || !(endedVisible || endedMatches) ? (
-                <ChatSection title={`채팅방 ${model.rooms.length}`}>
+                <ChatSection title={`채팅방 ${roomCount(model.rooms.length, model.hasMoreRooms)}`}>
                   {model.rooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="list" position={index + 1} />)}
                 </ChatSection>
               ) : null}
+              {model.loadMore ? <ChatLoadMore {...model.loadMore} /> : null}
               {hasEndedRooms ? (
                 <ChatSection title={`종료된 컨택 ${ended!.rooms.length}`}>
                   {ended!.rooms.map((room, index) => <ChatRoomRow key={room.id} room={room} selected={room.id === selectedRoomId} section="ended" position={index + 1} />)}
@@ -946,6 +947,20 @@ function ChatRoomRowsSkeleton() {
   );
 }
 
+/** `50+` while the server holds more rooms than the ones read so far. */
+const roomCount = (count: number, hasMore?: boolean) => `${count}${hasMore ? '+' : ''}`;
+
+function ChatLoadMore({ pending, failed, onLoad }: NonNullable<ChatListViewModel['loadMore']>) {
+  return (
+    <div className="tm-chat-load-more">
+      {failed ? <p role="alert" className="tm-text-caption tm-load-more-error">다음 목록을 불러오지 못했어요. 다시 시도해 주세요.</p> : null}
+      <button type="button" className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more" disabled={pending} onClick={onLoad} {...gaClick('load_more')}>
+        {pending ? '불러오는 중…' : failed ? '다시 불러오기' : '더 보기'}
+      </button>
+    </div>
+  );
+}
+
 /** Match rooms that are over and quiet: a header with the count and an expand button, the rooms below only when open. */
 function ChatEndedMatches({ group, selectedRoomId }: { group: NonNullable<ChatListViewModel['endedMatches']>; selectedRoomId?: string }) {
   const headingId = useId();
@@ -978,7 +993,7 @@ function ChatEndedMatches({ group, selectedRoomId }: { group: NonNullable<ChatLi
             </div>
             {group.loadMoreFailed ? (
               <div role="alert" className="tm-chat-ended-more">
-                <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={group.onRetry}>더 불러오지 못했어요. 다시 불러오기</button>
+                <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={group.onLoadMore}>더 불러오지 못했어요. 다시 불러오기</button>
               </div>
             ) : group.hasMore || group.loadingMore ? (
               <div className="tm-chat-ended-more">

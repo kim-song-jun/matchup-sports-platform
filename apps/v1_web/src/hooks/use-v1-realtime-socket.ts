@@ -6,10 +6,10 @@ import { getV1Socket, type V1Socket } from '@/lib/v1-socket';
 import { v1Keys } from '@/lib/query-keys';
 import { isTransientFailure, v1Get } from '@/lib/api-client';
 import { chatOutboxFor } from '@/lib/chat-outbox-store';
-import { listedRooms, mapListedRooms, type ChatRoomListData } from '@/lib/chat-room-list-cache';
+import { isNextPageCursor, listedRooms, mapFirstListPage, mapListedRooms, putRoomFirst, type ChatRoomListData } from '@/lib/chat-room-list-cache';
 import { insertIntoNewestChatPage, isChatMessagePages, rereadChatPages, type ChatMessagePage, type ChatMessagePages } from '@/lib/chat-message-pages';
 import { canChatCatchUp, recordChatFullRead, requestChatCatchUp } from '@/lib/chat-catch-up';
-import type { CursorPage, V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatRoomList, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
+import type { V1AuthMe, V1ChatFile, V1ChatMessage, V1ChatRoom, V1ChatShareCard, V1NotificationsPage } from '@/types/api';
 
 type ChatMessageIdentity = { readonly roomId: string; readonly messageId: string };
 const MAX_RECENT_CHAT_MESSAGES = 100;
@@ -264,19 +264,17 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
     if (leaving && !room && event && viewerId && hasSettledData(query)
       && (listType === undefined || listType === leaving.roomType)
       && !(event.messageType === 'text' && hasUrlSecret(event.content))) {
-      queryClient.setQueryData<V1ChatRoomList>(query.queryKey, (page) => page && {
+      const arriving: V1ChatRoom = {
+        ...leaving,
+        lastMessageAt: event.sentAt,
+        lastMessage: { messageId: event.messageId, contentPreview: event.content.slice(0, 80), sentAt: event.sentAt },
+        unreadCount: leaving.unreadCount + (event.senderUserId === viewerId ? 0 : 1),
+      };
+      queryClient.setQueryData<ChatRoomListData>(query.queryKey, (data) => data && mapFirstListPage(data, (page) => ({
         ...page,
-        items: [
-          {
-            ...leaving,
-            lastMessageAt: event.sentAt,
-            lastMessage: { messageId: event.messageId, contentPreview: event.content.slice(0, 80), sentAt: event.sentAt },
-            unreadCount: leaving.unreadCount + (event.senderUserId === viewerId ? 0 : 1),
-          },
-          ...page.items,
-        ],
+        items: [arriving, ...page.items],
         ...(page.endedCount === undefined ? {} : { endedCount: Math.max(0, page.endedCount - 1) }),
-      }, { updatedAt: query.state.dataUpdatedAt });
+      })), { updatedAt: query.state.dataUpdatedAt });
     }
     const previous = room?.lastMessage;
     if (!event || !viewerId || !hasSettledData(query) || !room || (event.messageType === 'text' && hasUrlSecret(event.content))
@@ -285,18 +283,17 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
       continue;
     }
     if (previous?.messageId === event.messageId) continue;
-    queryClient.setQueryData<CursorPage<V1ChatRoom>>(query.queryKey, (page) => {
-      if (!page) return page;
-      const updated: V1ChatRoom = {
-        ...room,
-        // Same preview as ChatService.toRoomListItem.
-        lastMessageAt: event.sentAt,
-        lastMessage: { messageId: event.messageId, contentPreview: event.content.slice(0, 80), sentAt: event.sentAt },
-        unreadCount: room.unreadCount + (event.senderUserId === viewerId ? 0 : 1),
-      };
-      // The list is ordered by last message time, so the room that just received one comes first.
-      return { ...page, items: [updated, ...page.items.filter((item) => item.roomId !== identity.roomId)] };
-    });
+    // The next page would start again from the top once its cursor room is there; a re-read gives a new cursor.
+    if (isNextPageCursor(query.state.data, identity.roomId)) fallback.add(query);
+    const updated: V1ChatRoom = {
+      ...room,
+      // Same preview as ChatService.toRoomListItem.
+      lastMessageAt: event.sentAt,
+      lastMessage: { messageId: event.messageId, contentPreview: event.content.slice(0, 80), sentAt: event.sentAt },
+      unreadCount: room.unreadCount + (event.senderUserId === viewerId ? 0 : 1),
+    };
+    // The list is ordered by last message time, so the room that just received one comes first.
+    queryClient.setQueryData<ChatRoomListData>(query.queryKey, (data) => data && putRoomFirst(data, updated));
   }
   if (fallback.size > 0) refreshChatQueriesForMessage(queryClient, identity, (query) => fallback.has(query));
 }

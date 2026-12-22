@@ -74,6 +74,14 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
+describe('/tournaments promo strip', () => {
+  const isPromoRead = (request: Request) => request.search.get('promo') === 'list';
+
+  it('is not fetched again by a visitor without a session', async () => {
+    expect(await browserListReads({ ...pages[3], isListRead: isPromoRead })).toEqual([]);
+  });
+});
+
 describe.each(pages)('$name first page', (page) => {
   it('is not fetched again by a visitor without a session', async () => {
     expect(await browserListReads(page)).toEqual([]);

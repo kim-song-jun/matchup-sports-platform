@@ -18,6 +18,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import TournamentsPage, { generateMetadata } from './page';
+import { TournamentsListPageClient } from './tournaments-list-client';
 
 function item(id: string, title: string): V1TournamentListItem {
   return {
@@ -30,6 +31,29 @@ function item(id: string, title: string): V1TournamentListItem {
 }
 
 const requested: string[] = [];
+const FUTSAL_ID = '8c0ae163-e4d0-4037-8cf2-4e18216fe0f8';
+
+const isPromoRequest = (url: string) => new URL(url).searchParams.get('promo') === 'list';
+/** 목록 조회만 — 추천 캐러셀 조회는 뺀다. */
+const listRequests = () => requested.filter((url) => url.includes('/tournaments?') && !isPromoRequest(url));
+
+function promoted(id: string, title: string): V1TournamentListItem {
+  return { ...item(id, title), promoListEnabled: true, promoListPriority: 0 };
+}
+
+/** 목록과 추천 조회에 서로 다른 응답을 준다. */
+function stubLists(promo: () => Response) {
+  stubApi((url) => url.includes('promo=list')
+    ? promo()
+    : envelope({ items: [item('t-list', '목록 대회')], pageInfo: { nextCursor: null, hasNext: false } }));
+}
+
+function clientHtml(node: ReactNode): string {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderToString(
+    <QueryClientProvider client={client}><IsRestoringProvider value>{node}</IsRestoringProvider></QueryClientProvider>,
+  );
+}
 
 function requestedPath(path: string): boolean {
   return requested.some((url) => new URL(url).pathname + new URL(url).search === `/api/v1${path}`);
@@ -103,8 +127,8 @@ describe('/tournaments 서버 렌더', () => {
     expect([...new DOMParser().parseFromString(markup(html), 'text/html').querySelectorAll('a[href]')].filter((a) => /[?&]from=/.test(a.getAttribute('href') ?? ''))).toEqual([]);
     expect(itemListNames(html)).toEqual(['서울 풋살 오픈', '부산 농구 챌린지']);
     expect(html).not.toContain('대회 목록 불러오는 중');
-    // seed 없는 추천 캐러셀은 자리(스켈레톤)를 잡아 둔다 — null 이면 하이드레이션 뒤에 목록을 밀어낸다.
-    expect(html).toContain('추천 대회 불러오는 중');
+    // 홍보를 켠 대회가 없으면 캐러셀 자리를 처음부터 만들지 않는다 — 스켈레톤이 접히면 목록이 밀려 올라간다.
+    expect(html).not.toContain('tm-tournament-promo-carousel');
   });
 
   it('kind=league 는 리그 목록을 seed 한다 — 전체 목록을 리그 화면에 그리지 않는다', async () => {
@@ -166,7 +190,8 @@ describe('/tournaments 서버 렌더', () => {
     const html = await serverHtml('kind=unknown&status=open&genderCategory=unknown&sportId=unknown-sport');
 
     expect(requestedPath('/tournaments?kind=all&limit=24&stage=recruiting&withTotal=true')).toBe(true);
-    expect(requested.some((url) => url.includes('status=open') || url.includes('genderCategory=unknown') || url.includes('sportId=unknown-sport'))).toBe(false);
+    expect(listRequests().some((url) => url.includes('status=open') || url.includes('genderCategory=unknown'))).toBe(false);
+    expect(requested.some((url) => url.includes('sportId=unknown-sport'))).toBe(false);
     expect(markup(html)).toContain('정규화된 전체 목록 대회');
     expect(itemListNames(html)).toEqual([]);
     expect(html).not.toContain('application/ld+json');
@@ -203,7 +228,7 @@ describe('/tournaments 서버 렌더', () => {
     const html = await serverHtml(query);
 
     // Then: 다른 페이지 데이터를 사실처럼 구조화하지 않고 실제 페이지 조회를 기다린다.
-    expect(requested.filter((url) => url.includes('/tournaments?'))).toEqual([]);
+    expect(listRequests()).toEqual([]);
     expect(itemListNames(html)).toEqual([]);
     expect(markup(html)).not.toContain('첫 페이지에만 있는 대회');
     expect(html).toContain('대회 목록 불러오는 중');
@@ -220,6 +245,63 @@ describe('/tournaments 서버 렌더', () => {
     expect(markup(html)).toContain('정상 첫 페이지 대회');
     expect(itemListNames(html)).toEqual(['정상 첫 페이지 대회']);
     expectFirstCardLink(html, '/tournaments/first-page');
+  });
+});
+
+describe('/tournaments 추천 캐러셀 seed', () => {
+  beforeEach(() => {
+    requested.length = 0;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each(['', 'kind=league', 'page=2'])('홍보 대회가 있으면 "%s" 의 첫 HTML 에 캐러셀이 바로 들어간다', async (query) => {
+    stubLists(() => envelope({ items: [promoted('p-1', '홍보 대회')], pageInfo: { nextCursor: null, hasNext: false } }));
+
+    const html = await serverHtml(query);
+
+    expect(requestedPath('/tournaments?status=open&promo=list&limit=50')).toBe(true);
+    expect(markup(html)).toContain('홍보 대회 자세히 보기');
+    expect(html).not.toContain('추천 대회 불러오는 중');
+  });
+
+  it('종목 필터는 목록과 같은 sportId 로 추천도 읽는다', async () => {
+    stubLists(() => envelope({ items: [promoted('p-futsal', '풋살 홍보 대회')], pageInfo: { nextCursor: null, hasNext: false } }));
+
+    const html = await serverHtml(`sportId=${FUTSAL_ID}`);
+
+    expect(requestedPath(`/tournaments?status=open&promo=list&sportId=${FUTSAL_ID}&limit=50`)).toBe(true);
+    expect(markup(html)).toContain('풋살 홍보 대회 자세히 보기');
+    expect(html).not.toContain('추천 대회 불러오는 중');
+  });
+
+  it.each([
+    ['조회 실패', () => new Response('upstream down', { status: 503 })],
+    ['첫 페이지로 끝나지 않음', () => envelope({ items: [promoted('p-part', '일부 홍보 대회')], pageInfo: { nextCursor: 'next', hasNext: true } })],
+  ])('추천 %s 이면 목록은 그대로 그리고 접힐 자리를 잡지 않는다', async (_name, promo) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubLists(promo);
+
+    const html = await serverHtml();
+
+    expect(markup(html)).toContain('목록 대회');
+    expect(html).not.toContain('tm-tournament-promo-carousel');
+  });
+
+  it('seed 의 필터가 지금 필터와 다르면 그 항목을 쓰지 않고 기존 로딩 경로를 탄다', () => {
+    searchParamsState.value = new URLSearchParams();
+
+    const html = clientHtml(
+      <TournamentsListPageClient promoSeed={{
+        query: `/tournaments?status=open&promo=list&sportId=${FUTSAL_ID}&limit=50`,
+        items: [promoted('p-other', '다른 종목 홍보 대회')],
+      }} />,
+    );
+
+    expect(html).not.toContain('다른 종목 홍보 대회');
+    expect(html).toContain('추천 대회 불러오는 중');
   });
 });
 

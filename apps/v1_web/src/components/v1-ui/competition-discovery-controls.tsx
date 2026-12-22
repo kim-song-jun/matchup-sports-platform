@@ -20,7 +20,6 @@ type Props = {
   filters: CompetitionDiscoveryFilters;
   sports: Sport[];
   sheetOpen: boolean;
-  desktop: boolean;
   total?: number;
   page?: number;
   pending: boolean;
@@ -121,7 +120,7 @@ function DiscoveryFilterSheet({ filters, sports, page }: { filters: CompetitionD
   </BottomSheet>;
 }
 
-export function CompetitionDiscoveryControls({ filters, sports, sheetOpen, desktop, total, pending, page }: Props) {
+export function CompetitionDiscoveryControls({ filters, sports, sheetOpen, total, pending, page }: Props) {
   const reset = { kind: filters.kind };
   const count = [filters.stage !== undefined, filters.sportId !== undefined,
     filters.genderCategory !== undefined, filters.format !== undefined, Boolean(filters.dateFrom || filters.dateTo),
@@ -133,19 +132,15 @@ export function CompetitionDiscoveryControls({ filters, sports, sheetOpen, deskt
     filters.format ? FORMAT_LABELS[filters.format] : null,
     filters.feeMin !== undefined || filters.feeMax !== undefined ? (filters.feeMax === 0 ? '무료' : filters.feeMax === undefined ? `${(filters.feeMin ?? 0).toLocaleString()}원 이상` : `${filters.feeMin?.toLocaleString() ?? '0'} ~ ${filters.feeMax.toLocaleString()}원`) : null,
   ].filter(Boolean).join(' · ');
-  const filterLink = <Link className={`tm-btn tm-btn-sm tm-btn-neutral ${desktop ? '' : styles.mobileFilter}`}
-    aria-label={`필터 열기 — 현재 ${summary || '전체'}`} href={competitionDiscoveryHref(filters, { filter: true, page })} scroll={false} {...gaClick('filter_open')}>
-    <FilterIcon size={18} aria-hidden="true" />필터{count > 0 && <> <span className={styles.filterCount}>{count}</span></>}
-  </Link>;
+  // One markup for both widths: the server cannot know the viewport, so a JS branch here moves the list after hydration.
   return <>
-    {desktop && <>
-      <div className={styles.toolbar}>{filterLink}</div>
+    <div className={styles.resultbar} role="group" aria-label="대회 목록 필터">
+      <span className={`tm-text-caption ${styles.count}`} aria-live="polite">{pending ? '불러오는 중…' : total === undefined ? '' : `총 ${total.toLocaleString()}개`}</span>
+      <Link className={`tm-btn tm-btn-sm tm-btn-neutral ${styles.filter}`}
+        aria-label={`필터 열기 — 현재 ${summary || '전체'}`} href={competitionDiscoveryHref(filters, { filter: true, page })} scroll={false} {...gaClick('filter_open')}>
+        <FilterIcon size={18} aria-hidden="true" />필터{count > 0 && <> <span className={styles.filterCount}>{count}</span></>}
+      </Link>
       {summary && <div className={styles.summary}><span>{summary}</span><Link href={competitionDiscoveryHref(reset)} scroll={false} {...gaClick('filter_reset')}>초기화</Link></div>}
-    </>}
-    <div className={desktop ? styles.resultbar : styles.mobileResultbar}
-      role={desktop ? undefined : 'group'} aria-label={desktop ? undefined : '대회 목록 필터'}>
-      <span className={`tm-text-caption ${desktop ? '' : styles.mobileCount}`} aria-live="polite">{pending ? '불러오는 중…' : total === undefined ? '' : `총 ${total.toLocaleString()}개`}</span>
-      {!desktop && <div className={styles.mobileActions}>{filterLink}</div>}
     </div>
     {sheetOpen && <DiscoveryFilterSheet key={competitionDiscoveryHref(filters)} filters={filters} sports={sports} page={page} />}
   </>;

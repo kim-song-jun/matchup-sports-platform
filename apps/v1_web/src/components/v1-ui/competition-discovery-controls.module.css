@@ -1,14 +1,19 @@
-.toolbar, .resultbar, .summary {
-  display: flex;
+/* Below 1024px: one row, count and filter. From 1024px: filter button, condition summary, count. */
+.resultbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-3);
-  margin-top: var(--spacing-3);
+  gap: var(--spacing-2);
+  min-height: 44px;
 }
+.count { min-width: 0; }
 .summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--spacing-3);
   font-size: var(--font-size-caption);
   color: var(--blue500);
-  align-items: flex-start;
 }
 .summary span { min-width: 0; overflow-wrap: anywhere; }
 .summary a { flex-shrink: 0; min-height: 44px; display: flex; align-items: center; }
@@ -25,21 +30,29 @@
 .range input:focus-visible { outline: 2px solid var(--blue500); outline-offset: 2px; }
 .actions { grid-template-columns: 1fr 1fr; }
 
-.mobileResultbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--spacing-2);
-  min-height: 44px;
+@media (max-width: 1023.98px) {
+  .count { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .summary { display: none; }
+  .resultbar .filter {
+    min-height: 44px;
+    padding-inline: var(--spacing-2);
+    gap: var(--spacing-1);
+    white-space: nowrap;
+    background: transparent;
+  }
+  .filter .filterCount { color: var(--blue500); font-weight: 600; }
+  .filter svg { flex-shrink: 0; }
 }
-.mobileCount { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mobileActions { display: flex; align-items: center; gap: var(--spacing-1); }
-.mobileActions .mobileFilter {
-  min-height: 44px;
-  padding-inline: var(--spacing-2);
-  gap: var(--spacing-1);
-  white-space: nowrap;
+
+@media (min-width: 1024px) {
+  .resultbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-3);
+    min-height: 0;
+    margin-top: var(--spacing-3);
+  }
+  .filter { order: -2; align-self: flex-start; }
+  .summary { order: -1; }
 }
-.mobileActions .mobileFilter { background: transparent; }
-.mobileActions .filterCount { color: var(--blue500); font-weight: 600; }
-.mobileActions svg { flex-shrink: 0; }

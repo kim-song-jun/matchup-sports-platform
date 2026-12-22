@@ -34,11 +34,12 @@ export function MyTeamsPageClient() {
   const model: MyTeamsViewModel = {
     teams,
     summary: buildTeamSummary(teams),
+    // 프로필을 기다리는 동안에도 줄 자리를 잡는다 — 나중에 끼워 넣으면 아래 카드가 밀린다.
     records:
-      myUserId === '' || recordsQuery.isError
+      !profile.isPending && (myUserId === '' || recordsQuery.isError)
         ? null
         : {
-            loading: recordsQuery.isPending,
+            loading: profile.isPending || recordsQuery.isPending,
             userId: myUserId,
             byTeamId: new Map(
               (recordsQuery.data?.summary.byTeam ?? []).map((team) => [

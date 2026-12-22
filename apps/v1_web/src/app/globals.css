@@ -7113,7 +7113,10 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
 }
 
 .tm-team-cal-day.is-sunday .tm-team-cal-day-num,
-.tm-team-cal-day.is-sunday .tm-team-cal-day-week {
+.tm-team-cal-day.is-sunday .tm-team-cal-day-week,
+/* 공휴일도 일요일과 같은 빨간 글자(2026-12-22 A안). 이름은 라벨과 고른 날 제목(.tm-cal-holiday-name)에 글자로 둔다. */
+.tm-team-cal-day.is-holiday .tm-team-cal-day-num,
+.tm-team-cal-day.is-holiday .tm-team-cal-day-week {
   color: var(--red700);
 }
 
@@ -10413,7 +10416,11 @@ textarea.tm-chat-input-placeholder::placeholder {
   font-size: var(--font-size-body);
   font-weight: 700;
 }
+.tm-my-week-strip li.is-red-day > .tm-text-caption,
+.tm-my-week-strip li.is-red-day .tm-my-week-num:not(.is-today) { color: var(--red700); }
 .tm-my-week-num.is-today { background: var(--grey900); color: var(--surface); }
+/* 고른 날 제목 뒤 공휴일 이름(" · 성탄절") — 팀·마이 달력 공통. */
+.tm-cal-holiday-name { color: var(--red700); }
 .tm-my-week-empty { display: grid; justify-items: center; gap: 12px; padding: 20px 0; }
 /* 폰 마이페이지 [달력 펼치기](2026-12-22 A안) — 팀 일정 달력과 같은 버튼과 월 달력. */
 .tm-my-cal-toggle { margin-top: 4px; }

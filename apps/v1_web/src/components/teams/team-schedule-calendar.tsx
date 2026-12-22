@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Lock } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/icons';
@@ -63,8 +63,6 @@ import {
 const EXPANDED_STORAGE_KEY = 'tm-team-schedule-calendar-expanded';
 const INTERNAL_MATCH_LIMIT = 50;
 const SCHEDULE_LIMIT = 100;
-/** 날짜 미정 경기는 처음엔 이만큼만 — 나머지는 [N개 더 보기]로 제자리에서 펼친다(2026-12-06 사용자 결정). */
-const UNDATED_PREVIEW_LIMIT = 3;
 
 /**
  * 달력을 펼쳤을 때 아래 목록에 무엇을 보일지 — 고른 날 · 이 달 응답 안 한 일정 · 날짜 미정 경기(2026-12-07 사용자 확정 C안).
@@ -259,15 +257,7 @@ export function TeamScheduleCalendar({
             <DayBlock readOnly={!isMember} heading="이번 주 남은 일정" entries={restOfWeek} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
           ) : null}
           {!expanded && undatedGames.length > 0 ? (
-            <DayBlock readOnly={!isMember}
-              heading="날짜 미정 경기"
-              showCount
-              limit={UNDATED_PREVIEW_LIMIT}
-              entries={undatedGames}
-              teamId={teamId}
-              canManageRosters={canManageRosters}
-              now={now}
-            />
+            <UndatedGamesFold readOnly={!isMember} entries={undatedGames} teamId={teamId} canManageRosters={canManageRosters} now={now} />
           ) : null}
           {hasGames && rosterPermissionHint(canManageRosters) ? (
             <p className="tm-text-caption" style={{ margin: 0 }}>{rosterPermissionHint(canManageRosters)}</p>
@@ -517,75 +507,91 @@ function CalendarKindHelp() {
 
 // ── 목록 ─────────────────────────────────────────────────────────────────────
 
-export function DayBlock({
-  heading,
-  isToday,
-  showCount,
-  entries,
-  teamId,
-  canManageRosters,
-  now,
-  empty,
-  showDate,
-  limit,
-  teamOf,
-  readOnly,
-}: {
-  heading: string;
-  isToday?: boolean;
-  /** 제목 오른쪽에 일정 개수("2개")를 둔다 — 고른 날 묶음에만. */
-  showCount?: boolean;
+type EntryListProps = {
   entries: TeamCalendarEntry[];
   teamId: string;
   canManageRosters: boolean;
   now: Date;
-  empty?: ReactNode;
   showDate?: boolean;
-  /** 처음엔 이만큼만 보이고 나머지는 [N개 더 보기]로 제자리에서 펼친다. */
-  limit?: number;
   /** 여러 팀의 일정을 섞어 보일 때(마이페이지) 줄마다 그 팀의 id 와 이름. */
   teamOf?: (entry: TeamCalendarEntry) => { teamId: string; teamName: string | null };
   /** 팀원이 아니면 참석 응답 버튼·응답 마감 안내를 그리지 않는다. */
   readOnly?: boolean;
+};
+
+export function DayBlock({
+  heading,
+  isToday,
+  showCount,
+  empty,
+  ...list
+}: EntryListProps & {
+  heading: string;
+  isToday?: boolean;
+  /** 제목 오른쪽에 일정 개수("2개")를 둔다 — 고른 날 묶음에만. */
+  showCount?: boolean;
+  empty?: ReactNode;
 }) {
   const headingId = useId();
-  const listId = useId();
-  const [showAll, setShowAll] = useState(false);
-  const hiddenCount = limit === undefined ? 0 : Math.max(0, entries.length - limit);
-  const visible = hiddenCount > 0 && !showAll ? entries.slice(0, limit) : entries;
   return (
     <section className="tm-team-cal-day-block" aria-labelledby={headingId}>
       <div className="tm-team-cal-day-head">
         <h3 id={headingId} className={`tm-team-cal-day-heading${isToday ? ' is-today' : ''}`}>{heading}</h3>
-        {showCount && entries.length > 0 ? <span className="tm-text-caption tab-num">{`${entries.length}개`}</span> : null}
+        {showCount && list.entries.length > 0 ? <span className="tm-text-caption tab-num">{`${list.entries.length}개`}</span> : null}
       </div>
-      {entries.length === 0 ? (
-        empty ?? null
-      ) : (
-        <ul id={listId} className="tm-team-cal-list">
-          {visible.map((entry) => (
-            <li key={entry.key} className={`tm-team-cal-row${isMuted(entry) ? ' is-muted' : ''}`}>
-              <span className={`tm-team-cal-row-bar tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
-              <div className="tm-team-cal-row-body">
-                <EntryRow entry={entry} teamId={teamOf?.(entry).teamId ?? teamId} teamName={teamOf?.(entry).teamName} canManageRosters={canManageRosters} now={now} showDate={showDate} readOnly={readOnly} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {hiddenCount > 0 ? (
-        <button
-          type="button"
-          className="tm-btn tm-btn-sm tm-btn-ghost tm-team-cal-more"
-          aria-expanded={showAll}
-          aria-controls={listId}
-          onClick={() => setShowAll((value) => !value)}
-        >
-          {showAll ? '접기' : `${heading} ${hiddenCount}개 더 보기`}
-          {showAll ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
-        </button>
+      {list.entries.length === 0 ? empty ?? null : <EntryList {...list} />}
+    </section>
+  );
+}
+
+/**
+ * 접힌(주간) 화면의 날짜 미정 경기 — 당장 할 일이 거의 없어 「날짜 미정 경기가 N개 있어요」 한 줄로 접어 두고,
+ * 누르면 그 자리에서 목록을 펼친다(2026-12-22 사용자 확정 A안: 회색 한 줄 바). 펼친 달력에서는 칩으로 고른다.
+ */
+function UndatedGamesFold(props: Omit<EntryListProps, 'showDate' | 'teamOf'>) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const count = props.entries.length;
+  return (
+    <section className="tm-team-cal-day-block" aria-label="날짜 미정 경기">
+      <button
+        type="button"
+        className="tm-team-cal-undated-bar"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <CalendarDays size={18} aria-hidden="true" className="tm-team-cal-undated-icon" />
+        <span className="tm-team-cal-undated-text">
+          날짜 미정 경기가 <b className="tab-num">{count}개</b> 있어요
+        </span>
+        <ChevronRightIcon size={18} aria-hidden="true" className="tm-team-cal-undated-chevron" />
+      </button>
+      {open ? (
+        <div id={listId}>
+          <EntryList {...props} />
+          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost tm-team-cal-more" aria-controls={listId} onClick={() => setOpen(false)}>
+            접기
+            <ChevronUp size={16} aria-hidden="true" />
+          </button>
+        </div>
       ) : null}
     </section>
+  );
+}
+
+function EntryList({ entries, teamId, teamOf, canManageRosters, now, showDate, readOnly }: EntryListProps) {
+  return (
+    <ul className="tm-team-cal-list">
+      {entries.map((entry) => (
+        <li key={entry.key} className={`tm-team-cal-row${isMuted(entry) ? ' is-muted' : ''}`}>
+          <span className={`tm-team-cal-row-bar tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
+          <div className="tm-team-cal-row-body">
+            <EntryRow entry={entry} teamId={teamOf?.(entry).teamId ?? teamId} teamName={teamOf?.(entry).teamName} canManageRosters={canManageRosters} now={now} showDate={showDate} readOnly={readOnly} />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

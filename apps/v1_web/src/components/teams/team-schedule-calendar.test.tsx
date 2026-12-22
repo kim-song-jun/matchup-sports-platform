@@ -568,35 +568,39 @@ describe('팀 일정 달력 — 경기 줄의 명단·전술 입구', () => {
     expect(within(rowOf('vs 합정FC')).queryByRole('link', { name: 'vs 합정FC 명단' })).toBeNull();
   });
 
-  it('시각이 아직 없는 경기는 "날짜 미정 경기"에 "일정 미정"으로, 상대가 없으면 경기 제목으로 보인다', () => {
+  it('시각이 아직 없는 경기는 "날짜 미정 경기" 한 줄을 펼치면 "일정 미정"으로, 상대가 없으면 경기 제목으로 보인다', async () => {
     data({ games: [game({ gameId: 'g-x', opponentName: null, scheduledAt: null })] });
     renderCalendar();
-    expect(screen.getByRole('heading', { name: '날짜 미정 경기' })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: '날짜 미정 경기가 1개 있어요' }));
     expect(screen.getByText('(테스트) 겨울 리그 2R')).toBeInTheDocument();
     expect(screen.getByText('일정 미정')).toBeInTheDocument();
-    // 3개 이하면 더 보기 버튼이 없다.
-    expect(screen.queryByRole('button', { name: /더 보기/ })).toBeNull();
   });
 
-  it('날짜 미정 경기는 3개만 보이고 [N개 더 보기]로 제자리에서 펼치고 접는다', async () => {
+  it('날짜 미정 경기는 「날짜 미정 경기가 N개 있어요」 한 줄로 접혀 있다가 누르면 제자리에서 펼치고 접는다(2026-12-22 A안)', async () => {
     data({ games: [1, 2, 3, 4, 5].map((n) => game({ gameId: `g-${n}`, sideId: `side-${n}`, opponentName: `상대${n}`, scheduledAt: null })) });
     renderCalendar();
     const user = userEvent.setup();
-    const block = screen.getByRole('heading', { name: '날짜 미정 경기' }).closest('section') as HTMLElement;
+    const block = screen.getByRole('region', { name: '날짜 미정 경기' });
 
-    expect(block).toHaveTextContent('날짜 미정 경기5개');
-    expect(within(block).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(block).queryByText('vs 상대4')).toBeNull();
-    const more = within(block).getByRole('button', { name: '날짜 미정 경기 2개 더 보기' });
-    expect(more).toHaveAttribute('aria-expanded', 'false');
-    expect(more).toHaveAttribute('aria-controls', within(block).getByRole('list').id);
+    // 접힌 상태 — 경기 줄은 하나도 그리지 않는다.
+    const bar = within(block).getByRole('button', { name: '날짜 미정 경기가 5개 있어요' });
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    expect(within(block).queryByRole('list')).toBeNull();
+    expect(screen.queryByText('vs 상대1')).toBeNull();
 
-    await user.click(more);
-    expect(within(block).getAllByRole('listitem')).toHaveLength(5);
+    await user.click(bar);
+    expect(bar).toHaveAttribute('aria-expanded', 'true');
+    const list = within(block).getByRole('list');
+    expect(bar).toHaveAttribute('aria-controls', list.parentElement?.id);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5);
     expect(within(block).getByText('vs 상대5')).toBeInTheDocument();
-    expect(within(block).getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
 
+    // 아래 [접기]로도, 한 줄을 다시 눌러도 접힌다.
     await user.click(within(block).getByRole('button', { name: '접기' }));
-    expect(within(block).getAllByRole('listitem')).toHaveLength(3);
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    expect(within(block).queryByRole('list')).toBeNull();
+    await user.click(bar);
+    await user.click(bar);
+    expect(within(block).queryByRole('list')).toBeNull();
   });
 });

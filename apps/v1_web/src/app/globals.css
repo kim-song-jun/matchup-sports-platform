@@ -7226,9 +7226,74 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
   gap: var(--spacing-2);
 }
 
-/* 날짜 미정 경기 [N개 더 보기] — 목록 폭 그대로, 제자리에서 펼친다. */
+/* 펼친 날짜 미정 경기 아래 [접기] — 목록 폭 그대로. */
 .tm-team-cal-more {
   width: 100%;
+}
+
+/* 주간 화면의 날짜 미정 경기 한 줄 바 「날짜 미정 경기가 N개 있어요 ›」 — 일정 카드와 다른 회색 바로 부가 정보처럼 읽히게(2026-12-22 A안). */
+.tm-team-cal-undated-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  width: 100%;
+  min-height: 52px;
+  padding: 0 var(--spacing-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--button-fill-neutral);
+  color: var(--text-body);
+  font: inherit;
+  font-size: var(--font-size-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+/* 회색 버튼(tm-btn-neutral)과 같은 한 단계 진한 hover. */
+@media (hover: hover) {
+  .tm-team-cal-undated-bar:hover {
+    background: var(--grey150);
+  }
+
+  :root.dark .tm-team-cal-undated-bar:hover {
+    background: var(--grey300);
+  }
+}
+
+.tm-team-cal-undated-bar:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-team-cal-undated-text {
+  flex: 1;
+}
+
+.tm-team-cal-undated-text b {
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-cal-undated-icon,
+.tm-team-cal-undated-chevron {
+  flex-shrink: 0;
+  color: var(--text-caption);
+}
+
+.tm-team-cal-undated-chevron {
+  transition: transform 0.15s ease;
+}
+
+.tm-team-cal-undated-bar[aria-expanded='true'] .tm-team-cal-undated-chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-team-cal-undated-bar,
+  .tm-team-cal-undated-chevron {
+    transition: none;
+  }
 }
 
 .tm-team-cal-divider {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AlertBanner, Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
@@ -13,6 +14,7 @@ import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import {
   useV1ApplyGameRosterBatch,
   useV1TeamGameRosters,
+  type V1TeamRosterMatrix,
   type V1TeamRosterMatrixGame,
   type V1TeamRosterMatrixPlayer,
 } from '@/hooks/use-v1-game-roster';
@@ -54,7 +56,11 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
   const [sheetTarget, setSheetTarget] = useState<{ userId: string; displayName: string } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const data = matrix.data;
+  // 대회·리그 관리의 대회 화면에서 오면 `?competition=` 으로 그 대회 경기만 걸러 본다. 칸 순서·저장 키는 그대로다.
+  const competitionId = useSearchParams().get('competition');
+  const fullMatrix = matrix.data;
+  const data = useMemo(() => (fullMatrix === undefined ? undefined : scopeToCompetition(fullMatrix, competitionId)), [fullMatrix, competitionId]);
+  const scopedTitle = competitionId === null ? null : (data?.games.find((game) => game.competitionTitle !== null)?.competitionTitle ?? null);
   const changes = useMemo(() => (data === undefined ? [] : draftToBatchChanges(draft, data)), [draft, data]);
   const shownDraft = useMemo(() => (data === undefined ? {} : liveDraft(draft, data)), [draft, data]);
   const dirty = changes.length > 0;
@@ -68,7 +74,7 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
           <ChevronLeftIcon size={22} strokeWidth={2.2} aria-hidden="true" />
         </AppBackLink>
         <h1 className="tm-text-heading" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-          {team.data?.name ? `${team.data.name} · ` : ''}경기 명단 관리
+          {team.data?.name ? `${team.data.name} · ` : ''}출전·결장 기간
         </h1>
       </div>
       {team.isPending ? (
@@ -122,6 +128,9 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
         paddingBlock: `16px ${dirty || data.games.some((g) => g.editable) ? 'calc(112px + var(--v1-shell-safe-bottom))' : '16px'}`,
       }}
     >
+      {scopedTitle !== null ? (
+        <p className="tm-text-label" style={{ margin: 0, overflowWrap: 'anywhere' }}>{scopedTitle}</p>
+      ) : null}
       <p className="tm-text-caption" style={{ margin: 0 }}>
         시작 전 대회·리그 경기 {data.games.length}개 · 칩을 누르면 그 경기에서 빠져요
       </p>
@@ -183,6 +192,20 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
     </div>
     </>
   );
+}
+
+/**
+ * 한 대회·리그의 경기만 남긴다. 선수별 칸(`cells`)은 `games` 와 같은 순서·길이라 같은 칸만 골라 맞춘다.
+ * 대회 id 가 없거나 그 대회 경기가 하나도 없으면(이미 시작·종료) 빈 경기 목록이 된다 — 다른 대회를 대신 보이지 않는다.
+ */
+function scopeToCompetition(matrix: V1TeamRosterMatrix, competitionId: string | null): V1TeamRosterMatrix {
+  if (competitionId === null) return matrix;
+  const keep = matrix.games.flatMap((game, index) => (game.competitionId === competitionId ? [index] : []));
+  return {
+    ...matrix,
+    games: keep.map((index) => matrix.games[index]),
+    players: matrix.players.map((player) => ({ ...player, cells: keep.map((index) => player.cells[index]) })),
+  };
 }
 
 /** 접어 두는 묶음의 순서와 이름. `upcoming`(다음 2주)은 늘 펼쳐 있어 여기 없다. */
@@ -371,7 +394,7 @@ function chipAriaLabel(label: string, status: string, remaining: number | null, 
 
 function MatrixLoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   if (error instanceof V1ApiError && error.statusCode === 403) {
-    return <ErrorState title="팀장·매니저만 볼 수 있어요" message="경기 명단 관리는 팀장·매니저가 해요. 빠져야 하면 팀장에게 알려 주세요." />;
+    return <ErrorState title="팀장·매니저만 볼 수 있어요" message="경기마다 빠질 선수와 결장 기간은 팀장·매니저가 정해요. 빠져야 하면 팀장에게 알려 주세요." />;
   }
   return (
     <ErrorState

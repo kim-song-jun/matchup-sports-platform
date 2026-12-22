@@ -17,6 +17,7 @@ import { FitTextLines } from '@/components/v1-ui/fit-text-lines';
 import { ShareIcon } from '@/components/v1-ui/icons';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
+import { TeamGameKindBadge } from './team-game-kind-badge';
 import { optimizedCssUrl } from '@/lib/assets';
 import { gaClick } from '@/lib/click-analytics';
 import { resolveTeamLogoUrl } from '@/lib/team-logo-presets';
@@ -301,6 +302,8 @@ export type TeamParticipationItem = {
   detail?: string;
   /** 이미 시작했거나 끝난 것 — 줄 배경을 회색으로 깔아 "지난 일"임을 알린다. 아직 시작 전이면 그대로 선명하게 둔다. */
   past?: boolean;
+  /** 대회·리그가 한 목록에 섞일 때 제목 앞에 붙는 종류 배지(대회·리그 관리 화면). */
+  kind?: 'TOURNAMENT' | 'LEAGUE';
 };
 
 export type TeamParticipationTab = {
@@ -350,7 +353,14 @@ export function TeamParticipationList({ items }: { items: TeamParticipationItem[
           <li key={item.key}>
             <Link className={`tm-list-row tm-pressable tm-team-participation-row${item.past ? ' tm-team-participation-row-past tm-on-tint' : ''}`} href={item.href}>
               <span className="tm-team-participation-text">
-                <span className="tm-text-label tm-team-participation-title">{item.title}</span>
+                {item.kind ? (
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <TeamGameKindBadge kind={item.kind} />
+                    <span className="tm-text-label tm-team-participation-title">{item.title}</span>
+                  </span>
+                ) : (
+                  <span className="tm-text-label tm-team-participation-title">{item.title}</span>
+                )}
                 {item.sub ? <span className="tm-text-caption">{item.sub}</span> : null}
                 {item.detail ? <span className="tm-text-caption">{item.detail}</span> : null}
               </span>

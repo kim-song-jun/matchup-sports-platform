@@ -361,7 +361,7 @@ export type TeamManageMenuModel = {
   editHref: string;
   /** 팀을 막 만든 뒤 안내 카드의 멤버 초대 링크. 시트 줄은 아니다(초대는 멤버 관리 안에 있다). */
   inviteHref: string;
-  gameRostersHref: string;
+  /** 대회·리그 관리 — 신청한 대회·리그 목록에서 대회별 참가 명단·경기별 출전으로 들어간다. */
   competitionEntriesHref: string;
   contactInboxHref: string;
   contactSettingsHref: string;

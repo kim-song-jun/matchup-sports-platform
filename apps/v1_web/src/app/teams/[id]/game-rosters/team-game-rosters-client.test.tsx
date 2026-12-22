@@ -14,8 +14,9 @@ import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verifica
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
 import { TeamGameRostersClient } from './team-game-rosters-client';
 
+const nav = vi.hoisted(() => ({ search: '' }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/teams/team-1/game-rosters',
 }));
@@ -30,6 +31,7 @@ let mock: ReturnType<typeof createV1GameRosterMswHandlers>;
 let server: ReturnType<typeof setupServer>;
 
 beforeEach(() => {
+  nav.search = '';
   // The form defaults to today; keep the fixture clock distinct from the saved interval.
   // Only Date is fake so MSW and Testing Library polling still use real timers.
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -78,6 +80,56 @@ async function playerCard(name: string) {
 function batchBodies() {
   return mock.requests.filter((r) => r.method === 'POST' && r.path === BATCH).map((r) => r.body);
 }
+
+describe('출전·결장 기간 — 대회로 거르기(?competition=)', () => {
+  const cell = (gameId: string, status: string) => ({
+    gameId, status, reason: null, actorRole: null, adjustmentId: null, unavailabilityId: null, remainingMatches: null,
+  });
+  const game = (gameId: string, competitionId: string, opponentName: string, competitionTitle: string) => ({
+    gameId, sideId: `${gameId}-side`, teamMatchId: `${gameId}-tm`, competitionId, competitionKind: 'TOURNAMENT', competitionTitle,
+    opponentName, scheduledAt: '2026-10-04T10:00:00.000Z', gameState: 'SCHEDULED', editable: true, summary: null,
+  });
+  function twoCompetitions() {
+    server.use(http.get('*/api/v1/teams/:requestedTeamId/game-rosters', () => HttpResponse.json({
+      status: 'success',
+      data: {
+        teamId,
+        viewerRole: 'TEAM_MANAGER',
+        games: [game('ga', 'cup-a', '마포 FC', '가을컵'), game('gb', 'cup-b', '강남 유나이티드', '봄컵')],
+        players: [{ userId: 'player-1', displayName: '김민재', accountLinked: true, cells: [cell('ga', 'PARTICIPATING'), cell('gb', 'EXCLUDED')] }],
+      },
+      timestamp: NOW,
+    })));
+  }
+
+  it('거르지 않으면 모든 대회의 경기가 칩으로 나온다', async () => {
+    twoCompetitions();
+    renderPage();
+    const card = within(await playerCard('김민재'));
+    expect(card.getByRole('button', { name: /마포 FC/ })).toBeInTheDocument();
+    expect(card.getByRole('button', { name: /강남 유나이티드/ })).toBeInTheDocument();
+    expect(screen.getByText(/시작 전 대회·리그 경기 2개/)).toBeInTheDocument();
+  });
+
+  it('대회를 고르면 그 대회 경기의 칩만 남고, 대회 이름을 위에 보인다', async () => {
+    nav.search = 'competition=cup-b';
+    twoCompetitions();
+    renderPage();
+    const card = within(await playerCard('김민재'));
+    expect(card.getByRole('button', { name: /^10\/4 강남 유나이티드 빠짐/ })).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: /마포 FC/ })).toBeNull();
+    expect(screen.getByText(/시작 전 대회·리그 경기 1개/)).toBeInTheDocument();
+    expect(screen.getByText('봄컵')).toBeInTheDocument();
+  });
+
+  it('고른 대회의 시작 전 경기가 없으면 다른 대회를 대신 보이지 않는다', async () => {
+    nav.search = 'competition=cup-z';
+    twoCompetitions();
+    renderPage();
+    expect(await screen.findByText(/시작 전 대회·리그 경기 0개/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /마포 FC|강남 유나이티드/ })).toBeNull();
+  });
+});
 
 describe('경기 명단 관리 — 칩 토글과 일괄 저장', () => {
   it('칩을 누르면 그 경기 빠짐이 한 건 일괄 요청으로 저장되고, 표가 새 상태를 보인다', async () => {

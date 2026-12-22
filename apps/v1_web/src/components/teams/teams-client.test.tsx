@@ -722,8 +722,8 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(within(sheet).getByRole('link', { name: /받은 컨택/ })).toHaveAttribute('href', '/chat?category=team_contact');
     expect(within(sheet).getByLabelText('답장을 기다리는 컨택 2건')).toBeInTheDocument();
     expect(within(sheet).queryByLabelText('답장을 기다리는 컨택 3건')).not.toBeInTheDocument();
-    // Task 179 팀 B 진입점.
-    expect(within(sheet).getByRole('link', { name: /경기 명단 관리/ })).toHaveAttribute('href', '/teams/team-1/game-rosters');
+    // 대회·리그 관리가 Task 179 팀 B(경기별 출전)·참가 명단의 진입점이다.
+    expect(within(sheet).getByRole('link', { name: /대회·리그 관리/ })).toHaveAttribute('href', '/teams/team-1/competition-entries');
   });
 
   it('팀 관리 시트는 사람·팀·경기·컨택 묶음 순서로 줄마다 아이콘·이름·한 줄 설명·›를 가진다', async () => {
@@ -735,12 +735,11 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(Array.from(sheet.querySelectorAll('.tm-team-manage-group')).map((node) => node.textContent)).toEqual(['사람', '팀', '경기', '컨택']);
     const rows = Array.from(sheet.querySelectorAll<HTMLElement>('.tm-team-ops-row'));
     expect(rows.map((row) => row.querySelector('.tm-text-label')?.textContent)).toEqual([
-      '멤버 관리', '팀 정보 수정', '팀원 모집', '경기 명단 관리', '참가 선수 관리', '받은 컨택', '컨택 설정',
+      '멤버 관리', '팀 정보 수정', '팀원 모집', '대회·리그 관리', '받은 컨택', '컨택 설정',
     ]);
     expect(rows.filter((row) => row.tagName === 'A').map((row) => row.getAttribute('href'))).toEqual([
       '/teams/team-1/members',
       '/teams/team-1/edit',
-      '/teams/team-1/game-rosters',
       '/teams/team-1/competition-entries',
       '/chat?category=team_contact',
       '/teams/team-1/contact/settings',

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type ComponentType, type ReactNode } from 'react';
-import { ClipboardList, Inbox, MoreHorizontal, SlidersHorizontal, SquarePen, Trophy, Users } from 'lucide-react';
+import { Inbox, MoreHorizontal, SlidersHorizontal, SquarePen, Trophy, Users } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { TeamRecruitmentMenuRow, TeamRecruitmentSheetHost } from './team-recruitment-sheet';
@@ -15,7 +15,8 @@ export function manageBadgeText(count: number): string {
 
 type MenuIcon = ComponentType<{ size?: number; strokeWidth?: number }>;
 
-function MenuRowBody({ Icon, label, sub, badge, badgeLabel }: { Icon: MenuIcon; label: string; sub: ReactNode; badge?: number; badgeLabel?: string }) {
+/** 시트 줄의 안쪽 모양 — 대회·리그 관리 화면의 결장 기간 줄도 같은 모양을 쓴다. */
+export function MenuRowBody({ Icon, label, sub, badge, badgeLabel }: { Icon: MenuIcon; label: string; sub: ReactNode; badge?: number; badgeLabel?: string }) {
   return (
     <>
       <span className="tm-team-ops-icon" aria-hidden="true">
@@ -87,11 +88,8 @@ export function TeamManageMenu({ menu }: { menu: TeamManageMenuModel }) {
           </div>
           <div className="tm-text-caption tm-team-manage-group">경기</div>
           <div className="tm-team-ops-list">
-            <Link className="tm-team-ops-row tm-pressable" href={menu.gameRostersHref} data-sheet-exit onClick={close}>
-              <MenuRowBody Icon={ClipboardList} label="경기 명단 관리" sub="빠질 선수·결장 기간을 한 번에" />
-            </Link>
             <Link className="tm-team-ops-row tm-pressable" href={menu.competitionEntriesHref} data-sheet-exit onClick={close}>
-              <MenuRowBody Icon={Trophy} label="참가 선수 관리" sub="신청한 대회·리그의 참가 선수 명단" />
+              <MenuRowBody Icon={Trophy} label="대회·리그 관리" sub="신청 현황·참가 명단·경기별 출전" />
             </Link>
           </div>
           <div className="tm-text-caption tm-team-manage-group">컨택</div>

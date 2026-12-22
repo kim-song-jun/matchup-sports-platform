@@ -286,7 +286,7 @@ describe('자동으로 빠지거나 들어온 선수', () => {
     const unavailable = section(/결장 1명/);
     expect(within(unavailable).getByText('결장 · 부상')).toBeInTheDocument();
     expect(within(unavailable).getByText(/10\/1 \(목\)~10\/4 \(일\) 결장/)).toBeInTheDocument();
-    expect(within(unavailable).getByText(/기간은 경기 명단 관리에서 바꿔요/)).toBeInTheDocument();
+    expect(within(unavailable).getByText(/기간은 대회·리그 관리의 결장 기간에서 바꿔요/)).toBeInTheDocument();
     expect(within(unavailable).queryByText(/팀 멤버 관리/)).toBeNull();
     expect(within(unavailable).getByRole('link', { name: '결장 기간 관리' })).toHaveAttribute('href', `/teams/${teamId}/game-rosters`);
     expect(within(unavailable).queryByRole('button', { name: /되돌리기|결장.*변경/ })).toBeNull();

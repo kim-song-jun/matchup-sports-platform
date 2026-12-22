@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HOME_FEATURED_HOLD_MAX_MS, writeHomeBlockHeight, type HomeHeightBlock } from '@/lib/home-layout-hint';
+import { hasStoredV1Session } from '@/lib/session-storage';
 
 /** `pending` 은 답을 기다리는 중, `settled` 는 기억할 만한 완성 모양. 손님이나 실패한 조회처럼 둘 다 아니면 undefined. */
 export type HomeBlockPhase = 'pending' | 'settled' | undefined;
@@ -10,10 +11,13 @@ export type HomeBlockPhase = 'pending' | 'settled' | undefined;
  */
 export function useHomeBlockHeight(block: HomeHeightBlock, phase: HomeBlockPhase) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // 떼어 낸 요소도 높이 0 으로 알려 오므로, 화면이 바뀌는 그 커밋에서 끊는다(useEffect 정리는 그 뒤에 돌 수 있다).
+  useLayoutEffect(() => {
     const element = ref.current;
     if (phase !== 'settled' || !element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => writeHomeBlockHeight(block, element.getBoundingClientRect().height));
+    const observer = new ResizeObserver(() => {
+      if (hasStoredV1Session()) writeHomeBlockHeight(block, element.getBoundingClientRect().height);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, [block, phase]);

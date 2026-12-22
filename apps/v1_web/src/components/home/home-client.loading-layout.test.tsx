@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { HOME_HEIGHT_BLOCKS } from '@/lib/home-layout-hint';
 import { HOME_LAYOUT_INIT_SCRIPT } from '@/lib/home-layout-init-script';
-import { V1_USER_ID_KEY } from '@/lib/session-storage';
+import { clearStoredV1Session, V1_USER_ID_KEY } from '@/lib/session-storage';
 import { TEAMS_MY_TEAMS_ATTRIBUTE, TEAMS_MY_TEAMS_INIT_SCRIPT, TEAMS_MY_TEAMS_MEMORY_KEY } from '@/lib/teams-my-teams-hint';
 import type { V1HomeNextGame } from '@/types/api';
 import { HomePageClient } from './home-client';
@@ -732,6 +732,56 @@ describe('블록 높이 — 완성 화면에서 재어 두고 다음 방문의 �
   });
 
   const rememberedBlocks = () => Object.keys(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null').heights ?? {}).filter((key) => key !== 'width').sort();
+
+  describe('다 뜬 홈을 떠나거나 로그아웃할 때', () => {
+    /** 맨 위 묶음을 지켜보는 관찰자에게 크기 변화를 알린다. 끊긴 뒤에는 비어 있다. */
+    const notifyTop = new Map<object, () => void>();
+    const topHeight = () => JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')?.heights?.top;
+
+    async function openSettledHome() {
+      notifyTop.clear();
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          if (target.matches('.tm-home-banner-slot')) notifyTop.set(this, this.callback);
+          this.callback();
+        }
+        unobserve() {}
+        disconnect() { notifyTop.delete(this); }
+      });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return { height: this.isConnected ? HEIGHT : 0 } as DOMRect;
+      });
+      state.home = memberHome(true);
+      state.reviews = { items: [] };
+      state.tournamentReviews = [];
+      state.recommendations = 'some';
+      const view = render(tree());
+      await waitFor(() => expect(topHeight()).toBe(HEIGHT));
+      expect(notifyTop.size).toBe(1);
+      return view;
+    }
+
+    it('떠나는 순간 사라진 요소의 높이(0)를 기억하지 않는다', async () => {
+      const { unmount } = await openSettledHome();
+      // 브라우저는 지켜보던 요소가 문서에서 빠지면 바로 알린다.
+      const removeChild = Node.prototype.removeChild;
+      vi.spyOn(Node.prototype, 'removeChild').mockImplementation(function (this: Node, child: Node) {
+        const removed = removeChild.call(this, child);
+        notifyTop.forEach((notify) => notify());
+        return removed;
+      });
+      unmount();
+      expect(topHeight()).toBe(HEIGHT);
+    });
+
+    it('로그아웃이 기억을 지운 뒤에는 높이가 바뀌어도 다시 만들지 않는다', async () => {
+      await openSettledHome();
+      clearStoredV1Session();
+      notifyTop.forEach((notify) => notify());
+      expect(window.localStorage.getItem(LAYOUT_KEY)).toBeNull();
+    });
+  });
 
   it('실패한 조회의 블록은 빼고 기억한다 — 오류 안내의 높이가 다음 방문의 자리가 되지 않게', async () => {
     state.home = memberHome(true);

@@ -58,6 +58,7 @@ describe('ChatService.messages — nothing visible to read', () => {
       v1TeamContact: { findFirst: jest.fn(async () => ({ fromTeamId: 'team-from', toTeamId: 'team-to' })) },
       v1TeamMembership: { findFirst: jest.fn(async () => ({ id: 'membership' })) },
       v1ChatUserBlock: { findMany: jest.fn(async () => []) },
+      v1ChatRoomParticipant: { findMany: jest.fn(async () => [{ userId: viewer.id }]) },
       v1ChatMessage: { findMany: jest.fn(async () => visibleMessages), findFirst: jest.fn(async () => visibleAfterLock) },
       $queryRaw: jest.fn(async (strings: TemplateStringsArray) => { lockStatements.push(strings.join('?')); return []; }),
       $transaction: jest.fn(async (run: (tx: Row) => Promise<unknown>) => run(prisma)),

@@ -1169,10 +1169,6 @@ export const v1MswHandlers = [
         mutedUntil: room.mutedUntil ?? null,
         lastReadMessageId: null,
       },
-      participants: [
-        { userId: 'user-1', displayName: '나', role: 'member' },
-        { userId: 'user-2', displayName: '상대', role: 'member' },
-      ],
     });
   }),
   http.get(`${api}/chat/rooms/:roomId/messages`, ({ params, request }) =>

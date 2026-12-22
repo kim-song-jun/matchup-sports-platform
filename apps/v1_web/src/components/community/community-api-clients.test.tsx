@@ -241,7 +241,6 @@ describe('ChatRoomPageClient', () => {
         canLeave: false,
         leaveBlockedReason: 'TEAM_CHAT_LEAVE_NOT_ALLOWED',
         me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-        participants: [],
       },
       isPending: false,
       isError: false,
@@ -454,7 +453,6 @@ describe('ChatRoomPageClient', () => {
         canLeave: true,
         leaveBlockedReason: null,
         me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-        participants: [],
       },
       isPending: false,
       isError: false,
@@ -485,7 +483,6 @@ describe('ChatRoomPageClient', () => {
           canLeave: true,
           leaveBlockedReason: null,
           me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-          participants: [],
           ...overrides,
         },
         isPending: false,
@@ -581,7 +578,6 @@ describe('ChatRoomPageClient', () => {
           mutedUntil: null,
           lastReadMessageId: null,
         },
-        participants: [],
       },
       isPending: false,
       isError: false,
@@ -716,7 +712,6 @@ describe('ChatRoomPageClient — 입장 전 대화 안내 (H2)', () => {
       canLeave: roomType === 'match',
       leaveBlockedReason: roomType === 'match' ? null : roomType === 'team' ? 'TEAM_CHAT_LEAVE_NOT_ALLOWED' : 'TEAM_CONTACT_ACTIVE',
       me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-      participants: [],
     };
   }
 
@@ -773,7 +768,6 @@ function contactRoomDetail(status: 'requested' | 'accepted' | 'declined', mySide
     canLeave: status === 'declined',
     leaveBlockedReason: status === 'declined' ? null : 'TEAM_CONTACT_ACTIVE',
     me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-    participants: [],
   };
 }
 
@@ -1515,7 +1509,6 @@ describe('ChatRoomPageClient — 읽기 전용 매치 방', () => {
     canLeave: true,
     leaveBlockedReason: null,
     me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-    participants: [],
   });
   const arrange = (composer: { canSend: boolean; blockedReason: string | null }, sendError?: unknown) => {
     vi.clearAllMocks();

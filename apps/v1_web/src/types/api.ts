@@ -2712,11 +2712,6 @@ export type V1ChatRoomDetail = {
     lastReadMessageId: string | null;
     visibleFromAt?: string | null;
   };
-  participants: Array<{
-    userId: string;
-    displayName: string;
-    role: string;
-  }>;
 };
 
 export type V1ChatRoomResolveResult = {

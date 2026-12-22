@@ -51,7 +51,12 @@ function teamMatchWorld() {
   const prisma: Row = {
     v1ChatRoom: {
       findUnique: jest.fn(async () => room),
-      create: jest.fn(async ({ data }: { data: Row }) => (room = { id: 'room-1', createdAt: ROOM_CREATED_AT, lastMessageAt: null, ...data })),
+      createMany: jest.fn(async ({ data }: { data: Row[] }) => {
+        if (room) return { count: 0 };
+        room = { id: 'room-1', createdAt: ROOM_CREATED_AT, lastMessageAt: null, ...data[0] };
+        return { count: 1 };
+      }),
+      findUniqueOrThrow: jest.fn(async () => room),
       findFirst: jest.fn(async () => roomShape()),
       update: jest.fn(async () => room),
       updateMany: jest.fn(async () => ({ count: 1 })),
@@ -63,7 +68,6 @@ function teamMatchWorld() {
       findFirst: jest.fn(async ({ where }: { where: Row }) => participants.find(
         (p) => p.chatRoomId === where.chatRoomId && p.userId === where.userId && p.status === where.status,
       ) ?? null),
-      create: jest.fn(async ({ data }: { data: Row }) => { participants.push({ id: `p-${participants.length}`, ...data }); }),
       createMany: jest.fn(async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates: boolean }) => {
         expect(skipDuplicates).toBe(true);
         for (const row of data) {
@@ -72,10 +76,14 @@ function teamMatchWorld() {
           }
         }
       }),
+      update: jest.fn(async ({ where, data }: { where: Row; data: Row }) => Object.assign(participants.find((p) => p.id === where.id)!, data)),
       updateMany: jest.fn(async ({ where, data }: { where: Row; data: Row }) => {
-        const target = participants.find((p) => p.id === where.id && (where.visibleFromAt !== null || p.visibleFromAt === null));
-        if (target) Object.assign(target, data);
-        return { count: target ? 1 : 0 };
+        const targets = participants.filter((p) => (where.id
+          ? p.id === where.id
+          : p.chatRoomId === where.chatRoomId && where.userId.in.includes(p.userId) && p.status === where.status)
+          && (where.visibleFromAt !== null || p.visibleFromAt === null));
+        for (const target of targets) Object.assign(target, data);
+        return { count: targets.length };
       }),
       // 수신자 선정·알림 저장 직전 재확인: 방·상태·발신자 제외·대상 좁힘만 평가하고, 자격(AND) 쪽은 아래 fake 멤버십으로 대신 판정한다.
       findMany: jest.fn(async ({ where }: { where: Row }) => participants.filter(
@@ -198,6 +206,56 @@ describe('ChatService — 팀매치 방 참여자 등록 (MD-QA #111)', () => {
     await service.sendMessage(hostCaptain, 'room-1', { content: '다시 보내요' });
     expect(world.participants.find((p) => p.userId === awayManager.id)!.status).toBe('left');
     expect(recipients()).toEqual([awayCaptain.id]);
+  });
+
+  describe('열람 경계', () => {
+    const row = (userId: string) => world.participants.find((p) => p.userId === userId)!;
+    const open = async (who: typeof hostCaptain) => {
+      world.as(who.id);
+      await service.resolve(who, { targetType: 'team_match', targetId: 'tm-1' });
+    };
+
+    it('방을 처음 연 사람도 방 생성 시각부터 본다 — 방에 들어가기 전에도', async () => {
+      await open(hostCaptain);
+
+      expect(row(hostCaptain.id).visibleFromAt).toEqual(ROOM_CREATED_AT);
+    });
+
+    it('경계 없이 저장된 active 행은 방 생성 시각으로 당기고, 나간 사람과 이미 값이 있는 행은 그대로 둔다', async () => {
+      await open(hostCaptain);
+      const later = new Date('2026-10-12T00:00:00.000Z');
+      row(hostCaptain.id).visibleFromAt = null;
+      row(awayCaptain.id).visibleFromAt = later;
+      Object.assign(row(awayManager.id), { status: 'left', visibleFromAt: null });
+
+      world.as(awayCaptain.id);
+      await service.sendMessage(awayCaptain, 'room-1', { content: '보내요' });
+
+      expect(row(hostCaptain.id).visibleFromAt).toEqual(ROOM_CREATED_AT);
+      expect(row(awayCaptain.id).visibleFromAt).toEqual(later);
+      expect(row(awayManager.id)).toMatchObject({ status: 'left', visibleFromAt: null });
+    });
+
+    it('방을 처음 연 사람의 들어왔어요 줄은 방에 들어갈 때 한 번만 남는다', async () => {
+      await open(hostCaptain);
+      expect(world.messages).toHaveLength(0);
+
+      await service.detail(hostCaptain, 'room-1');
+      await service.detail(hostCaptain, 'room-1');
+
+      expect(world.messages.filter((m) => m.systemEventType === 'joined')).toHaveLength(1);
+    });
+
+    it('나갔다가 직접 다시 열면 들어왔어요 줄이 다시 남는다', async () => {
+      await open(hostCaptain);
+      await service.detail(hostCaptain, 'room-1');
+      Object.assign(row(hostCaptain.id), { status: 'left' });
+
+      await open(hostCaptain);
+      await service.detail(hostCaptain, 'room-1');
+
+      expect(world.messages.filter((m) => m.systemEventType === 'joined')).toHaveLength(2);
+    });
   });
 
   describe('자동 등록된 상대 팀 운영진이 처음 방을 열 때', () => {

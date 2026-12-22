@@ -60,7 +60,7 @@ const server = setupServer(
       canLeave: false,
       leaveBlockedReason: 'TEAM_CHAT_LEAVE_NOT_ALLOWED',
       me: { participantId: 'participant-1', status: 'active', pinned: serverPinned,
-        mutedUntil: null, lastReadMessageId: message.messageId }, participants: [],
+        mutedUntil: null, lastReadMessageId: message.messageId },
     };
     return HttpResponse.json({ status: 'success', data });
   }),

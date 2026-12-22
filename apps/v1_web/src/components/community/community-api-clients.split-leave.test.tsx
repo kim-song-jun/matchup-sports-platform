@@ -28,7 +28,7 @@ const detail: V1ChatRoomDetail = {
   roomId: 'open', roomType: 'match', title: '방 open', status: 'active', teamContact: null,
   linkedTarget: { type: 'match', id: 'm-open', title: '방 open', route: '/matches/m-open' },
   composer: { canSend: true, blockedReason: null }, canLeave: true, leaveBlockedReason: null,
-  me: { participantId: 'p-1', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null }, participants: [],
+  me: { participantId: 'p-1', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
 };
 
 const server$ = { leaves: [] as string[], refusal: null as string | null };

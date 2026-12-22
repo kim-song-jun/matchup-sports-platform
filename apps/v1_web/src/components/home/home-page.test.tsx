@@ -321,6 +321,25 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
     expect(screen.getByText('지금 진행 중인 대회가 없어요.')).toBeInTheDocument();
     expect(screen.queryByText('현재 모집 중인 대회가 없어요.')).not.toBeInTheDocument();
   });
+
+  // isLoading: false 는 서버 렌더에서 쿼리가 아직 돌지 않은 모양이다.
+  it.each([
+    ['아직 받지 못했으면', { isPending: true, isError: false }, '대회 목록을 가져오고 있어요…'],
+    ['받지 못하고 실패했으면', { isPending: false, isError: true }, '대회 목록을 불러오지 못했어요.'],
+  ])('대회 목록을 %s 「없어요」라고 말하지 않는다', (_when, state, text) => {
+    sidebarTournamentsMock.mockReturnValueOnce({ data: { items: [] }, isLoading: false, ...state });
+    render(<HomePageView model={buildModel()} />);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText('지금 진행 중인 대회가 없어요.')).not.toBeInTheDocument();
+  });
+
+  it('홈 응답이 실패하면 공지가 없다고 말하지 않는다', () => {
+    render(<HomePageView model={buildModel({ network: true, retry: vi.fn() })} />);
+
+    expect(screen.getByText('공지사항을 불러오지 못했어요.')).toBeInTheDocument();
+    expect(screen.queryByText('새 공지사항이 없어요.')).not.toBeInTheDocument();
+  });
 });
 
 describe('HomePageView — 대기 중인 신청 부제', () => {

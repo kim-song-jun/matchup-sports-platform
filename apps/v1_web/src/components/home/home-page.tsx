@@ -436,26 +436,20 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                     <ListItem key={notice.id} title={notice.title} trailing={notice.trailing} href={`/notices/${notice.id}`} chev />
                   ))}
                 </div>
-              ) : model.statsLoading ? (
-                <div className="tm-text-caption" style={{ color: 'var(--text-muted)', paddingTop: 8 }} aria-busy="true" role="status">
-                  공지사항을 가져오고 있어요…
-                </div>
               ) : (
-                <div className="tm-text-caption" style={{ color: 'var(--text-muted)', paddingTop: 8 }}>
-                  새 공지사항이 없어요.
-                </div>
+                <SidebarNote subject="공지사항을" empty="새 공지사항이 없어요." loading={model.statsLoading} failed={model.network} />
               )}
             </div>
           </div>
 
           {/* Upcoming tournaments — fills remaining sidebar height, avoids ~830px gap */}
-          <SidebarTournamentsWidget items={sidebarTournaments.data?.items ?? []} loading={sidebarTournaments.isLoading} block={tournamentsBlock} />
+          <SidebarTournamentsWidget items={sidebarTournaments.data?.items ?? []} loading={sidebarTournaments.isPending} failed={sidebarTournaments.isError} block={tournamentsBlock} />
 
           {/* 진행 중인 정규 리그 — 대회 위젯 바로 아래에 붙는다. 두 위젯이 인접해 보이는 이
               자리가 감사 C-3("리그"가 두 제품을 가리킴)의 핵심 지점이라, 여기서는 반드시
               "정규 리그"로 불러 대회(리그 방식 대회)와 구분한다. 위 주석 참조: promoHomeEnabled 같은
               관리자 토글이 리그엔 없어 자동으로 active 리그를 보여준다. */}
-          <SidebarLeaguesWidget items={leagueItems} loading={leagues.isLoading} block={leaguesBlock} />
+          <SidebarLeaguesWidget items={leagueItems} loading={leagues.isPending} failed={leagues.isError} block={leaguesBlock} />
 
         </div>{/* /tm-home-sidebar */}
 
@@ -960,12 +954,26 @@ function FeaturedMatchCard({
   );
 }
 
+/** 사이드바 목록에 실을 것이 없을 때의 한 줄. 아직 모르거나 실패한 것을 「없어요」라고 말하지 않는다. */
+function SidebarNote({ subject, empty, loading, failed }: { subject: string; empty: string; loading?: boolean; failed: boolean }) {
+  return (
+    <div
+      className="tm-text-caption"
+      style={{ color: 'var(--text-muted)', paddingTop: 8 }}
+      aria-busy={loading || undefined}
+      role={loading || failed ? 'status' : undefined}
+    >
+      {loading ? `${subject} 가져오고 있어요…` : failed ? `${subject} 불러오지 못했어요.` : empty}
+    </div>
+  );
+}
+
 /**
  * 사이드바 대회 위젯 — 지금 진행 중(in_progress)인 대회 목록(최대 4개). 제목의 "진행 중"과 상태 이름이 같은 말이어야 한다.
  * 우측 사이드바 하단의 빈 공간(~830px)을 채워 레이아웃 균형을 맞춘다.
  * 모바일(<1024px)에서는 display:contents인 .tm-home-sidebar 덕분에 DOM 순서상 notices 아래에 자연스럽게 흐른다.
  */
-function SidebarTournamentsWidget({ items, loading, block }: { items: V1TournamentListItem[]; loading: boolean; block: SidebarBlock }) {
+function SidebarTournamentsWidget({ items, loading, failed, block }: { items: V1TournamentListItem[]; loading: boolean; failed: boolean; block: SidebarBlock }) {
   const visibleItems = items.slice(0, SIDEBAR_TOURNAMENT_COUNT);
 
   return (
@@ -981,23 +989,8 @@ function SidebarTournamentsWidget({ items, loading, block }: { items: V1Tourname
         </Link>
       </div>
 
-      {loading ? (
-        /* [P2 UX 라이팅] 능동형 로딩 안내 */
-        <div
-          className="tm-text-caption"
-          style={{ color: 'var(--text-muted)', paddingTop: 8 }}
-          aria-busy="true"
-          role="status"
-        >
-          대회 목록을 가져오고 있어요…
-        </div>
-      ) : visibleItems.length === 0 ? (
-        <div
-          className="tm-text-caption"
-          style={{ color: 'var(--text-muted)', paddingTop: 8 }}
-        >
-          지금 진행 중인 대회가 없어요.
-        </div>
+      {visibleItems.length === 0 ? (
+        <SidebarNote subject="대회 목록을" empty="지금 진행 중인 대회가 없어요." loading={loading} failed={failed} />
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
           {visibleItems.map((t) => {
@@ -1077,7 +1070,7 @@ function SidebarTournamentsWidget({ items, loading, block }: { items: V1Tourname
 // 홍보 신호로 쓴다. 아이콘도 같은 TrophyIcon을 재사용한다 — 대회와 리그는 같은 "대회
 // 유형" 축이라(둘 다 경쟁 컨테이너) 리그 전용 아이콘을 새로 만드는 대신 그 관례를
 // 그대로 따른다.
-function SidebarLeaguesWidget({ items, loading, block }: { items: V1PublicLeagueListItem[]; loading: boolean; block: SidebarBlock }) {
+function SidebarLeaguesWidget({ items, loading, failed, block }: { items: V1PublicLeagueListItem[]; loading: boolean; failed: boolean; block: SidebarBlock }) {
   const visibleItems = items.slice(0, 4);
 
   return (
@@ -1095,23 +1088,8 @@ function SidebarLeaguesWidget({ items, loading, block }: { items: V1PublicLeague
         </Link>
       </div>
 
-      {loading ? (
-        /* [P2 UX 라이팅] 능동형 로딩 안내 */
-        <div
-          className="tm-text-caption"
-          style={{ color: 'var(--text-muted)', paddingTop: 8 }}
-          aria-busy="true"
-          role="status"
-        >
-          정규 리그 목록을 가져오고 있어요…
-        </div>
-      ) : visibleItems.length === 0 ? (
-        <div
-          className="tm-text-caption"
-          style={{ color: 'var(--text-muted)', paddingTop: 8 }}
-        >
-          현재 진행 중인 정규 리그가 없어요.
-        </div>
+      {visibleItems.length === 0 ? (
+        <SidebarNote subject="정규 리그 목록을" empty="현재 진행 중인 정규 리그가 없어요." loading={loading} failed={failed} />
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
           {visibleItems.map((l) => {

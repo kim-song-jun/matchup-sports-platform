@@ -27,6 +27,7 @@ import { TeamParticipationSkeleton } from '@/components/teams/team-participation
 import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1MySchedule } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
+import { krHolidayName } from '@/lib/kr-holidays';
 import { gaClick } from '@/lib/click-analytics';
 import { useMyMonthSchedule } from './use-my-month-schedule';
 
@@ -202,10 +203,12 @@ function MyScheduleWeek({ now: nowProp, reveal }: { now?: Date; reveal: boolean 
               {days.map((day) => {
                 const counted = (byDate.get(day) ?? []).filter(countsOnCalendar);
                 const kinds = TEAM_CALENDAR_KINDS.filter((kind) => counted.some((entry) => entry.kind === kind));
+                // 일요일·공휴일은 빨간 글자 — 펼친 월 달력과 같은 규칙(2026-12-22 사용자 확정 A안). 공휴일 이름은 읽기 라벨로.
+                const holiday = krHolidayName(day);
                 return (
-                  <li key={day}>
+                  <li key={day} className={weekdayIndex(day) === 6 || holiday ? 'is-red-day' : undefined}>
                     <span className="sr-only">
-                      {`${dayLabel(day)}${day === today ? ', 오늘' : ''}, ${counted.length > 0 ? `일정 ${counted.length}개` : '일정 없음'}`}
+                      {`${dayLabel(day)}${day === today ? ', 오늘' : ''}${holiday ? `, ${holiday}` : ''}, ${counted.length > 0 ? `일정 ${counted.length}개` : '일정 없음'}`}
                     </span>
                     <span className="tm-text-caption" aria-hidden="true">{WEEKDAY_LABELS[weekdayIndex(day)]}</span>
                     <span className={`tm-my-week-num tab-num${day === today ? ' is-today' : ''}`} aria-hidden="true">{Number(day.slice(8))}</span>

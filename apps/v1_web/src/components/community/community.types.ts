@@ -34,6 +34,8 @@ export type ChatListViewModel = {
   categories: Array<{
     label: ChatRoomModel['type'] | '전체';
     count?: number;
+    /** `count` 보다 방이 더 있다 — 숫자 뒤에 `+` 를 붙인다. */
+    hasMore?: boolean;
     active?: boolean;
     onSelect?: () => void;
     /** Analytics attributes for the chip; absent for chips the click registry has no option for. */
@@ -41,6 +43,10 @@ export type ChatListViewModel = {
   }>;
   pinnedRooms: ChatRoomModel[];
   rooms: ChatRoomModel[];
+  /** 위 방들 말고도 방이 더 있다 — 「채팅방」 숫자 뒤에 `+` 를 붙인다. */
+  hasMoreRooms?: boolean;
+  /** 다음 방 묶음을 받는 「더 보기」. 받을 묶음이 없거나 목록 자체를 읽지 못했으면 없다. */
+  loadMore?: { pending: boolean; failed: boolean; onLoad: () => void };
   status?: 'loading' | 'error' | 'ready';
   emptyTitle?: string;
   emptyBody?: string;

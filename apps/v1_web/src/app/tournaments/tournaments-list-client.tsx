@@ -2,7 +2,7 @@
 
 import { tournamentListTitle } from './tournament-list-copy';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ClipboardEdit, Wallet, ListChecks, Grid2x2, GitFork, Trophy, Sparkles } from 'lucide-react';
@@ -16,6 +16,8 @@ import { resolveSportIdParam } from '@/components/v1-ui/competition-filter-model
 import { readCompetitionDiscovery, competitionDiscoveryHref, competitionDiscoverySeedPath, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
 import { useCompetitionDiscovery } from '@/hooks/use-competition-discovery';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { TournamentPromoCarousel } from '@/components/tournaments/tournament-promo-carousel';
@@ -110,10 +112,12 @@ type TournamentListSeeds = { readonly seed?: TournamentListSeed; readonly promoS
 export function TournamentsListPageClient({ seed, promoSeed }: TournamentListSeeds) {
   const params = useSearchParams();
   const filters = readCompetitionDiscovery(new URLSearchParams(params.toString()), parseCompetitionKind(params.get('kind'), 'all'));
-  return <TournamentsListContent key={competitionDiscoveryHref(filters)} seed={seed} promoSeed={promoSeed} />;
+  // 필터마다 다시 마운트돼도 카드 가림은 목록을 열 때 한 번이다.
+  const cardsShown = useRef(false);
+  return <TournamentsListContent key={competitionDiscoveryHref(filters)} cardsShown={cardsShown} seed={seed} promoSeed={promoSeed} />;
 }
 
-function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
+function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListSeeds & { readonly cardsShown: { current: boolean } }) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
 
   /* 유형 필터(전체/정규 대회/정규 리그)는 **URL 이 소유한다** — 링크로 공유되고 뒤로가기가
@@ -161,6 +165,9 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 대회·리그가 먼저다(걸러 내지 않고 묶음 순서·묶음 안 순서는 그대로).
   // 이 목록에는 지역 필터가 없다. 기준이 바뀌면(로그인·프로필이 도착하면) 새 기준의 1페이지부터 다시 쌓는다 — 커서는 그 순서의 토큰이다.
   const regionPreference = useListRegionPreference({
+    listId: 'tournaments',
+    viewKey: competitionDiscoveryHref(filters),
+    shownBefore: cardsShown,
     applicable: true,
     noun: activeKind === 'league' ? '리그' : activeKind === 'tournament' ? '대회' : '대회·리그',
   });
@@ -188,10 +195,12 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
       ...mobileFilters,
       ...(isDesktop ? { page } : { cursor }),
     },
-    seedMatches ? seed.page : undefined,
+    // 카드를 보여 준 뒤의 화면에서 지역 순서를 받을 때는 기본 순서 seed 를 먼저 보여 주지 않는다.
+    seedMatches && !(regionPreference.hold.revealed && regionPreference.preferRegionId) ? seed.page : undefined,
     // The seed is the cursor request; a numbered page answers with page counts the seed does not have.
     seedMatches && !isDesktop && !regionPreference.preferRegionId ? seed.fetchedAt : undefined,
   );
+  const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData, Boolean(data));
   const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(querySportId) ? promoSeed : undefined;
   const promoTournaments = useV1AllTournaments({
     status: 'open',
@@ -242,7 +251,8 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
 
   // 다음 페이지 요청만 "불러오는 중"이다 — 배경 재검증(isFetching)은 버튼·자동 로딩과 무관하다.
   // 서버 seed 도 placeholder 라 첫 페이지 검증이 끝날 때까지 잠근다(seed 의 낡은 커서를 따라가지 않게).
-  const loadMorePending = !isDesktop && isPlaceholderData;
+  const cardsHeld = regionHold.state === 'on';
+  const loadMorePending = !isDesktop && (isPlaceholderData || cardsHeld);
   // 사용자가 요청하기 전(seed 검증 중)에는 잠그기만 하고 문구는 그대로 둔다.
   const loadMoreRequested = loadMorePending && Boolean(cursor);
   const handleLoadMore = () => {
@@ -257,7 +267,7 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
   });
 
   const handlePageChange = (next: number) => {
-    if (next < 1 || (totalPages > 0 && next > totalPages)) return;
+    if (cardsHeld || next < 1 || (totalPages > 0 && next > totalPages)) return;
     if (next !== page) trackControl('page', { position: next });
     setPageDraft({ query: listQuery, page: next });
     router.replace(tournamentPagePath(new URLSearchParams(listQuery), next), { scroll: false });
@@ -319,16 +329,18 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
           />
         ) : (
           <>
-            <div
-              role="list"
-              aria-label="대회 목록"
-              className="tm-tournament-list-grid"
-              aria-busy={isFetching || undefined}
-            >
-              {displayItems.map((item, index) => (
-                <TournamentCard key={item.id} item={item} position={index + 1} />
-              ))}
-            </div>
+            <ListRegionHold hold={regionHold} skeleton={<TournamentSkeletonGrid count={displayItems.length} />}>
+              <div
+                role="list"
+                aria-label="대회 목록"
+                className="tm-tournament-list-grid"
+                aria-busy={isFetching || undefined}
+              >
+                {displayItems.map((item, index) => (
+                  <TournamentCard key={item.id} item={item} position={index + 1} />
+                ))}
+              </div>
+            </ListRegionHold>
 
             {isDesktop ? (
               totalPages > 1 ? (
@@ -339,7 +351,7 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
                     total={total}
                     limit={TOURNAMENT_LIST_PAGE_SIZE}
                     onPageChange={handlePageChange}
-                    loading={isFetching}
+                    loading={isFetching || cardsHeld}
                     label="대회 목록 페이지"
                   />
                 </div>
@@ -416,42 +428,38 @@ const PROCESS_STEPS: Array<{ icon: React.ReactNode; label: string; sub: string; 
 
 function TournamentSkeletonList() {
   return (
-    <div
-      aria-busy="true"
-      aria-label="대회 목록 불러오는 중"
-      style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 4 }}
-    >
-      <TournamentSkeletonCard opacity={1} />
-      <TournamentSkeletonCard opacity={0.65} />
-      <TournamentSkeletonCard opacity={0.35} />
+    <div aria-busy="true" aria-label="대회 목록 불러오는 중" style={{ marginTop: 4 }}>
+      <TournamentSkeletonGrid count={6} />
     </div>
   );
 }
 
-function TournamentSkeletonCard({ opacity }: { opacity: number }) {
+/** 실제 카드 그리드와 같은 열. 가림막으로 쓸 때는 카드 자리가 높이를 잘라 준다. */
+function TournamentSkeletonGrid({ count }: { count: number }) {
   return (
-    <div
-      className="tm-card"
-      aria-hidden="true"
-      style={{ opacity, padding: '16px 16px 16px', pointerEvents: 'none' }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
-        <div style={{ height: 14, borderRadius: 6, background: 'var(--grey100)', width: '60%' }} />
-        <div className="tm-badge tm-badge-grey" style={{ opacity: 0.5, width: 48 }}>&nbsp;</div>
-      </div>
-      <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '44%', marginTop: 8 }} />
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          marginTop: 12,
-          paddingTop: 12,
-          borderTop: '1px solid var(--grey100)',
-        }}
-      >
-        <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '22%' }} />
-        <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '28%' }} />
-      </div>
+    <div className="tm-tournament-list-grid">
+      <TournamentSkeletonCards count={count} />
     </div>
   );
+}
+
+/** 실제 카드(`tournament-card.tsx`)의 칸 — 56px 아이콘 · 제목 두 줄 · 배지 줄 · 날짜 줄 · 아래 금액 줄. */
+function TournamentSkeletonCards({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, index) => (
+    <div key={index} className="tm-card tm-list-skeleton-card" aria-hidden="true">
+      <div className="tm-list-skeleton-head">
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-thumb" />
+        <div className="tm-list-skeleton-lines">
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-title" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-title is-short" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-badges" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-meta" />
+        </div>
+      </div>
+      <div className="tm-list-skeleton-foot">
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-price" />
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-price" />
+      </div>
+    </div>
+  ));
 }

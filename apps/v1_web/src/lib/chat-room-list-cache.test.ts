@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { V1ChatRoom } from '@/types/api';
-import { recencyIndex } from './chat-room-list-cache';
+import type { V1ChatRoom, V1ChatRoomList } from '@/types/api';
+import { isNextPageCursor, listedRooms, mapFirstListPage, putRoomFirst, recencyIndex } from './chat-room-list-cache';
 
 const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}T00:00:00.000Z`;
 
@@ -89,5 +89,38 @@ describe('recencyIndex', () => {
       const quiet = [room('z', null), room('c', null)];
       expect(recencyIndex(quiet, room('m', null))).toBe(1);
     });
+  });
+});
+
+describe('a list read page by page', () => {
+  const page = (ids: string[], nextCursor: string | null, endedCount?: number): V1ChatRoomList => ({
+    items: ids.map((id) => room(id, day(10))), nextCursor: null, pageInfo: { nextCursor, hasNext: nextCursor !== null }, endedCount,
+  });
+  const pages = { pages: [page(['a', 'b'], 'b', 4), page(['c', 'd'], 'd', 4)], pageParams: [null, 'b'] };
+  const ids = (data: unknown) => (data as typeof pages).pages.map((item) => item.items.map((row) => row.roomId));
+
+  it('puts a room of a later page first and leaves it nowhere else', () => {
+    const next = putRoomFirst(pages, room('d', day(22)));
+
+    expect(ids(next)).toEqual([['d', 'a', 'b'], ['c']]);
+    expect(listedRooms(next)[0].lastMessageAt).toBe(day(22));
+    expect(ids(pages)).toEqual([['a', 'b'], ['c', 'd']]);
+  });
+
+  it('puts a room first on a list that is one page', () => {
+    expect(listedRooms(putRoomFirst(page(['a', 'b'], null), room('b', day(22)))).map((row) => row.roomId)).toEqual(['b', 'a']);
+  });
+
+  it('changes the first page only', () => {
+    const next = mapFirstListPage(pages, (first) => ({ ...first, endedCount: 3 })) as typeof pages;
+
+    expect(next.pages.map((item) => item.endedCount)).toEqual([3, 4]);
+    expect(next.pageParams).toEqual([null, 'b']);
+  });
+
+  it('knows the room the next page is read from: the last page\'s cursor, not an earlier one', () => {
+    expect(['b', 'd'].map((id) => isNextPageCursor(pages, id))).toEqual([false, true]);
+    expect(isNextPageCursor({ pages: [page(['a'], null)], pageParams: [null] }, 'a')).toBe(false);
+    expect(isNextPageCursor(page(['a', 'b'], 'b'), 'b')).toBe(false);
   });
 });

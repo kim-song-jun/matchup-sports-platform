@@ -1,6 +1,7 @@
 import type { ListRegionSlot } from '@/lib/list-region-preference';
 import type { PlaceValue } from '@/lib/place';
 import type { V1MatchApiStatus, V1PlaceView, V1RecentVenue } from '@/types/api';
+import type { ListRegionHoldView } from '@/hooks/use-list-region-hold';
 
 export type MatchCardModel = {
   id: string;
@@ -63,6 +64,8 @@ export type MatchListViewModel = {
   };
   /** 활동 지역 우선(각 상태 묶음 안에서 내 지역 매치가 먼저)이라는 한 줄 안내. 링크는 활동 지역이 없는 사용자에게만 있다. */
   regionPriorityNotice?: ListRegionSlot;
+  /** 지역 순서가 정해지기 전의 카드 가림(`useListRegionHold`). */
+  regionHold?: ListRegionHoldView;
   /** `key` is the sport master code sent as the `sport_chip` option; it never comes from the label. */
   sports: Array<{ key?: string; label: string; count: number; active?: boolean; href?: string }>;
   summary: {

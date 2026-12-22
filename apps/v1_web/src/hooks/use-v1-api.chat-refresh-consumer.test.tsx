@@ -202,18 +202,20 @@ describe('chat list refresh failure with cached rooms', () => {
     server.use(deferredMatchCategoryHandler((release) => { releaseFiltered = release; }));
     const { container, client } = renderConsumer(<ChatListPageClient />);
     const pane = mobilePane(container);
-    await waitFor(() => expect(pane.getByRole('button', { name: '전체 50' })).toBeVisible());
+    await waitFor(() => expect(pane.getByRole('button', { name: '전체 50+' })).toBeVisible());
     await waitFor(() => expect(client.isFetching()).toBe(0));
 
     // When: the category's first actual HTTP response remains pending without fallback rows.
     fireEvent.click(pane.getByRole('button', { name: /^개인매치(?: \d+)?$/ }));
     await waitFor(() => expect(releaseFiltered).toBeTypeOf('function'));
 
-    // Then: the list stays undecided until the server returns its real category rows.
+    // Then: the list and the chip's count stay undecided until the server returns its real category rows.
+    expect(pane.getByRole('button', { name: /^개인매치/ })).toHaveTextContent(/^개인매치$/);
     expect(pane.queryByText('개인매치 채팅방이 없어요')).not.toBeInTheDocument();
     expect(pane.queryByRole('link', { name: '매치 찾아보기' })).not.toBeInTheDocument();
     await act(async () => { releaseFiltered?.(); });
     await waitFor(() => expect(pane.getByText(matchRoom.title)).toBeVisible());
+    expect(pane.getByRole('button', { name: '개인매치 1' })).toBeVisible();
     expect(pane.queryByText('개인매치 채팅방이 없어요')).not.toBeInTheDocument();
     expect(pane.queryByRole('link', { name: '매치 찾아보기' })).not.toBeInTheDocument();
   });

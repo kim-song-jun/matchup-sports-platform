@@ -20,7 +20,7 @@ vi.mock('@/lib/v1-socket', () => ({ getV1Socket: () => ({ on: vi.fn(), off: vi.f
 const server = setupServer(...pinHandlers);
 const clients: ReturnType<typeof createV1QueryClient>[] = [];
 let visibility: DocumentVisibilityState = 'visible';
-const filteredKey = [...v1Keys.chatRooms(), 'list', { roomType: 'team', limit: 50 }] as const;
+const filteredKey = [...v1Keys.chatRooms(), 'list', { roomType: 'team', limit: 50, paged: true }] as const;
 const archivedKey = [...v1Keys.chatRooms(), 'list', { roomType: 'team_contact', status: 'archived', limit: 50 }] as const;
 
 function newTab() {
@@ -165,7 +165,7 @@ describe('warm active contact category entered through URL parameters', () => {
     await waitFor(() => expect(pane.getByRole('button', { name: `${contact.title} ${!pinned ? '고정 해제' : '고정'}` })).toBeVisible());
     await waitFor(() => expect(observer.client.isFetching()).toBe(0));
     fireEvent.click(pane.getByRole('button', { name: /^전체 \d+$/ }));
-    const cached = observer.client.getQueryCache().find({ queryKey: [...v1Keys.chatRooms(), 'list', { roomType: 'team_contact', limit: 50 }], exact: true });
+    const cached = observer.client.getQueryCache().find({ queryKey: [...v1Keys.chatRooms(), 'list', { roomType: 'team_contact', limit: 50, paged: true }], exact: true });
     expect(cached?.isActive()).toBe(false);
     expect(cached?.isStaleByTime(60_000)).toBe(false);
     visibility = 'hidden';

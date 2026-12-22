@@ -5,6 +5,7 @@ import type { CSSProperties, FocusEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Check, ChartNoAxesColumn, ChevronDown, Lock, Plus, Users } from 'lucide-react';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
@@ -166,7 +167,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
           <TeamListSkeleton />
         ) : model.teams.length ? (
           <>
-            <div className="tm-team-card-stack">{model.teams.map((team, index) => <TeamCard key={team.id} team={team} position={index + 1} />)}</div>
+            <TeamListCards model={model} />
             {model.hasNextPage && model.loadMoreLocked ? (
               <button type="button" disabled className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more">
                 {model.isFetchingNextPage ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
@@ -231,14 +232,28 @@ function TeamMyTeamsReserve() {
   );
 }
 
+function TeamListCards({ model }: { readonly model: TeamListViewModel }) {
+  const stack = <div className="tm-team-card-stack">{model.teams.map((team, index) => <TeamCard key={team.id} team={team} position={index + 1} />)}</div>;
+  if (!model.regionHold) return stack;
+  return (
+    <ListRegionHold hold={model.regionHold} skeleton={<div className="tm-team-card-stack"><TeamSkeletonBlocks count={model.teams.length} /></div>}>
+      {stack}
+    </ListRegionHold>
+  );
+}
+
 function TeamListSkeleton() {
   return (
     <div className="tm-team-card-stack" aria-busy="true" aria-label="팀 목록 불러오는 중">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="tm-review-skeleton" style={{ height: 98, borderRadius: 'var(--radius-container)' }} aria-hidden="true" />
-      ))}
+      <TeamSkeletonBlocks count={3} />
     </div>
   );
+}
+
+function TeamSkeletonBlocks({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, i) => (
+    <div key={i} className="tm-review-skeleton" style={{ height: 98, borderRadius: 'var(--radius-container)' }} aria-hidden="true" />
+  ));
 }
 
 export function TeamStatePageView({ model }: { model: TeamStateViewModel }) {

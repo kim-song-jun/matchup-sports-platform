@@ -6078,6 +6078,107 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
   display: flex;
 }
 
+/* 목록 카드 자리(components/v1-ui/list-region-hold.tsx) — 로그인한 기기는 순서가 정해질 때까지 카드를 가린다.
+   "on" 은 React 가, "auto"(서버 HTML)는 첫 페인트 전에 붙은 `<html>` 속성이 정한다. 해제 시계(data-list-hold-start)가
+   걸리지 않았으면 가리지 않는다 — 스크립트가 없으면 서버 카드가 그대로 보인다. */
+.tm-list-hold {
+  position: relative;
+}
+
+.tm-list-hold-layer {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tm-list-hold[data-list-hold="on"] > .tm-list-hold-content {
+  visibility: hidden;
+}
+
+.tm-list-hold[data-list-hold="on"] > .tm-list-hold-layer {
+  display: block;
+}
+
+html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none"]):not([data-list-hold-released]) .tm-list-hold[data-list-hold="auto"] > .tm-list-hold-content {
+  visibility: hidden;
+}
+
+html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none"]):not([data-list-hold-released]) .tm-list-hold[data-list-hold="auto"] > .tm-list-hold-layer {
+  display: block;
+}
+
+/* 서버 HTML 의 「더 보기」는 실제 링크라 React 전에도 눌린다 — 가린 동안에는 자리만 남긴다. */
+html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none"]):not([data-list-hold-released]) .tm-list-hold[data-list-hold="auto"] ~ .tm-load-more {
+  visibility: hidden;
+}
+
+/* 카드 안 스켈레톤 — 다크에서 --grey100 은 카드 면과 같은 색이라 한 단계 진한 값을 쓴다. */
+.tm-skeleton.tm-list-skeleton-bar {
+  background: var(--grey200);
+  border-radius: var(--radius-tight);
+}
+
+.tm-list-skeleton-card {
+  padding: 16px;
+}
+
+.tm-list-skeleton-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tm-skeleton.tm-list-skeleton-thumb {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: var(--radius-control);
+}
+
+.tm-list-skeleton-lines {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+
+.tm-list-skeleton-title {
+  height: 20px;
+}
+
+.tm-list-skeleton-title.is-short {
+  width: 56%;
+}
+
+.tm-list-skeleton-badges {
+  height: 24px;
+  width: 72%;
+}
+
+.tm-list-skeleton-meta {
+  height: 16px;
+  width: 44%;
+}
+
+.tm-list-skeleton-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.tm-list-skeleton-price {
+  height: 20px;
+  width: 30%;
+}
+
+.tm-match-row-skeleton {
+  height: 112px;
+  border-radius: var(--radius-container);
+}
+
 .tm-section-row {
   margin-top: 16px;
   display: flex;
@@ -7113,7 +7214,10 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
 }
 
 .tm-team-cal-day.is-sunday .tm-team-cal-day-num,
-.tm-team-cal-day.is-sunday .tm-team-cal-day-week {
+.tm-team-cal-day.is-sunday .tm-team-cal-day-week,
+/* 공휴일도 일요일과 같은 빨간 글자(2026-12-22 A안). 이름은 라벨과 고른 날 제목(.tm-cal-holiday-name)에 글자로 둔다. */
+.tm-team-cal-day.is-holiday .tm-team-cal-day-num,
+.tm-team-cal-day.is-holiday .tm-team-cal-day-week {
   color: var(--red700);
 }
 
@@ -7231,9 +7335,74 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
   gap: var(--spacing-2);
 }
 
-/* 날짜 미정 경기 [N개 더 보기] — 목록 폭 그대로, 제자리에서 펼친다. */
+/* 펼친 날짜 미정 경기 아래 [접기] — 목록 폭 그대로. */
 .tm-team-cal-more {
   width: 100%;
+}
+
+/* 주간 화면의 날짜 미정 경기 한 줄 바 「날짜 미정 경기가 N개 있어요 ›」 — 일정 카드와 다른 회색 바로 부가 정보처럼 읽히게(2026-12-22 A안). */
+.tm-team-cal-undated-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  width: 100%;
+  min-height: 52px;
+  padding: 0 var(--spacing-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--button-fill-neutral);
+  color: var(--text-body);
+  font: inherit;
+  font-size: var(--font-size-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+/* 회색 버튼(tm-btn-neutral)과 같은 한 단계 진한 hover. */
+@media (hover: hover) {
+  .tm-team-cal-undated-bar:hover {
+    background: var(--grey150);
+  }
+
+  :root.dark .tm-team-cal-undated-bar:hover {
+    background: var(--grey300);
+  }
+}
+
+.tm-team-cal-undated-bar:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-team-cal-undated-text {
+  flex: 1;
+}
+
+.tm-team-cal-undated-text b {
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-cal-undated-icon,
+.tm-team-cal-undated-chevron {
+  flex-shrink: 0;
+  color: var(--text-caption);
+}
+
+.tm-team-cal-undated-chevron {
+  transition: transform 0.15s ease;
+}
+
+.tm-team-cal-undated-bar[aria-expanded='true'] .tm-team-cal-undated-chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-team-cal-undated-bar,
+  .tm-team-cal-undated-chevron {
+    transition: none;
+  }
 }
 
 .tm-team-cal-divider {
@@ -8420,10 +8589,10 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
 /* [다크모드 회귀 fix] :root.dark는 --grey900을 #f2f4f6(거의 흰색)로 반전시킨다(304행) —
    이 아바타는 프로필 사진 미설정 유저에게 항상 어두운 배경 위에 --static-white 이니셜을
    얹는 디자인이므로, 다크모드에서 반전되지 않는 고정 다크 배경으로 오버라이드한다.
-   라이트모드 --grey900 리터럴(#191f28, 59행)을 그대로 재사용 — 새 토큰 발명 금지.
-   .tm-team-detail-hero-card(3245행)와 동일 패턴. */
+   라이트모드 --grey900 리터럴(#191f28)을 그대로 재사용 — 새 토큰 발명 금지.
+   `background` 줄임 표기는 사진의 cover·center 까지 지우므로 색만 바꾼다. */
 :root.dark .tm-chat-avatar {
-  background: #191f28;
+  background-color: #191f28;
 }
 
 .tm-chat-row-actions {
@@ -8466,7 +8635,7 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
   background-color: var(--blue500);
 }
 
-/* 위 :root.dark .tm-chat-avatar(3502행) 오버라이드가 셀렉터 3클래스라 이 미읽음
+/* 위 :root.dark .tm-chat-avatar 오버라이드가 셀렉터 3클래스라 이 미읽음
    예외(2클래스)보다 명시도가 높아 다크모드에서 blue500을 덮어써버린다 — 다크에서도
    미읽음 아바타는 blue500을 유지해야 하므로 동일 조건으로 명시적으로 재선언한다. */
 :root.dark .tm-chat-row-unread .tm-chat-avatar {
@@ -8609,6 +8778,10 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
   display: flex;
   justify-content: flex-end;
   padding: 0 16px 4px;
+}
+
+.tm-chat-load-more {
+  padding: 0 var(--spacing-4);
 }
 
 /* 끝난 매치 묶음: 머리글은 개수(왼쪽)와 펼치기 버튼(오른쪽 끝), 아래에 안내 한 줄, 펼치면 방 목록이 이어진다. */
@@ -10409,7 +10582,11 @@ textarea.tm-chat-input-placeholder::placeholder {
   font-size: var(--font-size-body);
   font-weight: 700;
 }
+.tm-my-week-strip li.is-red-day > .tm-text-caption,
+.tm-my-week-strip li.is-red-day .tm-my-week-num:not(.is-today) { color: var(--red700); }
 .tm-my-week-num.is-today { background: var(--grey900); color: var(--surface); }
+/* 고른 날 제목 뒤 공휴일 이름(" · 성탄절") — 팀·마이 달력 공통. */
+.tm-cal-holiday-name { color: var(--red700); }
 .tm-my-week-empty { display: grid; justify-items: center; gap: 12px; padding: 20px 0; }
 /* 폰 마이페이지 [달력 펼치기](2026-12-22 A안) — 팀 일정 달력과 같은 버튼과 월 달력. */
 .tm-my-cal-toggle { margin-top: 4px; }
@@ -10487,9 +10664,9 @@ textarea.tm-chat-input-placeholder::placeholder {
 /* grey900 은 다크에서 #f2f4f6 으로 뒤집힌다(회색 스케일 반전). 전경은 --static-white
  * 고정이라 다크에서 "밝은 배경 + 흰 글자" 가 되어 이니셜이 1.10:1 로 사라졌다.
  * 다크에서는 배경만 어두운 쪽으로 바꿔 대비를 되살린다 — grey300(#333a45) 위
- * 흰 글자는 11.46:1. 사진이 있으면 background-image 가 덮으므로 영향 없다. */
+ * 흰 글자는 11.46:1. */
 :root.dark .tm-my-avatar {
-  background: var(--grey300);
+  background-color: var(--grey300);
 }
 
 .tm-my-profile-copy {

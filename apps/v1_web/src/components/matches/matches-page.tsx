@@ -14,6 +14,7 @@ import { optimizedCssUrl, responsiveBackgroundImageVars } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { MatchTypeSegment } from '@/components/v1-ui/match-type-segment';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { ListSummaryCounts } from '@/components/v1-ui/list-summary-counts';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { CreateField, FieldErrorText, GenderRuleSelector, MissingFieldsBanner } from '@/components/v1-ui/create-form-fields';
@@ -139,13 +140,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
         {model.isLoading ? (
           <PageSkeleton />
         ) : model.matches.length ? (
-          <>
-            <MatchFeatureRail matches={model.matches.filter((match) => match.image).slice(0, 6)} />
-            <div className="tm-match-card-stack">
-              {model.matches.map((match, index) => <MatchRowItem key={match.id} match={match} position={index + 1} />)}
-            </div>
-            <MatchNearbyRail matches={model.nearbyMatches ?? []} />
-          </>
+          <MatchListCards model={model} />
         ) : (
           /* EmptyState must be a sibling of .tm-match-card-stack, not nested inside it —
              the stack becomes a 2-up/3-up CSS grid on desktop (matches.css), and a single
@@ -235,6 +230,33 @@ export function MatchStatePageView({ model }: { model: MatchStateViewModel }) {
   );
 }
 
+
+/** 순서를 따르는 카드 전부(눈에 띄는 매치 · 목록 · 인접 매치) — 지역 순서가 정해지기 전에는 함께 가린다. */
+function MatchListCards({ model }: { model: MatchListViewModel }) {
+  const cards = (
+    <>
+      <MatchFeatureRail matches={model.matches.filter((match) => match.image).slice(0, 6)} />
+      <div className="tm-match-card-stack">
+        {model.matches.map((match, index) => <MatchRowItem key={match.id} match={match} position={index + 1} />)}
+      </div>
+      <MatchNearbyRail matches={model.nearbyMatches ?? []} />
+    </>
+  );
+  if (!model.regionHold) return cards;
+  return (
+    <ListRegionHold hold={model.regionHold} skeleton={<MatchRowsSkeleton count={model.matches.length} />}>
+      {cards}
+    </ListRegionHold>
+  );
+}
+
+function MatchRowsSkeleton({ count }: { count: number }) {
+  return (
+    <div className="tm-match-card-stack">
+      {Array.from({ length: count }, (_, index) => <div key={index} className="tm-skeleton tm-match-row-skeleton" />)}
+    </div>
+  );
+}
 
 function MatchCreateFloatingButton() {
   return (

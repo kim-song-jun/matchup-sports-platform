@@ -16,6 +16,8 @@ import {
 } from '@/hooks/use-v1-api';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { listViewKey } from '@/lib/list-view-key';
 import { trackEvent } from '@/lib/analytics';
 import { v1Keys } from '@/lib/query-keys';
 import { chatRoomHref } from '@/lib/chat-route';
@@ -63,7 +65,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedRegionId = searchParams.get('regionId') ?? undefined;
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 지역을 직접 고른 목록에는 걸지 않는다.
-  const regionPreference = useListRegionPreference({ applicable: !selectedRegionId, noun: '매치' });
+  const regionPreference = useListRegionPreference({ listId: 'matches', applicable: !selectedRegionId, noun: '매치', viewKey: listViewKey(searchParams) });
   const preferRegionId = regionPreference.preferRegionId;
   const prefer = useMemo(() => (preferRegionId ? { preferRegionId } : undefined), [preferRegionId]);
   // 요약 줄의 '모집 중 N'을 누르면 지금 신청할 수 있는 매치만 본다(서버 recruitingOnly).
@@ -112,6 +114,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     seed: !matchFilters && cursor ? undefined : seed?.page,
     // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
     seedFetchedAt: allMatchesFilters === undefined ? seed?.fetchedAt : undefined,
+    regionShown: regionPreference.hold.revealed,
   });
   // 상단 숫자(전체·오늘·모집 중)와 종목 칩은 서버가 센 전체 건수다 — 불러온 20개만 세면 "전체 20"처럼 작게 보였다.
   // 정렬·보기 방식은 건수와 무관해 빼고, 한 건만 받는다(목록은 위 조회가 맡는다).
@@ -133,6 +136,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const regions = useV1MasterRegions();
   const query = matchFilters ? filteredMatches : allMatches;
   useCursorPaginationSnapshot(snapshotKey, { cursor, accumulated }, query);
+  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData, Boolean(query.data));
 
   // 다음 페이지 실패는 이미 쌓은 목록을 지우지 않는다 — 첫 페이지 실패만 전체 에러 화면이다.
   // 커서 페이지에 성공한 데이터가 없는 상태 — 실패했거나 재시도 중이다. 데이터가 남은 채 난 배경 재검증
@@ -173,7 +177,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   // 다음 페이지 요청만 "불러오는 중"이다 — 배경 재검증(isFetching)은 버튼과 무관하다.
   const loadMorePending = Boolean(cursor) && (query.isPlaceholderData || (cursorPageUnavailable && query.isFetching));
   // seed(placeholder)가 떠 있는 동안에는 첫 페이지 검증 전이라 seed 의 낡은 커서를 따라가지 않게 잠근다.
-  const loadMoreLocked = query.isPlaceholderData;
+  const loadMoreLocked = query.isPlaceholderData || regionHold.state === 'on';
   const handleLoadMore = () => {
     if (loadMorePending || loadMoreLocked) return;
     if (loadMoreError) {
@@ -218,6 +222,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
           recruitingFilter: { active: recruitingOnly, href: buildMatchHref(searchParams, { recruitingOnly: recruitingOnly ? null : '1', filter: null }) },
         },
         regionPriorityNotice: regionPreference.notice,
+        regionHold,
         hasNext,
         onLoadMore: handleLoadMore,
         loadMorePending,

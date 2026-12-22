@@ -320,6 +320,46 @@ describe('useV1UpdateChatRoomMe: a pin from the ended group', () => {
     expect(client.getQueryData<V1ChatRoomList>(liveKey())?.pageInfo).toEqual({ nextCursor: 'k', hasNext: true });
   });
 
+  describe('a live list read page by page', () => {
+    const pagedLive = [...v1Keys.chatRooms(), 'list', { section: 'active', limit: 50, paged: true }] as const;
+    const rows = (client: QueryClient) => client.getQueryData<{ pages: V1ChatRoomList[] }>(pagedLive)?.pages.map((item) => item.items.map((row) => row.roomId));
+    const sizes = (client: QueryClient) => client.getQueryData<{ pages: V1ChatRoomList[] }>(pagedLive)?.pages.map((item) => item.endedCount);
+    const seedPagedLive = (client: QueryClient, second: V1ChatRoom[]) => client.setQueryData(pagedLive, {
+      pages: [livePage([withMessage('n', 21), withMessage('m', 15)], 3, true), livePage(second, 3)], pageParams: [null, 'm'],
+    });
+
+    it('takes the pinned room in on the first page, where the server carries pins, and sizes the group by one less there', async () => {
+      const { client, result } = mount(() => useV1UpdateChatRoomMe());
+      seed(client);
+      seedPagedLive(client, [withMessage('k', 1)]);
+
+      await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+      expect(rows(client)).toEqual([['n', 'm', 'room-a'], ['k']]);
+      expect(sizes(client)).toEqual([2, 3]);
+    });
+
+    it('does not add a room a later page already holds', async () => {
+      const { client, result } = mount(() => useV1UpdateChatRoomMe());
+      seed(client);
+      seedPagedLive(client, [withMessage('room-a', 10), withMessage('k', 1)]);
+
+      await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
+
+      expect(rows(client)).toEqual([['n', 'm'], ['room-a', 'k']]);
+    });
+
+    it('sizes the group by one less when a room of the group is left', async () => {
+      const { client, result } = mount(() => useV1LeaveChatRoom());
+      seed(client);
+      seedPagedLive(client, [withMessage('k', 1)]);
+
+      await act(async () => { await result.current.mutateAsync('room-a'); });
+
+      expect(sizes(client)).toEqual([2, 3]);
+    });
+  });
+
   // The server breaks a tie on the last message time by creation time (newest first): the room goes ahead of the page's
   // last row only when it was created after it.
   it.each([

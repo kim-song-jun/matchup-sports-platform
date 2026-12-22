@@ -372,7 +372,8 @@
   padding: 2px 0;
 }
 
-.tm-tournament-list-section > .tm-tournament-list-grid {
+.tm-tournament-list-section > .tm-tournament-list-grid,
+.tm-tournament-list-section > .tm-list-hold {
   margin-top: 4px;
 }
 

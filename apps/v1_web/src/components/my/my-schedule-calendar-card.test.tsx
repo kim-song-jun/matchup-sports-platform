@@ -107,6 +107,34 @@ describe('MyScheduleCalendarCard', () => {
     expect(screen.getByRole('button', { name: '달력 펼치기' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('공휴일은 한 주 줄과 펼친 달력 모두 일요일처럼 빨갛고, 이름은 읽기 라벨과 고른 날 제목에 나온다(2026-12-22 A안)', async () => {
+    const { container } = renderCard();
+    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole('button', { name: '다음 주' }));
+    expect(screen.getByRole('heading', { name: '12/21 ~ 12/27' })).toBeInTheDocument();
+    const cell = (n: number) => [...container.querySelectorAll('.tm-my-week-strip li')].find((li) => li.querySelector('.tm-my-week-num')?.textContent === String(n)) as HTMLElement;
+    expect(cell(25)).toHaveClass('is-red-day');
+    expect(cell(25)).toHaveTextContent('12월 25일 (금), 성탄절, 일정 없음');
+    expect(cell(27)).toHaveClass('is-red-day'); // 일요일
+    expect(cell(24)).not.toHaveClass('is-red-day');
+
+    fireEvent.click(screen.getByRole('button', { name: '달력 펼치기' }));
+    const christmas = await screen.findByRole('button', { name: /^12월 25일 \(금\), 성탄절/ }, { timeout: 8000 });
+    expect(christmas).toHaveClass('is-holiday');
+    fireEvent.click(christmas);
+    expect(screen.getByRole('heading', { name: '12월 25일 (금) · 성탄절' })).toBeInTheDocument();
+  });
+
+  it('넓은 화면 월 달력도 고른 공휴일의 이름을 제목에 붙인다', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 1024px)', addEventListener: () => {}, removeEventListener: () => {},
+    }));
+    renderCard();
+    const christmas = await screen.findByRole('button', { name: /^12월 25일 \(금\), 성탄절/ }, { timeout: 8000 });
+    fireEvent.click(christmas);
+    expect(screen.getByRole('heading', { name: '12월 25일 (금) · 성탄절' })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it('? 를 누르면 점 색 설명이 열리고, 더보기는 전체 일정으로 간다', () => {
     renderCard();
     expect(screen.queryByLabelText('일정 종류 색')).not.toBeInTheDocument();

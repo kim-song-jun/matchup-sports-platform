@@ -114,6 +114,14 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
   };
 });
 
+// The list's pages are read through the same stub as a one-page list; the hook itself runs in community-api-clients.load-more.test.tsx.
+vi.mock('@/hooks/use-v1-chat-room-pages', () => ({
+  useV1ChatRoomPages: (...args: unknown[]) => {
+    const { data, ...result } = hooks.chatRooms(...args);
+    return { ...result, rooms: data?.items, endedCount: data?.endedCount, hasMore: false, isLoadingMore: false, loadMoreFailed: false, loadMore: vi.fn() };
+  },
+}));
+
 // 알림 도메인의 chrome(AppChrome, 하단 nav 등)은 이 테스트의 관심사가 아니므로
 // 모델을 그대로 노출하는 최소 stub view로 교체해 onOpen 트리거만 검증한다.
 // ChatRoomPageView/ChatListPageView는 실제 구현을 그대로 써야
@@ -1491,9 +1499,9 @@ describe('ChatListPageClient — 팀컨택 필터·배지', () => {
     expect(chips[0]).toHaveAttribute('aria-pressed', 'true');
     const allChips = screen.getAllByRole('button', { name: /^전체 / });
     expect(allChips[0]).toHaveAttribute('aria-pressed', 'false');
-    // 첫 페이지를 클라이언트에서 거르지 않는다 — 서버에 roomType 필터와 최대 페이지를 요청해야 한다.
-    expect(hooks.chatRooms).toHaveBeenCalledWith({ enabled: true, refetchOnWindowFocus: 'always', staleTime: 0 }, { roomType: 'team_contact', limit: 50 });
-    expect(hooks.chatRooms).toHaveBeenCalledWith({ enabled: true, refetchOnWindowFocus: 'always' }, { limit: 50, section: 'active' });
+    // 받아 둔 방을 클라이언트에서 거르지 않는다 — 서버에 roomType 필터를 요청해야 한다.
+    expect(hooks.chatRooms).toHaveBeenCalledWith({ enabled: true, staleTime: 0 }, { roomType: 'team_contact' });
+    expect(hooks.chatRooms).toHaveBeenCalledWith({ enabled: true }, { section: 'active' });
   });
 });
 

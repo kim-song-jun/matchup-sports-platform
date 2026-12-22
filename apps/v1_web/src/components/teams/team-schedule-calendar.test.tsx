@@ -82,6 +82,23 @@ beforeEach(() => {
 });
 
 describe('팀 일정 달력 — 주·달 보기', () => {
+  it('공휴일은 일요일처럼 빨간 날로 칠하고, 이름은 읽기 라벨과 고른 날 제목에 붙인다(2026-12-22 A안)', async () => {
+    data();
+    renderCalendar();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '달력 펼치기' }));
+
+    const christmas = day(/^12월 25일 \(금\), 성탄절, 일정 없음/);
+    expect(christmas).toHaveClass('is-holiday');
+    expect(christmas).not.toHaveClass('is-sunday');
+    expect(day(/^12월 24일 \(목\), 일정 없음/)).not.toHaveClass('is-holiday');
+
+    await user.click(christmas);
+    expect(screen.getByRole('heading', { name: '12월 25일 (금) · 성탄절' })).toBeInTheDocument();
+    await user.click(day(/^12월 24일 \(목\)/));
+    expect(screen.getByRole('heading', { name: '12월 24일 (목)' })).toBeInTheDocument();
+  });
+
   it('처음엔 오늘이 든 주를 보이고 오늘 목록과 이번 주 남은 일정을 보인다', () => {
     data({ schedules: [schedule({ id: 'today', title: '오늘 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' }), schedule({ id: 'sat', title: '토요 훈련' })] });
     renderCalendar();
@@ -452,8 +469,8 @@ describe('팀 일정 달력 — 운영진', () => {
     renderCalendar({ canManageSchedules: true, canManageInternalMatches: true });
     const user = userEvent.setup();
 
-    // 고른 날을 넘겨 만들기 화면이 그 날 19:00–21:00 으로 채운다.
-    expect(screen.getByRole('link', { name: '이 날 일정 만들기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new?date=2026-12-03`);
+    // 빈 날의 [이 날 일정 만들기]는 링크가 아니라 같은 종류 고르기 시트를 연다(고른 날은 시트의 훈련·이벤트 링크가 넘긴다).
+    expect(screen.queryByRole('link', { name: '이 날 일정 만들기' })).toBeNull();
     // [만들기]는 제목 줄 안의 작은 버튼이다(큰 파란 버튼 아님).
     const create = screen.getByRole('button', { name: '일정 만들기' });
     expect(create.closest('.tm-section-title')).not.toBeNull();
@@ -461,11 +478,24 @@ describe('팀 일정 달력 — 운영진', () => {
     expect(create).not.toHaveClass('tm-btn-block');
     await user.click(create);
     const sheet = screen.getByRole('dialog', { name: '만들기' });
-    expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new`);
+    // 시트의 훈련·이벤트도 고른 날을 실어 보낸다 — 시작·종료가 빈 칸이 아니라 그 날로 채워진다.
+    expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new?date=2026-12-03`);
     expect(within(sheet).getByRole('link', { name: /팀 내 경기\(자체전\)/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/internal-matches/new`);
     // 팀매치는 운영 메뉴에서 이 시트로 옮겼다(2026-12-21) — 팀 id 를 실어 생성 화면으로 간다.
     expect(within(sheet).getByRole('link', { name: /팀매치/ })).toHaveAttribute('href', `/team-matches/new/team?teamId=${TEAM_ID}`);
     expect(within(sheet).getByText('상대 팀 모집')).toBeInTheDocument();
+  });
+
+  it('빈 날의 [이 날 일정 만들기]도 제목 줄 [만들기]와 같은 종류 고르기 시트를 연다', async () => {
+    data();
+    renderCalendar({ canManageSchedules: true, canManageInternalMatches: true });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: '이 날 일정 만들기' }));
+    const sheet = screen.getByRole('dialog', { name: '만들기' });
+    expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new?date=2026-12-03`);
+    expect(within(sheet).getByRole('link', { name: /팀 내 경기\(자체전\)/ })).toBeInTheDocument();
+    expect(within(sheet).getByRole('link', { name: /팀매치/ })).toBeInTheDocument();
   });
 
   it('자체전 권한이 없으면 만들기 시트에는 훈련·이벤트와 팀매치만 있다', async () => {
@@ -568,35 +598,39 @@ describe('팀 일정 달력 — 경기 줄의 명단·전술 입구', () => {
     expect(within(rowOf('vs 합정FC')).queryByRole('link', { name: 'vs 합정FC 명단' })).toBeNull();
   });
 
-  it('시각이 아직 없는 경기는 "날짜 미정 경기"에 "일정 미정"으로, 상대가 없으면 경기 제목으로 보인다', () => {
+  it('시각이 아직 없는 경기는 "날짜 미정 경기" 한 줄을 펼치면 "일정 미정"으로, 상대가 없으면 경기 제목으로 보인다', async () => {
     data({ games: [game({ gameId: 'g-x', opponentName: null, scheduledAt: null })] });
     renderCalendar();
-    expect(screen.getByRole('heading', { name: '날짜 미정 경기' })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: '날짜 미정 경기가 1개 있어요' }));
     expect(screen.getByText('(테스트) 겨울 리그 2R')).toBeInTheDocument();
     expect(screen.getByText('일정 미정')).toBeInTheDocument();
-    // 3개 이하면 더 보기 버튼이 없다.
-    expect(screen.queryByRole('button', { name: /더 보기/ })).toBeNull();
   });
 
-  it('날짜 미정 경기는 3개만 보이고 [N개 더 보기]로 제자리에서 펼치고 접는다', async () => {
+  it('날짜 미정 경기는 「날짜 미정 경기가 N개 있어요」 한 줄로 접혀 있다가 누르면 제자리에서 펼치고 접는다(2026-12-22 A안)', async () => {
     data({ games: [1, 2, 3, 4, 5].map((n) => game({ gameId: `g-${n}`, sideId: `side-${n}`, opponentName: `상대${n}`, scheduledAt: null })) });
     renderCalendar();
     const user = userEvent.setup();
-    const block = screen.getByRole('heading', { name: '날짜 미정 경기' }).closest('section') as HTMLElement;
+    const block = screen.getByRole('region', { name: '날짜 미정 경기' });
 
-    expect(block).toHaveTextContent('날짜 미정 경기5개');
-    expect(within(block).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(block).queryByText('vs 상대4')).toBeNull();
-    const more = within(block).getByRole('button', { name: '날짜 미정 경기 2개 더 보기' });
-    expect(more).toHaveAttribute('aria-expanded', 'false');
-    expect(more).toHaveAttribute('aria-controls', within(block).getByRole('list').id);
+    // 접힌 상태 — 경기 줄은 하나도 그리지 않는다.
+    const bar = within(block).getByRole('button', { name: '날짜 미정 경기가 5개 있어요' });
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    expect(within(block).queryByRole('list')).toBeNull();
+    expect(screen.queryByText('vs 상대1')).toBeNull();
 
-    await user.click(more);
-    expect(within(block).getAllByRole('listitem')).toHaveLength(5);
+    await user.click(bar);
+    expect(bar).toHaveAttribute('aria-expanded', 'true');
+    const list = within(block).getByRole('list');
+    expect(bar).toHaveAttribute('aria-controls', list.parentElement?.id);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5);
     expect(within(block).getByText('vs 상대5')).toBeInTheDocument();
-    expect(within(block).getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
 
+    // 아래 [접기]로도, 한 줄을 다시 눌러도 접힌다.
     await user.click(within(block).getByRole('button', { name: '접기' }));
-    expect(within(block).getAllByRole('listitem')).toHaveLength(3);
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    expect(within(block).queryByRole('list')).toBeNull();
+    await user.click(bar);
+    await user.click(bar);
+    expect(within(block).queryByRole('list')).toBeNull();
   });
 });

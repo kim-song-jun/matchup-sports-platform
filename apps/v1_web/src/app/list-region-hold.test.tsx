@@ -318,15 +318,18 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
   });
 
   it('필터를 바꾼 뒤 데이터가 늦어도 이전 카드를 그대로 두고 다시 가리지 않는다', async () => {
+    // 무필터와 필터 목록은 다른 조회라, 이전 카드가 남는 것은 필터에서 필터로 바꿀 때다.
+    url.search = 'sportId=sport-futsal';
     rememberSeoul();
     regionList.resolve(reply(pageOf(REGION)));
     await open(MATCHES);
+    expect(content()).toContain(REGION);
     regionList = deferred();
     const states: Array<string | null | undefined> = [];
     const record = new MutationObserver(() => states.push(holdState()));
     record.observe(container, { subtree: true, childList: true, attributes: true });
 
-    await navigate('sportId=sport-futsal', MATCHES);
+    await navigate('sportId=sport-futsal&recruitingOnly=1', MATCHES);
     await tick(3500);
 
     expect(content()).toContain(REGION);

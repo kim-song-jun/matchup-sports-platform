@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HOME_CHAT_ROW_LIMIT } from '@/lib/home-layout-hint';
 import { v1Keys } from '@/lib/query-keys';
 import type { V1ChatRoom, V1Home } from '@/types/api';
 import { HomePageClient } from './home-client';
@@ -143,6 +144,18 @@ describe('HomePageClient 실제 최근 채팅 HTTP 소비자', () => {
     expect(socket.listeners.get('chat:message')?.size ?? 0).toBe(0);
     unmount();
     expect(socket.listeners.get('chat:message')?.size ?? 0).toBe(0);
+  });
+
+  it('21번째 방의 안 읽음도 배지에 더하고, 최근 채팅 줄 수는 늘리지 않는다', async () => {
+    // Like the server: 20 rooms a page unless a limit is asked for.
+    server.use(http.get('*/api/v1/chat/rooms', ({ request }) => {
+      const limit = Number(new URL(request.url).searchParams.get('limit') ?? 20);
+      const rooms = Array.from({ length: 21 }, (_, index) => ({ ...room, roomId: `room-${index}`, title: `팀 방 ${index}`, unreadCount: 1 }));
+      return success({ items: rooms.slice(0, limit), pageInfo });
+    }));
+    renderHome();
+    expect(await screen.findByText('읽지 않은 메시지 21개')).toBeInTheDocument();
+    expect(screen.getAllByText('이전 홈 미리보기')).toHaveLength(HOME_CHAT_ROW_LIMIT);
   });
 
   it('비로그인 홈은 socket을 만들지 않고 인증된 HTTP 상태로 바뀐 뒤에만 구독한다', async () => {

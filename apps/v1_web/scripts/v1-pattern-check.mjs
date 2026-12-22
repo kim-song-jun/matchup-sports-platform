@@ -37,7 +37,6 @@ const violations = [];
 // 의도적 예외(코드 로직·비-UI): 변경 시 분기 깨지거나 사용자 콘텐츠/주석.
 const HAPNIDA_ALLOW = [
   'matches-create-client.tsx:299', // oldDefaults 비교 baseline(line 299, 비-UI) — 파일 전체 아닌 해당 라인만 면제
-  'community.view-model.ts', // mock 채팅 사용자 콘텐츠
   'src/components/auth/terms-client.tsx', // 약관·개인정보·대회 규정 법무성 문서는 합니다체 유지
   'src/app/tournaments/[id]/apply/tournament-apply-client.tsx', // 대회 신청 약관·환불·촬영 동의 법무성 문구
   'src/app/tournaments/[id]/tournament-detail-client.tsx', // 대회 상세 규정 요약 법무성 문구
@@ -59,7 +58,7 @@ function checkHapnida() {
     if (HAPNIDA_ALLOW.some((a) => {
       // :N 라인 핀은 loc 끝과 정확 일치만 — ':1'이 ':11'·':100' 등에 부분매칭되는 것 방지 (Copilot)
       if (/:\d+$/.test(a)) return loc === a || loc.endsWith('/' + a);
-      // 파일/디렉토리 엔트리(community.view-model.ts, src/test/ 등)는 부분 매칭
+      // 파일/디렉토리 엔트리(terms-client.tsx, src/test/ 등)는 부분 매칭
       return line.includes(a) || loc.includes(a);
     })) continue;
     // 주석 줄 제외(// 또는 * 로 시작)

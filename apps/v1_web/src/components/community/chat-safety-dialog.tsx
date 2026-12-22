@@ -23,7 +23,7 @@ export function ChatSafetyDialog({ roomId, target, onClose }: {
   const error = [block.error, unblock.error, report.error].find((e) => e && !isGloballyHandledError(e));
   // 전역 안내 창(--z-modal)이 이 대화상자에 가려지지 않도록 그보다 낮은 층에 둔다.
   return createPortal(
-    <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: 'rgba(25,31,40,.45)', zIndex: 'var(--z-sheet)' }} onClick={onBackdropClick}>
+    <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)', zIndex: 'var(--z-sheet)' }} onClick={onBackdropClick}>
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="chat-safety-title"
         className="w-full max-w-[420px] rounded-2xl p-5" style={{ background: 'var(--card-surface)', maxHeight: '85dvh', overflowY: 'auto' }}>
         <div className="flex items-center justify-between gap-3">

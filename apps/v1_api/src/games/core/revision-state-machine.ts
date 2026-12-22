@@ -78,7 +78,7 @@ export function assertRevisionTransition(input: RevisionTransitionInput): void {
         : 'TERMINAL_REVISION_IMMUTABLE';
     throw new GameContractError(
       code,
-      '이 결과는 바로 고칠 수 없어요. 화면을 새로고침한 뒤 결과 고치기를 이용해 주세요.',
+      '이미 처리가 끝난 결과예요. 새로고침해 확인해 주세요.',
     );
   }
 

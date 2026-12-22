@@ -185,14 +185,14 @@ export function assertGameLifecycleTransition(input: GameLifecycleTransitionInpu
 function assertActor(actor: GameActorScope): void {
   if (actor.actorType === 'USER') {
     if (actor.actorUserId.trim().length === 0 || !actorRoles.has(actor.role)) {
-      throw new GameContractError('INVALID_ACTOR_SCOPE', '이 작업을 할 권한을 확인하지 못했어요. 다시 로그인해 주세요.');
+      throw new GameContractError('INVALID_ACTOR_SCOPE', '이 작업을 할 권한이 없어요.');
     }
     return;
   }
   if (actor.actorType === 'SYSTEM' && systemActors.has(actor.systemActor)) {
     return;
   }
-  throw new GameContractError('INVALID_ACTOR_SCOPE', '이 작업을 할 권한을 확인하지 못했어요. 다시 로그인해 주세요.');
+  throw new GameContractError('INVALID_ACTOR_SCOPE', '이 작업을 할 권한이 없어요.');
 }
 
 export function resolveGameIdempotency<TResponse>(

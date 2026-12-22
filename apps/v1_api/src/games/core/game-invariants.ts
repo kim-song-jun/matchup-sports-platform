@@ -15,18 +15,19 @@ const sideScopedEventTypes = new Set<V1GameEventType>([
   V1GameEventType.FOUL,
 ]);
 
-function assertNonNegativeInteger(value: number, label: string): void {
+/** `subject` carries its own particle (`홈 점수는`). */
+function assertNonNegativeInteger(value: number, subject: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new GameContractError('SCORE_INVALID', `${label}은(는) 0 이상의 정수로 입력해 주세요.`);
+    throw new GameContractError('SCORE_INVALID', `${subject} 0 이상의 정수로 입력해 주세요.`);
   }
 }
 
 function validateScore(score: GameScore): void {
-  assertNonNegativeInteger(score.home, '홈 점수');
-  assertNonNegativeInteger(score.away, '원정 점수');
+  assertNonNegativeInteger(score.home, '홈 점수는');
+  assertNonNegativeInteger(score.away, '원정 점수는');
   if (score.penalties !== undefined) {
-    assertNonNegativeInteger(score.penalties.home, '홈 승부차기 점수');
-    assertNonNegativeInteger(score.penalties.away, '원정 승부차기 점수');
+    assertNonNegativeInteger(score.penalties.home, '홈 승부차기 점수는');
+    assertNonNegativeInteger(score.penalties.away, '원정 승부차기 점수는');
   }
 }
 
@@ -96,18 +97,18 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
     if (participantById.has(participant.id) || !sideById.has(participant.sideId)) {
       throw new GameContractError('PARTICIPANT_INVALID', '명단에 중복됐거나 팀이 없는 선수가 있어요. 선수를 다시 확인해 주세요.');
     }
-    assertNonNegativeInteger(participant.goals, '선수 득점');
-    assertNonNegativeInteger(participant.cards.yellow, '선수 경고');
-    assertNonNegativeInteger(participant.cards.red, '선수 퇴장');
+    assertNonNegativeInteger(participant.goals, '선수 득점은');
+    assertNonNegativeInteger(participant.cards.yellow, '선수 경고는');
+    assertNonNegativeInteger(participant.cards.red, '선수 퇴장은');
     if (participant.minutesPlayed !== undefined) {
-      assertNonNegativeInteger(participant.minutesPlayed, '선수 출전 시간');
+      assertNonNegativeInteger(participant.minutesPlayed, '선수 출전 시간은');
     }
     if (participant.assists !== undefined) {
-      assertNonNegativeInteger(participant.assists, '선수 도움');
+      assertNonNegativeInteger(participant.assists, '선수 도움은');
       participantAssists.set(participant.id, participant.assists);
     }
     if (participant.fouls !== undefined) {
-      assertNonNegativeInteger(participant.fouls, '선수 파울');
+      assertNonNegativeInteger(participant.fouls, '선수 파울은');
       participantFouls.set(participant.id, participant.fouls);
     }
     participantById.set(participant.id, participant);

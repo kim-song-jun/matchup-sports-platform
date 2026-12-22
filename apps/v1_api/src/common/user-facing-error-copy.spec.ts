@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import * as ts from 'typescript';
 
 /**
- * Keeps English out of the 4xx messages that the screens of the modules in USER_FACING_MODULES show verbatim.
+ * Keeps English out of the 4xx messages that screens show verbatim.
  *
  * The web shows a 4xx `message` on these screens only when it contains Hangul; an English one is swapped for the
  * shared per-code copy or the screen's fallback, so the specific reason never reaches the user. The scan is static:
@@ -16,56 +16,13 @@ import * as ts from 'typescript';
  *
  * DTO validator messages are not scanned: the global pipe sends them in `details` under a Korean `message`.
  *
- * Admin-only services are not in the scanned set below: their messages are read by operators, not by users.
+ * Admin-only services (`ADMIN_ONLY_FILE`) and EXCLUDED_MODULES are not scanned.
  */
-const USER_FACING_MODULES = [
-  'team-matches',
-  'matches',
-  'teams',
-  'profile',
-  'team-schedules',
-  'onboarding',
-  'auth',
-  'reviews',
-  'chat',
-  'ads',
-  'calendar-feed',
-  'common',
-  'content',
-  'error-logs',
-  'game-operations',
-  'games',
-  'health',
-  'home',
-  'inquiries',
-  'integrations',
-  'jobs',
-  'league-matches',
-  'logs',
-  'marketing-consent',
-  'master',
-  'metrics',
-  'notices',
-  'notifications',
-  'places',
-  'popups',
-  'prisma',
-  'realtime',
-  'rental',
-  'search',
-  'site-info',
-  'sports',
-  'team-contacts',
-  'team-internal-matches',
-  'team-lineups',
-  'terms',
-  'tournament-operations',
-  'tournaments',
-  'uploads',
-  'users',
-  'verification',
-  'widget',
-];
+/** Every other `src` directory is scanned, so a new module is covered by default. */
+const EXCLUDED_MODULES: Record<string, string> = {
+  admin: 'messages are read by operators only',
+  config: 'startup configuration errors that never reach a screen',
+};
 const ADMIN_ONLY_FILE = /(^|\/)admin-[^/]*\.ts$/;
 
 const HANGUL = /[가-힣]/;
@@ -368,15 +325,23 @@ describe('findEnglishOnlyErrorCopy', () => {
   });
 });
 
-describe('4xx messages of the USER_FACING_MODULES', () => {
+describe('4xx messages of the API modules', () => {
   const apiRoot = join(__dirname, '..', '..');
+  const srcRoot = join(apiRoot, 'src');
+  const modules = readdirSync(srcRoot).filter((entry) => statSync(join(srcRoot, entry)).isDirectory());
+
+  it('excludes only directories that exist', () => {
+    expect(modules).toEqual(expect.arrayContaining(Object.keys(EXCLUDED_MODULES)));
+  });
 
   it('has no English-only message in a user-facing exception', () => {
-    const findings = USER_FACING_MODULES.flatMap((module) =>
-      collectSourceFiles(join(apiRoot, 'src', module))
-        .filter((file) => !ADMIN_ONLY_FILE.test(file))
-        .flatMap((file) => findEnglishOnlyErrorCopy(readFileSync(file, 'utf8'), relative(apiRoot, file))),
-    );
+    const findings = modules
+      .filter((module) => !(module in EXCLUDED_MODULES))
+      .flatMap((module) =>
+        collectSourceFiles(join(srcRoot, module))
+          .filter((file) => !ADMIN_ONLY_FILE.test(file))
+          .flatMap((file) => findEnglishOnlyErrorCopy(readFileSync(file, 'utf8'), relative(apiRoot, file))),
+      );
 
     expect(findings.map((f) => `${f.file}:${f.line} ${f.text}`)).toEqual([]);
   });

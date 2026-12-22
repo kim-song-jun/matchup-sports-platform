@@ -110,7 +110,7 @@ export class GameResultStandingsProjectionService {
     if (detail === null || match == null) {
       throw new ConflictException({
         code: 'CANONICAL_MATCH_REQUIRED',
-        message: '이 결과와 연결된 대회 경기를 확인하지 못해 순위에 반영하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
+        message: '이 결과와 연결된 대회 경기를 확인하지 못해 순위에 반영하지 못했어요. 대진을 확인해 주세요.',
       });
     }
     if (
@@ -127,7 +127,7 @@ export class GameResultStandingsProjectionService {
     ) {
       throw new ConflictException({
         code: 'CANONICAL_MATCH_REQUIRED',
-        message: '이 결과와 연결된 대회 경기를 확인하지 못해 순위에 반영하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
+        message: '이 결과와 연결된 대회 경기를 확인하지 못해 순위에 반영하지 못했어요. 대진을 확인해 주세요.',
       });
     }
     if (detail.groupId === null) return;

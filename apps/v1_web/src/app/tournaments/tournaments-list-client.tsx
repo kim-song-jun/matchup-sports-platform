@@ -163,6 +163,8 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 대회·리그가 먼저다(걸러 내지 않고 묶음 순서·묶음 안 순서는 그대로).
   // 이 목록에는 지역 필터가 없다. 기준이 바뀌면(로그인·프로필이 도착하면) 새 기준의 1페이지부터 다시 쌓는다 — 커서는 그 순서의 토큰이다.
   const regionPreference = useListRegionPreference({
+    listId: 'tournaments',
+    viewKey: competitionDiscoveryHref(filters),
     applicable: true,
     noun: activeKind === 'league' ? '리그' : activeKind === 'tournament' ? '대회' : '대회·리그',
   });
@@ -245,7 +247,8 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
 
   // 다음 페이지 요청만 "불러오는 중"이다 — 배경 재검증(isFetching)은 버튼·자동 로딩과 무관하다.
   // 서버 seed 도 placeholder 라 첫 페이지 검증이 끝날 때까지 잠근다(seed 의 낡은 커서를 따라가지 않게).
-  const loadMorePending = !isDesktop && isPlaceholderData;
+  const cardsHeld = regionHold.state === 'on';
+  const loadMorePending = !isDesktop && (isPlaceholderData || cardsHeld);
   // 사용자가 요청하기 전(seed 검증 중)에는 잠그기만 하고 문구는 그대로 둔다.
   const loadMoreRequested = loadMorePending && Boolean(cursor);
   const handleLoadMore = () => {
@@ -260,7 +263,7 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
   });
 
   const handlePageChange = (next: number) => {
-    if (next < 1 || (totalPages > 0 && next > totalPages)) return;
+    if (cardsHeld || next < 1 || (totalPages > 0 && next > totalPages)) return;
     if (next !== page) trackControl('page', { position: next });
     setPageDraft({ query: listQuery, page: next });
     router.replace(tournamentPagePath(new URLSearchParams(listQuery), next), { scroll: false });
@@ -344,7 +347,7 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
                     total={total}
                     limit={TOURNAMENT_LIST_PAGE_SIZE}
                     onPageChange={handlePageChange}
-                    loading={isFetching}
+                    loading={isFetching || cardsHeld}
                     label="대회 목록 페이지"
                   />
                 </div>

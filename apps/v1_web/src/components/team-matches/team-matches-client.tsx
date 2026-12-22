@@ -90,7 +90,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedKind = toTeamMatchKind(searchParams.get('kind'));
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 팀 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 이 목록에는 지역 필터가 없다.
-  const regionPreference = useListRegionPreference({ applicable: true, noun: '팀 매치', viewKey: listViewKey(searchParams) });
+  const regionPreference = useListRegionPreference({ listId: 'team-matches', applicable: true, noun: '팀 매치', viewKey: listViewKey(searchParams) });
   const preferRegionId = regionPreference.preferRegionId;
   const prefer = useMemo(() => (preferRegionId ? { preferRegionId } : undefined), [preferRegionId]);
   // 요약 줄의 '모집 중 N'을 누르면 지금 신청할 수 있는 매치만 본다(서버 recruitingOnly).
@@ -333,7 +333,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   // 다음 페이지 요청만 "불러오는 중"이다 — 15초 배경 폴링(isFetching)은 버튼과 무관하다.
   const loadMorePending = Boolean(cursor) && (query.isPlaceholderData || (cursorPageUnavailable && query.isFetching));
   // seed(placeholder)가 떠 있는 동안에는 첫 페이지 검증 전이라 seed 의 낡은 커서를 따라가지 않게 잠근다.
-  const loadMoreLocked = query.isPlaceholderData;
+  const loadMoreLocked = query.isPlaceholderData || regionHold.state === 'on';
   const handleLoadMore = () => {
     if (loadMorePending || loadMoreLocked) return;
     if (loadMoreError) {

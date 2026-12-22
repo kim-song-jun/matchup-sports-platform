@@ -594,6 +594,8 @@ export function useV1UpdateMyRegion() {
   return useMutation({
     mutationFn: (body: { regionId: string }) => v1Patch<V1MyRegionUpdateResult>('/me/regions', body),
     onSuccess: () => {
+      // 직접 바꾼 지역은 목록에 고정해 둔 순서보다 새롭다.
+      queryClient.removeQueries({ queryKey: v1Keys.listRegionViews() });
       queryClient.invalidateQueries({ queryKey: v1Keys.profile() });
       queryClient.invalidateQueries({ queryKey: v1Keys.settings() });
       queryClient.invalidateQueries({ queryKey: v1Keys.home() });

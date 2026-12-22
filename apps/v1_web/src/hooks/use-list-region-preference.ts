@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useV1MasterRegions, useV1Profile } from '@/hooks/use-v1-api';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
 import { isUnauthenticatedError, retryTransientFailure } from '@/lib/api-client';
@@ -12,10 +13,19 @@ import {
   writeListRegionMemory,
 } from '@/lib/list-region-memory';
 import { listRegionNotice, resolveListRegionPreference, resolveMyTeamRegion, type ListRegionSlot } from '@/lib/list-region-preference';
+import { v1Keys } from '@/lib/query-keys';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import type { ListRegionHoldControl } from './use-list-region-hold';
 
 const notReadYet = () => undefined;
+
+/** 한 화면(필터)에서 카드를 보여 줄 때 쓴 순서 — 늦게 온 답으로 보이는 카드를 다시 섞지 않는다. */
+type PinnedView = {
+  viewKey: string;
+  owner: string | undefined;
+  regionId: string | undefined;
+  slot: ListRegionSlot | undefined;
+};
 
 /** 활동 지역 설정 화면. */
 export const LOCATION_SETTINGS_HREF = '/my/settings/location';
@@ -25,7 +35,9 @@ export const LOCATION_SETTINGS_HREF = '/my/settings/location';
  * 기준은 저장한 활동 지역뿐이다(소속 팀이 있어도 대신하지 않는다). 위치 권한은 쓰지 않고, 비로그인은 프로필을 묻지 않는다.
  * 프로필이 오기 전에는 이 기기의 기억(`lib/list-region-memory.ts`)을 쓴다. 판정 규칙은 `lib/list-region-preference.ts` 하나다.
  */
-export function useListRegionPreference({ applicable, noun, linkRegionId, isContinuation = false, viewKey = '' }: {
+export function useListRegionPreference({ listId, applicable, noun, linkRegionId, isContinuation = false, viewKey }: {
+  /** 화면을 다시 열 때 고정한 순서를 찾는 목록 이름. */
+  listId: 'matches' | 'team-matches' | 'teams' | 'tournaments';
   /** 이 목록에 지금 지역 우선을 걸 수 있는가 — 지역을 직접 고른 목록에는 걸지 않는다. */
   applicable: boolean;
   /** 안내 문구가 부르는 목록의 이름(매치·팀 매치·대회·리그…). */
@@ -33,8 +45,8 @@ export function useListRegionPreference({ applicable, noun, linkRegionId, isCont
   /** 이어 보기 주소가 싣고 온 기준(URL 의 `near`). 없으면 undefined. */
   linkRegionId?: string;
   isContinuation?: boolean;
-  /** 같은 화면 안에서 목록을 가르는 값(필터). 가림이 기본 순서로 풀린 기억은 이 값이 바뀌면 버린다. */
-  viewKey?: string;
+  /** 같은 화면 안에서 목록을 가르는 값(필터). 고정한 순서는 이 값이 바뀌면 버린다. */
+  viewKey: string;
 }) {
   const regions = useV1MasterRegions();
   const authMe = useV1AuthMe({ enabled: true, retry: retryTransientFailure });
@@ -56,9 +68,19 @@ export function useListRegionPreference({ applicable, noun, linkRegionId, isCont
   // '지역 없음'은 화면을 열 때의 기억으로 가른다 — 카드를 보여 준 뒤에 새로 적힌 값으로 가림을 바꾸지 않는다.
   const [memoryAtOpen, setMemoryAtOpen] = useState(memory);
   if (memoryAtOpen === undefined && memory !== undefined) setMemoryAtOpen(memory);
-  // 시간 초과·실패로 기본 순서를 보여 준 목록. 늦게 온 답으로 다시 섞지 않는다.
-  const [givenUp, setGivenUp] = useState<{ viewKey: string; slot: ListRegionSlot | undefined } | null>(null);
-
+  // 문서의 첫 화면(서버 HTML 을 그린 화면)만 첫 페인트 전 시계를 따른다. 필터를 바꾼 뒤는 새 화면이다.
+  const [firstViewKey] = useState(viewKey);
+  const [leftFirstView, setLeftFirstView] = useState(false);
+  if (!leftFirstView && viewKey !== firstViewKey) setLeftFirstView(true);
+  // 상세에 다녀와도 같은 순서여야 더 보기 누적분이 남는다 — 커서 snapshot 처럼 메모리 캐시에 둔다(계정 전환 clear·GC 를 따른다).
+  const queryClient = useQueryClient();
+  const [pin, setPin] = useState<PinnedView | null>(
+    () => queryClient.getQueryData<PinnedView>(v1Keys.listRegionView(listId)) ?? null,
+  );
+  useEffect(() => {
+    if (pin) queryClient.setQueryData(v1Keys.listRegionView(listId), pin);
+    else queryClient.removeQueries({ queryKey: v1Keys.listRegionView(listId), exact: true });
+  }, [pin, listId, queryClient]);
   const otherAccount = Boolean(memory && userId && memory.userId !== userId);
   // 프로필과 지역 목록을 모두 받았는데도 모르는 지역이면 옛 기억도 믿을 수 없다. 조회 중·실패는 해당하지 않는다.
   const regionMissing = signedIn && live.status === 'unknown'
@@ -87,34 +109,40 @@ export function useListRegionPreference({ applicable, noun, linkRegionId, isCont
     profileFailed: profile.isError,
   });
   const preference = resolveListRegionPreference({ applicable, signedIn: regionSignedIn, linkRegionId, isContinuation, myRegion, master });
-  const liveNotice = listRegionNotice(preference, LOCATION_SETTINGS_HREF, noun);
-  const stayDefault = givenUp?.viewKey === viewKey && !signedOut;
-  const notice = stayDefault ? givenUp.slot : liveNotice;
+  const orderable = applicable && !isContinuation && !linkRegionId;
+  const owner = userId ?? memory?.userId;
+  const pinStale = pin !== null
+    && (pin.viewKey !== viewKey || signedOut || Boolean(pin.owner && owner && pin.owner !== owner));
+  if (pinStale) setPin(null);
+  const pinned = pin && !pinStale && orderable ? pin : null;
+  const notice = pinned ? pinned.slot : listRegionNotice(preference, LOCATION_SETTINGS_HREF, noun);
   // 기억을 읽기 전(서버 HTML·첫 렌더)에는 안내가 붙을 수 있는 목록에 자리만 둔다. 보일지는 CSS 가 정한다.
   const reserve = memory === undefined && applicable && !isContinuation && !linkRegionId;
   const slot: ListRegionSlot | undefined = notice ?? (reserve ? 'reserve' : undefined);
-  const preferRegionId = !stayDefault && preference.status === 'ready' ? preference.regionId : undefined;
-  const orderable = applicable && !isContinuation && !linkRegionId;
-  const candidate = orderable && memory !== undefined && !stayDefault && !signedOut
-    && memoryAtOpen?.status !== 'none' && hasStoredV1Session();
+  const liveRegionId = preference.status === 'ready' ? preference.regionId : undefined;
+  const preferRegionId = pinned ? pinned.regionId : liveRegionId;
+  const candidate = orderable && memory !== undefined && !pinned && !signedOut
+    && (memoryAtOpen ?? memory)?.status !== 'none' && hasStoredV1Session();
   // 끝내 지역을 알 수 없는 경우 — 기다리지 않는다.
   const failed = (authMe.isError && !userId)
     || (signedIn && preference.status !== 'ready' && (profile.isError || regions.isError || regionMissing));
-  // 기억은 임시값이다 — 실제 답까지 받아야 순서가 정해진 것이라, 보여 준 뒤에 다른 지역으로 바뀌지 않는다.
-  const unresolved = authMe.isPending || (signedIn && profile.isPending) || regions.isPending || preference.status === 'pending';
+  // 계정 확인이 기억의 주인과 맞으면 프로필을 기다리지 않는다. 기억이 없거나 다른 계정의 것이면 실제 답이 있어야 한다.
+  const ownMemory = memory?.status === 'ready' && memory.userId === userId && memory.provinceId === liveRegionId;
+  const answered = !authMe.isPending && !(signedIn && profile.isPending) && !regions.isPending;
+  const pinView = (regionId: string | undefined, shown: ListRegionSlot | undefined) =>
+    setPin({ viewKey, owner, regionId, slot: shown });
   const hold: ListRegionHoldControl = {
+    viewKey,
     orderable,
     candidate,
     failed,
-    unresolved,
+    orderKnown: preference.status !== 'pending' && (ownMemory || answered),
     hydrated: memory !== undefined,
-    hydrating,
+    firstView: hydrating && !leftFirstView,
     preferRegionId,
     linkRegionId,
-    giveUp: () => setGivenUp({
-      viewKey,
-      slot: typeof slot === 'object' && !slot.link ? { ...slot, hidden: true } : slot,
-    }),
+    settle: () => pinView(preferRegionId, slot),
+    giveUp: () => pinView(undefined, typeof slot === 'object' && !slot.link ? { ...slot, hidden: true } : slot),
   };
   return {
     preferRegionId,

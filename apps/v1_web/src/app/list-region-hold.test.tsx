@@ -17,9 +17,10 @@ import { TEAM_LIST_SEED_PATH } from '@/lib/public-list-seed';
 import { createV1QueryClient } from '@/lib/query-client';
 import { TournamentsListPageClient } from './tournaments/tournaments-list-client';
 
+const url = vi.hoisted(() => ({ search: '' }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/teams',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(url.search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
 }));
 
@@ -33,16 +34,19 @@ const item = (title: string) => ({
   hostTeam: { id: 'team-1', name: title }, startsAt: '2030-01-02T10:00:00.000Z', memberCount: 5,
   participantCount: 3, capacity: 10,
 });
-const pageOf = (title: string) => ({
+const pageOf = (title: string, nextCursor: string | null = null) => ({
   items: [item(title)],
-  pageInfo: { nextCursor: null, hasNext: false, totalCount: 1, total: 1, totalPages: 1, page: 1 },
+  pageInfo: { nextCursor, hasNext: nextCursor !== null, totalCount: 1, total: 1, totalPages: 1, page: 1 },
 });
 const regions = [
   { id: 'r-seoul', name: '서울', parentId: null, children: [{ id: 'r-mapo', name: '마포구' }] },
   { id: 'r-gg', name: '경기', parentId: null, children: [] },
 ];
 
-const seed = <T,>(query: string) => ({ query, page: pageOf(DEFAULT), sports: [sport], fetchedAt: Date.now() }) as T;
+const NEXT = '다음 페이지 카드';
+/** 기본 순서 첫 페이지에 다음 페이지가 있는가. */
+let nextCursor: string | null = null;
+const seed = <T,>(query: string) => ({ query, page: pageOf(DEFAULT, nextCursor), sports: [sport], fetchedAt: Date.now() }) as T;
 const tournamentFilters = readCompetitionDiscovery(new URLSearchParams(), 'all');
 
 const LISTS: Array<[string, () => ReactElement]> = [
@@ -52,6 +56,7 @@ const LISTS: Array<[string, () => ReactElement]> = [
   ['/team-matches', () => <TeamMatchListPageClient seed={seed('/team-matches')} />],
 ];
 const TEAMS = LISTS[1][1];
+const MATCHES = LISTS[2][1];
 
 const reply = (data: unknown) => new Response(JSON.stringify({ status: 'success', data }), { status: 200 });
 const fail = (statusCode: number, code: string) =>
@@ -103,6 +108,28 @@ async function open(ui: () => ReactElement) {
   return { html, recoverable };
 }
 
+/** 같은 화면에서 주소(필터)만 바뀐다. */
+async function navigate(search: string, ui: () => ReactElement) {
+  url.search = search;
+  await act(async () => { root!.render(wrap(ui)); });
+  await settle();
+}
+
+/** 상세에 다녀온 것처럼 같은 캐시로 다시 그린다. */
+async function reopen(ui: () => ReactElement) {
+  await close();
+  container.innerHTML = '';
+  await act(async () => {
+    root = createRoot(container);
+    root.render(wrap(ui));
+  });
+  await settle();
+}
+
+const notice = () => container.querySelector<HTMLElement>('p.tm-list-region-notice:not(.tm-list-region-reserve)');
+const rememberSeoul = (userId = 'u1') =>
+  writeListRegionMemory({ userId, status: 'ready', provinceId: 'r-seoul', provinceName: '서울' });
+
 async function close() {
   await act(async () => { root?.unmount(); });
   root = undefined;
@@ -118,6 +145,8 @@ beforeEach(() => {
   container = document.body.appendChild(document.createElement('div'));
   requested = [];
   seen = [];
+  nextCursor = null;
+  url.search = '';
   regionList = deferred();
   authMe = async () => reply({ user: { id: 'u1' } });
   profile = async () => reply({ profile: {}, sports: [], regions: [{ regionId: 'r-mapo', primary: true }] });
@@ -130,7 +159,8 @@ beforeEach(() => {
     if (path === '/master/sports') return reply({ sports: [sport] });
     if (path.startsWith('/me/') || path.includes('promo=') || path.startsWith('/teams/recruiting')) return reply({ items: [], pageInfo: { hasNext: false } });
     if (path.includes('preferRegionId=')) return (await regionList.promise).clone();
-    return reply(pageOf(DEFAULT));
+    if (path.includes('cursor=')) return reply(pageOf(NEXT));
+    return reply(pageOf(DEFAULT, nextCursor));
   }));
 });
 
@@ -249,5 +279,103 @@ describe('가리지 않는 경우와 바로 푸는 경우', () => {
 
     expect(states).not.toContain('on');
     expect(content()).toContain(REGION);
+  });
+});
+
+describe.each(LISTS)('%s 의 더 보기', (_path, ui) => {
+  it('가리는 동안에는 누를 수 없다', async () => {
+    nextCursor = 'c1';
+    rememberSeoul();
+    await open(ui);
+
+    expect(holdState()).toBe('on');
+    expect(container.querySelector<HTMLButtonElement>('button.tm-load-more')?.disabled).toBe(true);
+  });
+});
+
+describe('한 번 보여 준 뒤와 다음 화면', () => {
+  it('지역 필터로 연 문서에서 3초 뒤에 필터를 풀어도 내 지역 순서가 적용된다', async () => {
+    url.search = 'regionId=r-gg';
+    rememberSeoul();
+    await open(MATCHES);
+    document.documentElement.setAttribute('data-list-hold-released', '1');
+    await tick(3000);
+
+    await navigate('', MATCHES);
+    expect(holdState()).toBe('on');
+    regionList.resolve(reply(pageOf(REGION)));
+    await settle();
+
+    expect(holdState()).toBe('off');
+    expect(content()).toContain(REGION);
+    expect(notice()?.textContent).toContain('서울');
+    expect(notice()?.style.visibility).not.toBe('hidden');
+  });
+
+  it('시간 초과로 기본 순서가 된 것은 필터를 바꾸면 버린다', async () => {
+    rememberSeoul();
+    await open(MATCHES);
+    await tick(3000);
+    await settle();
+    requested = [];
+
+    await navigate('sportId=sport-futsal', MATCHES);
+
+    expect(listRequests().some((path) => path.includes('sportId=sport-futsal'))).toBe(true);
+  });
+
+  it('계정과 목록이 확인되면 프로필을 기다리지 않고, 늦게 온 다른 지역으로 섞지 않는다', async () => {
+    rememberSeoul();
+    const late = deferred();
+    profile = async () => late.promise;
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(TEAMS);
+
+    expect(holdState()).toBe('off');
+    expect(seen).toEqual([REGION]);
+
+    requested = [];
+    late.resolve(reply({ profile: {}, sports: [], regions: [{ regionId: 'r-gg', primary: true }] }));
+    await settle();
+
+    expect(listRequests().filter((path) => path.includes('preferRegionId=r-gg'))).toEqual([]);
+    expect(notice()?.textContent).toContain('서울');
+    expect(window.localStorage.getItem('teameet.list.region')).toContain('r-gg');
+  });
+
+  it('다른 계정의 기억으로 받은 목록은 실제 답이 올 때까지 보여 주지 않는다', async () => {
+    rememberSeoul('u0');
+    const late = deferred();
+    profile = async () => late.promise;
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(TEAMS);
+
+    expect(holdState()).toBe('on');
+    expect(seen).toEqual([]);
+
+    late.resolve(reply({ profile: {}, sports: [], regions: [{ regionId: 'r-gg', primary: true }] }));
+    await settle();
+
+    expect(holdState()).toBe('off');
+    expect(notice()?.textContent).toContain('경기');
+  });
+
+  it('상세에 다녀와도 기본 순서와 더 본 목록이 그대로다', async () => {
+    nextCursor = 'c1';
+    rememberSeoul();
+    await open(MATCHES);
+    await tick(3000);
+    await settle();
+    await act(async () => { container.querySelector<HTMLButtonElement>('button.tm-load-more')!.click(); });
+    await settle();
+    expect(content()).toContain(NEXT);
+
+    requested = [];
+    await reopen(MATCHES);
+
+    expect(holdState()).toBe('off');
+    expect(content()).toContain(DEFAULT);
+    expect(content()).toContain(NEXT);
+    expect(listRequests()).toEqual([]);
   });
 });

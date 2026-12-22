@@ -116,6 +116,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   const sports = useV1MasterSports({ seed: seed?.sports });
   // 활동 많은순에서는 내 지역 팀을 앞 무리로 올린다(걸러 내지 않는다). 판정은 다른 목록과 같은 훅이다.
   const { preferRegionId, hold, notice: regionPriorityNotice, myRegion, authMe, signedIn, profile, regions } = useListRegionPreference({
+    listId: 'teams',
     applicable: selectedSort === '' && !selectedRegionId,
     noun: '팀',
     linkRegionId: urlNear,
@@ -321,12 +322,12 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     hasNextPage,
     loadMoreHref,
     isFetchingNextPage: query.isFetchingNextPage,
-    loadMoreLocked,
+    loadMoreLocked: loadMoreLocked || regionHold.state === 'on',
     loadMoreBusy: query.isFetching || query.isPlaceholderData,
     loadMoreError,
     onLoadMore: () => {
       // Infinite queries share one fetch: append must not cancel seed validation or a background refresh.
-      if (query.isFetching || query.isPlaceholderData) return;
+      if (regionHold.state === 'on' || query.isFetching || query.isPlaceholderData) return;
       void query.fetchNextPage();
     },
     summary: {

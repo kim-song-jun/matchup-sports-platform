@@ -125,7 +125,8 @@ describe('/tournaments 목록 — 흐리게 하고 번호를 잠그는 때', () 
   });
 
   it('폰에서 다음 카드를 이어 받는 동안에는 이미 보이는 카드를 흐리게 하지 않는다', () => {
-    Object.assign(state, { desktop: false, isFetching: true, isPlaceholderData: true });
+    // 폰은 주소의 페이지 번호를 쓰지 않고, 커서 응답에는 페이지 번호가 없다.
+    Object.assign(state, { desktop: false, search: 'page=3', isFetching: true, isPlaceholderData: true, shownPage: undefined });
     render(<TournamentsPage />);
 
     expect(grid()).not.toHaveAttribute('aria-busy');

@@ -23,7 +23,7 @@ export function useCompetitionDiscovery(
     queryFn: () => v1Get<CompetitionDiscoveryPage>('/tournaments', { ...params, withTotal: 'true' }),
     ...serverSeed,
     placeholderData: (previous, previousQuery) => listStandIn(previous, previousQuery?.queryKey, params, seed, { defaultOrder }),
-    // 시각 기반 마감·정원 정보를 다시 확인한다. 창 복귀 시에도 기본 refetch가 동작한다.
+    // 시각 기반 마감·정원 정보를 다시 확인한다. 창 복귀 재요청은 전역에서 꺼 두어 이 주기만 새로 받는다.
     refetchInterval: 30_000,
   });
 }

@@ -6119,6 +6119,35 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   visibility: hidden;
 }
 
+.tm-competition-card-header {
+  container: competition-card-header / inline-size;
+}
+
+.tm-competition-card-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+
+.tm-competition-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 2열 태블릿·320 폰: 배지가 옆에 서면 제목 폭이 85px 까지 줄어든다. DOM 순서는 제목이 먼저다. */
+@container competition-card-header (max-width: 263px) {
+  .tm-competition-card-title-row {
+    flex-direction: column-reverse;
+    gap: var(--spacing-1);
+  }
+
+  .tm-competition-card-title {
+    flex: none;
+    width: 100%;
+  }
+}
+
 /* 카드 안 스켈레톤 — 다크에서 --grey100 은 카드 면과 같은 색이라 한 단계 진한 값을 쓴다. */
 .tm-skeleton.tm-list-skeleton-bar {
   background: var(--grey200);

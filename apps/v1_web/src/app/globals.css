@@ -5578,6 +5578,24 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   flex-basis: 100%;
 }
 
+/* 「내 팀」 줄 자리 — 칸(폭·높이·여백)은 실제 줄과 같은 .tm-my-team-row > .tm-my-team-chip 이 정하므로 여기서 크기를 다시 정하지 않는다.
+ * 지난 방문에 줄이 없었다면 자리를 잡지 않는다 — 속성은 첫 페인트 전 인라인 스크립트가 붙인다(lib/teams-my-teams-hint.ts). */
+.tm-my-team-title-skeleton {
+  display: inline-block;
+  vertical-align: middle;
+  width: 56px;
+  height: 0.8em;
+  border-radius: var(--radius-tight);
+}
+
+.tm-my-team-chip-skeleton {
+  border-color: transparent;
+}
+
+html:not([data-teams-my-teams="1"]) .tm-my-team-reserve {
+  display: none;
+}
+
 /* 팀원 모집 중 — /teams 가로 줄(작은 세로 타일)과 /teams/recruiting 목록 카드. */
 .tm-recruit-strip-head {
   display: flex;
@@ -5595,15 +5613,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-recruit-strip-title-skeleton {
   width: 120px;
   height: 20px;
-  border-radius: var(--radius-tight);
-}
-
-.tm-recruit-strip-sub-skeleton {
-  display: inline-block;
-  vertical-align: middle;
-  width: 140px;
-  max-width: 100%;
-  height: 0.8em;
   border-radius: var(--radius-tight);
 }
 

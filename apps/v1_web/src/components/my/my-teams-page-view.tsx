@@ -79,7 +79,8 @@ function MyTeamCard({ team, records }: { team: MyTeam; records: MyTeamsViewModel
         </div>
         <ChevronRightIcon size={17} stroke="var(--text-caption)" strokeWidth={2} />
       </Link>
-      {records ? <MyTeamRecordStrip line={records.byTeamId.get(team.id)} loading={records.loading} userId={records.userId} teamId={team.id} /> : null}
+      {/* key: 스켈레톤 div 를 빈 기록 줄 div 로 재사용하면 펄스 애니메이션이 빠지는 순간 Chrome 이 줄 전체를 이동으로 센다. */}
+      {records ? <MyTeamRecordStrip key={records.loading ? 'loading' : 'ready'} line={records.byTeamId.get(team.id)} loading={records.loading} userId={records.userId} teamId={team.id} /> : null}
     </div>
   );
 }

@@ -154,13 +154,13 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
               ))}
             </div>
           </section>
-        ) : null}
+        ) : model.myTeamsPlaceholder ? <TeamMyTeamsReserve /> : null}
         <div className="tm-sport-chip-row" role="group" aria-label="종목 필터">{model.chips.map((chip) => chip.href ? <Link key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} href={chip.href} aria-current={chip.active ? 'page' : undefined} {...gaClick('sport_chip', { option: chip.sportKey })}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</Link> : <button key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={chip.active}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</button>)}</div>
         {/* 2026-12 사용자 확정: 목록 머리의 회색 요약 바(제목 + 팀 수)를 없앴다 — 종목 칩이 이미 개수를 보여 주고,
             눈에 보이는 제목은 /matches·/team-matches 와 달리 팀 목록만 뺐다. 화면의 유일한 헤딩이라 화면 읽기용으로만 남긴다.
             태블릿(768~1023)에서도 모바일과 같은 하단 "+ 팀 만들기" 버튼을 쓴다(요약 바 안 인라인 버튼은 바와 함께 없앴다). */}
         <h2 className="sr-only">{model.summary.scope}</h2>
-        {model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : model.recruitingStripPlaceholder ? <TeamRecruitingStripSkeleton recommended={model.recruitingStripPlaceholder.recommended} /> : null}
+        {model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : model.recruitingStripPlaceholder ? <TeamRecruitingStripSkeleton /> : null}
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {model.listLoading ? (
           <TeamListSkeleton />
@@ -213,6 +213,21 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
       </div>
       {model.filterSheet?.open ? <TeamFilterSheet model={model} /> : null}
     </>
+  );
+}
+
+/**
+ * 「내 팀」 줄이 도착하기 전의 자리 — 실제 줄(`<section className="tm-my-team-section">`)과 같은 클래스 구조라 같은 칸이 된다.
+ * 칩은 `.tm-my-team-chip` 을 그대로 써서 높이·여백이 실제 칩과 어긋나지 않는다. 지난 방문에 줄이 없었다면 `<html>` 속성이 숨긴다(`lib/teams-my-teams-hint.ts`).
+ */
+function TeamMyTeamsReserve() {
+  return (
+    <div className="tm-my-team-section tm-my-team-reserve" aria-hidden="true">
+      <div className="tm-text-body-lg"><span className="tm-skeleton tm-my-team-title-skeleton" /></div>
+      <div className="tm-my-team-row">
+        <div className="tm-my-team-chip tm-my-team-chip-skeleton tm-skeleton" />
+      </div>
+    </div>
   );
 }
 

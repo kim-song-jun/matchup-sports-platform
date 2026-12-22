@@ -61,6 +61,7 @@ import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unava
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
 import { buildTeamRecruitStrip, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
+import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
 import { applyRecruitStripAttribute, recruitStripSportKey, writeRecruitStripMemory } from '@/lib/teams-recruit-strip-hint';
 import { buildCoverOnlyUpdatePayload } from './teams-form-client';
 import { TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
@@ -122,8 +123,16 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     saved: signedIn ? profile.data?.regions : undefined,
     master: regions.data ?? [],
   });
-  // 목록 맨 위 "내 팀" 줄 — 검색·필터·이어 보기 중에는 결과를 좁힌 화면이라 내 팀 줄을 걷는다.
+  // 목록 맨 위 줄(내 팀 · 팀원 모집 중) — 검색·필터·이어 보기 중에는 결과를 좁힌 화면이라 걷는다.
+  const topRowsApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
   const myTeamsQuery = useV1MyTeams(undefined, { enabled: signedIn });
+  const myTeamList = normalizeMyTeamsResponse(myTeamsQuery.data);
+  // 속한 팀이 있었는지 기억해 다음 방문이 「내 팀」 줄 자리를 첫 페인트부터 잡게 한다(lib/teams-my-teams-hint.ts). 답이 온 뒤에만 쓴다.
+  const myTeamsAnswered = signedIn && myTeamsQuery.isSuccess;
+  const hasMyTeams = myTeamList.length > 0;
+  useEffect(() => {
+    if (myTeamsAnswered) writeTeamsMyTeamsMemory(hasMyTeams);
+  }, [myTeamsAnswered, hasMyTeams]);
   // 활동 많은순에서는 내 지역 팀을 앞 무리로 올린다(걸러 내지 않는다). 기준은 저장한 활동 지역뿐이고, 없으면 소속 팀이 있어도 기본 순서다.
   const regionPreference = resolveListRegionPreference({
     applicable: selectedSort === '' && !selectedRegionId,
@@ -134,9 +143,8 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     master: regions.data ?? [],
   });
   const preferRegionId = regionPreference.status === 'ready' ? regionPreference.regionId : undefined;
-  // '팀원 모집 중' 가로 줄 — 내 팀 줄과 같은 때(검색·필터·이어 보기가 아닐 때)만 싣는다. 고른 종목을 따르고,
-  // 추천 → 내 지역 → 최근 시작 순서다. 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
-  const recruitingStripApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
+  // '팀원 모집 중' 가로 줄 — 고른 종목을 따르고, 추천 → 내 지역 → 최근 시작 순서다.
+  // 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
   const recruitingPrefs = recruitingPreferences({
     profileSports: signedIn ? profile.data?.sports : undefined,
     birthDate: signedIn ? profile.data?.profile?.birthDate : undefined,
@@ -151,23 +159,19 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     preferRegionId: recruitingPrefs.preferRegionId,
     limit: RECRUITING_STRIP_LIMIT,
   }, {
-    enabled: recruitingStripApplicable && !recruitingPreferencesLoading({
+    enabled: topRowsApplicable && !recruitingPreferencesLoading({
       authPending: authMe.isPending,
       signedIn,
       profilePending: profile.isPending,
       regionsPending: regions.isPending,
     }),
   });
-  const recruitingStrip = recruitingStripApplicable
+  const recruitingStrip = topRowsApplicable
     ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], selectedSportId)
     : undefined;
-  // 추천 안내 줄(「추천 팀부터 보여 줘요」)은 내 정보로 추천이 붙을 수 있는 로그인한 사람에게만 붙는다.
-  const recommendable = signedIn && Boolean(
-    recruitingPrefs.preferPositions || recruitingPrefs.preferSportIds || recruitingPrefs.preferAgeGroup || recruitingPrefs.preferRegionId,
-  );
   // 비어 있었는지 종목별로 기억해 다음 방문이 빈 자리를 잡지 않게 한다. keepPreviousData 가 이전 종목의 답을 들고 있는 동안은 쓰지 않는다.
   const recruitSportKey = recruitStripSportKey(selectedSportId);
-  const recruitingAnswered = recruitingStripApplicable && recruitingQuery.isSuccess && !recruitingQuery.isPlaceholderData;
+  const recruitingAnswered = topRowsApplicable && recruitingQuery.isSuccess && !recruitingQuery.isPlaceholderData;
   const recruitingPresent = Boolean(recruitingStrip);
   useLayoutEffect(() => {
     applyRecruitStripAttribute(recruitSportKey);
@@ -296,8 +300,8 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     ...base,
     query: submittedQuery,
     filterCount: activeFilterCount,
-    myTeams: activeFilterCount === 0 && !submittedQuery && !initialCursor
-      ? normalizeMyTeamsResponse(myTeamsQuery.data).map((team) => ({
+    myTeams: topRowsApplicable
+      ? myTeamList.map((team) => ({
         id: team.teamId,
         name: team.name,
         logoUrl: team.logoUrl,
@@ -305,8 +309,9 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
         roleLabel: teamRoleLabel(team.role) ?? '멤버',
       }))
       : undefined,
+    myTeamsPlaceholder: topRowsApplicable && (authMe.isPending || (signedIn && myTeamsQuery.isPending)),
     recruitingStrip,
-    recruitingStripPlaceholder: recruitingStripApplicable && recruitingQuery.isPending ? { recommended: recommendable } : undefined,
+    recruitingStripPlaceholder: topRowsApplicable && recruitingQuery.isPending,
     search: searchModel,
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
     filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),

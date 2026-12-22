@@ -26,7 +26,7 @@ import type { HomeViewModel } from './home.types';
  *   `hasResponded` 를 본다.
  *
  * 배너 안에 내 기록 한 줄을 보여 주므로(무엇이 공개되는지 모르는 동의를 막는다) 그 조회가 끝난 뒤에
- * 뜬다. 조회가 실패해도 배너는 기록 한 줄 없이 뜬다.
+ * 뜬다. 조회가 실패해도 배너는 기록 한 줄 없이 뜬다. 뜰지 아직 모르는 동안은 `pending` 이다.
  */
 export function useRecordConsentNudge({
   enabled,
@@ -40,7 +40,7 @@ export function useRecordConsentNudge({
   onGranted?: () => void;
   /** 「공개 안 함」이 저장된 직후. 위와 같은 이유로 배너 밖에서 띄운다. */
   onDeclined?: () => void;
-}): HomeViewModel['recordConsentNudge'] {
+}): { nudge: HomeViewModel['recordConsentNudge']; pending: boolean } {
   // /me/* 라 손님은 부르지 않는다(401).
   const consent = useV1RecordConsent({ enabled });
   const updateConsent = useV1UpdateRecordConsent();
@@ -66,11 +66,14 @@ export function useRecordConsentNudge({
     shouldShowRecordConsentNudge(userId, pendingCount);
 
   const records = usePublicUserRecords(visible && userId !== null ? userId : '');
-  if (!visible || userId === null || !(records.isSuccess || records.isError)) return undefined;
+  const recordsSettled = records.isSuccess || records.isError;
+  if (!visible || userId === null || !recordsSettled) {
+    return { nudge: undefined, pending: enabled && (!mounted || consent.isPending || (visible && !recordsSettled)) };
+  }
 
   const firstPage = records.data?.pages[0];
   const latest = firstPage?.items[0];
-  return {
+  const nudge: HomeViewModel['recordConsentNudge'] = {
     pendingCount,
     latestRecord: latest === undefined ? undefined : describePendingRecord(latest),
     mentionsRanking: firstPage !== undefined && appearsInRanking(firstPage.summary),
@@ -101,4 +104,5 @@ export function useRecordConsentNudge({
       setDismissedAt(pendingCount);
     },
   };
+  return { nudge, pending: false };
 }

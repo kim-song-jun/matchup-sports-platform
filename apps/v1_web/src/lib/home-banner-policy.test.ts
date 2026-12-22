@@ -71,6 +71,22 @@ describe('홈 배너 표시 정책 (A안)', () => {
     expect(decideHomeBanners({ ...none, teamInvitation: true, pendingReviews: true }).nudge).toBe('teamInvitation');
   });
 
+  it('앞선 후보의 답이 아직이면 고르지 않는다 — 먼저 온 뒤 순위 카드를 그렸다가 바꾸지 않게', () => {
+    expect(decideHomeBanners({ ...none, recordConsent: 'unknown', pendingReviews: true })).toEqual({
+      showPhoneVerify: false,
+      nudge: 'undecided',
+      deferred: ['pendingReviews'],
+    });
+    expect(decideHomeBanners({ ...none, pendingReviews: 'unknown' }).nudge).toBe('undecided');
+    // 차단성 배너는 유도 배너의 답을 기다리지 않는다.
+    expect(decideHomeBanners({ ...none, phoneVerify: true, pendingReviews: 'unknown' }).showPhoneVerify).toBe(true);
+  });
+
+  it('앞선 후보가 있다고 정해졌으면 뒤 순위의 답을 기다리지 않는다', () => {
+    expect(decideHomeBanners({ ...none, joinRequests: true, recordConsent: 'unknown', pendingReviews: 'unknown' }).nudge).toBe('joinRequests');
+    expect(decideHomeBanners({ ...none, recordConsent: true, pendingReviews: 'unknown' }).nudge).toBe('recordConsent');
+  });
+
   it('밀린 배너는 조건이 유지되면 다음 방문에 자리를 얻는다 (앞의 것이 해소된 뒤)', () => {
     // 기록 공개를 켜서 조건이 사라진 다음 방문.
     const after = decideHomeBanners({ ...none, recordConsent: false, pendingReviews: true });

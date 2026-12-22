@@ -19,7 +19,7 @@ vi.mock('./use-record-consent-nudge', () => ({
   useRecordConsentNudge: (options: { onGranted?: () => void; onDeclined?: () => void }) => {
     nudge.onGranted = options.onGranted;
     nudge.onDeclined = options.onDeclined;
-    return undefined;
+    return { nudge: undefined, pending: false };
   },
 }));
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => {

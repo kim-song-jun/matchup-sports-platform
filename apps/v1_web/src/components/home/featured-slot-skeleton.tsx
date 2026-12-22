@@ -21,9 +21,9 @@ import { Card } from '@/components/v1-ui/primitives';
  * `aria-hidden` 서브트리다 — "불러오는 중"은 바깥 블록(`.tm-home-featured-block`)의 `aria-busy`
  * 가 알린다. 여기 안쪽에 무엇을 달아도 보조기기에 닿지 않는다.
  */
-export function FeaturedSlotSkeleton({ eyebrow, title }: { eyebrow: string; title: string }) {
+export function FeaturedSlotSkeleton({ eyebrow, title, className = '' }: { eyebrow: string; title: string; className?: string }) {
   return (
-    <div className="tm-featured-link tm-featured-skeleton" aria-hidden="true">
+    <div className={`tm-featured-link tm-featured-skeleton ${className}`.trim()} aria-hidden="true">
       <Card pad={0} className="tm-featured-card" style={{ overflow: 'hidden' }}>
         <div
           className="tm-featured-media"

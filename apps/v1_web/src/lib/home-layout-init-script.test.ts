@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOME_FEATURED_HOLD_MAX_MS, HOME_HOLD_RELEASED_ATTRIBUTE, HOME_LAYOUT_MEMORY_KEY, writeHomeTopCardsMemory } from './home-layout-hint';
+import { HOME_FEATURED_HOLD_MAX_MS, HOME_HEIGHT_BLOCKS, HOME_HOLD_RELEASED_ATTRIBUTE, HOME_LAYOUT_MEMORY_KEY, writeHomeBlockHeight, writeHomeTopCardsMemory } from './home-layout-hint';
 import { HOME_LAYOUT_INIT_SCRIPT } from './home-layout-init-script';
 import { clearStoredV1Session, saveStoredV1Session, V1_SESSION_HINT_KEY, V1_USER_ID_KEY } from './session-storage';
 
@@ -209,18 +209,18 @@ describe('writeHomeTopCardsMemory — 쓰는 곳이 둘이라 넘긴 칸만 바�
     writeHomeTopCardsMemory({ nextGame: false, pendingReviews: 'single' });
     writeHomeTopCardsMemory({ featured: false });
     writeHomeTopCardsMemory({ chatRooms: 1 });
-    expect(stored()).toEqual({ nextGame: false, pendingReviews: 'single', featured: false, chatRooms: 1 });
+    expect(stored()).toEqual({ nextGame: false, pendingReviews: 'single', featured: false, chatRooms: 1, featuredMatch: true, heights: {} });
     expect(html.getAttribute('data-home-chat')).toBe('1');
 
     writeHomeTopCardsMemory({ nextGame: true, pendingReviews: null });
-    expect(stored()).toEqual({ nextGame: true, pendingReviews: null, featured: false, chatRooms: 1 });
+    expect(stored()).toEqual({ nextGame: true, pendingReviews: null, featured: false, chatRooms: 1, featuredMatch: true, heights: {} });
     expect(html.getAttribute('data-home-featured')).toBe('0');
   });
 
   it('맨 위 카드만 써도 추천은 모름으로 남는다 — 추천이 정해지기 전에 「없음」이 저장되지 않는다', () => {
     writeHomeTopCardsMemory({ nextGame: false, pendingReviews: null });
 
-    expect(stored()).toEqual({ nextGame: false, pendingReviews: null, featured: null, chatRooms: 3 });
+    expect(stored()).toEqual({ nextGame: false, pendingReviews: null, featured: null, chatRooms: 3, featuredMatch: true, heights: {} });
     expect(html.getAttribute('data-home-featured')).toBe('unknown');
     expect(runInitScript()).toMatchObject({ next: '0', featured: 'unknown' });
 
@@ -235,6 +235,90 @@ describe('writeHomeTopCardsMemory — 쓰는 곳이 둘이라 넘긴 칸만 바�
 
     writeHomeTopCardsMemory({ featured: false });
 
-    expect(stored()).toEqual({ nextGame: true, pendingReviews: 'double', featured: false, chatRooms: 3 });
+    expect(stored()).toEqual({ nextGame: true, pendingReviews: 'double', featured: false, chatRooms: 3, featuredMatch: true, heights: {} });
+  });
+});
+
+describe('추천 첫 칸(개인 매치) 기억', () => {
+  const matchSlot = (memory: Record<string, unknown>) => {
+    window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({ nextGame: true, pendingReviews: null, ...memory }));
+    runInitScript();
+    return html.getAttribute('data-home-match');
+  };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('없었다고 기억한 계정만 첫 칸을 비우고, 칸이 없는 예전 기억이나 쓸 수 없는 값은 지금처럼 잡아 둔다', () => {
+    expect(matchSlot({ featured: true, featuredMatch: false })).toBe('0');
+    expect(matchSlot({ featured: true, featuredMatch: true })).toBe('1');
+    expect(matchSlot({ featured: true })).toBe('1');
+    expect(matchSlot({ featured: true, featuredMatch: 'no' })).toBe('1');
+  });
+
+  it('로그아웃하면 다음 사람이 앞사람의 첫 칸 기억을 물려받지 않는다', () => {
+    saveStoredV1Session({ userId: 'user-1' });
+    writeHomeTopCardsMemory({ featuredMatch: false });
+    expect(html.getAttribute('data-home-match')).toBe('0');
+
+    clearStoredV1Session();
+    expect(html.getAttribute('data-home-match')).toBe('1');
+  });
+});
+
+describe('블록 높이 기억 — 같은 창 폭의 로그인한 사람에게만 첫 페인트부터 쓴다', () => {
+  const heightVars = () =>
+    Object.fromEntries(HOME_HEIGHT_BLOCKS.map((block) => [block, html.style.getPropertyValue(`--tm-home-height-${block}`)]).filter(([, value]) => value !== ''));
+  const firstPaintHeights = (heights: unknown) => {
+    html.removeAttribute('style');
+    window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({ nextGame: true, pendingReviews: 'double', featured: true, heights }));
+    runInitScript();
+    return heightVars();
+  };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    html.removeAttribute('style');
+  });
+
+  it('잰 블록만 변수로 붙이고, 창 폭이 다르거나 쓸 수 없는 값이면 붙이지 않는다', () => {
+    const width = window.innerWidth;
+    expect(firstPaintHeights({ width, top: 370, tournaments: 370.5 })).toEqual({ top: '370px', tournaments: '370.5px' });
+    expect(firstPaintHeights({ width: width + 1, top: 370 })).toEqual({});
+    expect(firstPaintHeights({ width, top: '370', featured: null, leagues: 340 })).toEqual({ leagues: '340px' });
+    for (const old of [undefined, null, 'tall']) expect(firstPaintHeights(old)).toEqual({});
+  });
+
+  it('손님에게는 기억이 남아 있어도 붙이지 않는다', () => {
+    window.localStorage.removeItem(V1_USER_ID_KEY);
+    expect(firstPaintHeights({ width: window.innerWidth, top: 370 })).toEqual({});
+  });
+
+  it('한 블록을 재어도 다른 블록과 카드 기억은 남고, 창 폭이 바뀐 뒤에는 옛 폭의 높이를 버린다', () => {
+    writeHomeTopCardsMemory({ nextGame: false, pendingReviews: 'single' });
+    writeHomeBlockHeight('top', 370);
+    writeHomeBlockHeight('featured', 428);
+    const stored = () => JSON.parse(window.localStorage.getItem(HOME_LAYOUT_MEMORY_KEY) ?? 'null');
+    expect(stored()).toMatchObject({ nextGame: false, pendingReviews: 'single', heights: { width: window.innerWidth, top: 370, featured: 428 } });
+    expect(heightVars()).toEqual({ top: '370px', featured: '428px' });
+
+    const before = window.innerWidth;
+    vi.stubGlobal('innerWidth', before + 100);
+    try {
+      writeHomeBlockHeight('top', 354);
+      expect(stored().heights).toEqual({ width: before + 100, top: 354 });
+      expect(heightVars()).toEqual({ top: '354px' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('로그아웃하면 붙여 둔 높이도 지운다', () => {
+    saveStoredV1Session({ userId: 'user-1' });
+    writeHomeBlockHeight('top', 370);
+    clearStoredV1Session();
+    expect(heightVars()).toEqual({});
   });
 });

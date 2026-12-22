@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { HomePageClient } from './home-client';
 
@@ -101,6 +101,12 @@ vi.mock('@/hooks/use-v1-push-registration', () => ({
     isSubscriptionKnown: true,
   }),
 }));
+
+// 홈은 완성된 모양을 이 기기에 기억한다 — 앞 테스트의 기억이 다음 테스트의 첫 화면을 바꾸지 않게 지운다.
+beforeEach(() => {
+  window.localStorage.clear();
+  document.documentElement.removeAttribute('data-home-match');
+});
 
 function renderHome() {
   return render(

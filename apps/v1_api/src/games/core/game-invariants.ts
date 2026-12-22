@@ -15,27 +15,28 @@ const sideScopedEventTypes = new Set<V1GameEventType>([
   V1GameEventType.FOUL,
 ]);
 
-function assertNonNegativeInteger(value: number, label: string): void {
+/** `subject` carries its own particle (`홈 점수는`). */
+function assertNonNegativeInteger(value: number, subject: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new GameContractError('SCORE_INVALID', `${label} must be a non-negative integer`);
+    throw new GameContractError('SCORE_INVALID', `${subject} 0 이상의 정수로 입력해 주세요.`);
   }
 }
 
 function validateScore(score: GameScore): void {
-  assertNonNegativeInteger(score.home, 'home score');
-  assertNonNegativeInteger(score.away, 'away score');
+  assertNonNegativeInteger(score.home, '홈 점수는');
+  assertNonNegativeInteger(score.away, '원정 점수는');
   if (score.penalties !== undefined) {
-    assertNonNegativeInteger(score.penalties.home, 'home penalty score');
-    assertNonNegativeInteger(score.penalties.away, 'away penalty score');
+    assertNonNegativeInteger(score.penalties.home, '홈 승부차기 점수는');
+    assertNonNegativeInteger(score.penalties.away, '원정 승부차기 점수는');
   }
 }
 
 function validateEventShape(event: GameResultEvent): void {
   if (!eventTypes.has(event.type)) {
-    throw new GameContractError('EVENT_INVALID', `Unknown event type: ${event.type}`);
+    throw new GameContractError('EVENT_INVALID', '지원하지 않는 기록 종류예요.');
   }
   if (!Number.isSafeInteger(event.period) || event.period < 1) {
-    throw new GameContractError('EVENT_INVALID', 'Event period must be a positive integer');
+    throw new GameContractError('EVENT_INVALID', '기록의 피리어드를 확인해 주세요.');
   }
   // Deliberately no upper bound here (alpha "452′" incident, 2026-08): an
   // operator who forgets to end a period before recording another event
@@ -51,29 +52,29 @@ function validateEventShape(event: GameResultEvent): void {
   // an already-recorded outlier instead of hiding or “fixing” it
   // (`public-game-records/format.ts`'s `isClockAbnormal`).
   if (!Number.isSafeInteger(event.clockMs) || event.clockMs < 0) {
-    throw new GameContractError('EVENT_INVALID', 'Event clock must be a non-negative integer');
+    throw new GameContractError('EVENT_INVALID', '기록 시각을 확인해 주세요.');
   }
   if (sideScopedEventTypes.has(event.type as V1GameEventType) && event.sideId === undefined) {
-    throw new GameContractError('EVENT_INVALID', `${event.type} requires a side`);
+    throw new GameContractError('EVENT_INVALID', '어느 팀의 기록인지 골라 주세요.');
   }
   if (
     event.type === V1GameEventType.CARD &&
     (event.participantId === undefined || (event.card !== 'YELLOW' && event.card !== 'RED'))
   ) {
-    throw new GameContractError('EVENT_INVALID', 'Card event requires a participant and card color');
+    throw new GameContractError('EVENT_INVALID', '카드를 받은 선수와 카드 색을 골라 주세요.');
   }
   if (event.type === V1GameEventType.FOUL && event.participantId === undefined) {
-    throw new GameContractError('EVENT_INVALID', 'Foul event requires a participant');
+    throw new GameContractError('EVENT_INVALID', '파울한 선수를 골라 주세요.');
   }
   if (
     event.type === V1GameEventType.OWN_GOAL &&
     event.participantId === undefined &&
     event.anonymous !== true
   ) {
-    throw new GameContractError('EVENT_INVALID', 'Anonymous own goal must be explicitly marked');
+    throw new GameContractError('EVENT_INVALID', '자책골 선수를 고르거나 선수 모름으로 표시해 주세요.');
   }
   if (event.assistParticipantId !== undefined && event.type !== V1GameEventType.GOAL) {
-    throw new GameContractError('EVENT_INVALID', 'Assist can only be recorded on a GOAL event');
+    throw new GameContractError('EVENT_INVALID', '도움은 골 기록에만 남길 수 있어요.');
   }
 }
 
@@ -83,7 +84,7 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
   const sideById = new Map(input.sides.map((side) => [side.id, side]));
   const sideKeys = new Set(input.sides.map((side) => side.sideKey));
   if (input.sides.length !== 2 || sideKeys.size !== 2) {
-    throw new GameContractError('PARTICIPANT_INVALID', 'Result requires one HOME and one AWAY side');
+    throw new GameContractError('PARTICIPANT_INVALID', '결과에는 홈 팀과 원정 팀이 모두 필요해요.');
   }
 
   const participantById = new Map<string, (typeof input.participants)[number]>();
@@ -94,20 +95,20 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
   const participantFouls = new Map<string, number>();
   for (const participant of input.participants) {
     if (participantById.has(participant.id) || !sideById.has(participant.sideId)) {
-      throw new GameContractError('PARTICIPANT_INVALID', 'Participants must be unique and belong to a side');
+      throw new GameContractError('PARTICIPANT_INVALID', '명단에 중복됐거나 팀이 없는 선수가 있어요. 선수를 다시 확인해 주세요.');
     }
-    assertNonNegativeInteger(participant.goals, 'participant goals');
-    assertNonNegativeInteger(participant.cards.yellow, 'participant yellow cards');
-    assertNonNegativeInteger(participant.cards.red, 'participant red cards');
+    assertNonNegativeInteger(participant.goals, '선수 득점은');
+    assertNonNegativeInteger(participant.cards.yellow, '선수 경고는');
+    assertNonNegativeInteger(participant.cards.red, '선수 퇴장은');
     if (participant.minutesPlayed !== undefined) {
-      assertNonNegativeInteger(participant.minutesPlayed, 'participant minutes');
+      assertNonNegativeInteger(participant.minutesPlayed, '선수 출전 시간은');
     }
     if (participant.assists !== undefined) {
-      assertNonNegativeInteger(participant.assists, 'participant assists');
+      assertNonNegativeInteger(participant.assists, '선수 도움은');
       participantAssists.set(participant.id, participant.assists);
     }
     if (participant.fouls !== undefined) {
-      assertNonNegativeInteger(participant.fouls, 'participant fouls');
+      assertNonNegativeInteger(participant.fouls, '선수 파울은');
       participantFouls.set(participant.id, participant.fouls);
     }
     participantById.set(participant.id, participant);
@@ -120,7 +121,7 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
   }
 
   if (input.mvpParticipantId !== undefined && !participantById.has(input.mvpParticipantId)) {
-    throw new GameContractError('PARTICIPANT_INVALID', 'MVP must be an actual game participant');
+    throw new GameContractError('PARTICIPANT_INVALID', 'MVP는 이 경기에 출전한 선수 중에서 골라 주세요.');
   }
 
   const eventScore = { HOME: 0, AWAY: 0 };
@@ -136,12 +137,12 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
     }
     const side = event.sideId === undefined ? undefined : sideById.get(event.sideId);
     if (event.sideId !== undefined && side === undefined) {
-      throw new GameContractError('EVENT_INVALID', 'Event side does not belong to the game');
+      throw new GameContractError('EVENT_INVALID', '이 경기에 속한 팀이 아니에요. 새로고침한 뒤 다시 시도해 주세요.');
     }
     const participant =
       event.participantId === undefined ? undefined : participantById.get(event.participantId);
     if (event.participantId !== undefined && participant === undefined) {
-      throw new GameContractError('PARTICIPANT_INVALID', 'Event participant does not belong to the game');
+      throw new GameContractError('PARTICIPANT_INVALID', '이 경기 명단에 없는 선수예요. 선수를 다시 골라 주세요.');
     }
     const participantMustBeOpposingSide = event.type === V1GameEventType.OWN_GOAL;
     if (
@@ -153,13 +154,13 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
       throw new GameContractError(
         'PARTICIPANT_SIDE_MISMATCH',
         participantMustBeOpposingSide
-          ? 'Own-goal participant must belong to the opposing side'
-          : 'Event participant and side do not agree',
+          ? '자책골 선수는 점수를 얻는 팀의 상대 팀에서 골라 주세요.'
+          : '고른 선수가 그 팀 소속이 아니에요. 선수를 다시 골라 주세요.',
       );
     }
     if (event.type === V1GameEventType.GOAL || event.type === V1GameEventType.OWN_GOAL) {
       if (side === undefined) {
-        throw new GameContractError('EVENT_INVALID', 'Goal requires a game side');
+        throw new GameContractError('EVENT_INVALID', '어느 팀의 득점인지 골라 주세요.');
       }
       eventScore[side.sideKey] += 1;
       if (event.type === V1GameEventType.OWN_GOAL) {
@@ -167,7 +168,7 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
       } else if (participant === undefined) {
         if (event.anonymous !== true) hasMissingScorer = true;
         if (input.scorerPolicy === 'required' && event.anonymous !== true) {
-          throw new GameContractError('PARTICIPANT_INVALID', 'Scorer is required for every goal');
+          throw new GameContractError('PARTICIPANT_INVALID', '모든 골의 득점 선수를 기록해 주세요.');
         }
       } else {
         eventGoalsByParticipant.set(
@@ -188,10 +189,10 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
     if (event.type === V1GameEventType.GOAL && event.assistParticipantId !== undefined) {
       const assistParticipant = participantById.get(event.assistParticipantId);
       if (assistParticipant === undefined) {
-        throw new GameContractError('PARTICIPANT_INVALID', 'Assist participant does not belong to the game');
+        throw new GameContractError('PARTICIPANT_INVALID', '도움 선수가 이 경기 명단에 없어요. 선수를 다시 골라 주세요.');
       }
       if (side !== undefined && assistParticipant.sideId !== side.id) {
-        throw new GameContractError('PARTICIPANT_SIDE_MISMATCH', 'Assist participant and side do not agree');
+        throw new GameContractError('PARTICIPANT_SIDE_MISMATCH', '도움 선수는 득점한 팀에서 골라 주세요.');
       }
       eventAssistsByParticipant.set(
         event.assistParticipantId,
@@ -240,19 +241,19 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
       if ((personalGoalsBySideId.get(side.id) ?? 0) > sideScore) {
         throw new GameContractError(
           'SCORE_EVENT_MISMATCH',
-          'Participant goal totals exceed the team score',
+          '선수 득점의 합이 팀 점수보다 많아요. 득점을 다시 확인해 주세요.',
         );
       }
     }
   } else {
     if (eventScore.HOME !== input.score.home || eventScore.AWAY !== input.score.away) {
-      throw new GameContractError('SCORE_EVENT_MISMATCH', 'Score does not match active goal events');
+      throw new GameContractError('SCORE_EVENT_MISMATCH', '점수가 득점 기록과 달라요. 득점 기록을 확인해 주세요.');
     }
     for (const [participantId, goals] of participantGoals) {
       if ((eventGoalsByParticipant.get(participantId) ?? 0) !== goals) {
         throw new GameContractError(
           'SCORE_EVENT_MISMATCH',
-          'Participant goal totals do not match active goal events',
+          '선수별 득점 수가 득점 기록과 달라요. 득점 기록을 확인해 주세요.',
         );
       }
     }
@@ -261,24 +262,24 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
       if (eventCards.yellow !== cards.yellow || eventCards.red !== cards.red) {
         throw new GameContractError(
           'SCORE_EVENT_MISMATCH',
-          'Participant card totals do not match active card events',
+          '선수별 카드 수가 카드 기록과 달라요. 카드 기록을 확인해 주세요.',
         );
       }
     }
     for (const [participantId, assists] of participantAssists) {
       if ((eventAssistsByParticipant.get(participantId) ?? 0) !== assists) {
-        throw new GameContractError('SCORE_EVENT_MISMATCH', 'Participant assist totals do not match active assist events');
+        throw new GameContractError('SCORE_EVENT_MISMATCH', '선수별 도움 수가 도움 기록과 달라요. 도움 기록을 확인해 주세요.');
       }
     }
     for (const [participantId, fouls] of participantFouls) {
       if ((eventFoulsByParticipant.get(participantId) ?? 0) !== fouls) {
-        throw new GameContractError('SCORE_EVENT_MISMATCH', 'Participant foul totals do not match active foul events');
+        throw new GameContractError('SCORE_EVENT_MISMATCH', '선수별 파울 수가 파울 기록과 달라요. 파울 기록을 확인해 주세요.');
       }
     }
     if (input.missingScorer !== hasMissingScorer) {
       throw new GameContractError(
         'SCORE_EVENT_MISMATCH',
-        'missingScorer must exactly reflect active goals without a participant',
+        '득점 선수를 모르는 골 표시가 득점 기록과 달라요. 득점 기록을 확인해 주세요.',
       );
     }
   }

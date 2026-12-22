@@ -1358,9 +1358,9 @@ export class NotificationsService {
 
   async read(user: V1AuthUser, notificationId: string) {
     const notification = await this.prisma.v1Notification.findUnique({ where: { id: notificationId } });
-    if (!notification) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Notification was not found' });
+    if (!notification) throw new NotFoundException({ code: 'NOT_FOUND', message: '알림을 찾을 수 없어요.' });
     if (notification.recipientUserId !== user.id) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Notification access is denied' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '이 알림에는 접근할 수 없어요.' });
     }
     const readAt = notification.readAt ?? new Date();
     const updated = notification.readAt
@@ -1379,7 +1379,7 @@ export class NotificationsService {
     const owned = { id: notificationId, recipientUserId: user.id };
     const select = { id: true, targetType: true, pushOpenedAt: true, readAt: true } as const;
     let notification = await this.prisma.v1Notification.findFirst({ where: owned, select });
-    if (!notification) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Notification was not found' });
+    if (!notification) throw new NotFoundException({ code: 'NOT_FOUND', message: '알림을 찾을 수 없어요.' });
     if (notification.pushOpenedAt === null) {
       const openedAt = new Date();
       // One write sets both fields, so no caller sees an open without its read. When two taps

@@ -654,7 +654,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
           if (currentGame === null || (scope === null
             ? currentScope !== null
             : currentScope === null || !this.sameStaffScope(scope, currentScope))) {
-            throw new ForbiddenException({ code: 'STAFF_SCOPE_DENIED', message: 'Game read scope changed during subscribe' });
+            throw new ForbiddenException({ code: 'STAFF_SCOPE_DENIED', message: '경기를 볼 수 있는 권한이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
           }
           if (!this.isPendingGameSnapshotAckCurrent(client, input.gameId, leaseGeneration!, snapshotAck)) {
             return { status: 'stale' as const };
@@ -748,7 +748,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
         if (!this.isRoomGenerationCurrent(client.id, input.gameId, leaseGeneration!) ||
           this.staffRoomOwners.get(this.roomTransitionKey(client.id, input.gameId)) !== leaseGeneration ||
           !client.rooms.has(room) || !this.isSocketLive(client)) {
-          throw new ForbiddenException({ code: 'STAFF_SCOPE_DENIED', message: 'Game subscription generation changed' });
+          throw new ForbiddenException({ code: 'STAFF_SCOPE_DENIED', message: '실시간 연결이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
         }
       }
       const emitted = this.emitGameSnapshotIfNewer(client, input.gameId, leaseGeneration!, initialBackfill);

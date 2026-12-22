@@ -121,6 +121,15 @@ function PlusTile({ label, disabled, onClick, children }: { label: string; disab
 // 2배 밀도로 채우게 받는다(3840 단계, 원본보다 크게 늘리지는 않는다). 확대 보기라 원본보다 흐려지면 안 된다.
 const VIEWER_MAX_WIDTH = 1408;
 
+export const UNAVAILABLE_PHOTO_TEXT = '사진을 볼 수 없어요';
+
+function ViewerImage({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <p role="status" className="tm-text-body tm-chat-image-viewer-failed">{UNAVAILABLE_PHOTO_TEXT}</p>;
+  // eslint-disable-next-line @next/next/no-img-element -- <img> 를 유지하고 src 만 optimizedImageSrc 로 줄여 받는다.
+  return <img src={optimizedImageSrc(url, VIEWER_MAX_WIDTH)} alt="보낸 사진" className="tm-chat-image-viewer-img" onError={() => setFailed(true)} />;
+}
+
 /** 사진 전체 화면 보기 — ESC·뒤로가기·배경·닫기 버튼으로 닫힌다(포커스 가둠·복원은 useModalA11y). */
 export function ChatImageViewer({ url, onClose }: { url: string | null; onClose: () => void }) {
   const open = url !== null;
@@ -132,8 +141,7 @@ export function ChatImageViewer({ url, onClose }: { url: string | null; onClose:
         <button type="button" className="tm-btn tm-btn-icon tm-chat-image-viewer-close" aria-label="닫기" onClick={onClose}>
           <X size={22} strokeWidth={2.2} />
         </button>
-        {/* eslint-disable-next-line @next/next/no-img-element -- <img> 를 유지하고 src 만 optimizedImageSrc 로 줄여 받는다. */}
-        <img src={optimizedImageSrc(url, VIEWER_MAX_WIDTH)} alt="보낸 사진" className="tm-chat-image-viewer-img" />
+        <ViewerImage key={url} url={url} />
       </div>
     </div>
   );

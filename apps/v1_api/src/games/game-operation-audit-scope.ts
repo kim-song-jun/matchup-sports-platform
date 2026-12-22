@@ -23,18 +23,18 @@ export async function gameOperationAuditScope(
   });
   if (game === null) throw notFound();
   if (game.sourceType !== V1GameSourceType.TEAM_MATCH) {
-    throw new ConflictException({ code: 'GAME_AUDIT_SCOPE_INVALID', message: `Unsupported game source ${game.sourceType}.` });
+    throw new ConflictException({ code: 'GAME_AUDIT_SCOPE_INVALID', message: '이 경기의 대회 연결 정보가 맞지 않아 처리할 수 없어요. 대진을 확인해 주세요.' });
   }
   const match = game.teamMatch;
   if (match === null) {
-    throw new ConflictException({ code: 'GAME_AUDIT_SCOPE_INVALID', message: 'Team match game is missing its TeamMatch scope.' });
+    throw new ConflictException({ code: 'GAME_AUDIT_SCOPE_INVALID', message: '이 경기의 대회 연결 정보가 맞지 않아 처리할 수 없어요. 대진을 확인해 주세요.' });
   }
   if (match.deletedAt !== null) throw notFound('TOURNAMENT_FIXTURE_GAME_NOT_FOUND');
   if (
     (match.tournamentId === null && match.leagueId !== null) ||
     (match.tournamentId !== null && match.leagueId !== null && match.tournamentId !== match.leagueId)
   ) {
-    throw new ConflictException({ code: 'GAME_AUDIT_SCOPE_INVALID', message: 'TeamMatch competition ownership is inconsistent.' });
+    throw new ConflictException({ code: 'GAME_AUDIT_SCOPE_INVALID', message: '이 경기의 대회 연결 정보가 맞지 않아 처리할 수 없어요. 대진을 확인해 주세요.' });
   }
   const competitionId = match.tournamentId ?? match.leagueId;
   const details = match.tournamentDetails;
@@ -45,7 +45,7 @@ export async function gameOperationAuditScope(
       (match.leagueId !== null || details === null || details.tournamentId !== competitionId || details.teamMatchId !== match.id)) ||
     (competitionId === null && details !== null)
   ) {
-    throw new ConflictException({ code: 'GAME_AUDIT_SCOPE_INVALID', message: 'TeamMatch tournament details do not match its ownership scope.' });
+    throw new ConflictException({ code: 'GAME_AUDIT_SCOPE_INVALID', message: '이 경기의 대회 연결 정보가 맞지 않아 처리할 수 없어요. 대진을 확인해 주세요.' });
   }
   return {
     tournamentId: competitionId,

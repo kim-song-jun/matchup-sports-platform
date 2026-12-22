@@ -16,7 +16,7 @@ import { gaClick, trackControl } from '@/lib/click-analytics';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { formatChatDate, formatChatTime, shouldShowChatDate } from './chat-message-time';
 import { CHAT_MESSAGE_COUNTER_FROM, CHAT_MESSAGE_MAX_LENGTH, chatMessageLength } from './chat-message-limit';
-import { ChatImageViewer, ChatPlusPanel, ChatSharePicker } from './chat-plus-panel';
+import { ChatImageViewer, ChatPlusPanel, ChatSharePicker, UNAVAILABLE_PHOTO_TEXT } from './chat-plus-panel';
 import { ChatShareCard } from './chat-share-card';
 import { ChatTextWithLinks } from './chat-text-with-links';
 import { NotificationDetailSheet } from './notification-detail-sheet';
@@ -231,6 +231,8 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   // 카카오톡식 + 패널(Task 181 A안)과 사진 전체 화면 보기.
   const [plusOpen, setPlusOpen] = useState(false);
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
+  // Message id → the image URL that failed, so a new URL for the same message is tried again.
+  const [failedImages, setFailedImages] = useState<Record<string, string>>({});
   const composerDisabled = model.status !== 'ready' || Boolean(model.inputLockedMessage);
   const plusDisabled = composerDisabled || !model.onPickImages;
   const draftLength = chatMessageLength(model.draft ?? '');
@@ -352,6 +354,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
     const bubbleClass = (head: boolean, extra = '') => `tm-chat-bubble tm-chat-bubble-${message.who} ${head ? 'tm-chat-bubble-head' : 'tm-chat-bubble-grouped'}${message.delivery ? ` tm-chat-bubble-${message.delivery}` : ''}${extra}`;
     // A text message whose address became a card: the text bubble (unless the text is only the address) with the card under it.
     const linkCard = !message.kind && message.share ? message.share : null;
+    const imageFailed = message.kind === 'image' && Boolean(message.imageUrl) && failedImages[message.id] === message.imageUrl;
 
     return {
       divider: dateLabel ? (
@@ -389,7 +392,7 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                 </div>
               </div>
             ) : (
-            <div className={bubbleClass(isFirstInGroup, `${message.kind === 'image' && message.imageUrl ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share tm-chat-bubble-card' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`)}>
+            <div className={bubbleClass(isFirstInGroup, `${message.kind === 'image' && message.imageUrl && !imageFailed ? ' tm-chat-bubble-image' : ''}${message.kind === 'share' && message.share ? ' tm-chat-bubble-share tm-chat-bubble-card' : ''}${message.kind === 'file' && message.file ? ' tm-chat-bubble-share' : ''}`)}>
               {message.kind === 'file' && message.file ? (
                 // 참여자 인증 경로로 내려받는다(서버가 attachment 로 보낸다). 공개 URL 은 없다.
                 <a className="tm-chat-file-card" href={message.file.href} download={message.file.name} aria-label={`${message.file.name} 파일 받기, ${message.file.sizeLabel}`}>
@@ -402,10 +405,12 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
                 </a>
               ) : message.kind === 'share' && message.share ? (
                 <ChatShareCard model={message.share} compact={stackedAfterCard} onAnswer={model.onShareRsvp} />
+              ) : imageFailed ? (
+                <div className="tm-text-body">{UNAVAILABLE_PHOTO_TEXT}</div>
               ) : message.kind === 'image' && message.imageUrl ? (
                 <button type="button" className="tm-chat-image-button" aria-label="사진 크게 보기" onClick={() => setViewerUrl(message.imageUrl ?? null)}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- <img> 를 유지하고 src 만 optimizedImageSrc 로 줄여 받는다. */}
-                  <img src={optimizedImageSrc(message.imageUrl, CHAT_IMAGE_SIZE)} alt="" className="tm-chat-image" loading="lazy" />
+                  <img src={optimizedImageSrc(message.imageUrl, CHAT_IMAGE_SIZE)} alt="" className="tm-chat-image" loading="lazy" onError={() => setFailedImages((failed) => ({ ...failed, [message.id]: message.imageUrl ?? '' }))} />
                 </button>
       ) : (
                 <div className="tm-text-body"><ChatTextWithLinks text={message.body} /></div>

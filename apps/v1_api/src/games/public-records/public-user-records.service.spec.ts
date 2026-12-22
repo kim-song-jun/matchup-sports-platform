@@ -871,4 +871,46 @@ describe('PublicUserRecordsService', () => {
     });
   });
 
+
+  it('KST 1월 1일 0시를 경계로 시즌 목록·필터·합계·팀별 합계·수상이 같은 해를 가리킨다', async () => {
+    const boundary = [
+      { suffix: 'before', at: '2026-12-31T14:59:59Z', season: '2026' },
+      { suffix: 'after', at: '2026-12-31T15:00:00Z', season: '2027' },
+    ];
+    const prisma = createFakePrisma({
+      links: boundary.map(({ suffix }) => ({ participantId: `participant-${suffix}`, linkId: `link-${suffix}`, userId: OWNER_ID })),
+      userConsents: [],
+      snapshots: [],
+      resultRows: boundary.map(({ suffix, at }) => {
+        const row = sourcedResultRow({ suffix, participantId: `participant-${suffix}`, teamMatchId: `team-match-${suffix}` });
+        return { ...row, resultRevision: { ...row.resultRevision, officialAt: new Date(at) } };
+      }),
+      sides: boundary.map(({ suffix }) => ({
+        id: `side-${suffix}`,
+        gameId: `game-${suffix}`,
+        sideKey: 'HOME' as const,
+        teamId: 'team-1',
+        displayNameSnapshot: '우리팀',
+      })),
+      teamMatches: boundary.map(({ suffix }) => ({ id: `team-match-${suffix}`, leagueId: null, tournamentId: null, deletedAt: null, tournament: null })),
+      teams: [{ id: 'team-1', name: '우리팀', recordsVisible: true }],
+      tournamentAwards: boundary.map(({ suffix, at }) => ({
+        ...tournamentAwardRow(),
+        id: `award-${suffix}`,
+        tournament: { title: '연말 대회', scheduledEndAt: new Date(at), updatedAt: new Date(at) },
+      })),
+    });
+    const service = new PublicUserRecordsService(prisma);
+
+    for (const { suffix, season } of boundary) {
+      const result = await service.getRecords(OWNER_ID, { season }, OWNER_ID);
+
+      expect(result.availableSeasons).toEqual(['2027', '2026']);
+      expect(result.seasonCounts.map((row) => [row.season, row.played])).toEqual([['2027', 1], ['2026', 1]]);
+      expect(result.items.map((item) => item.gameId)).toEqual([`game-${suffix}`]);
+      expect(result.summary.appearances).toBe(1);
+      expect(result.summary.byTeam.map((team) => [team.teamId, team.appearances])).toEqual([['team-1', 1]]);
+      expect(result.tournamentAwards.map((award) => award.id)).toEqual([`award-${suffix}`]);
+    }
+  });
 });

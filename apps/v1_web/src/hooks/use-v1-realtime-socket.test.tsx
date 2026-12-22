@@ -285,6 +285,108 @@ describe('채팅 재동기화와 안전 이벤트', () => {
     cleanup();
   });
 
+  async function mountSync() {
+    const { useV1ChatRoomSocket } = await import('./use-v1-realtime-socket');
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const reads: Record<string, number> = {};
+    const stops: Array<() => void> = [];
+    const { unmount } = renderHook(() => useV1ChatRoomSocket('room-1'), { wrapper: createWrapper(queryClient) });
+    vi.useFakeTimers();
+    const openList = () => stops.push(observe(queryClient, [...v1Keys.chatRooms(), 'list', { limit: 50 }], reads, 'list'));
+    const openRoom = () => stops.push(
+      observe(queryClient, v1Keys.chatRoom('room-1'), reads, 'detail'),
+      observe(queryClient, [...v1Keys.chatMessages('room-1'), { limit: 50 }], reads, 'messages'),
+    );
+    return { queryClient, reads, openList, openRoom, cleanup: () => { unmount(); stops.forEach((stop) => stop()); } };
+  }
+
+  it('연결 뒤에 시작한 조회는 한 번만 받고, 다음 재연결에서는 다시 받는다', async () => {
+    const { reads, openList, openRoom, cleanup } = await mountSync();
+
+    listeners.connect(undefined);
+    openList();
+    openRoom();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reads).toEqual({ list: 1, detail: 1, messages: 1 });
+
+    listeners.connect(undefined);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reads).toEqual({ list: 2, detail: 2, messages: 2 });
+    cleanup();
+  });
+
+  it('디바운스 안의 연결 여러 번은 대상을 합치고, 마지막 연결 뒤의 조회는 뺀다', async () => {
+    const { queryClient, reads, openList, openRoom, cleanup } = await mountSync();
+
+    openList();
+    listeners.connect(undefined);
+    openRoom();
+    listeners.connect(undefined);
+    const stopLater = observe(queryClient, v1Keys.chatRoom('room-2'), reads, 'later');
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(reads).toEqual({ list: 2, detail: 2, messages: 2, later: 1 });
+    stopLater();
+    cleanup();
+  });
+
+  it('연결 때 아직 받는 중이던 조회는 끝난 뒤 다시 받는다', async () => {
+    const { queryClient, cleanup } = await mountSync();
+    let reads = 0;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const observer = new QueryObserver(queryClient, {
+      queryKey: v1Keys.chatRoom('room-1'),
+      queryFn: async () => { reads += 1; if (reads === 1) await gate; return reads; },
+    });
+    const stop = observer.subscribe(() => {});
+
+    listeners.connect(undefined);
+    release();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(reads).toBe(2);
+    stop();
+    cleanup();
+  });
+
+  it('연결 전에 떠난 첫 조회가 재동기화 시점까지 안 끝나도, 끝난 뒤 다시 받는다', async () => {
+    const { queryClient, cleanup } = await mountSync();
+    let reads = 0;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const observer = new QueryObserver(queryClient, {
+      queryKey: v1Keys.chatRoom('room-1'),
+      queryFn: async () => { reads += 1; if (reads === 1) await gate; return reads; },
+    });
+    const stop = observer.subscribe(() => {});
+
+    listeners.connect(undefined);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reads).toBe(1);
+    release();
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(reads).toBe(2);
+    expect(observer.getCurrentResult().data).toBe(2);
+    stop();
+    cleanup();
+  });
+
+  it('연결과 탭 복귀가 한 타이머에 섞여도 연결 뒤에 연 방은 메시지만 다시 받는다', async () => {
+    const { reads, openList, openRoom, cleanup } = await mountSync();
+
+    openList();
+    listeners.connect(undefined);
+    openRoom();
+    setVisibility('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(reads).toEqual({ list: 2, detail: 1, messages: 2 });
+    cleanup();
+  });
+
   async function setupErroredQuery(statusCode: number, kind: 'messages' | 'detail' | 'list' = 'messages') {
     const { useV1ChatRoomSocket } = await import('./use-v1-realtime-socket');
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -524,7 +626,7 @@ describe('chat:message 를 캐시에 바로 반영', () => {
     cleanup();
   });
 
-  it('내가 보낸 메시지의 되돌아온 이벤트는 서버 읽음 수를 받으려고 다시 받고, 중복으로 넣지 않는다', async () => {
+  it('내가 보낸 메시지의 되돌아온 이벤트는 서버 읽음 수를 받으려고 메시지만 다시 받고, 중복으로 넣지 않는다', async () => {
     const server: Server = { messages: [chatMessage('mine-0', '2026-12-20T10:00:00.000Z', me)], rooms: [], reads: {} };
     const { page, settle, cleanup } = await mountRoom(server);
     server.messages = [chatMessage('mine-1', '2026-12-20T10:01:00.000Z', me, 1), ...server.messages];
@@ -536,7 +638,7 @@ describe('chat:message 를 캐시에 바로 반영', () => {
 
     expect(page()?.items.map((item) => item.messageId)).toEqual(['mine-1', 'mine-0']);
     expect(page()?.items[0].unreadCount).toBe(1);
-    expect(server.reads).toEqual({ detail: 2, messages: 2 });
+    expect(server.reads).toEqual({ detail: 1, messages: 2 });
     cleanup();
   });
 
@@ -794,6 +896,55 @@ describe('chat:message 를 캐시에 바로 반영', () => {
 
     expect(server.reads.list).toBe(2);
     cleanup();
+  });
+
+  describe('그 방이 들어올 수 없는 목록', () => {
+    const active = { limit: 50 };
+    const matchOnly = { roomType: 'match', limit: 50 };
+    const archivedContacts = { roomType: 'team_contact', status: 'archived', limit: 50 };
+    const teamRoom = () => roomItem('room-1', 0, 'b-0', '2026-12-20T10:00:00.000Z');
+    const contactRoom = (): V1ChatRoom => ({ ...teamRoom(), roomType: 'team_contact' });
+
+    /** Mounts the given lists and returns how often each one was read again for the event. */
+    async function rereadsAfter(lists: Array<[object, V1ChatRoom[]]>, payload: unknown) {
+      const { useV1ChatListSocket } = await import('./use-v1-realtime-socket');
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+      queryClient.setQueryData(v1Keys.authMe(), { user: { id: me.userId } });
+      const reads = lists.map(() => 0);
+      const stops = lists.map(([filters, items], index) => new QueryObserver(queryClient, {
+        queryKey: [...v1Keys.chatRooms(), 'list', filters],
+        queryFn: async (): Promise<CursorPage<V1ChatRoom>> => { reads[index] += 1; return { items: [...items], nextCursor: null }; },
+      }).subscribe(() => {}));
+      const { unmount } = renderHook(() => useV1ChatListSocket(), { wrapper: createWrapper(queryClient) });
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      listeners['chat:message'](payload);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      unmount();
+      stops.forEach((stop) => stop());
+      queryClient.clear();
+      return reads.map((count) => count - 1);
+    }
+    const sent = () => event('b-1', '2026-12-20T10:01:00.000Z');
+
+    it('다른 종류만 담는 필터 목록은 다시 받지 않는다', async () => {
+      expect(await rereadsAfter([[active, [teamRoom()]], [matchOnly, []], [archivedContacts, []]], sent())).toEqual([0, 0, 0]);
+    });
+
+    it('진행 중 목록에 있는 컨택 방의 메시지는 종료된 컨택 목록을 다시 받지 않는다', async () => {
+      expect(await rereadsAfter([[active, [contactRoom()]], [archivedContacts, []]], sent())).toEqual([0, 0]);
+    });
+
+    it('컨택 방의 시스템 줄은 방이 닫혔을 수 있어 종료된 컨택 목록을 다시 받는다', async () => {
+      const line = event('s-1', '2026-12-20T10:01:00.000Z', { messageType: 'system' });
+      expect((await rereadsAfter([[active, [contactRoom()]], [archivedContacts, []]], line))[1]).toBe(1);
+    });
+
+    it('어느 목록에도 없어 종류를 모르면 필터 목록을 한 번 다시 받는다', async () => {
+      expect(await rereadsAfter([[matchOnly, []]], sent())).toEqual([1]);
+    });
   });
 
   describe('끝난 매치 묶음 목록', () => {

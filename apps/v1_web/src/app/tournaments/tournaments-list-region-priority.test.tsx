@@ -51,6 +51,8 @@ const listCalls = () => listMock.mock.calls.map(([filters]) => filters as Record
 describe('TournamentsListPageClient — 내 지역 먼저', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // 앞 시험이 남긴 지역 기억이 '아직 모름' 상태를 대신 채우지 않게 한다.
+    window.localStorage.clear();
     searchMock.value = '';
     listMock.mockReturnValue({
       data: { items: [], pageInfo: { hasNext: false, nextCursor: null, total: 0, totalPages: 1, page: 1 } },

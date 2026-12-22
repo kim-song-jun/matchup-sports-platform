@@ -50,7 +50,7 @@ ALB 는 **같은 역할의 서버가 2대 이상일 때** 필요한 물건이에
 
 | 질문 | 답 | 근거 |
 |---|---|---|
-| 서버가 그리는 HTML 이 로그인 쿠키에 따라 달라지나 | **아니요** | `apps/v1_web/src` 에 `next/headers`(쿠키·헤더 읽기) import 0건. 로그인한 사람의 내용은 브라우저가 API 로 채워요 |
+| 서버가 그리는 HTML 이 로그인 쿠키에 따라 달라지나 | **아니요** | `apps/v1_web/src` 에 `next/headers`(쿠키·헤더 읽기) import 0건. 로그인한 사람의 내용은 브라우저가 API 로 채워요. 이 import 가 생기면 `apps/v1_web/scripts/v1-pattern-check.mjs` 가 lint 를 실패시켜요 |
 | HTML 응답이 쿠키를 심나 | 아니요 | 캐시된 응답에 `set-cookie` 없음(시험) |
 | 주소 꼬리 `?from=` 이 내용을 바꾸나 | **아니요**(S07 적용 뒤) | 링크에 `from` 을 싣지 않고 뒤로가기는 브라우저가 기억한 직전 화면을 써요. 서버가 `from` 을 읽는 곳이 없어요(옛 주소의 꼬리는 무시하고 주소창에서 지워요). S07 이전 배포는 `useSearchParams().get('from')` 을 20곳 넘게 써서 서버 렌더 때 링크 주소에 들어갔어요 |
 | 봇과 사람의 HTML 이 다른가 | 네 | `next.config.ts` `htmlLimitedBots` — 봇에게는 head 를 먼저 끝낸 HTML |

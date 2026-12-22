@@ -66,6 +66,8 @@ function lastFilters() {
 describe('TeamListPageClient — 내 지역 팀 먼저', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // 앞 시험이 남긴 지역 기억이 '아직 모름' 상태를 대신 채우지 않게 한다.
+    window.localStorage.clear();
     searchParamsMock.value = new URLSearchParams('');
     hookMocks.useV1TeamPages.mockReturnValue({
       data: { pages: [{ items: [team(0)], pageInfo: { nextCursor: null, hasNext: false, totalCount: 1 } }] },

@@ -51,6 +51,8 @@ const listCalls = () => hookMocks.useV1TeamMatches.mock.calls.map(([filters]) =>
 describe('TeamMatchListPageClient — 내 지역 먼저', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // 앞 시험이 남긴 지역 기억이 '아직 모름' 상태를 대신 채우지 않게 한다.
+    window.localStorage.clear();
     searchParamsMock.value = new URLSearchParams('');
     hookMocks.useV1TeamMatches.mockReturnValue({
       data: { items: [], nextCursor: null, pageInfo: { hasNext: false, nextCursor: null, totalCount: 0 }, facets: { sports: [], today: 0, recruiting: 0 } },

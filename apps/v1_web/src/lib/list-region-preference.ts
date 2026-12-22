@@ -95,6 +95,9 @@ export function listRegionNotice(
 /** 목록 머리 안내 한 줄. 링크는 활동 지역이 없는 사람에게만 있다. */
 export type ListRegionNotice = { text: string; link?: { label: string; href: string } };
 
+/** 목록 머리의 안내 자리 — 안내 한 줄이거나, 아직 내용을 모르는 첫 화면의 빈 자리. */
+export type ListRegionSlot = ListRegionNotice | 'reserve';
+
 /** 받침이 있으면 "을", 없으면 "를" — 마지막 글자가 한글 음절일 때만 받침을 본다(그 밖은 "를"). */
 function objectParticle(word: string): '을' | '를' {
   const code = word.charCodeAt(word.length - 1);

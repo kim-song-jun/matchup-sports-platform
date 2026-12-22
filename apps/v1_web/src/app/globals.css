@@ -6059,6 +6059,20 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   border-radius: var(--radius-control);
 }
 
+/* 첫 화면의 안내 줄 자리 — 이 기기가 지역을 기억할 때만 잡는다(lib/list-region-memory.ts). */
+.tm-list-region-reserve {
+  display: none;
+  visibility: hidden;
+}
+
+html[data-list-region="ready"] .tm-list-region-reserve-text {
+  display: block;
+}
+
+html[data-list-region="none"] .tm-list-region-reserve-link {
+  display: flex;
+}
+
 .tm-section-row {
   margin-top: 16px;
   display: flex;

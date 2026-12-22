@@ -29,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { findGluedClassInterpolations } from './glued-class-interpolation.mjs';
+import { findNextHeadersImports } from './next-headers-import.mjs';
 import { blankCssComments, collectTokenValues, findSmallPhoneTextFields } from './mobile-input-font-size.mjs';
 
 const violations = [];
@@ -358,6 +359,27 @@ function checkGluedClassInterpolation() {
   }
 }
 
+/* ── `next/headers` 금지 — 서버 HTML 은 누구에게나 같아야 한다 ─────── */
+function checkNextHeadersImport() {
+  let list;
+  try {
+    list = execSync('find src \\( -name "*.tsx" -o -name "*.ts" \\) -not -name "*.test.*"', { encoding: 'utf8' });
+  } catch (e) {
+    violations.push(`[게이트 실행 실패] TSX 목록을 만들 수 없다 (${e.message}). 검사를 건너뛰지 않는다`);
+    return;
+  }
+  const files = list.split('\n').filter(Boolean);
+  if (!files.length) {
+    violations.push('[게이트 실행 실패] src 아래 TSX/TS 파일이 0개다 — 실행 위치나 경로가 바뀐 것으로 본다');
+    return;
+  }
+  for (const f of files) {
+    for (const line of findNextHeadersImports(readFileSync(f, 'utf8'))) {
+      violations.push(`[next/headers 금지] ${f}:${line}: CloudFront 가 쿠키 없이 HTML 을 캐시해 남에게 나간다 — docs/ops/edge-cloudfront.md §3`);
+    }
+  }
+}
+
 /* ── 7) 글자 크기 하드코딩 — 새 유입만 막는다 ─────────────────────
  * 같은 12px 를 text-xs · text-[12px] · text-[length:var(--font-size-caption)] ·
  * .tm-text-caption 네 가지로 적고 있다(실측 1,541곳). 표기가 갈리면 스케일을
@@ -430,6 +452,7 @@ checkSpacingGrid();
 checkRadiusLiteral();
 checkTsxArbitrarySpacing();
 checkGluedClassInterpolation();
+checkNextHeadersImport();
 checkLiteralBaseline({
   label: '글자 크기 하드코딩',
   baselinePath: 'scripts/font-size-baseline.json',

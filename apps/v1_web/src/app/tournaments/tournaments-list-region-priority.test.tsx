@@ -115,4 +115,14 @@ describe('TournamentsListPageClient — 내 지역 먼저', () => {
     expect(listCalls().some((filters) => filters.preferRegionId !== undefined)).toBe(false);
     expect(screen.queryByText(/먼저 보여 줘요/)).toBeNull();
   });
+
+  it('계정 확인 전에도 기억한 지역으로 첫 조회를 하고, 요청은 하나다', () => {
+    window.localStorage.setItem('teameet.list.region', JSON.stringify({ userId: 'u1', status: 'ready', provinceId: 'r-seoul', provinceName: '서울' }));
+    hookMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: true });
+    render(<TournamentsListPageClient />);
+
+    const reads = [...new Set(listCalls().map((filters) => JSON.stringify(filters)))];
+    expect(reads).toHaveLength(1);
+    expect(JSON.parse(reads[0])).toMatchObject({ preferRegionId: 'r-seoul' });
+  });
 });

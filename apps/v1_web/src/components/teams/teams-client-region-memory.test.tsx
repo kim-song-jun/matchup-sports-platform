@@ -3,7 +3,7 @@
  * 서버 HTML 을 만든 뒤 하이드레이션한다(첫 방문 경로). 다른 목록은 같은 훅(`useListRegionPreference`)을 쓴다.
  */
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import type { V1Team } from '@/types/api';
 import { LIST_REGION_ATTRIBUTE, LIST_REGION_MEMORY_KEY, writeListRegionMemory } from '@/lib/list-region-memory';
 import { TEAM_LIST_SEED_PATH } from '@/lib/public-list-seed';
 import { createV1QueryClient } from '@/lib/query-client';
+import { v1Keys } from '@/lib/query-keys';
 
 const searchParamsState = vi.hoisted(() => ({ value: new URLSearchParams() }));
 vi.mock('next/navigation', () => ({
@@ -47,10 +48,10 @@ const remember = (provinceId: string, provinceName: string) =>
 let root: Root | undefined;
 let container: HTMLDivElement;
 
-async function open() {
+async function open(client = createV1QueryClient()) {
   const seed = { query: TEAM_LIST_SEED_PATH, page: pageOf([team('서버 팀')]), fetchedAt: Date.now() } as never;
   const ui = () => (
-    <QueryClientProvider client={createV1QueryClient()}>
+    <QueryClientProvider client={client}>
       <TeamListPageClient seed={seed} />
     </QueryClientProvider>
   );
@@ -156,6 +157,44 @@ describe('TeamListPageClient — 지난 방문의 지역 기억', () => {
     await act(async () => undefined);
     expect(memory()?.provinceId).toBe('r-seoul');
     expect(listRequests().map(preferred)).toEqual(['r-seoul']);
+  });
+
+  it('열어 둔 화면에서 세션이 끝나면 남은 캐시로 기억을 다시 쓰지 않는다', async () => {
+    remember('r-seoul', '서울');
+    const client = createV1QueryClient();
+    await open(client);
+    await waitFor(() => expect(client.getQueryData(v1Keys.profile())).toBeTruthy());
+    await waitFor(() => expect(client.getQueryData(v1Keys.masterRegions())).toBeTruthy());
+
+    answers.authMe = async () => fail(401, 'UNAUTHENTICATED');
+    await act(() => client.refetchQueries({ queryKey: v1Keys.authMe() }));
+    await waitFor(() => expect(memory()).toBeNull());
+
+    act(() => root?.unmount());
+    root = undefined;
+    requested = [];
+    const next = render(
+      <QueryClientProvider client={client}>
+        <TeamListPageClient />
+      </QueryClientProvider>,
+    );
+    await act(async () => undefined);
+
+    expect(memory()).toBeNull();
+    expect(screen.queryByText(/먼저 보여 줘요/)).toBeNull();
+    expect(listRequests().filter((path) => preferred(path) !== null)).toEqual([]);
+    next.unmount();
+  });
+
+  it('지역 목록에 없는 지역이면 기억을 지우고 기본 순서로 돌아간다', async () => {
+    remember('r-seoul', '서울');
+    answers.profile = async () => reply({ profile: {}, sports: [], regions: [{ regionId: 'r-gone', primary: true }] });
+    await open();
+
+    await waitFor(() => expect(memory()).toBeNull());
+    await waitFor(() => expect(listRequests().map(preferred)).toEqual(['r-seoul', null]));
+    expect(screen.queryByText(/먼저 보여 줘요/)).toBeNull();
+    expect(document.querySelector('.tm-list-region-notice')).toBeNull();
   });
 
   it('기억이 없는 기기는 프로필을 받기 전에 지역을 싣지도 안내하지도 않는다', async () => {

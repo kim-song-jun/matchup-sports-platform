@@ -1,5 +1,5 @@
 import { clearHomeTopCardsMemory, SESSION_ATTRIBUTE } from './home-layout-hint';
-import { clearListRegionMemory } from './list-region-memory';
+import { clearListRegionMemory, readListRegionMemory } from './list-region-memory';
 import { writeTeamsMyTeamsMemory } from './teams-my-teams-hint';
 
 export const V1_USER_ID_KEY = 'teameet.v1.userId';
@@ -35,6 +35,9 @@ export function shouldProbeV1Session() {
 
 export function saveStoredV1Session(session: { userId: string; userEmail?: string | null }) {
   window.localStorage.setItem(V1_SESSION_HINT_KEY, 'active');
+  // Another account's remembered province must not order this one's lists while /auth/me is pending.
+  const regionMemory = readListRegionMemory();
+  if (regionMemory && regionMemory.userId !== session.userId) clearListRegionMemory();
   // The home page's pre-hydration markup is chosen by this attribute (HOME_LAYOUT_INIT_SCRIPT sets it on load).
   document.documentElement.setAttribute(SESSION_ATTRIBUTE, 'member');
   if (process.env.NODE_ENV === 'production') {

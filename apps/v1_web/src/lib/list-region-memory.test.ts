@@ -9,7 +9,7 @@ import {
   type ListRegionMemory,
 } from './list-region-memory';
 import type { MyTeamRegion } from './list-region-preference';
-import { clearStoredV1Session } from './session-storage';
+import { clearStoredV1Session, saveStoredV1Session } from './session-storage';
 
 const SEOUL: ListRegionMemory = { userId: 'u1', status: 'ready', provinceId: 'r-seoul', provinceName: '서울' };
 const NONE: ListRegionMemory = { userId: 'u1', status: 'none' };
@@ -56,6 +56,20 @@ describe('저장된 지역 기억', () => {
     expect(window.localStorage.getItem(LIST_REGION_MEMORY_KEY)).toBeNull();
     expect(readListRegionMemory()).toBeNull();
     expect(attribute()).toBeNull();
+  });
+
+  it('다른 계정의 세션을 저장하면 기억을 지운다', () => {
+    writeListRegionMemory(SEOUL);
+    saveStoredV1Session({ userId: 'u2' });
+    expect(readListRegionMemory()).toBeNull();
+    expect(attribute()).toBeNull();
+  });
+
+  it('같은 계정의 세션을 저장하면 기억을 둔다', () => {
+    writeListRegionMemory(SEOUL);
+    saveStoredV1Session({ userId: 'u1' });
+    expect(readListRegionMemory()).toEqual(SEOUL);
+    expect(attribute()).toBe('ready');
   });
 });
 

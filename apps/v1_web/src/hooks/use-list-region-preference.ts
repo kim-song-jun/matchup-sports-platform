@@ -35,7 +35,9 @@ export function useListRegionPreference({ applicable, noun, linkRegionId, isCont
   const regions = useV1MasterRegions();
   const authMe = useV1AuthMe({ enabled: true, retry: retryTransientFailure });
   const userId = authMe.data?.user?.id;
-  const signedIn = Boolean(userId);
+  // 세션이 끝나도 React Query 는 앞서 받은 계정·프로필을 들고 있다 — 401 이 오면 그 값으로 순서·안내를 정하지 않는다.
+  const signedOut = (authMe.isError && isUnauthenticatedError(authMe.error)) || Boolean(authMe.data && !userId);
+  const signedIn = Boolean(userId) && !signedOut;
   const profile = useV1Profile({ enabled: signedIn });
   const master = regions.data ?? [];
   const live = resolveMyTeamRegion({
@@ -47,25 +49,28 @@ export function useListRegionPreference({ applicable, noun, linkRegionId, isCont
   // 서버 렌더와 하이드레이션 첫 렌더는 저장소를 읽지 않는다(`undefined` = 아직 안 읽음). 화면 안 이동은 첫 렌더부터 읽는다.
   const memory = useSyncExternalStore(subscribeListRegionMemory, readListRegionMemory, notReadYet);
 
-  const signedOut = (authMe.isError && isUnauthenticatedError(authMe.error)) || Boolean(authMe.data && !userId);
   const otherAccount = Boolean(memory && userId && memory.userId !== userId);
-  useEffect(() => {
-    if (!signedOut && !otherAccount) return;
-    clearListRegionMemory();
-  }, [signedOut, otherAccount]);
-
+  // 프로필과 지역 목록을 모두 받았는데도 모르는 지역이면 옛 기억도 믿을 수 없다. 조회 중·실패는 해당하지 않는다.
+  const regionMissing = signedIn && live.status === 'unknown'
+    && Boolean(profile.data) && !profile.isError && !profile.isPending
+    && Boolean(regions.data) && !regions.isPending;
   const liveStatus = signedIn ? live.status : 'unknown';
   const provinceId = live.status === 'ready' ? live.provinceId : undefined;
   const provinceName = live.status === 'ready' ? live.provinceName : undefined;
+  // 지우기와 쓰기를 한 곳에서 정한다 — 나뉘면 로그아웃 뒤에 남은 캐시로 다시 쓴다.
   useEffect(() => {
+    if (signedOut || regionMissing || (otherAccount && liveStatus === 'unknown')) {
+      clearListRegionMemory();
+      return;
+    }
     if (!userId || liveStatus === 'unknown') return;
     writeListRegionMemory(provinceId && provinceName
       ? { userId, status: 'ready', provinceId, provinceName }
       : { userId, status: 'none' });
-  }, [userId, liveStatus, provinceId, provinceName]);
+  }, [signedOut, regionMissing, otherAccount, userId, liveStatus, provinceId, provinceName]);
 
   const { myRegion, signedIn: regionSignedIn } = applyListRegionMemory({
-    memory: signedOut ? null : memory ?? null,
+    memory: signedOut || regionMissing ? null : memory ?? null,
     live,
     authPending: authMe.isPending,
     userId,

@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createV1Persister, PERSIST_STORAGE_KEY } from '@/lib/query-persist';
+import { saveStoredV1Session } from '@/lib/session-storage';
 import { PersistedQueryProvider } from './persisted-query-provider';
 
 const nav = vi.hoisted(() => ({ pathname: '/teams' }));
@@ -24,6 +25,14 @@ function slowPersister() {
   return { persister, finishRead: () => act(async () => { finishRead(undefined); }) };
 }
 
+/** One page that waits to hydrate before restoring, and one the app gate covers, which restores at once. */
+const PAGES = [['/teams', false], ['/my', true]] as const;
+
+function openPage(pathname: string, signedIn: boolean) {
+  nav.pathname = pathname;
+  if (signedIn) saveStoredV1Session({ userId: 'user-1' });
+}
+
 const provider = (client: QueryClient, persister: Persister, children: ReactNode = <Restoring />) => (
   <PersistedQueryProvider client={client} persistOptions={{ persister }}>{children}</PersistedQueryProvider>
 );
@@ -39,8 +48,8 @@ describe('PersistedQueryProvider', () => {
     window.localStorage.clear();
   });
 
-  it.each(['/teams', '/my'])('ends restoring on %s when the stored cache cannot be read, reports it and drops the stored value', async (pathname) => {
-    nav.pathname = pathname;
+  it.each(PAGES)('ends restoring on %s (signed in: %s) when the stored cache cannot be read, reports it and drops the stored value', async (pathname, signedIn) => {
+    openPage(pathname, signedIn);
     // The library logs a failed restore outside production.
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -109,8 +118,8 @@ describe('PersistedQueryProvider', () => {
     expect(persister.restoreClient).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['/teams', '/my'])('reads the store once and still becomes ready on %s under strict mode double effects', async (pathname) => {
-    nav.pathname = pathname;
+  it.each(PAGES)('reads the store once and still becomes ready on %s (signed in: %s) under strict mode double effects', async (pathname, signedIn) => {
+    openPage(pathname, signedIn);
     const { persister, finishRead } = slowPersister();
     render(<StrictMode>{provider(new QueryClient(), persister)}</StrictMode>);
     await finishRead();

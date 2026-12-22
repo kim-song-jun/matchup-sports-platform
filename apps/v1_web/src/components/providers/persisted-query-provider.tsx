@@ -9,21 +9,22 @@ import {
   type PersistQueryClientProviderProps,
 } from '@tanstack/react-query-persist-client';
 import { isPublicPagePath } from '@/lib/public-page-paths';
+import { hasStoredV1Session } from '@/lib/session-storage';
 
 /** Nothing reads it. React cannot see inside a page that has not hydrated, so a transition that changes any context above that page waits for it. */
 const RestoreStartContext = createContext(false);
 
 /**
- * The library's `PersistQueryClientProvider`, except that on a public page the restore starts only after the page has
- * hydrated. Restoring earlier breaks a page whose chunk is late: the `isRestoring` change makes React drop the server
+ * The library's `PersistQueryClientProvider`, except that the restore starts only after the page has hydrated.
+ * Restoring earlier breaks a page whose chunk is late: the `isRestoring` change makes React drop the server
  * HTML and show `loading.tsx`, and restored data in the first render does not match the server HTML.
  *
  * No query runs before the restore ends, and a chunk that failed early can stay pending forever. So a page the app gate
- * covers does not wait: its cover lifts only after `/auth/me` answers.
+ * covers (not public, with a stored session) does not wait: its cover lifts only after `/auth/me` answers.
  */
 export function PersistedQueryProvider({ children, persistOptions, onSuccess, onError, ...props }: PersistQueryClientProviderProps) {
   const pathname = usePathname();
-  const [canRestore, setCanRestore] = useState(() => !isPublicPagePath(pathname));
+  const [canRestore, setCanRestore] = useState(() => !isPublicPagePath(pathname) && hasStoredV1Session());
   const [isRestoring, setIsRestoring] = useState(true);
   const latest = useRef({ persistOptions, onSuccess, onError });
   const didRestore = useRef(false);

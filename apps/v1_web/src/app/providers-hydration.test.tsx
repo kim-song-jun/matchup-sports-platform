@@ -130,8 +130,9 @@ describe('app providers over server HTML whose page chunk is still loading', () 
   });
 
   // Fails when the restore runs right after mount: a visitor without a session has no other early context change.
-  it('keeps the server page while the saved cache waits to be restored, and starts queries once the chunk arrives', async () => {
-    const page = await openPage('/teams');
+  // `/login` is not a public path, but the gate covers nobody without a stored session.
+  it.each(['/teams', '/login'])('keeps the server page for a signed-out visitor on %s, and starts queries once the chunk arrives', async (path) => {
+    const page = await openPage(path);
     page.expectServerPageKept();
     expect(asked('/master/regions')).toBe(false);
 

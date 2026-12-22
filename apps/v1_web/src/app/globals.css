@@ -9729,6 +9729,12 @@ textarea.tm-chat-input-placeholder::placeholder {
   object-fit: contain;
 }
 
+.tm-chat-image-viewer-failed {
+  /* 위쪽 여백은 겹쳐 뜨는 닫기 버튼(44px)과 글이 닿지 않게 한다. */
+  padding: 64px 24px 24px;
+  color: var(--static-white);
+}
+
 .tm-chat-image-viewer-close {
   position: absolute;
   top: 8px;

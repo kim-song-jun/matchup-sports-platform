@@ -360,6 +360,25 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
     expect(notice()?.textContent).toContain('경기');
   });
 
+  it('지역 목록이 먼저 와도 계정 확인 전에 3초가 지나면 기본 순서다', async () => {
+    rememberSeoul();
+    const late = deferred();
+    authMe = async () => late.promise;
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(TEAMS);
+    expect(holdState()).toBe('on');
+
+    await tick(3000);
+    await settle();
+    late.resolve(reply({ user: { id: 'u1' } }));
+    await settle();
+
+    expect(holdState()).toBe('off');
+    expect(content()).toContain(DEFAULT);
+    expect(content()).not.toContain(REGION);
+    expect(seen).toEqual([DEFAULT]);
+  });
+
   it('상세에 다녀와도 기본 순서와 더 본 목록이 그대로다', async () => {
     nextCursor = 'c1';
     rememberSeoul();

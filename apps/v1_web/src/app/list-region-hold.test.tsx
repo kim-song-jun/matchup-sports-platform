@@ -2,6 +2,7 @@
  * 로그인한 기기의 네 목록 — 지역 순서가 정해지기 전에는 카드를 가리고, 정해진 순서를 한 번만 보여 준다.
  * API 경계(fetch)만 바꾸고 서버 HTML → 하이드레이션을 실제 훅·React Query 로 돌린다.
  */
+import { v1Keys } from '@/lib/query-keys';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act } from '@testing-library/react';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
@@ -71,6 +72,8 @@ let requested: string[] = [];
 let regionList = deferred();
 let authMe: () => Promise<Response>;
 let profile: () => Promise<Response>;
+/** 기본 순서 첫 페이지의 응답. */
+let defaultList: () => Promise<Response>;
 /** 화면이 바뀔 때마다 '보이던 첫 카드' — 가리는 중이면 남기지 않는다. */
 let seen: string[] = [];
 let observer: MutationObserver;
@@ -150,6 +153,7 @@ beforeEach(() => {
   regionList = deferred();
   authMe = async () => reply({ user: { id: 'u1' } });
   profile = async () => reply({ profile: {}, sports: [], regions: [{ regionId: 'r-mapo', primary: true }] });
+  defaultList = async () => reply(pageOf(DEFAULT, nextCursor));
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
     const path = String(input).replace(/^.*\/api\/v1/, '');
     requested.push(path);
@@ -160,7 +164,7 @@ beforeEach(() => {
     if (path.startsWith('/me/') || path.includes('promo=') || path.startsWith('/teams/recruiting')) return reply({ items: [], pageInfo: { hasNext: false } });
     if (path.includes('preferRegionId=')) return (await regionList.promise).clone();
     if (path.includes('cursor=')) return reply(pageOf(NEXT));
-    return reply(pageOf(DEFAULT, nextCursor));
+    return defaultList();
   }));
 });
 
@@ -294,22 +298,103 @@ describe.each(LISTS)('%s 의 더 보기', (_path, ui) => {
 });
 
 describe('한 번 보여 준 뒤와 다음 화면', () => {
-  it('지역 필터로 연 문서에서 3초 뒤에 필터를 풀어도 내 지역 순서가 적용된다', async () => {
+  it('지역 필터로 연 문서에서 3초 뒤에 필터를 풀면 가리지 않고 내 지역 순서를 한 번 받는다', async () => {
     url.search = 'regionId=r-gg';
     rememberSeoul();
     await open(MATCHES);
     document.documentElement.setAttribute('data-list-hold-released', '1');
     await tick(3000);
+    requested = [];
 
     await navigate('', MATCHES);
-    expect(holdState()).toBe('on');
+    expect(holdState()).toBe('off');
     regionList.resolve(reply(pageOf(REGION)));
     await settle();
 
-    expect(holdState()).toBe('off');
     expect(content()).toContain(REGION);
+    expect(listRequests()).toHaveLength(1);
     expect(notice()?.textContent).toContain('서울');
     expect(notice()?.style.visibility).not.toBe('hidden');
+  });
+
+  it('필터를 바꾼 뒤 데이터가 늦어도 이전 카드를 그대로 두고 다시 가리지 않는다', async () => {
+    rememberSeoul();
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(MATCHES);
+    regionList = deferred();
+    const states: Array<string | null | undefined> = [];
+    const record = new MutationObserver(() => states.push(holdState()));
+    record.observe(container, { subtree: true, childList: true, attributes: true });
+
+    await navigate('sportId=sport-futsal', MATCHES);
+    await tick(3500);
+
+    expect(content()).toContain(REGION);
+    expect(states).not.toContain('on');
+    expect(holdState()).toBe('off');
+    record.disconnect();
+  });
+
+  it('순서를 모를 때 바꾼 화면은 기본 순서이고, 늦은 답은 다음 화면부터 쓴다', async () => {
+    url.search = 'regionId=r-gg';
+    rememberSeoul();
+    const late = deferred();
+    authMe = async () => late.promise;
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(MATCHES);
+    await navigate('', MATCHES);
+    requested = [];
+
+    late.resolve(reply({ user: { id: 'u1' } }));
+    await settle();
+    expect(listRequests()).toEqual([]);
+    expect(content()).toContain(DEFAULT);
+
+    await navigate('sportId=sport-futsal', MATCHES);
+    expect(listRequests().some((path) => path.includes('preferRegionId=r-seoul'))).toBe(true);
+    expect(content()).toContain(REGION);
+  });
+
+  it('화면 안 이동에서 3초가 지나면, 받아 둔 지역 카드를 거치지 않고 기본 순서를 보여 준다', async () => {
+    const unseeded = () => <MatchListPageClient />;
+    rememberSeoul();
+    regionList.resolve(reply(pageOf(REGION)));
+    await reopen(unseeded);
+    await close();
+    client.removeQueries({ queryKey: v1Keys.authMe() });
+    client.removeQueries({ queryKey: v1Keys.listRegionViews() });
+    authMe = async () => deferred().promise;
+    const lateDefault = deferred();
+    defaultList = async () => lateDefault.promise;
+    container.innerHTML = '';
+    watch();
+    await act(async () => {
+      root = createRoot(container);
+      root.render(wrap(unseeded));
+    });
+    await settle();
+    await tick(3000);
+    await settle();
+
+    expect(holdState()).toBe('on');
+    expect(seen).toEqual([]);
+    lateDefault.resolve(reply(pageOf(DEFAULT)));
+    await settle();
+    expect(seen).toEqual([DEFAULT]);
+  });
+
+  it('고정한 순서를 새로 저장할 때 캐시 항목을 다시 만들어 GC 시계를 다시 돌린다', async () => {
+    rememberSeoul();
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(MATCHES);
+    const find = () => client.getQueryCache().find({ queryKey: v1Keys.listRegionView('matches') });
+    const before = find();
+
+    await navigate('sportId=sport-futsal', MATCHES);
+
+    expect(before).toBeDefined();
+    expect(find()).toBeDefined();
+    expect(find()).not.toBe(before);
   });
 
   it('시간 초과로 기본 순서가 된 것은 필터를 바꾸면 버린다', async () => {

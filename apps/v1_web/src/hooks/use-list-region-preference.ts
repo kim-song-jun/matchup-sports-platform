@@ -68,18 +68,17 @@ export function useListRegionPreference({ listId, applicable, noun, linkRegionId
   // '지역 없음'은 화면을 열 때의 기억으로 가른다 — 카드를 보여 준 뒤에 새로 적힌 값으로 가림을 바꾸지 않는다.
   const [memoryAtOpen, setMemoryAtOpen] = useState(memory);
   if (memoryAtOpen === undefined && memory !== undefined) setMemoryAtOpen(memory);
-  // 문서의 첫 화면(서버 HTML 을 그린 화면)만 첫 페인트 전 시계를 따른다. 필터를 바꾼 뒤는 새 화면이다.
-  const [firstViewKey] = useState(viewKey);
-  const [leftFirstView, setLeftFirstView] = useState(false);
-  if (!leftFirstView && viewKey !== firstViewKey) setLeftFirstView(true);
+  // 가림은 마운트 뒤 카드를 처음 보여 줄 때까지만이다. 그 뒤의 화면(필터·정렬 변경)은 시작할 때 순서를 정한다.
+  const [revealed, setRevealed] = useState(false);
   // 상세에 다녀와도 같은 순서여야 더 보기 누적분이 남는다 — 커서 snapshot 처럼 메모리 캐시에 둔다(계정 전환 clear·GC 를 따른다).
   const queryClient = useQueryClient();
   const [pin, setPin] = useState<PinnedView | null>(
     () => queryClient.getQueryData<PinnedView>(v1Keys.listRegionView(listId)) ?? null,
   );
   useEffect(() => {
+    // 지우고 새로 만든다 — GC 시계는 항목이 생길 때만 시작해, 덮어쓰면 커서 누적분보다 먼저 사라진다.
+    queryClient.removeQueries({ queryKey: v1Keys.listRegionView(listId), exact: true });
     if (pin) queryClient.setQueryData(v1Keys.listRegionView(listId), pin);
-    else queryClient.removeQueries({ queryKey: v1Keys.listRegionView(listId), exact: true });
   }, [pin, listId, queryClient]);
   const otherAccount = Boolean(memory && userId && memory.userId !== userId);
   // 프로필과 지역 목록을 모두 받았는데도 모르는 지역이면 옛 기억도 믿을 수 없다. 조회 중·실패는 해당하지 않는다.
@@ -121,28 +120,39 @@ export function useListRegionPreference({ listId, applicable, noun, linkRegionId
   const slot: ListRegionSlot | undefined = notice ?? (reserve ? 'reserve' : undefined);
   const liveRegionId = preference.status === 'ready' ? preference.regionId : undefined;
   const preferRegionId = pinned ? pinned.regionId : liveRegionId;
-  const candidate = orderable && memory !== undefined && !pinned && !signedOut
+  const eligible = orderable && memory !== undefined && !signedOut
     && (memoryAtOpen ?? memory)?.status !== 'none' && hasStoredV1Session();
+  const candidate = eligible && !pinned && !revealed;
   // 끝내 지역을 알 수 없는 경우 — 기다리지 않는다.
   const failed = (authMe.isError && !userId)
     || (signedIn && preference.status !== 'ready' && (profile.isError || regions.isError || regionMissing));
   // 계정 확인이 기억의 주인과 맞으면 프로필을 기다리지 않는다. 기억이 없거나 다른 계정의 것이면 실제 답이 있어야 한다.
   const ownMemory = memory?.status === 'ready' && memory.userId === userId && memory.provinceId === liveRegionId;
   const answered = !authMe.isPending && !(signedIn && profile.isPending) && !regions.isPending;
+  const orderKnown = preference.status !== 'pending' && (ownMemory || answered);
   const pinView = (regionId: string | undefined, shown: ListRegionSlot | undefined) =>
     setPin({ viewKey, owner, regionId, slot: shown });
+  const settle = () => pinView(preferRegionId, slot);
+  const giveUp = () => pinView(undefined, typeof slot === 'object' && !slot.link ? { ...slot, hidden: true } : slot);
+  // 뒤 화면은 기다리지 않는다 — 지금 모르면 이 화면은 기본 순서이고, 늦은 답은 다음 화면부터 적용한다.
+  if (revealed && eligible && !pinned) {
+    if (orderKnown && !failed) settle();
+    else giveUp();
+  }
   const hold: ListRegionHoldControl = {
-    viewKey,
     orderable,
+    eligible,
     candidate,
     failed,
-    orderKnown: preference.status !== 'pending' && (ownMemory || answered),
+    orderKnown,
     hydrated: memory !== undefined,
-    firstView: hydrating && !leftFirstView,
+    hydrating,
+    revealed,
     preferRegionId,
     linkRegionId,
-    settle: () => pinView(preferRegionId, slot),
-    giveUp: () => pinView(undefined, typeof slot === 'object' && !slot.link ? { ...slot, hidden: true } : slot),
+    reveal: () => setRevealed(true),
+    settle,
+    giveUp,
   };
   return {
     preferRegionId,

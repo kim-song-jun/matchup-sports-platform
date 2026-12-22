@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { http, HttpResponse } from 'msw';
+import { v1Keys } from '@/lib/query-keys';
+import type { V1ChatRoomDetail } from '@/types/api';
 import { clients, message, pageInfo, restoreViewport, server, setDesktopViewport, state, timestamp } from './community-api-clients.message-sync.fixture';
 import { ChatRoomPageClient } from './community-api-clients';
 
@@ -126,5 +128,67 @@ describe('채팅방 열기 — 요청 중복', () => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
 
     expect(count('GET /chat/rooms/room-404/messages')).toBe(1);
+  });
+});
+
+describe('채팅방 다시 들어가기·고정 — 필요한 요청만', () => {
+  it('나간 지 60초 안에 다시 들어가면 그 사이 온 메시지가 대화에 보인다', async () => {
+    // 운영과 같은 신선 시간. 0 이면 마운트마다 다시 받아 결함이 가려진다.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 }, mutations: { retry: false } } });
+    clients.push(client);
+    const room = () => <QueryClientProvider client={client}><ChatRoomPageClient roomId="room-1" /></QueryClientProvider>;
+    const first = render(room());
+    await waitFor(() => expect(screen.getAllByText('이전 메시지').length).toBeGreaterThan(0));
+    await waitFor(() => expect(count('PATCH /chat/rooms/room-1/me')).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    first.unmount();
+    state.messages.push({ ...message('msg-missed', '놓친 메시지'), sentAt: '2026-10-08T10:01:00.000Z' });
+
+    render(room());
+
+    await waitFor(() => expect(screen.getAllByText('놓친 메시지').length).toBeGreaterThan(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(count('GET /chat/rooms/room-1/messages')).toBe(2);
+    expect(count('GET /chat/rooms/room-1')).toBe(2);
+  });
+
+  it('데스크톱에서 열린 방을 고정해도 상세·메시지는 다시 받지 않고 상세의 고정 값만 맞춘다', async () => {
+    setDesktopViewport(true);
+    let pinned = false;
+    server.use(
+      http.get('*/api/v1/chat/rooms', () => HttpResponse.json({ status: 'success', timestamp, data: {
+        pageInfo,
+        items: [{
+          roomId: 'room-1', roomType: 'team', title: '동기화 테스트 팀', status: 'active', teamContact: null,
+          linkedTarget: { type: 'team', id: 'team-1', title: '동기화 테스트 팀', route: '/teams/team-1' },
+          linkedTargetCancelled: false, lastMessageAt: timestamp, createdAt: '2026-12-01T00:00:00.000Z', unreadCount: 0, pinned, muted: false, canLeave: false,
+          lastMessage: { messageId: 'msg-old', contentPreview: '이전 메시지', sentAt: timestamp },
+        }],
+      } })),
+      http.patch('*/api/v1/chat/rooms/room-1/me', async ({ request }) => {
+        const body = await request.json() as { pinned?: boolean; lastReadMessageId?: string };
+        pinned = body.pinned ?? pinned;
+        return HttpResponse.json({ status: 'success', timestamp, data: {
+          roomId: 'room-1', status: 'active', pinned, mutedUntil: null, lastReadMessageId: body.lastReadMessageId ?? 'msg-old',
+        } });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    clients.push(client);
+    render(<QueryClientProvider client={client}><ChatRoomPageClient roomId="room-1" /></QueryClientProvider>);
+    await waitFor(() => expect(count('PATCH /chat/rooms/room-1/me')).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    requests.length = 0;
+
+    const list = screen.getByRole('complementary', { name: '채팅방 목록' });
+    fireEvent.click(within(list).getByRole('button', { name: '동기화 테스트 팀 고정' }));
+
+    await waitFor(() => expect(count('GET /chat/rooms')).toBe(1));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(count('GET /chat/rooms/room-1')).toBe(0);
+    expect(count('GET /chat/rooms/room-1/messages')).toBe(0);
+    expect(client.getQueryData<V1ChatRoomDetail>(v1Keys.chatRoom('room-1'))?.me.pinned).toBe(true);
   });
 });

@@ -176,7 +176,7 @@ export async function createTournamentMatchInTx(
   assertLegalInitialStatus(input.status);
   assertNoParticipantsOnTbd(input);
   if (!/^[a-f0-9]{64}$/i.test(input.payloadHash)) {
-    throw new UnprocessableEntityException({ code: 'EVENT_INVALID', message: 'Payload hash must be a SHA-256 hex digest' });
+    throw new UnprocessableEntityException({ code: 'EVENT_INVALID', message: '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.' });
   }
   const payloadHash = input.payloadHash.toLowerCase();
 

@@ -732,7 +732,7 @@ GET /tournaments/:id/player-records 및 GET /admin/tournaments/:id/player-record
 
 **가산 필드(기존 필드는 값·모양 그대로).**
 - `summary.byTeam[]` — `{ teamId, teamName, currentMember, appearances, goals, assists, yellowCards, redCards, mvpCount, appearancesByType{league,tournament,friendly}, lastPlayedAt }`. **`season`까지만 반영하고 `teamId`·`type`과 무관**하다(필터의 팀 목록과 내 팀 카드가 읽는다). 계정 없는 팀(게스트 side)은 팀 단위로 묶을 수 없어 뺀다. `currentMember`는 기록 주인이 지금도 그 팀 활동 멤버인지 — 아니면 화면이 「이전 팀」으로 부른다. 팀이 「멤버 공개」를 껐으면 **기록 주인 본인에게만** 실제 값을 주고 남에게는 항상 `false`다(프로필의 팀 목록과 같은 규칙 — 현재 소속이 새지 않게).
-- `availableSeasons[]`·`seasonCounts[]` — `{ season, played, byType }`, 최신 시즌 먼저. **`season`·`type`과 무관하게 항상 전체 기준**(고르는 중에 선택지가 줄지 않게)이고 `teamId`를 주면 그 팀의 경기 수로 센다. **0경기 시즌도 목록에 남는다.** 시즌은 `officialAt`의 UTC 연도로, `season` 필터와 같은 기준이다(팀 전적의 시즌은 KST 연도라 경계일에는 다를 수 있다).
+- `availableSeasons[]`·`seasonCounts[]` — `{ season, played, byType }`, 최신 시즌 먼저. **`season`·`type`과 무관하게 항상 전체 기준**(고르는 중에 선택지가 줄지 않게)이고 `teamId`를 주면 그 팀의 경기 수로 센다. **0경기 시즌도 목록에 남는다.** 시즌은 `officialAt`의 **KST 연도**다(1월 1일 0시 KST 가 경계). `season` 필터·`summary`·`byTeam`·수상(`awardedAt`)·팀 전적의 시즌이 모두 같은 기준이다.
 - `items[].hiddenFromOthersByTeam` — **본인 조회에만** 실린다. 팀이 기록 공개를 껐거나 경기 공개 정책이 막아서 남에게는 안 보이는 경기(마이페이지의 「나만 보여요」 표시). 남의 응답에는 필드 자체가 없다.
 
 **팀이 가린 경기(2026-12-21 사용자 확정 A안) — 남에게 보이는 기준이 바뀌었다.** 본인 조회는 그대로 다 보인다. 다른 사람·비로그인 조회에서는 **팀 기록 탭과 같은 규칙**(`team-record-public-sql.ts`)으로 다음 경기를 `items`·`summary`·`byTeam`·`seasonCounts`에서 뺀다.

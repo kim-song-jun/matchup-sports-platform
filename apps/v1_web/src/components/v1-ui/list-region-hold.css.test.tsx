@@ -16,12 +16,13 @@ const MEMBER = { 'data-v1-session': 'member', 'data-list-hold-start': '1' };
 
 function page(state: string, attributes: Record<string, string>) {
   for (const [name, value] of Object.entries(attributes)) document.documentElement.setAttribute(name, value);
-  document.body.innerHTML = `<div class="tm-list-hold" data-list-hold="${state}"><div class="tm-list-hold-content"></div><div class="tm-list-hold-layer"></div></div>`;
+  document.body.innerHTML = `<div class="tm-list-hold" data-list-hold="${state}"><div class="tm-list-hold-content"></div><div class="tm-list-hold-layer"></div></div><a class="tm-load-more"></a>`;
   const content = document.querySelector('.tm-list-hold-content')!;
   const layer = document.querySelector('.tm-list-hold-layer')!;
   return {
     cardsHidden: applies(content, /visibility:\s*hidden/),
     skeletonShown: applies(layer, /display:\s*block/),
+    loadMoreHidden: applies(document.querySelector('.tm-load-more')!, /visibility:\s*hidden/),
   };
 }
 
@@ -44,6 +45,7 @@ describe('목록 카드 가림 CSS', () => {
     ['React 가 가리는 중(화면 안 이동)', 'on', { ...MEMBER, 'data-list-hold-released': '1' }, true],
     ['React 가 푼 뒤', 'off', { ...MEMBER, 'data-list-region': 'ready' }, false],
   ])('%s', (_label, state, attributes, hidden) => {
-    expect(page(state, attributes)).toEqual({ cardsHidden: hidden, skeletonShown: hidden });
+    // 'on' 은 React 가 링크 대신 잠긴 버튼을 그린다.
+    expect(page(state, attributes)).toEqual({ cardsHidden: hidden, skeletonShown: hidden, loadMoreHidden: hidden && state === 'auto' });
   });
 });

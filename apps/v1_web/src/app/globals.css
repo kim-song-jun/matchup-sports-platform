@@ -6104,6 +6104,11 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   display: block;
 }
 
+/* 서버 HTML 의 「더 보기」는 실제 링크라 React 전에도 눌린다 — 가린 동안에는 자리만 남긴다. */
+html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none"]):not([data-list-hold-released]) .tm-list-hold[data-list-hold="auto"] ~ .tm-load-more {
+  visibility: hidden;
+}
+
 /* 카드 안 스켈레톤 — 다크에서 --grey100 은 카드 면과 같은 색이라 한 단계 진한 값을 쓴다. */
 .tm-skeleton.tm-list-skeleton-bar {
   background: var(--grey200);

@@ -146,13 +146,13 @@ export function useListRegionPreference({ listId, applicable, noun, linkRegionId
   }
   const hold: ListRegionHoldControl = {
     orderable,
-    eligible,
     candidate,
     failed,
     orderKnown,
     hydrated: memory !== undefined,
     hydrating,
     revealed,
+    defaultOrder: pinned !== null && pinned.regionId === undefined,
     preferRegionId,
     linkRegionId,
     reveal: () => setRevealed(true),

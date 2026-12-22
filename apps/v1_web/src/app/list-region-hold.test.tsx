@@ -221,6 +221,31 @@ describe.each(LISTS)('%s', (_path, ui) => {
     expect(notice?.style.visibility).toBe('hidden');
     expect(notice?.getAttribute('aria-hidden')).toBe('true');
   });
+
+  it('지역 답이 먼저 와 있어도 3초가 지나면 기본 순서 응답을 기다리지 않고 seed 카드를 보여 준다', async () => {
+    rememberSeoul();
+    const account = deferred();
+    const lateDefault = deferred();
+    authMe = async () => account.promise;
+    defaultList = async () => lateDefault.promise;
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(ui);
+    expect(holdState()).toBe('on');
+
+    await tick(3000);
+    await settle();
+
+    expect(holdState()).toBe('off');
+    expect(content()).toContain(DEFAULT);
+    expect(seen).toEqual([DEFAULT]);
+
+    account.resolve(reply({ user: { id: 'u1' } }));
+    await settle();
+    lateDefault.resolve(reply(pageOf(DEFAULT)));
+    await settle();
+
+    expect(seen).toEqual([DEFAULT]);
+  });
 });
 
 describe('가리지 않는 경우와 바로 푸는 경우', () => {
@@ -379,7 +404,9 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
     await tick(3000);
     await settle();
 
-    expect(holdState()).toBe('on');
+    // seed 가 없는 화면은 가림이 아니라 평소의 로딩 화면이다.
+    expect(holdState()).not.toBe('on');
+    expect(container.textContent).not.toContain(REGION);
     expect(seen).toEqual([]);
     lateDefault.resolve(reply(pageOf(DEFAULT)));
     await settle();

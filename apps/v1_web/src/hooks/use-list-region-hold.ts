@@ -7,8 +7,6 @@ import { LIST_HOLD_MAX_MS, LIST_HOLD_RELEASED_ATTRIBUTE, LIST_HOLD_START_ATTRIBU
 export type ListRegionHoldControl = {
   /** 주소만으로 "내 지역 먼저"를 걸 수 있는 목록. 서버 HTML 과 첫 렌더가 같은 값이다. */
   orderable: boolean;
-  /** 로그인한 기기의 지역 우선 목록(브라우저에서만 참). */
-  eligible: boolean;
   /** 처음 보여 주기 전이고 순서를 아직 고정하지 않았다. */
   candidate: boolean;
   failed: boolean;
@@ -20,6 +18,8 @@ export type ListRegionHoldControl = {
   hydrating: boolean;
   /** 마운트 뒤 카드를 한 번 보여 줬다. */
   revealed: boolean;
+  /** 이 화면을 기본 순서로 고정했다 — 받아 둔 지역 순서 데이터를 대신 세우지 않는다(`listStandIn`). */
+  defaultOrder: boolean;
   preferRegionId: string | undefined;
   linkRegionId: string | undefined;
   reveal: () => void;
@@ -28,6 +28,24 @@ export type ListRegionHoldControl = {
   /** 기본 순서로 고정한다. */
   giveUp: () => void;
 };
+
+/**
+ * 네 목록이 공유하는 `placeholderData` — 새 답이 오기 전에 대신 보여 줄 데이터. 순서가 다른 직전 데이터는 쓰지 않는다:
+ * 기본 순서로 고정한 화면에서는 지역 순서 대신 기본 순서 seed 를, 카드를 보여 준 뒤 지역 순서를 받는 동안에는
+ * 기본 순서 대신 아무것도 세우지 않는다. 판정은 카드를 보여 준 뒤 다시 계산돼도 같아야 한다.
+ */
+export function listStandIn<T>(
+  previous: T | undefined,
+  previousKey: readonly unknown[] | undefined,
+  filters: object | undefined,
+  seed: T | undefined,
+  { regionShown, defaultOrder }: { regionShown?: boolean; defaultOrder?: boolean } = {},
+): T | undefined {
+  const wasRegion = Boolean((previousKey?.at(-1) as { preferRegionId?: string } | undefined)?.preferRegionId);
+  if (defaultOrder && wasRegion) return seed;
+  if (regionShown && !wasRegion && (filters as { preferRegionId?: string } | undefined)?.preferRegionId) return undefined;
+  return previous ?? seed;
+}
 
 /** `auto`: 첫 페인트의 CSS 가 `<html>` 속성으로 정한다 · `on`: React 가 가린다 · `off`: 보인다. */
 export type ListRegionHoldState = 'auto' | 'on' | 'off';
@@ -38,22 +56,19 @@ export type ListRegionHoldState = 'auto' | 'on' | 'off';
  * 순서가 바뀔 때는 새 노드가 붙게 한다(남아 있는 카드가 움직이면 화면 밀림으로 잡힌다).
  */
 export function useListRegionHold(control: ListRegionHoldControl, dataPending: boolean, hasData: boolean) {
-  const { orderable, eligible, candidate, failed, orderKnown, hydrated, hydrating, revealed, preferRegionId, linkRegionId } = control;
+  const { orderable, candidate, failed, orderKnown, hydrated, hydrating, revealed, defaultOrder, preferRegionId, linkRegionId } = control;
   const [orderKey, setOrderKey] = useState(linkRegionId ?? 'default');
-  const shownOrder = dataPending ? orderKey : preferRegionId ?? 'default';
+  const shownOrder = !dataPending ? preferRegionId ?? 'default' : defaultOrder ? 'default' : orderKey;
   if (shownOrder !== orderKey) setOrderKey(shownOrder);
 
   // 기본 순서를 기다릴 때도, 남아 있는 카드가 다른 지역 순서면 새 데이터까지 가린다.
   const stale = dataPending && (preferRegionId !== undefined || orderKey !== 'default');
   const waiting = candidate && !failed && (!orderKnown || stale);
-  // 시간이 다 돼 기본 순서가 됐어도, 곧 바뀔 지역 순서 카드는 보여 주지 않는다.
-  const swapping = eligible && !revealed && dataPending && preferRegionId === undefined && orderKey !== 'default';
-  const holding = waiting || swapping;
   if (candidate) {
     if (failed) control.giveUp();
     else if (!waiting) control.settle();
   // 새 답을 기다리는 중이어도 카드가 보였으면 보여 준 것이다.
-  } else if (hydrated && !revealed && !holding && (hasData || !dataPending)) {
+  } else if (hydrated && !revealed && !waiting && (hasData || !dataPending)) {
     control.reveal();
   }
 
@@ -74,7 +89,7 @@ export function useListRegionHold(control: ListRegionHoldControl, dataPending: b
     return () => window.clearTimeout(timer);
   }, [waiting, hydrating]);
 
-  const state: ListRegionHoldState = !hydrated ? (orderable ? 'auto' : 'off') : holding ? 'on' : 'off';
+  const state: ListRegionHoldState = !hydrated ? (orderable ? 'auto' : 'off') : waiting ? 'on' : 'off';
   return { state, orderKey: shownOrder };
 }
 

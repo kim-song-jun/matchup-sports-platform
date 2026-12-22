@@ -199,6 +199,7 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
     seedMatches && !(regionPreference.hold.revealed && regionPreference.preferRegionId) ? seed.page : undefined,
     // The seed is the cursor request; a numbered page answers with page counts the seed does not have.
     seedMatches && !isDesktop && !regionPreference.preferRegionId ? seed.fetchedAt : undefined,
+    regionPreference.hold.defaultOrder,
   );
   const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData, Boolean(data));
   const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(querySportId) ? promoSeed : undefined;

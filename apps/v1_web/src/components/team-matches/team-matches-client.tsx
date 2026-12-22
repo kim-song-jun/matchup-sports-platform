@@ -173,6 +173,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
     // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
     seedFetchedAt: allQueryFilters === undefined ? seed?.fetchedAt : undefined,
     regionShown: regionPreference.hold.revealed,
+    defaultOrder: regionPreference.hold.defaultOrder,
     refetchInterval: 15_000,
     refetchOnWindowFocus: 'always',
   });
@@ -186,7 +187,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   }, [teamMatchFilters]);
   const filteredQuery = useV1TeamMatches(
     filteredQueryFilters,
-    { enabled: Boolean(teamMatchFilters), refetchInterval: 15_000, refetchOnWindowFocus: 'always' },
+    { enabled: Boolean(teamMatchFilters), defaultOrder: regionPreference.hold.defaultOrder, refetchInterval: 15_000, refetchOnWindowFocus: 'always' },
   );
   // 무필터 첫 화면은 서버 seed(includeFacets)가 같은 숫자를 이미 갖고 있다.
   // Only the counts are read here, and the seed carries the same unfiltered counts.

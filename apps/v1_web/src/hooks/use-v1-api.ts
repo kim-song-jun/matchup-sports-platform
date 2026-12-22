@@ -1108,6 +1108,8 @@ export function useV1CreateTeam() {
       queryClient.invalidateQueries({
         predicate: (query) => query.queryKey[1] === 'team-matches' && query.queryKey[3] === 'application-eligibility',
       }),
+      // 홈 응답이 팀이 있는지를 싣는다 — 남겨 두면 만든 뒤에도 「팀 없음」 안내가 보인다.
+      queryClient.invalidateQueries({ queryKey: v1Keys.home() }),
     ]),
   });
 }
@@ -1376,6 +1378,7 @@ export function useV1LeaveTeam(teamId: string) {
       queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'members'] });
       queryClient.invalidateQueries({ queryKey: v1Keys.teams() });
       queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'teams'] });
+      queryClient.invalidateQueries({ queryKey: v1Keys.home() });
     },
   });
 }
@@ -1389,7 +1392,7 @@ export function useV1TeamDissolutionPreview(teamId: string, options?: { enabled?
   });
 }
 
-/** 해체·복구 뒤 팀이 목록·내 팀·해체한 팀·팀매치(자동 취소)·채팅방(보관/재개)에서 바뀐다. */
+/** 해체·복구 뒤 팀이 목록·내 팀·해체한 팀·팀매치(자동 취소)·채팅방(보관/재개)·홈(팀 소속·다음 경기)에서 바뀐다. */
 function invalidateTeamLifecycleCaches(queryClient: QueryClient) {
   // teamsAll 이 이 팀의 상세·멤버·해체 점검까지 덮는다.
   queryClient.invalidateQueries({ queryKey: v1Keys.teamsAll() });
@@ -1397,6 +1400,7 @@ function invalidateTeamLifecycleCaches(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: v1Keys.myDissolvedTeams() });
   queryClient.invalidateQueries({ queryKey: v1Keys.teamMatchesAll() });
   queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
+  queryClient.invalidateQueries({ queryKey: v1Keys.home() });
 }
 
 export function useV1DissolveTeam(teamId: string) {

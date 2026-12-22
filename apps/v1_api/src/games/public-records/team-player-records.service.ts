@@ -149,7 +149,7 @@ export class TeamPlayerRecordsService {
       select: { id: true, recordsVisible: true },
     });
     if (team === null) {
-      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: '팀을 찾을 수 없어요.' });
     }
     if (team.recordsVisible) return;
     // 비로그인이면 멤버십을 찾지 않는다 — `userId: undefined` 조건은 Prisma 가 지워 아무 멤버나 맞는다.

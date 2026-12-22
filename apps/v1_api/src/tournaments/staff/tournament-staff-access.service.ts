@@ -353,7 +353,7 @@ export class TournamentStaffAccessService {
       case 'PLATFORM_OPS':
         throw new ForbiddenException({
           code: 'STAFF_SCOPE_DENIED',
-          message: 'Platform operations access requires an active admin grant',
+          message: '이 대회를 운영할 권한이 없어요.',
           details: { reason: 'ASSIGNMENT_ROLE_MISMATCH' },
         });
     }
@@ -383,7 +383,7 @@ export class TournamentStaffAccessService {
   private deny(reason: TournamentStaffRuntimeDenialReason): never {
     throw new ForbiddenException({
       code: 'STAFF_SCOPE_DENIED',
-      message: 'Tournament staff scope is denied',
+      message: '이 대회를 운영할 권한이 없어요.',
       details: { reason },
     });
   }

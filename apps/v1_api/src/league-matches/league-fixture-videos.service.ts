@@ -232,7 +232,7 @@ export class LeagueFixtureVideosService {
       LIMIT 1
     `;
     if (rows.length === 0) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Active mutation admin access is required' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '영상을 관리할 수 있는 어드민 권한이 필요해요.' });
     }
   }
 

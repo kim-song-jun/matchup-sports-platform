@@ -122,7 +122,7 @@ export class PublicTeamRecordsService {
       select: { id: true, name: true, recordsVisible: true, profile: { select: { logoUrl: true } } },
     });
     if (team === null) {
-      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: '팀을 찾을 수 없어요.' });
     }
     // 팀이 기록 공개를 껐으면 활동 멤버(팀장·매니저·팀원)만 본다. 가려진 팀은 존재 여부도 숨기지 않는다
     // (팀 상세 자체는 공개라서) — 대신 전용 코드로 거절해 화면이 "팀원에게만 공개돼요" 안내를 띄운다.

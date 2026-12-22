@@ -109,7 +109,7 @@ export class CalendarFeedService {
             },
           });
     if (membership === null || schedule === null) {
-      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '일정을 찾을 수 없어요.' });
     }
     const events = await this.scheduleEvents([schedule], new Map([[teamId, membership.team.name]]), false);
     return buildIcs(events, { name: CALENDAR_NAME, now });

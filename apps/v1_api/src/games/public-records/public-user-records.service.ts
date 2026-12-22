@@ -112,7 +112,7 @@ export class PublicUserRecordsService {
       select: { id: true, profile: { select: { nickname: true } } },
     });
     if (user === null) {
-      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User was not found' });
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: '사용자를 찾을 수 없어요.' });
     }
 
     const viewerIsOwner = viewerId !== undefined && viewerId === userId;

@@ -134,7 +134,7 @@ export class MarketingConsentService {
   /** Settings toggle. Repeating the current state records nothing and sends no notice. */
   async update(user: V1AuthUser, enabled: boolean): Promise<MarketingConsentState & { processedAt: string }> {
     if (user.accountStatus !== 'active') {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Account cannot be modified' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '지금 계정 상태에서는 바꿀 수 없어요.' });
     }
     const at = new Date();
     const { preference, notice } = await this.prisma.$transaction(async (tx) => {

@@ -97,6 +97,8 @@ describe('PaginationBar — 키보드 초점', () => {
     const { rerender } = render(bar({ page: 1, loading: true }, onPageChange));
     for (const name of ['이전 페이지', '2페이지', '다음 페이지']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      // 전역 `button { cursor: pointer }` 가 유틸리티 클래스를 이겨서 인라인으로 준다.
+      expect(screen.getByRole('button', { name }).style.cursor).toBe('default');
       await user.click(screen.getByRole('button', { name }));
     }
     rerender(bar({ page: 1 }, onPageChange));
@@ -105,6 +107,7 @@ describe('PaginationBar — 키보드 초점', () => {
     await user.click(screen.getByRole('button', { name: '다음 페이지' }));
     expect(onPageChange).not.toHaveBeenCalled();
 
+    expect(screen.getByRole('button', { name: '2페이지' }).style.cursor).toBe('');
     await user.click(screen.getByRole('button', { name: '2페이지' }));
     expect(onPageChange).toHaveBeenCalledExactlyOnceWith(2);
   });

@@ -8,6 +8,7 @@ import { trackEvent } from '@/lib/analytics';
 import { gaClick, trackControl } from '@/lib/click-analytics';
 import { normalizeNotificationHref } from '@/lib/notification-route';
 import { v1Keys } from '@/lib/query-keys';
+import { listedRooms } from '@/lib/chat-room-list-cache';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { isTransientFailure, isUnauthenticatedError } from '@/lib/api-client';
@@ -21,7 +22,7 @@ import { useV1ChatListSocket, useV1ChatRoomSocket } from '@/hooks/use-v1-realtim
 import { useChatReadReceipt } from '@/hooks/use-chat-read-receipt';
 import { useChatOutbox } from '@/hooks/use-chat-outbox';
 import { isChatRoomMuted, useV1LeaveChatRoom, useV1SetChatRoomMuted } from '@/hooks/use-chat-room-menu';
-import { useV1ChatEndedRooms } from '@/hooks/use-v1-chat-ended-rooms';
+import { useV1ChatRoomPages } from '@/hooks/use-v1-chat-room-pages';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   useV1ChatMessages,
@@ -109,17 +110,16 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get('category');
   const { selectedCategory, setSelectedCategory, showEnded, setShowEnded, showEndedMatches, setShowEndedMatches } = useChatListState(categoryParam);
-  // 서버 최대 페이지(50)로 받는다. 카테고리를 고르면 서버 roomType 필터로 다시 받는다 — 첫 페이지를
+  // 한 번에 50개씩 받고 나머지는 「더 보기」로 잇는다. 카테고리를 고르면 서버 roomType 필터로 다시 받는다 — 첫 페이지를
   // 클라이언트에서 거르면 "받은 컨택 3" 배지를 눌렀는데 목록이 비는 일이 생긴다(최종 리뷰 Important 2).
   // 끝난 매치 방은 아래 접힌 묶음으로 따로 받는다 — 매치 방이 있는 칩(전체·개인매치·팀매치)만 `section: 'active'` 로 받는다.
   const hasEndedGroup = selectedCategory === '전체' || selectedCategory === '개인매치' || selectedCategory === '팀매치';
-  const query = useV1ChatRooms({ enabled: listVisible, refetchOnWindowFocus: 'always' }, { limit: CHAT_LIST_PAGE_SIZE, section: 'active' });
+  const typeFilter = selectedCategory === '전체' ? {} : { roomType: CATEGORY_ROOM_TYPE[selectedCategory] };
+  const query = useV1ChatRoomPages({ enabled: listVisible }, { section: 'active' });
   // 비활성 필터는 다른 탭의 변경을 놓칠 수 있어 버튼·URL 재진입 시 다시 조회한다.
-  const filteredQuery = useV1ChatRooms(
-    { enabled: listVisible && selectedCategory !== '전체', refetchOnWindowFocus: 'always', staleTime: 0 },
-    selectedCategory === '전체'
-      ? undefined
-      : { roomType: CATEGORY_ROOM_TYPE[selectedCategory], limit: CHAT_LIST_PAGE_SIZE, ...(hasEndedGroup ? { section: 'active' as const } : {}) },
+  const filteredQuery = useV1ChatRoomPages(
+    { enabled: listVisible && selectedCategory !== '전체', staleTime: 0 },
+    { ...typeFilter, ...(hasEndedGroup ? { section: 'active' as const } : {}) },
   );
   // 종료된 컨택(archived 방)은 요청했을 때만 받는다 — 기본 목록은 서버가 이미 치운 상태다.
   const endedEnabled = listVisible && selectedCategory === '팀컨택' && showEnded;
@@ -130,11 +130,13 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
   // 화면에 선택된 목록과 펼친 보관 목록의 실패가 실제 재시도 대상을 결정한다.
   // 전체 목록이 성공했어도 카테고리 조회 실패를 ready로 숨기면 오래된 고정 상태가 남는다.
   const activeQuery = selectedCategory === '전체' ? query : filteredQuery;
-  const endedMatchCount = hasEndedGroup ? activeQuery.data?.endedCount ?? 0 : 0;
-  const endedMatches = useV1ChatEndedRooms(
-    selectedCategory === '전체' ? undefined : CATEGORY_ROOM_TYPE[selectedCategory],
-    listVisible && showEndedMatches && endedMatchCount > 0,
+  const endedMatchCount = hasEndedGroup ? activeQuery.endedCount ?? 0 : 0;
+  const endedMatches = useV1ChatRoomPages(
+    { enabled: listVisible && showEndedMatches && endedMatchCount > 0, staleTime: 0 },
+    { ...typeFilter, section: 'ended' },
   );
+  // A failed background refresh keeps the group's rooms already shown; only a read that never succeeded is an error.
+  const endedMatchesFailed = endedMatches.isError && !endedMatches.rooms;
   const endedError = endedEnabled && endedQuery.isError;
   const isError = activeQuery.isError;
   const listError = activeQuery.error;
@@ -167,8 +169,8 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
     onToggleMute: () => setMuted.mutate({ roomId: room.roomId, muted: !room.muted }, { onError: (err) => reportFailure(err, MUTE_FAILED) }),
     onLeave: room.canLeave ? () => void leave(room.roomId) : undefined,
   });
-  const rooms = query.data?.items.map(toRow) ?? [];
-  const categoryRooms = filteredQuery.data?.items.map(toRow);
+  const rooms = query.rooms?.map(toRow) ?? [];
+  const categoryRooms = filteredQuery.rooms?.map(toRow);
   // 서버 결과가 없으면 전체 목록의 기존 방을 문맥으로 남긴다. 실패 상태·재시도는 별도로
   // 노출하므로 이 캐시를 선택된 카테고리의 최신 조회 성공으로 표시하지 않는다.
   const visibleRooms =
@@ -181,37 +183,42 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
   const model: ChatListViewModel = {
     categories: categories.map((category) => ({
       label: category,
-      // '전체' 와 선택된 카테고리(서버 필터 결과)만 센다. 나머지 칩은 첫 50개 안에서만 센 값이라
-      // 눌렀을 때 숫자가 바뀌어 보이므로 아예 보여 주지 않는다(후속 리뷰 Important 1).
+      // '전체' 와 선택된 카테고리(서버 필터 결과)만 센다. 나머지 칩은 받아 둔 방 안에서만 센 값이라
+      // 눌렀을 때 숫자가 바뀌어 보이므로 아예 보여 주지 않는다(후속 리뷰 Important 1). 처음 고른 카테고리도 응답이 와야 안다.
       count:
         category === '전체'
           ? rooms.length
           : category === selectedCategory
-            ? (categoryRooms ?? rooms.filter((room) => room.type === category)).length
+            ? categoryRooms?.length
             : undefined,
+      hasMore: category === '전체' ? query.hasMore : filteredQuery.hasMore,
       active: selectedCategory === category,
       onSelect: () => setSelectedCategory(category),
       tracking: gaClick('chat_category', { option: CHAT_CATEGORY_OPTION[category] }),
     })),
     pinnedRooms: visibleRooms.filter((room) => room.pinned),
     rooms: visibleRooms.filter((room) => !room.pinned),
+    hasMoreRooms: activeQuery.hasMore,
+    loadMore: activeQuery.hasMore && !isError
+      ? { pending: activeQuery.isLoadingMore, failed: activeQuery.loadMoreFailed, onLoad: activeQuery.loadMore }
+      : undefined,
     status: isError ? 'error' : query.isPending || (activeQuery.isPending && visibleRooms.length === 0) ? 'loading' : 'ready',
     emptyTitle: isError ? '채팅방을 불러오지 못했어요' : isEmpty ? `${selectedCategory} 채팅방이 없어요` : undefined,
     emptyBody: isError ? extractErrorMessage(listError, '잠시 후 다시 시도해 주세요.') : isEmpty ? '매치에 참가하거나 팀에 가입하면 채팅방이 생겨요.' : undefined,
     emptyHref: isError || selectedCategory === '팀' || selectedCategory === '팀컨택' ? undefined : '/matches',
     onRetry: isError ? () => {
-      void activeQuery.refetch();
-      if (selectedCategory !== '전체' && query.isError) void query.refetch();
+      activeQuery.refetch();
+      if (selectedCategory !== '전체' && query.isError) query.refetch();
     } : undefined,
     endedMatches: endedMatchCount > 0
       ? {
           count: endedMatchCount,
           visible: showEndedMatches,
           onToggle: () => setShowEndedMatches((v) => !v),
-          rooms: showEndedMatches ? endedMatches.rooms.map(toRow) : [],
-          status: !showEndedMatches ? 'ready' : endedMatches.isError ? 'error' : endedMatches.isPending ? 'loading' : 'ready',
-          errorMessage: showEndedMatches && endedMatches.isError ? extractErrorMessage(endedMatches.error, '잠시 후 다시 시도해 주세요.') : undefined,
-          onRetry: endedMatches.retry,
+          rooms: showEndedMatches ? endedMatches.rooms?.map(toRow) ?? [] : [],
+          status: !showEndedMatches ? 'ready' : endedMatchesFailed ? 'error' : endedMatches.isPending ? 'loading' : 'ready',
+          errorMessage: showEndedMatches && endedMatchesFailed ? extractErrorMessage(endedMatches.error, '잠시 후 다시 시도해 주세요.') : undefined,
+          onRetry: endedMatches.refetch,
           hasMore: endedMatches.hasMore,
           loadingMore: endedMatches.isLoadingMore,
           loadMoreFailed: endedMatches.loadMoreFailed,
@@ -331,9 +338,9 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   // Only the list cache can tell a team-contact room apart before the detail arrives (e.g. opened from the list).
   const loadingContact = useMemo(() => {
     if (!room.isPending) return null;
-    for (const [, data] of queryClient.getQueriesData<{ items?: unknown }>({ queryKey: v1Keys.chatRooms() })) {
-      if (!Array.isArray(data?.items)) continue;
-      const cached = (data.items as Partial<V1ChatRoom>[]).find((item) => item.roomId === roomId && 'lastMessage' in item);
+    for (const [, data] of queryClient.getQueriesData({ queryKey: v1Keys.chatRooms() })) {
+      // Message pages share this key prefix; only a list row carries both fields.
+      const cached = listedRooms(data).find((item) => item.roomId === roomId && 'lastMessage' in item);
       if (cached) return cached.teamContact ? { withActions: cached.teamContact.status === 'requested' } : null;
     }
     return null;

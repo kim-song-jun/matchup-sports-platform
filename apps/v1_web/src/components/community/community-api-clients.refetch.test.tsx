@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-app-shell';
 import { useV1NotificationSocket } from '@/hooks/use-v1-realtime-socket';
+import { listedRooms } from '@/lib/chat-room-list-cache';
 import { v1Keys } from '@/lib/query-keys';
 import type { CursorPage, V1ChatRoom } from '@/types/api';
 import { clients, deferred, message, pageInfo, restoreViewport, server, setDesktopViewport, state, timestamp } from './community-api-clients.message-sync.fixture';
@@ -100,7 +101,7 @@ const room = (roomId: string, unreadCount: number, preview = '이전 메시지')
 });
 const roomsResponse = (items: V1ChatRoom[]) => HttpResponse.json({ status: 'success', timestamp, data: { items, pageInfo } });
 // 운영과 같은 신선 시간(60초). 시험용 기본값(0)이면 마운트마다 다시 받아 "오래됨" 표시가 지켜지는지 가려지지 않는다.
-const LIST_KEY = [...v1Keys.chatRooms(), 'list', { limit: 50 }] as const;
+const LIST_KEY = [...v1Keys.chatRooms(), 'list', { section: 'active', limit: 50, paged: true }] as const;
 function newClient() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 }, mutations: { retry: false } } });
   clients.push(client);
@@ -304,7 +305,7 @@ describe('폰: 방을 보는 동안 오래됨으로 표시된 방 목록', () =>
   it('방을 나가며 보낸 읽음 처리 응답이 목록 조회보다 늦어도 옛 안읽음 수가 되살아나지 않는다', async () => {
     const client = newClient();
     // 서버는 읽음 처리를 받기 전 상태(안읽음 3)를 먼저 읽은 조회에 그대로 돌려준다.
-    client.setQueryData(LIST_KEY, { items: [room('room-1', 3)], nextCursor: null, pageInfo }, { updatedAt: Date.now() - 120_000 });
+    client.setQueryData(LIST_KEY, { pages: [{ items: [room('room-1', 3)], nextCursor: null, pageInfo }], pageParams: [null] }, { updatedAt: Date.now() - 120_000 });
     const listGate = deferred();
     const patchGate = deferred();
     let listCalls = 0;
@@ -335,7 +336,7 @@ describe('폰: 방을 보는 동안 오래됨으로 표시된 방 목록', () =>
     listGate.resolve();
     await settle(client);
 
-    expect(client.getQueryData<CursorPage<V1ChatRoom>>(LIST_KEY)?.items.map((item) => item.unreadCount)).toEqual([0]);
+    expect(listedRooms(client.getQueryData(LIST_KEY)).map((item) => item.unreadCount)).toEqual([0]);
     expect(screen.queryAllByLabelText('읽지 않은 메시지 3개')).toHaveLength(0);
   });
 });

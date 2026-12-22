@@ -244,6 +244,11 @@ export function Providers({ children }: { children: ReactNode }) {
 }
 ```
 
+**현재 코드**는 위 라이브러리 provider 대신 같은 일을 하는
+`apps/v1_web/src/components/providers/persisted-query-provider.tsx`를 쓴다. 복원이 페이지 하이드레이션보다
+먼저 끝나면 React가 서버 HTML을 버리고 `loading.tsx`를 보이거나 하이드레이션 불일치가 나기 때문이다. 누구나 보는
+화면은 페이지가 하이드레이션된 뒤에 복원을 시작하고, 로그인 확인 동안 덮는 화면은 기다리지 않는다.
+
 `localStorage`(세션스토리지 아님)를 쓰는 이유: 이 기능의 목적 자체가 **네이티브 앱이 OS에
 의해 완전히 종료됐다가 재시작되는 콜드스타트**에서도 마스터 데이터·공지가 즉시 보이는 것이다.
 `sessionStorage`는 WebView 인스턴스가 새로 만들어지는 콜드스타트에서 살아남는다는 보장이

@@ -63,7 +63,7 @@ function unauthenticated() {
 
 function renderGate(children: ReactNode = <ShellProbe />) {
   const queryClient = createV1QueryClient();
-  const wrap = (node: ReactNode) => <QueryClientProvider client={queryClient}><PendingSocialSignupGate>{node}</PendingSocialSignupGate></QueryClientProvider>;
+  const wrap = (node: ReactNode) => <QueryClientProvider client={queryClient}><PendingSocialSignupGate selfOpening={<Waiting />}>{node}</PendingSocialSignupGate></QueryClientProvider>;
   const view = render(wrap(children));
   return { ...view, rerenderGate: () => view.rerender(wrap(children)) };
 }
@@ -230,7 +230,6 @@ describe('app gate while the first /auth/me answer is on its way', () => {
         <ShellProbe />
         <button type="button" onClick={() => { pressed += 1; }}>목록 링크</button>
         <input aria-label="검색어" />
-        <Waiting />
       </>
     );
 

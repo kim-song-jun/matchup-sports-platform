@@ -93,7 +93,7 @@ async function pageNode(query: string): Promise<ReactNode> {
   return TermsPage({ searchParams: Promise.resolve(Object.fromEntries(searchParamsValue)) });
 }
 
-// 실제 앱은 PersistQueryClientProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetch 없음).
+// 실제 앱은 PersistedQueryProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetch 없음).
 function withProviders(node: ReactNode, client: QueryClient) {
   return <QueryClientProvider client={client}><IsRestoringProvider value>{node}</IsRestoringProvider></QueryClientProvider>;
 }

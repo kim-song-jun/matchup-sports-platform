@@ -2,7 +2,6 @@
 
 import { MemberAccessBannerSlot } from '@/components/admin/member-access-banner-slot';
 
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { type ReactNode, useState } from 'react';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PendingSocialSignupGate } from '@/components/auth/pending-social-signup-gate';
@@ -13,6 +12,7 @@ import { GoogleAnalytics } from '@/components/providers/google-analytics';
 import { getGaMeasurementId } from '@/lib/analytics';
 import { GlobalPopup } from '@/components/popups/global-popup';
 import { NotificationSocketBridge } from '@/components/providers/notification-socket-bridge';
+import { PersistedQueryProvider } from '@/components/providers/persisted-query-provider';
 import { PushOpenTracker } from '@/components/providers/push-open-tracker';
 import { ThemeProvider } from '@/components/providers/theme-provider';
 import { KeyboardViewportBridge } from '@/components/providers/keyboard-viewport-bridge';
@@ -34,7 +34,7 @@ export function Providers({ children }: { children: ReactNode }) {
   const [persister] = useState(() => createV1Persister());
 
   return (
-    <PersistQueryClientProvider
+    <PersistedQueryProvider
       client={queryClient}
       persistOptions={{
         persister,
@@ -62,13 +62,12 @@ export function Providers({ children }: { children: ReactNode }) {
           </>
         )}
         <MemberAccessBannerSlot />
-        <PendingSocialSignupGate>
+        <PendingSocialSignupGate selfOpening={<GlobalPopup />}>
           <AppShellFrame>{children}</AppShellFrame>
-          <GlobalPopup />
           <PhoneVerificationRequiredModal />
           <ActivityProfileRequiredModal />
         </PendingSocialSignupGate>
       </ThemeProvider>
-    </PersistQueryClientProvider>
+    </PersistedQueryProvider>
   );
 }

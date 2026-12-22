@@ -85,7 +85,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// 실제 앱은 PersistQueryClientProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetch 없음, isLoading=false).
+// 실제 앱은 PersistedQueryProvider 라 서버·첫 렌더에서 isRestoring=true 다(fetch 없음, isLoading=false).
 async function serverHtml(node: Promise<ReactNode>): Promise<string> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const html = renderToString(

@@ -78,7 +78,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const hasSession = safeHasStoredV1Session();
   const settings = useV1Settings({ enabled: hasSession });
-  const updateSettings = useV1UpdateSettings();
+  // The mutation object is new on every render; only `mutate` is stable. Depending on the object would change the context
+  // value on every render, which makes React drop the server HTML of a page that has not hydrated yet.
+  const { mutate: saveSettings, isPending: isSaving } = useV1UpdateSettings();
 
   // ThemeProvider는 지금은 앱 루트에서 한 번만 마운트되지만, 저장 실패 알림을 3초
   // setTimeout으로 지우는 로직이 언마운트 이후에도 setState를 시도하지 않도록 방어한다.
@@ -166,7 +168,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       // 이후 다른 기기에서도 이 값을 그대로 불러온다.
       if (safeHasStoredV1Session()) {
         setSaveError(false);
-        updateSettings.mutate(
+        saveSettings(
           { theme: next },
           {
             onError: () => {
@@ -180,12 +182,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [preference, updateSettings],
+    [preference, saveSettings],
   );
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ preference, effectiveTheme, setPreference, isSaving: updateSettings.isPending, saveError }),
-    [preference, effectiveTheme, setPreference, updateSettings.isPending, saveError],
+    () => ({ preference, effectiveTheme, setPreference, isSaving, saveError }),
+    [preference, effectiveTheme, setPreference, isSaving, saveError],
   );
 
   return (

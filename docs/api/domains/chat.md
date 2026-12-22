@@ -227,7 +227,7 @@ counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILE
     (game LIVE/PAUSED or inside its time window), `open` (recruiting, no opponent, before the deadline), `matched`
     (opponent set, before kickoff), `closed`, `ended`, `scheduled` (no kickoff time yet). Team: `open` (with `recruitment` when a
     recruitment is open and `capacity` = member count / goal, `total: null` when the team has no goal), `dissolved` (archived,
-    not collapsed). Team schedule: `scheduled | ended | cancelled`, `deadlineAt` = RSVP deadline, `startAt` is the live
+    not collapsed). Team schedule: `scheduled | ended | cancelled` (`ended` from its `endAt` on, before it is marked completed too), `deadlineAt` = RSVP deadline, `startAt` is the live
     schedule time, `guest` = the schedule's guest recruitment shown only in that team's own room or when it is `PUBLIC`.
     Tournament / league: from the status (`scheduled` draft league · `open` / `closing_soon` / `closed` when the deadline passed or
     the team limit is full · `live` in progress · `ended`), `capacity` = confirmed teams / team count (a league: `maxTeams`).
@@ -259,7 +259,7 @@ counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILE
     in every other room, for a non-member, in `lite` mode and on the room-level snapshot. Shape: `{ teamId, open, response: { status:
     'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED', version, waitlistPosition } | null }`. `open` is true while the schedule is
     `SCHEDULED` and its `rsvpDeadlineAt` has not passed (a deadline equal to now is still open) — the same two rules
-    `PUT /teams/:teamId/schedules/:scheduleId/attendance/me` enforces with `SCHEDULE_NOT_ACTIVE` / `RSVP_DEADLINE_PASSED`. `response` is the
+    `PUT /teams/:teamId/schedules/:scheduleId/attendance/me` enforces with `SCHEDULE_NOT_ACTIVE` / `RSVP_DEADLINE_PASSED`. A client offers the answer buttons only while `live.state` is also `scheduled`. `response` is the
     viewer's own attendance row, kept when `open` is false so the card can still show it. The answer is written with the existing attendance
     endpoint, not a chat endpoint: `{ status, expectedVersion }` where `expectedVersion` is `response.version` (0 before the first answer);
     a stale version answers 409 `VERSION_CONFLICT`. Attendance emits no realtime event and the card carries no counts, so other members'

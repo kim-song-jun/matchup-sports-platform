@@ -16,7 +16,7 @@ import {
 } from './share-card.competition';
 import type { FixtureRow, TournamentRow } from './share-card.competition';
 import { internalImageUrl, snapshotShareCardView, teamMatchShareRoute } from './share-card.snapshot';
-import { matchShareState, openShareState, teamMatchShareState } from './share-card.state';
+import { matchShareState, openShareState, scheduleShareState, teamMatchShareState } from './share-card.state';
 import { COLLAPSED_SHARE_STATES } from './share-card.types';
 import type { ChatShareCardLive, ChatShareCardView, ChatShareKind, ChatShareLiveState, ChatShareRsvp, ChatShareViewerCode, StoredShareCard } from './share-card.types';
 
@@ -68,7 +68,7 @@ const matchViewerSelect = (viewerId: string) => ({
 }) satisfies Prisma.V1MatchSelect;
 
 const SCHEDULE_SELECT = {
-  id: true, teamId: true, teamMatchId: true, visibility: true, state: true, startAt: true, rsvpDeadlineAt: true,
+  id: true, teamId: true, teamMatchId: true, visibility: true, state: true, startAt: true, endAt: true, rsvpDeadlineAt: true,
   guestRecruitment: { select: { state: true, slots: true, closesAt: true, visibility: true } },
 } satisfies Prisma.V1TeamScheduleSelect;
 
@@ -341,7 +341,7 @@ export class ShareCardOverlay {
     const guestShown = guest !== null && (schedule.teamId === roomTeamId || guest.visibility === 'PUBLIC');
     return {
       ...base,
-      live: liveOf(schedule.state === 'CANCELLED' ? 'cancelled' : schedule.state === 'COMPLETED' ? 'ended' : 'scheduled', {
+      live: liveOf(scheduleShareState(schedule, ctx.now), {
         deadlineAt: toIso(schedule.rsvpDeadlineAt),
         guest: guestShown ? { state: guest.state, slots: guest.slots, closesAt: guest.closesAt.toISOString() } : null,
       }),

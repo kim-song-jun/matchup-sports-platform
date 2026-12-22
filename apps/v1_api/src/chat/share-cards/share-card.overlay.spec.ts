@@ -18,7 +18,7 @@ const matchRow = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 type AttendanceRow = { userId: string; status: string; version: number; waitlistPosition: number | null };
 const scheduleRow = (id: string, extra: Record<string, unknown> = {}) => ({
-  id, teamId: 'team-1', teamMatchId: null, visibility: 'PUBLIC', state: 'SCHEDULED', startAt: hours(24), rsvpDeadlineAt: null, guestRecruitment: null,
+  id, teamId: 'team-1', teamMatchId: null, visibility: 'PUBLIC', state: 'SCHEDULED', startAt: hours(24), endAt: hours(26), rsvpDeadlineAt: null, guestRecruitment: null,
   attendance: [] as AttendanceRow[], ...extra,
 });
 const teamMatchRow = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -457,6 +457,18 @@ describe('ShareCardOverlay', () => {
       const view = await present({ schedules: [scheduleRow('s1', { state, rsvpDeadlineAt: hours(10) })] }, stored('team_schedule', 's1'));
 
       expect(view.live).toMatchObject({ state: expected, collapsed, deadlineAt: hours(10).toISOString() });
+    });
+
+    it.each([
+      ['시작 전', { startAt: hours(1), endAt: hours(3) }, 'scheduled'],
+      ['시작했지만 끝나지 않음', { startAt: hours(-1), endAt: hours(1) }, 'scheduled'],
+      ['종료 시각이 바로 지금', { startAt: hours(-2), endAt: NOW }, 'ended'],
+      ['끝났지만 아직 완료 처리되지 않음', { startAt: hours(-50), endAt: hours(-48) }, 'ended'],
+      ['끝난 뒤에도 취소는 취소', { state: 'CANCELLED', startAt: hours(-50), endAt: hours(-48) }, 'cancelled'],
+    ])('완료 처리를 기다리는 일정은 종료 시각으로 가른다: %s → %s', async (_label, extra, expected) => {
+      const view = await present({ schedules: [scheduleRow('s1', extra)] }, stored('team_schedule', 's1'));
+
+      expect(view.live?.state).toBe(expected);
     });
 
     it('일시는 지금 일정 값이고 제목·장소는 저장된 값이다', async () => {

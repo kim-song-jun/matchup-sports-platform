@@ -91,6 +91,19 @@ describe('chat share card RSVP with PostgreSQL', () => {
     await prisma.v1TeamSchedule.update({ where: { id: schedule }, data: { state: 'SCHEDULED' } });
   });
 
+  it('완료 처리되지 않았어도 종료 시각이 지난 일정의 카드는 종료이고 내 답은 남는다', async () => {
+    const before = await cardIn(ids.room, ids.b);
+    expect(before.live?.state).toBe('scheduled');
+
+    await prisma.v1TeamSchedule.update({ where: { id: schedule }, data: { startAt: new Date('2020-01-01T10:00:00Z'), endAt: new Date('2020-01-01T12:00:00Z') } });
+    const after = await cardIn(ids.room, ids.b);
+    await prisma.v1TeamSchedule.update({ where: { id: schedule }, data: { startAt, endAt: new Date(startAt.getTime() + 7_200_000) } });
+
+    expect(after.live).toMatchObject({ state: 'ended', collapsed: false });
+    expect(before.rsvp?.response).not.toBeNull();
+    expect(after.rsvp?.response).toEqual(before.rsvp?.response);
+  });
+
   it('팀 방이 아닌 방에서는 그 팀의 팀원이어도 응답 칸이 없다', async () => {
     expect((await cardIn(matchRoom, ids.b)).rsvp).toBeNull();
     expect((await cardIn(matchRoom, ids.a)).rsvp).toBeNull();

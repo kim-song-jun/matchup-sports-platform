@@ -1057,6 +1057,21 @@ describe('chat:message 를 캐시에 바로 반영', () => {
         cleanup();
       });
 
+      it('화면에 없는 목록이 다음 쪽을 받는 중에 메시지가 오면, 그 응답이 늦게 와도 다시 받을 표시가 남는다', async () => {
+        const { queryClient, ids, marked, cleanup } = await mountPaged();
+        let answer = (_page: unknown) => {};
+        const landed = queryClient.fetchQuery({ queryKey: pagedKey, staleTime: 0, queryFn: () => new Promise((resolve) => { answer = resolve; }) });
+        await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+
+        listeners['chat:message'](event('b-1', '2026-12-20T10:01:00.000Z'));
+        answer({ pages: [], pageParams: [] });
+        await landed;
+
+        expect(marked()).toBe(true);
+        expect(ids()).toEqual([['room-8', 'room-9'], ['room-1', 'room-2']]);
+        cleanup();
+      });
+
       it('끝난 매치 묶음에서 올라오는 방은 첫 쪽 맨 위에 넣고 첫 쪽의 묶음 개수를 줄인다', async () => {
         const { queryClient, ids, pages, cleanup } = await mountPaged();
         queryClient.setQueryData(endedKey, { items: [roomItem('room-5', 0, 'e-0', '2026-12-10T10:00:00.000Z')], nextCursor: null });

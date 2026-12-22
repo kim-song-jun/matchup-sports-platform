@@ -121,8 +121,9 @@ function refreshChatQueriesForMessage(
       if (oldest !== undefined) recent.delete(oldest);
     }
     refreshedQueries.set(query, recent);
-    // TanStack otherwise joins a cold request whose snapshot can predate this committed message.
-    if (query.state.data === undefined && query.state.fetchStatus === 'fetching') {
+    // TanStack otherwise joins a cold request whose snapshot can predate this committed message. A query that is off
+    // screen is only marked stale below, and a read still on its way would clear that mark when it lands.
+    if (query.state.fetchStatus === 'fetching' && (query.state.data === undefined || !query.isActive())) {
       void queryClient.cancelQueries({ queryKey: query.queryKey, exact: true });
     }
     refresh.add(query);
@@ -246,6 +247,7 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
     if (listSection(query.queryKey) === 'ended') {
       if (!room) continue;
       if (hasSettledData(query)) {
+        if (isNextPageCursor(query.state.data, identity.roomId)) fallback.add(query);
         queryClient.setQueryData<ChatRoomListData>(
           query.queryKey,
           (data) => data && mapListedRooms(data, (rows) => rows.filter((item) => item.roomId !== identity.roomId)),

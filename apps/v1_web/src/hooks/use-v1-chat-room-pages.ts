@@ -40,15 +40,17 @@ export function useV1ChatRoomPages(
   if (query.isFetchNextPageError) nextPageError.current = query.error;
   const nextPageFailed = query.isError && query.error === nextPageError.current;
 
-  // A live update cancels a page on its way, and asking for one cancels a refetch, so the request waits here for its
-  // turn. An error newer than the request ends it.
+  // A live update cancels a page on its way and a refetch must not be cut short, so the request waits here for its turn.
+  // It ends when its page is in, when there is none left, or on an error newer than the request.
   const [wanted, setWanted] = useState<{ list: string; pages: number; error: Error | null } | null>(null);
   const { error, fetchNextPage, isFetching } = query;
   const loaded = query.data?.pages.length ?? 0;
-  const waiting = enabled && query.hasNextPage && wanted?.list === list && loaded < wanted.pages
-    && (error === null || error === wanted.error);
+  const asked = wanted?.list === list ? wanted : null;
+  const settled = asked !== null && (loaded >= asked.pages || !query.hasNextPage || (error !== null && error !== asked.error));
+  if (settled) setWanted(null);
+  const waiting = enabled && asked !== null && !settled;
   useEffect(() => {
-    if (waiting && !isFetching) void fetchNextPage();
+    if (waiting && !isFetching) void fetchNextPage({ cancelRefetch: false });
   }, [waiting, isFetching, fetchNextPage]);
 
   return {

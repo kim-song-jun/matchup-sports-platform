@@ -294,12 +294,9 @@ describe('chat list: ended match group', () => {
         messageId: 'new-1', roomId: 'o2', messageType: 'text', content: '후기', imageUrl: null, shareCard: null, file: null,
         status: 'sent', sentAt: '2026-12-22T01:00:00.000Z', senderUserId: 'someone', sender: { userId: 'someone', displayName: '상대', profileImageUrl: null },
       });
-      await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1']));
-
-      fireEvent.click(inGroup().getByRole('button', { name: '더 보기' }));
-
-      // The page o2 opens starts at the top again: o1 comes back once, and nothing after o2 is lost.
+      // Read from o2 the next page would start at the top again, so the group is read once more for a new cursor.
       await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1', 'o3']));
+
       fireEvent.click(inGroup().getByRole('button', { name: '더 보기' }));
       await waitFor(() => expect(shownIn(inGroup())).toEqual(['o1', 'o3', 'o4']));
     });

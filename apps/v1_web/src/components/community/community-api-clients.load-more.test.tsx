@@ -148,7 +148,7 @@ describe('chat list: rooms past the first page', () => {
     expect(pane.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('does not turn a failed next page into a failed list while the list is read again, and brings the rooms once that worked', async () => {
+  it('does not turn a failed next page into a failed list while the list is read again, and asks for the page again only on a tap', async () => {
     const { pane, shown, press } = await mountList();
     server$.failure = true;
     press();
@@ -163,7 +163,27 @@ describe('chat list: rooms past the first page', () => {
     expect(pane.queryByText('채팅방을 불러오지 못했어요')).not.toBeInTheDocument();
     expect(shown()).toEqual(['a', 'b']);
     release();
+    expect(await pane.findByRole('button', { name: '더 보기' })).toBeEnabled();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(server$.reads).toHaveLength(before + 1);
+    expect(shown()).toEqual(['a', 'b']);
+  });
+
+  it('does not bring a page back by itself when the list has shrunk below it and grown again', async () => {
+    const { pane, shown, press } = await mountList();
+    press();
     await waitFor(() => expect(shown()).toEqual(['a', 'b', 'c', 'd']));
+    const all = server$.rooms;
+    server$.rooms = all.slice(0, 2);
+    await refocus();
+    await waitFor(() => expect(shown()).toEqual(['a', 'b']));
+
+    server$.rooms = all;
+    await refocus();
+
+    expect(await pane.findByRole('button', { name: '더 보기' })).toBeEnabled();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(shown()).toEqual(['a', 'b']);
   });
 
   it('answers a tap made while the list is being read again, once that read is in', async () => {

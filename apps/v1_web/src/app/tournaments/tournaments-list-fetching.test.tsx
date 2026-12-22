@@ -1,7 +1,7 @@
-import { render as rtlRender } from '@testing-library/react';
+import { render as rtlRender, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1TournamentListItem } from '@/types/api';
 import { TournamentsListPageClient as TournamentsPage } from './tournaments-list-client';
 
@@ -11,11 +11,8 @@ function render(ui: ReactElement) {
   return rtlRender(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
 }
 
-// motion-audit 그룹3(F1 subtab) — CompetitionKindSegment 는 kind='tab' 으로 정확히 분류돼
-// route-progress.tsx 가 진행바를 켜지 않는다. useV1Tournaments 는 placeholderData:
-// keepPreviousData 라 재요청 동안 isPending 이 계속 false 로 유지되므로(카드 유지·스크롤
-// 보존 목적) TournamentSkeletonList 도 안 뜬다. 그 사이 유일한 로딩 신호가 이 그리드의
-// aria-busy/opacity 다 — isFetching 이 꺼지면 신호도 사라져야 한다.
+// 목록은 30초마다 배경에서 다시 받는다. 그때는 보이는 카드가 맞는 카드라 흐리게 하거나 번호를 잠그면 안 되고,
+// 페이지 번호를 눌러 직전 페이지가 대신 서 있을 때만 그래야 한다.
 function buildItem(overrides: Partial<V1TournamentListItem> = {}): V1TournamentListItem {
   return {
     id: 'tournament-1',
@@ -63,10 +60,10 @@ function buildItem(overrides: Partial<V1TournamentListItem> = {}): V1TournamentL
   } as V1TournamentListItem;
 }
 
-let isFetching = false;
+const state = { search: '', desktop: true, isFetching: false, isPlaceholderData: false, shownPage: 1 as number | undefined };
 
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(''),
+  useSearchParams: () => new URLSearchParams(state.search),
   usePathname: () => '/tournaments',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
@@ -83,35 +80,55 @@ vi.mock('@/hooks/use-competition-discovery', () => ({
   useCompetitionDiscovery: () => ({
     data: {
       items: [buildItem()],
-      pageInfo: { hasNext: false, totalPages: 1, total: 1, page: 1, nextCursor: null },
+      pageInfo: { hasNext: true, totalPages: 3, total: 60, page: state.shownPage, nextCursor: 'next' },
     },
-    // keepPreviousData 설계: 재요청 중에도 isPending 은 false 로 유지된다 — 그래서
-    // TournamentSkeletonList 가 아니라 isFetching 하나로만 로딩을 신호해야 한다.
     isPending: false,
     isError: false,
     error: null,
-    isFetching,
+    isFetching: state.isFetching,
+    isPlaceholderData: state.isPlaceholderData,
     refetch: vi.fn(),
   }),
 }));
-vi.mock('@/hooks/use-media-query', () => ({ useMediaQuery: () => false, DESKTOP_LIST_MEDIA_QUERY: '' }));
+vi.mock('@/hooks/use-media-query', () => ({ useMediaQuery: () => state.desktop, DESKTOP_LIST_MEDIA_QUERY: '' }));
 vi.mock('@/hooks/use-infinite-scroll', () => ({ useInfiniteScroll: () => ({ current: null }) }));
 
-describe('/tournaments 목록 그리드 — 세부 탭 재요청 중 aria-busy', () => {
-  it('isFetching=false 면 그리드에 aria-busy 가 없다', () => {
-    isFetching = false;
-    const { container } = render(<TournamentsPage />);
+const grid = () => screen.getByRole('list', { name: '대회 목록' });
+const nextPage = () => screen.getByRole('button', { name: '다음 페이지' });
 
-    const grid = container.querySelector('.tm-tournament-list-grid');
-    expect(grid).not.toBeNull();
-    expect(grid).not.toHaveAttribute('aria-busy');
+describe('/tournaments 목록 — 흐리게 하고 번호를 잠그는 때', () => {
+  beforeEach(() => {
+    Object.assign(state, { search: '', desktop: true, isFetching: false, isPlaceholderData: false, shownPage: 1 });
   });
 
-  it('isFetching=true 면 그리드에 aria-busy="true" 가 붙는다(재요청 중 유일한 로딩 신호)', () => {
-    isFetching = true;
-    const { container } = render(<TournamentsPage />);
+  it('배경에서 다시 받는 동안에는 카드와 페이지 번호가 그대로다', () => {
+    state.isFetching = true;
+    render(<TournamentsPage />);
 
-    const grid = container.querySelector('.tm-tournament-list-grid');
-    expect(grid).toHaveAttribute('aria-busy', 'true');
+    expect(grid()).not.toHaveAttribute('aria-busy');
+    expect(nextPage()).toBeEnabled();
+  });
+
+  it('고른 페이지를 받는 동안에는 직전 카드를 흐리게 하고 번호를 잠근다', () => {
+    Object.assign(state, { search: 'page=2', isFetching: true, isPlaceholderData: true });
+    render(<TournamentsPage />);
+
+    expect(grid()).toHaveAttribute('aria-busy', 'true');
+    expect(nextPage()).toBeDisabled();
+  });
+
+  it('서버가 준 첫 페이지를 확인하는 동안에는 흐리게 하지 않는다', () => {
+    Object.assign(state, { isFetching: true, isPlaceholderData: true, shownPage: undefined });
+    render(<TournamentsPage />);
+
+    expect(grid()).not.toHaveAttribute('aria-busy');
+  });
+
+  it('폰에서 다음 카드를 이어 받는 동안에는 이미 보이는 카드를 흐리게 하지 않는다', () => {
+    // 폰은 주소의 페이지 번호를 쓰지 않고, 커서 응답에는 페이지 번호가 없다.
+    Object.assign(state, { desktop: false, search: 'page=3', isFetching: true, isPlaceholderData: true, shownPage: undefined });
+    render(<TournamentsPage />);
+
+    expect(grid()).not.toHaveAttribute('aria-busy');
   });
 });

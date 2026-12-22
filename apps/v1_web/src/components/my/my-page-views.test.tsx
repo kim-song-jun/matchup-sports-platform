@@ -347,6 +347,20 @@ describe('MyTeamsPageView', () => {
       expect(container.querySelector('.tm-my-team-record-skeleton')).toBeNull();
       expect(screen.queryByText('내 기록')).not.toBeInTheDocument();
     });
+
+    // 스켈레톤 div 가 빈 기록 줄 div 로 같은 노드를 재사용하면, 펄스 애니메이션이 빠지는 순간 Chrome 이 줄 전체를 이동으로 센다(alpha /my/teams CLS 0.12).
+    it('받는 중 스켈레톤 노드를 빈 기록 줄로 재사용하지 않고 새로 만든다', () => {
+      const empty = { byTeamId: new Map<string, { appearances: number; goals: number; assists: number }>() };
+      const { container, rerender } = render(<MyTeamsPageView model={{ teams: [team()], summary: [], records: records({ ...empty, loading: true }) }} />);
+      const skeleton = container.querySelector('.tm-my-team-record-skeleton')!;
+
+      rerender(<MyTeamsPageView model={{ teams: [team()], summary: [], records: records({ ...empty, loading: false }) }} />);
+
+      const line = container.querySelector('.tm-my-team-record')!;
+      expect(line).toHaveTextContent('아직 뛴 공식 경기가 없어요');
+      expect(line).not.toBe(skeleton);
+      expect(skeleton.isConnected).toBe(false);
+    });
   });
 });
 

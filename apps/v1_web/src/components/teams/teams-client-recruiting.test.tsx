@@ -145,15 +145,28 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
       expect(stripSlot(container)).toBeNull();
     });
 
-    it('내 정보로 추천이 붙을 수 있는 로그인한 사람에게만 추천 안내 줄 자리까지 잡는다', () => {
+    // 「추천 팀부터」 줄이 있는지는 모집 답이 와야 알 수 있다. 프로필이 온 때 자리를 늘렸다가 답이 오며 줄이면 아래 목록이 두 번 흔들린다.
+    it('추천 안내 줄 자리는 잡지 않는다 — 프로필이 오기 전후와 손님 모두 같은 칸이다', () => {
       hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true });
-      const signedIn = render(<TeamListPageClient />);
-      expect(stripSlot(signedIn.container)!.querySelector('.tm-recruit-strip-sub')).not.toBeNull();
-      signedIn.unmount();
+      const queryClient = new QueryClient();
+      const tree = () => <QueryClientProvider client={queryClient}><TeamListPageClient /></QueryClientProvider>;
+
+      hookMocks.useV1Profile.mockReturnValue({ data: undefined, isPending: true, isError: false });
+      const { container, rerender } = rtlRender(tree());
+      const whileProfilePending = stripSlot(container)!.outerHTML;
+
+      hookMocks.useV1Profile.mockReturnValue({
+        data: { regions: [{ regionId: GANGSEO.id, primary: true }], sports: [{ sportId: FUTSAL.id, sportName: '풋살', levelId: null, levelName: null, primary: true, preferredPosition: 'ala' }] },
+        isPending: false, isError: false,
+      });
+      rerender(tree());
+
+      expect(stripSlot(container)!.querySelector('.tm-recruit-strip-sub')).toBeNull();
+      expect(stripSlot(container)!.outerHTML).toBe(whileProfilePending);
 
       hookMocks.useV1AuthMe.mockReturnValue({ data: { user: null }, isPending: false });
-      const guest = render(<TeamListPageClient />);
-      expect(stripSlot(guest.container)!.querySelector('.tm-recruit-strip-sub')).toBeNull();
+      rerender(tree());
+      expect(stripSlot(container)!.outerHTML).toBe(whileProfilePending);
     });
 
     it('줄을 싣지 않는 목록(필터 중)에는 자리도 잡지 않는다', () => {

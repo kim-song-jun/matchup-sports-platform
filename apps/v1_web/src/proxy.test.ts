@@ -1,3 +1,5 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SERVER_FETCH_TIMEOUT_MS } from '@/lib/server-fetch-timeout';
@@ -9,6 +11,17 @@ function campaignRequest(slug: string, method = 'GET'): NextRequest {
 
 function detailRequest(path: string): NextRequest {
   return new NextRequest(`http://localhost${path}`);
+}
+
+const APP_DIR = resolve(process.cwd(), 'src/app');
+
+/** Pages and route handlers that sit next to a `/:id` route the proxy judges, e.g. `/teams/new`. */
+function staticSiblingsOfDetailRoutes(): string[] {
+  const parents = config.matcher.flatMap((pattern) => pattern.match(/^\/([^/:]+)\/:[^/]+$/)?.[1] ?? []);
+  return parents.flatMap((parent) => readdirSync(join(APP_DIR, parent), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !/^[[(_@]/.test(entry.name))
+    .filter((entry) => ['page.tsx', 'route.ts'].some((file) => existsSync(join(APP_DIR, parent, entry.name, file))))
+    .map((entry) => `/${parent}/${entry.name}`));
 }
 
 describe('root entry proxy', () => {
@@ -152,6 +165,18 @@ describe('tournament campaign proxy', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lets every real page next to a /:id route through instead of judging its name as an id', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const paths = staticSiblingsOfDetailRoutes();
+    expect(paths).toEqual(expect.arrayContaining(['/matches/new', '/teams/new', '/teams/recruiting', '/notices/feed.xml']));
+
+    const statuses = await Promise.all(paths.map(async (path) => [path, (await proxy(detailRequest(path))).status]));
+
+    expect(statuses).toEqual(paths.map((path) => [path, 200]));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

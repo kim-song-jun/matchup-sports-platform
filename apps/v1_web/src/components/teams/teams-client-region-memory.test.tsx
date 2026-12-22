@@ -36,7 +36,7 @@ const fail = (statusCode: number, code: string) =>
 type Answer = () => Promise<Response>;
 const never: Answer = () => new Promise<Response>(() => undefined);
 let requested: string[] = [];
-let answers: { authMe: Answer; profile: Answer };
+let answers: { authMe: Answer; profile: Answer; list: (path: string) => Promise<Response> };
 
 /** 팀 목록(첫 페이지) 요청만 — 모집 줄 같은 다른 /teams 하위 경로는 뺀다. */
 const listRequests = () => requested.filter((path) => /^\/teams(\?|$)/.test(path));
@@ -76,6 +76,7 @@ beforeEach(() => {
   answers = {
     authMe: async () => reply({ user: { id: 'u1' } }),
     profile: async () => reply({ profile: {}, sports: [], regions: [{ regionId: 'r-mapo', primary: true }] }),
+    list: async () => reply(pageOf([team('새 팀')])),
   };
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
     const path = String(input).replace(/^.*\/api\/v1/, '');
@@ -85,7 +86,7 @@ beforeEach(() => {
     if (path === '/master/regions') return reply({ regions });
     if (path === '/master/sports') return reply({ sports: [] });
     if (path === '/me/teams') return reply({ items: [] });
-    return reply(pageOf([team('새 팀')]));
+    return answers.list(path);
   }));
 });
 
@@ -120,8 +121,9 @@ describe('TeamListPageClient — 지난 방문의 지역 기억', () => {
     expect(listRequests()).toHaveLength(1);
   });
 
-  it('기억이 틀리면 실제 지역이 이기고 기억을 고친다', async () => {
+  it('목록을 보여 주기 전에 실제 지역이 오면 그 지역이 이기고 기억을 고친다', async () => {
     remember('r-gg', '경기');
+    answers.list = async (path) => (preferred(path) === 'r-gg' ? never() : reply(pageOf([team('새 팀')])));
     await open();
 
     await waitFor(() => expect(screen.getByText('내 활동 지역(서울)의 팀을 먼저 보여 줘요')).toBeTruthy());
@@ -188,6 +190,7 @@ describe('TeamListPageClient — 지난 방문의 지역 기억', () => {
 
   it('지역 목록에 없는 지역이면 기억을 지우고 기본 순서로 돌아간다', async () => {
     remember('r-seoul', '서울');
+    answers.list = async (path) => (preferred(path) ? never() : reply(pageOf([team('새 팀')])));
     answers.profile = async () => reply({ profile: {}, sports: [], regions: [{ regionId: 'r-gone', primary: true }] });
     await open();
 

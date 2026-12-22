@@ -60,6 +60,8 @@ import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailabili
 import { buildTeamRecruitStrip, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import type { MyTeamRegion } from '@/lib/list-region-preference';
 import { LOCATION_SETTINGS_HREF, useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { listViewKey } from '@/lib/list-view-key';
 import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
 import { applyRecruitStripAttribute, recruitStripSportKey, writeRecruitStripMemory } from '@/lib/teams-recruit-strip-hint';
 import { buildCoverOnlyUpdatePayload } from './teams-form-client';
@@ -113,11 +115,13 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   }, [initialQuery]);
   const sports = useV1MasterSports({ seed: seed?.sports });
   // 활동 많은순에서는 내 지역 팀을 앞 무리로 올린다(걸러 내지 않는다). 판정은 다른 목록과 같은 훅이다.
-  const { preferRegionId, notice: regionPriorityNotice, myRegion, authMe, signedIn, profile, regions } = useListRegionPreference({
+  const { preferRegionId, hold, notice: regionPriorityNotice, myRegion, authMe, signedIn, profile, regions } = useListRegionPreference({
+    listId: 'teams',
     applicable: selectedSort === '' && !selectedRegionId,
     noun: '팀',
     linkRegionId: urlNear,
     isContinuation: Boolean(initialCursor),
+    viewKey: listViewKey(searchParams),
   });
   // 목록 맨 위 줄(내 팀 · 팀원 모집 중) — 검색·필터·이어 보기 중에는 결과를 좁힌 화면이라 걷는다.
   const topRowsApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
@@ -203,13 +207,16 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   });
   const cursorForCurrentFilters = seedQuery === urlSeedQuery ? initialCursor : undefined;
   const seedMatchesCurrentQuery = seed?.query === seedQuery && seedQuery === urlSeedQuery;
+  // 카드를 보여 준 뒤의 화면에서 지역 순서를 받을 때는, 다른 순서로 읽은 seed 를 먼저 보여 주지 않는다.
+  const defaultStandIn = hold.revealed && Boolean(preferRegionId) && preferRegionId !== (urlNear ?? undefined);
   const query = useV1TeamPages(listFilters, {
-    seed: seedMatchesCurrentQuery ? seed.page : undefined,
+    seed: seedMatchesCurrentQuery && !defaultStandIn ? seed.page : undefined,
     // The seed was read with the URL's region order; once the saved region changes the request it is only a stand-in.
     seedFetchedAt: seedMatchesCurrentQuery && (preferRegionId ?? null) === (urlNear ?? null) ? seed.fetchedAt : undefined,
     initialCursor: cursorForCurrentFilters,
     metadataSeed: seedMatchesCurrentQuery ? seed.metadata : undefined,
   });
+  const regionHold = useListRegionHold(hold, query.isPending || query.isPlaceholderData, Boolean(query.data));
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
   const selectedSportName = selectedSportId ? sports.data?.find((sport) => sport.id === selectedSportId)?.name : undefined;
@@ -302,6 +309,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
     filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),
     regionPriorityNotice,
+    regionHold,
     chips: buildTeamSportChips(
       visibleItems,
       base,
@@ -316,12 +324,12 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     hasNextPage,
     loadMoreHref,
     isFetchingNextPage: query.isFetchingNextPage,
-    loadMoreLocked,
+    loadMoreLocked: loadMoreLocked || regionHold.state === 'on',
     loadMoreBusy: query.isFetching || query.isPlaceholderData,
     loadMoreError,
     onLoadMore: () => {
       // Infinite queries share one fetch: append must not cancel seed validation or a background refresh.
-      if (query.isFetching || query.isPlaceholderData) return;
+      if (regionHold.state === 'on' || query.isFetching || query.isPlaceholderData) return;
       void query.fetchNextPage();
     },
     summary: {

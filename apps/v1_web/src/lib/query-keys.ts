@@ -5,6 +5,9 @@ import { PERSIST_STORAGE_KEY } from './query-persist';
 
 export const v1Keys = {
   all: ['v1'] as const,
+  /** 목록이 카드를 보여 줄 때 고정한 지역 순서(`useListRegionPreference`). 화면 메모리 전용. */
+  listRegionViews: () => [...v1Keys.all, 'list-region-view'] as const,
+  listRegionView: (listId: string) => [...v1Keys.listRegionViews(), listId] as const,
   authMe: () => [...v1Keys.all, 'auth', 'me'] as const,
   currentTerms: (context: 'signup' | 'tournament_application' | 'footer') =>
     [...v1Keys.all, 'terms', 'current', context] as const,

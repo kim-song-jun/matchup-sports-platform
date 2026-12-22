@@ -15,6 +15,7 @@ import type { V1PlaceView } from '@/types/api';
 import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, MoreIcon, PlusIcon, SearchIcon, ShareIcon } from '@/components/v1-ui/icons';
 import { MatchTypeSegment } from '@/components/v1-ui/match-type-segment';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { ListSummaryCounts } from '@/components/v1-ui/list-summary-counts';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { CreateField, FieldErrorText, GenderRuleSelector, MissingFieldsBanner, MultiPresetChipSelector, PresetChipSelector } from '@/components/v1-ui/create-form-fields';
@@ -45,7 +46,7 @@ import { TeamMatchLevelRangeField } from './team-match-level-range-field';
 import { WonAmountField } from './team-match-cost-field';
 import { TeamMatchRulesFields } from './team-match-rules-fields';
 import { teamMatchRuleSummary, teamMatchSavedRuleSummary } from './team-match-rules-draft';
-import { TEAM_MATCH_COST_EXPLANATION, TeamMatchScheduleList, TeamMatchScheduleSkeleton } from './team-match-schedule';
+import { TEAM_MATCH_COST_EXPLANATION, TeamMatchScheduleList, TeamMatchScheduleSkeleton, TeamMatchScheduleSkeletonRows } from './team-match-schedule';
 import { isChronologicalSort } from './team-matches.schedule';
 import { OPEN_TEAM_MATCHES_HREF, isTeamMatchInPlayOrOver, teamMatchUnavailableReason } from './team-match-unavailable';
 
@@ -82,7 +83,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
         {model.isLoading
           ? <TeamMatchScheduleSkeleton />
           : model.matches.length
-            ? <TeamMatchScheduleList matches={model.matches} dateHeaders={isChronologicalSort(model.filterSheet?.sort)} />
+            ? <TeamMatchListCards model={model} />
             : (
               /* matches-page.tsx MatchListPageView 와 동일한 이유·조건 — 필터/종목이 걸려 있을
                  때만 "전체 팀매치 보기" CTA 를 준다(웨이브4, 2026-09-04). */
@@ -143,6 +144,16 @@ export function TeamMatchStatePageView({ model }: { model: TeamMatchStateViewMod
         <EmptyState title={model.title} sub={model.description} />
       )}
     </div>
+  );
+}
+
+function TeamMatchListCards({ model }: { model: TeamMatchListViewModel }) {
+  const list = <TeamMatchScheduleList matches={model.matches} dateHeaders={isChronologicalSort(model.filterSheet?.sort)} />;
+  if (!model.regionHold) return list;
+  return (
+    <ListRegionHold hold={model.regionHold} skeleton={<TeamMatchScheduleSkeletonRows rows={model.matches.length} />}>
+      {list}
+    </ListRegionHold>
   );
 }
 

@@ -6078,6 +6078,107 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
   display: flex;
 }
 
+/* 목록 카드 자리(components/v1-ui/list-region-hold.tsx) — 로그인한 기기는 순서가 정해질 때까지 카드를 가린다.
+   "on" 은 React 가, "auto"(서버 HTML)는 첫 페인트 전에 붙은 `<html>` 속성이 정한다. 해제 시계(data-list-hold-start)가
+   걸리지 않았으면 가리지 않는다 — 스크립트가 없으면 서버 카드가 그대로 보인다. */
+.tm-list-hold {
+  position: relative;
+}
+
+.tm-list-hold-layer {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tm-list-hold[data-list-hold="on"] > .tm-list-hold-content {
+  visibility: hidden;
+}
+
+.tm-list-hold[data-list-hold="on"] > .tm-list-hold-layer {
+  display: block;
+}
+
+html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none"]):not([data-list-hold-released]) .tm-list-hold[data-list-hold="auto"] > .tm-list-hold-content {
+  visibility: hidden;
+}
+
+html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none"]):not([data-list-hold-released]) .tm-list-hold[data-list-hold="auto"] > .tm-list-hold-layer {
+  display: block;
+}
+
+/* 서버 HTML 의 「더 보기」는 실제 링크라 React 전에도 눌린다 — 가린 동안에는 자리만 남긴다. */
+html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none"]):not([data-list-hold-released]) .tm-list-hold[data-list-hold="auto"] ~ .tm-load-more {
+  visibility: hidden;
+}
+
+/* 카드 안 스켈레톤 — 다크에서 --grey100 은 카드 면과 같은 색이라 한 단계 진한 값을 쓴다. */
+.tm-skeleton.tm-list-skeleton-bar {
+  background: var(--grey200);
+  border-radius: var(--radius-tight);
+}
+
+.tm-list-skeleton-card {
+  padding: 16px;
+}
+
+.tm-list-skeleton-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tm-skeleton.tm-list-skeleton-thumb {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: var(--radius-control);
+}
+
+.tm-list-skeleton-lines {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+
+.tm-list-skeleton-title {
+  height: 20px;
+}
+
+.tm-list-skeleton-title.is-short {
+  width: 56%;
+}
+
+.tm-list-skeleton-badges {
+  height: 24px;
+  width: 72%;
+}
+
+.tm-list-skeleton-meta {
+  height: 16px;
+  width: 44%;
+}
+
+.tm-list-skeleton-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.tm-list-skeleton-price {
+  height: 20px;
+  width: 30%;
+}
+
+.tm-match-row-skeleton {
+  height: 112px;
+  border-radius: var(--radius-container);
+}
+
 .tm-section-row {
   margin-top: 16px;
   display: flex;

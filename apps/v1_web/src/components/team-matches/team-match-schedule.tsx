@@ -104,23 +104,30 @@ export function TeamMatchScheduleSkeleton() {
   return (
     <>
       <p className="sr-only" role="status">팀매치 목록을 불러오는 중이에요.</p>
-      <div className="tm-team-match-schedule tm-team-match-schedule-skeleton" aria-hidden="true">
-        <div className="tm-skeleton tm-team-match-skel-head" />
-        {Array.from({ length: SKELETON_ROWS }, (_, index) => (
-          <div key={index} className="tm-team-match-sched-row">
-            <div className="tm-team-match-sched-when">
-              <div className="tm-skeleton tm-team-match-skel-time" />
-              <div className="tm-skeleton tm-team-match-skel-badge" />
-            </div>
-            <div className="tm-team-match-sched-main">
-              <div className="tm-skeleton tm-team-match-skel-line tm-team-match-skel-title" />
-              <div className="tm-skeleton tm-team-match-skel-line" />
-              <div className="tm-skeleton tm-team-match-skel-line" />
-              <div className="tm-skeleton tm-team-match-skel-line tm-team-match-skel-foot" />
-            </div>
-          </div>
-        ))}
-      </div>
+      <TeamMatchScheduleSkeletonRows className="tm-team-match-schedule-skeleton" />
     </>
+  );
+}
+
+/** Decoration only — also laid over hidden cards, so it says nothing about loading. */
+export function TeamMatchScheduleSkeletonRows({ rows = SKELETON_ROWS, className }: { rows?: number; className?: string }) {
+  return (
+    <div className={className ? `tm-team-match-schedule ${className}` : 'tm-team-match-schedule'} aria-hidden="true">
+      <div className="tm-skeleton tm-team-match-skel-head" />
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className="tm-team-match-sched-row">
+          <div className="tm-team-match-sched-when">
+            <div className="tm-skeleton tm-team-match-skel-time" />
+            <div className="tm-skeleton tm-team-match-skel-badge" />
+          </div>
+          <div className="tm-team-match-sched-main">
+            <div className="tm-skeleton tm-team-match-skel-line tm-team-match-skel-title" />
+            <div className="tm-skeleton tm-team-match-skel-line" />
+            <div className="tm-skeleton tm-team-match-skel-line" />
+            <div className="tm-skeleton tm-team-match-skel-line tm-team-match-skel-foot" />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

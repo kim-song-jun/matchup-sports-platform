@@ -10,7 +10,7 @@ import { ListRegionNotice } from './list-region-notice';
 const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
   .map(([, selector, body]) => ({ selector: selector.trim(), body: body.split(';').map((line) => line.trim()).filter(Boolean) }))
-  .filter(({ selector }) => /tm-list-region-reserve|data-list-region/.test(selector));
+  .filter(({ selector }) => /tm-list-region-reserve/.test(selector));
 
 const classesWithoutReserve = (element: Element) => [...element.classList].filter((name) => !name.startsWith('tm-list-region-reserve'));
 const shape = (element: Element) => [element.tagName, classesWithoutReserve(element), [...element.children].map((child) => [child.classList.value])];

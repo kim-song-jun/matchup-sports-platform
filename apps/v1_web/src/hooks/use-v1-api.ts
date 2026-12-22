@@ -594,6 +594,8 @@ export function useV1UpdateMyRegion() {
   return useMutation({
     mutationFn: (body: { regionId: string }) => v1Patch<V1MyRegionUpdateResult>('/me/regions', body),
     onSuccess: () => {
+      // 직접 바꾼 지역은 목록에 고정해 둔 순서보다 새롭다.
+      queryClient.removeQueries({ queryKey: v1Keys.listRegionViews() });
       queryClient.invalidateQueries({ queryKey: v1Keys.profile() });
       queryClient.invalidateQueries({ queryKey: v1Keys.settings() });
       queryClient.invalidateQueries({ queryKey: v1Keys.home() });
@@ -697,7 +699,15 @@ export function useV1CreateInquiry() {
   });
 }
 
-export function useV1Matches(filters?: ListFilters, options?: QueryOptions & SeedOptions<CursorPage<V1Match>>) {
+/** `regionShown`: 이미 카드를 보여 준 목록 — 지역 순서를 받는 동안 기본 순서 응답(서버 seed 포함)을 대신 세우지 않는다. */
+type RegionStandInOptions = { regionShown?: boolean };
+
+function isDefaultStandIn(filters: ListFilters | undefined, previousKey: readonly unknown[] | undefined, options: RegionStandInOptions | undefined) {
+  if (!options?.regionShown || !filters?.preferRegionId) return false;
+  return !(previousKey?.at(-1) as ListFilters | undefined)?.preferRegionId;
+}
+
+export function useV1Matches(filters?: ListFilters, options?: QueryOptions & SeedOptions<CursorPage<V1Match>> & RegionStandInOptions) {
   const seed = options?.seed;
   const queryKey = v1Keys.matches(filters);
   const serverSeed = useServerSeed(queryKey, seed, options?.seedFetchedAt, options?.enabled);
@@ -709,7 +719,7 @@ export function useV1Matches(filters?: ListFilters, options?: QueryOptions & See
     // 페이지를 받는 동안 query.data가 undefined로 잠깐 비어, 이미 쌓아둔 카드까지 통째로
     // 로딩 스켈레톤으로 되돌아간다(감사 결함 — 20건 컷오프 페이지네이션 추가분).
     // 직전 페이지가 없는 첫 진입에만 서버 seed 를 쓴다(useV1Tournaments 와 같다).
-    placeholderData: (previous) => previous ?? seed,
+    placeholderData: (previous, previousQuery) => (isDefaultStandIn(filters, previousQuery?.queryKey, options) ? undefined : previous ?? seed),
   });
 }
 
@@ -1777,7 +1787,7 @@ export function useV1MyScheduleInfinite(filters?: ListFilters) {
 
 export function useV1TeamMatches(
   filters?: ListFilters,
-  options?: QueryOptions & SeedOptions<CursorPage<V1TeamMatch>> & { refetchInterval?: number | false; refetchOnWindowFocus?: boolean | 'always' },
+  options?: QueryOptions & SeedOptions<CursorPage<V1TeamMatch>> & { refetchInterval?: number | false; refetchOnWindowFocus?: boolean | 'always' } & RegionStandInOptions,
 ) {
   const seed = options?.seed;
   const queryKey = v1Keys.teamMatches(filters);
@@ -1791,7 +1801,7 @@ export function useV1TeamMatches(
     ...serverSeed,
     // useV1Matches와 동일한 이유 — cursor로 쿼리키가 바뀌는 "더 보기" 중 목록이 비지 않게 하고,
     // 첫 진입에만 서버 seed 를 쓴다.
-    placeholderData: (previous) => previous ?? seed,
+    placeholderData: (previous, previousQuery) => (isDefaultStandIn(filters, previousQuery?.queryKey, options) ? undefined : previous ?? seed),
   });
 }
 

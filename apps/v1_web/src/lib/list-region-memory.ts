@@ -10,6 +10,13 @@ import type { MyTeamRegion } from './list-region-preference';
 export const LIST_REGION_MEMORY_KEY = 'teameet.list.region';
 export const LIST_REGION_ATTRIBUTE = 'data-list-region';
 
+/** 로그인한 기기의 목록 카드를 순서가 정해질 때까지 가려 두는 최대 시간(ms). */
+export const LIST_HOLD_MAX_MS = 3000;
+/** 첫 페인트 전 스크립트가 시계를 건 시각(epoch ms). 이 값이 없으면 CSS 는 카드를 가리지 않는다. */
+export const LIST_HOLD_START_ATTRIBUTE = 'data-list-hold-start';
+/** 위 시간이 지나면 붙는다 — React 가 늦거나 못 떠도 서버 카드가 보인다. */
+export const LIST_HOLD_RELEASED_ATTRIBUTE = 'data-list-hold-released';
+
 export type ListRegionMemory =
   | { userId: string; status: 'ready'; provinceId: string; provinceName: string }
   | { userId: string; status: 'none' };
@@ -97,5 +104,5 @@ export function applyListRegionMemory({ memory, live, authPending, userId, profi
   return { myRegion: { status: 'ready', provinceId, provinceName, savedName: provinceName }, signedIn: true };
 }
 
-/** 첫 페인트 전에 `<html>` 속성을 붙인다. 상수 문자열만 담는다(외부 입력 없음). 기억이 없거나 깨졌으면 붙이지 않는다. */
-export const LIST_REGION_INIT_SCRIPT = `(function(){try{var m=JSON.parse(window.localStorage.getItem('${LIST_REGION_MEMORY_KEY}'));if(m&&m.userId&&(m.status==='none'||(m.status==='ready'&&m.provinceId&&m.provinceName)))document.documentElement.setAttribute('${LIST_REGION_ATTRIBUTE}',m.status);}catch(x){}})();`;
+/** 첫 페인트 전에 `<html>` 속성을 붙이고 목록 카드 가림의 해제 시계를 건다. 상수 문자열만 담는다(외부 입력 없음). 기억이 없거나 깨졌으면 붙이지 않는다. */
+export const LIST_REGION_INIT_SCRIPT = `(function(){var e=document.documentElement;e.setAttribute('${LIST_HOLD_START_ATTRIBUTE}',String(Date.now()));setTimeout(function(){e.setAttribute('${LIST_HOLD_RELEASED_ATTRIBUTE}','1');},${LIST_HOLD_MAX_MS});try{var m=JSON.parse(window.localStorage.getItem('${LIST_REGION_MEMORY_KEY}'));if(m&&m.userId&&(m.status==='none'||(m.status==='ready'&&m.provinceId&&m.provinceName)))e.setAttribute('${LIST_REGION_ATTRIBUTE}',m.status);}catch(x){}})();`;

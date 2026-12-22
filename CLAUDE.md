@@ -212,7 +212,7 @@ scripts/                  → release/(배포·버전 계약) · qa/(가드레�
 docs/                     → docs/README.md 가 폴더별 목적과 정본 문서 표를 가진다
 .github/                  → workflows/ · tasks/
 .claude/ .codex/          → 에이전트 정의(Claude / Codex)
-infra/load/               → k6 부하 테스트 하네스
+infra/monitoring/         → 운영 지표 수집·알림
 ```
 
 ## 기술 스택 (v1 실사용 기준)
@@ -261,7 +261,6 @@ pnpm test:e2e:v1                       # Playwright — e2e/v1.config.ts (v1 스
   "낡은 테스트"로 읽지 않는다.
 - 통합 테스트 fixture: `apps/v1_api/test/fixtures/`, 헬퍼: `apps/v1_api/test/helpers/`.
 - 프론트 네트워크 모킹: MSW(`apps/v1_web/src/test/msw/`), lifecycle은 `apps/v1_web/vitest.setup.ts`.
-- 부하 테스트: `infra/load/`(k6).
 - `.env*`는 읽거나 출력하지 않는다. 파괴적 시드·리셋은 사용자가 명시할 때만.
 
 ## 아키텍처

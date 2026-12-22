@@ -1,6 +1,6 @@
 # Task 20261220: 채팅 공유 카드 v2 (서버 계약부터)
 
-Status: In Progress (PR1~PR3 머지 · PR4 팀 방 참석 응답 리뷰 중)
+Status: Done
 **Owner**: Planning team → backend-data-dev (PR1) → frontend-ui-dev (PR2)
 **Created**: 2026-12-20
 
@@ -59,12 +59,12 @@ Expected result: 상태는 `open · closing_soon · closed · matched · live ·
 - [x] PR4w: 팀 일정 카드 안 세 버튼(참석·미정·불참, `aria-pressed`+체크 아이콘, 44px). 누르면 같은 일정 카드를 캐시에서 모두 바로 바꾸고(오래된 쪽 포함), 서버 결과(대기 순번·새 버전)로 맞추며, 실패하면 되돌린다. 낡은 버전·마감·진행 불가 거절은 일정을 다시 읽어 카드를 맞춘다.
 - [x] PR3w: 주소로만 만들어지는 4종(팀 초대·대회·리그·경기·선수 카드)을 같은 카드 체계로 그린다. 카드가 붙은 글은 글 말풍선 아래에 카드를 붙이고(글이 주소뿐이면 카드만), 소켓·POST 의 방 기준 스냅숏은 글 메시지여도 다시 읽는다.
 ### Sequential
-- [ ] 머지 후 alpha 실측(상태 전이·청중), 갤러리는 PR2 에서.
+- [x] 머지 후 alpha 실측(상태 전이·청중), 갤러리는 PR2 에서.
 
 ## Acceptance Criteria
 - [x] Original conditions(PR1 범위) 충족
 - [x] 단위 테스트 green(`src/chat`·`src/inquiries`·`src/team*`), `tsc` spec 설정 0, `v1-surface-check` 통과
-- [ ] 통합 스펙(CI 전용) green — PR4: `chat-share-rsvp.integration-spec.ts`·`chat-room-reads`(SQL 문장 수 +1)
+- [x] 통합 스펙(CI 전용) green — PR4: `chat-share-rsvp.integration-spec.ts`·`chat-room-reads`(SQL 문장 수 +1)
 - [x] 범위 내 tech debt 해결(옛 `presentShareCards`·`scheduleAudiences` 와 서비스 안의 해석 본문 삭제 — 해석은 `ShareCardResolver` 로 옮기고 `ChatService.resolveShareCard` 는 거절을 400 으로 바꾸는 얇은 변환만 남음)
 - [x] 보안: 아래 노트
 - [x] 스키마 변경 없음 → 마이그레이션·스냅숏 재고정 없음

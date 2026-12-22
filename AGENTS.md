@@ -96,7 +96,7 @@ Errors:
 - `scripts/qa`: 배포·DB 가드레일 검사와 QA 보조 스크립트. `scripts/release`: 릴리스·배포 계약. `scripts/`: alpha 검증·캡처(목록 `scripts/README-alpha-verify.md`).
 - `scripts/docs`: 문서용 목업 렌더·PDF 생성 스크립트와 API 계약 트리 검사.
 - `deploy`: `Dockerfile.v1-api`·`Dockerfile.v1-web`, prod/alpha compose, nginx.
-- `infra/load`: k6 부하 테스트 하네스.
+- `infra/monitoring`: 운영 지표 수집·알림.
 - `docs`: 폴더별 목적과 정본 문서 표는 `docs/README.md`. `docs/reference`: 버전 관리되는 시각 레퍼런스. `docs/archive`: v0 시기 기록(현행 근거 아님).
 
 ## 1) Always-Run Workflow

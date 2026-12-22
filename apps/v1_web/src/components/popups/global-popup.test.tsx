@@ -122,7 +122,8 @@ describe('GlobalPopup', () => {
     const client = createClient();
     const tree = (waiting: boolean) => (
       <QueryClientProvider client={client}>
-        <SessionWaitShell waiting={waiting}><GlobalPopup /></SessionWaitShell>
+        {/* 공개 화면은 덮지 않고 기다린다(covered=false) — 그래도 팝업은 닫혀 있어야 한다. */}
+        <SessionWaitShell waiting={waiting} covered={false}><GlobalPopup /></SessionWaitShell>
       </QueryClientProvider>
     );
     const view = render(tree(true));

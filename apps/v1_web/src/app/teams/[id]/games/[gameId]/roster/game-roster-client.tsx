@@ -162,7 +162,7 @@ export function GameRosterClient({ teamId, gameId }: { teamId: string; gameId: s
   );
 
   // 통합 명단에서 GK는 참가 선수 탭이 맡지만, 그 탭은 팀 전용이다. 팀원이 아닌 운영진은 여기서 바로 GK를 정한다.
-  // 결장 기간은 경기 명단 관리(팀 화면)에서 고친다 — 그 화면을 열 수 있는 팀장·매니저에게만 길을 준다.
+  // 결장 기간은 출전·결장 기간 화면(대회·리그 관리 맨 위 [결장 기간])에서 고친다 — 그 화면을 열 수 있는 팀장·매니저에게만 길을 준다.
   const canManageUnavailability = data.viewerRole === 'TEAM_MANAGER';
   const goalkeeperInPlayersTab = managerNavigation !== null && (data.viewerRole === 'TEAM_MANAGER' || data.viewerRole === 'TEAM_MEMBER');
 
@@ -410,7 +410,7 @@ export function GameRosterClient({ teamId, gameId }: { teamId: string; gameId: s
       {data.unavailable.length > 0 ? (
         <RosterSection
           title={`결장 ${data.unavailable.length}명`}
-          sub={`결장 기간 안의 경기에서는 자동으로 빠져요. ${canManageUnavailability ? '기간은 경기 명단 관리에서 바꿔요.' : '결장 기간은 팀장·매니저가 바꿀 수 있어요.'}`}
+          sub={`결장 기간 안의 경기에서는 자동으로 빠져요. ${canManageUnavailability ? '기간은 대회·리그 관리의 결장 기간에서 바꿔요.' : '결장 기간은 팀장·매니저가 바꿀 수 있어요.'}`}
           action={canManageUnavailability ? (
             <Link
               href={`/teams/${encodeURIComponent(teamId)}/game-rosters`}

@@ -42,7 +42,6 @@ const manageMenuFixture: NonNullable<TeamDetailViewModel['manageMenu']> = {
   membersHref: '/teams/team-1/members',
   editHref: '/teams/team-1/edit',
   inviteHref: '/teams/team-1/invite',
-  gameRostersHref: '/teams/team-1/game-rosters',
   competitionEntriesHref: '/teams/team-1/competition-entries',
   contactInboxHref: '/chat?category=team_contact',
   contactSettingsHref: '/teams/team-1/contact/settings',

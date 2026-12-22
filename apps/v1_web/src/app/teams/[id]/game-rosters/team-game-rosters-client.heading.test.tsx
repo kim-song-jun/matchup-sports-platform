@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
 
 const { teamId } = GAME_ROSTER_MSW;
 const TEAM_NAME = '현재 경로의 합성 팀';
-const PAGE_TITLE = '경기 명단 관리';
+const PAGE_TITLE = '출전·결장 기간';
 const NOW = '2026-10-01T00:00:00.000Z';
 const mobileListCss = postcss.parse(readFileSync(resolve('src/app/globals.css'), 'utf8')).nodes
   .filter((node) => node.type === 'rule' && ['.tm-team-list', '.tm-empty-state'].includes(node.selector))

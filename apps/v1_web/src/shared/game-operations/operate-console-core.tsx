@@ -386,7 +386,7 @@ const RECORDING_RIGHTS_LOST_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Rejections the game service words in English; the console shows the host's per-code copy for them (the
+ * Rejections for which the console shows the host's per-code copy instead of the server sentence (the
  * `NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES` pairing keeps that copy free of a retry hint).
  */
 const COMMAND_REJECTION_CODES: ReadonlySet<string> = new Set([

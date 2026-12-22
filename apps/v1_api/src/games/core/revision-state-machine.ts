@@ -78,7 +78,7 @@ export function assertRevisionTransition(input: RevisionTransitionInput): void {
         : 'TERMINAL_REVISION_IMMUTABLE';
     throw new GameContractError(
       code,
-      `Revision ${input.from} cannot be mutated; create a superseding revision`,
+      '이 결과는 바로 고칠 수 없어요. 화면을 새로고침한 뒤 결과 고치기를 이용해 주세요.',
     );
   }
 
@@ -103,7 +103,7 @@ export function assertRevisionTransition(input: RevisionTransitionInput): void {
   if (!allowed) {
     throw new GameContractError(
       'REVISION_MUST_BE_SUPERSEDED',
-      `Revision transition ${input.from} to ${input.to} is not allowed for ${input.flow}`,
+      '지금 결과 상태에서는 할 수 없는 작업이에요. 새로고침한 뒤 다시 시도해 주세요.',
     );
   }
 }
@@ -115,7 +115,7 @@ export function assertRevisionMutationAllowed(
   if (terminalStates.has(state)) {
     throw new GameContractError(
       'TERMINAL_REVISION_IMMUTABLE',
-      `Terminal revision ${state} rejects ${mutation}`,
+      '이미 처리가 끝난 결과라 바꿀 수 없어요.',
     );
   }
   if (
@@ -124,7 +124,7 @@ export function assertRevisionMutationAllowed(
   ) {
     throw new GameContractError(
       'REVISION_CONTENT_FROZEN',
-      `Submitted revision rejects ${mutation}`,
+      '확인을 기다리는 결과는 바로 바꿀 수 없어요.',
     );
   }
 }
@@ -180,7 +180,7 @@ export function assertRevisionSupersession(input: RevisionSupersessionInput): vo
   ) {
     throw new GameContractError(
       'REVISION_MUST_BE_SUPERSEDED',
-      'Successor must be a same-game draft pointing at an allowed immutable base revision',
+      '이 결과를 바탕으로는 새로 고칠 수 없어요. 새로고침한 뒤 다시 시도해 주세요.',
     );
   }
 }
@@ -189,7 +189,7 @@ export function assertAppendOnlyEventOperation(operation: AppendOnlyEventOperati
   if (operation !== 'APPEND') {
     throw new GameContractError(
       'EVENT_STREAM_APPEND_ONLY',
-      `Game events are append-only; ${operation} is forbidden`,
+      '경기 기록은 지우거나 덮어쓸 수 없어요. 취소 기록을 남겨 주세요.',
     );
   }
 }

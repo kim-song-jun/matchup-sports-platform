@@ -23,11 +23,14 @@ describe('ChatService.joinMatchChatOnApproval — re-approval', () => {
   let service: ChatService;
   let participants: Row[];
   let tx: Row;
+  /** Runs right before a participant insert, where another request's commit can land. */
+  let beforeInsert: () => void;
 
   const settings = () => ({ pinnedAt: PINNED, mutedUntil: MUTED, lastReadMessageId: 'old-read', visibleFromAt: ROOM_CREATED_AT, status: 'active', leftAt: null });
   const row = (chatRoomId: string, userId: string) => participants.find((p) => p.chatRoomId === chatRoomId && p.userId === userId)!;
 
   beforeEach(async () => {
+    beforeInsert = () => {};
     participants = [
       { id: 'p-host', chatRoomId: 'room-1', userId: 'host', ...settings() },
       { id: 'p-member', chatRoomId: 'room-1', userId: 'member', ...settings() },
@@ -40,11 +43,19 @@ describe('ChatService.joinMatchChatOnApproval — re-approval', () => {
         updateMany: jest.fn(async () => ({ count: 1 })),
       },
       v1ChatRoomParticipant: {
-        findUnique: jest.fn(async ({ where }: { where: Row }) => participants.find(
-          (p) => p.chatRoomId === where.chatRoomId_userId.chatRoomId && p.userId === where.chatRoomId_userId.userId,
-        ) ?? null),
-        update: jest.fn(async () => ({})),
-        create: jest.fn(async () => ({})),
+        createMany: jest.fn(async ({ data, skipDuplicates }: { data: Row[]; skipDuplicates?: boolean }) => {
+          beforeInsert();
+          const missing = data.filter((d) => !participants.some((p) => p.chatRoomId === d.chatRoomId && p.userId === d.userId));
+          if (missing.length < data.length && !skipDuplicates) throw new Error('Unique constraint failed');
+          participants.push(...missing.map((d, index) => ({ id: `p-new-${index}`, ...d })));
+          return { count: missing.length };
+        }),
+        updateMany: jest.fn(async ({ where, data }: { where: Row; data: Row }) => {
+          const hit = participants.filter((p) => p.chatRoomId === where.chatRoomId && p.userId === where.userId && p.status === where.status
+            && (p.visibleFromAt === null || p.visibleFromAt > data.visibleFromAt));
+          hit.forEach((p) => Object.assign(p, data));
+          return { count: hit.length };
+        }),
         upsert: jest.fn(async ({ where, update, create }: { where: Row; update: Row; create: Row }) => {
           const target = participants.find((p) => p.chatRoomId === where.chatRoomId_userId.chatRoomId && p.userId === where.chatRoomId_userId.userId);
           if (target) Object.assign(target, update);
@@ -89,5 +100,38 @@ describe('ChatService.joinMatchChatOnApproval — re-approval', () => {
     await approve('newcomer');
 
     expect(row('room-1', 'newcomer')).toMatchObject({ status: 'active', pinnedAt: null, mutedUntil: null, visibleFromAt: APPROVED_AT });
+  });
+
+  describe('the host', () => {
+    const hostRows = () => participants.filter((p) => p.chatRoomId === 'room-1' && p.userId === 'host');
+    const withoutHost = () => { participants = participants.filter((p) => p.userId !== 'host'); };
+
+    it('is registered from the room\'s creation', async () => {
+      withoutHost();
+
+      await approve('member');
+
+      expect(hostRows()).toEqual([expect.objectContaining({ status: 'active', visibleFromAt: ROOM_CREATED_AT })]);
+    });
+
+    it('opening the room at the same moment neither fails the approval nor loses the host\'s history', async () => {
+      withoutHost();
+      beforeInsert = () => { participants.push({ id: 'p-host-race', chatRoomId: 'room-1', userId: 'host', status: 'active', visibleFromAt: null }); };
+
+      await expect(approve('member')).resolves.toMatchObject({ messageId: 'joined-line' });
+
+      expect(hostRows()).toEqual([expect.objectContaining({ id: 'p-host-race', visibleFromAt: ROOM_CREATED_AT })]);
+    });
+
+    it('stays out of a room they left, and keeps an earlier boundary', async () => {
+      Object.assign(row('room-1', 'host'), { status: 'left', visibleFromAt: null });
+      await approve('member');
+      expect(hostRows()).toEqual([expect.objectContaining({ status: 'left', visibleFromAt: null })]);
+
+      const earlier = new Date(ROOM_CREATED_AT.getTime() - 1000);
+      Object.assign(row('room-1', 'host'), { status: 'active', visibleFromAt: earlier });
+      await approve('member');
+      expect(hostRows()).toEqual([expect.objectContaining({ status: 'active', visibleFromAt: earlier })]);
+    });
   });
 });

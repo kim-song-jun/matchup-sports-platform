@@ -272,6 +272,9 @@ describe('ChatService room polish', () => {
       { userId: 'user-c', visibleFromAt, lastReadAt: null, blockedWith: [userA.id] },
     ]);
 
+    // Both readers are still entitled to the room.
+    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([{ userId: userA.id }, { userId: userB.id }, { userId: 'user-c' }]);
+
     const result = await service.messages(userA, 'room-1', { limit: 30 });
 
     expect(prisma.v1ChatMessage.findMany).toHaveBeenCalledWith(
@@ -309,6 +312,9 @@ describe('ChatService room polish', () => {
       { userId: userB.id, visibleFromAt, lastReadAt: null, blockedWith: [] },
     ]);
 
+    // Both readers are still entitled to the room.
+    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([{ userId: userA.id }, { userId: userB.id }, { userId: 'user-c' }]);
+
     const result = await service.messages(userA, 'room-1', { limit: 30 });
 
     expect(prisma.v1ChatMessage.findMany).toHaveBeenCalledWith(
@@ -339,6 +345,8 @@ describe('ChatService room polish', () => {
       { userId: userA.id, visibleFromAt, lastReadAt: sentAt, blockedWith: [] },
       { userId: userB.id, visibleFromAt, lastReadAt: null, blockedWith: [] },
     ]);
+
+    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([{ userId: userA.id }, { userId: userB.id }]);
 
     const result = await service.messages(userA, 'room-1', { limit: 30 });
 

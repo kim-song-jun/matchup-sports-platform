@@ -16,7 +16,6 @@ export const roomDetail: V1ChatRoomDetail = {
   canLeave: false,
   leaveBlockedReason: 'TEAM_CHAT_LEAVE_NOT_ALLOWED',
   me: { participantId: 'participant-a', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-  participants: [{ userId: 'user-a', displayName: '나', role: 'owner' }],
 };
 export function message(messageId: string, content: string): V1ChatMessage {
   return {

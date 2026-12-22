@@ -100,14 +100,13 @@ function writeChatList(queryClient: QueryClient, query: ChatListQuery, next: Cha
   };
 }
 
-/** The live page with `room` where its last message puts it (not at all when that is a later page), and the ended group one smaller. */
+/** The live page with the newly pinned `room` where its last message puts it, and the ended group one smaller. The server carries pins on the first page whatever their age. */
 function takeRoomIn(page: V1ChatRoomList, room: V1ChatRoom): V1ChatRoomList {
   if (page.items.some((item) => item.roomId === room.roomId)) return page;
   const at = recencyIndex(page.items, room);
-  const onLaterPage = at === page.items.length && page.pageInfo?.hasNext === true;
   return {
     ...page,
-    items: onLaterPage ? page.items : [...page.items.slice(0, at), room, ...page.items.slice(at)],
+    items: [...page.items.slice(0, at), room, ...page.items.slice(at)],
     ...(page.endedCount === undefined ? {} : { endedCount: Math.max(0, page.endedCount - 1) }),
   };
 }

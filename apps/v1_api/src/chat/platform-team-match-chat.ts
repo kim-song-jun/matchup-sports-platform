@@ -15,7 +15,8 @@ export type TeamMatchChatSource = {
 
 /**
  * Seeds a participant row for every user entitled to the team match room (both teams' owners/managers
- * and the active platform operator). Existing rows are never touched, so a member who left stays out.
+ * and the active platform operator). Of existing rows only an active one without a history boundary is changed, so a
+ * member who left stays out.
  */
 export async function enrollTeamMatchChatMembers(
   tx: Prisma.TransactionClient,
@@ -33,10 +34,17 @@ export async function enrollTeamMatchChatMembers(
     where: { userId: match.createdByUserId, ...activeChatOperator }, select: { userId: true },
   }) : null;
   const userIds = [...new Set([...managers.map((member) => member.userId), ...(operator ? [operator.userId] : [])])];
-  if (userIds.length) await tx.v1ChatRoomParticipant.createMany({
-    data: userIds.map((userId) => ({ chatRoomId: room.id, userId, status: 'active', visibleFromAt: room.createdAt })),
-    skipDuplicates: true,
-  });
+  if (userIds.length) {
+    await tx.v1ChatRoomParticipant.createMany({
+      data: userIds.map((userId) => ({ chatRoomId: room.id, userId, status: 'active', visibleFromAt: room.createdAt })),
+      skipDuplicates: true,
+    });
+    // A row stored without a history boundary is notified but gets no preview, unread count or read count.
+    await tx.v1ChatRoomParticipant.updateMany({
+      where: { chatRoomId: room.id, userId: { in: userIds }, status: 'active', visibleFromAt: null },
+      data: { visibleFromAt: room.createdAt },
+    });
+  }
   return operator?.userId ?? null;
 }
 

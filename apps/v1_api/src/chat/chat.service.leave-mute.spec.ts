@@ -73,11 +73,12 @@ function world() {
   const prisma: Row = {
     v1ChatRoom: {
       findUnique: jest.fn(async ({ where }: { where: Row }) => rooms.find((r) => r.teamMatchId === where.teamMatchId) ?? null),
-      create: jest.fn(async ({ data }: { data: Row }) => {
-        const room = { id: `room-${rooms.length + 1}`, createdAt: ROOM_CREATED_AT, lastMessageAt: null, ...data };
-        rooms.push(room);
-        return room;
+      createMany: jest.fn(async ({ data }: { data: Row[] }) => {
+        if (rooms.some((r) => r.teamMatchId === data[0].teamMatchId)) return { count: 0 };
+        rooms.push({ id: `room-${rooms.length + 1}`, createdAt: ROOM_CREATED_AT, lastMessageAt: null, ...data[0] });
+        return { count: 1 };
       }),
+      findUniqueOrThrow: jest.fn(async ({ where }: { where: Row }) => rooms.find((r) => r.teamMatchId === where.teamMatchId)),
       findFirst: jest.fn(async ({ where }: { where: Row }) => roomShape(rooms.find((r) => r.id === where.id))),
       update: jest.fn(async () => ({})),
       updateMany: jest.fn(async () => ({ count: 1 })),
@@ -87,7 +88,6 @@ function world() {
       findFirst: jest.fn(async ({ where }: { where: Row }) => participants.find(
         (p) => p.chatRoomId === where.chatRoomId && p.userId === where.userId && p.status === where.status,
       ) ?? null),
-      create: jest.fn(async ({ data }: { data: Row }) => { participants.push({ id: `p-${participants.length}`, mutedUntil: null, pinnedAt: null, ...data }); }),
       createMany: jest.fn(async ({ data }: { data: Row[] }) => {
         for (const row of data) {
           if (!participants.some((p) => p.chatRoomId === row.chatRoomId && p.userId === row.userId)) {

@@ -140,6 +140,80 @@ describe('chat room list ordering and visibility with PostgreSQL', () => {
     await http().post(`/api/v1/chat/rooms/${ids.room}/leave`).set('x-v1-user-id', ids.a).send({}).expect(409);
   });
 
+  it('gives the first opener of a team-match room the preview and unread count of messages sent before they enter it', async () => {
+    const teamMatch = await prisma.v1TeamMatch.create({ data: {
+      title: 'first-opener', sportId, regionId, placeName: 'List QA Court', startAt: new Date('2030-01-01T12:00:00Z'),
+      hostTeamId: ids.team, approvedApplicantTeamId: awayTeamId, status: 'matched', platformManaged: false, createdByUserId: ids.a,
+    } });
+    const open = async () => (await http().post('/api/v1/chat/rooms/resolve').set('x-v1-user-id', ids.a)
+      .send({ targetType: 'team_match', targetId: teamMatch.id }).expect((res) => expect([200, 201]).toContain(res.status))).body.data.roomId;
+    const mine = async (roomId: string) => (await list('roomType=team_match&limit=50')).items.find((item: { roomId: string }) => item.roomId === roomId);
+    const send = (roomId: string, content: string) => http().post(`/api/v1/chat/rooms/${roomId}/messages`).set('x-v1-user-id', ids.b)
+      .send({ content }).expect(201);
+
+    const roomId = await open();
+    await send(roomId, 'see you there');
+    expect(await mine(roomId)).toMatchObject({ lastMessage: { contentPreview: 'see you there' }, unreadCount: 1 });
+
+    // A row already stored without a boundary is repaired the next time the room is used.
+    await prisma.v1ChatRoomParticipant.update({ where: { chatRoomId_userId: { chatRoomId: roomId, userId: ids.a } }, data: { visibleFromAt: null } });
+    await send(roomId, 'still there?');
+    expect(await mine(roomId)).toMatchObject({ lastMessage: { contentPreview: 'still there?' }, unreadCount: 2 });
+  });
+
+  it('opens a room for every one of several simultaneous first opens, of every room kind', async () => {
+    const startAt = new Date('2030-01-01T12:00:00Z');
+    const match = await prisma.v1Match.create({ data: {
+      hostUserId: ids.b, sportId, regionId, title: 'race-match', placeName: 'List QA Court', startAt, maxParticipants: 10,
+      participants: { create: [{ userId: ids.a, role: 'participant' }] },
+    } });
+    const team = await prisma.v1Team.create({ data: {
+      ownerUserId: ids.a, sportId, regionId: regionId!, name: 'Race team', memberships: { create: [{ userId: ids.a, role: 'owner' }] },
+    } });
+    const teamMatch = await prisma.v1TeamMatch.create({ data: {
+      title: 'race-team-match', sportId, regionId, placeName: 'List QA Court', startAt,
+      hostTeamId: ids.team, approvedApplicantTeamId: awayTeamId, status: 'matched', platformManaged: false, createdByUserId: ids.a,
+    } });
+    const contact = await prisma.v1TeamContact.create({ data: {
+      fromTeamId: ids.team, toTeamId: awayTeamId, requestedByUserId: ids.a, message: 'hello', status: 'accepted', expiresAt: startAt,
+    } });
+
+    for (const [targetType, targetId] of [['match', match.id], ['team', team.id], ['team_match', teamMatch.id], ['team_contact', contact.id]]) {
+      const answers = await Promise.all([1, 2, 3, 4].map(() => http().post('/api/v1/chat/rooms/resolve')
+        .set('x-v1-user-id', ids.a).send({ targetType, targetId })));
+      expect(answers.map((answer) => [200, 201].includes(answer.status))).toEqual([true, true, true, true]);
+      expect(new Set(answers.map((answer) => answer.body.data.roomId)).size).toBe(1);
+      expect(answers.filter((answer) => answer.body.data.created)).toHaveLength(1);
+    }
+  });
+
+  it('carries the pinned rooms on the first active page and pages only the others', async () => {
+    const day = (n: number) => new Date(`2026-02-0${n}T00:00:00Z`);
+    const rooms: string[] = [];
+    for (let n = 1; n <= 4; n++) {
+      const match = await prisma.v1Match.create({ data: {
+        hostUserId: ids.b, sportId, regionId, title: `pin-${n}`, placeName: 'List QA Court', startAt: new Date('2030-01-01T12:00:00Z'),
+        maxParticipants: 10, participants: { create: [{ userId: ids.c, role: 'participant' }] },
+      } });
+      rooms.push((await prisma.v1ChatRoom.create({ data: {
+        matchId: match.id, lastMessageAt: day(n), createdAt: day(1),
+        // Only the oldest is pinned: list order alone would put it on the last page.
+        participants: { create: [{ userId: ids.c, visibleFromAt: new Date('2020-01-01'), pinnedAt: n === 1 ? new Date() : null }] },
+      } })).id);
+    }
+    const [pinned, older, newer, newest] = rooms;
+    const read = async (query: string) => (await http().get(`/api/v1/chat/rooms?roomType=match&${query}`).set('x-v1-user-id', ids.c).expect(200)).body.data;
+    const idsIn = (page: { items: Array<{ roomId: string }> }) => page.items.map((item) => item.roomId);
+
+    const first = await read('section=active&limit=2');
+    expect(idsIn(first)).toEqual([newest, newer, pinned]);
+    expect(first.pageInfo).toEqual({ hasNext: true, nextCursor: newer });
+    const second = await read(`section=active&limit=2&cursor=${newer}`);
+    expect(idsIn(second)).toEqual([older]);
+    expect(second.pageInfo).toEqual({ hasNext: false, nextCursor: null });
+    expect(idsIn(await read('limit=2'))).toEqual([newest, newer]);
+  });
+
   // The list's "ended" group: a match that is over, quiet for three days and not pinned by this viewer. Two users see the
   // same rooms differently because a pin belongs to one participant, and every room lands in exactly one section.
   it('splits the list into active and ended match rooms for each viewer, and a new message brings an ended room back', async () => {

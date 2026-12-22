@@ -366,6 +366,8 @@ export type TeamManageMenuModel = {
   inviteHref: string;
   /** 대회·리그 관리 — 신청한 대회·리그 목록에서 대회별 참가 명단·경기별 출전으로 들어간다. */
   competitionEntriesHref: string;
+  /** 매치 관리 — 대회·리그를 뺀 친선 매치의 신청·명단·결과. */
+  matchManagementHref: string;
   contactInboxHref: string;
   contactSettingsHref: string;
   /** 기다리는 가입 신청 수. 아직 모르면 0. */

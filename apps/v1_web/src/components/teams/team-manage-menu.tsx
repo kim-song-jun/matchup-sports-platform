@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type ComponentType, type ReactNode } from 'react';
-import { Inbox, MoreHorizontal, SlidersHorizontal, SquarePen, Trophy, Users } from 'lucide-react';
+import { CalendarCheck, Inbox, MoreHorizontal, SlidersHorizontal, SquarePen, Trophy, Users } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { TeamRecruitmentMenuRow, TeamRecruitmentSheetHost } from './team-recruitment-sheet';
@@ -90,6 +90,9 @@ export function TeamManageMenu({ menu }: { menu: TeamManageMenuModel }) {
           <div className="tm-team-ops-list">
             <Link className="tm-team-ops-row tm-pressable" href={menu.competitionEntriesHref} data-sheet-exit onClick={close}>
               <MenuRowBody Icon={Trophy} label="대회·리그 관리" sub="신청 현황·참가 명단·경기별 출전" />
+            </Link>
+            <Link className="tm-team-ops-row tm-pressable" href={menu.matchManagementHref} data-sheet-exit onClick={close}>
+              <MenuRowBody Icon={CalendarCheck} label="매치 관리" sub="친선 매치 신청·명단·결과" />
             </Link>
           </div>
           <div className="tm-text-caption tm-team-manage-group">컨택</div>

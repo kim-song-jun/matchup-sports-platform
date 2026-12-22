@@ -742,13 +742,14 @@ export function useV1MyMatchesInfinite(mode: 'joined' | 'created', options?: { e
 /**
  * The list is oldest first, so an unfiltered first page can be full of rows the caller discards. The server-side filters keep
  * them off the page: `from` (ISO instant) for matches starting then or later, `kind` for friendly matches only, and
- * `status: 'approved'` (with `scope: 'applied'`) for applications the host approved.
+ * `status: 'approved'` (with `scope: 'applied'`) for applications the host approved, and `teamId` for one team's matches only.
  */
 export function useV1MyTeamMatchesInfinite(
   scope: 'hosted' | 'applied' | 'created' | 'all',
-  options?: { enabled?: boolean; from?: string; kind?: 'friendly'; status?: 'approved' },
+  options?: { enabled?: boolean; from?: string; kind?: 'friendly'; status?: 'approved'; teamId?: string },
 ) {
   const filters = {
+    ...(options?.teamId ? { teamId: options.teamId } : {}),
     ...(options?.from ? { from: options.from } : {}),
     ...(options?.kind ? { kind: options.kind } : {}),
     ...(options?.status ? { status: options.status } : {}),

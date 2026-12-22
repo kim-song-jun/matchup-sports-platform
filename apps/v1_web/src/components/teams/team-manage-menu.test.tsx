@@ -26,6 +26,7 @@ function menu(overrides: Partial<TeamManageMenuModel> = {}): TeamManageMenuModel
     editHref: `/teams/${teamId}/edit`,
     inviteHref: `/teams/${teamId}/invite`,
     competitionEntriesHref: `/teams/${teamId}/competition-entries`,
+    matchManagementHref: `/teams/${teamId}/match-management`,
     contactInboxHref: '/chat?category=team_contact',
     contactSettingsHref: `/teams/${teamId}/contact/settings`,
     pendingApplications: 0,
@@ -94,6 +95,7 @@ describe('팀 관리 메뉴 — ⋯ 버튼과 시트', () => {
     expect(within(sheet).getByRole('link', { name: /^팀 정보 수정/ })).toHaveAttribute('href', `/teams/${teamId}/edit`);
     // 경기 묶음은 한 줄 — 신청 현황·참가 명단·경기별 출전이 모두 이 줄 안(대회 화면 탭)에서 열린다.
     expect(within(sheet).getByRole('link', { name: /^대회·리그 관리/ })).toHaveAttribute('href', `/teams/${teamId}/competition-entries`);
+    expect(within(sheet).getByRole('link', { name: /^매치 관리/ })).toHaveAttribute('href', `/teams/${teamId}/match-management`);
     expect(within(sheet).queryByRole('link', { name: /경기 명단 관리|참가 선수 관리/ })).toBeNull();
     expect(within(sheet).getByRole('link', { name: /^받은 컨택/ })).toHaveAttribute('href', '/chat?category=team_contact');
     expect(within(sheet).getByLabelText('답장을 기다리는 컨택 1건')).toBeInTheDocument();

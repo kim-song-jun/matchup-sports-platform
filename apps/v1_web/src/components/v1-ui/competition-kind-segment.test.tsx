@@ -45,6 +45,24 @@ describe('CompetitionKindSegment', () => {
     expect(within(nav).getByRole('link', { name: '정규 대회' })).not.toHaveAttribute('aria-current');
     expect(within(nav).getByRole('link', { name: '전체' })).not.toHaveAttribute('aria-current');
   });
+
+  it.each([
+    ['성별만 고름 — 리그에도 걸리므로 유지된다', { genderCategory: 'mixed' }, false],
+    ['진행 방식', { genderCategory: 'mixed', format: 'knockout' }, true],
+    ['무료(최대 참가비 0)', { feeMax: 0 }, true],
+  ] as const)('필터가 실제로 풀릴 때만 해제 안내를 싣는다: %s', (_name, filters, cleared) => {
+    render(<CompetitionKindSegment active="tournament" filters={{ kind: 'tournament', ...filters }} />);
+    const notice = (name: string) => new URL(screen.getByRole('link', { name }).getAttribute('href') ?? '', 'https://example.test').searchParams.get('notice');
+
+    expect(notice('정규 리그')).toBe(cleared ? 'type-filters-cleared' : null);
+    expect(notice('전체')).toBe(cleared ? 'type-filters-cleared' : null);
+    expect(notice('정규 대회')).toBeNull();
+  });
+
+  it('리그의 준비 중 상태가 대회로 가며 빠지는 것은 대회 전용 필터 해제가 아니다', () => {
+    render(<CompetitionKindSegment active="league" filters={{ kind: 'league', stage: 'preparing' }} />);
+    expect(screen.getByRole('link', { name: '정규 대회' }).getAttribute('href')).toBe('/tournaments?kind=tournament');
+  });
 });
 
 /**

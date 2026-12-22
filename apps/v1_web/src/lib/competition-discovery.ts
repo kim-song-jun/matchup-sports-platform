@@ -77,6 +77,12 @@ export function switchCompetitionKind(filters: CompetitionDiscoveryFilters, kind
   return { ...common, kind };
 }
 
+/** 유형을 바꾸면 대회 전용 필터가 풀리는가 — 실제로 빠지는 값을 본다. '준비 중' 상태는 대회 전용이 아니라 세지 않는다. */
+export function clearsTypeFilters(filters: CompetitionDiscoveryFilters, kind: CompetitionKind): boolean {
+  const next = switchCompetitionKind(filters, kind);
+  return DISCOVERY_FILTER_KEYS.some((key) => key !== 'stage' && filters[key] !== undefined && next[key] === undefined);
+}
+
 /** 어느 칸의 범위가 틀렸는지 함께 돌려줘 시트가 그 칸 바로 밑에 안내를 띄운다. */
 export function discoveryRangeError(filters: CompetitionDiscoveryFilters): { field: 'date' | 'fee'; message: string } | null {
   if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) return { field: 'date', message: '종료 날짜는 시작 날짜 이후로 선택해 주세요.' };

@@ -36,11 +36,13 @@ import { FeaturedSlotSkeleton } from './featured-slot-skeleton';
 import type { HomeChatRoom, HomeMatchCard, HomeQuickAction, HomeViewModel } from './home.types';
 import { homeCapacity } from './home-capacity';
 import { gaClick } from '@/lib/click-analytics';
-import { HOME_FEATURED_HOLD_MAX_MS, writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
+import { HOME_MATCH_ATTRIBUTE, writeHomeTopCardsMemory } from '@/lib/home-layout-hint';
+import { useHomeBlockHeight, useHomeHoldExpired, type HomeBlockPhase } from './use-home-block-height';
 
 /** `.tm-match-card-media` 가 가장 넓어지는 폭 — 데스크톱 2열 그리드 한 칸(주 컬럼 688px). 모바일 레일은 220px. */
 const HOME_MATCH_CARD_MEDIA_PX = 336;
 const SIDEBAR_TOURNAMENT_COUNT = 4;
+type SidebarBlock = ReturnType<typeof useHomeBlockHeight>;
 
 export function HomePageView({ model }: { model: HomeViewModel }) {
   const [, refreshClock] = useState(0);
@@ -98,9 +100,10 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   // 섹션이 접혔다가 다시 끼어든다.
   const featuredPending =
     tournaments.isPending || model.statsLoading || openLeagues.isPending || teamMatches.isPending;
+  const hasFeaturedMatch = Boolean(model.featuredMatch);
   const hasFeaturedContent =
     model.network ||
-    Boolean(model.featuredMatch) ||
+    hasFeaturedMatch ||
     tournaments.isError ||
     hasHomePromo ||
     Boolean(featuredLeague) ||
@@ -110,20 +113,26 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   const featuredSettled =
     !featuredPending && !model.network && !tournaments.isError && !openLeagues.isError && !teamMatches.isError && !model.signedOut;
   useEffect(() => {
-    if (featuredSettled) writeHomeTopCardsMemory({ featured: hasFeaturedContent });
-  }, [featuredSettled, hasFeaturedContent]);
-  // 카드가 하나도 없고 홈 응답·대회는 끝났는데 리그·팀매치만 남은 동안 — 잡아 둔 블록이 제목만 남지 않게 한 칸 높이의 자리표시를 그린다.
-  const showTailSlotSkeleton = !hasFeaturedContent && !model.statsLoading && !tournaments.isPending && featuredPending;
+    if (featuredSettled) writeHomeTopCardsMemory({ featured: hasFeaturedContent, featuredMatch: hasFeaturedMatch });
+  }, [featuredSettled, hasFeaturedContent, hasFeaturedMatch]);
+  // 첫 페인트는 CSS 가 같은 속성으로 첫 칸을 감춘다. 뜬 뒤에는 요소째 빼야 뒤 카드가 `:only-child` 폭을 처음부터 받는다.
+  const [matchSlotExpected, setMatchSlotExpected] = useState(true);
+  useEffect(() => setMatchSlotExpected(document.documentElement.getAttribute(HOME_MATCH_ATTRIBUTE) !== '0'), []);
+  const showMatchSlotSkeleton = model.statsLoading && matchSlotExpected;
+  // 카드도 다른 자리표시도 없이 답만 기다리는 동안 — 잡아 둔 블록이 제목만 남지 않게 한 칸 높이의 자리표시를 그린다.
+  const showTailSlotSkeleton = !hasFeaturedContent && !showMatchSlotSkeleton && !tournaments.isPending && featuredPending;
   // 추천이 있을지 아직 모른다 — 기억이 없는 첫 방문이면 그 아래(채팅·추천 매치·모바일 사이드바)를 이 동안 보이지 않게 둔다(home.css).
   // 처음 문서를 받을 때의 상한은 인라인 스크립트가 따로 건다 — 이 타이머는 앱 안에서 넘어와 홈이 새로 그려질 때의 상한이다.
   const featuredUndecided = !hasFeaturedContent && featuredPending;
-  const [holdExpired, setHoldExpired] = useState(false);
-  useEffect(() => {
-    if (!featuredUndecided) return;
-    const timer = window.setTimeout(() => setHoldExpired(true), HOME_FEATURED_HOLD_MAX_MS);
-    return () => window.clearTimeout(timer);
-  }, [featuredUndecided]);
+  const holdExpired = useHomeHoldExpired(featuredUndecided);
   const featuredHold = featuredUndecided && !holdExpired ? 'true' : undefined;
+  const listPhase = (list: { isPending: boolean; isError: boolean }): HomeBlockPhase =>
+    list.isPending ? 'pending' : dash || list.isError ? undefined : 'settled';
+  const topBlock = useHomeBlockHeight('top', model.topCards);
+  const featuredBlock = useHomeBlockHeight('featured', featuredPending ? 'pending' : featuredSettled && hasFeaturedContent ? 'settled' : undefined);
+  const noticesBlock = useHomeBlockHeight('notices', model.statsLoading ? 'pending' : dash ? undefined : 'settled');
+  const tournamentsBlock = useHomeBlockHeight('tournaments', listPhase(sidebarTournaments));
+  const leaguesBlock = useHomeBlockHeight('leagues', listPhase(leagues));
   const hasRecommendedMatches = model.network || model.recommendedMatches.length > 0;
   const weatherPermission = model.weatherPermission ?? 'prompt';
   const weatherPermissionCopy = getWeatherPermissionCopy(weatherPermission);
@@ -160,7 +169,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           {/* 홈은 좌우 여백을 섹션마다 각자 준다(.tm-section-title 등 20px). 배너들은 그게 없어
               카드가 화면 끝에서 끝까지 늘어나 아래 콘텐츠의 여백선과 어긋났다(390 실측: 배너
               0~390 vs 다른 카드 20~370). 배너 슬롯이 그 여백을 책임진다. */}
-          <div className="tm-home-banner-slot">
+          <div className="tm-home-banner-slot" {...topBlock}>
             {/* 다음 경기는 유도 배너 예산 밖이다 -- 배너가 아니라 오늘의 정보라 조건이 맞으면 항상 맨 위에
                 온다. 팀이 없는 새 가입자에게는 같은 자리가 "먼저 해 볼 일"이 된다. */}
             {/* 데이터 전에는 지난 방문에 있던 카드 자리만 같은 높이로 잡는다 — 늦게 끼어들어 아래를 미는 것을 막는다(D6). */}
@@ -206,7 +215,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
               써서 두 화면의 숫자가 갈리지 않게 한다(남은 게 없으면 스스로 null). */}
             {model.bannerDecision.nudge === 'pendingReviews' ? (
               <PendingReviewsCard layout="row" />
-            ) : model.reservePendingReviews ? (
+            ) : model.bannerDecision.nudge === 'undecided' ? (
               <div className={model.authPending ? 'tm-home-when-member' : undefined}>
                 <PendingReviewsSkeletonSlot />
               </div>
@@ -287,6 +296,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           <div
             className={hasFeaturedContent ? 'tm-home-featured-block' : 'tm-home-featured-block tm-home-reserve-featured'}
             aria-busy={tournaments.isPending || model.statsLoading || undefined}
+            {...featuredBlock}
           >
             {/* 같은 화면의 "추천 매치"·"최근 채팅" 과 같은 역할인데 인라인 tm-text-label(13px)
                 이라 4px 작았다(2026-09-07 alpha 실측: 홈의 섹션 제목 역할 요소 28개 중 26개가
@@ -299,11 +309,12 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                   자식 1개 → 2개로 바뀌는 중간 프레임을 포착했다).
                   model.statsLoading 은 "홈 응답이 아직 안 왔다"는 뜻으로 모델이 이미 쓰는
                   신호다(no-data fallback 경로에서만 true 로 설정된다).
-                  대가: 지난 방문에 추천이 있던 계정이 추천 없는 날을 만나면 빈 자리가 잠깐 보였다가 접힌다. */}
+                  지난 방문에 이 카드가 없었으면 잡지 않는다 — 빈 칸이 빠질 때 뒤 카드가 한 칸 옆으로 밀려 온다.
+                  대가: 추천 매치가 생기거나 없어진 첫 방문은 한 번 어긋난다. */}
               {model.featuredMatch ? (
                 <FeaturedMatchCard match={model.featuredMatch} network={model.network} signedOut={model.signedOut} onRetry={model.retry} />
-              ) : model.statsLoading ? (
-                <FeaturedSlotSkeleton eyebrow="오늘의 매치" title="추천 매치를 가져오고 있어요" />
+              ) : showMatchSlotSkeleton ? (
+                <FeaturedSlotSkeleton className="tm-home-reserve-match" eyebrow="오늘의 매치" title="추천 매치를 가져오고 있어요" />
               ) : null}
               {tournaments.isError ? (
                 <Card pad={16}>
@@ -412,7 +423,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           <div>
             {/* .tm-home-sidebar-notices gives the panel a card surface on desktop.
                 The inner div retains the original mobile inline padding. */}
-            <div className="tm-home-sidebar-notices">
+            <div className="tm-home-sidebar-notices" {...noticesBlock}>
               <div className="tm-notice-head">
                 <div className="tm-text-body-lg">공지사항</div>
                 <Link className="tm-btn tm-btn-sm tm-btn-ghost" href="/notices" style={{ alignSelf: 'flex-end', padding: '0 4px' }}>
@@ -434,13 +445,13 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
           </div>
 
           {/* Upcoming tournaments — fills remaining sidebar height, avoids ~830px gap */}
-          <SidebarTournamentsWidget items={sidebarTournaments.data?.items ?? []} loading={sidebarTournaments.isLoading} />
+          <SidebarTournamentsWidget items={sidebarTournaments.data?.items ?? []} loading={sidebarTournaments.isLoading} block={tournamentsBlock} />
 
           {/* 진행 중인 정규 리그 — 대회 위젯 바로 아래에 붙는다. 두 위젯이 인접해 보이는 이
               자리가 감사 C-3("리그"가 두 제품을 가리킴)의 핵심 지점이라, 여기서는 반드시
               "정규 리그"로 불러 대회(리그 방식 대회)와 구분한다. 위 주석 참조: promoHomeEnabled 같은
               관리자 토글이 리그엔 없어 자동으로 active 리그를 보여준다. */}
-          <SidebarLeaguesWidget items={leagueItems} loading={leagues.isLoading} />
+          <SidebarLeaguesWidget items={leagueItems} loading={leagues.isLoading} block={leaguesBlock} />
 
         </div>{/* /tm-home-sidebar */}
 
@@ -461,7 +472,7 @@ function StatValueSkeleton({ align = 'left' }: { align?: 'left' | 'right' }) {
         display: 'flex',
         flexDirection: 'column',
         alignItems: align === 'right' ? 'flex-end' : 'flex-start',
-        gap: 6,
+        gap: 8,
         marginTop: 4,
       }}
     >
@@ -950,11 +961,11 @@ function FeaturedMatchCard({
  * 우측 사이드바 하단의 빈 공간(~830px)을 채워 레이아웃 균형을 맞춘다.
  * 모바일(<1024px)에서는 display:contents인 .tm-home-sidebar 덕분에 DOM 순서상 notices 아래에 자연스럽게 흐른다.
  */
-function SidebarTournamentsWidget({ items, loading }: { items: V1TournamentListItem[]; loading: boolean }) {
+function SidebarTournamentsWidget({ items, loading, block }: { items: V1TournamentListItem[]; loading: boolean; block: SidebarBlock }) {
   const visibleItems = items.slice(0, SIDEBAR_TOURNAMENT_COUNT);
 
   return (
-    <div className="tm-home-sidebar-notices">
+    <div className="tm-home-sidebar-notices" {...block}>
       <div className="tm-notice-head">
         <div className="tm-text-body-lg">진행 중인 대회</div>
         <Link
@@ -1062,11 +1073,11 @@ function SidebarTournamentsWidget({ items, loading }: { items: V1TournamentListI
 // 홍보 신호로 쓴다. 아이콘도 같은 TrophyIcon을 재사용한다 — 대회와 리그는 같은 "대회
 // 유형" 축이라(둘 다 경쟁 컨테이너) 리그 전용 아이콘을 새로 만드는 대신 그 관례를
 // 그대로 따른다.
-function SidebarLeaguesWidget({ items, loading }: { items: V1PublicLeagueListItem[]; loading: boolean }) {
+function SidebarLeaguesWidget({ items, loading, block }: { items: V1PublicLeagueListItem[]; loading: boolean; block: SidebarBlock }) {
   const visibleItems = items.slice(0, 4);
 
   return (
-    <div className="tm-home-sidebar-notices">
+    <div className="tm-home-sidebar-notices" {...block}>
       <div className="tm-notice-head">
         <div className="tm-text-body-lg">진행 중인 정규 리그</div>
         <Link

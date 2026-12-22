@@ -31,6 +31,7 @@ html:not([data-home-next="1"]) .tm-home-reserve-next,
 html:not([data-home-reviews="single"]) .tm-home-reserve-reviews-single,
 html:not([data-home-reviews="double"]) .tm-home-reserve-reviews-double,
 html:not([data-home-featured="1"]):not([data-home-featured="unknown"]) .tm-home-reserve-featured,
+html[data-home-match="0"] .tm-home-reserve-match,
 html[data-home-chat="0"] .tm-home-reserve-chat-rows,
 html:not([data-home-chat="0"]) .tm-home-reserve-chat-empty,
 html[data-home-chat="1"] .tm-home-reserve-chat-2,
@@ -38,6 +39,14 @@ html[data-home-chat="1"] .tm-home-reserve-chat-3,
 html[data-home-chat="2"] .tm-home-reserve-chat-3 {
   display: none;
 }
+
+/* 답을 기다리는 블록은 지난 방문에 잰 높이를 지킨다(components/home/use-home-block-height.ts). 기억이 없거나 창 폭이 달라졌으면
+   변수가 없어 뼈대 높이(auto) 그대로다. */
+[data-home-reserve="top"] { min-height: var(--tm-home-height-top, auto); }
+[data-home-reserve="featured"] { min-height: var(--tm-home-height-featured, auto); }
+[data-home-reserve="notices"] { min-height: var(--tm-home-height-notices, auto); }
+[data-home-reserve="tournaments"] { min-height: var(--tm-home-height-tournaments, auto); }
+[data-home-reserve="leagues"] { min-height: var(--tm-home-height-leagues, auto); }
 
 /* 추천 블록이 있을지 모르는 첫 방문(기억 없음): 블록 자리는 잡되 그 아래(채팅·추천 매치, 모바일에서는 이어지는 사이드바)는
    있을지 정해질 때까지 보이지 않게 둔다 — 그려 두면 추천이 없는 계정에서 블록이 접히며 보이는 것들을 끌어올린다.

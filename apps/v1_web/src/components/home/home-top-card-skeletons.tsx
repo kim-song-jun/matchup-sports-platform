@@ -3,11 +3,12 @@ import { Card } from '@/components/v1-ui/primitives';
 import { HOME_CHAT_ROW_LIMIT } from '@/lib/home-layout-hint';
 
 /**
- * 홈 맨 위 카드(다음 경기 · 남은 후기)의 자리표시.
+ * 홈 맨 위 카드(다음 경기 · 유도 배너)의 자리표시.
  *
  * 높이를 숫자로 박지 않고 실제 카드와 **같은 글자 클래스·여백·버튼 높이**로 줄을 쌓는다 — 줄 높이는 글자 클래스의
  * line-height 가 정하므로, 실제 카드의 줄 구성이 바뀌면 여기도 같이 바꿔야 자리가 맞는다(`NextGameCard`,
- * `PendingReviewsCard layout="row"`). 보일지 말지는 `<html>` 속성 + `tm-home-reserve-*` CSS 가 정한다
+ * `PendingReviewsCard layout="row"`). 사람마다 다른 줄(칩 · 접힌 글자)은 넣지 않는다 — 지난 방문에 잰 높이가 모자란
+ * 만큼만 채우므로(`useHomeBlockHeight`), 뼈대가 실제보다 크면 그 차이가 그대로 밀림이 된다. 보일지 말지는 `<html>` 속성 + `tm-home-reserve-*` CSS 가 정한다
  * (`lib/home-layout-hint.ts`) — 하이드레이션 전 서버 HTML 에서도 맞아야 해서다. 서브트리는 `aria-hidden` 이다.
  */
 export function NextGameCardSkeleton() {
@@ -17,15 +18,14 @@ export function NextGameCardSkeleton() {
         <SkeletonLine className="tm-text-label" width="45%" />
         <SkeletonLine className="tm-text-body-lg" width="65%" style={{ marginTop: 10 }} />
         <SkeletonLine className="tm-text-caption" width="55%" style={{ marginTop: 2 }} />
-        {/* 팀 줄 — 출전하는 사람에겐 「내 출전」 칩(24px)이 함께 서서 글자 줄(16px)보다 높다. */}
-        <SkeletonLine className="tm-text-caption" width="75%" style={{ marginTop: 12, minHeight: 24, display: 'flex', alignItems: 'center' }} />
+        <SkeletonLine className="tm-text-caption" width="75%" style={{ marginTop: 12 }} />
         <SkeletonButton style={{ marginTop: 12 }} />
       </Card>
     </div>
   );
 }
 
-/** 남은 후기 카드 자리 — 버튼 하나/둘 두 모양을 다 담고 지난 방문의 모양만 보인다. */
+/** 유도 배너 자리 — 버튼이 옆에 있는 모양과 아래 줄에 있는 모양을 다 담고 지난 방문의 모양만 보인다. */
 export function PendingReviewsSkeletonSlot() {
   return (
     <>

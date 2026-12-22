@@ -1,6 +1,7 @@
 import type { HomeBannerDecision } from '@/lib/home-banner-policy';
 import type { PendingRecordLine } from '@/components/public-game-records/record-consent-preview';
 import type { V1HomeTeamActivity } from '@/types/api';
+import type { HomeBlockPhase } from './use-home-block-height';
 
 export type HomeMatchCard = {
   id: string;
@@ -95,8 +96,8 @@ export type HomeViewModel = {
    * (`lib/home-layout-hint.ts`). 로그인한 사람에게 손님 문구가, 손님에게 로그인 뼈대가 비치지 않는다.
    */
   authPending?: boolean;
-  /** 남은 후기 조회가 아직이라 지난 방문의 남은 후기 카드 자리를 잡아 둔다. */
-  reservePendingReviews?: boolean;
+  /** 맨 위 카드 묶음의 단계(`useHomeBlockHeight`) — 어떤 카드가 뜰지 답을 기다리는 동안 `pending`, 다 정해지면 `settled`. */
+  topCards?: HomeBlockPhase;
   /**
    * 내 팀 쪽 정보(다음 경기 · 팀 유무). undefined/null 이면 그리지 않는다 -- null 은 서버가
    * 계산하지 못한 경우라 "팀이 없다"고 읽어 빈 상태를 띄우면 안 된다.

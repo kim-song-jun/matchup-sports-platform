@@ -32,7 +32,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('@/components/v1-ui/shell-override', () => ({ useShellOverride: () => undefined }));
 // Unrelated banners do not own the home or chat HTTP/query contract under test.
-vi.mock('./use-record-consent-nudge', () => ({ useRecordConsentNudge: () => undefined }));
+vi.mock('./use-record-consent-nudge', () => ({ useRecordConsentNudge: () => ({ nudge: undefined, pending: false }) }));
 vi.mock('@/components/lineup/lineup-todo-card', () => ({ LineupTodoCard: () => null }));
 vi.mock('@/components/tournaments/pending-review-card', () => ({
   PendingReviewsCard: () => null, usePendingReviewsSummary: () => ({ total: 0 }),

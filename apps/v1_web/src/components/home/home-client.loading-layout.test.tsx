@@ -4,8 +4,9 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
+import { HOME_HEIGHT_BLOCKS } from '@/lib/home-layout-hint';
 import { HOME_LAYOUT_INIT_SCRIPT } from '@/lib/home-layout-init-script';
-import { V1_USER_ID_KEY } from '@/lib/session-storage';
+import { clearStoredV1Session, V1_USER_ID_KEY } from '@/lib/session-storage';
 import { TEAMS_MY_TEAMS_ATTRIBUTE, TEAMS_MY_TEAMS_INIT_SCRIPT, TEAMS_MY_TEAMS_MEMORY_KEY } from '@/lib/teams-my-teams-hint';
 import type { V1HomeNextGame } from '@/types/api';
 import { HomePageClient } from './home-client';
@@ -45,6 +46,8 @@ const state = vi.hoisted(() => ({
   home: undefined as unknown,
   reviews: undefined as unknown,
   tournamentReviews: undefined as unknown,
+  /** 기록 공개 안내를 띄울지 정하는 답(동의 상태·내 기록)이 아직 오지 않았는지. */
+  consentPending: false,
   chatRooms: [] as Array<{ enabled?: boolean; expectUnauthenticated?: boolean }>,
   /** 채팅방 목록 응답 — undefined 는 응답 전, 배열은 도착한 방 수. */
   chatRoomCount: undefined as number | undefined,
@@ -106,6 +109,7 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     },
     useV1AllTournaments: () => recommendationQuery([]),
     useV1Tournaments: () => recommendationQuery({ items: [] }, ['pending'], 'leagues-error'),
+    useV1LeagueMatches: () => recommendationQuery({ items: [] }),
     useV1TeamMatches: () => recommendationQuery({ items: state.recommendations === 'some' ? [TEAM_MATCH] : [] }, ['pending', 'team-matches-pending'], 'team-matches-error'),
     useV1PendingTournamentReviews: () => ({ data: state.tournamentReviews, isPending: state.tournamentReviews === undefined }),
     useV1Reviews: () => ({ data: state.reviews, isPending: state.reviews === undefined }),
@@ -134,6 +138,9 @@ vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {
     },
   };
 });
+
+// 뜰지 정하는 규칙은 이 훅의 테스트가 지킨다 — 여기서는 그 답이 늦을 때 홈이 무엇을 그리는지만 본다.
+vi.mock('./use-record-consent-nudge', () => ({ useRecordConsentNudge: () => ({ nudge: undefined, pending: state.consentPending }) }));
 
 /**
  * 하이드레이션 전 무엇이 보일지는 home.css 의 `<html>` 속성 규칙이 정한다. jsdom 은 스타일시트로 display 를 계산하지
@@ -202,7 +209,7 @@ function firstPaint() {
   return host;
 }
 
-const HTML_ATTRIBUTES = [TEAMS_MY_TEAMS_ATTRIBUTE, 'data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat', 'data-home-hold-released'];
+const HTML_ATTRIBUTES = [TEAMS_MY_TEAMS_ATTRIBUTE, 'data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-match', 'data-home-chat', 'data-home-hold-released', 'style'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -210,6 +217,7 @@ beforeEach(() => {
   state.home = undefined;
   state.reviews = undefined;
   state.tournamentReviews = undefined;
+  state.consentPending = false;
   state.chatRooms = [];
   state.chatRoomCount = undefined;
   state.recommendations = 'pending';
@@ -329,7 +337,7 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     state.tournamentReviews = [];
     const first = render(tree());
 
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: false, pendingReviews: null, featured: null, chatRooms: 3 }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: false, pendingReviews: null, featured: null, featuredMatch: true, chatRooms: 3, heights: {} }));
     expect(document.documentElement.getAttribute('data-home-next')).toBe('0');
     expect(document.documentElement.getAttribute('data-home-reviews')).toBe('none');
     first.unmount();
@@ -338,7 +346,7 @@ describe('로그인 홈 로딩 뼈대(D6=A) — 마운트 뒤', () => {
     state.reviews = { items: [{ remainingCount: 1 }] };
     const second = render(tree());
     await second.findByRole('heading', { name: 'vs 합정 유나이티드' });
-    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: true, pendingReviews: 'single', featured: null, chatRooms: 3 }));
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toEqual({ nextGame: true, pendingReviews: 'single', featured: null, featuredMatch: true, chatRooms: 3, heights: {} }));
     expect(document.documentElement.getAttribute('data-home-reviews')).toBe('single');
   });
 });
@@ -491,6 +499,308 @@ describe('오늘의 추천 자리 — 추천이 없는 계정은 로딩 중에�
     await waitFor(() => expect(container.querySelector('.tm-home-featured-block')).toBeNull());
     expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')).toMatchObject({ featured: true });
     expect(document.documentElement.getAttribute('data-home-featured')).toBe('1');
+  });
+});
+
+describe('맨 위 안내 카드 — 정하는 답이 다 오기 전에는 고르지 않는다', () => {
+  const mount = (memory: Record<string, unknown> = { nextGame: false, pendingReviews: 'double', featured: true }) => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(memory));
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    return render(tree());
+  };
+  const reviewSlots = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-home-slot="pending-reviews"]')].filter(isShown).map((el) => el.className);
+  const remembered = () => JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null');
+
+  it('후기 두 종류 중 하나만 왔으면 버튼 하나짜리 카드를 그렸다가 바꾸지 않고, 잡아 둔 자리를 지킨다', async () => {
+    const { container, rerender } = mount();
+    expect(reviewSlots(container)).toEqual(['tm-home-reserve-reviews-double']);
+
+    state.home = memberHome(false);
+    state.tournamentReviews = [{ tournamentId: 't-1', tournamentTitle: '겨울 컵' }];
+    rerender(tree());
+
+    await screen.findByText('안녕하세요, 테스터님');
+    expect(reviewSlots(container)).toEqual(['tm-home-reserve-reviews-double']);
+    expect(screen.queryByText(/^남은 후기/)).toBeNull();
+    expect(remembered()).toMatchObject({ pendingReviews: 'double' });
+
+    state.reviews = { items: [{ remainingCount: 2 }] };
+    rerender(tree());
+    expect(await screen.findByText(/^남은 후기/)).toBeInTheDocument();
+    expect(reviewSlots(container)).toEqual([]);
+    expect(remembered()).toMatchObject({ pendingReviews: 'double' });
+  });
+
+  it('후기는 다 왔어도 앞 순위인 기록 공개 안내의 답이 아직이면 기다린다', async () => {
+    state.consentPending = true;
+    state.home = memberHome(false);
+    state.reviews = { items: [{ remainingCount: 2 }] };
+    state.tournamentReviews = [];
+    const { container, rerender } = mount({ nextGame: false, pendingReviews: 'single', featured: true });
+
+    await screen.findByText('안녕하세요, 테스터님');
+    expect(reviewSlots(container)).toEqual(['tm-home-reserve-reviews-single']);
+    expect(screen.queryByText(/^남은 후기/)).toBeNull();
+
+    state.consentPending = false;
+    rerender(tree());
+    expect(await screen.findByText(/^남은 후기/)).toBeInTheDocument();
+  });
+
+  it('답이 다 있는 채로 홈에 돌아오면 자리표시를 거치지 않고 바로 카드를 그린다', async () => {
+    const memory = { nextGame: false, pendingReviews: 'single', featured: true };
+    // 자리표시가 한 커밋만 스쳐도 DOM 에서 빠진 기록이 남는다.
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(document.body, { childList: true, subtree: true });
+    const droppedSlots = () => {
+      const dropped = [...records.splice(0), ...observer.takeRecords()].flatMap((record) => [...record.removedNodes]);
+      return dropped.filter((node) => node instanceof Element && (node.matches('[data-home-slot="pending-reviews"]') || node.querySelector('[data-home-slot="pending-reviews"]') !== null));
+    };
+    state.home = memberHome(false);
+    state.tournamentReviews = [];
+
+    const waiting = mount(memory);
+    await screen.findByText('안녕하세요, 테스터님');
+    state.reviews = { items: [{ remainingCount: 2 }] };
+    waiting.rerender(tree());
+    await screen.findByText(/^남은 후기/);
+    expect(droppedSlots()).not.toHaveLength(0);
+    waiting.unmount();
+    droppedSlots();
+
+    mount(memory);
+    await screen.findByText(/^남은 후기/);
+    expect(droppedSlots()).toHaveLength(0);
+    observer.disconnect();
+  });
+
+  it('답 하나가 끝내 안 와도 3초 뒤에는 온 답으로 그린다. 그 모양은 기억하지 않는다', () => {
+    vi.useFakeTimers();
+    try {
+      state.home = memberHome(false);
+      state.tournamentReviews = [{ tournamentId: 't-1', tournamentTitle: '겨울 컵' }];
+      const { container } = mount();
+
+      act(() => {
+        vi.advanceTimersByTime(2999);
+      });
+      expect(reviewSlots(container)).toEqual(['tm-home-reserve-reviews-double']);
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(reviewSlots(container)).toEqual([]);
+      expect(screen.getByText(/^남은 후기/)).toBeInTheDocument();
+      expect(remembered()).toMatchObject({ pendingReviews: 'double' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('가입 신청 안내가 뜨던 팀장은 다음 방문의 첫 페인트부터 그 한 줄 카드 자리를 잡는다', async () => {
+    const home = memberHome(false);
+    state.home = { ...home, teamActivity: { ...home.teamActivity, pendingJoinRequests: { count: 1, teamId: 'team-a', teamName: '마포 FC', otherTeamCount: 0 } } };
+    state.reviews = { items: [{ remainingCount: 2 }] };
+    state.tournamentReviews = [{ tournamentId: 't-1', tournamentTitle: '겨울 컵' }];
+    const first = mount({ nextGame: false, pendingReviews: null, featured: true });
+    await screen.findByText('가입 신청 1건이 기다려요');
+    await waitFor(() => expect(remembered()).toMatchObject({ pendingReviews: 'single' }));
+    first.unmount();
+    document.body.innerHTML = '';
+
+    state.home = undefined;
+    expect(reviewSlots(firstPaint())).toEqual(['tm-home-reserve-reviews-single']);
+  });
+});
+
+describe('추천 첫 칸 — 개인 매치 추천이 없던 계정은 빈 첫 칸을 세우지 않는다', () => {
+  const cards = (container: HTMLElement) => [...container.querySelectorAll('.tm-home-featured-carousel > *')].filter(isShown);
+  const mount = (featuredMatch?: boolean) => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: false, pendingReviews: null, featured: true, featuredMatch }));
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    state.recommendations = 'some';
+    return render(tree());
+  };
+  const settleHome = () => {
+    state.home = memberHome(false);
+    state.reviews = { items: [] };
+    state.tournamentReviews = [];
+  };
+
+  it('홈 응답보다 먼저 온 팀매치 카드가 처음부터 첫 칸에 서고, 응답이 와도 옆으로 움직이지 않는다', async () => {
+    const { container, rerender } = mount(false);
+    await waitFor(() => expect(container.querySelectorAll('.tm-home-featured-carousel > *')).toHaveLength(1));
+    const [card] = cards(container);
+    expect(card).toHaveTextContent('토요일 친선전');
+
+    settleHome();
+    rerender(tree());
+    await screen.findByText('안녕하세요, 테스터님');
+    expect(cards(container)).toHaveLength(1);
+    expect(cards(container)[0]).toBe(card);
+  });
+
+  it('하이드레이션 전에도 첫 칸은 보이지 않고 대회 자리표시만 남는다', () => {
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    const shownTitles = (featuredMatch: boolean) => {
+      document.body.innerHTML = '';
+      window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: false, pendingReviews: null, featured: true, featuredMatch }));
+      return cards(firstPaint()).map((card) => card.textContent);
+    };
+
+    expect(shownTitles(true)).toHaveLength(2);
+    expect(shownTitles(false)).toEqual([expect.stringContaining('추천 대회를 가져오고 있어요')]);
+  });
+
+  it('기억이 없으면 지금처럼 첫 칸을 잡아 두고, 추천 매치가 없었다는 것을 기억한다', async () => {
+    const { container, rerender } = mount();
+    expect(cards(container)[0]).toHaveTextContent('추천 매치를 가져오고 있어요');
+
+    settleHome();
+    rerender(tree());
+    await waitFor(() => expect(document.documentElement.getAttribute('data-home-match')).toBe('0'));
+  });
+});
+
+describe('블록 높이 — 완성 화면에서 재어 두고 다음 방문의 불러오는 동안 지킨다', () => {
+  const HEIGHT = 370;
+  const reservedBlocks = (container: HTMLElement) => [...container.querySelectorAll('[data-home-reserve]')].map((el) => el.getAttribute('data-home-reserve'));
+
+  beforeEach(() => {
+    // jsdom 에는 레이아웃이 없어 높이와 ResizeObserver 만 대신한다(브라우저 API).
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: HEIGHT } as DOMRect);
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly callback: () => void) {}
+      observe() { this.callback(); }
+      unobserve() {}
+      disconnect() {}
+    });
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    rememberKnownLayout();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('불러오는 동안은 재지 않고, 다 정해진 블록의 높이만 기억해 다음 첫 페인트에 붙인다', async () => {
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const { container, rerender, unmount } = render(tree());
+    expect(reservedBlocks(container)).toEqual([...HOME_HEIGHT_BLOCKS]);
+    expect(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null').heights ?? {}).toEqual({});
+
+    state.home = memberHome(true);
+    state.reviews = { items: [{ remainingCount: 2 }] };
+    state.recommendations = 'some';
+    rerender(tree());
+    await screen.findByText('토요일 친선전');
+    // 후기 한 종류가 아직이라 맨 위 묶음은 정해지지 않았다.
+    expect(reservedBlocks(container)).toEqual(['top']);
+    expect(document.documentElement.style.getPropertyValue('--tm-home-height-top')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--tm-home-height-featured')).toBe(`${HEIGHT}px`);
+
+    state.tournamentReviews = [{ tournamentId: 't-1', tournamentTitle: '겨울 컵' }];
+    rerender(tree());
+    await waitFor(() => expect(reservedBlocks(container)).toEqual([]));
+    unmount();
+
+    document.documentElement.removeAttribute('style');
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    expect(document.documentElement.style.getPropertyValue('--tm-home-height-top')).toBe(`${HEIGHT}px`);
+  });
+
+  it('앱 안에서 홈으로 돌아왔을 때 창 폭이 달라졌으면 옛 폭의 높이로 자리를 잡지 않는다', () => {
+    const topHeight = () => document.documentElement.style.getPropertyValue('--tm-home-height-top');
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ nextGame: true, pendingReviews: 'double', featured: true, heights: { width: window.innerWidth, top: HEIGHT } }));
+    new Function(HOME_LAYOUT_INIT_SCRIPT)();
+    const same = render(tree());
+    expect(topHeight()).toBe(`${HEIGHT}px`);
+    same.unmount();
+
+    vi.stubGlobal('innerWidth', window.innerWidth + 100);
+    render(tree());
+    expect(topHeight()).toBe('');
+  });
+
+  it.each([...HOME_HEIGHT_BLOCKS])('%s — 스타일시트가 그 변수를 최소 높이로 쓴다', (block) => {
+    expect(HOME_CSS).toContain(`[data-home-reserve="${block}"] { min-height: var(--tm-home-height-${block}, auto); }`);
+  });
+
+  const rememberedBlocks = () => Object.keys(JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null').heights ?? {}).filter((key) => key !== 'width').sort();
+
+  describe('다 뜬 홈을 떠나거나 로그아웃할 때', () => {
+    /** 맨 위 묶음을 지켜보는 관찰자에게 크기 변화를 알린다. 끊긴 뒤에는 비어 있다. */
+    const notifyTop = new Map<object, () => void>();
+    const topHeight = () => JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null')?.heights?.top;
+
+    async function openSettledHome() {
+      notifyTop.clear();
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          if (target.matches('.tm-home-banner-slot')) notifyTop.set(this, this.callback);
+          this.callback();
+        }
+        unobserve() {}
+        disconnect() { notifyTop.delete(this); }
+      });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return { height: this.isConnected ? HEIGHT : 0 } as DOMRect;
+      });
+      state.home = memberHome(true);
+      state.reviews = { items: [] };
+      state.tournamentReviews = [];
+      state.recommendations = 'some';
+      const view = render(tree());
+      await waitFor(() => expect(topHeight()).toBe(HEIGHT));
+      expect(notifyTop.size).toBe(1);
+      return view;
+    }
+
+    it('떠나는 순간 사라진 요소의 높이(0)를 기억하지 않는다', async () => {
+      const { unmount } = await openSettledHome();
+      // 브라우저는 지켜보던 요소가 문서에서 빠지면 바로 알린다.
+      const removeChild = Node.prototype.removeChild;
+      vi.spyOn(Node.prototype, 'removeChild').mockImplementation(function (this: Node, child: Node) {
+        const removed = removeChild.call(this, child);
+        notifyTop.forEach((notify) => notify());
+        return removed;
+      });
+      unmount();
+      expect(topHeight()).toBe(HEIGHT);
+    });
+
+    it('로그아웃이 기억을 지운 뒤에는 높이가 바뀌어도 다시 만들지 않는다', async () => {
+      await openSettledHome();
+      clearStoredV1Session();
+      notifyTop.forEach((notify) => notify());
+      expect(window.localStorage.getItem(LAYOUT_KEY)).toBeNull();
+    });
+  });
+
+  it('실패한 조회의 블록은 빼고 기억한다 — 오류 안내의 높이가 다음 방문의 자리가 되지 않게', async () => {
+    state.home = memberHome(true);
+    state.reviews = { items: [] };
+    state.tournamentReviews = [];
+    state.recommendations = 'leagues-error';
+    render(tree());
+
+    // 진행 중인 대회 위젯과 추천의 리그 조회가 같은 훅이라 함께 실패한다.
+    await waitFor(() => expect(rememberedBlocks()).toEqual(['leagues', 'notices', 'top']));
+  });
+
+  it('손님 화면의 높이는 기억하지 않는다', async () => {
+    state.home = { viewer: { authenticated: false }, teamActivity: null };
+    state.recommendations = 'some';
+    const { container } = render(tree());
+
+    await waitFor(() => expect(reservedBlocks(container)).toEqual([]));
+    expect(rememberedBlocks()).toEqual([]);
   });
 });
 

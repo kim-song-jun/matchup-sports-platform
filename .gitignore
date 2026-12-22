@@ -72,9 +72,6 @@ out/
 build/
 coverage/
 
-# Load test secrets
-infra/load/tokens.txt
-
 # E2E screenshot binaries and transient queue state
 .claude/worktrees/
 

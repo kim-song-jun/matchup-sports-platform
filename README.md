@@ -289,7 +289,7 @@ matchup-sports-platform/
 ├── deploy/                     # Dockerfile.v1-*, compose(prod·alpha), nginx, 배포 스크립트
 ├── scripts/                    # release/ · qa/ · alpha 검증·캡처 스크립트
 ├── docs/                       # 지도: docs/README.md
-├── infra/load/                 # k6 부하 테스트
+├── infra/monitoring/           # 운영 지표 수집·알림
 ├── .github/                    # workflows/ · tasks/
 ├── docker-compose.yml          # 로컬 개발 스택
 ├── turbo.json

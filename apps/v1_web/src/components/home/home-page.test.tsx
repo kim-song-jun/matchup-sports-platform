@@ -27,6 +27,26 @@ const useV1TournamentsMock = vi.hoisted(() =>
 const sidebarTournamentsMock = vi.hoisted(() =>
   vi.fn((_params?: { status?: string; limit?: number }) => ({ data: { items: [] as V1TournamentListItem[] }, isPending: false, isError: false, isLoading: false })),
 );
+const leaguesMock = vi.hoisted(() => {
+  const items = [
+    {
+      leagueId: 'league-1',
+      title: '테스트 리그',
+      state: 'active',
+      startsOn: '2026-09-01',
+      endsOn: '2026-11-01',
+      sport: { sportId: 's1', code: 'futsal', name: '풋살' },
+      region: { regionId: 'r1', name: '서울' },
+      seriesId: null,
+      tier: null,
+      tierLabel: null,
+      seasonNo: null,
+      seriesTitle: null,
+      teamCount: 2,
+    },
+  ];
+  return vi.fn(() => ({ data: { items }, isPending: false, isLoading: false, isError: false, refetch: vi.fn() }));
+});
 const useV1TeamMatchesMock = vi.hoisted(() =>
   vi.fn(() => ({ data: { items: [] as V1TeamMatch[] }, isPending: false, isError: false })),
 );
@@ -52,30 +72,7 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     useV1Tournaments: (params?: { kind?: string; status?: string; limit?: number }) =>
       (params?.kind === 'league' ? useV1TournamentsMock() : sidebarTournamentsMock(params)),
     useV1TeamMatches: useV1TeamMatchesMock,
-    useV1LeagueMatches: () => ({
-      data: {
-        items: [
-          {
-            leagueId: 'league-1',
-            title: '테스트 리그',
-            state: 'active',
-            startsOn: '2026-09-01',
-            endsOn: '2026-11-01',
-            sport: { sportId: 's1', code: 'futsal', name: '풋살' },
-            region: { regionId: 'r1', name: '서울' },
-            seriesId: null,
-            tier: null,
-            tierLabel: null,
-            seasonNo: null,
-            seriesTitle: null,
-            teamCount: 2,
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    }),
+    useV1LeagueMatches: () => leaguesMock(),
     useV1LineupTodos: () => ({ data: { items: [] }, isPending: false, isError: false, refetch: vi.fn() }),
   };
 });
@@ -332,6 +329,18 @@ describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하�
 
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.queryByText('지금 진행 중인 대회가 없어요.')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['아직 받지 못했으면', { isPending: true, isError: false }, '정규 리그 목록을 가져오고 있어요…'],
+    ['받지 못하고 실패했으면', { isPending: false, isError: true }, '정규 리그 목록을 불러오지 못했어요.'],
+    ['받았는데 0건이면', { isPending: false, isError: false }, '현재 진행 중인 정규 리그가 없어요.'],
+  ])('정규 리그 목록을 %s 그 상태 그대로 말한다', (_when, state, text) => {
+    leaguesMock.mockReturnValueOnce({ data: { items: [] }, isLoading: false, refetch: vi.fn(), ...state });
+    render(<HomePageView model={buildModel()} />);
+
+    const widget = screen.getByText('진행 중인 정규 리그').closest('.tm-home-sidebar-notices');
+    expect(widget?.querySelector(':scope > .tm-text-caption')?.textContent).toBe(text);
   });
 
   it('홈 응답이 실패하면 공지가 없다고 말하지 않는다', () => {

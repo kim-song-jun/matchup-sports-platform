@@ -82,6 +82,8 @@ vi.mock('@/hooks/use-v1-api', async (importOriginal) => {
     // 리그·팀매치 조회도 "아직 모름"(isPending)이면 섹션이 남는다 — 추천이 없는 날을 재현하려면 둘 다 끝나 있어야 한다.
     useV1Tournaments: () => SETTLED_LIST,
     useV1TeamMatches: () => SETTLED_LIST,
+    // 옆 "진행 중인 정규 리그" 칸 — 끝나지 않은 채 두면 그 칸의 aria-busy 가 아래 단언에 걸린다.
+    useV1LeagueMatches: () => SETTLED_LIST,
   };
 });
 vi.mock('@/hooks/use-v1-app-shell', async (importOriginal) => {

@@ -105,6 +105,7 @@ describe('팀 상세 신고 진입', () => {
             editHref: '/teams/t/edit',
             inviteHref: '/teams/t/invite',
             competitionEntriesHref: '/teams/t/competition-entries',
+            matchManagementHref: '/teams/t/match-management',
             contactInboxHref: '/chat?category=team_contact',
             contactSettingsHref: '/teams/t/contact/settings',
             pendingApplications: 0,

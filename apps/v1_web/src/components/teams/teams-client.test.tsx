@@ -735,12 +735,13 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(Array.from(sheet.querySelectorAll('.tm-team-manage-group')).map((node) => node.textContent)).toEqual(['사람', '팀', '경기', '컨택']);
     const rows = Array.from(sheet.querySelectorAll<HTMLElement>('.tm-team-ops-row'));
     expect(rows.map((row) => row.querySelector('.tm-text-label')?.textContent)).toEqual([
-      '멤버 관리', '팀 정보 수정', '팀원 모집', '대회·리그 관리', '받은 컨택', '컨택 설정',
+      '멤버 관리', '팀 정보 수정', '팀원 모집', '대회·리그 관리', '매치 관리', '받은 컨택', '컨택 설정',
     ]);
     expect(rows.filter((row) => row.tagName === 'A').map((row) => row.getAttribute('href'))).toEqual([
       '/teams/team-1/members',
       '/teams/team-1/edit',
       '/teams/team-1/competition-entries',
+      '/teams/team-1/match-management',
       '/chat?category=team_contact',
       '/teams/team-1/contact/settings',
     ]);

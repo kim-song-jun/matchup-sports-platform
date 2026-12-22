@@ -14,6 +14,8 @@ import * as ts from 'typescript';
  * a runtime value on its own) is skipped, so a clean scan is a floor, not a proof — write new messages in Korean
  * 해요체 and keep codes/details unchanged.
  *
+ * DTO validator messages are not scanned: the global pipe sends them in `details` under a Korean `message`.
+ *
  * Admin-only services are not in the scanned set below: their messages are read by operators, not by users.
  */
 const USER_FACING_MODULES = [
@@ -26,6 +28,43 @@ const USER_FACING_MODULES = [
   'auth',
   'reviews',
   'chat',
+  'ads',
+  'calendar-feed',
+  'common',
+  'content',
+  'error-logs',
+  'game-operations',
+  'games',
+  'health',
+  'home',
+  'inquiries',
+  'integrations',
+  'jobs',
+  'league-matches',
+  'logs',
+  'marketing-consent',
+  'master',
+  'metrics',
+  'notices',
+  'notifications',
+  'places',
+  'popups',
+  'prisma',
+  'realtime',
+  'rental',
+  'search',
+  'site-info',
+  'sports',
+  'team-contacts',
+  'team-internal-matches',
+  'team-lineups',
+  'terms',
+  'tournament-operations',
+  'tournaments',
+  'uploads',
+  'users',
+  'verification',
+  'widget',
 ];
 const ADMIN_ONLY_FILE = /(^|\/)admin-[^/]*\.ts$/;
 
@@ -149,6 +188,10 @@ function messagePropertiesOf(body: ts.ObjectLiteralExpression): ts.Expression[] 
   });
 }
 
+/** `toGameHttpException` sends this domain error's message (second argument) to the client as is. */
+const isGameContractError = (node: ts.NewExpression) =>
+  ts.isIdentifier(node.expression) && node.expression.text === 'GameContractError';
+
 /** The message expressions of an exception; with an index, `const body = {...}; new XException(body)` is followed too. */
 function messageExpressionsOf(node: ts.NewExpression, index?: SourceIndex): ts.Expression[] {
   const arg = node.arguments?.[0];
@@ -216,6 +259,9 @@ export function findEnglishOnlyErrorCopy(sourceText: string, fileName: string): 
   const visit = (node: ts.Node) => {
     if (ts.isNewExpression(node) && isHttpExceptionCtor(node)) {
       messageExpressionsOf(node, index).forEach((expr) => report(node, expr));
+    } else if (ts.isNewExpression(node) && isGameContractError(node)) {
+      const message = node.arguments?.[1];
+      if (message) report(node, message);
     } else if (ts.isCallExpression(node)) {
       const name = calleeName(node);
       const paramIndex = name ? index.messageParams.get(name) : undefined;
@@ -305,6 +351,13 @@ describe('findEnglishOnlyErrorCopy', () => {
       throw new ConflictException(closed);
       throw new ConflictException(locked);
     `)).toEqual(['Only owners can do this', 'Locked for editing']);
+  });
+
+  it('flags the message argument of GameContractError, not its code', () => {
+    expect(scan(`
+      throw new GameContractError('EVENT_INVALID', 'Goal requires a game side');
+      throw new GameContractError('EVENT_INVALID', '어느 팀의 득점인지 골라 주세요.');
+    `)).toEqual(['Goal requires a game side']);
   });
 
   it('skips what it cannot resolve instead of guessing', () => {

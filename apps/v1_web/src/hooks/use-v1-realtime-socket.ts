@@ -163,9 +163,12 @@ export function invalidateV1ChatMessageQueries(
   });
 }
 
-/** A settled, non-refetching cache entry: a write now cannot be overwritten by an older in-flight response. */
+/**
+ * A settled, non-refetching cache entry: a write now cannot be overwritten by an older in-flight response. One marked for
+ * a re-read (off screen, so it has not run yet) is not settled: a write clears the mark, and what it stood for is lost.
+ */
 function hasSettledData(query: Query): boolean {
-  return query.state.status === 'success' && query.state.fetchStatus === 'idle' && query.state.data !== undefined;
+  return query.state.status === 'success' && query.state.fetchStatus === 'idle' && query.state.data !== undefined && !query.state.isInvalidated;
 }
 
 /**

@@ -1072,6 +1072,17 @@ describe('chat:message 를 캐시에 바로 반영', () => {
         cleanup();
       });
 
+      it('화면에 없는 목록에 남은 다시 받을 표시는 목록에 있는 방의 메시지가 뒤이어 와도 지워지지 않는다', async () => {
+        const { marked, cleanup } = await mountPaged();
+        listeners['chat:message'](event('n-1', '2026-12-20T10:01:00.000Z', { roomId: 'room-new' }));
+        expect(marked()).toBe(true);
+
+        listeners['chat:message'](event('b-1', '2026-12-20T10:02:00.000Z'));
+
+        expect(marked()).toBe(true);
+        cleanup();
+      });
+
       it('끝난 매치 묶음에서 올라오는 방은 첫 쪽 맨 위에 넣고 첫 쪽의 묶음 개수를 줄인다', async () => {
         const { queryClient, ids, pages, cleanup } = await mountPaged();
         queryClient.setQueryData(endedKey, { items: [roomItem('room-5', 0, 'e-0', '2026-12-10T10:00:00.000Z')], nextCursor: null });

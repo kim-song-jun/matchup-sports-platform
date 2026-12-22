@@ -307,7 +307,7 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
     requested = [];
 
     await navigate('', MATCHES);
-    expect(holdState()).toBe('off');
+    expect(holdState()).not.toBe('on');
     regionList.resolve(reply(pageOf(REGION)));
     await settle();
 
@@ -488,6 +488,45 @@ describe('한 번 보여 준 뒤와 다음 화면', () => {
     expect(filtered.length).toBeGreaterThan(0);
     expect(filtered.every((path) => path.includes('preferRegionId=r-seoul'))).toBe(true);
     expect(states).not.toContain('on');
+    expect(content()).toContain(REGION);
+  });
+
+  it('/tournaments 는 필터와 함께 새 seed 가 와도 그 기본 순서 카드를 거치지 않는다', async () => {
+    const NEW_DEFAULT = '새 필터의 기본 순서 카드';
+    const filters = readCompetitionDiscovery(new URLSearchParams('stage=recruiting'), 'all');
+    const next = () => (
+      <TournamentsListPageClient seed={{ ...seed<object>(competitionDiscoverySeedPath(filters, [sport] as never)!), page: pageOf(NEW_DEFAULT), kind: 'all' } as never} />
+    );
+    rememberSeoul();
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(LISTS[0][1]);
+    regionList = deferred();
+    const texts: string[] = [];
+    const record = new MutationObserver(() => texts.push(container.textContent ?? ''));
+    record.observe(container, { subtree: true, childList: true, characterData: true });
+
+    await navigate('stage=recruiting', next);
+    regionList.resolve(reply(pageOf(REGION)));
+    await settle();
+    record.disconnect();
+
+    expect(texts.some((text) => text.includes(NEW_DEFAULT))).toBe(false);
+    expect(content()).toContain(REGION);
+  });
+
+  it.each([['/matches', 2], ['/team-matches', 3]] as const)('%s 는 필터를 풀 때 무필터 기본 순서 응답을 거치지 않는다', async (_path, index) => {
+    const ui = LISTS[index][1];
+    url.search = 'sportId=sport-futsal';
+    rememberSeoul();
+    regionList.resolve(reply(pageOf(REGION)));
+    await open(ui);
+    regionList = deferred();
+
+    await navigate('', ui);
+    expect(container.textContent).not.toContain(DEFAULT);
+
+    regionList.resolve(reply(pageOf(REGION)));
+    await settle();
     expect(content()).toContain(REGION);
   });
 

@@ -172,6 +172,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
     seed: !teamMatchFilters && cursor ? undefined : seed?.page,
     // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
     seedFetchedAt: allQueryFilters === undefined ? seed?.fetchedAt : undefined,
+    regionShown: regionPreference.hold.revealed,
     refetchInterval: 15_000,
     refetchOnWindowFocus: 'always',
   });

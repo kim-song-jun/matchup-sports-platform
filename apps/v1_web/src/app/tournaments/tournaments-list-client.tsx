@@ -195,7 +195,8 @@ function TournamentsListContent({ cardsShown, seed, promoSeed }: TournamentListS
       ...mobileFilters,
       ...(isDesktop ? { page } : { cursor }),
     },
-    seedMatches ? seed.page : undefined,
+    // 카드를 보여 준 뒤의 화면에서 지역 순서를 받을 때는 기본 순서 seed 를 먼저 보여 주지 않는다.
+    seedMatches && !(regionPreference.hold.revealed && regionPreference.preferRegionId) ? seed.page : undefined,
     // The seed is the cursor request; a numbered page answers with page counts the seed does not have.
     seedMatches && !isDesktop && !regionPreference.preferRegionId ? seed.fetchedAt : undefined,
   );

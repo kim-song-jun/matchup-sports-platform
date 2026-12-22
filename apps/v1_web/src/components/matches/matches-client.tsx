@@ -114,6 +114,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
     seed: !matchFilters && cursor ? undefined : seed?.page,
     // Only the plain first page is the seed's own request (facets aside); a region order or a cursor is another one.
     seedFetchedAt: allMatchesFilters === undefined ? seed?.fetchedAt : undefined,
+    regionShown: regionPreference.hold.revealed,
   });
   // 상단 숫자(전체·오늘·모집 중)와 종목 칩은 서버가 센 전체 건수다 — 불러온 20개만 세면 "전체 20"처럼 작게 보였다.
   // 정렬·보기 방식은 건수와 무관해 빼고, 한 건만 받는다(목록은 위 조회가 맡는다).

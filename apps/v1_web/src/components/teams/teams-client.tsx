@@ -207,8 +207,10 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   });
   const cursorForCurrentFilters = seedQuery === urlSeedQuery ? initialCursor : undefined;
   const seedMatchesCurrentQuery = seed?.query === seedQuery && seedQuery === urlSeedQuery;
+  // 카드를 보여 준 뒤의 화면에서 지역 순서를 받을 때는, 다른 순서로 읽은 seed 를 먼저 보여 주지 않는다.
+  const defaultStandIn = hold.revealed && Boolean(preferRegionId) && preferRegionId !== (urlNear ?? undefined);
   const query = useV1TeamPages(listFilters, {
-    seed: seedMatchesCurrentQuery ? seed.page : undefined,
+    seed: seedMatchesCurrentQuery && !defaultStandIn ? seed.page : undefined,
     // The seed was read with the URL's region order; once the saved region changes the request it is only a stand-in.
     seedFetchedAt: seedMatchesCurrentQuery && (preferRegionId ?? null) === (urlNear ?? null) ? seed.fetchedAt : undefined,
     initialCursor: cursorForCurrentFilters,

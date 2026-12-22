@@ -436,6 +436,10 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                     <ListItem key={notice.id} title={notice.title} trailing={notice.trailing} href={`/notices/${notice.id}`} chev />
                   ))}
                 </div>
+              ) : model.statsLoading ? (
+                <div className="tm-text-caption" style={{ color: 'var(--text-muted)', paddingTop: 8 }} aria-busy="true" role="status">
+                  공지사항을 가져오고 있어요…
+                </div>
               ) : (
                 <div className="tm-text-caption" style={{ color: 'var(--text-muted)', paddingTop: 8 }}>
                   새 공지사항이 없어요.

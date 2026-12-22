@@ -51,7 +51,8 @@ export function HomePageClient() {
   useEffect(() => { setMemberAccessHint(hasMemberAccessHint()); }, []);
   const chatRestricted = memberAccessHint || memberAccess.data?.active === true;
   // 힌트만 보고 먼저 부르므로 쿠키가 만료됐으면 401 이 온다 — 예상한 답이라 오류로 보고하지 않는다(힌트는 앱 셸 게이트가 지운다).
-  const chatRooms = useV1ChatRooms({ enabled: signedIn && !chatRestricted, expectUnauthenticated: !query.data });
+  // The unread badge sums these rows, so ask for the server's largest page instead of its default 20.
+  const chatRooms = useV1ChatRooms({ enabled: signedIn && !chatRestricted, expectUnauthenticated: !query.data }, { limit: 50 });
   useV1ChatListSocket(isAuthenticated);
   const {
     weather,

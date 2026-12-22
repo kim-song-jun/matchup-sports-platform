@@ -241,7 +241,6 @@ describe('ChatRoomPageClient', () => {
         canLeave: false,
         leaveBlockedReason: 'TEAM_CHAT_LEAVE_NOT_ALLOWED',
         me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-        participants: [],
       },
       isPending: false,
       isError: false,
@@ -283,7 +282,7 @@ describe('ChatRoomPageClient', () => {
 
     expect(screen.getAllByText('채팅방을 불러오지 못했어요').length).toBeGreaterThan(0);
 
-    // community.view-model.ts의 하드코딩된 placeholder가 에러 상태에서도 새면, 조회가 실패한 채팅방이
+    // 하드코딩된 placeholder가 에러 상태에서도 새면, 조회가 실패한 채팅방이
     // 마치 실제 다른 채팅방("주말 풋살 매치")처럼 보이는 버그가 재현된다 — 알파에서 실제로 발생했다.
     expect(screen.queryByText('주말 풋살 매치')).not.toBeInTheDocument();
     expect(screen.queryByText('오늘 14:00 경기 인원 확인해 주세요')).not.toBeInTheDocument();
@@ -454,7 +453,6 @@ describe('ChatRoomPageClient', () => {
         canLeave: true,
         leaveBlockedReason: null,
         me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-        participants: [],
       },
       isPending: false,
       isError: false,
@@ -485,7 +483,6 @@ describe('ChatRoomPageClient', () => {
           canLeave: true,
           leaveBlockedReason: null,
           me: { participantId: 'participant-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-          participants: [],
           ...overrides,
         },
         isPending: false,
@@ -581,7 +578,6 @@ describe('ChatRoomPageClient', () => {
           mutedUntil: null,
           lastReadMessageId: null,
         },
-        participants: [],
       },
       isPending: false,
       isError: false,
@@ -716,7 +712,6 @@ describe('ChatRoomPageClient — 입장 전 대화 안내 (H2)', () => {
       canLeave: roomType === 'match',
       leaveBlockedReason: roomType === 'match' ? null : roomType === 'team' ? 'TEAM_CHAT_LEAVE_NOT_ALLOWED' : 'TEAM_CONTACT_ACTIVE',
       me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-      participants: [],
     };
   }
 
@@ -773,7 +768,6 @@ function contactRoomDetail(status: 'requested' | 'accepted' | 'declined', mySide
     canLeave: status === 'declined',
     leaveBlockedReason: status === 'declined' ? null : 'TEAM_CONTACT_ACTIVE',
     me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-    participants: [],
   };
 }
 
@@ -1515,7 +1509,6 @@ describe('ChatRoomPageClient — 읽기 전용 매치 방', () => {
     canLeave: true,
     leaveBlockedReason: null,
     me: { participantId: 'p-me', status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-    participants: [],
   });
   const arrange = (composer: { canSend: boolean; blockedReason: string | null }, sendError?: unknown) => {
     vi.clearAllMocks();

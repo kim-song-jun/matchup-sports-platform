@@ -159,7 +159,7 @@ export class TournamentStaffService {
         if (activeDirectorCount !== 0) {
           throw new ConflictException({
             code: 'STAFF_DIRECTOR_ALREADY_BOOTSTRAPPED',
-            message: 'The tournament already has an active director',
+            message: '이미 대회 운영자가 있어요.',
           });
         }
 
@@ -250,7 +250,7 @@ export class TournamentStaffService {
         if (persisted === null) {
           throw new ConflictException({
             code: 'STAFF_ASSIGNMENT_NOT_PERSISTED',
-            message: 'The staff assignment could not be reloaded',
+            message: '스태프 배정 결과를 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
         await this.writeAudit(tx, principal, normalized.audit, normalized.occurredAt, {
@@ -278,14 +278,14 @@ export class TournamentStaffService {
         if (before === null || before.tournamentId !== normalized.tournamentId) {
           throw new NotFoundException({
             code: 'STAFF_ASSIGNMENT_NOT_FOUND',
-            message: 'The staff assignment was not found in this tournament',
+            message: '이 대회에서 해당 스태프 배정을 찾을 수 없어요.',
           });
         }
         this.assertRevokeAuthority(principal, before.role, normalized.tournamentId);
         if (before.revokedAt !== null) {
           throw new ConflictException({
             code: 'STAFF_ASSIGNMENT_ALREADY_REVOKED',
-            message: 'The staff assignment is already revoked',
+            message: '이미 해제한 스태프 배정이에요.',
           });
         }
 
@@ -301,7 +301,7 @@ export class TournamentStaffService {
         if (updated.count !== 1) {
           throw new ConflictException({
             code: 'STALE_STAFF_ASSIGNMENT_VERSION',
-            message: 'The staff assignment changed before revocation',
+            message: '그 사이 스태프 배정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
         const after = await tx.v1TournamentStaffAssignment.findUnique({
@@ -311,7 +311,7 @@ export class TournamentStaffService {
         if (after === null) {
           throw new ConflictException({
             code: 'STAFF_ASSIGNMENT_NOT_PERSISTED',
-            message: 'The revoked staff assignment could not be reloaded',
+            message: '배정 해제 결과를 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
         await this.writeAudit(tx, principal, normalized.audit, normalized.occurredAt, {
@@ -463,19 +463,19 @@ export class TournamentStaffService {
     if (tournament === null) {
       throw new NotFoundException({
         code: 'TOURNAMENT_NOT_FOUND',
-        message: 'The tournament was not found',
+        message: '대회를 찾을 수 없어요.',
       });
     }
     if (target === null) {
       throw new NotFoundException({
         code: 'STAFF_TARGET_NOT_FOUND',
-        message: 'The target user was not found',
+        message: '배정할 사용자를 찾을 수 없어요.',
       });
     }
     if (target.accountStatus !== 'active') {
       throw new ConflictException({
         code: 'STAFF_TARGET_INACTIVE',
-        message: 'Only an active user can receive tournament staff access',
+        message: '이용 중인 계정만 스태프로 배정할 수 있어요.',
       });
     }
   }
@@ -638,9 +638,9 @@ export class TournamentStaffService {
 
   private normalizeBootstrap(input: BootstrapFirstDirectorInput) {
     return {
-      actorUserId: this.stableId(input.actorUserId, 'actorUserId'),
-      tournamentId: this.stableId(input.tournamentId, 'tournamentId'),
-      targetUserId: this.stableId(input.targetUserId, 'targetUserId'),
+      actorUserId: this.stableId(input.actorUserId),
+      tournamentId: this.stableId(input.tournamentId),
+      targetUserId: this.stableId(input.targetUserId),
       expiresAt: this.expiry(input.expiresAt),
       audit: this.auditContext(input.audit),
       occurredAt: this.now(),
@@ -649,27 +649,27 @@ export class TournamentStaffService {
 
   private normalizeGrant(input: GrantTournamentStaffInput) {
     const role = this.assignmentRole(input.role);
-    const fieldId = input.fieldId == null ? null : this.stableId(input.fieldId, 'fieldId');
+    const fieldId = input.fieldId == null ? null : this.stableId(input.fieldId);
     const fixtureIds = [...new Set(input.fixtureIds ?? [])]
-      .map((fixtureId) => this.stableId(fixtureId, 'fixtureId'))
+      .map((fixtureId) => this.stableId(fixtureId))
       .sort();
     if (role === V1TournamentStaffRole.FIELD_OPERATOR) {
       if (fieldId === null && fixtureIds.length === 0) {
         throw new BadRequestException({
           code: 'STAFF_SCOPE_REQUIRED',
-          message: 'A field operator requires a stable field or fixture scope',
+          message: '구장 담당자는 담당 경기장이나 경기를 골라 주세요.',
         });
       }
     } else if (fieldId !== null || fixtureIds.length > 0) {
       throw new BadRequestException({
         code: 'STAFF_SCOPE_NOT_ALLOWED',
-        message: 'Only field operators can receive field or fixture scopes',
+        message: '담당 경기장이나 경기는 구장 담당자에게만 지정할 수 있어요.',
       });
     }
     return {
-      actorUserId: this.stableId(input.actorUserId, 'actorUserId'),
-      tournamentId: this.stableId(input.tournamentId, 'tournamentId'),
-      targetUserId: this.stableId(input.targetUserId, 'targetUserId'),
+      actorUserId: this.stableId(input.actorUserId),
+      tournamentId: this.stableId(input.tournamentId),
+      targetUserId: this.stableId(input.targetUserId),
       role,
       fieldId,
       fixtureIds,
@@ -683,13 +683,13 @@ export class TournamentStaffService {
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) {
       throw new BadRequestException({
         code: 'INVALID_STAFF_ASSIGNMENT_VERSION',
-        message: 'expectedVersion must be a non-negative safe integer',
+        message: '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
     return {
-      actorUserId: this.stableId(input.actorUserId, 'actorUserId'),
-      tournamentId: this.stableId(input.tournamentId, 'tournamentId'),
-      assignmentId: this.stableId(input.assignmentId, 'assignmentId'),
+      actorUserId: this.stableId(input.actorUserId),
+      tournamentId: this.stableId(input.tournamentId),
+      assignmentId: this.stableId(input.assignmentId),
       expectedVersion: input.expectedVersion,
       audit: this.auditContext(input.audit),
       occurredAt: this.now(),
@@ -708,7 +708,7 @@ export class TournamentStaffService {
     }
     throw new BadRequestException({
       code: 'INVALID_STAFF_ROLE',
-      message: 'The tournament staff role is invalid',
+      message: '스태프 역할을 다시 골라 주세요.',
     });
   }
 
@@ -719,7 +719,7 @@ export class TournamentStaffService {
     if (!(value instanceof Date) || Number.isNaN(value.getTime()) || value <= this.now()) {
       throw new BadRequestException({
         code: 'INVALID_STAFF_EXPIRY',
-        message: 'expiresAt must be a valid future instant',
+        message: '만료 시각은 지금보다 뒤로 정해 주세요.',
       });
     }
     return new Date(value);
@@ -727,22 +727,22 @@ export class TournamentStaffService {
 
   private auditContext(value: TournamentStaffAuditContext): TournamentStaffAuditContext {
     if (value === null || typeof value !== 'object') {
-      throw new BadRequestException({ code: 'INVALID_AUDIT_CONTEXT', message: 'audit is required' });
+      throw new BadRequestException({ code: 'INVALID_AUDIT_CONTEXT', message: '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.' });
     }
     if (typeof value.requestId !== 'string' || value.requestId.trim().length === 0) {
       throw new BadRequestException({
         code: 'INVALID_AUDIT_REQUEST_ID',
-        message: 'audit.requestId is required',
+        message: '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
     return { requestId: value.requestId.trim(), sourceIp: value.sourceIp };
   }
 
-  private stableId(value: unknown, fieldName: string): string {
+  private stableId(value: unknown): string {
     if (typeof value !== 'string' || !STABLE_ID_PATTERN.test(value)) {
       throw new BadRequestException({
         code: 'INVALID_STABLE_ID',
-        message: `${fieldName} must be a UUID`,
+        message: '보낸 내용을 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
     return value.toLowerCase();
@@ -751,7 +751,7 @@ export class TournamentStaffService {
   private deny(reason: string): never {
     throw new ForbiddenException({
       code: 'STAFF_MANAGEMENT_DENIED',
-      message: 'Tournament staff management is denied',
+      message: '스태프를 관리할 권한이 없어요.',
       details: { reason },
     });
   }

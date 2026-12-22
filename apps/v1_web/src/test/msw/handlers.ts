@@ -1169,10 +1169,6 @@ export const v1MswHandlers = [
         mutedUntil: room.mutedUntil ?? null,
         lastReadMessageId: null,
       },
-      participants: [
-        { userId: 'user-1', displayName: '나', role: 'member' },
-        { userId: 'user-2', displayName: '상대', role: 'member' },
-      ],
     });
   }),
   http.get(`${api}/chat/rooms/:roomId/messages`, ({ params, request }) =>
@@ -1271,7 +1267,7 @@ export const v1MswHandlers = [
   }),
   http.post(`${api}/notifications/:notificationId/opened`, ({ params }) => {
     const notification = v1NotificationsFixture.items.find((item) => item.notificationId === params.notificationId);
-    if (!notification) return notFound('Notification was not found');
+    if (!notification) return notFound('알림을 찾을 수 없어요.');
     const openedAt = notificationPushOpenedAt.get(notification.notificationId) ?? new Date().toISOString();
     notificationPushOpenedAt.set(notification.notificationId, openedAt);
     if (notification.status !== 'read') {

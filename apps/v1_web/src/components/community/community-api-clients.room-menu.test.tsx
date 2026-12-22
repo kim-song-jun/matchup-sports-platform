@@ -47,7 +47,6 @@ const detail = (): V1ChatRoomDetail => ({
   canLeave: room.canLeave,
   leaveBlockedReason: room.leaveBlockedReason,
   me: { participantId: 'p-1', status: 'active', pinned: false, mutedUntil: room.mutedUntil, lastReadMessageId: null },
-  participants: [],
 });
 
 const failure = (statusCode: number) => HttpResponse.json(

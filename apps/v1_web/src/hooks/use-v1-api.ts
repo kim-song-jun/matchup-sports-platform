@@ -205,6 +205,7 @@ import type {
   V1ChatMessage,
 } from '@/types/api';
 import { invalidateLoginMethodQueries } from './use-v1-app-shell';
+import { TOURNAMENT_PROMO_PAGE_SIZE } from '@/lib/public-list-seed';
 import { useServerSeed } from './use-server-seed';
 import type { ListFilters, QueryOptions, SeedOptions } from './v1-hook-options';
 
@@ -2834,6 +2835,8 @@ export function useV1ChatMessages(roomId: string, limit: number = CHAT_MESSAGES_
       return joinNewestChatPage(loaded, fresh, gap);
     },
     getNextPageParam: olderChatPageCursor,
+    // A closed room hears no `chat:message`, so its cache can be fresh by age and still miss messages.
+    refetchOnMount: 'always',
     enabled: Boolean(roomId),
   });
 }
@@ -2872,6 +2875,7 @@ export function useV1ChatRoom(roomId: string) {
   const query = useQuery({
     queryKey: v1Keys.chatRoom(roomId),
     queryFn: () => v1Get<V1ChatRoomDetail>(`/chat/rooms/${roomId}`),
+    refetchOnMount: 'always',
     refetchOnWindowFocus: 'always',
     enabled: Boolean(roomId),
   });
@@ -2912,7 +2916,7 @@ export function useV1SendChatMessage(roomId: string) {
         clientMessageId ? { headers: { [CLIENT_MESSAGE_ID_HEADER]: clientMessageId } } : undefined,
       ),
     onSuccess: (message) => {
-      invalidateV1ChatMessageQueries(queryClient, message);
+      invalidateV1ChatMessageQueries(queryClient, message, { lists: true, detail: false });
       invalidateV1NotificationQueries(queryClient);
     },
     // 보내는 순간 막힌 방(취소·참가 미확정)은 상세의 composer 도 옛 값이라 다시 받는다.
@@ -2953,6 +2957,18 @@ async function markChatRoomReadInLists(queryClient: QueryClient, roomId: string)
   void queryClient.refetchQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => fetching.has(query) });
 }
 
+/**
+ * Copies a `me` change into the room detail. A detail whose last read failed (access lost) is left alone: writing to it
+ * turns it into a success, so a blocked room would look open again.
+ */
+function syncChatRoomDetailMe(queryClient: QueryClient, roomId: string, updated: V1ChatRoomMeUpdate): void {
+  if (queryClient.getQueryState(v1Keys.chatRoom(roomId))?.status !== 'success') return;
+  queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
+    ...detail,
+    me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
+  });
+}
+
 /** Read receipts carry the room in the variables: one mutation can serve a slot whose room changes. */
 export function useV1UpdateMyChatRoom() {
   const queryClient = useQueryClient();
@@ -2961,13 +2977,7 @@ export function useV1UpdateMyChatRoom() {
       v1Patch<V1ChatRoomMeUpdate>(`/chat/rooms/${roomId}/me`, body, { automatic }),
     onSuccess: async (updated, { roomId }) => {
       // 열린 방의 상세·메시지는 이 변경과 무관해 다시 받지 않는다. 상세의 me 는 응답으로 맞춘다.
-      // 마지막 조회가 실패한 상세(권한 잃음 등)는 건드리지 않는다 — 쓰는 순간 성공 상태가 되어 막힌 방이 다시 열려 보인다.
-      if (queryClient.getQueryState(v1Keys.chatRoom(roomId))?.status === 'success') {
-        queryClient.setQueryData<V1ChatRoomDetail>(v1Keys.chatRoom(roomId), (detail) => detail && {
-          ...detail,
-          me: { ...detail.me, pinned: updated.pinned, mutedUntil: updated.mutedUntil, lastReadMessageId: updated.lastReadMessageId },
-        });
-      }
+      syncChatRoomDetailMe(queryClient, roomId, updated);
       // 읽음 처리는 이 방의 안읽음 수만 바꾸므로 캐시된 목록의 그 항목만 0 으로 맞춘다 — 목록을 다시 받지 않는다.
       await markChatRoomReadInLists(queryClient, roomId);
     },
@@ -2989,9 +2999,9 @@ export function useV1UpdateChatRoomMe() {
       context?.undoLists?.();
       void invalidateChatLists(queryClient);
     },
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.chatRoom(variables.roomId) });
+    onSuccess: (updated, { roomId }) => {
+      syncChatRoomDetailMe(queryClient, roomId, updated);
+      void invalidateChatLists(queryClient);
     },
   });
 }
@@ -3478,7 +3488,7 @@ export async function fetchAllV1Tournaments(
     const page = await v1Get<V1TournamentListPage>('/tournaments', {
       ...params,
       cursor,
-      limit: 50,
+      limit: TOURNAMENT_PROMO_PAGE_SIZE,
     });
     for (const item of page.items) {
       if (seenItemIds.has(item.id)) continue;
@@ -3495,10 +3505,18 @@ export async function fetchAllV1Tournaments(
   }
 }
 
-export function useV1AllTournaments(params?: AllTournamentListFilters) {
+export function useV1AllTournaments(
+  params?: AllTournamentListFilters,
+  /** Server response for exactly these params — see `useServerSeed`. */
+  options?: { seed?: V1TournamentListPage['items']; seedFetchedAt?: number },
+) {
+  const queryKey = [...v1Keys.tournaments(params as Record<string, unknown>), 'all'];
+  const serverSeed = useServerSeed(queryKey, options?.seed, options?.seedFetchedAt);
   return useQuery({
-    queryKey: [...v1Keys.tournaments(params as Record<string, unknown>), 'all'],
+    queryKey,
     queryFn: () => fetchAllV1Tournaments(params),
+    ...serverSeed,
+    placeholderData: options?.seed,
   });
 }
 

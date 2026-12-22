@@ -76,13 +76,13 @@ export class InquiriesService {
     const contact = dto.contact?.trim();
     const relatedId = dto.relatedId?.trim();
     if (!title || !body) {
-      throw new BadRequestException({ code: 'INVALID_INQUIRY', message: 'Title and body are required' });
+      throw new BadRequestException({ code: 'INVALID_INQUIRY', message: '제목과 내용을 입력해 주세요.' });
     }
     if (dto.relatedType && !relatedId) {
-      throw new BadRequestException({ code: 'INVALID_INQUIRY_RELATED_TARGET', message: 'relatedId is required when relatedType is provided' });
+      throw new BadRequestException({ code: 'INVALID_INQUIRY_RELATED_TARGET', message: '문의할 대상을 골라 주세요.' });
     }
     if (!dto.relatedType && relatedId) {
-      throw new BadRequestException({ code: 'INVALID_INQUIRY_RELATED_TARGET', message: 'relatedType is required when relatedId is provided' });
+      throw new BadRequestException({ code: 'INVALID_INQUIRY_RELATED_TARGET', message: '문의할 대상의 종류를 골라 주세요.' });
     }
     if (dto.reportReason && dto.category !== 'report') {
       // 이 파일의 다른 메시지는 영어지만 이건 한국어다 — 프론트의 extractErrorMessage 가
@@ -288,10 +288,10 @@ export class InquiriesService {
       },
     });
     if (!inquiry) {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Inquiry was not found' });
+      throw new NotFoundException({ code: 'NOT_FOUND', message: '문의를 찾을 수 없어요.' });
     }
     if (inquiry.userId !== user.id) {
-      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: 'Inquiry access is denied' });
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '이 문의에는 접근할 수 없어요.' });
     }
 
     return serializeInquiry(inquiry);

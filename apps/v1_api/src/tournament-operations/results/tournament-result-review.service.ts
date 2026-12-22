@@ -308,7 +308,7 @@ export class TournamentResultReviewService {
         if (base.state !== V1GameResultRevisionState.SUBMITTED) {
           throw new ConflictException({
             code: 'RESULT_RESUBMISSION_NOT_ALLOWED',
-            message: 'supersede-and-submit requires a SUBMITTED base revision',
+            message: '확인을 기다리는 결과만 고쳐서 다시 보낼 수 있어요. 화면을 새로고침해 주세요.',
           });
         }
         try {
@@ -477,7 +477,7 @@ export class TournamentResultReviewService {
         if (dto.projectionPreviewHash.toLowerCase() !== expectedPreviewHash) {
           throw new ConflictException({
             code: 'PROJECTION_PREVIEW_MISMATCH',
-            message: 'The projection preview hash does not match the current revision content',
+            message: '미리 본 내용과 지금 결과가 달라요. 화면을 새로고침해 다시 확인해 주세요.',
           });
         }
         // 승격 시점의 얇은 안전망(2026-08-19 alpha 감사 F-4). 승부차기 검증은 지금까지
@@ -500,7 +500,7 @@ export class TournamentResultReviewService {
           if (revision.supersedesId === null || revision.supersedesId !== game.currentOfficialRevisionId) {
             throw new ConflictException({
               code: 'REVISION_MUST_BE_SUPERSEDED',
-              message: 'This correction no longer supersedes the current official revision',
+              message: '이 결과는 이미 다른 처리로 바뀌었어요. 화면을 새로고침해 주세요.',
             });
           }
         } else {
@@ -524,7 +524,7 @@ export class TournamentResultReviewService {
           if (supersededBy !== null) {
             throw new ConflictException({
               code: 'REVISION_MUST_BE_SUPERSEDED',
-              message: 'This revision has already been superseded by a newer revision',
+              message: '이 결과는 이미 다른 처리로 바뀌었어요. 화면을 새로고침해 주세요.',
             });
           }
           // Task 166 contract: 위 승계 검사는 "더 새 리비전이 이 행을 대체했나" 만 본다 —
@@ -540,7 +540,7 @@ export class TournamentResultReviewService {
           if (game.currentOfficialRevisionId !== null) {
             throw new ConflictException({
               code: 'RESULT_ALREADY_OFFICIAL',
-              message: 'This game already has an official result; use a correction instead',
+              message: '이미 확정된 결과가 있어요. 결과 고치기를 이용해 주세요.',
             });
           }
         }
@@ -658,7 +658,7 @@ export class TournamentResultReviewService {
         if (game.currentOfficialRevisionId !== revisionId || revision.state !== V1GameResultRevisionState.OFFICIAL && !restoreVoided) {
           throw new ConflictException({
             code: 'REVISION_MUST_BE_SUPERSEDED',
-            message: 'Only the current official revision can be voided',
+            message: '지금 확정된 결과만 무효로 할 수 있어요. 화면을 새로고침해 주세요.',
           });
         }
         const canonicalRevision = game.teamMatchId !== null
@@ -788,7 +788,7 @@ export class TournamentResultReviewService {
         if (game.currentOfficialRevisionId !== base.id) {
           throw new ConflictException({
             code: 'REVISION_MUST_BE_SUPERSEDED',
-            message: 'baseRevisionId must be the game current official revision',
+            message: '지금 확정된 결과만 고칠 수 있어요. 화면을 새로고침해 주세요.',
           });
         }
         try {
@@ -1354,7 +1354,7 @@ export class TournamentResultReviewService {
               };
               throw new ForbiddenException({
                 code: 'DIRECTOR_OFFICIALIZE_DISABLED',
-                message: 'Director officialize/void is not enabled for this tournament',
+                message: '이 대회에서는 대회 운영자가 결과를 확정하거나 무효로 할 수 없어요. 플랫폼 관리자에게 요청해 주세요.',
               });
             }
           }
@@ -1839,7 +1839,7 @@ export class TournamentResultReviewService {
       if (baseParticipantCount > 0) {
         throw new UnprocessableEntityException({
           code: 'PARTICIPANT_INVALID',
-          message: 'actualParticipants must not drop every participant recorded on the base revision',
+          message: '기존 결과에 기록된 선수를 모두 뺄 수는 없어요. 출전 선수를 확인해 주세요.',
         });
       }
     }
@@ -1875,7 +1875,7 @@ export class TournamentResultReviewService {
       ) {
         throw new UnprocessableEntityException({
           code: 'PARTICIPANT_INVALID',
-          message: 'Revision participants must be unique participants of this game, on their own side',
+          message: '출전 선수 목록에 중복됐거나 팀이 맞지 않는 선수가 있어요. 선수를 다시 확인해 주세요.',
         });
       }
       seen.add(participant.participantId);
@@ -1883,7 +1883,7 @@ export class TournamentResultReviewService {
     if (content.mvpParticipantId !== undefined && !seen.has(content.mvpParticipantId)) {
       throw new UnprocessableEntityException({
         code: 'PARTICIPANT_INVALID',
-        message: 'MVP must be one of the submitted actualParticipants',
+        message: 'MVP는 출전 선수 중에서 골라 주세요.',
       });
     }
   }
@@ -1916,7 +1916,7 @@ export class TournamentResultReviewService {
     if (!homeSideId || !awaySideId) {
       throw new UnprocessableEntityException({
         code: 'RESULT_GOAL_TIMELINE_INVALID',
-        message: 'Game must have HOME and AWAY sides',
+        message: '경기의 두 팀이 정해져야 득점을 기록할 수 있어요.',
       });
     }
 
@@ -1933,7 +1933,7 @@ export class TournamentResultReviewService {
       if (seenIds.has(goal.id) || (goal.sideId !== homeSideId && goal.sideId !== awaySideId)) {
         throw new UnprocessableEntityException({
           code: 'RESULT_GOAL_TIMELINE_INVALID',
-          message: 'Goal timeline ids must be unique and use a game side',
+          message: '득점 기록에 중복됐거나 팀이 잘못된 항목이 있어요. 새로고침한 뒤 다시 시도해 주세요.',
         });
       }
       seenIds.add(goal.id);
@@ -1945,8 +1945,8 @@ export class TournamentResultReviewService {
           throw new UnprocessableEntityException({
             code: 'RESULT_GOAL_TIMELINE_INVALID',
             message: goal.ownGoal
-              ? 'Anonymous own goal must be explicitly marked'
-              : 'Anonymous goal must be explicitly marked',
+              ? '자책골 선수를 고르거나 선수 모름으로 표시해 주세요.'
+              : '득점 선수를 고르거나 선수 모름으로 표시해 주세요.',
           });
         }
         // finding #67: 이 분기가 `missingScorer`를 대입한 적이 없어서(초기값 false 를
@@ -1974,8 +1974,8 @@ export class TournamentResultReviewService {
         throw new UnprocessableEntityException({
           code: 'RESULT_GOAL_TIMELINE_INVALID',
           message: goal.ownGoal
-            ? 'Own-goal participant must belong to the opposing side'
-            : 'Goal participant must belong to the credited side',
+            ? '자책골 선수는 점수를 얻는 팀의 상대 팀에서 골라 주세요.'
+            : '득점 선수는 득점한 팀에서 골라 주세요.',
         });
       }
       if (!goal.ownGoal) {
@@ -1986,14 +1986,14 @@ export class TournamentResultReviewService {
     if (homeGoals !== score.home || awayGoals !== score.away) {
       throw new UnprocessableEntityException({
         code: 'RESULT_GOAL_TIMELINE_INVALID',
-        message: 'Goal timeline totals must match the submitted score',
+        message: '득점 기록 수가 입력한 점수와 달라요. 득점 기록을 확인해 주세요.',
       });
     }
     for (const participant of participants) {
       if (participant.goals !== (personalGoals.get(participant.participantId) ?? 0)) {
         throw new UnprocessableEntityException({
           code: 'RESULT_GOAL_TIMELINE_INVALID',
-          message: 'Participant goal totals must match the official goal timeline',
+          message: '선수별 득점 수가 득점 기록과 달라요. 득점 기록을 확인해 주세요.',
         });
       }
     }
@@ -2090,6 +2090,6 @@ export class TournamentResultReviewService {
   }
 
   private notFound(code = 'GAME_NOT_FOUND') {
-    return new NotFoundException({ code, message: 'Game resource was not found' });
+    return new NotFoundException({ code, message: '경기 정보를 찾을 수 없어요.' });
   }
 }

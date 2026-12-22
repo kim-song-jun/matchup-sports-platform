@@ -149,16 +149,16 @@ export function listRoomType(queryKey: readonly unknown[]): unknown {
   return typeof filters === 'object' && filters !== null && 'roomType' in filters ? filters.roomType : undefined;
 }
 
+/** Refetches the room's message pages for one message, plus the room lists and the room detail when asked for. */
 export function invalidateV1ChatMessageQueries(
   queryClient: QueryClient,
   message: ChatMessageIdentity,
-  scope: 'list' | 'room' | 'all' = 'all',
+  include: { lists: boolean; detail: boolean },
 ): void {
   const root = v1Keys.chatRooms();
   refreshChatQueriesForMessage(queryClient, message, (query) => {
-    const isList = isChatListKey(query.queryKey);
-    const isRoom = query.queryKey[root.length] === message.roomId;
-    return (scope !== 'room' && isList) || (scope !== 'list' && isRoom);
+    if (isChatListKey(query.queryKey)) return include.lists;
+    return query.queryKey[root.length] === message.roomId && (include.detail || isChatMessagesQuery(query));
   });
 }
 
@@ -222,6 +222,11 @@ function hasUrlSecret(content: string): boolean {
   return URL_SECRET_PATH.test(content);
 }
 
+function listStatus(queryKey: readonly unknown[]): unknown {
+  const filters = queryKey[v1Keys.chatRooms().length + 1];
+  return typeof filters === 'object' && filters !== null && 'status' in filters ? filters.status : undefined;
+}
+
 /**
  * Updates each cached room list's preview, unread count and order for a new message. Lists that cannot be
  * updated exactly (room not on the page, unsettled read, unknown viewer, partial payload) are refetched.
@@ -233,6 +238,9 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
   const roomIn = (query: Query) => listedRooms(query.state.data).find((item) => item.roomId === identity.roomId);
   // The row as the expanded "ended" group holds it: it moves to the matching active lists below without waiting for a read.
   const leaving = lists.filter((query) => listSection(query.queryKey) === 'ended').map(roomIn).find((found) => found !== undefined);
+  // What the other cached lists tell about this room, for lists that do not hold it.
+  const knownType = lists.map(roomIn).find((found) => found !== undefined)?.roomType;
+  const knownOpen = lists.some((query) => listStatus(query.queryKey) !== 'archived' && roomIn(query) !== undefined);
   for (const query of lists) {
     const room = roomIn(query);
     if (listSection(query.queryKey) === 'ended') {
@@ -249,6 +257,10 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
       continue;
     }
     const listType = listRoomType(query.queryKey);
+    // A list filtered to another room type never holds this room. Nor does the archived list after a user message,
+    // which only an open room accepts; a system line (no event) can be what closed the room.
+    if (!room && ((listType !== undefined && knownType !== undefined && listType !== knownType)
+      || (event !== null && knownOpen && listStatus(query.queryKey) === 'archived'))) continue;
     if (leaving && !room && event && viewerId && hasSettledData(query)
       && (listType === undefined || listType === leaving.roomType)
       && !(event.messageType === 'text' && hasUrlSecret(event.content))) {
@@ -291,17 +303,9 @@ function applyChatMessageToListCaches(queryClient: QueryClient, identity: ChatMe
 
 const RESYNC_DEBOUNCE_MS = 1000;
 
-function isChatListQuery(query: Query): boolean {
-  return isChatListKey(query.queryKey);
-}
-
 function isChatMessagesQuery(query: Query): boolean {
   const root = v1Keys.chatRooms();
   return query.queryKey.length > root.length + 1 && query.queryKey[root.length + 1] === 'messages';
-}
-
-function isChatRoomQuery(query: Query): boolean {
-  return query.queryKey.length === v1Keys.chatRooms().length + 1;
 }
 
 // Block changes must not leave the other side's messages readable, even while the refetch is slow or fails:
@@ -377,37 +381,52 @@ function retainChatSync(queryClient: QueryClient, socket: V1Socket): () => void 
   let entry = sockets.get(socket);
   if (!entry) {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // A reconnect storm or quick tab switching collapses into one refetch.
-    let includeLists = false;
-    const scheduleResync = (lists: boolean) => {
-      includeLists ||= lists;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const withLists = includeLists;
-        includeLists = false;
-        const resync = new Set<Query>();
-        for (const query of queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() })) {
-          if (!(isChatMessagesQuery(query) || (withLists && (isChatListQuery(query) || isChatRoomQuery(query))))) continue;
-          // Permanent 4xx reads (e.g. a 404 room) stay as they are; transient failures are retried on recovery.
-          if (query.state.status === 'error' && !isTransientFailure(query.state.error)) continue;
-          // Loaded message pages only need what came after them, or, once too old, a full re-read; the room list is one
-          // cheap request and is read again.
-          if (isChatMessagesQuery(query) && query.isActive() && isChatMessagePages(query.state.data)) {
-            if (!canChatCatchUp(query) && rereadChatRoom(queryClient, query)) continue;
-            requestChatCatchUp(query);
-          }
-          resync.add(query);
+    // A reconnect storm or quick tab switching collapses into one refetch. Each reason keeps its own targets.
+    const connected = new Set<Query>();
+    let visible = false;
+    const runResync = () => {
+      const resync = new Set<Query>();
+      for (const query of queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() })) {
+        if (!(connected.has(query) || (visible && isChatMessagesQuery(query)))) continue;
+        // Permanent 4xx reads (e.g. a 404 room) stay as they are; transient failures are retried on recovery.
+        if (query.state.status === 'error' && !isTransientFailure(query.state.error)) continue;
+        // TanStack joins a first read that is still in flight instead of sending another, and its snapshot can predate
+        // the join: read again once it lands. A failure is the query's own to retry and show.
+        if (query.state.data === undefined && query.state.fetchStatus === 'fetching') {
+          void query.promise?.then(() => queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true }), () => undefined);
+          continue;
         }
-        void queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => resync.has(query) });
-      }, RESYNC_DEBOUNCE_MS);
+        // Loaded message pages only need what came after them, or, once too old, a full re-read; the room list is one
+        // cheap request and is read again.
+        if (isChatMessagesQuery(query) && query.isActive() && isChatMessagePages(query.state.data)) {
+          if (!canChatCatchUp(query) && rereadChatRoom(queryClient, query)) continue;
+          requestChatCatchUp(query);
+        }
+        resync.add(query);
+      }
+      connected.clear();
+      visible = false;
+      void queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms(), predicate: (query) => resync.has(query) });
     };
-    // Events emitted before the socket joined are never replayed, and elapsed time cannot prove a message did
-    // not commit between a REST snapshot and the join, so every connect resyncs. In-app navigation finds the
-    // socket already connected (one request per query); only a hard load into a room costs one extra resync.
-    const onConnect = () => scheduleResync(true);
+    const scheduleResync = () => {
+      clearTimeout(timer);
+      timer = setTimeout(runResync, RESYNC_DEBOUNCE_MS);
+    };
+    // Events emitted before the socket joined are never replayed, and elapsed time cannot prove a message did not
+    // commit between a REST snapshot and the join, so a connect resyncs every read that had started by then. The
+    // server joins the user room as it accepts the connection: a read started afterwards misses nothing.
+    const onConnect = () => {
+      for (const query of queryClient.getQueryCache().findAll({ queryKey: v1Keys.chatRooms() })) {
+        const { data, fetchStatus, status } = query.state;
+        if (data !== undefined || fetchStatus !== 'idle' || status === 'error') connected.add(query);
+      }
+      scheduleResync();
+    };
     // Lists and room details refetch on window focus; only messages need this visibility listener.
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') scheduleResync(false);
+      if (document.visibilityState !== 'visible') return;
+      visible = true;
+      scheduleResync();
     };
     const onSafety = () => refreshChatAfterSafetyChange(queryClient);
     socket.on('connect', onConnect);
@@ -550,7 +569,10 @@ export function useV1ChatRoomSocket(roomId: string): void {
       if (event?.clientMessageId) {
         chatOutboxFor(queryClient).claimEcho({ ...event, clientMessageId: event.clientMessageId });
       }
-      if (!event || !applyChatMessageToRoomCache(queryClient, event)) invalidateV1ChatMessageQueries(queryClient, message, 'room');
+      if (event && applyChatMessageToRoomCache(queryClient, event)) return;
+      // The viewer's own message changes nothing the room detail holds; a partial or system event may.
+      const own = event !== null && event.senderUserId === queryClient.getQueryData<V1AuthMe>(v1Keys.authMe())?.user?.id;
+      invalidateV1ChatMessageQueries(queryClient, message, { lists: false, detail: !own });
     };
     socket.on('chat:message', handler);
     // The global bridge is absent when the session began after page load; the room must still react itself.

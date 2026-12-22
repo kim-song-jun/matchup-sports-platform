@@ -65,7 +65,7 @@ export async function resolveSportLevelRange(
   const minCode = minLevelCode ?? maxLevelCode;
   const maxCode = maxLevelCode ?? minLevelCode;
   if (!isSportLevelCode(minCode) || !isSportLevelCode(maxCode)) {
-    throw validationError('level code is invalid', !isSportLevelCode(minCode) ? 'minLevelCode' : 'maxLevelCode');
+    throw validationError('실력 등급을 다시 골라 주세요.', !isSportLevelCode(minCode) ? 'minLevelCode' : 'maxLevelCode');
   }
 
   const levels = await tx.v1SportLevel.findMany({
@@ -75,10 +75,10 @@ export async function resolveSportLevelRange(
   const minLevel = levels.find((level) => level.code === minCode);
   const maxLevel = levels.find((level) => level.code === maxCode);
   if (!minLevel || !maxLevel) {
-    throw validationError('level code does not belong to the selected active sport', !minLevel ? 'minLevelCode' : 'maxLevelCode');
+    throw validationError('고른 종목에 없는 실력 등급이에요. 다시 골라 주세요.', !minLevel ? 'minLevelCode' : 'maxLevelCode');
   }
   if (minLevel.sortOrder > maxLevel.sortOrder) {
-    throw validationError('minLevelCode cannot be higher than maxLevelCode', 'minLevelCode');
+    throw validationError('최소 실력은 최대 실력보다 높을 수 없어요.', 'minLevelCode');
   }
 
   return { minSportLevelId: minLevel.id, maxSportLevelId: maxLevel.id };

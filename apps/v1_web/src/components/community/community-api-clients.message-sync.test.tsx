@@ -153,6 +153,33 @@ describe('채팅 메시지 동기화 — 실제 화면·조회 훅·HTTP', () =>
     expect({ list: state.listRequests, ...state.reads }).toEqual({ list: 4, detail: 2, messages: 2 });
   });
 
+  it('전송 성공과 내 메시지 이벤트는 방 상세를 다시 받지 않는다', async () => {
+    server.use(http.post('*/api/v1/chat/rooms/room-1/messages', () => {
+      state.messages.push(message('msg-new', '보낸 메시지'));
+      return sendResult();
+    }));
+    const client = await renderSender();
+    client.setQueryData(v1Keys.authMe(), { user: { id: 'user-a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'HTTP 메시지 보내기' }));
+    await waitFor(() => expect(screen.getByLabelText('history')).toHaveTextContent('보낸 메시지'));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(state.reads.detail).toBe(1);
+
+    act(() => {
+      for (const listener of socket.listeners.get('chat:message') ?? []) {
+        listener({
+          roomId: 'room-1', messageId: 'msg-new', messageType: 'text', content: '보낸 메시지', imageUrl: null, shareCard: null,
+          file: null, status: 'sent', sentAt: timestamp, senderUserId: 'user-a',
+          sender: { userId: 'user-a', displayName: '나', profileImageUrl: null },
+        });
+      }
+    });
+    await act(async () => {});
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    expect({ list: state.listRequests, ...state.reads }).toEqual({ list: 4, detail: 1, messages: 2 });
+  });
+
   it('조회 진행 중 새 고유 이벤트가 연속 도착해도 최종 메시지를 놓치지 않는다', async () => {
     // Given a snapshot of the first socket refresh is held at the HTTP boundary.
     const client = await renderSender();

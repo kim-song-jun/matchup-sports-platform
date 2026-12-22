@@ -1263,7 +1263,7 @@ describe('RealtimeGateway', () => {
       staffAccess.assertAccess.mockRejectedValue(
         new ForbiddenException({
           code: 'STAFF_SCOPE_DENIED',
-          message: 'Tournament staff scope is denied',
+          message: '이 대회를 운영할 권한이 없어요.',
         }),
       );
 
@@ -1535,7 +1535,7 @@ describe('RealtimeGateway', () => {
       staffAccess.assertAccess.mockRejectedValueOnce(
         new ForbiddenException({
           code: 'STAFF_SCOPE_DENIED',
-          message: 'Tournament staff scope is denied',
+          message: '이 대회를 운영할 권한이 없어요.',
           details: { reason: 'ASSIGNMENT_EXPIRED' },
         }),
       );

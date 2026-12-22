@@ -101,6 +101,32 @@ describe('useChatReadReceipt', () => {
     expect(ids()).toEqual(['m1']);
   });
 
+  it('숨은 탭에 온 메시지는 읽음으로 보내지 않고, 다시 보이면 마지막 id 를 한 번 보낸다', () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const { rerender } = renderHook(({ id }) => useChatReadReceipt('room-1', id), { initialProps: { id: 'm1' } });
+    rerender({ id: 'm2' });
+    advance(READ_RECEIPT_MAX_WAIT_MS);
+    expect(sent.calls).toHaveLength(0);
+
+    visibility.mockReturnValue('visible');
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    advance(READ_RECEIPT_DEBOUNCE_MS);
+    expect(ids()).toEqual(['m2']);
+  });
+
+  it('숨은 채로 방이 닫히면 못 본 메시지는 읽음으로 보내지 않는다', async () => {
+    const { rerender, unmount } = renderHook(({ id }) => useChatReadReceipt('room-1', id), { initialProps: { id: 'm1' } });
+    advance(READ_RECEIPT_DEBOUNCE_MS);
+    await settleLatest();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    rerender({ id: 'm2' });
+    advance(READ_RECEIPT_MAX_WAIT_MS);
+    unmount();
+
+    expect(ids()).toEqual(['m1']);
+  });
+
   it('보낼 메시지가 없으면(빈 방) 아무것도 보내지 않는다', () => {
     const { unmount } = renderHook(() => useChatReadReceipt('room-1', null));
     advance(READ_RECEIPT_MAX_WAIT_MS);

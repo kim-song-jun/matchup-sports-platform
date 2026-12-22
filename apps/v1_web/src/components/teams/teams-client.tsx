@@ -9,11 +9,9 @@ import {
   useV1CreateTeamJoinApplication,
   useV1LeagueMatches,
   useV1LeaveTeam,
-  useV1MasterRegions,
   useV1MasterSports,
   useV1MyTeams,
   useV1RecruitingTeams,
-  useV1Profile,
   useV1RecentSearches,
   useV1RecordSearch,
   useV1RejectTeamJoinApplication,
@@ -60,7 +58,8 @@ import { toCompetitionEntryRows } from './team-competition-entries-section';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
 import { buildTeamRecruitStrip, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
-import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
+import type { MyTeamRegion } from '@/lib/list-region-preference';
+import { LOCATION_SETTINGS_HREF, useListRegionPreference } from '@/hooks/use-list-region-preference';
 import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
 import { applyRecruitStripAttribute, recruitStripSportKey, writeRecruitStripMemory } from '@/lib/teams-recruit-strip-hint';
 import { buildCoverOnlyUpdatePayload } from './teams-form-client';
@@ -113,15 +112,12 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     setSubmittedQuery(initialQuery);
   }, [initialQuery]);
   const sports = useV1MasterSports({ seed: seed?.sports });
-  const regions = useV1MasterRegions();
-  // 위치 권한 없이 저장해 둔 활동 지역만 쓴다 — 미로그인은 프로필을 묻지 않는다.
-  const authMe = useV1AuthMe({ enabled: true, retry: retryTransientFailure });
-  const signedIn = Boolean(authMe.data?.user?.id);
-  const profile = useV1Profile({ enabled: signedIn });
-  const myRegion = resolveMyTeamRegion({
-    unresolved: authMe.isPending || (signedIn && (profile.isPending || profile.isError)) || regions.isPending,
-    saved: signedIn ? profile.data?.regions : undefined,
-    master: regions.data ?? [],
+  // 활동 많은순에서는 내 지역 팀을 앞 무리로 올린다(걸러 내지 않는다). 판정은 다른 목록과 같은 훅이다.
+  const { preferRegionId, notice: regionPriorityNotice, myRegion, authMe, signedIn, profile, regions } = useListRegionPreference({
+    applicable: selectedSort === '' && !selectedRegionId,
+    noun: '팀',
+    linkRegionId: urlNear,
+    isContinuation: Boolean(initialCursor),
   });
   // 목록 맨 위 줄(내 팀 · 팀원 모집 중) — 검색·필터·이어 보기 중에는 결과를 좁힌 화면이라 걷는다.
   const topRowsApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
@@ -133,16 +129,6 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   useEffect(() => {
     if (myTeamsAnswered) writeTeamsMyTeamsMemory(hasMyTeams);
   }, [myTeamsAnswered, hasMyTeams]);
-  // 활동 많은순에서는 내 지역 팀을 앞 무리로 올린다(걸러 내지 않는다). 기준은 저장한 활동 지역뿐이고, 없으면 소속 팀이 있어도 기본 순서다.
-  const regionPreference = resolveListRegionPreference({
-    applicable: selectedSort === '' && !selectedRegionId,
-    signedIn,
-    linkRegionId: urlNear,
-    isContinuation: Boolean(initialCursor),
-    myRegion,
-    master: regions.data ?? [],
-  });
-  const preferRegionId = regionPreference.status === 'ready' ? regionPreference.regionId : undefined;
   // '팀원 모집 중' 가로 줄 — 고른 종목을 따르고, 추천 → 내 지역 → 최근 시작 순서다.
   // 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
   const recruitingPrefs = recruitingPreferences({
@@ -315,7 +301,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     search: searchModel,
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
     filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),
-    regionPriorityNotice: listRegionNotice(regionPreference, LOCATION_SETTINGS_HREF),
+    regionPriorityNotice,
     chips: buildTeamSportChips(
       visibleItems,
       base,
@@ -1242,8 +1228,6 @@ function buildTeamFilterSheet(
     regionNotice,
   };
 }
-
-const LOCATION_SETTINGS_HREF = '/my/settings/location';
 
 function toGenderRuleFilter(value: string | null): '' | '성별 무관' | '남' | '여' {
   if (value === '성별 무관' || value === '남' || value === '여') return value;

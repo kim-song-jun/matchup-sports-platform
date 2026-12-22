@@ -85,7 +85,7 @@ export class NoticesService {
     });
 
     if (!notice) {
-      throw new NotFoundException('Notice not found');
+      throw new NotFoundException('공지를 찾을 수 없어요.');
     }
 
     return {

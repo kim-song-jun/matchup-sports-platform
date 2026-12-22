@@ -7,7 +7,7 @@ V1 session authentication and current room entitlement are required. Development
 
 | Method | Path | Contract |
 | --- | --- | --- |
-| GET | `/chat/rooms` | `roomType`, `status`, `section` (`active` \| `ended`, see "Ended match rooms"), `cursor`, `limit` (1–50); `{ items, pageInfo: { nextCursor, hasNext } }`. Order is `lastMessageAt` desc with rooms that have no message last, then `createdAt` desc, then room id desc; the cursor continues strictly after the cursor room in that order. Each item carries `linkedTargetCancelled` (`true` only when the linked personal match is `cancelled`; the room stays listed). Each item also carries `lastMessageAt` (nullable) and `createdAt` — the order's first two keys, the third being `roomId`, so a client can place a room by the same keys; `lastMessageAt` is the room's own and can be newer than `lastMessage.sentAt`, the viewer's last visible message — and `muted` and `canLeave` (the same answer as `canLeave` on the room detail, from one shared function, so a list row never offers a leave the endpoint refuses). Platform team-match rooms with no real message (system lines excluded) are omitted — see below |
+| GET | `/chat/rooms` | `roomType`, `status`, `section` (`active` \| `ended`, see "Ended match rooms"), `cursor`, `limit` (1–50); `{ items, pageInfo: { nextCursor, hasNext } }`. Order is `lastMessageAt` desc with rooms that have no message last, then `createdAt` desc, then room id desc; the cursor continues strictly after the cursor room in that order. Each item carries `linkedTargetCancelled` (`true` only when the linked personal match is `cancelled`; the room stays listed). Each item also carries `lastMessageAt` (nullable) and `createdAt` — the order's first two keys, the third being `roomId`, so a client can place a room by the same keys; `lastMessageAt` is the room's own and can be newer than `lastMessage.sentAt`, the viewer's last visible message — and `muted` and `canLeave` (the same answer as `canLeave` on the room detail, from one shared function, so a list row never offers a leave the endpoint refuses). Platform team-match rooms with no real message (system lines excluded) are omitted — see below. With `section=active`, pinned rooms lead the first page (see "Ended match rooms") |
 | POST | `/chat/rooms/resolve` | `{ targetType: match \| team \| team_match \| team_contact, targetId, keepLeft? }`; checks domain membership. `keepLeft: true` (sent by page-entry resolves the user did not ask for) leaves a room the caller already left as it is; without it an open brings a left room back — see "Leaving and muting" |
 | GET | `/chat/rooms/:roomId` | room, linked target, current participant and context; `canLeave` / `leaveBlockedReason` say whether the caller may leave (see "Leaving and muting") |
 | GET | `/chat/rooms/:roomId/messages` | `cursor`, `limit` (1–100), `direction: before \| after`; cursor page ordered by `(sentAt, messageId)` (desc for `before`, asc for `after`), so messages sharing a millisecond keep a stable cursor boundary; only messages since the participant's visibility boundary. `receiptsFrom` (with `direction=after` and `cursor`): the response adds `receipts: [{ messageId, unreadCount }]` for the viewer's own non-system messages from that message through the cursor, newest first, at most 100 — a client catching up from its newest loaded message refreshes the read counts it already shows, on any of its loaded pages: `receiptsFrom` may be any own message of the room, however far before the cursor, and a span with more than 100 own messages returns the newest 100; `[]` when either bound is not a message of the room, absent when not asked. Every page also carries `safetyVersion` (opaque string; compare for equality only): it changes whenever a block in which the viewer is the blocker or the blocked user is created or removed, so a client that missed `chat:safety-changed` while disconnected sees a different value on its next read and resets its cached pages; it is read before and after the page's messages and the page is read once more when they differ; when they differ again the request fails with 503 `CHAT_SAFETY_CHANGING` (no items; safe to retry). Each item carries `clientMessageId`: the `X-Client-Message-Id` it was sent with on the viewer's own messages (`mine: true`), `null` on everyone else's and on sends that named none |
@@ -27,7 +27,8 @@ membership. A `team_contact` room is created when a team contact is sent — bot
 become participants and the request text is the first message; list/detail items carry a
 `teamContact` block (`contactId`, display `status`, `expiresAt`, `declineReason`, `mySide`,
 `fromTeam`, `toTeam`), and sending a message returns `409 TEAM_CONTACT_NOT_ACCEPTED` until the
-contact is accepted. Match, team match, and team detail entry resolves the linked room for eligible
+contact is accepted. Concurrent first resolves of one room all succeed with the same `roomId`;
+`created` is `true` only for the call that inserted it. Match, team match, and team detail entry resolves the linked room for eligible
 users so chat participation is repaired automatically. Team chat is created automatically when a
 team is created, and owner/member participants are activated from confirmed team membership — join
 approval or invitation acceptance immediately starts the member's team-chat visibility and creates
@@ -64,8 +65,8 @@ participant). Withdrawn, removed and unrelated users are neither listed nor open
   the last returned room. A cursor that is no longer in the viewer's list (left, revoked, archived or
   unknown) ends the list (`items: []`, `hasNext=false`, `nextCursor=null`) rather than restarting it.
 - Previews and `unreadCount` are computed for the whole page at once (one query for the previews, one
-  for read markers, one grouped count). The preview is the newest message since the viewer's
-  visibility boundary whose sender is not in a block pair with the viewer (either direction).
+  for read markers, one grouped count). The preview is the newest `sent` message (a hidden one is
+  skipped) since the viewer's visibility boundary whose sender is not in a block pair with the viewer (either direction).
   `unreadCount` counts sent, non-system messages from others in that window after the viewer's read
   marker, with the same block rule. A room the viewer has not entered yet has no preview and
   `unreadCount: 0`.
@@ -85,6 +86,9 @@ counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILE
   message therefore moves the room back to `active` at once, and a pin keeps a room where the viewer put it.
   `section=active` is the exact complement of `section=ended`: every listed room is in exactly one of them. Team rooms
   and team-contact rooms are never ended (contacts have their own `status=archived` list).
+- The first `section=active` page (no `cursor`) also carries the viewer's 50 most recent pinned rooms on top of its
+  `limit` rooms, all in the usual order, so a quiet pinned room never falls off it. `nextCursor` / `hasNext` follow the
+  `limit` rooms, and later pages leave those 50 out; any further pin is paged like an unpinned room.
 - `section=ended` returns only ended rooms in the usual order with its own cursor. `section=active` returns the rest and
   adds `endedCount` (how many rooms `section=ended` holds, for the same `roomType`) so a client can size a collapsed
   group without loading it. `endedCount` is a `COUNT` over the same predicate and the existing `(user_id, status)` and
@@ -129,8 +133,8 @@ counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILE
   notifications from the first message without opening the room first. Existing rows are never touched (a member
   who left stays out); non-entitled callers still get `403 PERMISSION_DENIED`. A pre-registered member's first
   room detail/message read still creates the joined system message (once, serialized by a participant row lock);
-  platform-managed rooms keep creating none. The room opener (null boundary) gets `visible_from_at` and the joined
-  line from that first read, as before.
+  platform-managed rooms keep creating none. The room opener is registered the same way, and an active
+  manager row stored without a boundary is set to `room.created_at` on the next of those three accesses.
 - Personal match: approving an application (`POST /match-applications/:id/approve`) creates or finds the
   match room in the same transaction, registers the approved participant with `visible_from_at` = the
   approval time (`v1_match_participants.approved_at`) plus the joined system message — every approval resets it
@@ -165,8 +169,9 @@ counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILE
   contact room still receives the line although it is archived (payload = text payload + `messageType`,
   `systemEventType`). No notification row or push is created, and a socket failure is logged, not surfaced.
 - Message rows include `messageType` (`text | system | image | share | file`), `systemEventType`, `imageUrl` (image messages only), `shareCard`, `file`, and `unreadCount`.
-  `unreadCount` is computed per non-system message from active participants whose visibility boundary includes that
-  message and whose `lastReadMessageId` is older or empty; system messages always return `0`.
+  `unreadCount` is computed per non-system message from active participants who are still entitled to receive the
+  room's messages (the same rule that picks recipients), whose visibility boundary includes that message and whose
+  `lastReadMessageId` is older or empty; system messages always return `0`. `receipts` follow the same rule.
 - Image messages (Task 181): `messageType = "image"`, `body`/`content = "사진"` (so previews, report snapshots and
   body-only readers stay readable), `imageUrl` = the referenced `V1UploadAsset.url`. `imageUrl` is `null` when the
   message is hidden/deleted (same rule as `content`) or the upload was deleted (FK `ON DELETE SET NULL`).
@@ -364,7 +369,10 @@ vanished-cursor boundaries, and database error propagation.
 `test/chat/chat-room-reads.integration-spec.ts` (PostgreSQL, CI) covers the batched preview and
 unread reads under blocks in both directions and the visibility boundary, per-message read counts,
 `(sentAt, id)` paging inside one millisecond, read-time contact archiving, and the statement budget per
-request (list page ≤ 15, message page ≤ 8, read marker ≤ 5).
+request (list page ≤ 15, message page ≤ 11, read marker ≤ 5), the hidden-message preview and the entitlement rule
+behind read counts. `test/chat/chat-room-list.integration-spec.ts` covers pins on the first page, concurrent first
+resolves and the team-match opener's boundary.
+`src/chat/chat.service.read-counts.spec.ts` and `src/chat/chat.service.resolve-race.spec.ts` cover the read-count rule and the resolve race without a database.
 
 `src/chat/chat.service.leave-mute.spec.ts` walks leave, rejoin and mute through the real service on a stateful in-memory fake with two rooms and three members; the fake models the room lock, so it also walks a leave racing a send and two concurrent leaves. `src/chat/chat.service.team-contact.spec.ts` covers `canLeave` and the leave refusal per contact status.
 `src/chat/chat.service.match-approval.spec.ts` and `src/chat/chat.service.empty-room-read.spec.ts` walk a re-approved match participant and an empty first message page on stateful fakes (the other members, the member's other room and a send in flight during the read are the controls); `src/teams/teams.service.spec.ts` covers the team leave and removal through the shared routine.

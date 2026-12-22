@@ -52,6 +52,8 @@ const listCalls = () => hookMocks.useV1Matches.mock.calls.map(([filters]) => fil
 describe('MatchListPageClient — 내 지역 먼저', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // 앞 시험이 남긴 지역 기억이 '아직 모름' 상태를 대신 채우지 않게 한다.
+    window.localStorage.clear();
     searchParamsMock.value = new URLSearchParams('');
     hookMocks.useV1Matches.mockReturnValue({
       data: { items: [], pageInfo: { hasNext: false, nextCursor: null, totalCount: 0 }, facets: { sports: [], today: 0, recruiting: 0 } },
@@ -117,5 +119,17 @@ describe('MatchListPageClient — 내 지역 먼저', () => {
 
     expect(listCalls().some((filters) => filters?.preferRegionId !== undefined)).toBe(false);
     expect(screen.queryByText(/먼저 보여 줘요/)).toBeNull();
+  });
+
+  it('계정 확인 전에도 기억한 지역으로 첫 조회를 하고, 다른 목록 조회는 만들지 않는다', () => {
+    window.localStorage.setItem('teameet.list.region', JSON.stringify({ userId: 'u1', status: 'ready', provinceId: 'r-seoul', provinceName: '서울' }));
+    hookMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: true });
+    render(<MatchListPageClient />);
+
+    // 켜져 있는 조회 중 건수(facets)를 뺀 것이 목록 요청이다 — 서로 다른 필터가 곧 요청 수다.
+    const reads = hookMocks.useV1Matches.mock.calls
+      .filter(([filters, options]) => options?.enabled !== false && filters?.includeFacets !== true)
+      .map(([filters]) => JSON.stringify(filters));
+    expect([...new Set(reads)]).toEqual([JSON.stringify({ preferRegionId: 'r-seoul' })]);
   });
 });

@@ -41,7 +41,7 @@ export class SearchService {
     if (!identity) {
       throw new BadRequestException({
         code: 'SEARCH_SESSION_REQUIRED',
-        message: 'Search session is required',
+        message: '검색을 시작하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
       });
     }
 
@@ -49,7 +49,7 @@ export class SearchService {
     if (!normalizedQuery) {
       throw new BadRequestException({
         code: 'INVALID_SEARCH_QUERY',
-        message: 'Search query is required',
+        message: '검색어를 입력해 주세요.',
       });
     }
 

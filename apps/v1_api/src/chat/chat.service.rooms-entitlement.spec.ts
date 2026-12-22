@@ -35,6 +35,7 @@ function matches(value: unknown, condition: unknown): boolean {
       case 'some': return Array.isArray(value) && value.some((row) => matches(row, expected));
       case 'none': return Array.isArray(value) && !value.some((row) => matches(row, expected));
       case 'in': return Array.isArray(expected) && expected.includes(value);
+      case 'notIn': return Array.isArray(expected) && !expected.includes(value);
       case 'not': return !matches(value, expected);
       case 'gte': return value instanceof Date && expected instanceof Date && value >= expected;
       case 'gt': return value instanceof Date && expected instanceof Date && value > expected;
@@ -444,6 +445,62 @@ describe('ChatService.rooms ended-match section', () => {
     expect(teamActive.endedCount).toBe(0);
     expect(teamMatchActive.items).toEqual([]);
     expect(teamMatchActive.endedCount).toBe(1);
+  });
+
+  describe('pinned rooms on the active list', () => {
+    const teamRoom = (id: string, hoursAgo: number, pinned: boolean) => {
+      const room = fixture('team', id);
+      room.lastMessageAt = ago(hoursAgo);
+      if (pinned) room.participants[0].pinnedAt = ago(1);
+      return room;
+    };
+    // Both pins are older than every other room, so list order alone would leave them on the last pages.
+    const rooms = () => [
+      teamRoom('new-1', 1, false), teamRoom('new-2', 2, false), teamRoom('new-3', 3, false), teamRoom('new-4', 4, false),
+      teamRoom('new-5', 5, false), teamRoom('pin-newer', 100, true), teamRoom('pin-older', 200, true),
+    ];
+
+    it('carries every pin on the first page on top of the limit, then pages only the other rooms', async () => {
+      const { service } = await world(rooms());
+
+      const first = await service.rooms(viewer, { section: 'active', limit: 2 });
+      expect(idsOf(first.items)).toEqual(['new-1', 'new-2', 'pin-newer', 'pin-older']);
+      expect(first.pageInfo).toEqual({ hasNext: true, nextCursor: 'new-2' });
+
+      const second = await service.rooms(viewer, { section: 'active', limit: 2, cursor: 'new-2' });
+      expect(idsOf(second.items)).toEqual(['new-3', 'new-4']);
+      const third = await service.rooms(viewer, { section: 'active', limit: 2, cursor: 'new-4' });
+      expect(idsOf(third.items)).toEqual(['new-5']);
+      expect(third.pageInfo).toEqual({ hasNext: false, nextCursor: null });
+    });
+
+    it('has no next page when only the pins exceed the limit', async () => {
+      const { service } = await world([teamRoom('new-1', 1, false), teamRoom('pin-a', 2, true), teamRoom('pin-b', 3, true)]);
+
+      const page = await service.rooms(viewer, { section: 'active', limit: 1 });
+
+      expect(idsOf(page.items)).toEqual(['new-1', 'pin-a', 'pin-b']);
+      expect(page.pageInfo).toEqual({ hasNext: false, nextCursor: null });
+    });
+
+    it('pages the pins beyond 50 like any other room, so none is missing or repeated', async () => {
+      const pins = Array.from({ length: 53 }, (_, index) => teamRoom(`pin-${index}`, index + 1, true));
+      const { service } = await world([...pins, teamRoom('plain', 100, false)]);
+
+      const first = await service.rooms(viewer, { section: 'active', limit: 2 });
+      expect(idsOf(first.items)).toEqual(pins.slice(0, 52).map((room) => room.id));
+      expect(first.pageInfo).toEqual({ hasNext: true, nextCursor: 'pin-51' });
+
+      const second = await service.rooms(viewer, { section: 'active', limit: 2, cursor: 'pin-51' });
+      expect(idsOf(second.items)).toEqual(['pin-52', 'plain']);
+      expect(second.pageInfo).toEqual({ hasNext: false, nextCursor: null });
+    });
+
+    it('leaves the unsectioned list in plain list order', async () => {
+      const { service } = await world(rooms());
+
+      expect(idsOf((await service.rooms(viewer, { limit: 2 })).items)).toEqual(['new-1', 'new-2']);
+    });
   });
 
   it('pages the ended group with its own cursor, with no gap or repeat', async () => {

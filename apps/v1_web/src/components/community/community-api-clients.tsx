@@ -13,6 +13,7 @@ import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { isTransientFailure, isUnauthenticatedError } from '@/lib/api-client';
 import { replaceDocument } from '@/lib/navigation-history';
 import { disconnectV1Socket } from '@/lib/v1-socket';
+import { useChatListState, type ChatCategory } from './chat-list-state';
 import { ChatSafetyDialog, type ChatSafetyTarget } from './chat-safety-dialog';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useToast } from '@/components/v1-ui/toast';
@@ -47,11 +48,9 @@ import { useChatShareRsvp } from './use-chat-share-rsvp';
 import { isAddressOnlyText, isChatShareKind, toChatShareCardModel } from '@/lib/chat-share-card';
 import { chatRoomContextSub, chatRoomDestinationLabel, chatRoomTypeLabel } from '@/lib/chat-route';
 import { displayInitials } from '@/lib/display-initials';
-import { MAX_CHAT_IMAGES, formatFileSize } from './chat-plus-panel';
+import { MAX_CHAT_IMAGES, UNAVAILABLE_PHOTO_TEXT, formatFileSize } from './chat-plus-panel';
 import { CHAT_MESSAGE_MAX_LENGTH, chatMessageLength } from './chat-message-limit';
 import { composerBlockFromSendError, describeChatComposerBlock, describeChatRoomLoadError, pickChatRoomLoadError } from './chat-room-load-error';
-
-type ChatCategory = ChatRoomModel['type'] | '전체';
 
 const CHAT_AVATARS = {
   개인매치: '/mock/profile/profile-01.svg',
@@ -86,11 +85,6 @@ type ChatListRowDialogs = {
   onLeft?: (roomId: string) => void;
 };
 
-/** `/chat?category=team_contact` — 마이 메뉴·팀 관리 메뉴의 "받은 컨택" 입구가 팀컨택 필터로 바로 연다. */
-function initialChatCategory(category: string | null): ChatCategory {
-  return category === 'team_contact' ? '팀컨택' : '전체';
-}
-
 const CHAT_LIST_PAGE_SIZE = 50;
 const CHAT_CATEGORY_OPTION: Record<ChatCategory, 'all' | 'personal_match' | 'team_match' | 'team' | 'team_contact'> = {
   전체: 'all',
@@ -114,12 +108,7 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
   useV1ChatListSocket();
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get('category');
-  const [selectedCategory, setSelectedCategory] = useState<ChatCategory>(() => initialChatCategory(categoryParam));
-  // 이미 /chat 에 있는 채로 쿼리만 바뀌는 이동(/chat → /chat?category=team_contact)은 컴포넌트가
-  // 남아 있어 useState 초기값이 다시 계산되지 않는다 — 파라미터 변화에 맞춰 동기화한다.
-  useEffect(() => {
-    setSelectedCategory(initialChatCategory(categoryParam));
-  }, [categoryParam]);
+  const { selectedCategory, setSelectedCategory, showEnded, setShowEnded, showEndedMatches, setShowEndedMatches } = useChatListState(categoryParam);
   // 서버 최대 페이지(50)로 받는다. 카테고리를 고르면 서버 roomType 필터로 다시 받는다 — 첫 페이지를
   // 클라이언트에서 거르면 "받은 컨택 3" 배지를 눌렀는데 목록이 비는 일이 생긴다(최종 리뷰 Important 2).
   // 끝난 매치 방은 아래 접힌 묶음으로 따로 받는다 — 매치 방이 있는 칩(전체·개인매치·팀매치)만 `section: 'active'` 로 받는다.
@@ -133,7 +122,6 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
       : { roomType: CATEGORY_ROOM_TYPE[selectedCategory], limit: CHAT_LIST_PAGE_SIZE, ...(hasEndedGroup ? { section: 'active' as const } : {}) },
   );
   // 종료된 컨택(archived 방)은 요청했을 때만 받는다 — 기본 목록은 서버가 이미 치운 상태다.
-  const [showEnded, setShowEnded] = useState(false);
   const endedEnabled = listVisible && selectedCategory === '팀컨택' && showEnded;
   const endedQuery = useV1ChatRooms(
     { enabled: endedEnabled, refetchOnWindowFocus: 'always', staleTime: 0 },
@@ -143,7 +131,6 @@ function useChatListPageModel(listVisible: boolean, dialogs: ChatListRowDialogs)
   // 전체 목록이 성공했어도 카테고리 조회 실패를 ready로 숨기면 오래된 고정 상태가 남는다.
   const activeQuery = selectedCategory === '전체' ? query : filteredQuery;
   const endedMatchCount = hasEndedGroup ? activeQuery.data?.endedCount ?? 0 : 0;
-  const [showEndedMatches, setShowEndedMatches] = useState(false);
   const endedMatches = useV1ChatEndedRooms(
     selectedCategory === '전체' ? undefined : CATEGORY_ROOM_TYPE[selectedCategory],
     listVisible && showEndedMatches && endedMatchCount > 0,
@@ -751,7 +738,7 @@ function toChatMessageModel(message: V1ChatMessage, roomId: string): ChatRoomVie
           kind: 'image' as const,
           imageUrl: message.imageUrl ?? null,
           // 숨김·삭제면 content 가 null 이라 위 '삭제된 메시지예요.' 가 남고, 업로드만 지워졌으면 이 문구다.
-          ...(message.content !== null && !message.imageUrl ? { body: '사진을 볼 수 없어요' } : {}),
+          ...(message.content !== null && !message.imageUrl ? { body: UNAVAILABLE_PHOTO_TEXT } : {}),
         }
       : message.messageType === 'file'
         ? {

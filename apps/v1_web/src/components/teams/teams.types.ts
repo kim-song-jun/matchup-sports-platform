@@ -1,3 +1,4 @@
+import type { ListRegionSlot } from '@/lib/list-region-preference';
 import type { ReactNode } from 'react';
 import type { TeamCompetitionEntriesModel } from './team-competition-entries-section';
 
@@ -74,7 +75,7 @@ export type TeamListViewModel = {
     regionNotice?: { text: string; link: { label: string; href: string } };
   };
   /** 기본 정렬(활동 많은순)에서 내 지역 팀을 먼저 보여 준다는 한 줄 안내. 링크는 활동 지역 설정을 권할 때만 있다. 적용하지 않는 목록·아직 모르는 상태에는 없다. */
-  regionPriorityNotice?: { text: string; link?: { label: string; href: string } };
+  regionPriorityNotice?: ListRegionSlot;
   /** 로그인한 내가 속한 팀. 검색·필터 중이거나 없으면 비워 둔다(목록 맨 위 "내 팀" 줄). */
   myTeams?: Array<{ id: string; name: string; logoUrl: string | null; sport: string; roleLabel: string }>;
   /** '팀원 모집 중' 가로 줄. 검색·필터·이어 보기 중이거나 모집 중인 팀이 없으면 비워 둔다. */

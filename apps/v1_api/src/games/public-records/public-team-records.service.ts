@@ -32,6 +32,7 @@ import {
   teamRecordCategoryFilterSql,
 } from './team-record-public-sql';
 import { PUBLIC_COMPETITION_WHERE, publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
+import { KST_OFFSET_MS } from '../../common/kst-datetime';
 
 type GameSideRow = { readonly id: string; readonly sideKey: 'HOME' | 'AWAY'; readonly teamId: string | null };
 type GameParticipantRow = {
@@ -121,7 +122,7 @@ export class PublicTeamRecordsService {
       select: { id: true, name: true, recordsVisible: true, profile: { select: { logoUrl: true } } },
     });
     if (team === null) {
-      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: 'Team was not found' });
+      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: '팀을 찾을 수 없어요.' });
     }
     // 팀이 기록 공개를 껐으면 활동 멤버(팀장·매니저·팀원)만 본다. 가려진 팀은 존재 여부도 숨기지 않는다
     // (팀 상세 자체는 공개라서) — 대신 전용 코드로 거절해 화면이 "팀원에게만 공개돼요" 안내를 띄운다.
@@ -721,9 +722,6 @@ function resolveTeamPenalties(
     ? { for: score.homePenaltyScore, against: score.awayPenaltyScore }
     : { for: score.awayPenaltyScore, against: score.homePenaltyScore };
 }
-
-/** KST(UTC+9)는 서머타임이 없어 연중 상수 오프셋 -- `fetchAvailableSeasons`의 이중 `AT TIME ZONE` 변환과 짝을 이루는 상수. */
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /**
  * finding #21: `season`(KST 캘린더 연도 문자열)의 경계를 그 연도의 KST 자정

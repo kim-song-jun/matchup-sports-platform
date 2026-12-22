@@ -25,6 +25,7 @@ export async function chatRoomLastMessages(
       FROM v1_chat_messages m
       WHERE m.chat_room_id = p.chat_room_id
         AND m.sent_at >= p.visible_from_at
+        AND m.status = 'sent'
         AND NOT EXISTS (SELECT 1 FROM v1_chat_user_blocks b WHERE b.blocker_user_id = m.sender_user_id AND b.blocked_user_id = p.user_id)
         AND NOT EXISTS (SELECT 1 FROM v1_chat_user_blocks b WHERE b.blocker_user_id = p.user_id AND b.blocked_user_id = m.sender_user_id)
       ORDER BY m.sent_at DESC, m.id DESC
@@ -45,7 +46,7 @@ export type ChatMessageReader = {
   blockedWith: string[];
 };
 
-/** Active entered participants of a room, with their read marker and block pairs against the given senders. */
+/** Active entered participants of a room (entitlement is the caller's to apply), with their read marker and block pairs against the given senders. */
 export function chatMessageReaders(db: RawReader, roomId: string, senderUserIds: string[]): Promise<ChatMessageReader[]> {
   return db.$queryRaw<ChatMessageReader[]>`
     SELECT p.user_id AS "userId", p.visible_from_at AS "visibleFromAt", lr.sent_at AS "lastReadAt",

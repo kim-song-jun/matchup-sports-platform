@@ -142,7 +142,8 @@ describe('ChatService', () => {
       findFirst: jest.Mock;
       findMany: jest.Mock;
       findUnique: jest.Mock;
-      create: jest.Mock;
+      createMany: jest.Mock;
+      findUniqueOrThrow: jest.Mock;
       update: jest.Mock;
     };
     v1ChatMessage: {
@@ -153,7 +154,7 @@ describe('ChatService', () => {
       count: jest.Mock;
     };
     v1ChatRoomParticipant: {
-      create: jest.Mock;
+      createMany: jest.Mock;
       findUnique: jest.Mock;
       findFirst: jest.Mock;
       findMany: jest.Mock;
@@ -187,7 +188,8 @@ describe('ChatService', () => {
         findFirst: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
-        create: jest.fn(),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn(),
         update: jest.fn(),
       },
       v1ChatMessage: {
@@ -198,7 +200,7 @@ describe('ChatService', () => {
         count: jest.fn(),
       },
       v1ChatRoomParticipant: {
-        create: jest.fn(),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUnique: jest.fn(),
         // The send's re-check under the room lock: the sender is still an active participant unless a case says otherwise.
         findFirst: jest.fn().mockResolvedValue({ id: 'part-a' }),
@@ -1422,8 +1424,9 @@ describe('ChatService', () => {
 
       await service.resolve(userA, { targetType: 'match', targetId: 'match-1', keepLeft: true });
 
-      expect(prisma.v1ChatRoomParticipant.create).toHaveBeenCalledWith({
-        data: { chatRoomId: 'room-1', userId: userA.id, status: 'active', visibleFromAt: null },
+      expect(prisma.v1ChatRoomParticipant.createMany).toHaveBeenCalledWith({
+        data: [{ chatRoomId: 'room-1', userId: userA.id, status: 'active', visibleFromAt: null }],
+        skipDuplicates: true,
       });
     });
   });
@@ -1990,9 +1993,8 @@ describe('ChatService', () => {
     // First call: no existing room → create
     const newRoom = { id: 'room-new', matchId: 'match-1', status: 'active', createdAt: new Date(), updatedAt: new Date() };
     prisma.v1ChatRoom.findUnique.mockResolvedValueOnce(null);
-    prisma.v1ChatRoom.create.mockResolvedValueOnce(newRoom);
+    prisma.v1ChatRoom.findUniqueOrThrow.mockResolvedValueOnce(newRoom);
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValueOnce(null);
-    prisma.v1ChatRoomParticipant.create.mockResolvedValueOnce({});
 
     const first = await service.resolve(userA, { targetType: 'match', targetId: 'match-1' });
     expect(first).toMatchObject({ roomId: 'room-new', roomType: 'match', created: true, route: '/chat/room-new' });
@@ -2016,18 +2018,18 @@ describe('ChatService', () => {
     expect(second).toMatchObject({ roomId: 'room-new', roomType: 'match', created: false, route: '/chat/room-new' });
 
     // Room should only be created ONCE
-    expect(prisma.v1ChatRoom.create).toHaveBeenCalledTimes(1);
-    expect(prisma.v1ChatRoomParticipant.create).toHaveBeenCalledWith({
-      data: { chatRoomId: 'room-new', userId: userA.id, status: 'active', visibleFromAt: null },
+    expect(prisma.v1ChatRoom.createMany).toHaveBeenCalledTimes(1);
+    expect(prisma.v1ChatRoomParticipant.createMany).toHaveBeenCalledWith({
+      data: [{ chatRoomId: 'room-new', userId: userA.id, status: 'active', visibleFromAt: null }],
+      skipDuplicates: true,
     });
   });
 
   it('resolve(team): returns the v1 web chat page route for active team members', async () => {
     prisma.v1TeamMembership.findFirst.mockResolvedValue({ id: 'team-member-1' });
     prisma.v1ChatRoom.findUnique.mockResolvedValueOnce(null);
-    prisma.v1ChatRoom.create.mockResolvedValueOnce({ id: 'team-room-1', teamId: 'team-1', status: 'active' });
+    prisma.v1ChatRoom.findUniqueOrThrow.mockResolvedValueOnce({ id: 'team-room-1', teamId: 'team-1', status: 'active' });
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValueOnce(null);
-    prisma.v1ChatRoomParticipant.create.mockResolvedValueOnce({});
 
     const result = await service.resolve(userA, { targetType: 'team', targetId: 'team-1' });
 
@@ -2050,9 +2052,8 @@ describe('ChatService', () => {
     });
     prisma.v1TeamMembership.findFirst.mockResolvedValue({ id: 'membership-1' });
     prisma.v1ChatRoom.findUnique.mockResolvedValueOnce(null);
-    prisma.v1ChatRoom.create.mockResolvedValueOnce({ id: 'tm-room-1', teamMatchId: 'tm-1', status: 'active' });
+    prisma.v1ChatRoom.findUniqueOrThrow.mockResolvedValueOnce({ id: 'tm-room-1', teamMatchId: 'tm-1', status: 'active' });
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValueOnce(null);
-    prisma.v1ChatRoomParticipant.create.mockResolvedValueOnce({});
 
     const result = await service.resolve(userA, { targetType: 'team_match', targetId: 'tm-1' });
 
@@ -2105,6 +2106,8 @@ describe('ChatService', () => {
     prisma.v1Match.findFirst.mockResolvedValue({ hostUserId: userB.id, status: 'recruiting', participants: [{ userId: userA.id, role: 'participant', status: 'active' }] });
 
     await expect(service.detail(userA, 'room-1')).resolves.toMatchObject({ canLeave: true, leaveBlockedReason: null });
+    // The detail describes the caller through `me`; it lists no other participants.
+    expect(await service.detail(userA, 'room-1')).not.toHaveProperty('participants');
   });
 
   // ─── 8. resolve(match): 비-참가자 → 403 PERMISSION_DENIED ──────────────────
@@ -2119,7 +2122,7 @@ describe('ChatService', () => {
 
     // No room should be resolved/created
     expect(prisma.v1ChatRoom.findUnique).not.toHaveBeenCalled();
-    expect(prisma.v1ChatRoom.create).not.toHaveBeenCalled();
+    expect(prisma.v1ChatRoom.createMany).not.toHaveBeenCalled();
   });
 
   it('resolve(match): 참가자가 없는 주최자에게 안내 가능한 409를 반환하고 방을 만들지 않는다', async () => {
@@ -2132,7 +2135,7 @@ describe('ChatService', () => {
         message: '아직 참여자가 없어 채팅을 시작할 수 없어요. 신청자를 승인한 뒤 이용해 주세요.',
       },
     });
-    expect(prisma.v1ChatRoom.create).not.toHaveBeenCalled();
+    expect(prisma.v1ChatRoom.createMany).not.toHaveBeenCalled();
   });
 
   it('resolve(match): 취소된 매치는 방이 없으면 MATCH_CHAT_CLOSED 409 로 만들지 않고, 이미 있으면 읽기 전용으로 연다', async () => {
@@ -2142,7 +2145,7 @@ describe('ChatService', () => {
     await expect(service.resolve(userA, { targetType: 'match', targetId: 'match-1' })).rejects.toMatchObject({
       response: { code: 'MATCH_CHAT_CLOSED' },
     });
-    expect(prisma.v1ChatRoom.create).not.toHaveBeenCalled();
+    expect(prisma.v1ChatRoom.createMany).not.toHaveBeenCalled();
 
     prisma.v1ChatRoom.findUnique.mockResolvedValue({ id: 'room-1', matchId: 'match-1', status: 'active' });
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue({ id: 'participant-a', status: 'active' });
@@ -2150,7 +2153,7 @@ describe('ChatService', () => {
       roomId: 'room-1',
       created: false,
     });
-    expect(prisma.v1ChatRoom.create).not.toHaveBeenCalled();
+    expect(prisma.v1ChatRoom.createMany).not.toHaveBeenCalled();
   });
 
   it('resolve(match): 본인이 참가하지 않는 주최자도 승인 참가자가 있으면 채팅방에 입장한다', async () => {
@@ -2161,15 +2164,15 @@ describe('ChatService', () => {
     });
     prisma.v1ChatRoom.findUnique.mockResolvedValue({ id: 'room-1', matchId: 'match-1', status: 'active' });
     prisma.v1ChatRoomParticipant.findUnique.mockResolvedValue(null);
-    prisma.v1ChatRoomParticipant.create.mockResolvedValue({});
 
     await expect(service.resolve(userA, { targetType: 'match', targetId: 'match-1' })).resolves.toMatchObject({
       roomId: 'room-1',
       roomType: 'match',
       created: false,
     });
-    expect(prisma.v1ChatRoomParticipant.create).toHaveBeenCalledWith({
-      data: { chatRoomId: 'room-1', userId: userA.id, status: 'active', visibleFromAt: null },
+    expect(prisma.v1ChatRoomParticipant.createMany).toHaveBeenCalledWith({
+      data: [{ chatRoomId: 'room-1', userId: userA.id, status: 'active', visibleFromAt: null }],
+      skipDuplicates: true,
     });
   });
 

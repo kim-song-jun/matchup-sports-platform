@@ -29,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { findGluedClassInterpolations } from './glued-class-interpolation.mjs';
+import { findNextHeadersImports } from './next-headers-import.mjs';
 import { blankCssComments, collectTokenValues, findSmallPhoneTextFields } from './mobile-input-font-size.mjs';
 
 const violations = [];
@@ -37,7 +38,6 @@ const violations = [];
 // 의도적 예외(코드 로직·비-UI): 변경 시 분기 깨지거나 사용자 콘텐츠/주석.
 const HAPNIDA_ALLOW = [
   'matches-create-client.tsx:299', // oldDefaults 비교 baseline(line 299, 비-UI) — 파일 전체 아닌 해당 라인만 면제
-  'community.view-model.ts', // mock 채팅 사용자 콘텐츠
   'src/components/auth/terms-client.tsx', // 약관·개인정보·대회 규정 법무성 문서는 합니다체 유지
   'src/app/tournaments/[id]/apply/tournament-apply-client.tsx', // 대회 신청 약관·환불·촬영 동의 법무성 문구
   'src/app/tournaments/[id]/tournament-detail-client.tsx', // 대회 상세 규정 요약 법무성 문구
@@ -59,7 +59,7 @@ function checkHapnida() {
     if (HAPNIDA_ALLOW.some((a) => {
       // :N 라인 핀은 loc 끝과 정확 일치만 — ':1'이 ':11'·':100' 등에 부분매칭되는 것 방지 (Copilot)
       if (/:\d+$/.test(a)) return loc === a || loc.endsWith('/' + a);
-      // 파일/디렉토리 엔트리(community.view-model.ts, src/test/ 등)는 부분 매칭
+      // 파일/디렉토리 엔트리(terms-client.tsx, src/test/ 등)는 부분 매칭
       return line.includes(a) || loc.includes(a);
     })) continue;
     // 주석 줄 제외(// 또는 * 로 시작)
@@ -358,6 +358,27 @@ function checkGluedClassInterpolation() {
   }
 }
 
+/* ── `next/headers` 금지 — 서버 HTML 은 누구에게나 같아야 한다 ─────── */
+function checkNextHeadersImport() {
+  let list;
+  try {
+    list = execSync('find src \\( -name "*.tsx" -o -name "*.ts" \\) -not -name "*.test.*"', { encoding: 'utf8' });
+  } catch (e) {
+    violations.push(`[게이트 실행 실패] TSX 목록을 만들 수 없다 (${e.message}). 검사를 건너뛰지 않는다`);
+    return;
+  }
+  const files = list.split('\n').filter(Boolean);
+  if (!files.length) {
+    violations.push('[게이트 실행 실패] src 아래 TSX/TS 파일이 0개다 — 실행 위치나 경로가 바뀐 것으로 본다');
+    return;
+  }
+  for (const f of files) {
+    for (const line of findNextHeadersImports(readFileSync(f, 'utf8'))) {
+      violations.push(`[next/headers 금지] ${f}:${line}: CloudFront 가 쿠키 없이 HTML 을 캐시해 남에게 나간다 — docs/ops/edge-cloudfront.md §3`);
+    }
+  }
+}
+
 /* ── 7) 글자 크기 하드코딩 — 새 유입만 막는다 ─────────────────────
  * 같은 12px 를 text-xs · text-[12px] · text-[length:var(--font-size-caption)] ·
  * .tm-text-caption 네 가지로 적고 있다(실측 1,541곳). 표기가 갈리면 스케일을
@@ -430,6 +451,7 @@ checkSpacingGrid();
 checkRadiusLiteral();
 checkTsxArbitrarySpacing();
 checkGluedClassInterpolation();
+checkNextHeadersImport();
 checkLiteralBaseline({
   label: '글자 크기 하드코딩',
   baselinePath: 'scripts/font-size-baseline.json',

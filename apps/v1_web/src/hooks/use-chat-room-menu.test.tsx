@@ -69,7 +69,6 @@ const detail = (roomId: string): V1ChatRoomDetail => ({
   canLeave: true,
   leaveBlockedReason: null,
   me: { participantId: `p-${roomId}`, status: 'active', pinned: false, mutedUntil: null, lastReadMessageId: null },
-  participants: [],
 });
 
 const unfilteredKey = v1Keys.chatRooms();
@@ -296,17 +295,17 @@ describe('useV1UpdateChatRoomMe: a pin from the ended group', () => {
     expect(inEnded(client)).toEqual(['room-a', 'room-b']);
   });
 
-  it('counts the group down without a row when the room belongs on a later page of a longer live list', async () => {
+  it('takes the room in last when it is older than every row of a longer live list: the server carries pins on its first page', async () => {
     const { client, result } = mount(() => useV1UpdateChatRoomMe());
     seed(client);
     client.setQueryData(liveKey(), livePage([withMessage('n', 21), withMessage('m', 15)], 3, true));
 
     await act(async () => { await result.current.mutateAsync({ roomId: 'room-a', pinned: true }); });
 
-    expect(ids(client, liveKey())).toEqual(['n', 'm']);
+    expect(ids(client, liveKey())).toEqual(['n', 'm', 'room-a']);
     expect(client.getQueryData<V1ChatRoomList>(liveKey())?.endedCount).toBe(2);
-    // The same room on a list that ends there is the last row.
-    expect(ids(client, liveKey('team_match'))).toEqual(['n', 'm', 'room-a', 'k']);
+    // The next page still starts after the last unpinned row.
+    expect(client.getQueryData<V1ChatRoomList>(liveKey())?.pageInfo).toEqual({ nextCursor: 'm', hasNext: true });
   });
 
   it('keeps the cursor of a longer live list on its last row when the room goes in ahead of it', async () => {
@@ -322,10 +321,10 @@ describe('useV1UpdateChatRoomMe: a pin from the ended group', () => {
   });
 
   // The server breaks a tie on the last message time by creation time (newest first): the room goes ahead of the page's
-  // last row only when it was created after it, and otherwise belongs on the next page.
+  // last row only when it was created after it.
   it.each([
     ['after', 9, ['n', 'room-a', 't']],
-    ['before', 2, ['n', 't']],
+    ['before', 2, ['n', 't', 'room-a']],
   ] as const)('places the room by its creation time against a last row that shares its message time: created %s it', async (_label, createdDay, expected) => {
     const { client, result } = mount(() => useV1UpdateChatRoomMe());
     seed(client);

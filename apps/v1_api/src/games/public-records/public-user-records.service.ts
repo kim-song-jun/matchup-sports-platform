@@ -5,6 +5,8 @@ import { resolveTeamRecordResult } from '../../game-operations/team-record-resul
 import { resolveIsForfeit } from '../../league-matches/league-forfeit-result';
 import { parseTournamentFixtureOfficialScore } from '../../tournaments/tournament-fixture-official-result';
 import { UserRecordsQueryDto } from './dto/public-records-query.dto';
+import { seasonBounds } from './public-team-records.service';
+import { kstCalendarDate } from '../../common/kst-datetime';
 import { classifyTeamRecordCategory, type TeamRecordCategory } from './team-record-category';
 import { decodeRecordCursor, encodeRecordCursor, isAfterCursor, type RecordCursor } from './public-cursor';
 import {
@@ -140,7 +142,7 @@ export class PublicUserRecordsService {
     // 항목에 `hiddenFromOthersByTeam` 으로 알린다.
     const context = await this.loadRowContext(validRows, userId, viewerId, viewerIsOwner);
     const visibleRows = validRows.filter((row) => context.scopeByResultId.get(row.participantResultId)?.visibleToViewer === true);
-    const seasonOf = (row: EligibleResultRow): string => String(row.officialAt.getUTCFullYear());
+    const seasonOf = (row: EligibleResultRow): string => String(kstCalendarDate(row.officialAt).getUTCFullYear());
     const teamIdOf = (row: EligibleResultRow): string | null => context.scopeByResultId.get(row.participantResultId)?.teamId ?? null;
 
     // 모집단 3겹: (필터 무관) visibleRows ⊃ 시즌 적용 seasonRows ⊃ 팀 적용 teamRows ⊃ 구분 적용 typedRows.
@@ -781,14 +783,5 @@ function parseScore(
     home: score.homeScore,
     away: score.awayScore,
     ...(penalties === undefined ? {} : { penalties }),
-  };
-}
-
-function seasonBounds(season: string | undefined): { readonly gte: Date; readonly lt: Date } | null {
-  if (season === undefined) return null;
-  const year = Number.parseInt(season, 10);
-  return {
-    gte: new Date(Date.UTC(year, 0, 1, 0, 0, 0, 0)),
-    lt: new Date(Date.UTC(year + 1, 0, 1, 0, 0, 0, 0)),
   };
 }

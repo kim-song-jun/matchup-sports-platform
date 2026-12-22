@@ -32,6 +32,7 @@ import {
   teamRecordCategoryFilterSql,
 } from './team-record-public-sql';
 import { PUBLIC_COMPETITION_WHERE, publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
+import { KST_OFFSET_MS } from '../../common/kst-datetime';
 
 type GameSideRow = { readonly id: string; readonly sideKey: 'HOME' | 'AWAY'; readonly teamId: string | null };
 type GameParticipantRow = {
@@ -721,9 +722,6 @@ function resolveTeamPenalties(
     ? { for: score.homePenaltyScore, against: score.awayPenaltyScore }
     : { for: score.awayPenaltyScore, against: score.homePenaltyScore };
 }
-
-/** KST(UTC+9)는 서머타임이 없어 연중 상수 오프셋 -- `fetchAvailableSeasons`의 이중 `AT TIME ZONE` 변환과 짝을 이루는 상수. */
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /**
  * finding #21: `season`(KST 캘린더 연도 문자열)의 경계를 그 연도의 KST 자정

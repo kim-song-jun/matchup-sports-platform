@@ -8423,10 +8423,10 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
 /* [다크모드 회귀 fix] :root.dark는 --grey900을 #f2f4f6(거의 흰색)로 반전시킨다(304행) —
    이 아바타는 프로필 사진 미설정 유저에게 항상 어두운 배경 위에 --static-white 이니셜을
    얹는 디자인이므로, 다크모드에서 반전되지 않는 고정 다크 배경으로 오버라이드한다.
-   라이트모드 --grey900 리터럴(#191f28, 59행)을 그대로 재사용 — 새 토큰 발명 금지.
-   .tm-team-detail-hero-card(3245행)와 동일 패턴. */
+   라이트모드 --grey900 리터럴(#191f28)을 그대로 재사용 — 새 토큰 발명 금지.
+   `background` 줄임 표기는 사진의 cover·center 까지 지우므로 색만 바꾼다. */
 :root.dark .tm-chat-avatar {
-  background: #191f28;
+  background-color: #191f28;
 }
 
 .tm-chat-row-actions {
@@ -8469,7 +8469,7 @@ html[data-list-region="none"] .tm-list-region-reserve-link {
   background-color: var(--blue500);
 }
 
-/* 위 :root.dark .tm-chat-avatar(3502행) 오버라이드가 셀렉터 3클래스라 이 미읽음
+/* 위 :root.dark .tm-chat-avatar 오버라이드가 셀렉터 3클래스라 이 미읽음
    예외(2클래스)보다 명시도가 높아 다크모드에서 blue500을 덮어써버린다 — 다크에서도
    미읽음 아바타는 blue500을 유지해야 하므로 동일 조건으로 명시적으로 재선언한다. */
 :root.dark .tm-chat-row-unread .tm-chat-avatar {
@@ -10498,9 +10498,9 @@ textarea.tm-chat-input-placeholder::placeholder {
 /* grey900 은 다크에서 #f2f4f6 으로 뒤집힌다(회색 스케일 반전). 전경은 --static-white
  * 고정이라 다크에서 "밝은 배경 + 흰 글자" 가 되어 이니셜이 1.10:1 로 사라졌다.
  * 다크에서는 배경만 어두운 쪽으로 바꿔 대비를 되살린다 — grey300(#333a45) 위
- * 흰 글자는 11.46:1. 사진이 있으면 background-image 가 덮으므로 영향 없다. */
+ * 흰 글자는 11.46:1. */
 :root.dark .tm-my-avatar {
-  background: var(--grey300);
+  background-color: var(--grey300);
 }
 
 .tm-my-profile-copy {

@@ -6,7 +6,7 @@ import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { Button } from '@/components/v1-ui/button';
 import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
-import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
+import { AlertBanner, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import {
   groupMatchManagementRows,
   toMatchManagementRows,
@@ -93,6 +93,12 @@ export function TeamMatchManagementClient({ teamId }: { teamId: string }) {
     <>
       {pageHeader}
       <div className={styles.body}>
+        {games.isError ? (
+          <div className={styles.notice}>
+            <AlertBanner tone="warning" message="참석 명단 상태를 불러오지 못했어요. 명단을 안 낸 매치도 '명단 확인'으로 보일 수 있어요." />
+            <Button variant="outline" size="sm" onClick={() => void games.refetch()}>다시 시도</Button>
+          </div>
+        ) : null}
         {total === 0 ? (
           <EmptyState title="진행 중인 친선 매치가 없어요" sub="일정 탭의 [+ 만들기]에서 친선 매치를 열면 여기서 신청·명단·결과를 처리할 수 있어요." />
         ) : (

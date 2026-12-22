@@ -58,12 +58,14 @@ export function toMatchManagementRows({ matches, upcomingGames, now }: Input): M
     }
     if (status === 'matched') {
       if (started) {
-        // 끝났는데 아직 completed 가 아니면 결과가 확정되지 않은 것이다 — 호스트는 보내고, 상대팀은 확인한다.
+        // 이 목록에는 경기 길이·종료 시각이 없어 "진행 중"과 "끝남"을 가를 수 없다(서버 `isLive` 도 시작 뒤 completed 전까지 계속 true).
+        // 그래서 "끝났다"고 단정하지 않고, 시작 뒤부터 열려 있는 기록·결과 화면으로 가는 길만 연다 — 호스트는 경기 기록(결과 보내기),
+        // 상대팀은 제출된 결과 확인. 팀 매치 상세의 matched 단계 문구(경기 기록 보기)와 같은 말을 쓴다.
         return {
           ...base, section: 'todo', note,
-          status: { label: '결과 필요', tone: 'orange' },
+          status: { label: '결과 입력 가능', tone: 'orange' },
           action: hosting
-            ? { label: '결과 보내기', href: `/team-matches/${id}/result` }
+            ? { label: '경기 기록', href: `/team-matches/${id}/result` }
             : { label: '결과 확인', href: `/team-matches/${id}/result/approval` },
         };
       }
@@ -75,9 +77,15 @@ export function toMatchManagementRows({ matches, upcomingGames, now }: Input): M
           action: { label: '참석 명단', href: `/team-matches/${id}/lineup` },
         };
       }
+      // 명단 상태를 모르면(팀 경기 목록이 로딩 중이거나 실패했거나 목록에 없음) 제출된 것처럼 보이지 않게 중립 문구로 둔다.
+      const lineupStatus = lineup === 'DONE'
+        ? { label: '명단 제출', tone: 'green' as const }
+        : lineup === 'DRAFT'
+          ? { label: '명단 작성 중', tone: 'blue' as const }
+          : { label: '명단 확인', tone: 'grey' as const };
       return {
         ...base, section: 'upcoming', note,
-        status: { label: lineup === 'DRAFT' ? '명단 작성 중' : '확정', tone: 'green' },
+        status: lineupStatus,
         action: { label: '명단 보기', href: `/team-matches/${id}/lineup` },
       };
     }

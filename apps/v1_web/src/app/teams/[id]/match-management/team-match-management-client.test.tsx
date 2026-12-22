@@ -84,12 +84,24 @@ describe('매치 관리 화면', () => {
     const todo = await screen.findByRole('region', { name: '처리할 일' });
     expect(within(todo).getByText('친선 m-lineup')).toBeInTheDocument();
     expect(within(todo).getByRole('link', { name: '참석 명단' })).toHaveAttribute('href', '/team-matches/m-lineup/lineup');
-    expect(within(todo).getByRole('link', { name: '결과 보내기' })).toHaveAttribute('href', '/team-matches/m-result/result');
+    expect(within(todo).getByRole('link', { name: '경기 기록' })).toHaveAttribute('href', '/team-matches/m-result/result');
 
     const upcoming = screen.getByRole('region', { name: '예정' });
     expect(within(upcoming).getByRole('link', { name: '신청 확인' })).toHaveAttribute('href', '/team-matches/m-recruit');
     expect(within(upcoming).getByRole('link', { name: '명단 보기' })).toHaveAttribute('href', '/team-matches/m-ready/lineup');
     expect(screen.getByRole('heading', { level: 1, name: '성수 풋살 크루 · 매치 관리' })).toBeInTheDocument();
+  });
+
+  it('팀 경기 목록(명단 상태)을 못 받으면 안내와 다시 시도를 보이고, 명단 상태를 모르는 줄은 명단 확인으로 둔다', async () => {
+    server.use(http.get(`${api}/teams/team-1/upcoming-games`, () => HttpResponse.json({ status: 'error', statusCode: 503, code: 'X', message: '서버 응답' }, { status: 503 })));
+    renderPage();
+    expect(await screen.findByText(/참석 명단 상태를 불러오지 못했어요/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    // 명단을 못 받았으니 m-lineup 은 미제출로 올라가지 못하고, 어떤 매치도 '명단 제출'로 보이지 않는다.
+    expect(screen.queryByText('명단 제출')).toBeNull();
+    expect(screen.queryByRole('region', { name: '처리할 일' })?.textContent ?? '').not.toContain('명단 미제출');
+    const upcoming = screen.getByRole('region', { name: '예정' });
+    expect(within(upcoming).getAllByText('명단 확인').length).toBeGreaterThan(0);
   });
 
   it('줄을 누르면 매치 상세로 간다', async () => {

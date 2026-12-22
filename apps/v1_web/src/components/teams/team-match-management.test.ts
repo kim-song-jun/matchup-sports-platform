@@ -58,20 +58,22 @@ describe('매치 관리 줄 모델', () => {
   });
 
   it('명단이 있으면 예정이고 [명단 보기]다 — 작성 중이면 그렇게 보인다', () => {
-    expect(rowFor(match({ teamMatchId: 'm7', status: 'matched' }), [game('m7', 'DONE')])).toMatchObject({ section: 'upcoming', status: { label: '확정' }, action: { label: '명단 보기' } });
+    expect(rowFor(match({ teamMatchId: 'm7', status: 'matched' }), [game('m7', 'DONE')])).toMatchObject({ section: 'upcoming', status: { label: '명단 제출' }, action: { label: '명단 보기' } });
     expect(rowFor(match({ teamMatchId: 'm8', status: 'matched' }), [game('m8', 'DRAFT')]).status.label).toBe('명단 작성 중');
   });
 
-  it('팀 경기 목록에 없는 확정 매치는 명단 상태를 몰라 예정으로 둔다', () => {
-    expect(rowFor(match({ teamMatchId: 'm9', status: 'matched' }))).toMatchObject({ section: 'upcoming', status: { label: '확정' } });
+  it('명단 상태를 모르는 확정 매치(팀 경기 목록에 없거나 아직 못 받음)는 제출된 것처럼 보이지 않고 [명단 확인]이다', () => {
+    expect(rowFor(match({ teamMatchId: 'm9', status: 'matched' }))).toMatchObject({
+      section: 'upcoming', status: { label: '명단 확인', tone: 'grey' }, action: { label: '명단 보기', href: '/team-matches/m9/lineup' },
+    });
   });
 
-  it('끝났는데 결과가 확정되지 않았으면 호스트는 [결과 보내기], 상대팀은 [결과 확인]이다', () => {
-    expect(rowFor(match({ teamMatchId: 'm10', status: 'matched', startsAt: PAST }))).toMatchObject({
-      section: 'todo', status: { label: '결과 필요' }, action: { label: '결과 보내기', href: '/team-matches/m10/result' },
+  it('시작한 확정 매치는 끝났다고 단정하지 않고 [결과 입력 가능]이다 — 호스트는 [경기 기록], 상대팀은 [결과 확인]', () => {
+    expect(rowFor(match({ teamMatchId: 'm10', status: 'matched', startsAt: PAST, isLive: true }))).toMatchObject({
+      section: 'todo', status: { label: '결과 입력 가능' }, action: { label: '경기 기록', href: '/team-matches/m10/result' },
     });
     expect(rowFor(match({ teamMatchId: 'm11', status: 'matched', startsAt: PAST, relation: 'approved', manageRoute: null }))).toMatchObject({
-      section: 'todo', action: { label: '결과 확인', href: '/team-matches/m11/result/approval' },
+      section: 'todo', status: { label: '결과 입력 가능' }, action: { label: '결과 확인', href: '/team-matches/m11/result/approval' },
     });
   });
 

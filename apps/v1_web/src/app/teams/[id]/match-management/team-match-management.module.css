@@ -11,6 +11,13 @@
   }
 }
 
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+
 .section {
   display: flex;
   flex-direction: column;

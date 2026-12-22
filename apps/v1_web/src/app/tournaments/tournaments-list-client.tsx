@@ -16,6 +16,8 @@ import { resolveSportIdParam } from '@/components/v1-ui/competition-filter-model
 import { readCompetitionDiscovery, competitionDiscoveryHref, competitionDiscoverySeedPath, type CompetitionDiscoveryFilters } from '@/lib/competition-discovery';
 import { useCompetitionDiscovery } from '@/hooks/use-competition-discovery';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { ListRegionHold } from '@/components/v1-ui/list-region-hold';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { TournamentPromoCarousel } from '@/components/tournaments/tournament-promo-carousel';
@@ -192,6 +194,7 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
     // The seed is the cursor request; a numbered page answers with page counts the seed does not have.
     seedMatches && !isDesktop && !regionPreference.preferRegionId ? seed.fetchedAt : undefined,
   );
+  const regionHold = useListRegionHold(regionPreference.hold, isPending || isPlaceholderData);
   const matchedPromoSeed = promoSeed?.query === tournamentPromoSeedPath(querySportId) ? promoSeed : undefined;
   const promoTournaments = useV1AllTournaments({
     status: 'open',
@@ -319,16 +322,18 @@ function TournamentsListContent({ seed, promoSeed }: TournamentListSeeds) {
           />
         ) : (
           <>
-            <div
-              role="list"
-              aria-label="대회 목록"
-              className="tm-tournament-list-grid"
-              aria-busy={isFetching || undefined}
-            >
-              {displayItems.map((item, index) => (
-                <TournamentCard key={item.id} item={item} position={index + 1} />
-              ))}
-            </div>
+            <ListRegionHold hold={regionHold} skeleton={<TournamentSkeletonGrid count={displayItems.length} />}>
+              <div
+                role="list"
+                aria-label="대회 목록"
+                className="tm-tournament-list-grid"
+                aria-busy={isFetching || undefined}
+              >
+                {displayItems.map((item, index) => (
+                  <TournamentCard key={item.id} item={item} position={index + 1} />
+                ))}
+              </div>
+            </ListRegionHold>
 
             {isDesktop ? (
               totalPages > 1 ? (
@@ -416,42 +421,38 @@ const PROCESS_STEPS: Array<{ icon: React.ReactNode; label: string; sub: string; 
 
 function TournamentSkeletonList() {
   return (
-    <div
-      aria-busy="true"
-      aria-label="대회 목록 불러오는 중"
-      style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 4 }}
-    >
-      <TournamentSkeletonCard opacity={1} />
-      <TournamentSkeletonCard opacity={0.65} />
-      <TournamentSkeletonCard opacity={0.35} />
+    <div aria-busy="true" aria-label="대회 목록 불러오는 중" style={{ marginTop: 4 }}>
+      <TournamentSkeletonGrid count={6} />
     </div>
   );
 }
 
-function TournamentSkeletonCard({ opacity }: { opacity: number }) {
+/** 실제 카드 그리드와 같은 열. 가림막으로 쓸 때는 카드 자리가 높이를 잘라 준다. */
+function TournamentSkeletonGrid({ count }: { count: number }) {
   return (
-    <div
-      className="tm-card"
-      aria-hidden="true"
-      style={{ opacity, padding: '16px 16px 16px', pointerEvents: 'none' }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
-        <div style={{ height: 14, borderRadius: 6, background: 'var(--grey100)', width: '60%' }} />
-        <div className="tm-badge tm-badge-grey" style={{ opacity: 0.5, width: 48 }}>&nbsp;</div>
-      </div>
-      <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '44%', marginTop: 8 }} />
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          marginTop: 12,
-          paddingTop: 12,
-          borderTop: '1px solid var(--grey100)',
-        }}
-      >
-        <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '22%' }} />
-        <div style={{ height: 11, borderRadius: 6, background: 'var(--grey100)', width: '28%' }} />
-      </div>
+    <div className="tm-tournament-list-grid">
+      <TournamentSkeletonCards count={count} />
     </div>
   );
+}
+
+/** 실제 카드(`tournament-card.tsx`)의 칸 — 56px 아이콘 · 제목 두 줄 · 배지 줄 · 날짜 줄 · 아래 금액 줄. */
+function TournamentSkeletonCards({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, index) => (
+    <div key={index} className="tm-card tm-list-skeleton-card" aria-hidden="true">
+      <div className="tm-list-skeleton-head">
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-thumb" />
+        <div className="tm-list-skeleton-lines">
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-title" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-title is-short" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-badges" />
+          <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-meta" />
+        </div>
+      </div>
+      <div className="tm-list-skeleton-foot">
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-price" />
+        <div className="tm-skeleton tm-list-skeleton-bar tm-list-skeleton-price" />
+      </div>
+    </div>
+  ));
 }

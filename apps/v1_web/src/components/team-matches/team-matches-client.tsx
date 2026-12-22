@@ -8,6 +8,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { listViewKey } from '@/lib/list-view-key';
 import {
   useV1ApplyTeamMatch,
   useV1ApproveTeamMatchApplication,
@@ -88,7 +90,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedKind = toTeamMatchKind(searchParams.get('kind'));
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 팀 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 이 목록에는 지역 필터가 없다.
-  const regionPreference = useListRegionPreference({ applicable: true, noun: '팀 매치' });
+  const regionPreference = useListRegionPreference({ applicable: true, noun: '팀 매치', viewKey: listViewKey(searchParams) });
   const preferRegionId = regionPreference.preferRegionId;
   const prefer = useMemo(() => (preferRegionId ? { preferRegionId } : undefined), [preferRegionId]);
   // 요약 줄의 '모집 중 N'을 누르면 지금 신청할 수 있는 매치만 본다(서버 recruitingOnly).
@@ -197,6 +199,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
   const recentSearches = useV1RecentSearches();
   const recordSearch = useV1RecordSearch();
   const query = teamMatchFilters ? filteredQuery : allQuery;
+  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData);
 
   useCursorPaginationSnapshot(snapshotKey, { cursor, accumulated }, query);
 
@@ -382,6 +385,7 @@ export function TeamMatchListPageClient({ seed }: { readonly seed?: CursorListSe
         matches: visibleItems.map((item, index) => toTeamMatch(item, base.matches[index] ?? base.matches[0])),
         summary,
         regionPriorityNotice: regionPreference.notice,
+        regionHold,
         hasNext,
         onLoadMore: handleLoadMore,
         loadMorePending,

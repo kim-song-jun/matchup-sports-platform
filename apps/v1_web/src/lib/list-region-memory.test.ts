@@ -99,3 +99,21 @@ describe('applyListRegionMemory', () => {
     expect(apply({ memory: NONE }).myRegion).toEqual({ status: 'none' });
   });
 });
+
+describe('첫 페인트 전 카드 가림 해제 시계', () => {
+  it('시각을 남기고 3초 뒤에 풀림 속성을 붙인다 — 저장소가 깨졌어도', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const html = document.documentElement;
+    html.removeAttribute('data-list-hold-released');
+    window.localStorage.setItem(LIST_REGION_MEMORY_KEY, '{broken');
+    runInitScript();
+    expect(html.getAttribute('data-list-hold-start')).toBe(String(Date.now()));
+    vi.advanceTimersByTime(2999);
+    expect(html.hasAttribute('data-list-hold-released')).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(html.hasAttribute('data-list-hold-released')).toBe(true);
+    html.removeAttribute('data-list-hold-released');
+    html.removeAttribute('data-list-hold-start');
+    vi.useRealTimers();
+  });
+});

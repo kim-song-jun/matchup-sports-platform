@@ -9,7 +9,17 @@ import type { ListRegionSlot } from '@/lib/list-region-preference';
 export function ListRegionNotice({ notice }: { readonly notice: ListRegionSlot | undefined }) {
   if (!notice) return null;
   if (notice === 'reserve') return <ListRegionReserve />;
-  if (!notice.link) return <p className="tm-text-caption tm-list-region-notice">{notice.text}</p>;
+  if (!notice.link) {
+    return (
+      <p
+        className="tm-text-caption tm-list-region-notice"
+        aria-hidden={notice.hidden || undefined}
+        style={notice.hidden ? { visibility: 'hidden' } : undefined}
+      >
+        {notice.text}
+      </p>
+    );
+  }
   return (
     <div className="tm-list-region-notice tm-list-region-notice-action">
       <span className="tm-text-caption">{notice.text}</span>

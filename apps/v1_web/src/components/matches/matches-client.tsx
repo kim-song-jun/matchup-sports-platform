@@ -16,6 +16,8 @@ import {
 } from '@/hooks/use-v1-api';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
+import { useListRegionHold } from '@/hooks/use-list-region-hold';
+import { listViewKey } from '@/lib/list-view-key';
 import { trackEvent } from '@/lib/analytics';
 import { v1Keys } from '@/lib/query-keys';
 import { chatRoomHref } from '@/lib/chat-route';
@@ -63,7 +65,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const selectedLevels = toLevelCodes(searchParams.get('levelCodes') ?? searchParams.get('levels'));
   const selectedRegionId = searchParams.get('regionId') ?? undefined;
   // 활동 지역 우선 — 각 상태 묶음 안에서 내 지역 매치가 먼저다(걸러 내지 않고 묶음 순서·정렬은 그대로). 지역을 직접 고른 목록에는 걸지 않는다.
-  const regionPreference = useListRegionPreference({ applicable: !selectedRegionId, noun: '매치' });
+  const regionPreference = useListRegionPreference({ applicable: !selectedRegionId, noun: '매치', viewKey: listViewKey(searchParams) });
   const preferRegionId = regionPreference.preferRegionId;
   const prefer = useMemo(() => (preferRegionId ? { preferRegionId } : undefined), [preferRegionId]);
   // 요약 줄의 '모집 중 N'을 누르면 지금 신청할 수 있는 매치만 본다(서버 recruitingOnly).
@@ -133,6 +135,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
   const regions = useV1MasterRegions();
   const query = matchFilters ? filteredMatches : allMatches;
   useCursorPaginationSnapshot(snapshotKey, { cursor, accumulated }, query);
+  const regionHold = useListRegionHold(regionPreference.hold, query.isPending || query.isPlaceholderData);
 
   // 다음 페이지 실패는 이미 쌓은 목록을 지우지 않는다 — 첫 페이지 실패만 전체 에러 화면이다.
   // 커서 페이지에 성공한 데이터가 없는 상태 — 실패했거나 재시도 중이다. 데이터가 남은 채 난 배경 재검증
@@ -218,6 +221,7 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
           recruitingFilter: { active: recruitingOnly, href: buildMatchHref(searchParams, { recruitingOnly: recruitingOnly ? null : '1', filter: null }) },
         },
         regionPriorityNotice: regionPreference.notice,
+        regionHold,
         hasNext,
         onLoadMore: handleLoadMore,
         loadMorePending,

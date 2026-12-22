@@ -93,7 +93,12 @@ export function listRegionNotice(
 }
 
 /** 목록 머리 안내 한 줄. 링크는 활동 지역이 없는 사람에게만 있다. */
-export type ListRegionNotice = { text: string; link?: { label: string; href: string } };
+export type ListRegionNotice = {
+  text: string;
+  link?: { label: string; href: string };
+  /** 높이만 남긴다 — 가림이 시간 초과로 풀려 카드가 기본 순서일 때. */
+  hidden?: boolean;
+};
 
 /** 목록 머리의 안내 자리 — 안내 한 줄이거나, 아직 내용을 모르는 첫 화면의 빈 자리. */
 export type ListRegionSlot = ListRegionNotice | 'reserve';

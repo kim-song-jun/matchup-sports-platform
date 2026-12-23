@@ -68,6 +68,20 @@ describe('조별 진출권 엑셀 — 「설정」 패널 항목 → 시트', ()
     fixtures: [makeFixture({ id: 'f1', groupId: 'gF', fixtureNumber: 1, homeSlotId: 'rank1', game: makeGame() })],
   });
 
+  it('미배정 진출 자리 두 개를 선택하면 변경 전후와 반영 버튼을 보여 준다', () => {
+    const bracket = makeBracket({ groups: [groupA, final], slots: [...seated.slots,
+      makeSlot({ id: 'rank2', kind: 'GROUP_RANK', sourceGroupId: 'gA', position: 2 })],
+      fixtures: [{ ...seated.fixtures[0], awaySlotId: 'rank2' }] });
+    render(withPanel(<GroupRankWorkbookControl id="t-1" bracket={bracket} canWrite />));
+    fireEvent.click(within(panel()).getByRole('button', { name: /조별 진출권 엑셀/ }));
+    fireEvent.change(screen.getByLabelText('진출 자리 교환 첫 번째'), { target: { value: 'rank1' } });
+    fireEvent.change(screen.getByLabelText('진출 자리 교환 두 번째'), { target: { value: 'rank2' } });
+    fireEvent.click(screen.getByRole('button', { name: '진출 자리 교환 미리보기' }));
+    expect(screen.getByText(/A조 1위 → A조 2위/)).toBeVisible();
+    expect(screen.getByText(/A조 2위 → A조 1위/)).toBeVisible();
+    expect(screen.getByRole('button', { name: '진출권 반영' })).toBeEnabled();
+  });
+
   it('진출권 자리가 있으면 패널에 항목이 있고 시트에 다운로드·불러오기가 있다', () => {
     render(withPanel(<GroupRankWorkbookControl id="t-1" bracket={seated} canWrite />));
     fireEvent.click(within(panel()).getByRole('button', { name: /조별 진출권 엑셀/ }));

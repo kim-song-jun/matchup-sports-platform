@@ -59,6 +59,8 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const [count, setCount] = useState(initialTotal);
   const [groups, setGroups] = useState<Group[]>(() => distribute(initialTotal, Math.max(2, Math.ceil(initialTotal / 4))));
   const [thirdPlace, setThirdPlace] = useState(false);
+  const [fifthPlace, setFifthPlace] = useState(false);
+  const canAddFifth = format === 'group_knockout' && groups.length === 2 && groups.every(group => group.capacity >= 3 && group.advanceCount === 2);
   const [seed, setSeed] = useState(0);
   const [seedPolicy, setSeedPolicy] = useState<'random' | 'seeded'>('random');
   const [assignNow, setAssignNow] = useState(false);
@@ -85,6 +87,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const hasAnyAssigned = normalizedAssignments.some(Boolean);
   const input: FlexibleBracketInput = { schemaVersion: 2, kind: format === 'group_knockout' ? 'group_knockout' : 'knockout',
     participantCount: count, ...(format === 'knockout' ? { size: count } : { groups }), thirdPlace,
+    ...(canAddFifth && fifthPlace ? { fifthPlace: true } : {}),
     drawSeed: seed, seedPolicy, ...(assignNow && hasAnyAssigned ? { registrationIds: normalizedAssignments } : {}) };
   const serialized = JSON.stringify(input);
   const preview = useMutation({ mutationFn: (payload: FlexibleBracketInput) => v1Post<FlexibleBracketPreview>(`${base}/preview`, payload) });
@@ -118,13 +121,14 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
     if (open && !touched.current && (props.plannedTeamCount || (props.confirmedTeamCountStatus !== 'pending' && props.confirmedTeamCountStatus !== 'error'))) {
       const total = clampCount(props.plannedTeamCount || props.confirmedTeamCount || 8);
       setCount(total); setGroups(distribute(total, Math.max(2, Math.ceil(total / 4))));
-      setAssignments([]); setGroupSeeds([]); setAssignNow(false); setThirdPlace(false);
+      setAssignments([]); setGroupSeeds([]); setAssignNow(false); setThirdPlace(false); setFifthPlace(false);
     }
   }, [open, props.plannedTeamCount, props.confirmedTeamCount, props.confirmedTeamCountStatus]);
   useEffect(() => { if (draft.data && revision === null) setRevision(draft.data.revision); }, [draft.data, revision]);
   const total = groups.reduce((sum, group) => sum + group.capacity, 0);
   const finalists = format === 'knockout' ? count : groups.reduce((sum, group) => sum + group.advanceCount, 0);
   useEffect(() => { if (finalists < 4) setThirdPlace(false); }, [finalists]);
+  useEffect(() => { if (!canAddFifth) setFifthPlace(false); }, [canAddFifth]);
   // 조별은 조 2개 이상·조당 2팀 이상이라 합계가 4팀 미만일 수 없다.
   const validCount = Number.isInteger(count) && count >= minCount && count <= maxCount;
   const knockoutSummary = format === 'knockout' && validCount ? flexibleKnockoutCounts(count, thirdPlace) : null;
@@ -186,7 +190,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
     setStaleClearedNote(false);
     setCount(saved.participantCount);
     setGroups(saved.groups?.map(group => ({ ...group, legs: group.legs ?? saved.legs ?? 1 })) ?? distribute(saved.participantCount, 2));
-    setThirdPlace(saved.thirdPlace); setSeed(saved.drawSeed); setSeedPolicy(saved.seedPolicy);
+    setFifthPlace(Boolean(saved.fifthPlace)); setThirdPlace(saved.thirdPlace); setSeed(saved.drawSeed); setSeedPolicy(saved.seedPolicy);
     setAssignNow(Boolean(saved.registrationIds)); setAssignments(saved.registrationIds?.map(id => id ?? '') ?? []); setGroupSeeds([]); setRevision(fresh.data!.revision); setDirty(false);
   };
   async function changeGroupCount(groupCount: number) {
@@ -417,6 +421,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
                   {!validGroups && <p role="alert" className="tm-text-caption text-[var(--red700)]">조별 팀 수 합계를 맞추고, 각 조 진출 수는 1팀 이상·조 팀 수보다 적게 설정해 주세요.</p>}
                 </>}
                 <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={thirdPlace} disabled={finalists < 4} onChange={(e) => { setThirdPlace(e.target.checked); mark(); }} />3·4위전도 만들기</label>
+                {canAddFifth && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={fifthPlace} onChange={(e) => { setFifthPlace(e.target.checked); mark(); }} />5·6위전도 만들기 (각 조 3위)</label>}
                 {finalists < 4 && <p className="tm-text-caption">결선 4팀 이상일 때 3·4위전을 만들 수 있어요.</p>}
               </div>
               <aside className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4 space-y-2 lg:sticky lg:top-0">

@@ -374,3 +374,20 @@ describe('종료된 경기 결과 표시 — 이긴 팀은 색과 글자로, 진
     expect(rowOf(card, '블루FC')).toHaveAttribute('data-loser', 'true');
   });
 });
+
+it('5·6위전은 결승 트리 밖에서 조별 순위와 배정된 팀을 보여준다', () => {
+  const fifth = makeFixture({ id: 'fifth', fixtureNumber: 11, round: '5·6위전',
+    homeTeamName: 'TBD', awayTeamName: 'TBD', homeSlotLabel: 'A조 3위', awaySlotLabel: 'B조 3위' });
+  const { rerender } = render(<TournamentBracket groups={[]} fixtures={[
+    makeFixture({ id: 'final', fixtureNumber: 9, round: '결승' }),
+    makeFixture({ id: 'third', fixtureNumber: 10, round: '3·4위전' }), fifth,
+  ]} />);
+  const region = screen.getByRole('region', { name: '5·6위전' });
+  expect(within(region).getByText('A조 3위')).toBeVisible();
+  expect(within(region).getByText('B조 3위')).toBeVisible();
+  expect(screen.getByRole('region', { name: '결선 대진표' })).not.toContainElement(region);
+  rerender(<TournamentBracket groups={[]} fixtures={[{ ...fifth, homeTeamName: '인천FC', awayTeamName: '광주FC' }]} selectedRoundKey="fifth_place" />);
+  expect(screen.getByText('인천FC')).toBeVisible();
+  expect(screen.getByText('광주FC')).toBeVisible();
+  expect(screen.queryByText('3·4위전')).toBeNull();
+});

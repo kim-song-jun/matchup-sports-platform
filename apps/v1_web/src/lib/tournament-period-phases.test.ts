@@ -44,7 +44,7 @@ describe('경기 시간 단계 이름', () => {
     expect(tournamentPeriodPhaseShortLabel('future_phase')).toBe('future_phase');
   });
 
-  it('단계 9개가 조별리그부터 3·4위전까지 이 순서로 있다', () => {
+  it('단계 10개가 조별리그부터 5·6위전까지 이 순서로 있다', () => {
     expect(TOURNAMENT_PERIOD_PHASES.map((phase) => phase.value)).toEqual([
       'group',
       'round64',
@@ -55,6 +55,7 @@ describe('경기 시간 단계 이름', () => {
       'semi',
       'final',
       'third_place',
+      'fifth_place',
     ]);
   });
 });

@@ -69,7 +69,7 @@ describe('12강·16강·8강 입력 계약', () => {
     expect(errors.some((error) => error.property === 'phase')).toBe(true);
   });
   it('단계 목록은 DB enum 순서와 같다', () => {
-    expect(TOURNAMENT_GROUP_PHASES).toEqual(['group', 'round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place']);
+    expect(TOURNAMENT_GROUP_PHASES).toEqual(['group', 'round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place', 'fifth_place']);
   });
   it('UpdateBracketSourcesDto 는 WINNER/LOSER 결과를 선택적으로 받는다', async () => {
     const valid = plainToInstance(UpdateBracketSourcesDto, {

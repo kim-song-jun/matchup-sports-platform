@@ -394,3 +394,13 @@ describe('planGroupKnockoutTemplate — 거절', () => {
     expect(codeOf(() => plan({ groupCount: 9, advancePerGroup: 2 }))).toBe('BRACKET_TEMPLATE_UNSUPPORTED');
   });
 });
+
+it('두 조 3위는 4강과 연결되지 않는 5·6위전을 치른다', () => {
+  const p = plan({ teamsPerGroup: 3, thirdPlace: true, fifthPlace: true });
+  expect(p.fixtures).toHaveLength(11);
+  const [match] = knockoutFixtures(p, '5·6위전');
+  expect([rankLabel(p, match.homeSlotKey), rankLabel(p, match.awaySlotKey)]).toEqual(['A3', 'B3']);
+  expect(p.edges.some(edge => [edge.sourceFixtureKey, edge.targetFixtureKey].includes(match.key))).toBe(false);
+  expect(() => plan({ fifthPlace: true, lowerBracket: true })).toThrow(UnprocessableEntityException);
+  expect(() => plan({ fifthPlace: true, groupCount: 4 })).toThrow(UnprocessableEntityException);
+});

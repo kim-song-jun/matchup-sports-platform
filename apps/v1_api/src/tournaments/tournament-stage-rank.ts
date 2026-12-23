@@ -9,6 +9,7 @@ const PHASE_RANK: Readonly<Record<string, number>> = {
   quarter: 3,
   semi: 4,
   third_place: 5,
+  fifth_place: 5,
   final: 5,
 };
 
@@ -21,6 +22,7 @@ const ROUND_RANK: Readonly<Record<string, number>> = {
   '4강': 4,
   '준결승': 4,
   '3·4위전': 5,
+  '5·6위전': 5,
   '결승': 5,
 };
 
@@ -35,6 +37,7 @@ const ROUND_PHASE: Readonly<Record<string, V1TournamentGroupPhase>> = {
   '4강': 'semi',
   '준결승': 'semi',
   '3·4위전': 'third_place',
+  '5·6위전': 'fifth_place',
   '결승': 'final',
 };
 

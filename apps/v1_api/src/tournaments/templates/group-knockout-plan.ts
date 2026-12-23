@@ -1,3 +1,4 @@
+import { appendFifthPlace } from './fifth-place';
 import { UnprocessableEntityException } from '@nestjs/common';
 import { buildLeagueFixtureRows } from '../league-fixture-generator.service';
 import type {
@@ -39,6 +40,9 @@ function assertSupported(input: GroupKnockoutTemplateInput): void {
     (legs !== 1 && legs !== 2)
   ) {
     unsupported('조는 2~8개, 조당 팀은 3~6팀, 진출은 1~2팀, 회전은 1~2회로 입력해 주세요.');
+  }
+  if (input.fifthPlace && (groupCount !== 2 || advancePerGroup !== 2 || lowerBracket || input.qualificationMode)) {
+    unsupported('5·6위전은 두 조에서 각 2팀이 진출하고 하위 결선이 없을 때 만들 수 있어요.');
   }
   if (lowerBracket && (advancePerGroup !== 2 || ![2, 4, 8].includes(groupCount) || teamsPerGroup < 4)) {
     unsupported('상·하위 결선은 조 2·4·8개, 조당 4팀 이상, 조별 2팀 진출에서만 만들 수 있어요.');
@@ -180,5 +184,7 @@ export function planGroupKnockoutTemplate(
     }
   }
 
-  return { groups, slots, fixtures, edges, byeSlots: [] };
+  const plan = { groups, slots, fixtures, edges, byeSlots: [] };
+  if (input.fifthPlace) appendFifthPlace(plan, lastNumber + 1);
+  return plan;
 }

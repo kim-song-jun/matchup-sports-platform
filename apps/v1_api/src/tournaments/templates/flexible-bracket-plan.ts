@@ -1,3 +1,4 @@
+import { appendFifthPlace } from './fifth-place';
 import { UnprocessableEntityException } from '@nestjs/common';
 import { buildLeagueFixtureRows } from '../league-fixture-generator.service';
 import type { BracketTemplateInput, BracketTemplatePlan, PlanFixture, PlanSlot } from './bracket-template-plan';
@@ -83,6 +84,9 @@ export function planFlexibleBracket(input: Input, offset: number): BracketTempla
     const total = groups.reduce((sum, group) => sum + group.capacity, 0);
     if (!integer(total, 4, 128) || (input.participantCount !== undefined && input.participantCount !== total)) {
       invalid('조별 팀 수의 합계를 참가 팀 수(4~128팀의 정수)와 맞춰 주세요.');
+    }
+    if (input.fifthPlace && (lowerBracket || groups.length !== 2 || groups.some(group => group.advanceCount !== 2 || group.capacity < 3))) {
+      invalid('5·6위전은 두 조에서 각 2팀이 진출하고 하위 결선이 없을 때 만들 수 있어요.');
     }
     if (lowerBracket && groups.some((group) => group.capacity < 4 || group.advanceCount !== 2)) {
       invalid('상·하위 결선은 모든 조가 4팀 이상이고 조별 2팀 진출일 때만 만들 수 있어요.');
@@ -194,6 +198,7 @@ export function planFlexibleBracket(input: Input, offset: number): BracketTempla
       possible.set(fixture.key, new Set([...sides[0], ...sides[1]]));
     }
   }
+  if (input.kind === 'group_knockout' && input.fifthPlace) appendFifthPlace(plan, number + 1, uniqueName('5·6위전'));
   plan.warnings = [...warnings];
   return plan;
 }

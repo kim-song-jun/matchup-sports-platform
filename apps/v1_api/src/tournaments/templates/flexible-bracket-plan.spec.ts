@@ -196,3 +196,11 @@ describe('flexible bracket', () => {
     expect(winners.get('ko:2:0')?.size).toBe(size);
   });
 });
+
+it('5·6위전만 선택해도 두 조 3위 자리를 추가한다', () => {
+  const p = plan({ kind: 'group_knockout', schemaVersion: 2, groupCount: 2,
+    teamsPerGroup: 3, advancePerGroup: 2, legs: 1, thirdPlace: false, fifthPlace: true });
+  expect(p.fixtures).toHaveLength(10);
+  expect(p.fixtures.at(-1)).toMatchObject({ round: '5·6위전', homeSlotKey: 'rank:0:3', awaySlotKey: 'rank:1:3' });
+  expect(p.groups.some(group => group.phase === 'third_place')).toBe(false);
+});

@@ -10,6 +10,7 @@ export const TOURNAMENT_PERIOD_PHASES: ReadonlyArray<{ value: TournamentPeriodPh
   { value: 'round12', label: '12강', shortLabel: '12강' }, { value: 'quarter', label: '8강 · 6팀 대진의 6강', shortLabel: '8강' },
   { value: 'semi', label: '4강', shortLabel: '4강' }, { value: 'final', label: '결승', shortLabel: '결승' },
   { value: 'third_place', label: '3·4위전', shortLabel: '3·4위전' },
+  { value: 'fifth_place', label: '5·6위전', shortLabel: '5·6위전' },
 ];
 
 /** 단계를 고르는 목록과 단계별 카드 제목처럼 목록에서 단계를 구분할 때 쓰는 이름. 문장·알림에는 `tournamentPeriodPhaseShortLabel` 을 쓴다. */

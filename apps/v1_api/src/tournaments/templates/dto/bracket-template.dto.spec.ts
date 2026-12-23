@@ -75,3 +75,10 @@ describe('ApplyBracketTemplateDto', () => {
     expect(codeOf(() => toBracketTemplateInput(dto))).toBe('BRACKET_TEMPLATE_UNSUPPORTED');
   });
 });
+
+it('preserves fifthPlace in group templates and rejects it for a standalone knockout', async () => {
+  const groups = ['A', 'B'].map(name => ({ name, capacity: 3, advanceCount: 2 }));
+  expect(toBracketTemplateInput(await run({ schemaVersion: 2, kind: 'group_knockout', groups, fifthPlace: true })))
+    .toMatchObject({ fifthPlace: true, groups });
+  expect(() => toBracketTemplateInput({ kind: 'knockout', size: 4, fifthPlace: true })).toThrow();
+});

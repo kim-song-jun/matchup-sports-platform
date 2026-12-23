@@ -445,6 +445,7 @@ const ROUND_LABEL_MAP: Record<string, string> = {
   round12: '12강', '12강': '12강',
   quarter: '8강', '8강': '8강',
   semi: '4강', '4강': '4강',
+  fifth_place: '5·6위전', '5·6위전': '5·6위전',
   third_place: '3·4위전', '3·4위전': '3·4위전',
 };
 
@@ -470,7 +471,7 @@ function KnockoutResultsTable({
 
   const semiByMatchup = new Map<string, V1TournamentFixture[]>();
   const finalFixtures: V1TournamentFixture[] = [];
-  const thirdFixtures: V1TournamentFixture[] = [];
+  const placementFixtures: V1TournamentFixture[] = [];
   const earlierFixtures: V1TournamentFixture[] = [];
 
   for (const f of fixtures) {
@@ -489,8 +490,9 @@ function KnockoutResultsTable({
       case 'quarter':
         earlierFixtures.push(f);
         break;
+      case 'fifth_place':
       case 'third_place':
-        thirdFixtures.push(f);
+        placementFixtures.push(f);
         break;
       case 'final':
         finalFixtures.push(f);
@@ -641,7 +643,7 @@ function KnockoutResultsTable({
       })}
 
       {/* ── 3·4위전 카드 ── */}
-      {thirdFixtures.map((f) => {
+      {placementFixtures.map((f) => {
         if (!f.result) return null;
         const { homeScore, awayScore, hasPenalty, homePenaltyScore, awayPenaltyScore } = f.result;
         const winner = getWinnerSide(f.result);
@@ -825,7 +827,7 @@ function VideoGallerySection({
   fixtures: V1TournamentFixture[];
   groups: V1TournamentDetail['groups'];
 }) {
-  const roundOrder: Record<string, number> = { final: 0, '결승': 0, third_place: 1, '3·4위전': 1, semi: 2, '4강': 2, group: 3, '조별리그': 3 };
+  const roundOrder: Record<string, number> = { final: 0, '결승': 0, third_place: 1, '3·4위전': 1, fifth_place: 1.5, '5·6위전': 1.5, semi: 2, '4강': 2, group: 3, '조별리그': 3 };
   const withVideos = fixtures
     .filter((f) => f.status === 'completed' && f.videos.length > 0)
     .sort((a, b) =>
@@ -886,10 +888,10 @@ function VideoGallerySection({
  * 폴백으로만 남긴다.
  */
 /** 결선 카드의 종류. 이 화면이 실제로 그릴 수 있는 세 가지뿐이다. */
-export type KnockoutKind = 'final' | 'semi' | 'quarter' | 'round16' | 'round12' | 'third_place';
+export type KnockoutKind = 'final' | 'semi' | 'quarter' | 'round16' | 'round12' | 'third_place' | 'fifth_place';
 
 /** 결선 섹션 정렬 순서(결승 → 3·4위전 → 4강 → 이전 라운드). */
-const KNOCKOUT_KIND_ORDER: Record<KnockoutKind, number> = { final: 0, third_place: 1, semi: 2, quarter: 3, round12: 4, round16: 5 };
+const KNOCKOUT_KIND_ORDER: Record<KnockoutKind, number> = { final: 0, third_place: 1, fifth_place: 1.5, semi: 2, quarter: 3, round12: 4, round16: 5 };
 
 /** 편성에 붙지 못한(groupId 없음/편성 삭제됨) 경기용 폴백 — 알려진 라벨만 인정한다. */
 const KNOCKOUT_KIND_BY_LABEL: Record<string, KnockoutKind> = {
@@ -898,6 +900,7 @@ const KNOCKOUT_KIND_BY_LABEL: Record<string, KnockoutKind> = {
   quarter: 'quarter', '8강': 'quarter',
   final: 'final', '결승': 'final',
   semi: 'semi', '4강': 'semi',
+  fifth_place: 'fifth_place', '5·6위전': 'fifth_place',
   third_place: 'third_place', '3·4위전': 'third_place',
 };
 

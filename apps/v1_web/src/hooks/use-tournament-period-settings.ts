@@ -45,7 +45,7 @@ export interface TournamentPeriodSettingsResponse {
 
 export type TournamentPeriodPhase =
   | 'group' | 'round64' | 'round32' | 'round16' | 'round12'
-  | 'quarter' | 'semi' | 'final' | 'third_place';
+  | 'quarter' | 'semi' | 'final' | 'third_place' | 'fifth_place';
 
 /** 경기 하나의 경기 시간 — 지금 쓰는 값과, 따로 정하지 않았다면 이어받을 위 설정. */
 export interface TournamentMatchPeriodsResponse {

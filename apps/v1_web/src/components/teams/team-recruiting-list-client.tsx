@@ -15,9 +15,6 @@ import type { V1RecruitingSort, V1Sport } from '@/types/api';
 import { RECRUITING_LIST_HREF, RecruitingTeamCard, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 
 const LOCATION_SETTINGS_HREF = '/my/settings/location';
-/** /teams 가로 줄의 '전체 보기'가 종목을 싣고 왔다는 표시. 사용자가 고른 조건이 아니라 필터 수에 세지 않는다. */
-export const RECRUITING_VIA_TEAMS = 'teams';
-
 const SORT_OPTIONS: ReadonlyArray<{ value: V1RecruitingSort; label: string }> = [
   { value: 'my_position', label: '추천 먼저' },
   { value: 'ending_soon', label: '마감 임박' },
@@ -31,7 +28,6 @@ type MasterRegion = { id: string; name: string; parentId: string | null };
 
 export type RecruitingListState = {
   sportId?: string;
-  via?: string;
   regionId?: string;
   positions: string[];
   deadline?: 'within_7_days';
@@ -43,7 +39,6 @@ export function readRecruitingListState(params: URLSearchParams): RecruitingList
   const sort = params.get('sort');
   return {
     sportId: params.get('sportId') || undefined,
-    via: params.get('via') || undefined,
     regionId: params.get('regionId') || undefined,
     positions: (params.get('positions') ?? '').split(',').map((code) => code.trim()).filter(Boolean),
     deadline: params.get('deadline') === 'within_7_days' ? 'within_7_days' : undefined,
@@ -52,10 +47,10 @@ export function readRecruitingListState(params: URLSearchParams): RecruitingList
   };
 }
 
-/** 필터 버튼의 숫자 — 사용자가 고른 조건만 센다. 팀 목록에서 싣고 온 종목·정렬은 세지 않는다. */
+/** 필터 버튼의 숫자 — 사용자가 고른 조건만 센다. 정렬은 세지 않는다. */
 export function countRecruitingFilters(state: RecruitingListState) {
   return [
-    state.sportId && state.via !== RECRUITING_VIA_TEAMS,
+    state.sportId,
     state.regionId,
     state.positions.length > 0,
     state.deadline,
@@ -142,7 +137,7 @@ export function TeamRecruitingListPageClient() {
   const filterCount = countRecruitingFilters(state);
   const summary = recruitingConditionSummary(state, sports.data ?? [], regions.data ?? []);
   const filterHref = buildRecruitingHref(params, { filter: '1' });
-  const resetHref = buildRecruitingHref(params, { sportId: null, via: null, regionId: null, positions: null, deadline: null, filter: null });
+  const resetHref = buildRecruitingHref(params, { sportId: null, regionId: null, positions: null, deadline: null, filter: null });
   const loading = prefsLoading || query.isPending;
   const showRecommendedNote = state.sort === 'my_position' && cards.some((card) => card.myPosition);
 
@@ -232,7 +227,7 @@ export function TeamRecruitingListPageClient() {
           regions={regions.data ?? []}
           myRegion={myRegion}
           total={total}
-          resetHref={buildRecruitingHref(params, { sportId: null, via: null, regionId: null, positions: null, deadline: null, filter: '1' })}
+          resetHref={buildRecruitingHref(params, { sportId: null, regionId: null, positions: null, deadline: null, filter: '1' })}
         />
       ) : null}
     </>
@@ -265,10 +260,10 @@ function RecruitingFilterSheet({ params, state, sports, regions, myRegion, total
   const regionNotice = myRegion.status === 'ready'
     ? { text: `설정한 활동 지역(${myRegion.savedName})을 시/도 단위로 보여 줘요`, link: { label: '바꾸기', href: LOCATION_SETTINGS_HREF } }
     : undefined; // 미설정 안내는 두지 않는다(2026-12). 이 화면엔 목록 머리 안내 줄도 없어 설정 링크는 팀 목록·설정 화면에서만 닿는다.
-  // 종목을 바꾸면 그 종목에 없는 포지션이 남지 않게 포지션을 비운다. 사용자가 고른 종목이라 via 표시도 뗀다.
+  // 종목을 바꾸면 그 종목에 없는 포지션이 남지 않게 포지션을 비운다.
   const sportOptions = [
-    { label: '전체', value: 'all', href: href({ sportId: null, via: null, positions: null }), active: !state.sportId },
-    ...sports.map((item) => ({ label: item.name, value: item.id, href: href({ sportId: item.id, via: null, positions: null }), active: state.sportId === item.id })),
+    { label: '전체', value: 'all', href: href({ sportId: null, positions: null }), active: !state.sportId },
+    ...sports.map((item) => ({ label: item.name, value: item.id, href: href({ sportId: item.id, positions: null }), active: state.sportId === item.id })),
   ];
 
   return (

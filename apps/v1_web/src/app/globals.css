@@ -14967,7 +14967,8 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
 .tm-team-records-filter-reset:focus-visible,
 .tm-team-records-season-row:focus-visible,
 .tm-team-records-season-more:focus-visible,
-.tm-hof-col:focus-visible {
+.tm-hof-strip:focus-visible,
+.tm-hof-all:focus-visible {
   outline: 2px solid var(--blue500);
   outline-offset: 2px;
 }
@@ -15228,7 +15229,7 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   text-decoration: none;
 }
 
-/* 명예의 전당 — 득점왕·도움왕·철강왕 세 칸('색 머리띠'). 칸 전체가 전체 순위 시트를 여는 버튼이다. */
+/* 명예의 전당 — 득점왕·도움왕·참석 기록 시상대 카드. 옆으로 넘겨 보고, 넓은 화면에서는 세 장이 나란히 선다. */
 .tm-hof-section-head {
   display: flex;
   align-items: baseline;
@@ -15255,66 +15256,83 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   white-space: nowrap;
 }
 
-.tm-hof-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.tm-hof-strip {
+  display: flex;
   gap: var(--spacing-2);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
-.tm-hof-col {
+.tm-hof-card {
+  flex: none;
+  width: calc(100% - 24px);
   min-width: 0;
-  width: 100%;
   display: flex;
   flex-direction: column;
-  padding: 0 0 var(--spacing-3);
   overflow: hidden;
   border: 1px solid var(--grey200);
   border-radius: var(--radius-container);
   background: var(--card-surface);
-  font: inherit;
-  color: inherit;
-  text-align: center;
-  cursor: pointer;
-  transition: transform 120ms ease;
+  scroll-snap-align: start;
 }
 
-.tm-hof-col:active {
-  transform: scale(0.98);
+.tm-hof-card:last-child {
+  scroll-snap-align: end;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tm-hof-col { transition: none; }
-  .tm-hof-col:active { transform: none; }
-}
+.tm-hof-card-gold { --hof-bg: var(--yellow50); --hof-fg: var(--yellow700); }
+.tm-hof-card-blue { --hof-bg: var(--blue50); --hof-fg: var(--blue700); }
+.tm-hof-card-green { --hof-bg: var(--green50); --hof-fg: var(--green700); }
 
 .tm-hof-head {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-1);
-  padding: var(--spacing-2) var(--spacing-1);
+  margin: 0;
+  padding: var(--spacing-3);
+  background: var(--hof-bg);
+  color: var(--hof-fg);
   font-size: var(--font-size-body-sm);
   font-weight: 700;
-  white-space: nowrap;
+  text-align: center;
 }
 
-.tm-hof-col-gold .tm-hof-head { background: var(--yellow50); color: var(--yellow700); }
-.tm-hof-col-blue .tm-hof-head { background: var(--blue50); color: var(--blue700); }
-.tm-hof-col-green .tm-hof-head { background: var(--green50); color: var(--green700); }
+.tm-hof-stage {
+  padding: var(--spacing-4) var(--spacing-3) 0;
+  background: linear-gradient(var(--hof-bg), var(--card-surface));
+}
 
-.tm-hof-top {
+.tm-hof-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-hof-step {
+  --hof-medal: var(--grey300);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  margin: var(--spacing-4) var(--spacing-2) var(--spacing-3);
-  min-width: 0;
+  gap: 2px;
+  text-align: center;
 }
 
-.tm-hof-avatar-wrap {
-  position: relative;
-  display: inline-flex;
-  margin-bottom: 4px;
+.tm-hof-place-1 { order: 2; }
+.tm-hof-place-2 { order: 1; }
+.tm-hof-place-3 { order: 3; }
+
+/* 금·은·동 — 시상식(.tm-medal-*)과 같은 색. */
+.tm-hof-medal-1 { --hof-medal: #f0b429; }
+.tm-hof-medal-2 { --hof-medal: #98a2ae; }
+.tm-hof-medal-3 { --hof-medal: #c07a3d; }
+
+.tm-hof-crown {
+  height: 22px;
+  color: #f0b429;
 }
 
 .tm-hof-avatar {
@@ -15325,7 +15343,7 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   font-weight: 800;
 }
 
-.tm-hof-avatar-lg { width: 52px; height: 52px; font-size: 21px; }
+.tm-hof-avatar-lg { width: 46px; height: 46px; font-size: 18px; }
 .tm-hof-avatar-sm { width: 36px; height: 36px; font-size: 14px; }
 .tm-hof-avatar-blue { background: var(--blue50); color: var(--blue700); }
 .tm-hof-avatar-green { background: var(--green50); color: var(--green700); }
@@ -15340,57 +15358,66 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   color: var(--text-caption);
 }
 
-/* 1위 메달 — 시상식(.tm-medal-gold)과 같은 금색. 숫자는 금색 위 대비를 위해 어두운 글씨. */
-.tm-hof-medal {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border: 2px solid var(--card-surface);
-  border-radius: var(--radius-circle);
-  background: #f0b429;
-  color: var(--static-ink);
-  font-size: var(--font-size-caption);
-  font-weight: 800;
+.tm-hof-step .tm-hof-avatar {
+  box-sizing: border-box;
+  margin-bottom: 4px;
+  border: 3px solid var(--hof-medal);
+}
+
+.tm-hof-step.tm-hof-place-1 .tm-hof-avatar { width: 66px; height: 66px; font-size: 26px; }
+.tm-hof-step-empty .tm-hof-avatar { border: 2px dashed var(--grey300); background: var(--card-surface); }
+
+.tm-hof-name-line {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .tm-hof-name {
   max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-body-sm);
   font-weight: 700;
   color: var(--text-strong);
 }
 
-.tm-hof-name-empty {
-  color: var(--text-muted);
+.tm-hof-place-1 .tm-hof-name {
+  font-size: var(--font-size-body);
+  font-weight: 800;
 }
 
-.tm-hof-need,
-.tm-hof-also {
-  font-size: var(--font-size-caption);
+.tm-hof-name-empty {
   color: var(--text-caption);
 }
 
-.tm-hof-also {
-  margin-top: -2px;
-  font-weight: 600;
-  color: var(--text-muted);
+.tm-hof-me {
+  flex: none;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: var(--radius-circle);
+  background: var(--blue50);
+  color: var(--blue700);
+  font-size: var(--font-size-micro);
+  font-weight: 800;
 }
 
 .tm-hof-value {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 800;
   line-height: 1.2;
   color: var(--text-strong);
 }
 
+.tm-hof-place-1 .tm-hof-value {
+  font-size: 26px;
+}
+
 .tm-hof-value small,
+.tm-hof-row b small,
 .tm-rank-sheet-value small {
   margin-left: 1px;
   font-size: var(--font-size-caption);
@@ -15398,26 +15425,74 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   color: var(--text-muted);
 }
 
-.tm-hof-rest {
+.tm-hof-block {
+  width: 100%;
+  height: 40px;
+  margin-top: 8px;
+  display: grid;
+  place-items: center;
+  border-top: 4px solid var(--hof-medal);
+  border-radius: var(--radius-field) var(--radius-field) 0 0;
+  background: color-mix(in srgb, var(--hof-medal) 28%, var(--card-surface));
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--text-strong);
+  transform-origin: bottom;
+  animation: tm-hof-rise 0.35s ease-out both;
+}
+
+.tm-hof-medal-1 .tm-hof-block { height: 76px; font-size: 34px; }
+.tm-hof-medal-2 .tm-hof-block { height: 54px; }
+
+@keyframes tm-hof-rise {
+  from { transform: scaleY(0.3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-hof-block { animation: none; }
+}
+
+.tm-hof-rows {
+  margin: 0;
+  padding: 0 var(--spacing-3) var(--spacing-1);
+  border-top: 1px solid var(--grey200);
+  list-style: none;
+}
+
+.tm-hof-row {
   display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1);
-  margin: auto var(--spacing-2) 0;
-  padding-top: 8px;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: 40px;
+  font-size: var(--font-size-body-sm);
+  color: var(--text-strong);
+}
+
+.tm-hof-row + .tm-hof-row {
   border-top: 1px solid var(--grey100);
 }
 
-.tm-hof-rest-row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-1);
-  min-width: 0;
-  font-size: var(--font-size-caption);
-  color: var(--text-strong);
-  text-align: left;
+.tm-hof-row.is-me {
+  margin-top: 4px;
+  padding: 0 var(--spacing-2);
+  border-top: 0;
+  border-radius: var(--radius-control);
+  background: var(--blue50);
+  font-weight: 700;
 }
 
-.tm-hof-rest-name {
+/* 내 기록이 아직 없는 줄 — 안내 문구가 길어 세 장이 나란한 폭에서도 잘리지 않게 작게 둔다. */
+.tm-hof-row.is-missing .tm-hof-row-name {
+  flex: 1 0 auto;
+}
+
+.tm-hof-row.is-missing b {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tm-hof-row-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -15425,9 +15500,52 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   white-space: nowrap;
 }
 
-.tm-hof-rest-row b {
+.tm-hof-empty {
+  margin: 0;
+  padding: var(--spacing-3);
+  border-top: 1px solid var(--grey200);
+  text-align: center;
+  font-size: var(--font-size-body-sm);
+  color: var(--text-muted);
+}
+
+.tm-hof-all {
+  min-height: 48px;
+  width: 100%;
+  margin-top: auto;
+  border: 0;
+  border-top: 1px solid var(--grey200);
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-body-sm);
   font-weight: 700;
   color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tm-hof-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: var(--spacing-3);
+}
+
+.tm-hof-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  background: var(--grey300);
+}
+
+.tm-hof-dots span.is-on {
+  width: 18px;
+  background: var(--grey600);
+}
+
+@media (min-width: 768px) {
+  .tm-hof-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .tm-hof-card { width: auto; }
+  .tm-hof-dots { display: none; }
 }
 
 /* 순위 동그라미 — 1·2·3위는 시상식(.tm-medal-*)과 같은 금·은·동. 숫자는 어두운 글씨라 세 색 모두 4.5:1 을 넘는다. */
@@ -15446,18 +15564,6 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
 .tm-hof-rank-1 { background: #f0b429; color: var(--static-ink); }
 .tm-hof-rank-2 { background: #98a2ae; color: var(--static-ink); }
 .tm-hof-rank-3 { background: #c07a3d; color: var(--static-ink); }
-
-.tm-hof-foot {
-  display: block;
-  margin: var(--spacing-3) var(--spacing-2) 0;
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-  color: var(--text-muted);
-}
-
-.tm-hof-rest + .tm-hof-foot {
-  margin-top: 8px;
-}
 
 .tm-hof-note {
   margin: var(--spacing-3) 0 0;

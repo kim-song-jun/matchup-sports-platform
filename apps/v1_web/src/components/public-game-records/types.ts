@@ -548,6 +548,12 @@ export interface TeamPlayerRecordsResponse {
   readonly teamId: string;
   readonly players: readonly TeamPlayerRecordRow[];
   readonly hiddenPlayerCount: number;
+  /** 보는 사람이 활동 팀원일 때만. 참석 기록과 '내 순위'에 쓴다. 옛 서버에는 없어 optional. */
+  readonly member?: {
+    readonly viewerUserId: string;
+    readonly viewerRecordHidden: boolean;
+    readonly attendance: readonly { readonly userId: string; readonly nickname: string | null; readonly profileHref: string; readonly count: number }[];
+  } | null;
 }
 
 export interface PublicUserRecordItem {

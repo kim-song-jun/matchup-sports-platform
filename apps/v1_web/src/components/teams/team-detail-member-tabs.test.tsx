@@ -160,9 +160,9 @@ function player(userId: string, nickname: string, stats: Partial<Record<'appeara
   return { userId, nickname, profileHref: `/users/${userId}`, appearances: 1, goals: 0, assists: 0, yellowCards: 0, redCards: 0, ...stats };
 }
 
-function setPlayers(players: unknown[], hiddenPlayerCount = 0) {
+function setPlayers(players: unknown[], hiddenPlayerCount = 0, member: unknown = null) {
   playerRecordsQuery.current = {
-    data: { teamId: 'team-1', players, hiddenPlayerCount },
+    data: { teamId: 'team-1', players, hiddenPlayerCount, member },
     isPending: false, isError: false, error: null, refetch: vi.fn(),
   };
 }
@@ -173,6 +173,19 @@ function hallOfFame() {
 
 function column(name: RegExp) {
   return within(hallOfFame()).getByRole('button', { name });
+}
+
+function card(name: string) {
+  return within(hallOfFame()).getByRole('article', { name });
+}
+
+function member(attendance: [string, string, number][], extra: { viewerUserId?: string; viewerRecordHidden?: boolean } = {}) {
+  return {
+    viewerUserId: 'me',
+    viewerRecordHidden: false,
+    ...extra,
+    attendance: attendance.map(([userId, nickname, count]) => ({ userId, nickname, profileHref: `/users/${userId}`, count })),
+  };
 }
 
 describe('기록 탭(2026-12-19) — 필터 한 줄', () => {
@@ -300,79 +313,89 @@ describe('기록 탭(2026-12-19) — 필터 한 줄', () => {
   });
 });
 
-describe('기록 탭(2026-12-19) — 명예의 전당', () => {
-  it('득점왕·도움왕·철강왕 세 칸에 1위를 크게, 2·3위를 아래에 보인다 — 동점은 출전이 적은 선수가 위', () => {
+describe('기록 탭 — 명예의 전당 시상대', () => {
+  const rows = (name: string) => within(card(name)).getAllByRole('listitem').map((row) => row.textContent);
+
+  it('1~3위는 단상에, 4위부터는 줄에 두고 5위 밖인 내 줄을 따로 붙인다 — 동점은 출전이 적은 선수가 위', () => {
     setTeamRecords();
-    setPlayers([
-      player('u-1', '수용1팀원3', { appearances: 6, goals: 2, assists: 1 }),
-      player('u-2', '수용1팀원1', { appearances: 5, goals: 2 }),
-      player('u-3', '수용1팀장', { appearances: 9, goals: 1, assists: 4 }),
-      player('u-4', '수용1팀원2', { appearances: 7 }),
-    ], 2);
+    setPlayers(
+      [
+        player('u-1', '가람', { appearances: 6, goals: 5 }),
+        player('u-2', '나래', { appearances: 5, goals: 5 }),
+        player('u-3', '다온', { goals: 4 }),
+        player('u-4', '라온', { goals: 3 }),
+        player('u-5', '마루', { goals: 2 }),
+        player('me', '나야', { goals: 1 }),
+      ],
+      2,
+      member([]),
+    );
     render(<TeamRecordsTab teamId="team-1" />);
 
-    expect(within(hallOfFame()).getByText('통산')).toBeInTheDocument();
-    const goals = column(/^득점왕 /);
-    expect(goals).toHaveAccessibleName('득점왕 수용1팀원1, 2골. 전체 순위 보기');
-    expect(goals).toHaveTextContent('득점왕수1수용1팀원12골2수용1팀원323수용1팀장1전체 순위');
-    expect(column(/^도움왕 /)).toHaveAccessibleName('도움왕 수용1팀장, 4도움. 전체 순위 보기');
-    expect(column(/^철강왕 /)).toHaveAccessibleName('철강왕 수용1팀장, 9경기. 전체 순위 보기');
-    // 칸 안 이름은 링크가 아니다 — 프로필은 전체 순위 시트에서 연다.
+    expect(rows('득점왕')).toEqual([
+      '1위나나래5골1',
+      '2위가가람5골2',
+      '3위다다온4골3',
+      '4라온3골',
+      '5마루2골',
+      '6나야나1골',
+    ]);
     expect(within(hallOfFame()).queryAllByRole('link')).toHaveLength(0);
     expect(screen.getByText('기록을 공개하지 않은 선수 2명은 순위에서 뺐어요.')).toBeInTheDocument();
+    // 카드를 넘기는 손짓은 팀 상세 탭 전환에서 뺀다.
+    expect(within(hallOfFame()).getByRole('region', { name: /옆으로 넘기기/ })).toHaveAttribute('data-no-tab-swipe');
   });
 
-  it('공동 1위는 "공동"과 "외 N명"으로, 기록이 없는 상은 "아직 없어요"와 오르는 조건으로 보인다', () => {
+  it('참석 기록은 팀원에게 보이고 횟수가 같으면 같은 순위다 — 구분을 고르지 않으면 안내도 없다', () => {
     setTeamRecords();
-    setPlayers([
-      player('u-1', '가람', { appearances: 6, goals: 1 }),
-      player('u-2', '나래', { appearances: 6, goals: 1 }),
-    ]);
+    setPlayers([], 0, member([['u-1', '가람', 7], ['u-2', '나래', 7], ['me', '나야', 3]]));
     render(<TeamRecordsTab teamId="team-1" />);
 
-    expect(column(/^공동 득점왕 /)).toHaveAccessibleName('공동 득점왕 가람 외 1명, 1골. 전체 순위 보기');
-    expect(column(/^공동 득점왕 /)).toHaveTextContent('외 1명');
-    expect(column(/^도움왕 /)).toHaveAccessibleName('도움왕 — 아직 없어요. 전체 순위 보기');
-    expect(column(/^도움왕 /)).toHaveTextContent('1도움이면 올라가요');
+    expect(rows('참석 기록')).toEqual(['1위가가람7회1', '1위나나래7회1', '3위나나야나3회3']);
+    expect(within(hallOfFame()).queryByText(/구분과 상관없이/)).toBeNull();
   });
 
-  it('칸을 누르면 그 상의 전체 순위 시트가 열리고, [득점·도움·출전]으로 기준을 바꾼다 — 경고·퇴장은 보이지 않는다', async () => {
+  it('팀원이 아니면 참석 기록은 잠기고 내 줄이 없다', () => {
+    setTeamRecords();
+    setPlayers([player('u-1', '가람', { goals: 1 })]);
+    render(<TeamRecordsTab teamId="team-1" />);
+
+    expect(within(card('참석 기록')).getByText('참석 기록은 팀원만 볼 수 있어요.')).toBeInTheDocument();
+    expect(within(card('참석 기록')).queryByRole('button')).toBeNull();
+    expect(within(card('득점왕')).queryByText('나')).toBeNull();
+    expect(within(card('도움왕')).getByText('아직 기록이 없어요. 1도움이면 올라가요.')).toBeInTheDocument();
+  });
+
+  it('기록을 공개하지 않은 내 줄은 득점·도움에서 "기록 비공개"로 알린다', () => {
+    setTeamRecords();
+    setPlayers([player('u-1', '가람', { goals: 1 })], 1, member([], { viewerRecordHidden: true }));
+    render(<TeamRecordsTab teamId="team-1" />);
+
+    expect(within(card('득점왕')).getByText('기록 비공개')).toBeInTheDocument();
+  });
+
+  it('카드의 전체 순위 보기는 그 상의 순위 시트를 연다 — 경고·퇴장은 보이지 않는다', async () => {
     setTeamRecords();
     setPlayers([
       player('u-1', '가람', { appearances: 9, goals: 7, assists: 3, yellowCards: 2, redCards: 1 }),
-      player('u-2', '나래', { appearances: 14, goals: 5, assists: 6 }),
-      player('u-3', '다온', { appearances: 12, goals: 0, assists: 6 }),
+      player('u-2', '나래', { appearances: 14, goals: 0, assists: 6 }),
     ], 1);
     const user = userEvent.setup();
     render(<TeamRecordsTab teamId="team-1" />);
 
-    await user.click(column(/^도움왕 /));
-    const sheet = screen.getByRole('dialog', { name: '전체 순위' });
-    expect(within(sheet).getByText('통산 · 선수 3명')).toBeInTheDocument();
-    expect(within(sheet).getByRole('tab', { name: '도움' })).toHaveAttribute('aria-selected', 'true');
-    let rows = within(within(sheet).getByRole('list', { name: '도움 순위' })).getAllByRole('listitem');
-    // 도움 6 동률 — 출전이 적은 다온이 위(동점 기준, 2026-12-06).
-    expect(rows.map((row) => row.textContent)).toEqual([
-      '1다다온12경기 출전 · 골 06도움',
-      '2나나래14경기 출전 · 골 56도움',
-      '3가가람9경기 출전 · 골 73도움',
+    await user.click(column(/^득점왕 전체 순위/));
+    const sheet = screen.getByRole('dialog', { name: '득점왕 전체 순위' });
+    expect(within(sheet).getByText('통산 · 2명')).toBeInTheDocument();
+    const list = within(sheet).getByRole('list', { name: '득점왕 순위' });
+    expect(within(list).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      '1가가람9경기 출전 · 도움 37골',
+      '–나나래14경기 출전 · 도움 60골',
     ]);
-    expect(within(rows[0]).getByRole('link', { name: '다온' })).toHaveAttribute('href', '/users/u-3');
+    expect(within(list).getByRole('link', { name: '가람' })).toHaveAttribute('href', '/users/u-1');
     expect(within(sheet).queryByText(/경고|퇴장|🟨|🟥/)).toBeNull();
-    expect(within(sheet).getByText('기록을 공개하지 않은 선수 1명은 순위에서 뺐어요.')).toBeInTheDocument();
-
-    await user.click(within(sheet).getByRole('tab', { name: '득점' }));
-    rows = within(within(sheet).getByRole('list', { name: '득점 순위' })).getAllByRole('listitem');
-    // 골이 0 인 선수는 순위 대신 '–'로 아래에 둔다.
-    // 앞 글자는 순위 · 이름 첫 글자 동그라미 · 이름 순이다.
-    expect(rows.map((row) => row.textContent?.slice(0, 4))).toEqual(['1가가람', '2나나래', '–다다온']);
-
-    await user.click(within(sheet).getByRole('tab', { name: '출전' }));
-    rows = within(within(sheet).getByRole('list', { name: '출전 순위' })).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('1나나래골 5 · 도움 614경기');
 
     await user.click(within(sheet).getByRole('button', { name: '닫기' }));
-    expect(screen.queryByRole('dialog', { name: '전체 순위' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('선수 기록을 불러오지 못하면 명예의 전당 자리에서 다시 시도할 수 있다', async () => {

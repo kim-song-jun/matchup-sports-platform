@@ -87,8 +87,8 @@ describe('groupScheduleEntries', () => {
 
     expect(phases.map((phase) => phase.label)).toEqual(['조별리그', '결선']);
     expect(phases[0].groups.map((group) => group.label)).toEqual(['A조', 'B조']);
-    // 결선은 4강(3,4) → 결승(5) → 3·4위전(6) 순 — 서버 배열 순서(결승이 4강보다 앞)가 아니다.
-    expect(phases[1].groups.map((group) => group.label)).toEqual(['4강', '결승', '3위 결정전']);
+    // 결승의 경기 번호가 더 작아도 순위 결정전 다음에 표시한다.
+    expect(phases[1].groups.map((group) => group.label)).toEqual(['4강', '3위 결정전', '결승']);
     // 같은 그룹 안에서도 fixtureNumber 순
     expect(phases[1].groups[0].entries.map((e) => e.fixtureId)).toEqual(['semi1', 'semi2']);
   });
@@ -125,7 +125,7 @@ describe('groupScheduleEntries', () => {
       entry({ fixtureId: 'third', round: 'third_place', groupName: null, fixtureNumber: 1 }),
     ]);
 
-    expect(phases[0].groups.map((group) => group.label)).toEqual(['4강', '결승', '3·4위전']);
+    expect(phases[0].groups.map((group) => group.label)).toEqual(['4강', '3·4위전', '결승']);
   });
 });
 
@@ -142,4 +142,17 @@ describe('buildScheduleFilters', () => {
 
     expect(buildScheduleFilters(phases, false).map((f) => f.key)).toEqual(['all', 'knockout']);
   });
+});
+
+it('KUFF 결선은 시간 배정 여부와 관계없이 4강, 5·6위전, 3·4위전, 결승 순으로 표시한다', () => {
+  const matches = [
+    entry({ fixtureId: 'final', round: 'final', groupName: '결승', fixtureNumber: 11, scheduledAt: '2026-12-27T16:30:00+09:00' }),
+    entry({ fixtureId: 'third', round: 'third_place', groupName: '3위 결정전', fixtureNumber: 10, scheduledAt: '2026-12-27T16:00:00+09:00' }),
+    entry({ fixtureId: 'fifth', round: 'fifth_place', groupName: '5·6위전', fixtureNumber: 9, scheduledAt: '2026-12-27T15:30:00+09:00' }),
+    entry({ fixtureId: 'semi2', round: 'semi', groupName: '4강', fixtureNumber: 8, scheduledAt: '2026-12-27T15:00:00+09:00' }),
+    entry({ fixtureId: 'semi1', round: 'semi', groupName: '4강', fixtureNumber: 7, scheduledAt: '2026-12-27T14:30:00+09:00' }),
+  ];
+  const expected = ['4강', '5·6위전', '3위 결정전', '결승'];
+  expect(groupScheduleEntries(matches)[0].groups.map(group => group.label)).toEqual(expected);
+  expect(groupUnscheduledEntries(matches.map(match => ({ ...match, scheduledAt: null }))).map(group => group.label)).toEqual(expected);
 });

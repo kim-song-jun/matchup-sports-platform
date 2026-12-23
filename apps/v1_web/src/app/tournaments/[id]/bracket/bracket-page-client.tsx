@@ -42,6 +42,7 @@ import {
   toStandingsRows as publicStandingsToRows,
 } from '@/components/public-game-records/schedule-content';
 import { bracketIntroLine, competitionFormatLabel, isLeagueCompetition } from '@/lib/competition-kind';
+import { compareTournamentRounds } from '@/lib/tournament-display-order';
 import { isKnockoutRound, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { hasStoredV1Session } from '@/lib/session-storage';
@@ -564,7 +565,8 @@ function LegacyBracketPageContent({ tournament, scheduleSeed }: { tournament: V1
   const filterFixtures = (track: string | null) => namedFinals && track ? knockoutFixtures.filter(fixture => groups.some(group => group.id === fixture.groupId && group.bracketTrack === track)) : knockoutFixtures;
   const bracketGroups = filterGroups(activeFinalTrack);
   const bracketFixtures = filterFixtures(activeFinalTrack);
-  const knockoutRounds = groupFixturesByRound(bracketFixtures, bracketGroups);
+  const knockoutRounds = groupFixturesByRound(bracketFixtures, bracketGroups)
+    .sort((a, b) => compareTournamentRounds(a.key, b.key));
   function roundFilterLabel(round: (typeof knockoutRounds)[number]): string {
     if (!namedFinals) return round.label;
     const fixtureGroupIds = new Set(round.fixtures.map(fixture => fixture.groupId));

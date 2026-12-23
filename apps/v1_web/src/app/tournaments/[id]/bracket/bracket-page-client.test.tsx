@@ -1038,6 +1038,7 @@ describe('BracketPageContent — 생성된 결선 fixture는 조별리그 중에
     expect(screen.getByRole('region', { name: 'A조 순위' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '결선' }));
     const knockoutFilter = within(screen.getByRole('navigation', { name: '결선 단계 선택' }));
+    expect(knockoutFilter.getAllByRole('button').map(button => button.textContent)).toEqual(['전체', '준결승', '순위 결정전', '최종 결승']);
     expect(within(screen.getByRole('navigation', { name: '대진 단계 이동' })).getByRole('button', { name: '준결승' })).toBeInTheDocument();
     fireEvent.click(knockoutFilter.getByRole('button', { name: '최종 결승' }));
     expect(screen.getByText('결승 참가팀')).toBeInTheDocument();

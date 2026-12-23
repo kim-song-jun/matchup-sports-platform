@@ -40,6 +40,7 @@ import {
   scoreboardKindOf,
   sideCardCounts,
   sideName,
+  pairTeamFitEm,
   sideTeamFitEm,
   sideTeamKey,
   standingTeamKey,
@@ -342,6 +343,12 @@ describe('표시 값', () => {
     expect(sideTeamFitEm('서울대학교 공과대학 풋살부', 'FS풋술')).toBeCloseTo(
       teamNameFitEm('서울대학교 공과대학 풋살부'),
     );
+  });
+
+  it('폰 세로 이름 맞춤 폭: 두 팀이 같은 크기를 쓰도록 순서와 상관없이 더 긴 이름을 기준으로 한다', () => {
+    const long = teamNameFitEm('서울대학교 공과대학 풋살부');
+    expect(pairTeamFitEm('FS풋술', '서울대학교 공과대학 풋살부')).toBeCloseTo(long);
+    expect(pairTeamFitEm('서울대학교 공과대학 풋살부', 'FS풋술')).toBeCloseTo(long);
   });
 
   it('순위·골득실·카드 집계 헬퍼: 같은 조 행을 우선 찾고 득실 부호와 카드 수를 정확히 센다', () => {

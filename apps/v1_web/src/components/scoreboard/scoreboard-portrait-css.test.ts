@@ -140,6 +140,46 @@ describe('폰 세로 글자 토큰 — :root 에서 u 로 풀려 있어 u 만 �
   });
 });
 
+describe('폰 세로 위 칸 — 팀 이름은 자기 점수 바로 위에 있다', () => {
+  it('이름 둘은 첫 줄 양쪽에, 점수는 둘째 줄 전체 폭에 놓인다', () => {
+    expect(ruleOf('.teamBox')['grid-row']).toBe('1');
+    expect(ruleOf('.teamBox[data-team-box="home"]')['grid-column']).toBe('1');
+    expect(ruleOf('.teamBox[data-team-box="away"]')['grid-column']).toBe('3');
+    expect(ruleOf('.cScoreCol')['grid-row']).toBe('2');
+    expect(ruleOf('.cScoreCol')['grid-column']).toBe('1 / -1');
+  });
+
+  it('점수의 두 숫자는 이름 칸과 같은 좌우 반칸 가운데에 온다', () => {
+    const columns = 'minmax(0, 1fr) auto minmax(0, 1fr)';
+    expect(ruleOf('.cVs')['grid-template-columns']).toBe(columns);
+    expect(ruleOf('.cScore > .digits')['grid-template-columns']).toBe(columns);
+    expect(ruleOf('.cScore > .digits > .digit')['text-align']).toBe('center');
+  });
+
+  it('두 이름은 같은 크기이고, 길면 자르기 전에 두 줄까지 쓴다', () => {
+    for (const selector of ['.cTeam', '.cTeam[data-side="home"]']) {
+      expect(ruleOf(selector)['font-size'], selector).toContain('--sb-fit-pair-em');
+      expect(ruleOf(selector)['-webkit-line-clamp'], selector).toBe('2');
+      expect(ruleOf(selector)['white-space'], selector).toBe('normal');
+    }
+    expect(sizeAt(ruleOf('.root')['--sb-team-c-min'], 320)).toBeGreaterThanOrEqual(15);
+  });
+
+  it('「골」 칩은 이름 바로 위에 얹히고, 키가 작은 폰에서는 그 자리를 미리 비워 둔다', () => {
+    expect(ruleOf('.teamBox > .teamChip')['inset-block']).toBe('auto 100%');
+    const short = Object.fromEntries(
+      blocksOf(NESTED[0].body).map((rule) => [normalize(rule.header), Object.fromEntries(declarations(rule.body))]),
+    );
+    expect(short[`${SCOPE} .cVs`]['padding-block-start']).toBe('calc(0.75 * var(--sb-u))');
+    expect(short[`${SCOPE} .teamBox > .teamChip`]['padding-block']).toBe('0');
+  });
+
+  it('점수가 없는 경기의 「vs」는 두 이름 사이에 온다', () => {
+    expect(ruleOf('.cScoreNote')['grid-row']).toBe('1');
+    expect(ruleOf('.cScoreNote')['grid-column']).toBe('2');
+  });
+});
+
 describe('폰 세로 터치·표시', () => {
   it('머리의 두 버튼은 가로 TV 와 같은 44px 바닥을 그대로 쓰고, 세로 규칙이 이를 줄이지 않는다', () => {
     for (const selector of ['.fsButton', '.optButton']) {

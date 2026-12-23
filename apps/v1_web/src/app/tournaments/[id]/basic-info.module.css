@@ -1,0 +1,16 @@
+.row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.value {
+  color: var(--text-strong);
+  text-align: right;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

@@ -26,6 +26,7 @@ import {
   fieldOf,
   liveTeamKeysOf,
   nextMatch,
+  pairTeamFitEm,
   rightPanelPages,
   scoreWidthEm,
   scoreboardKindOf,
@@ -172,7 +173,7 @@ function LeftMatch({
         </span>
       </div>
       <div className={styles.cMain}>
-        <div className={styles.cVs}>
+        <div className={styles.cVs} style={{ '--sb-fit-pair-em': pairTeamFitEm(homeName, awayName) } as CSSProperties}>
           <div className={styles.teamBox} data-team-box="home" style={{ '--sb-fit-em': homeFitEm } as CSSProperties}>
             <p className={styles.cTeam} data-side="home">
               {homeName}

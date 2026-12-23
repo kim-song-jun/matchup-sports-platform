@@ -285,6 +285,11 @@ export function sideTeamFitEm(ownName: string, otherName: string): number {
   return Math.max(teamNameFitEm(ownName), teamNameFitEm(otherName) * 0.65);
 }
 
+/** 두 이름을 나란히 두는 폰 세로 진행판에서 두 팀 이름을 같은 크기로 쓰기 위한 폭(em) — 더 긴 이름이 기준이다. */
+export function pairTeamFitEm(homeName: string, awayName: string): number {
+  return Math.max(teamNameFitEm(homeName), teamNameFitEm(awayName));
+}
+
 /**
  * 점수 한 줄(`2 : 1`)이 차지할 폭을 글자 크기의 몇 배로 어림한다 — 숫자 자리마다 0.6, 가운데 구분 0.9(구분 기호와 양옆 틈).
  * 폰 세로의 큰 점수가 두 자리 점수에서 칸 밖으로 나가지 않도록 글자 크기를 줄이는 기준이다.

@@ -2421,7 +2421,7 @@
     --sb-score-c: min(calc(9.333 * var(--sb-u)), 13.3dvh);
     --sb-clock-c: min(calc(3.333 * var(--sb-u)), 4.7dvh);
     --sb-team-c: min(var(--font-size-heading), 3dvh);
-    --sb-team-c-min: var(--font-size-body-lg);
+    --sb-team-c-min: var(--font-size-body);
     --sb-note-c: var(--font-size-body);
     --sb-banner-title: var(--font-size-subhead);
     --sb-banner-score: var(--font-size-heading);
@@ -2547,35 +2547,80 @@
     grid-row: 2;
   }
 
-  /* 위 칸: 팀 이름 · 점수 · 팀 이름을 세로로 쌓는다. 점수는 칸 폭에 맞춰 두 자리 점수에서만 줄어든다 */
+  /* 위 칸: 두 팀 이름을 자기 점수 바로 위에 나란히 둔다. 점수는 칸 폭에 맞춰 두 자리 점수에서만 줄어든다 */
   .page[data-sb-mode="c"] .cMain {
     justify-content: safe center;
   }
 
   .page[data-sb-mode="c"] .cVs {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    gap: calc(0.25 * var(--sb-u));
+    /* 가운데 칸은 점수 대신 나오는 「vs」·「경기 중」 자리다. 점수가 있으면 비어 있고, 틈이 점수의 「:」 폭과 비슷해 이름과 숫자의 가운데가 맞는다 */
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    row-gap: calc(0.5 * var(--sb-u));
+    column-gap: calc(0.11 * var(--sb-score-c));
+    align-items: end;
   }
 
   .page[data-sb-mode="c"] .teamBox {
-    align-self: auto;
-    inline-size: 100%;
+    grid-row: 1;
+    align-content: end;
   }
 
+  .page[data-sb-mode="c"] .teamBox[data-team-box="home"] {
+    grid-column: 1;
+  }
+
+  .page[data-sb-mode="c"] .teamBox[data-team-box="away"] {
+    grid-column: 3;
+  }
+
+  /* 두 이름은 더 긴 쪽에 맞춰 같은 크기로 쓰고, 바닥 크기로도 한 줄에 안 들면 두 줄까지 쓴다 */
   .page[data-sb-mode="c"] .cTeam,
   .page[data-sb-mode="c"] .cTeam[data-side="home"] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: min(var(--sb-team-c), max(var(--sb-team-c-min), calc(100cqw / var(--sb-fit-pair-em, 1))));
     text-align: center;
+    text-wrap: balance;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 
+  /* 「골」 칩은 이름 바로 위 가운데 — 이름과 점수를 가리지 않는다 */
   .page[data-sb-mode="c"] .teamBox > .teamChip {
-    inset-block-start: 50%;
-    translate: 0 -50%;
+    inset-block: auto 100%;
+    inset-inline: 0;
+    inline-size: fit-content;
+    margin-inline: auto;
+  }
+
+  .page[data-sb-mode="c"] .cScoreNote {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: center;
   }
 
   .page[data-sb-mode="c"] .cScoreCol {
+    grid-row: 2;
+    grid-column: 1 / -1;
     inline-size: 100%;
     container-type: inline-size;
+  }
+
+  .page[data-sb-mode="c"] .cScore,
+  .page[data-sb-mode="c"] .cScore > .digits {
+    inline-size: 100%;
+  }
+
+  .page[data-sb-mode="c"] .cScore > .digits {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .page[data-sb-mode="c"] .cScore > .digits > .digit {
+    text-align: center;
   }
 
   .page[data-sb-mode="c"] .cScore {
@@ -2595,6 +2640,16 @@
   @media (max-height: 760px) {
     .page[data-sb-mode="c"] .matchMetaZone .teamMeta {
       display: none;
+    }
+
+    /* 이름 위에 「골」 칩 자리를 남기고 칩도 낮춘다 — 칩이 판 제목에 겹치지 않게 한다 */
+    .page[data-sb-mode="c"] .cVs {
+      padding-block-start: calc(0.75 * var(--sb-u));
+    }
+
+    .page[data-sb-mode="c"] .teamBox > .teamChip {
+      padding-block: 0;
+      font-size: var(--sb-text-xs);
     }
   }
 

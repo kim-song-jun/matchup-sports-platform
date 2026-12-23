@@ -8,7 +8,7 @@
 |---|---|---|---|
 | GET | `/teams/:teamId/internal-matches?limit=` | 팀원 | 최근 경기 목록(`playedAt` 내림차순, 기본 20·최대 50). `hasMore` 로 더 있음을 알린다. |
 | POST | `/teams/:teamId/internal-matches/preview` | 팀장·매니저 | `{ userIds, teamCount(2~4), seed? }` → 자동 편성 미리보기. 저장하지 않는다. 같은 입력·seed 는 같은 결과. |
-| POST | `/teams/:teamId/internal-matches` | 팀장·매니저 | `{ playedAt, sides: [{ userIds }] }` 로 확정. 배열 순서가 1팀·2팀… 이다. 팀 일정(이벤트 `팀 내 경기`)이 함께 만들어지고 뛰는 팀원은 참석으로 남는다(응답은 받지 않는다). 아직 끝나지 않은 시각이면 팀원에게 「자체전 일정이 추가됐어요」 알림이 간다. |
+| POST | `/teams/:teamId/internal-matches` | 팀장·매니저 | `{ playedAt, sides: [{ userIds }] }` 로 확정. 배열 순서가 1팀·2팀… 이다. 팀 일정(이벤트 `팀 내 경기`)이 함께 만들어지고 뛰는 팀원은 참석으로 남는다(응답은 받지 않는다). 아직 끝나지 않은 시각이면 팀원에게 「팀 내 경기 일정이 추가됐어요」 알림이 간다. |
 | GET | `/teams/:teamId/internal-matches/:matchId` | 팀원 | 편성·점수·득점 기록. |
 | PUT | `/teams/:teamId/internal-matches/:matchId/result` | 팀장·매니저 | `{ scores: number[], goals?: [{ sideNumber, scorerUserId, assistUserId? }] }`. 몇 번이든 덮어써서 고칠 수 있다. |
 | POST | `/teams/:teamId/internal-matches/votes` | 팀장·매니저 | 참석 투표 열기. `{ playedAt, rsvpDeadlineAt }`(마감은 시작보다 앞·지금보다 뒤). 팀 일정(이벤트 `팀 내 경기`)이 함께 만들어져 팀원에게 새 일정 알림이 가고, 마감 3시간 전 자동 리마인더가 예약된다. 팀 수는 묻지 않는다. |

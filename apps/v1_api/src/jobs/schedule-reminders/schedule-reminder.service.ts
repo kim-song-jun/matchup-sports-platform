@@ -319,7 +319,7 @@ export class ScheduleReminderService {
       : { team: schedule.teamName, title: schedule.title, when };
     const event = scheduleNotice(type, schedule.teamId, schedule.id, vars);
     if (directMatchId !== undefined) {
-      event.title = '자체전 일정이 추가됐어요';
+      event.title = '팀 내 경기 일정이 추가됐어요';
       event.body = `"${schedule.teamName}" · ${when}. 팀 편성을 확인해 주세요.`;
       event.deepLink = `/teams/${schedule.teamId}/internal-matches/${directMatchId}`;
     }

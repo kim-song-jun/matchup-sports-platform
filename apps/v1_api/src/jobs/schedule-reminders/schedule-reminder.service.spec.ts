@@ -844,7 +844,7 @@ describe('ScheduleReminderService', () => {
       expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
-    it('바로 짠 자체전은 참석을 묻지 않고 편성 화면으로 가는 알림을 보낸다', async () => {
+    it('바로 짠 팀 내 경기는 참석을 묻지 않고 편성 화면으로 가는 알림을 보낸다', async () => {
       const tx = noticeTx({ members: ['owner', 'm1'] });
       const claim = noticeClaim('SCHEDULE_CREATED_NOTIFICATION');
       await new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never).scheduleCreatedNotificationHandler(
@@ -853,7 +853,7 @@ describe('ScheduleReminderService', () => {
       );
 
       expect(sentRows(tx)[0]).toMatchObject({
-        title: '자체전 일정이 추가됐어요',
+        title: '팀 내 경기 일정이 추가됐어요',
         body: '"마포 FC" · 6/16 (화) 19:00. 팀 편성을 확인해 주세요.',
         deepLink: '/teams/t1/internal-matches/im-1',
       });

@@ -20,14 +20,18 @@ export type WebAddress = {
 };
 
 const ADDRESS = /https?:\/\/(?:(?![<>"'`])[\x21-\x7e])+|(^|[^\w@.\-/:%])((?:www\.|alpha\.)?teameet\.co\.kr(?![\w@-]|\.[\w-])(?::\d{1,5})?(?:[/?#](?:(?![<>"'`])[\x21-\x7e])*)?)/gi;
-const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/;
+function trimTrailingPunctuation(candidate: string): string {
+  let end = candidate.length;
+  while (end > 0 && '.,;:!?)]'.includes(candidate.charAt(end - 1))) end--;
+  return candidate.slice(0, end);
+}
 
 export function findWebAddresses(text: string): WebAddress[] {
   return [...text.matchAll(ADDRESS)].map((match) => {
     const bare = match[2] !== undefined;
     return {
       start: match.index + (bare ? match[1].length : 0),
-      text: (bare ? match[2] : match[0]).replace(TRAILING_PUNCTUATION, ''),
+      text: trimTrailingPunctuation(bare ? match[2] : match[0]),
       bare,
     };
   });

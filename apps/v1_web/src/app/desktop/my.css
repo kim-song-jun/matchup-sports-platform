@@ -106,13 +106,13 @@
   /* Desktop page heading: use the shared .tm-desktop-page-head + .tm-desktop-back
      primitives from _shell.css. JSX already uses those class names directly. */
 
-  /* 마이 첫 화면: 윗줄은 [프로필·바로가기·설정 | 지금 처리할 것], 아랫줄은 월 달력이 두 열을 다 쓴다. */
+  /* 마이 첫 화면: 윗줄은 [프로필·바로가기·설정 | 알림], 아랫줄은 월 달력이 두 열을 다 쓴다. */
   .tm-my-home-shell .tm-my-desktop-layout {
     grid-template-columns: 380px minmax(0, 1fr);
     gap: 28px 40px;
   }
 
-  /* 높이는 「지금 처리할 것」 제목 32px + 세 줄(56px)과 구분선 — 설정 버튼 아래가 셋째 줄 아래와 맞는다. */
+  /* 높이는 「알림」 제목 32px + 세 줄(56px)과 구분선 — 설정 버튼 아래가 셋째 줄 아래와 맞는다. */
   .tm-my-home-shell .tm-my-desktop-sidebar {
     display: flex;
     flex-direction: column;

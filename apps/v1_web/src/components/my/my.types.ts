@@ -35,7 +35,7 @@ export type MyHomeViewModel = {
   hasNewNotification?: boolean;
   /**
    * 휴대폰 본인인증 완료 여부. 아직 모를 때(로딩)는 undefined 로 두어 경고를 깜빡이지 않게 한다.
-   * false 일 때만 「지금 처리할 것」에 인증 줄을 띄운다.
+   * false 일 때만 「알림」에 인증 줄을 띄운다.
    */
   phoneVerified?: boolean;
   /** 이메일 인증 권유 배너 대상 계정의 id. 대상이 아니거나 아직 모를 때는 undefined. */

@@ -18,7 +18,7 @@ export function AnswerButtons({ teamId, schedule, title, compact }: {
   teamId: string;
   schedule: V1TeamScheduleListItem;
   title: string;
-  /** 마이 「지금 처리할 것」 — 질문 상자 없이 줄 오른쪽에 [불참][참석] 두 버튼만(2026-12-11 마이 B안). */
+  /** 마이 「알림」 — 질문 상자 없이 줄 오른쪽에 [불참][참석] 두 버튼만(2026-12-11 마이 B안). */
   compact?: boolean;
 }) {
   const mutation = useV1SetMyScheduleAttendance(teamId, schedule.id);

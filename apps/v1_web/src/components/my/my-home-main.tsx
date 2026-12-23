@@ -4,7 +4,7 @@ import { MyScheduleCalendarCard } from './my-schedule-calendar-card';
 import { MyTodoSection, useMyTodoSources } from './my-todo-section';
 
 /**
- * 「지금 처리할 것」과 「내 일정」을 한 번에 드러낸다. 처리할 것은 조회 셋(일정·초대·후기)이 따로 도착하며 줄이 늘고,
+ * 「알림」과 「내 일정」을 한 번에 드러낸다. 처리할 것은 조회 셋(일정·초대·후기)이 따로 도착하며 줄이 늘고,
  * 그때마다 아래 일정 카드가 밀린다 — 셋이 다 끝나기 전에는 스켈레톤 하나만 두고, 끝나면 둘을 같이 그린다.
  * 일정 카드는 기다리는 동안에도 마운트해 조회를 먼저 시작해 둔다(그리기만 미룬다).
  */

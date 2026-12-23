@@ -4,6 +4,7 @@ import { useV1AuthMe, useV1Settings } from '@/hooks/use-v1-app-shell';
 import { SettingsPageView } from './settings-page-view';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { settingsModel } from './my.view-model';
+import { formatPhone } from '@/shared/lib/format-phone';
 
 function formatLoginMethods(providers: string[]) {
   if (providers.length === 0) return '확인 안 됨';
@@ -48,7 +49,7 @@ export function SettingsPageClient() {
     ? {
         loginMethod: formatLoginMethods(settings.data.account.providers),
         email: formatAccountEmail(settings.data.account.email, settings.data.account.providers),
-        phone: settings.data.account.phone ?? '등록 안 됨',
+        phone: settings.data.account.phone ? formatPhone(settings.data.account.phone) : '등록 안 됨',
         phoneVerified: authMe.data?.verification?.phoneVerified,
         password: formatPasswordAvailability(settings.data.account.hasPassword, settings.data.account.providers),
         canRequestPasswordChange: Boolean(settings.data.account.hasPassword),

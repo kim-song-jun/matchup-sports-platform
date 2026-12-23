@@ -132,10 +132,12 @@ export async function enqueueScheduleChangedNotice(
     version: number;
     previous: { startAt: Date; endAt: Date; rsvpDeadlineAt: Date | null };
     next: { startAt: Date; endAt: Date; rsvpDeadlineAt: Date | null };
+    placeChanged?: boolean;
   },
 ): Promise<void> {
   const { previous, next } = input;
   if (
+    !input.placeChanged &&
     sameInstant(previous.startAt, next.startAt) &&
     sameInstant(previous.endAt, next.endAt) &&
     sameNullableInstant(previous.rsvpDeadlineAt, next.rsvpDeadlineAt)
@@ -143,11 +145,14 @@ export async function enqueueScheduleChangedNotice(
     return;
   }
   if (next.endAt.getTime() <= Date.now()) return;
-  const unsent = await tx.v1OutboxEvent.findFirst({
+  const unsentRows = await tx.v1OutboxEvent.findMany({
     where: { aggregateId: input.scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE, status: { in: SCHEDULE_CHANGE_UNSENT_STATUSES } },
     orderBy: { createdAt: 'asc' },
     select: { payload: true },
   });
+  const unsent = unsentRows[0] ?? null;
+  // 앞선 행은 워커가 건너뛰니, 그중 하나라도 장소를 바꿨으면 이번 행이 이어받는다.
+  const placeChanged = input.placeChanged === true || unsentRows.some((row) => (row.payload as { placeChanged?: unknown } | null)?.placeChanged === true);
   const unsentPrevious = unsent === null ? null : announcedPrevious(unsent.payload);
   // 앞선 행이 마감을 건드리지 않았으면 그 뒤로 마감은 그대로이니 지금 수정 전 마감이 곧 알리기 전 마감이다.
   const announced = {
@@ -156,7 +161,7 @@ export async function enqueueScheduleChangedNotice(
     rsvpDeadlineAt: unsentPrevious === null || unsentPrevious.rsvpDeadlineAt === undefined ? previous.rsvpDeadlineAt : unsentPrevious.rsvpDeadlineAt,
   };
   const deadlineChanged = !sameNullableInstant(announced.rsvpDeadlineAt, next.rsvpDeadlineAt);
-  if (sameInstant(announced.startAt, next.startAt) && sameInstant(announced.endAt, next.endAt) && !deadlineChanged) return;
+  if (!placeChanged && sameInstant(announced.startAt, next.startAt) && sameInstant(announced.endAt, next.endAt) && !deadlineChanged) return;
   await tx.v1OutboxEvent.createMany({
     data: [
       {
@@ -172,6 +177,7 @@ export async function enqueueScheduleChangedNotice(
           previousEndAt: announced.endAt.toISOString(),
           startAt: next.startAt.toISOString(),
           endAt: next.endAt.toISOString(),
+          ...(placeChanged ? { placeChanged } : {}),
           ...(deadlineChanged
             ? {
                 previousRsvpDeadlineAt: announced.rsvpDeadlineAt === null ? null : announced.rsvpDeadlineAt.toISOString(),

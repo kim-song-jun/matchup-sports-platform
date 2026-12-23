@@ -183,6 +183,8 @@ export class CalendarFeedService {
       id: string;
       teamId: string;
       teamMatchId: string | null;
+      placeName: string | null;
+      placeAddress: string | null;
       title: string;
       type: V1ScheduleType;
       startAt: Date;
@@ -217,7 +219,10 @@ export class CalendarFeedService {
         endAt: schedule.endAt,
         updatedAt: schedule.updatedAt,
         sequence: schedule.version,
-        location: schedule.teamMatchId === null ? null : (placeByMatch.get(schedule.teamMatchId) ?? null),
+        location:
+          schedule.teamMatchId === null
+            ? [schedule.placeName, schedule.placeAddress].filter(Boolean).join(' ') || null
+            : (placeByMatch.get(schedule.teamMatchId) ?? null),
         description: lines.join('\n'),
         url,
         cancelled,

@@ -223,6 +223,8 @@ describe('캘린더 구독 주소 HTTP/DB 계약', () => {
     expect(res.headers['content-disposition']).toContain('attachment');
     expect(res.text).toContain(`SUMMARY:팀하나 훈련-${tag}`);
     expect(res.text.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    await db.v1TeamSchedule.update({ where: { id: sched.training }, data: { placeName: '상암 보조구장' } });
+    expect((await as(userB).get(path).expect(200)).text).toContain('LOCATION:상암 보조구장');
     await as(userC).get(path).expect(404);
     await request(app.getHttpServer()).get(`/api/v1${path}`).expect(401);
   });

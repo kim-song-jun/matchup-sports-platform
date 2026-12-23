@@ -137,7 +137,7 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
     expect(row.availableAt.getTime()).toBeGreaterThan(Date.now() + 30_000);
 
     await runOutbox(row.businessKey, (claim, tx) => handlers.scheduleChangedNotificationHandler(claim, tx));
-    const notices = await noticesFor(created.id, '일정 시간이 바뀌었어요');
+    const notices = await noticesFor(created.id, '일정이 바뀌었어요');
     expect(notices.map((notice) => notice.recipientUserId).sort()).toEqual([ids.manager, ids.going].sort());
     expect(notices[0].body).toContain('"마포 FC" · 목요 풋살 연습 · ');
     expect(notices[0].body).toContain(' → ');
@@ -145,7 +145,7 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
 
     // 같은 outbox 행을 다시 처리해도(재시도) 알림이 늘지 않는다.
     await runOutbox(row.businessKey, (claim, tx) => handlers.scheduleChangedNotificationHandler(claim, tx));
-    expect(await noticesFor(created.id, '일정 시간이 바뀌었어요')).toHaveLength(2);
+    expect(await noticesFor(created.id, '일정이 바뀌었어요')).toHaveLength(2);
 
     // 이미 끝난 시각으로 바꾸면 알리지 않는다.
     const pastStart = new Date(Date.now() - 2 * DAY);
@@ -184,7 +184,7 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
       endAt: endAt.toISOString(),
     });
     await runOutbox(row.businessKey, (claim, tx) => handlers.scheduleChangedNotificationHandler(claim, tx));
-    const notices = await noticesFor(created.id, '일정 시간이 바뀌었어요');
+    const notices = await noticesFor(created.id, '일정이 바뀌었어요');
     expect(notices.length).toBeGreaterThan(0);
     expect(notices[0].body).toContain('응답 마감 ');
     expect(notices[0].body).not.toContain('종료 ');
@@ -244,10 +244,10 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
       startAt: new Date(chain.startAt.getTime() + 2 * HOUR).toISOString(),
     });
     await deliver(first);
-    expect(await noticesFor(chain.id, '일정 시간이 바뀌었어요')).toHaveLength(0);
+    expect(await noticesFor(chain.id, '일정이 바뀌었어요')).toHaveLength(0);
     await deliver(last);
     // 고친 본인(owner)만 빠지고 팀원 셋이 한 건씩 받는다.
-    expect((await noticesFor(chain.id, '일정 시간이 바뀌었어요')).map((notice) => notice.recipientUserId).sort()).toEqual([ids.manager, ids.going, ids.notGoing].sort());
+    expect((await noticesFor(chain.id, '일정이 바뀌었어요')).map((notice) => notice.recipientUserId).sort()).toEqual([ids.manager, ids.going, ids.notGoing].sort());
 
     // A→B→A: 되돌린 수정은 행을 만들지 않고, 앞선 행은 일정이 이미 처음 시각이라 건너뛴다.
     const reverted = await make('되돌린 수정');
@@ -256,7 +256,7 @@ describe('Task 180 H1 — 일정 생성·취소·시간 변경 알림(outbox →
     const keys = await changedKeys(reverted.id);
     expect(keys).toHaveLength(1);
     await deliver(keys[0]);
-    expect(await noticesFor(reverted.id, '일정 시간이 바뀌었어요')).toHaveLength(0);
+    expect(await noticesFor(reverted.id, '일정이 바뀌었어요')).toHaveLength(0);
   });
 
   it('워커가 이미 집은(PROCESSING) 행도 아직 안 나간 것으로 보고 옛 시각을 이어받는다', async () => {

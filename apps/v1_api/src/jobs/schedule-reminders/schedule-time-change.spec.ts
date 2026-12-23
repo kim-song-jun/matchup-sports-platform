@@ -68,4 +68,12 @@ describe('scheduleTimeChangeText', () => {
       }),
     ).toBe('12/24 (목) 19:00 → 21:00 · 응답 마감 12/23 (수) 12:00 → 18:00');
   });
+
+  it('장소만 바뀌면 장소만, 시각과 함께 바뀌면 둘 다 말한다', () => {
+    expect(scheduleTimeChangeText({ ...SAME_TIMES, placeChanged: true }, '마포 풋살장')).toBe('장소 마포 풋살장');
+    expect(scheduleTimeChangeText({ ...SAME_TIMES, placeChanged: true }, null)).toBe('장소 미정');
+    expect(
+      scheduleTimeChangeText({ ...SAME_TIMES, placeChanged: true, rsvpDeadline: { previous: null, next: at('2026-12-23T12:00:00') } }, '마포 풋살장'),
+    ).toBe('응답 마감 12/23 (수) 12:00 · 장소 마포 풋살장');
+  });
 });

@@ -163,7 +163,7 @@ export class TeamInternalMatchesService {
 
   /**
    * 투표 중인 경기의 시작 시각·응답 마감 고치기. 같은 일정 행을 고치므로 팀원이 이미 낸 응답은 그대로 남고,
-   * 시각이나 마감이 바뀌면 일정 수정과 같은 「일정이 바뀌었어요」 알림이 한 번 나간다(연달아 고치면 한 건으로 합친다).
+   * 시각·마감·장소가 바뀌면 일정 수정과 같은 「일정이 바뀌었어요」 알림이 한 번 나간다(연달아 고치면 한 건으로 합친다).
    * 마감 3시간 전 자동 리마인더는 바뀐 마감 기준으로 다시 예약한다.
    */
   async updateVote(user: V1AuthUser, teamId: string, matchId: string, dto: UpdateInternalMatchVoteDto) {
@@ -201,9 +201,16 @@ export class TeamInternalMatchesService {
       const nextEndAt = new Date(nextStartAt.getTime() + VOTE_SCHEDULE_DURATION_MS);
       const changed =
         nextStartAt.getTime() !== schedule.startAt.getTime() || nextDeadlineAt.getTime() !== schedule.rsvpDeadlineAt?.getTime();
-      // 장소만 바꾸면 「일정이 바뀌었어요」 알림은 보내지 않는다(시각 변경만 알린다 — 훈련 일정과 같다).
+      // 장소만 바꿔도 알린다 — 팀원이 옛 장소로 가지 않게.
+      const placeChanged = place !== undefined && (place.placeName !== schedule.placeName || place.placeAddress !== schedule.placeAddress);
       if (!changed) {
         if (place) await tx.v1TeamSchedule.update({ where: { id: schedule.id }, data: { ...place, version: schedule.version + 1 } });
+        if (placeChanged) {
+          const times = { startAt: schedule.startAt, endAt: schedule.endAt, rsvpDeadlineAt: schedule.rsvpDeadlineAt };
+          await enqueueScheduleChangedNotice(tx, {
+            scheduleId: schedule.id, actorUserId: user.id, version: schedule.version + 1, previous: times, next: times, placeChanged,
+          });
+        }
         return;
       }
 
@@ -220,6 +227,7 @@ export class TeamInternalMatchesService {
         version: nextVersion,
         previous: { startAt: schedule.startAt, endAt: schedule.endAt, rsvpDeadlineAt: schedule.rsvpDeadlineAt },
         next: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextDeadlineAt },
+        placeChanged,
       });
     });
     return this.readDetail(this.prisma, teamId, matchId, user.id, { role: 'manager' });

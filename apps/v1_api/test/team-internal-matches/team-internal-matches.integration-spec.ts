@@ -223,6 +223,27 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
       await as(owner).del(`${base()}/${opened.id}`).expect(200);
     });
 
+    it('장소만 고쳐도 변경 알림이 예약되고, 이어서 시각을 고친 알림이 장소 변경을 이어받는다. 편성 뒤에는 장소 API 로 고친다', async () => {
+      const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(72), rsvpDeadlineAt: inHours(48) }).expect(201)).body.data;
+      const changedRows = () =>
+        db.v1OutboxEvent.findMany({ where: { aggregateId: opened.scheduleId, type: 'SCHEDULE_CHANGED_NOTIFICATION' }, orderBy: { createdAt: 'asc' } });
+      const place = (url: string, placeName: string | null) => as(owner).patch(`${base()}/${opened.id}/${url}`).send({ placeName });
+
+      await place('place', '마포 풋살장').expect(409);
+      await place('vote', '마포 풋살장').expect(200);
+      await place('vote', '마포 풋살장').expect(200); // 같은 장소는 다시 알리지 않는다
+      expect((await changedRows()).map((row) => row.payload)).toEqual([expect.objectContaining({ placeChanged: true })]);
+
+      await as(owner).patch(`${base()}/${opened.id}/vote`).send({ playedAt: inHours(96) }).expect(200);
+      expect((await changedRows())[1].payload).toMatchObject({ placeChanged: true });
+
+      await as(owner).post(`${base()}/${opened.id}/formation`).send({ sides: sidesOf(players.slice(0, 4), 2) }).expect(201);
+      const formed = (await place('place', '상암 풋살장').expect(200)).body.data;
+      expect(formed.place.name).toBe('상암 풋살장');
+      expect((await db.v1TeamSchedule.findUniqueOrThrow({ where: { id: opened.scheduleId } })).placeName).toBe('상암 풋살장');
+      await as(owner).del(`${base()}/${opened.id}`).expect(200);
+    });
+
     it('투표 중에는 결과를 기록할 수 없고(409), 일정 화면에서 바꾸거나 취소할 수도 없다(409)', async () => {
       const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(48), rsvpDeadlineAt: inHours(24) }).expect(201)).body.data;
       const recorded = await as(owner).put(`${base()}/${opened.id}/result`).send({ scores: [1, 0] }).expect(409);

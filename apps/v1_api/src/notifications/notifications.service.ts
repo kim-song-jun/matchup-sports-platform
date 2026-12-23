@@ -717,7 +717,7 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_recruitment_closed: '팀원 모집이 끝났어요',
   team_schedule_created: '새 일정이 올라왔어요',
   team_schedule_cancelled: '일정이 취소됐어요',
-  team_schedule_changed: '일정 시간이 바뀌었어요',
+  team_schedule_changed: '일정이 바뀌었어요',
   inquiry_answered: '문의에 답변이 등록됐어요',
   social_identity_linked: '로그인 수단이 연결됐어요',
   social_identity_unlinked: '로그인 수단이 해제됐어요',

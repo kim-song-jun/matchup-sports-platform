@@ -875,7 +875,7 @@ describe('ScheduleReminderService', () => {
         expect(sentRows(tx)[0]).toMatchObject({
           targetType: 'team',
           targetId: 't1:s1',
-          title: '일정 시간이 바뀌었어요',
+          title: '일정이 바뀌었어요',
           body: '"마포 FC" · 화요일 정기 훈련 · 6/16 (화) 19:00 → 21:00. 참석 여부를 다시 확인해 주세요.',
           deepLink: '/teams/t1/schedules/s1',
         });
@@ -934,7 +934,7 @@ describe('ScheduleReminderService', () => {
           changedClaim('owner', early),
           sent,
         );
-        expect(sent.sendToUser).toHaveBeenCalledWith('m1', expect.objectContaining({ title: '일정 시간이 바뀌었어요' }));
+        expect(sent.sendToUser).toHaveBeenCalledWith('m1', expect.objectContaining({ title: '일정이 바뀌었어요' }));
       });
 
       it('일정 행을 잠근 뒤에 읽는다 — 겹친 수정이 커밋된 뒤의 시각·알림 행으로 판단한다', async () => {

@@ -723,6 +723,8 @@ export type V1PlaceSnapshotPayload = {
   placeProviderId?: string | null;
 };
 
+export type V1SchedulePlacePayload = V1PlaceSnapshotPayload & { placeName?: string | null; placeAddress?: string | null };
+
 /** 대회·대진 경기 payload 가 공유하는 장소 스냅샷(`venue*` 계열). */
 export type V1VenueSnapshotPayload = {
   venueAddress?: string | null;
@@ -1495,6 +1497,8 @@ export type V1TeamScheduleSummary = {
   matchConfirmed: boolean | null;
   goingCount: number;
   waitlistedCount: number;
+  /** 훈련·이벤트의 장소. 없으면 장소 미정. */
+  place?: V1PlaceView | null;
 };
 
 /**
@@ -1567,7 +1571,7 @@ export type V1TeamScheduleMutationResult = {
 // `type` 은 V1ScheduleType 전체가 아니라 MATCH 를 뺀 것이다. 전체를 쓰면 서버가 422
 // (SCHEDULE_MATCH_TYPE_SYSTEM_ONLY)로 거부할 payload 를 프런트가 타입 검사 통과시킨 채
 // 만들어낼 수 있다 — 계약 불일치를 컴파일 시점에 막는다.
-export type V1CreateScheduleDto = {
+export type V1CreateScheduleDto = V1SchedulePlacePayload & {
   title: string;
   type: Exclude<V1ScheduleType, 'MATCH'>;
   startAt: string;
@@ -1578,7 +1582,7 @@ export type V1CreateScheduleDto = {
   visibility?: V1ScheduleVisibility;
 };
 
-export type V1UpdateScheduleDto = {
+export type V1UpdateScheduleDto = V1SchedulePlacePayload & {
   expectedVersion: number;
   title?: string;
   startAt?: string;

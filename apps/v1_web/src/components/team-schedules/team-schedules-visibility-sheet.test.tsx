@@ -103,6 +103,7 @@ describe('일정 만들기 폼 — 공개 범위 바텀시트', () => {
     fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '2026-12-09T19:00' } });
     fireEvent.change(screen.getByLabelText('종료 시각'), { target: { value: '2026-12-09T21:00' } });
     fireEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].body).toMatchObject({ visibility: 'PRIVATE' });
   });

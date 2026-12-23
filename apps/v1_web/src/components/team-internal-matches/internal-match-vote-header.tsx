@@ -7,6 +7,8 @@ import {
   useUpdateInternalMatchVote,
   type InternalMatchDetail,
 } from '@/hooks/use-team-internal-matches';
+import { PLACE_PENDING_MESSAGE, SchedulePlaceField } from '@/components/team-schedules/schedule-place-field';
+import { placeFromView, toSchedulePlacePayload, type PlaceValue } from '@/lib/place';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 
@@ -20,13 +22,20 @@ export function InternalMatchVoteHeader({ teamId, match }: { teamId: string; mat
   const [playedAt, setPlayedAt] = useState('');
   const [deadline, setDeadline] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [place, setPlace] = useState<PlaceValue | null>(null);
+  const [initialPlace, setInitialPlace] = useState<PlaceValue | null>(null);
+  const [placePendingText, setPlacePendingText] = useState('');
 
   const deadlineAt = match.vote?.rsvpDeadlineAt ?? null;
   const initialPlayedAt = isoToKstDatetimeLocal(match.playedAt);
   const initialDeadline = deadlineAt ? isoToKstDatetimeLocal(deadlineAt) : '';
-  const changed = playedAt !== initialPlayedAt || deadline !== initialDeadline;
+  const changed = playedAt !== initialPlayedAt || deadline !== initialDeadline || place !== initialPlace;
 
   function open() {
+    const current = placeFromView(match.place);
+    setPlace(current);
+    setInitialPlace(current);
+    setPlacePendingText('');
     setPlayedAt(initialPlayedAt);
     setDeadline(initialDeadline);
     setError(null);
@@ -40,6 +49,7 @@ export function InternalMatchVoteHeader({ teamId, match }: { teamId: string; mat
     if (!deadlineIso) { setError('참석 응답 마감을 입력해 주세요.'); return; }
     if (Date.parse(startIso) <= Date.now()) { setError('경기 시작이 이미 지났어요. 더 늦은 시각으로 골라 주세요.'); return; }
     if (Date.parse(deadlineIso) >= Date.parse(startIso)) { setError('응답 마감은 경기 시작보다 앞이어야 해요.'); return; }
+    if (!place && placePendingText) { setError(PLACE_PENDING_MESSAGE); return; }
     const deadlineChanged = deadline !== initialDeadline;
     // 이미 지난 마감을 그대로 둔 채 시작만 늦추는 수정은 막지 않는다 — 서버도 마감을 새로 정할 때만 미래인지 본다.
     if (deadlineChanged && Date.parse(deadlineIso) <= Date.now()) { setError('응답 마감이 이미 지났어요. 더 늦은 시각으로 골라 주세요.'); return; }
@@ -48,6 +58,7 @@ export function InternalMatchVoteHeader({ teamId, match }: { teamId: string; mat
       {
         ...(playedAt !== initialPlayedAt ? { playedAt: startIso } : {}),
         ...(deadlineChanged ? { rsvpDeadlineAt: deadlineIso } : {}),
+        ...(place !== initialPlace ? toSchedulePlacePayload(place) : {}),
       },
       {
         onSuccess: () => setEditing(false),
@@ -64,6 +75,7 @@ export function InternalMatchVoteHeader({ teamId, match }: { teamId: string; mat
         <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
           <TextField label="경기 시작" type="datetime-local" value={playedAt} onChange={(e) => setPlayedAt(e.target.value)} />
           <TextField label="참석 응답 마감" type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          <SchedulePlaceField value={place} onChange={setPlace} onPendingTextChange={setPlacePendingText} />
           <p className="tm-text-caption" style={{ margin: 0 }}>저장하면 팀원에게 바뀐 내용이 알림으로 가요. 이미 낸 응답은 그대로 남아요.</p>
           {error ? <AlertBanner tone="error" message={error} /> : null}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -96,6 +108,10 @@ export function InternalMatchVoteHeader({ teamId, match }: { teamId: string; mat
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <span className="tm-text-caption">경기 시작</span>
           <span className="tm-text-body">{formatTournamentDateTimeShort(match.playedAt)}</span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+          <span className="tm-text-caption">장소</span>
+          <span className="tm-text-body">{match.place?.name ?? '장소 미정'}</span>
         </div>
         {deadlineAt ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>

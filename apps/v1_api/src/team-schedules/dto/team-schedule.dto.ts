@@ -11,6 +11,7 @@ import {
   Min,
 } from 'class-validator';
 import { IsTimestampWithOffset } from '../../common/timestamp-with-offset';
+import { PlaceFieldsDto } from '../../places/dto/place-fields.dto';
 
 export class ScheduleListQueryDto {
   @IsOptional()
@@ -45,7 +46,7 @@ export class ScheduleListQueryDto {
 // 있다(TeamSchedulesService.create()가 SCHEDULE_MATCH_TYPE_SYSTEM_ONLY로 거부). 이 DTO는 이제
 // MATCH 스케줄을 절대 만들지 못하므로 `teamMatchId` 필드는 두지 않는다 — 남겨두면 어떤 값을 넣어도
 // 항상 거부만 되는 죽은 입력 경로가 된다.
-export class CreateScheduleDto {
+export class CreateScheduleDto extends PlaceFieldsDto {
   @IsString()
   @MaxLength(120)
   title!: string;
@@ -78,7 +79,7 @@ export class CreateScheduleDto {
   visibility?: V1ScheduleVisibility;
 }
 
-export class UpdateScheduleDto {
+export class UpdateScheduleDto extends PlaceFieldsDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)

@@ -167,7 +167,10 @@ const SCENARIOS: Scenario[] = [
       fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '2030-01-10T10:00' } });
       fireEvent.change(screen.getByLabelText('종료 시각'), { target: { value: '2030-01-10T11:00' } });
     },
-    fire: () => fireEvent.click(screen.getByRole('button', { name: '일정 만들기' })),
+    fire: async () => {
+      fireEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+      fireEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
+    },
     retry: () => screen.getByRole('button', { name: '일정 만들기' }),
     networkError: '일정을 만들지 못했어요.',
   },

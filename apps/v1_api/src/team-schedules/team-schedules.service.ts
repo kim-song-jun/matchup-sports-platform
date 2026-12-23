@@ -10,6 +10,7 @@ import type { V1AuthUser } from '../auth/v1-auth-user';
 import { hiddenTeamMatchIds, operatorTeamIds, privateScheduleHiddenWhere } from './schedule-visibility';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
 import { MyScheduleQueryDto } from './dto/my-schedule-query.dto';
 import { CancelScheduleDto } from './dto/cancel-schedule.dto';
 import { CompleteScheduleDto } from './dto/complete-schedule.dto';
@@ -131,10 +132,12 @@ export async function enqueueScheduleChangedNotice(
     version: number;
     previous: { startAt: Date; endAt: Date; rsvpDeadlineAt: Date | null };
     next: { startAt: Date; endAt: Date; rsvpDeadlineAt: Date | null };
+    placeChanged?: boolean;
   },
 ): Promise<void> {
   const { previous, next } = input;
   if (
+    !input.placeChanged &&
     sameInstant(previous.startAt, next.startAt) &&
     sameInstant(previous.endAt, next.endAt) &&
     sameNullableInstant(previous.rsvpDeadlineAt, next.rsvpDeadlineAt)
@@ -142,11 +145,14 @@ export async function enqueueScheduleChangedNotice(
     return;
   }
   if (next.endAt.getTime() <= Date.now()) return;
-  const unsent = await tx.v1OutboxEvent.findFirst({
+  const unsentRows = await tx.v1OutboxEvent.findMany({
     where: { aggregateId: input.scheduleId, type: SCHEDULE_CHANGED_NOTIFICATION_TYPE, status: { in: SCHEDULE_CHANGE_UNSENT_STATUSES } },
     orderBy: { createdAt: 'asc' },
     select: { payload: true },
   });
+  const unsent = unsentRows[0] ?? null;
+  // 앞선 행은 워커가 건너뛰니, 그중 하나라도 장소를 바꿨으면 이번 행이 이어받는다.
+  const placeChanged = input.placeChanged === true || unsentRows.some((row) => (row.payload as { placeChanged?: unknown } | null)?.placeChanged === true);
   const unsentPrevious = unsent === null ? null : announcedPrevious(unsent.payload);
   // 앞선 행이 마감을 건드리지 않았으면 그 뒤로 마감은 그대로이니 지금 수정 전 마감이 곧 알리기 전 마감이다.
   const announced = {
@@ -155,7 +161,7 @@ export async function enqueueScheduleChangedNotice(
     rsvpDeadlineAt: unsentPrevious === null || unsentPrevious.rsvpDeadlineAt === undefined ? previous.rsvpDeadlineAt : unsentPrevious.rsvpDeadlineAt,
   };
   const deadlineChanged = !sameNullableInstant(announced.rsvpDeadlineAt, next.rsvpDeadlineAt);
-  if (sameInstant(announced.startAt, next.startAt) && sameInstant(announced.endAt, next.endAt) && !deadlineChanged) return;
+  if (!placeChanged && sameInstant(announced.startAt, next.startAt) && sameInstant(announced.endAt, next.endAt) && !deadlineChanged) return;
   await tx.v1OutboxEvent.createMany({
     data: [
       {
@@ -171,6 +177,7 @@ export async function enqueueScheduleChangedNotice(
           previousEndAt: announced.endAt.toISOString(),
           startAt: next.startAt.toISOString(),
           endAt: next.endAt.toISOString(),
+          ...(placeChanged ? { placeChanged } : {}),
           ...(deadlineChanged
             ? {
                 previousRsvpDeadlineAt: announced.rsvpDeadlineAt === null ? null : announced.rsvpDeadlineAt.toISOString(),
@@ -719,6 +726,7 @@ export class TeamSchedulesService {
           visibility: dto.visibility ?? V1ScheduleVisibility.TEAM,
           state: V1ScheduleState.SCHEDULED,
           version: 0,
+          ...placeColumnsFromFields(dto),
         },
       });
 
@@ -830,6 +838,9 @@ export class TeamSchedulesService {
       if (updated !== 1) {
         throw new ConflictException({ code: 'VERSION_CONFLICT', message: '처리하는 사이 일정이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.' });
       }
+      const place = placeColumnsFromFields(dto);
+      // 위 CAS UPDATE 가 행을 잠갔으니 같은 트랜잭션에서 장소 칸만 이어 쓴다.
+      if (place) await tx.v1TeamSchedule.update({ where: { id: scheduleId }, data: place });
       await enqueueAutoRsvpReminder(tx, scheduleId, nextRsvpDeadlineAt);
       await enqueueScheduleChangedNotice(tx, {
         scheduleId,
@@ -1077,6 +1088,12 @@ export class TeamSchedulesService {
       state: string;
       version: number;
       teamMatchId: string | null;
+      placeName: string | null;
+      placeAddress: string | null;
+      placeLatitude: number | null;
+      placeLongitude: number | null;
+      placeProvider: string | null;
+      placeProviderId: string | null;
       attendance?: Array<{ status: string; userId: string }>;
     },
     matchProjectionByTeamMatchId: Map<string, MatchProjection> = new Map(),
@@ -1103,6 +1120,7 @@ export class TeamSchedulesService {
       state: row.state,
       version: row.version,
       teamMatchId: row.teamMatchId,
+      place: toPlaceView(row),
       linkedMatch:
         row.type === V1ScheduleType.MATCH && row.teamMatchId
           ? matchProjectionByTeamMatchId.get(row.teamMatchId)?.linkedMatch ?? null
@@ -1135,6 +1153,12 @@ export class TeamSchedulesService {
       state: string;
       version: number;
       teamMatchId: string | null;
+      placeName: string | null;
+      placeAddress: string | null;
+      placeLatitude: number | null;
+      placeLongitude: number | null;
+      placeProvider: string | null;
+      placeProviderId: string | null;
     },
     matchConfirmed: boolean | null = null,
   ) {
@@ -1152,6 +1176,7 @@ export class TeamSchedulesService {
       state: row.state,
       version: row.version,
       teamMatchId: row.teamMatchId,
+      place: toPlaceView(row),
       matchConfirmed: row.type === V1ScheduleType.MATCH && row.teamMatchId ? matchConfirmed : null,
     };
   }

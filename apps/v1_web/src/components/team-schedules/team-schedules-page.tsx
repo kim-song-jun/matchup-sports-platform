@@ -29,6 +29,7 @@ import type {
   ScheduleListViewModel,
 } from './team-schedules.types';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { SchedulePlaceField } from './schedule-place-field';
 import { CalendarConnectButton } from './calendar-connect-sheet';
 import detailStyles from './team-schedules-detail.module.css';
 
@@ -305,6 +306,7 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
               캘린더에 추가
             </a>
           ) : null}
+          {model.placeLabel ? <div className="tm-text-caption" style={{ marginTop: 4 }}>{model.placeLabel}</div> : null}
           {model.capacityLabel ? <div className="tm-text-caption" style={{ marginTop: 8 }}>{model.capacityLabel}</div> : null}
           {/* M-M 감사: 배지가 "상대팀 확정"이라 말하면서 상대팀·장소가 화면 어디에도
               없었다 — 이어진 경기 상세(친선·리그는 팀 매치, 대회는 공개 경기)의 값을 요약해 보여준다. */}
@@ -1070,6 +1072,14 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
                 <div className="tm-text-caption">시작·종료 시각을 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.</div>
               ) : null}
             </div>
+            {draft.type !== 'MATCH' ? (
+              <SchedulePlaceField
+                value={draft.place}
+                onChange={(place) => model.onFieldChange('place', place)}
+                onPendingTextChange={model.onPlacePendingText}
+                error={fieldErrors.place}
+              />
+            ) : null}
             <TextField
               label="정원"
               optional

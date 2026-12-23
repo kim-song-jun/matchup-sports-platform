@@ -98,6 +98,7 @@ describe('새 일정 폼 — ?date= 로 시작·종료 채우기', () => {
 
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '수요 훈련' } });
     fireEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].body).toMatchObject({ startAt: '2026-12-09T10:00:00.000Z', endAt: '2026-12-09T12:00:00.000Z' });
   });

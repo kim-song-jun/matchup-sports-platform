@@ -10,6 +10,7 @@ import {
   OpenInternalMatchVoteDto,
   RecordInternalMatchResultDto,
   UpdateInternalMatchVoteDto,
+  UpdateInternalMatchPlaceDto,
 } from './dto/team-internal-match.dto';
 import { TeamInternalMatchesService } from './team-internal-matches.service';
 
@@ -49,6 +50,17 @@ export class TeamInternalMatchesController {
     @Body() dto: UpdateInternalMatchVoteDto,
   ) {
     return this.matches.updateVote(user, teamId, matchId, dto);
+  }
+
+  /** 팀 편성이 끝난 경기의 장소 고치기. 투표 중에는 `vote` 로 고친다. */
+  @Patch(':matchId/place')
+  updatePlace(
+    @CurrentUser() user: V1AuthUser,
+    @Param('teamId') teamId: string,
+    @Param('matchId') matchId: string,
+    @Body() dto: UpdateInternalMatchPlaceDto,
+  ) {
+    return this.matches.updatePlace(user, teamId, matchId, dto);
   }
 
   /** 마감하고 팀 짜기 — 참석 투표 중인 경기의 편성을 확정하고 투표를 닫는다. */

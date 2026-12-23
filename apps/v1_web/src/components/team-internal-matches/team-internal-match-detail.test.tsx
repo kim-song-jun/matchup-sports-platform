@@ -2,11 +2,16 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
 
-const mocks = vi.hoisted(() => ({ query: vi.fn(), record: vi.fn() }));
+const mocks = vi.hoisted(() => ({ query: vi.fn(), record: vi.fn(), place: vi.fn() }));
+// 장소 검색은 자체 테스트가 있다 — 여기서는 「지우기」만 흉내 낸다.
+vi.mock('@/components/v1-ui/place-picker', () => ({
+  PlacePicker: ({ onChange }: { onChange: (value: null) => void }) => <button type="button" onClick={() => onChange(null)}>장소 지우기</button>,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }) }));
 vi.mock('@/hooks/use-team-internal-matches', () => ({
   internalMatchErrorMessageUnlessGated: (_err: unknown, fallback: string) => fallback,
   useTeamInternalMatch: mocks.query,
+  useUpdateInternalMatchPlace: () => ({ mutate: mocks.place, isPending: false }),
   useDeleteInternalMatch: () => ({ mutate: vi.fn(), isPending: false }),
   useRecordInternalMatchResult: () => ({ mutate: mocks.record, isPending: false }),
 }));
@@ -50,6 +55,15 @@ describe('TeamInternalMatchDetailPageClient', () => {
     fireEvent.change(screen.getByLabelText('어시스트'), { target: { value: 'b' } });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(mocks.record.mock.calls[0][0]).toEqual({ scores: [2, 1], goals: [{ sideNumber: 1, scorerUserId: 'a', assistUserId: 'b' }] });
+  });
+
+  it('편성이 끝난 경기도 운영진은 장소를 고친다 — 지우면 장소 미정으로 보낸다', () => {
+    mocks.query.mockReturnValue({ isLoading: false, isError: false, data: detail({ place: { name: '보라매공원', address: null, latitude: null, longitude: null, provider: null, providerPlaceId: null } }) });
+    render(<TeamInternalMatchDetailPageClient teamId="t1" matchId="m1" />);
+    fireEvent.click(screen.getByRole('button', { name: '장소 수정' }));
+    fireEvent.click(screen.getByRole('button', { name: '장소 지우기' }));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(mocks.place.mock.calls[0][0]).toEqual({ placeName: null });
   });
 
   it('득점자를 비워 둔 줄이 있으면 저장하지 않는다', () => {

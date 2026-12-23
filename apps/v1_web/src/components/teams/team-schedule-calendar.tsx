@@ -635,6 +635,11 @@ function MetaLine({ parts }: { parts: Array<ReactNode | null | false | undefined
   );
 }
 
+/** 장소가 없으면 글자와 색을 함께 써서 「장소 미정」을 알린다. */
+function placeText(place: { name: string } | null | undefined): ReactNode {
+  return place ? place.name : <span className="tm-team-cal-row-place-tbd">장소 미정</span>;
+}
+
 const ANSWER_TONE: Record<V1AttendanceStatus, 'green' | 'red' | 'grey' | 'orange'> = {
   GOING: 'green',
   NOT_GOING: 'red',
@@ -692,6 +697,7 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
                 `참석 ${vote.counts.going}`,
                 `불참 ${vote.counts.notGoing}`,
                 `미응답 ${vote.counts.noResponse}`,
+                placeText(entry.match.place),
               ]}
             />
           </Link>
@@ -707,6 +713,7 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
             timeText(entry, showDate),
             kindLabel,
             entry.match.viewerSideNumber ? `내 팀 ${entry.match.viewerSideNumber}팀` : null,
+            placeText(entry.match.place),
           ]}
         />
       </Link>
@@ -778,6 +785,7 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
             // 공개 일정은 표시 없이 두고, "팀 내 공개"·"비공개"만 작게 알린다(2026-12-18). 경기·팀 내 경기는 공개 범위 개념이 없다.
             schedule.visibility === 'PUBLIC' ? null : <span className="tm-team-cal-row-visibility">{schedule.visibility === 'PRIVATE' ? <Lock size={12} strokeWidth={2.4} aria-hidden="true" /> : null}{scheduleVisibilityLabel(schedule.visibility)}</span>,
             cancelled ? <span className="tm-team-cal-row-cancelled">취소됨</span> : null,
+            schedule.type === 'MATCH' || cancelled ? null : placeText(schedule.place),
             done ? '완료' : null,
             summary,
           ]}

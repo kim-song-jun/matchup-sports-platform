@@ -201,6 +201,7 @@ describe('팀 일정 폼 — 칸별 오류', () => {
 
     expect(screen.getByLabelText('제목')).not.toHaveAttribute('aria-invalid');
     await userEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+    await userEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
 
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].body.title).toBe('😀'.repeat(120));
@@ -227,6 +228,7 @@ describe('팀 일정 폼 — 칸별 오류', () => {
     fireEvent.change(title, { target: { value: original } });
     expect(title).not.toHaveAttribute('aria-invalid');
     await userEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+    await userEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
     await waitFor(() => expect(writes).toHaveLength(1));
   });
 
@@ -265,6 +267,7 @@ describe('팀 일정 폼 — 제출과 비활성 이유', () => {
     fireEvent.change(screen.getByLabelText('종료 시각'), { target: { value: '2030-01-10T12:00' } });
 
     await userEvent.type(screen.getByLabelText('제목'), '엔터로 만든 훈련{Enter}');
+    await userEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
 
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].body).toMatchObject({ title: '엔터로 만든 훈련', startAt: '2030-01-10T01:00:00.000Z' });

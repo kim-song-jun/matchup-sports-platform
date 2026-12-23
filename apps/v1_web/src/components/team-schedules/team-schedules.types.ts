@@ -1,4 +1,5 @@
 import type { V1GuestRecruitmentVisibility, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@/types/api';
+import type { PlaceValue } from '@/lib/place';
 
 export type ScheduleTypeFilter = 'all' | V1ScheduleType;
 export type ScheduleStateFilter = 'all' | V1ScheduleState;
@@ -234,6 +235,8 @@ export type ScheduleDetailViewModel = {
   calendarFileHref: string | null;
   visibilityLabel: string;
   capacityLabel: string | null;
+  /** 장소 줄. 매치 일정은 null(장소는 팀매치가 가진다). */
+  placeLabel?: string | null;
   /** MATCH 타입이 확정됐고(matchConfirmed) 상대팀 이름을 불러왔을 때만 채워진다. */
   opponent: { teamName: string; placeName: string | null; teamMatchHref: string } | null;
   /** 친선 확정 경기의 참석명단(누가 뛰나) 요약 — 참석 응답(올 수 있나)과 이름을 나눈다. 그 밖엔 null. */
@@ -280,10 +283,11 @@ export type ScheduleFormDraft = {
   capacity: string;
   rsvpDeadlineAt: string;
   visibility: V1ScheduleVisibility;
+  place: PlaceValue | null;
 };
 
 /** 입력칸 옆에 보일 오류 — 칸 이름은 ScheduleFormDraft 와 같다. */
-export type ScheduleFormFieldErrors = Partial<Record<'title' | 'startAt' | 'endAt' | 'capacity', string>>;
+export type ScheduleFormFieldErrors = Partial<Record<'title' | 'startAt' | 'endAt' | 'capacity' | 'place', string>>;
 
 export type ScheduleFormViewModel = {
   mode: ScheduleFormMode;
@@ -292,6 +296,8 @@ export type ScheduleFormViewModel = {
   fieldErrors: ScheduleFormFieldErrors;
   /** 값이 1씩 늘 때마다 폼이 첫 오류 칸으로 포커스를 옮긴다(제출 시도마다). */
   errorFocusTick: number;
+  /** 장소 검색 칸에 쳐 두고 고르지 않은 글. */
+  onPlacePendingText: (text: string) => void;
   onFieldChange: <K extends keyof ScheduleFormDraft>(field: K, value: ScheduleFormDraft[K]) => void;
   typeOptions: Array<{ value: V1ScheduleType; label: string }>;
   /** edit 모드에서는 false — 서버 `UpdateScheduleDto`가 type 변경을 지원하지 않는다 */

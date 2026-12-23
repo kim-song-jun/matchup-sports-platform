@@ -197,7 +197,7 @@ describe('team-schedules view-model — 서버가 영어로 보낸 거절을 한
 describe('team-schedules view-model — 일정 폼 칸별 검사', () => {
   const valid: ScheduleFormDraft = {
     title: '정기 훈련', type: 'TRAINING', startAt: '2030-01-10T10:00', endAt: '2030-01-10T12:00',
-    capacity: '', rsvpDeadlineAt: '', visibility: 'TEAM',
+    capacity: '', rsvpDeadlineAt: '', visibility: 'TEAM', place: null,
   };
   const context = { currentCapacity: null, goingCount: 0 };
 

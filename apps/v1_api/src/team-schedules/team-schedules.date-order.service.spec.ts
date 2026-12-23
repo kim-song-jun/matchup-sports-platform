@@ -23,6 +23,7 @@ async function setup(overrides: Partial<V1TeamSchedule> = {}) {
     timezone: createDto.timezone, capacity: null, rsvpDeadlineAt: null,
     visibility: V1ScheduleVisibility.TEAM, state: V1ScheduleState.SCHEDULED, version: 0,
     cancelReason: null, createdAt: new Date('2026-10-01T00:00:00Z'), updatedAt: new Date('2026-10-01T00:00:00Z'),
+    placeName: null, placeAddress: null, placeLatitude: null, placeLongitude: null, placeProvider: null, placeProviderId: null,
     ...overrides,
   };
   const tx = {
@@ -34,7 +35,7 @@ async function setup(overrides: Partial<V1TeamSchedule> = {}) {
     },
     // 팀 내 경기(자체전)가 쓰는 일정인지 보는 가드 — 이 스펙의 일정은 어느 자체전과도 묶여 있지 않다.
     v1TeamInternalMatch: { findUnique: jest.fn().mockResolvedValue(null) },
-    v1OutboxEvent: { createMany: jest.fn().mockResolvedValue({ count: 1 }), findFirst: jest.fn().mockResolvedValue(null) },
+    v1OutboxEvent: { createMany: jest.fn().mockResolvedValue({ count: 1 }), findMany: jest.fn().mockResolvedValue([]) },
     v1IdempotencyRecord: {
       findUnique: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'record-1' }),
@@ -270,7 +271,7 @@ describe('TeamSchedulesService time-change notice', () => {
     stored: Partial<V1TeamSchedule> = {},
   ) {
     const { service, tx, schedule } = await setup(stored);
-    tx.v1OutboxEvent.findFirst.mockResolvedValue(unsent === undefined ? null : { payload: unsent });
+    tx.v1OutboxEvent.findMany.mockResolvedValue(unsent === undefined ? [] : [{ payload: unsent }]);
     tx.v1TeamSchedule.findUniqueOrThrow.mockResolvedValueOnce(schedule).mockResolvedValue({
       ...schedule, ...(next.startAt ? { startAt: new Date(next.startAt) } : {}), ...(next.endAt ? { endAt: new Date(next.endAt) } : {}), version: 1,
     });
@@ -311,7 +312,7 @@ describe('TeamSchedulesService time-change notice', () => {
     const b = { startAt: new Date('2026-10-08T05:00:00.000Z'), endAt: new Date('2026-10-08T06:00:00.000Z') };
     const { tx } = await update(patch, patch, { ...original, startAt: b.startAt.toISOString(), endAt: b.endAt.toISOString() }, b);
 
-    expect(tx.v1OutboxEvent.findFirst).toHaveBeenCalledWith({
+    expect(tx.v1OutboxEvent.findMany).toHaveBeenCalledWith({
       where: { aggregateId: 'schedule-1', type: 'SCHEDULE_CHANGED_NOTIFICATION', status: { in: ['PENDING', 'RETRY', 'PROCESSING'] } },
       orderBy: { createdAt: 'asc' },
       select: { payload: true },

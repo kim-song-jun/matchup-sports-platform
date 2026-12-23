@@ -4317,6 +4317,13 @@ model V1TeamSchedule {
   state            V1ScheduleState             @default(SCHEDULED)
   version          Int                         @default(0)
   cancelReason     String?                     @map("cancel_reason")
+  /// 장소 스냅샷(src/places/place-snapshot.ts). 비우면 '장소 미정', 직접 입력은 이름만.
+  placeName        String?                     @map("place_name")
+  placeAddress     String?                     @map("place_address")
+  placeLatitude    Float?                      @map("place_latitude")
+  placeLongitude   Float?                      @map("place_longitude")
+  placeProvider    String?                     @map("place_provider")
+  placeProviderId  String?                     @map("place_provider_id")
   createdAt        DateTime                    @default(now()) @map("created_at")
   updatedAt        DateTime                    @updatedAt @map("updated_at")
   attendance       V1ScheduleAttendance[]
@@ -4742,6 +4749,13 @@ model V1TeamInternalMatch {
   scheduleId       String?   @unique @map("schedule_id")
   /// 팀 편성을 확정한 시각. null 이면 아직 참석 투표 중(편성 없음). 기본값이 now() 라 투표 없이 만든 경기·옛 경기는 편성 완료로 취급하고, 투표를 열 때만 null 을 명시한다.
   formedAt         DateTime? @default(now()) @map("formed_at")
+  /// 투표 없이 바로 짠 경기의 장소. 투표로 연 경기는 연결된 일정(schedule)의 장소를 쓴다.
+  placeName        String?   @map("place_name")
+  placeAddress     String?   @map("place_address")
+  placeLatitude    Float?    @map("place_latitude")
+  placeLongitude   Float?    @map("place_longitude")
+  placeProvider    String?   @map("place_provider")
+  placeProviderId  String?   @map("place_provider_id")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 

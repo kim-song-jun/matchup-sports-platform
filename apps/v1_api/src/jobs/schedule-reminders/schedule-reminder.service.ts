@@ -61,6 +61,7 @@ type ScheduleForNotice = {
   visibility: string;
   cancelReason: string | null;
   rsvpDeadlineAt: Date | null;
+  placeName: string | null;
 };
 
 type ReminderEvent = {
@@ -257,7 +258,7 @@ export class ScheduleReminderService {
     if (await isScheduleOutsideLiveCompetition(tx, schedule.id)) return;
 
     const recipients = await this.scheduleAudience(tx, schedule, change.actorUserId);
-    await this.deliverScheduleNotice(tx, claim, 'team_schedule_changed', schedule, recipients, scheduleTimeChangeText(change));
+    await this.deliverScheduleNotice(tx, claim, 'team_schedule_changed', schedule, recipients, scheduleTimeChangeText(change, schedule.placeName));
   };
 
   private async hasLaterUnsentChange(tx: Prisma.TransactionClient, type: string, change: ScheduleChangePayload): Promise<boolean> {
@@ -317,7 +318,7 @@ export class ScheduleReminderService {
   private async loadScheduleForNotice(tx: Prisma.TransactionClient, scheduleId: string): Promise<ScheduleForNotice | null> {
     const schedule = await tx.v1TeamSchedule.findUnique({
       where: { id: scheduleId },
-      select: { id: true, teamId: true, title: true, startAt: true, endAt: true, state: true, visibility: true, cancelReason: true, rsvpDeadlineAt: true },
+      select: { id: true, teamId: true, title: true, startAt: true, endAt: true, state: true, visibility: true, cancelReason: true, rsvpDeadlineAt: true, placeName: true },
     });
     if (schedule === null) return null;
     const team = await tx.v1Team.findUnique({ where: { id: schedule.teamId }, select: { name: true } });
@@ -491,8 +492,9 @@ export class ScheduleReminderService {
     if (typeof version !== 'number' || !Number.isInteger(version)) {
       throw new Error('Schedule change payload requires an integer version');
     }
+    const placeChanged = raw.placeChanged === true;
     // 응답 마감이 바뀐 수정만 이 두 키를 싣는다(null = 마감 없음). 옛 행에는 없다.
-    if (!('rsvpDeadlineAt' in raw) || !('previousRsvpDeadlineAt' in raw)) return { ...base, ...times, version };
+    if (!('rsvpDeadlineAt' in raw) || !('previousRsvpDeadlineAt' in raw)) return { ...base, ...times, version, placeChanged };
     const deadline = (key: string): Date | null => {
       const value = raw[key];
       if (value === null) return null;
@@ -502,7 +504,7 @@ export class ScheduleReminderService {
       }
       return parsed;
     };
-    return { ...base, ...times, version, rsvpDeadline: { previous: deadline('previousRsvpDeadlineAt'), next: deadline('rsvpDeadlineAt') } };
+    return { ...base, ...times, version, placeChanged, rsvpDeadline: { previous: deadline('previousRsvpDeadlineAt'), next: deadline('rsvpDeadlineAt') } };
   }
 
   private guestApplicationPayload(payload: unknown): GuestApplicationNotificationPayload {

@@ -69,7 +69,7 @@ function renderPage() {
 }
 
 async function pickEveryoneAndPreview(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: /^투표 없이 바로 짜기/ }));
+  await user.click(await screen.findByRole('button', { name: /^바로 팀 짜기/ }));
   await user.click(await screen.findByRole('button', { name: '전체 선택' }));
   await user.click(screen.getByRole('button', { name: '자동 편성하기' }));
 }
@@ -100,6 +100,7 @@ describe('팀 내 경기 만들기 — 게이트 403', () => {
     renderPage();
     await pickEveryoneAndPreview(user);
     await user.click(await screen.findByRole('button', { name: '확정하고 저장' }));
+    await user.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(gate.modalTitle)).toBeInTheDocument();
@@ -147,9 +148,11 @@ describe('팀 내 경기 만들기 — 게이트가 아닌 실패는 그대로 �
     await pickEveryoneAndPreview(user);
 
     await user.click(await screen.findByRole('button', { name: '확정하고 저장' }));
+    await user.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('서버에서 문제가 생겼어요.');
 
     await user.click(screen.getByRole('button', { name: '확정하고 저장' }));
+    await user.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('저장하지 못했어요.'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

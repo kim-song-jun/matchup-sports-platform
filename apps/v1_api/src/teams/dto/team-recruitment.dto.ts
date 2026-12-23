@@ -127,4 +127,9 @@ export class RecruitingTeamsQueryDto {
   @IsOptional()
   @IsIn(RECRUITMENT_AGE_GROUPS)
   preferAgeGroup?: RecruitmentAgeGroup;
+
+  /** 내 성별. 모집이 성별을 정했으면 같아야 추천이다. 모르면 보내지 않는다. */
+  @IsOptional()
+  @IsIn(['male', 'female'])
+  preferGender?: 'male' | 'female';
 }

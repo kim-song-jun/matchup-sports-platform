@@ -206,6 +206,16 @@ export class TeamsService {
     });
   }
 
+  /** 팀별 활동량 — 취소·삭제되지 않은 팀 매치를 호스트로 올린 횟수. 모집 목록(team-recruitment.service)도 같은 기준을 쓴다. */
+  async hostedMatchCounts(where: Prisma.V1TeamWhereInput): Promise<Map<string, number>> {
+    const hosted = await this.prisma.v1TeamMatch.groupBy({
+      by: ['hostTeamId'],
+      where: { deletedAt: null, status: { not: 'cancelled' }, hostTeam: where },
+      _count: { _all: true },
+    });
+    return new Map(hosted.flatMap((row) => (row.hostTeamId ? [[row.hostTeamId, row._count._all] as const] : [])));
+  }
+
   /**
    * 활동 많은순 — 취소·삭제되지 않은 팀 매치를 호스트로 올린 횟수. Prisma 는 관계 개수 정렬에 조건을 걸 수 없어서
    * 조건에 맞는 팀의 순서를 먼저 정하고(내 지역 팀 먼저 → 횟수 → 최근 등록 → id, 커서가 흔들리지 않게 항상 같은 순서), 그 순서로 한 페이지만 읽는다.
@@ -219,15 +229,10 @@ export class TeamsService {
     cursor: string | undefined,
     preferRegionId?: string,
   ) {
-    const [teams, hosted] = await Promise.all([
+    const [teams, counts] = await Promise.all([
       this.prisma.v1Team.findMany({ where, select: { id: true, createdAt: true, ...PREFERRED_REGION_SELECT } }),
-      this.prisma.v1TeamMatch.groupBy({
-        by: ['hostTeamId'],
-        where: { deletedAt: null, status: { not: 'cancelled' }, hostTeam: where },
-        _count: { _all: true },
-      }),
+      this.hostedMatchCounts(where),
     ]);
-    const counts = new Map(hosted.map((row) => [row.hostTeamId, row._count._all]));
     // 팀의 지역은 실제로는 구/군 단위라, 시/도를 고르면 그 하위 구/군도 같은 지역이다(common/region/preferred-region.ts — 매치·대회 목록도 같은 판정).
     const ordered = teams
       .sort((a, b) =>

@@ -209,6 +209,10 @@ export interface RecruitingCandidate {
   readonly startedAt: Date;
   readonly endsAt: Date;
   readonly inPreferredRegion: boolean;
+  /** 모집에서 고른 성별(male·female). 비면 '성별 무관'. */
+  readonly gender: string | null;
+  /** 활동량 — 팀 목록 '활동 많은순'과 같은 호스트 팀 매치 수. */
+  readonly activity: number;
 }
 
 /** 내 포지션(종목별 주 포지션 코드 묶음 — 종목끼리 코드가 겹치지 않는다)을 이 팀이 콕 집어 구하는가. '무관' 팀은 아니다. */
@@ -224,6 +228,8 @@ export interface RecruitingPreference {
   readonly positions: ReadonlySet<string>;
   /** 내 나이대. 생년월일이 없으면 undefined — 나이로는 거르지 않는다. */
   readonly ageGroup?: string;
+  /** 내 성별. 프로필에 없으면 undefined — 성별로는 거르지 않는다. */
+  readonly gender?: string;
   /** 내 활동 지역(시/도)을 보냈는가. 안 보냈으면 지역으로는 거르지 않는다. */
   readonly regionKnown?: boolean;
 }
@@ -233,10 +239,11 @@ export interface RecruitingPreference {
  * - 포지션: 내 주 포지션을 콕 집어 구하거나, '포지션 무관'이면서 내 종목 팀이다(2026-12-19 사용자 결정 — 무관 팀은 같은 종목이면 추천).
  *   내 종목을 안 보낸 예전 화면은 콕 집은 포지션만 본다.
  * - 나이대: 팀이 나이대를 정했고 내 나이대를 알면, 그 안에 들어야 한다.
+ * - 성별: 모집이 성별을 정했고 내 성별을 알면, 같아야 한다(2026-12-23 사용자 결정).
  * - 지역: 내 활동 지역(시/도)을 알면 팀이 그 시/도(하위 구/군 포함)에 있어야 한다(2026-12-21 사용자 결정 — 모르면 지역은 빼고 판단).
  */
 export function matchesRecruitingPreference(
-  team: { readonly sportId: string; readonly positions: readonly string[]; readonly ageGroups: readonly string[]; readonly inPreferredRegion: boolean },
+  team: { readonly sportId: string; readonly positions: readonly string[]; readonly ageGroups: readonly string[]; readonly gender: string | null; readonly inPreferredRegion: boolean },
   pref: RecruitingPreference,
 ): boolean {
   if (pref.regionKnown && !team.inPreferredRegion) return false;
@@ -244,6 +251,7 @@ export function matchesRecruitingPreference(
     ? pref.sportIds.has(team.sportId)
     : matchesPreferredPosition(team.positions, pref.positions) && (pref.sportIds.size === 0 || pref.sportIds.has(team.sportId));
   if (!positionOk) return false;
+  if (team.gender && pref.gender && team.gender !== pref.gender) return false;
   return team.ageGroups.length === 0 || pref.ageGroup === undefined || team.ageGroups.includes(pref.ageGroup);
 }
 
@@ -268,6 +276,7 @@ export function compareRecruiting(sort: RecruitingSort, pref: RecruitingPreferen
   return (a: RecruitingCandidate, b: RecruitingCandidate) =>
     Number(matchesRecruitingPreference(b, pref)) - Number(matchesRecruitingPreference(a, pref))
     || Number(b.inPreferredRegion) - Number(a.inPreferredRegion)
+    || b.activity - a.activity
     || b.startedAt.getTime() - a.startedAt.getTime()
     || tie(a, b);
 }

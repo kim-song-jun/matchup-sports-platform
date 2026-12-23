@@ -148,6 +148,7 @@ export class TeamRecruitmentService {
       sportIds: parseCodeList(query.preferSportIds),
       positions: parseCodeList(query.preferPositions),
       ageGroup: query.preferAgeGroup,
+      gender: query.preferGender,
       regionKnown: Boolean(query.preferRegionId),
     };
     const rows = await this.prisma.v1TeamRecruitment.findMany({
@@ -180,8 +181,9 @@ export class TeamRecruitmentService {
         },
       },
     });
-    const candidates: RecruitingCandidate[] = rows
-      .filter((row) => isRecruitmentOpen(row, row.team, now) && passesPositionFilter(row.positions, positionFilter))
+    const open = rows.filter((row) => isRecruitmentOpen(row, row.team, now) && passesPositionFilter(row.positions, positionFilter));
+    const activity = await this.teams.hostedMatchCounts({ id: { in: open.map((row) => row.teamId) } });
+    const candidates: RecruitingCandidate[] = open
       .map((row) => ({
         teamId: row.teamId,
         sportId: row.team.sportId,
@@ -190,6 +192,8 @@ export class TeamRecruitmentService {
         startedAt: row.startedAt,
         endsAt: row.endsAt,
         inPreferredRegion: isInPreferredRegion(row.team, query.preferRegionId),
+        gender: row.gender,
+        activity: activity.get(row.teamId) ?? 0,
       }))
       .sort(compareRecruiting(query.sort ?? 'my_position', pref));
 
@@ -201,7 +205,7 @@ export class TeamRecruitmentService {
     return {
       items: items.map((item) => ({
         ...item,
-        // 이름은 예전 그대로지만 뜻은 '추천'이다 — 내 포지션을 콕 집어 구하거나 같은 종목의 '포지션 무관' 팀이고, 나이대·지역(시/도)이 맞는다.
+        // 이름은 예전 그대로지만 뜻은 '추천'이다 — 내 포지션을 콕 집어 구하거나 같은 종목의 '포지션 무관' 팀이고, 나이대·성별·지역(시/도)이 맞는다.
         recruitment: item.recruitment ? { ...item.recruitment, myPositionMatch: matchByTeam.get(item.id) ?? false } : null,
       })),
       pageInfo: { nextCursor: hasNext ? page.at(-1)?.teamId ?? null : null, hasNext, totalCount: candidates.length },

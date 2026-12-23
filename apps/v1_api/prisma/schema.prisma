@@ -3050,6 +3050,7 @@ enum V1TournamentGroupPhase {
   semi
   final
   third_place
+  fifth_place
 }
 
 enum V1TournamentBracketTrack {

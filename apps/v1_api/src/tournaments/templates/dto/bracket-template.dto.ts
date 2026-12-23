@@ -44,6 +44,9 @@ export class ApplyBracketTemplateDto {
   @IsOptional() @IsBoolean()
   lowerBracket?: boolean;
 
+  @IsOptional() @IsBoolean()
+  fifthPlace?: boolean;
+
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000)
   groupCount?: number;
 
@@ -76,6 +79,9 @@ export function toBracketTemplateInput(dto: ApplyBracketTemplateDto): BracketTem
   if (dto.schemaVersion === 2 && dto.groups && dto.groups.length < 2) {
     throw new UnprocessableEntityException({ code: 'BRACKET_TEMPLATE_UNSUPPORTED', message: '조를 2개 이상 설정해 주세요.' });
   }
+  if (dto.fifthPlace && (dto.kind !== 'group_knockout' || dto.sixTeamMode)) {
+    throw new UnprocessableEntityException({ code: 'BRACKET_TEMPLATE_UNSUPPORTED', message: '5·6위전은 조별리그+토너먼트에서만 만들 수 있어요.' });
+  }
   if (dto.lowerBracket && dto.kind !== 'group_knockout') {
     throw new UnprocessableEntityException({ code: 'BRACKET_TEMPLATE_UNSUPPORTED', message: '하위 결선은 조별리그+토너먼트에서만 만들 수 있어요.' });
   }
@@ -101,6 +107,7 @@ export function toBracketTemplateInput(dto: ApplyBracketTemplateDto): BracketTem
         advancePerGroup: dto.schemaVersion === 2 && dto.groups ? dto.groups[0].advanceCount : required(dto.advancePerGroup, 'advancePerGroup'),
         legs: (dto.schemaVersion === 2 && dto.groups ? dto.legs ?? 1 : required(dto.legs, 'legs')) as 1 | 2,
         thirdPlace: dto.thirdPlace ?? false,
+        ...(dto.fifthPlace ? { fifthPlace: true } : {}),
         ...(dto.lowerBracket === undefined ? {} : { lowerBracket: dto.lowerBracket }),
         ...(dto.qualificationMode ? { qualificationMode: dto.qualificationMode } : {}),
         ...flexible,

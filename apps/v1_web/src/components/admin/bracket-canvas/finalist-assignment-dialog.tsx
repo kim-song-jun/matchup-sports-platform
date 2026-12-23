@@ -1,4 +1,5 @@
 'use client';
+import { BracketSwapPicker } from './bracket-swap-picker';
 import { useState } from 'react';
 import { AdminButton, AdminDialog } from '@/components/admin';
 import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
@@ -46,7 +47,11 @@ function GeneralFinalistDialog(props: Props) {
 }
 function FinalistEditor({ tournamentId, preview, onClose, showToast, onRefresh }: Props & { preview: FinalistPreview; onRefresh: () => void }) {
   const [orders, setOrders] = useState(() => Object.fromEntries(preview.groups.map((group) => [group.id, initialFinalistOrder(group)])));
-  const [counts, setCounts] = useState(() => Object.fromEntries(preview.groups.map((group) => [group.id, Math.min(group.advanceCount, group.teams.length)])));
+  const [counts, setCounts] = useState(() => Object.fromEntries(preview.groups.map(group => {
+    // Include separate placement seats without changing the official qualification cutoff.
+    const seats = preview.targets.filter(target => target.sourceGroupId === group.id);
+    return [group.id, Math.min(Math.max(group.advanceCount, seats.length), group.teams.length)];
+  })));
   const [assignments, setAssignments] = useState(() => Object.fromEntries(preview.targets.map((target) => [finalistTargetKey(target), target.currentRegistrationId ?? ''])));
   const [reason, setReason] = useState('조별 공식 성적 확인 후 결선 진출팀 배정');
   const [confirmed, setConfirmed] = useState(false);
@@ -71,6 +76,15 @@ function FinalistEditor({ tournamentId, preview, onClose, showToast, onRefresh }
     const h = home ? byId.get(assignments[finalistTargetKey(home)]) : undefined;
     const a = away ? byId.get(assignments[finalistTargetKey(away)]) : undefined;
     return h && a && h.groupId === a.groupId ? [`${h.teamName} vs ${a.teamName}`] : [];
+  });
+  const pairings = [...new Set(preview.targets.map(target => target.fixtureId))].flatMap(id => {
+    const targets = preview.targets.filter(target => target.fixtureId === id);
+    const home = targets.find(target => target.side === 'HOME');
+    const away = targets.find(target => target.side === 'AWAY');
+    if (!home || !away) return [];
+    const keys = [finalistTargetKey(home), finalistTargetKey(away)];
+    if (!keys.every(key => assignments[key])) return [];
+    return [{ id, keys, label: home.label + ' · ' + keys.map(key => name(assignments[key])).join(' vs ') }];
   });
   function recommend(mode: 'cross' | 'seed') {
     try {
@@ -130,6 +144,19 @@ function FinalistEditor({ tournamentId, preview, onClose, showToast, onRefresh }
           <option value="">팀 선택</option>{teams.map((team) => <option key={team.registrationId} value={team.registrationId}>{team.groupName} · {team.teamName} · 공식 {team.position ?? '미정'}위</option>)}
         </select><span className="tm-text-caption text-[var(--text-muted)]">현재 {name(target.currentRegistrationId)} → {name(assignments[finalistTargetKey(target)] || null)}</span>
       </label>)}</div>
+      <BracketSwapPicker title="경기 조합 교환" options={pairings} disabled={preview.blockedReason !== null || apply.isPending}
+        onSwap={(left, right) => {
+          const [a, b] = pairings.filter(pair => pair.id === left || pair.id === right);
+          const next = { ...assignments };
+          a.keys.forEach((key, index) => {
+            next[key] = assignments[b.keys[index]];
+            next[b.keys[index]] = assignments[key];
+          });
+          setAssignments(next);
+          setEdited(true);
+          setConfirmed(false);
+          setDirty(true);
+        }} />
       {sameGroupFixtures.map((text) => <p key={text} className="tm-text-caption text-[var(--orange700)]">같은 조 재대결: {text}</p>)}
       {(hasTies || edited) ? <label className="tm-text-label flex min-h-[44px] items-center gap-2"><input type="checkbox" checked={confirmed} disabled={apply.isPending} onChange={(event) => setConfirmed(event.target.checked)} />동률·운영자 조정 및 최종 진출팀 배치를 확인했어요.</label> : null}
       <label className="tm-text-label flex flex-col gap-2">배정 사유<input className="tm-input min-h-[44px]" maxLength={500} value={reason} disabled={apply.isPending} onChange={(event) => { setReason(event.target.value); setDirty(true); }} /></label>

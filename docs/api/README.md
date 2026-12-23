@@ -227,3 +227,5 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 일반 조별 예선의 Excel 진출권 교환 및 특수 결선 양식은 [대회 API](./domains/tournaments.md#대진표-엑셀), 독립 정규 리그 Excel 일정 추가는 [리그 API](./domains/league-matches.md)에 기록한다.
 
 정규리그의 경기 조합 교환 및 결과 무효 후 새 경기 ID는 [정규리그 운영 계약](./domains/league-matches.md#league-fixture-operations-2026-12-17)을 따른다.
+
+- 조별리그 결선 단계 `fifth_place`와 생성 옵션 `fifthPlace`는 [대회 API](domains/tournaments.md)를 따른다.

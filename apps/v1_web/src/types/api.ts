@@ -4204,7 +4204,7 @@ export type V1PlayerEligibilityStatus = 'non_pro' | 'pro' | 'needs_review';
  */
 export type V1PlayerEligibilityMethod = 'joinkfa' | 'certificate' | 'self_presented' | 'self_declared' | 'other';
 
-export type V1TournamentGroupPhase = 'group' | 'round128' | 'round64' | 'round32' | 'round16' | 'round12' | 'quarter' | 'semi' | 'final' | 'third_place';
+export type V1TournamentGroupPhase = 'group' | 'round128' | 'round64' | 'round32' | 'round16' | 'round12' | 'quarter' | 'semi' | 'final' | 'third_place' | 'fifth_place';
 
 export type V1AnnouncementAudience =
   | 'public'
@@ -5208,6 +5208,7 @@ export type BracketTemplateInput =
       legs: 1 | 2;
       thirdPlace: boolean;
       lowerBracket?: boolean;
+      fifthPlace?: boolean;
     }
   | { kind: 'league'; teamCount: number; legs: 1 | 2 };
 
@@ -5215,7 +5216,7 @@ export type FlexibleBracketInput = {
   sixTeamMode?: boolean;
   schemaVersion: 2; kind: 'knockout' | 'group_knockout'; size?: number; participantCount: number;
   groups?: { name: string; capacity: number; advanceCount: number; legs?: 1 | 2 }[];
-  legs?: 1 | 2; thirdPlace: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: Array<string | null>;
+  legs?: 1 | 2; thirdPlace: boolean; fifthPlace?: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: Array<string | null>;
 };
 export type FlexibleBracketPreview = {
   warnings?: string[];

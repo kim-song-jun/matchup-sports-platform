@@ -13,6 +13,7 @@ export const SEED_TOURNAMENT_PHASE_LABEL: Readonly<Record<string, string>> = {
   semifinal: '4강',
   final: '결승',
   third_place: '3·4위전',
+  fifth_place: '5·6위전',
 };
 
 const LEAGUE_ROUND = /^league_r(\d+)$/;
@@ -28,7 +29,7 @@ export function seedTournamentRoundLabel(round: string): string {
 
 /** 결선은 저장한 조 이름을 표시 이름으로 쓴다. 조별·예선은 조 이름과 라운드를 함께 쓴다. */
 function isKnockoutRound(round: string): boolean {
-  return /^(\d+강|준결승|결승|3·4위전)$/.test(seedTournamentRoundLabel(round).trim());
+  return /^(\d+강|준결승|결승|3·4위전|5·6위전)$/.test(seedTournamentRoundLabel(round).trim());
 }
 
 /** src/tournaments/tournament-round-label.ts 의 competitionMatchLabel 복사본. */

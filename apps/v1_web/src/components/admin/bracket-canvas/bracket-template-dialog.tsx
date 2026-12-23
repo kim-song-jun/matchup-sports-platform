@@ -73,7 +73,7 @@ function templateStagePreview(input: BracketTemplateInput): string {
     16: ['16강 8경기', '8강 4경기', '4강 2경기', '결승 1경기'],
   };
   const groupRounds = (input.teamsPerGroup % 2 === 0 ? input.teamsPerGroup - 1 : input.teamsPerGroup) * input.legs;
-  return [`${input.groupCount}개 조 · 조별 ${groupRounds}라운드`, ...finals[finalists], ...(input.thirdPlace ? ['3·4위전 1경기'] : [])].join(' → ');
+  return [`${input.groupCount}개 조 · 조별 ${groupRounds}라운드`, ...finals[finalists], ...(input.thirdPlace ? ['3·4위전 1경기'] : []), ...(input.fifthPlace ? ['5·6위전 1경기'] : [])].join(' → ');
 }
 
 export function BracketTemplateDialog(props: BracketTemplateDialogProps) {
@@ -190,6 +190,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, planne
                 ...groupShape,
                 legs: groupKnockout.legs,
                 thirdPlace: groupKnockout.thirdPlace,
+                ...(groupKnockout.fifthPlace && groupShape.groupCount === 2 && groupShape.advancePerGroup === 2 && !groupKnockout.lowerBracket ? { fifthPlace: true } : {}),
                 ...(allowSplitBracket && groupKnockout.lowerBracket ? { lowerBracket: true } : {}),
               }
             : null

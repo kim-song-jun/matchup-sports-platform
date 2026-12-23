@@ -14,10 +14,11 @@ const PHASE_LABEL: Readonly<Record<string, string>> = {
   semifinal: '4강',
   final: '결승',
   third_place: '3·4위전',
+  fifth_place: '5·6위전',
 };
 
 /** 결선 단계 코드, 큰 단계부터. 공개 대진표가 "결선 경기인가"를 판정할 때 쓴다. */
-export const KNOCKOUT_PHASES = ['round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place'] as const;
+export const KNOCKOUT_PHASES = ['round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place', 'fifth_place'] as const;
 
 export function isKnockoutPhase(phase: string): boolean {
   return (KNOCKOUT_PHASES as readonly string[]).includes(phase);
@@ -36,7 +37,7 @@ export function tournamentRoundLabel(round: string): string {
 
 /** 결선은 저장한 조 이름을 표시 이름으로 쓴다. 조별·예선은 조 이름과 라운드를 함께 쓴다. */
 export function isKnockoutRound(round: string): boolean {
-  return /^(\d+강|준결승|결승|3·4위전)$/.test(tournamentRoundLabel(round).trim());
+  return /^(\d+강|준결승|결승|3·4위전|5·6위전)$/.test(tournamentRoundLabel(round).trim());
 }
 
 export type CompetitionMatchLabelInput = {

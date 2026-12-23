@@ -8,7 +8,7 @@ import { planFlexibleBracket, shuffle, type FlexibleBracketSettings } from './fl
 
 export type BracketTemplateInput =
   | ({ kind: 'knockout'; size: number; thirdPlace: boolean } & FlexibleBracketSettings)
-  | ({ kind: 'group_knockout'; groupCount: number; teamsPerGroup: number; advancePerGroup: number; legs: 1 | 2; thirdPlace: boolean; lowerBracket?: boolean; qualificationMode?: 'cross_group_round12' } & FlexibleBracketSettings)
+  | ({ kind: 'group_knockout'; groupCount: number; teamsPerGroup: number; advancePerGroup: number; legs: 1 | 2; thirdPlace: boolean; fifthPlace?: boolean; lowerBracket?: boolean; qualificationMode?: 'cross_group_round12' } & FlexibleBracketSettings)
   | ({ kind: 'league'; teamCount: number; legs: 1 | 2 } & FlexibleBracketSettings);
 export type PlanGroup = { stageKey?: string; poolKey?: string; key: string; name: string; phase: V1TournamentGroupPhase; sortOrder: number; advanceCount: number | null; bracketTrack?: string };
 export type PlanSlot = { entryScope?: string; key: string; kind: V1TournamentSlotKind; groupKey: string | null; position: number; sourceGroupKey: string | null; byeSortOrder?: number };

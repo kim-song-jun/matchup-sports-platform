@@ -36,6 +36,7 @@ const PHASE_ORDER: Record<string, number> = {
   semi: 3,
   final: 4,
   third_place: 5,
+  fifth_place: 6,
 };
 
 const PHASE_LABEL: Record<string, string> = {
@@ -46,6 +47,7 @@ const PHASE_LABEL: Record<string, string> = {
   semi: '4강',
   final: '결승',
   third_place: '3·4위전',
+  fifth_place: '5·6위전',
 };
 
 /** Resolve persisted winner/loser sources for every bracket surface. */
@@ -67,6 +69,7 @@ function withBracketSourceNames(fixture: V1TournamentFixture, rounds: Pick<Round
 function getFixturePhase(round: string): keyof typeof PHASE_ORDER | null {
   const normalized = round.trim().toLowerCase();
 
+  if (['fifth_place', '5·6위전', '5-6위전'].includes(normalized)) return 'fifth_place';
   if (normalized.includes('third_place') || normalized.includes('3·4위전') || normalized.includes('3-4위전')) return 'third_place';
   if (normalized === 'final' || normalized === '결승') return 'final';
   if (normalized === 'round64' || normalized === '64강') return 'round64';
@@ -807,8 +810,10 @@ function SingleTournamentBracket({ fixtures, groups, selectedRoundKey }: Tournam
   const rounds = groupFixturesByRound(fixtures, groups);
 
 
-  const mainRounds = rounds.filter((r) => r.key !== 'third_place' && (!selectedRoundKey || r.key === selectedRoundKey));
-  const thirdPlace = (!selectedRoundKey || selectedRoundKey === 'third_place') ? rounds.find((r) => r.key === 'third_place') ?? null : null;
+  const visibleRounds = rounds.filter(round => !selectedRoundKey || round.key === selectedRoundKey);
+  const isPlacement = (round: RoundGroup) => round.key === 'third_place' || round.key === 'fifth_place';
+  const mainRounds = visibleRounds.filter(round => !isPlacement(round));
+  const placementRounds = visibleRounds.filter(isPlacement);
   const champion = getChampion(rounds);
   const showChampion = !selectedRoundKey || selectedRoundKey === 'final';
 
@@ -965,21 +970,20 @@ function SingleTournamentBracket({ fixtures, groups, selectedRoundKey }: Tournam
         {!fitsWithoutScroll && <div className="tm-bk2-scroll-fade" aria-hidden="true" />}
       </div>
 
-      {/* ── 3·4위전 ── */}
-      {thirdPlace && (
-        <div className="tm-bk2-third">
+      {placementRounds.map(round => (
+        <section key={round.key} aria-label={round.label} className="tm-bk2-third">
           <div className="tm-bk2-third-header">
-            <span className="tm-bk2-pill tm-bk2-pill-sm">{thirdPlace.label}</span>
-            {/* [R-T2] 고정폭 없는 안내문 — 캡션 토큰과 맞춰 12로 상향. */}
-            <span className="tm-text-caption">4강에서 진 두 팀이 3위를 가려요</span>
+            <span className="tm-bk2-pill tm-bk2-pill-sm">{round.label}</span>
+            <span className="tm-text-caption">{round.key === 'third_place'
+              ? '4강에서 진 두 팀이 3위를 가려요' : '이긴 팀이 5위, 진 팀이 6위예요'}</span>
           </div>
-          {thirdPlace.fixtures.map((f) => (
-            <div key={f.id} className="tm-bk2-third-match">
-              <MatchCard fixture={withBracketSourceNames(f, rounds)} />
+          {round.fixtures.map(fixture => (
+            <div key={fixture.id} className="tm-bk2-third-match">
+              <MatchCard fixture={withBracketSourceNames(fixture, rounds)} />
             </div>
           ))}
-        </div>
-      )}
+        </section>
+      ))}
     </div>
   );
 }

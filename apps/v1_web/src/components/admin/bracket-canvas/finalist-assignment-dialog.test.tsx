@@ -123,3 +123,24 @@ describe('결선 진출팀 배정', () => {
     expect(get).not.toHaveBeenCalled();
   });
 });
+
+it('4강 네 자리와 별도로 각 조 3위를 배정하고 5·6위전 팀을 교환한다', async () => {
+  const data = preview();
+  data.groups = data.groups.slice(0, 2);
+  data.targets = [[0, 1], [1, 2], [1, 1], [0, 2], [0, 3], [1, 3]].map(([group, rank], i) => ({
+    ...data.targets[i], label: '자리' + i, sourceGroupId: 'g' + group, sourceRank: rank,
+  }));
+  setup(data);
+  fireEvent.click(await screen.findByRole('button', { name: '조별 교차 자동 배정' }));
+  expect(screen.getByLabelText('자리4')).toHaveValue('g0-2');
+  expect(screen.getByLabelText('자리5')).toHaveValue('g1-2');
+  fireEvent.change(screen.getByLabelText('자리4'), { target: { value: 'g1-2' } });
+  expect(screen.getByLabelText('자리5')).toHaveValue('g0-2');
+  expect(screen.getByLabelText('자리0')).toHaveValue('g0-0');
+  fireEvent.change(screen.getByLabelText('경기 조합 교환 첫 번째'), { target: { value: 'f0' } });
+  fireEvent.change(screen.getByLabelText('경기 조합 교환 두 번째'), { target: { value: 'f1' } });
+  fireEvent.click(screen.getByRole('button', { name: '경기 조합 교환 미리보기' }));
+  expect(screen.getByLabelText('자리0')).toHaveValue('g1-0');
+  expect(screen.getByLabelText('자리1')).toHaveValue('g0-1');
+  expect(screen.getByLabelText('자리4')).toHaveValue('g1-2');
+});

@@ -322,6 +322,14 @@ describe('BracketTemplateDialog — 조별+결선', () => {
     );
   });
 
+  it('5·6위전을 선택하면 경기 하나와 조별 3위 두 자리를 추가한다', () => {
+    renderDialog({ format: 'group_knockout' });
+    fireEvent.click(screen.getByLabelText(/5·6위전도 만들기/));
+    expect(screen.getByText('경기 16개 · 자리 14개 · 연결 2개')).toBeInTheDocument();
+    create();
+    expect(mocks.apply).toHaveBeenCalledWith(expect.objectContaining({ fifthPlace: true }), expect.any(Object));
+  });
+
   it('2조 x 4팀 2팀 진출이 기본이고 만들어질 개수를 미리 보여 준다', () => {
     renderDialog({ format: 'group_knockout', allowSplitBracket: true });
     expect(screen.getByLabelText('조 수')).toHaveValue('2');

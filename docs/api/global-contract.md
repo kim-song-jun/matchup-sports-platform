@@ -318,3 +318,5 @@ Alpha 목업 생성의 `staged` 카테고리는 기존 성공/오류 envelope와
 일반 조별 대회는 진출권 교환 시 원래의 조와 순위를, 독립 정규 리그는 엑셀 일괄 추가 시 다운로드한 일정 건수를 대회·리그 잠금 안에서 재확인한다. 변경 충돌은 409로 반환한다.
 
 정규리그에서 팀 조합 교환은 반복 시 원복될 수 있다. 응답 유실 시 먼저 재조회한다. 결과 무효와 복구를 함께 요청한 경우 기존 경기 대신 [replacement 식별자](./domains/league-matches.md#league-fixture-operations-2026-12-17)를 사용한다.
+
+- 조별리그 결선 단계 `fifth_place`와 생성 옵션 `fifthPlace`는 [대회 API](domains/tournaments.md)를 따른다.

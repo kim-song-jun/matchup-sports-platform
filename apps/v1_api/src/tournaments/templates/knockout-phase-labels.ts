@@ -1,6 +1,6 @@
 import type { V1TournamentGroupPhase } from '@prisma/client';
 
-export type KnockoutPhase = Exclude<V1TournamentGroupPhase, 'group'>;
+export type KnockoutPhase = Exclude<V1TournamentGroupPhase, 'group' | 'fifth_place'>;
 
 // 조 이름은 웹 `templateFor`, 라운드 문자열은 `tournament-round-label.ts` 의 결선 라벨과 같다.
 // 순서 계약(1c·PR-4 가 그대로 따른다): 결선 그룹·경기 번호는 ... → 4강 → 결승 → 3·4위전 (결승이 3·4위전보다 앞).

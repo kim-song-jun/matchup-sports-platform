@@ -45,7 +45,7 @@ export async function findLinkedByeSlotInTx(
   group: { id: string; phase: string },
   sortOrder: number,
 ): Promise<{ id: string } | null> {
-  if (group.phase === 'group' || group.phase === 'final' || group.phase === 'third_place') return null;
+  if (group.phase === 'group' || group.phase === 'final' || group.phase === 'third_place' || group.phase === 'fifth_place') return null;
   return tx.v1TournamentSlot.findFirst({ where: { groupId: group.id, byeSortOrder: sortOrder }, select: { id: true } });
 }
 

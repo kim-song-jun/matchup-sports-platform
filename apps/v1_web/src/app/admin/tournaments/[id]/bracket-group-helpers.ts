@@ -38,6 +38,7 @@ const KNOCKOUT_PHASE_BASE_NAME: Record<Exclude<V1TournamentGroupPhase, 'group'>,
   semi: '4강',
   final: '결승',
   third_place: '3위 결정전',
+  fifth_place: '5·6위전',
 };
 
 /**

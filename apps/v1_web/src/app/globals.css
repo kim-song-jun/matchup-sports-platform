@@ -6766,6 +6766,17 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   white-space: nowrap;
 }
 
+/* 가입하지 않은 사람의 띠는 조건을 둘째 줄에 다 보인다. 팀장·매니저 띠(링크)는 한 줄 그대로다. */
+.tm-team-recruit-strip:not(.tm-team-recruit-strip-link) .tm-team-recruit-strip-row {
+  flex-wrap: wrap;
+}
+
+.tm-team-recruit-strip:not(.tm-team-recruit-strip-link) .tm-team-recruit-strip-sub {
+  flex-basis: 100%;
+  white-space: normal;
+  word-break: keep-all;
+}
+
 .tm-team-recruit-dot {
   flex: none;
   width: 6px;

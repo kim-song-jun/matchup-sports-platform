@@ -70,6 +70,8 @@ describe('toChatShareCardModel — 펼친 카드', () => {
     expect(m.tags).toEqual(['골키퍼', '수비수', '미드필더', '공격수', '10대', '+3']);
     expect(m.quote).toBe('같이 뛰어요');
     expect(model(chatShareCardFixture('match', 'open')).tags).toEqual([]);
+    // 성별은 접히지 않는다.
+    expect(model(chatShareCardFixture('team', 'open', { live: { recruitment: { ...recruitment, gender: 'female' } } })).tags).toEqual(['골키퍼', '수비수', '미드필더', '공격수', '+4', '여성']);
   });
 
   it('용병 모집은 자리 수와 마감일을, 찼거나 닫히면 그 사실을 한 줄로 말한다', () => {

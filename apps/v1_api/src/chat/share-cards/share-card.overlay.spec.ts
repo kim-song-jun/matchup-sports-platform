@@ -322,13 +322,13 @@ describe('ShareCardOverlay', () => {
 
   describe('팀', () => {
     it('모집 중이면 모집 정보와 인원(현재/목표)을 싣는다', async () => {
-      const recruitment = { positions: ['GK'], ageGroups: ['20s'], message: '같이 뛰어요', startedAt: hours(-24), endsAt: hours(24 * 5), closedAt: null };
+      const recruitment = { positions: ['GK'], ageGroups: ['20s'], gender: 'female', message: '같이 뛰어요', startedAt: hours(-24), endsAt: hours(24 * 5), closedAt: null };
       const view = await present({ teams: [teamRow('t1', { recruitment })] }, stored('team', 't1'));
 
       expect(view).toMatchObject({ title: '번개 FC', sub: '송파구', sport: { code: 'futsal' } });
       expect(view.live).toMatchObject({
         state: 'open', collapsed: false, capacity: { filled: 12, total: 20 },
-        recruitment: { positions: ['GK'], ageGroups: ['20s'], message: '같이 뛰어요', endsAt: hours(24 * 5).toISOString() },
+        recruitment: { positions: ['GK'], ageGroups: ['20s'], gender: 'female', message: '같이 뛰어요', endsAt: hours(24 * 5).toISOString() },
       });
     });
 

@@ -261,6 +261,8 @@ export type TeamRecruitStripModel = {
   applicantCount?: number;
   /** 구하는 나이대(예: '20~30대'). 무관이면 null. */
   ageLabel?: string | null;
+  /** 모집 성별('남성'·'여성'). 무관이면 null. */
+  genderLabel?: string | null;
   /** 팀장이 적은 한 줄 소개 전문. 없으면 빈 문자열. */
   message?: string;
   /** 있으면 띠 전체가 이 주소로 가는 링크다 — 팀장·매니저가 누르면 가입 신청 관리로 간다. */
@@ -279,6 +281,7 @@ export function buildTeamRecruitStrip(
     positionLabels: recruitment.positions.map((code) => options.find((option) => option.code === code)?.label ?? code),
     applicantCount: recruitment.applicantCount,
     ageLabel: recruitmentAgeLabel(recruitment.ageGroups ?? []),
+    genderLabel: recruitment.gender ? recruitmentGenderLabel(recruitment.gender) : null,
     message: recruitment.message?.trim() ?? '',
   };
 }
@@ -293,12 +296,13 @@ export function buildTeamRecruitStrip(
 export function TeamRecruitStrip({ strip, bare = false }: { readonly strip: TeamRecruitStripModel; readonly bare?: boolean }) {
   const positions = strip.positionLabels.length === 0 ? '포지션 무관' : strip.positionLabels.join('·');
   const age = strip.ageLabel ? ` · ${strip.ageLabel}` : '';
+  const gender = strip.genderLabel ? ` · ${strip.genderLabel}` : '';
   const applicants = strip.applicantCount !== undefined && strip.applicantCount > 0 ? ` · ${strip.applicantCount}명 지원` : '';
   const row = (
     <span className="tm-team-recruit-strip-row">
       <span className="tm-team-recruit-dot" aria-hidden="true" />
       <span className="tm-team-recruit-strip-title">팀원 모집 중</span>
-      <span className="tm-team-recruit-strip-sub tab-num">{positions}{age}{applicants}</span>
+      <span className="tm-team-recruit-strip-sub tab-num">{positions}{age}{gender}{applicants}</span>
       {strip.href ? <ChevronRightIcon size={16} aria-hidden="true" className="tm-team-recruit-strip-chevron" /> : null}
     </span>
   );

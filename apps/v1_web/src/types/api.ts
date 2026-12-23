@@ -2755,7 +2755,7 @@ export type V1ChatShareCardLive = {
   deadlineAt: string | null;
   /** Official result of a competition fixture only; null when its public policy hides scores. */
   score: { home: number; away: number } | null;
-  recruitment: { positions: string[]; ageGroups: string[]; message: string | null; endsAt: string } | null;
+  recruitment: { positions: string[]; ageGroups: string[]; gender?: V1RecruitmentGender | null; message: string | null; endsAt: string } | null;
   guest: { state: 'OPEN' | 'CLOSED' | 'FILLED'; slots: number; closesAt: string } | null;
   /**
    * `player_card`: the numbers as of sharing (`expiresAt` null). `team_invite`: only `expiresAt` is meaningful, the numbers

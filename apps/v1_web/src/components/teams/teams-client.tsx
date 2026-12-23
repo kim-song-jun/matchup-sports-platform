@@ -658,7 +658,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const recruitStrip = !recruitStripBase
     ? undefined
     : authVerified && isTeamOperatorRole(query.data.viewer.role)
-      ? { ...recruitStripBase, ageLabel: null, message: '', href: `/teams/${teamId}/members?tab=requests` }
+      ? { ...recruitStripBase, ageLabel: null, genderLabel: null, message: '', href: `/teams/${teamId}/members?tab=requests` }
       : detailMode === 'mine' ? undefined : recruitStripBase;
   const canViewMembers = query.data.canViewMembers && (query.data.membersVisibilityEnabled || authVerified);
 
@@ -1246,7 +1246,7 @@ function buildTeamFilterSheet(
   const chip = (label: string, value: string, overrides: Record<string, string | null>, active: boolean) =>
     ({ label, value, href: buildTeamHref(params, { ...overrides, filter: '1' }), active });
   const recruitingOptions = [
-    chip('전체', 'all', RECRUITING_OFF, !recruit.on),
+    chip('전체', 'all', recruit.on ? RECRUITING_OFF : {}, !recruit.on),
     chip('모집 중', 'recruiting', recruit.on ? {} : { recruiting: '1', sort: null }, recruit.on),
   ];
   // 모집 중 보기에서만 쓰는 조건 — 예전 모집 화면의 정렬·포지션·마감을 여기로 옮겼다.

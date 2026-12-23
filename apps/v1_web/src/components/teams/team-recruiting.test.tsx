@@ -97,10 +97,11 @@ describe('모집 카드 모델', () => {
       { sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: ['ala', 'pivo'], ageGroups: ['20s', '30s'], message: ' 같이 뛰어요 ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', applicantCount: 3 } },
       SPORTS,
     );
-    expect(strip).toEqual({ positionLabels: ['아라', '피보'], applicantCount: 3, ageLabel: '20~30대', message: '같이 뛰어요' });
+    expect(strip).toEqual({ positionLabels: ['아라', '피보'], applicantCount: 3, ageLabel: '20~30대', genderLabel: null, message: '같이 뛰어요' });
     // 지원 수를 모르는 옛 응답은 값 없이 둔다 — 화면은 그때 "N명 지원"을 쓰지 않는다.
     expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' } }, SPORTS))
-      .toEqual({ positionLabels: [], applicantCount: undefined, ageLabel: null, message: '' });
+      .toEqual({ positionLabels: [], applicantCount: undefined, ageLabel: null, genderLabel: null, message: '' });
+    expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: [], ageGroups: [], gender: 'female', message: null, startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' } }, SPORTS)?.genderLabel).toBe('여성');
     expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: null }, SPORTS)).toBeUndefined();
   });
 });

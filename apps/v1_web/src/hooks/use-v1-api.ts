@@ -4083,7 +4083,7 @@ export function useV1JoinTeamByInviteLink(token: string) {
 
 // ─── 팀원 모집 중 팀 목록 ─────────────────────────────────────────────────────
 
-/** GET /teams/recruiting — /teams 가로 줄과 /teams/recruiting 목록. 빈 값은 쿼리에서 뺀다. */
+/** GET /teams/recruiting — /teams 가로 줄과 '모집 중' 보기. 빈 값은 쿼리에서 뺀다. */
 export function useV1RecruitingTeams(query: V1RecruitingTeamsQuery, options?: QueryOptions) {
   const params = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined && value !== '')) as V1RecruitingTeamsQuery;
   return useInfiniteQuery({

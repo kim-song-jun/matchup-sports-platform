@@ -87,7 +87,7 @@ const TEAM_SELECT = {
   id: true, name: true, status: true, deletedAt: true, joinPolicy: true, memberCount: true,
   sport: { select: { code: true } }, region: { select: { name: true } },
   profile: { select: { logoUrl: true, coverImageUrl: true, memberGoalCount: true } },
-  recruitment: { select: { positions: true, ageGroups: true, message: true, startedAt: true, endsAt: true, closedAt: true } },
+  recruitment: { select: { positions: true, ageGroups: true, gender: true, message: true, startedAt: true, endsAt: true, closedAt: true } },
 } satisfies Prisma.V1TeamSelect;
 
 type MatchRow = Prisma.V1MatchGetPayload<{ select: typeof MATCH_SELECT }>

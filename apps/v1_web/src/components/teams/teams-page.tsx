@@ -29,7 +29,7 @@ import { ReportMenu } from '@/components/report/report-menu';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { TeamScheduleCalendar } from './team-schedule-calendar';
-import { TeamRecruitStrip, TeamRecruitingStrip, TeamRecruitingStripSkeleton } from './team-recruiting';
+import { TeamRecruitStrip, TeamRecruitingList, TeamRecruitingStrip, TeamRecruitingStripSkeleton } from './team-recruiting';
 import {
   TeamChatFab,
   TeamDetailTabBar,
@@ -161,6 +161,8 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
             눈에 보이는 제목은 /matches·/team-matches 와 달리 팀 목록만 뺐다. 화면의 유일한 헤딩이라 화면 읽기용으로만 남긴다.
             태블릿(768~1023)에서도 모바일과 같은 하단 "+ 팀 만들기" 버튼을 쓴다(요약 바 안 인라인 버튼은 바와 함께 없앴다). */}
         <h2 className="sr-only">{model.summary.scope}</h2>
+        {model.recruitingList ? <TeamRecruitingList list={model.recruitingList} /> : (
+        <>
         {model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : model.recruitingStripPlaceholder ? <TeamRecruitingStripSkeleton /> : null}
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {model.listLoading ? (
@@ -210,6 +212,8 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
             ctaHref="/teams"
             ctaTracking={gaClick('empty_cta')}
           />
+        )}
+        </>
         )}
       </div>
       {model.filterSheet?.open ? <TeamFilterSheet model={model} /> : null}
@@ -1770,11 +1774,14 @@ function TeamFilterSheet({ model }: { model: TeamListViewModel }) {
           <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={sheet.resetHref} style={{ color: 'var(--text-caption)' }} {...gaClick('filter_reset')}>초기화</Link>
         </div>
         {([
+          ['팀원 모집', sheet.recruitingOptions, 'recruit'],
+          ['구하는 포지션', sheet.positionOptions, 'position'],
+          ['마감', sheet.deadlineOptions, 'deadline'],
           ['지역', sheet.regionOptions, 'region'],
           ['정렬', sheet.sortOptions, 'sort'],
           ['성별 조건', sheet.genderOptions, 'gender'],
           ['레벨', sheet.levelOptions, 'level'],
-        ] as const).map(([title, options, kind]) => (
+        ] as const).filter(([title, options]) => options.length > 0 || (title === '구하는 포지션' && sheet.positionHint)).map(([title, options, kind]) => (
           <div key={title as string} className="tm-filter-section">
             <div className="tm-text-label">{title as string}</div>
             <div className="tm-filter-chip-wrap">
@@ -1782,6 +1789,7 @@ function TeamFilterSheet({ model }: { model: TeamListViewModel }) {
                 <Link key={option.value} className={`tm-chip ${option.active ? 'tm-chip-active' : ''}`} href={option.href} aria-current={option.active ? 'page' : undefined} {...gaClick('filter_chip', { option: kind })}>{option.label}</Link>
               ))}
             </div>
+            {title === '구하는 포지션' && sheet.positionHint ? <p className="tm-text-caption tm-recruit-filter-hint">{sheet.positionHint}</p> : null}
             {title === '지역' && sheet.regionNotice ? <RegionNotice notice={sheet.regionNotice} /> : null}
           </div>
         ))}

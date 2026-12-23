@@ -5382,7 +5382,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-team-vs-hero {
-  min-height: 224px;
+  min-height: 208px;
   padding: 16px 20px 24px;
   background: var(--grey900);
   color: var(--static-white);
@@ -5598,7 +5598,7 @@ html:not([data-teams-my-teams="1"]) .tm-my-team-reserve {
   display: none;
 }
 
-/* 팀원 모집 중 — /teams 가로 줄(작은 세로 타일)과 /teams/recruiting 목록 카드. */
+/* 팀원 모집 중 — /teams 가로 줄과 '모집 중' 목록이 같은 타일을 쓴다. */
 .tm-recruit-strip-head {
   display: flex;
   align-items: center;
@@ -5623,10 +5623,10 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   display: none;
 }
 
-/* 실제 타일과 같은 폭·높이 — 타일 높이는 168px 로 고정이라(.tm-recruit-tile 의 min-height) 줄 높이가 설명 글 길이에 따라 달라지지 않는다. */
+/* 실제 타일과 같은 폭·높이 — 설명 자리가 늘 두 줄이라 타일 높이가 글 길이에 따라 달라지지 않는다. */
 .tm-recruit-tile-skeleton {
-  flex: 0 0 136px;
-  height: 168px;
+  flex: 0 0 260px;
+  height: 208px;
   border-radius: var(--radius-container);
 }
 
@@ -5644,7 +5644,7 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   margin: -8px 0 0;
 }
 
-/* 가로 줄 타일은 모든 폭에서 136px 고정이다(12-21 나이대 때문에 160px 로 넓혔다가 옆 타일이 안 보여 되돌림) — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
+/* 가로 줄 타일은 모든 폭에서 260px 고정이다 — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
 /* 키보드 포커스 링(2px + 간격 2px)이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고,
  * 같은 만큼 바깥 여백을 당겨 타일이 놓이는 자리는 그대로 둔다(2026-12-17 alpha에서 아래·왼쪽이 잘린 것 확인). */
 .tm-recruit-strip-row {
@@ -5661,15 +5661,13 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 }
 
 .tm-recruit-tile {
-  flex: 0 0 136px;
-  /* 안쪽이 가장 길 때(배지 둘 + 설명 두 줄)의 높이다 — 이보다 짧은 타일도 같은 높이라 스켈레톤과 줄 높이가 늘 맞는다. */
-  min-height: 168px;
+  flex: 0 0 260px;
+  min-height: 208px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
-  padding: 12px;
+  padding: 16px;
   border: 1px solid var(--card-border);
   border-radius: var(--radius-container);
   background: var(--card-surface);
@@ -5685,17 +5683,48 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
   }
 }
 
-.tm-recruit-tile-top {
+.tm-recruit-list {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 4px;
-  margin-bottom: 8px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tm-recruit-list > .tm-recruit-strip-sub {
+  margin-top: -20px;
+}
+
+/* '모집 중' 목록은 같은 타일을 전체 폭으로 쌓는다. */
+.tm-recruit-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tm-recruit-list-stack > .tm-recruit-tile,
+.tm-recruit-list-stack > .tm-recruit-tile-skeleton {
+  flex: none;
+}
+
+.tm-recruit-tile-top {
+  /* 배지 둘(44px)이 로고(40px)보다 높아도 아래 줄 위치가 같도록. */
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.tm-recruit-tile-id {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .tm-recruit-tile-badges {
   display: flex;
   flex-direction: column;
+  align-self: flex-start;
   align-items: flex-end;
   gap: 4px;
 }
@@ -5705,169 +5734,52 @@ html[data-teams-recruit-strip="0"] .tm-recruit-strip-reserve {
 }
 
 .tm-recruit-tile-name,
-.tm-recruit-tile-pos-text {
-  min-width: 0;
+.tm-recruit-tile-meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tm-recruit-tile-name {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-strong);
 }
 
-/* 팀장이 모집을 켤 때 적은 설명 — 두 줄까지, 낱말 중간에서 끊지 않는다. */
+.tm-recruit-tile-meta {
+  color: var(--text-muted);
+}
+
+/* 한 줄 소개 — 두 줄까지이고, 짧거나 비어도 두 줄 자리를 지켜 아래 줄들이 올라오지 않는다. */
 .tm-recruit-tile-message {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin: 4px 0 8px;
+  height: 2.9em;
+  line-height: 1.45;
+  margin-bottom: 12px;
   color: var(--text-body);
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
-/* 구하는 포지션·나이대 줄은 타일 맨 아래에 맞춘다 — 설명이 없거나 한 줄인 타일도 줄 높이가 같다. */
-.tm-recruit-tile-pos {
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  color: var(--text-body);
-  font-weight: 600;
+.tm-recruit-tile-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--card-border);
 }
 
-.tm-recruit-card {
-  align-items: center;
+.tm-recruit-tile-label {
+  color: var(--text-muted);
 }
 
-.tm-team-card.tm-recruit-card-list {
-  display: flex;
-  gap: 12px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.tm-recruit-card-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.tm-recruit-card-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-/* 띄어쓰기 단위로 줄을 바꾸면 한 줄 자르기가 「수용…」처럼 단어 하나만 남긴다. */
-.tm-recruit-card-title > .line-clamp-1 {
-  word-break: break-all;
-}
-
-.tm-recruit-card-seek {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+/* 값은 한 줄에 둔다. 포지션을 아주 많이 골라 넘치면 잘라내지 않고 줄을 바꾼다. */
+.tm-recruit-tile-value {
   color: var(--text-strong);
-}
-
-.tm-recruit-card-mine {
-  flex-shrink: 0;
-}
-
-.tm-recruit-card-seek-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-recruit-card-days {
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-
-.tm-recruit-card-days-soon {
-  color: var(--orange700);
-}
-
-.tm-recruit-card-note {
-  min-height: 1lh;
-}
-
-.tm-recruit-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px var(--v1-shell-page-x) 0;
-}
-
-.tm-recruit-filter-btn {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-field);
-  color: var(--text-strong);
-  font-size: var(--font-size-body);
   font-weight: 600;
-  text-decoration: none;
-}
-
-.tm-recruit-filter-btn .tm-recruit-filter-count {
-  position: static;
-  margin-left: 2px;
-}
-
-.tm-recruit-condition {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-height: 44px;
-  line-height: 44px;
-  color: var(--text-muted);
-  text-decoration: none;
-}
-
-.tm-input-select.tm-recruit-sort {
-  flex-shrink: 0;
-  width: auto;
-  min-height: 44px;
-  /* 조건 한 줄이 덜 잘리게 화살표 자리만 남기고 좁힌다. */
-  padding: 0 32px 0 12px;
-  background-position: right 12px center;
-}
-
-.tm-recruit-count {
-  margin: 4px 0 8px;
-}
-
-.tm-recruit-filter-hint {
-  margin: 8px 0 0;
-}
-
-.tm-filter-actions.tm-recruit-filter-actions {
-  grid-template-columns: 1fr;
-}
-
-.tm-recruit-card-chevron {
-  flex-shrink: 0;
-  color: var(--text-muted);
+  word-break: keep-all;
 }
 
 .tm-team-searchbar {
@@ -6249,7 +6161,7 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
 }
 
 /* 팀 목록 카드만 — 소개·일정 줄이 없는 카드도 높이는 그대로(min-height)이고, 이름·종목·인원과 로고는 카드 세로 가운데에 놓인다.
-   모서리 칩(.tm-team-card-corner-badge)의 기준점이기도 하다. 모집 카드(.tm-recruit-card)는 같은 compact 를 쓰지만 이 클래스가 없어 그대로다. */
+   모서리 칩(.tm-team-card-corner-badge)의 기준점이기도 하다. */
 .tm-team-card-centered {
   position: relative;
   display: flex;
@@ -7850,8 +7762,10 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
 }
 
 .tm-recruit-status {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
   padding: var(--spacing-3) var(--spacing-4);
   border-radius: var(--radius-control);
   background: var(--blue50);
@@ -7869,11 +7783,8 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   font-weight: 700;
 }
 
-.tm-recruit-status-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2);
-  margin-top: var(--spacing-2);
+.tm-recruit-status .tm-btn {
+  flex-shrink: 0;
 }
 
 .tm-recruit-warn {

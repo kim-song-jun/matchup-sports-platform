@@ -115,11 +115,11 @@ describe('observeClickTracking', () => {
 
 describe('trackControl', () => {
   it('applies the same registry checks to non-click moments', () => {
-    window.history.replaceState(null, '', '/teams/recruiting');
-    trackControl('recruit_sort', { option: 'deadline' });
-    trackControl('recruit_sort', { option: 'by_name' });
-    expect(trackEvent).toHaveBeenNthCalledWith(1, 'ui_click', { screen: 'team_recruiting', control: 'recruit_sort', option: 'deadline' });
-    expect(trackEvent).toHaveBeenNthCalledWith(2, 'ui_click', { screen: 'team_recruiting', control: 'recruit_sort' });
+    window.history.replaceState(null, '', '/teams');
+    trackControl('filter_chip', { option: 'recruit' });
+    trackControl('filter_chip', { option: 'by_name' });
+    expect(trackEvent).toHaveBeenNthCalledWith(1, 'ui_click', { screen: 'teams', control: 'filter_chip', option: 'recruit' });
+    expect(trackEvent).toHaveBeenNthCalledWith(2, 'ui_click', { screen: 'teams', control: 'filter_chip' });
     window.history.replaceState(null, '', '/admin/teams');
     trackControl('page', { position: 2 });
     expect(trackEvent).toHaveBeenCalledTimes(2);

@@ -107,6 +107,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // 팀원 모집 전체 화면은 팀 목록의 '모집 중' 보기로 합쳤다(2026-12-23). 쿼리는 Next 가 그대로 이어붙인다.
+      { source: '/teams/recruiting', destination: '/teams?recruiting=1', permanent: false },
       // Historical public detail links. Query strings are preserved by Next.
       { source: '/league-matches/:id', destination: '/tournaments/:id', permanent: true },
       { source: '/leagues/:id', destination: '/tournaments/:id', permanent: false },

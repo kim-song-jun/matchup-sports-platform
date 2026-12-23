@@ -26,6 +26,7 @@ type Recruitment = {
   teamId: string;
   positions: string[];
   ageGroups: string[];
+  gender: string | null;
   message: string | null;
   startedAt: Date;
   endsAt: Date;
@@ -49,6 +50,7 @@ function makeTeam(overrides: Record<string, unknown> = {}, recruitment: Partial<
           teamId: 'team-1',
           positions: ['ALA'],
           ageGroups: [],
+          gender: null,
           message: '아라 구해요',
           startedAt: at(-5 * DAY),
           endsAt: at(25 * DAY),
@@ -81,6 +83,8 @@ function setup(team: ReturnType<typeof makeTeam>, role: 'owner' | 'manager' = 'o
   const teams = {
     assertManagerOrOwner: jest.fn().mockResolvedValue(role),
     listItemsInOrder: jest.fn(),
+    // 팀 목록과 같은 조건을 쓰는지만 본다(조건 자체는 teams.service 가 만든다).
+    teamListWhere: jest.fn(() => ({ status: 'active' })),
   } as unknown as TeamsService & { assertManagerOrOwner: jest.Mock; listItemsInOrder: jest.Mock };
   return { service: new TeamRecruitmentService(prisma, teams), tx, teams, prisma };
 }
@@ -287,6 +291,20 @@ describe('TeamRecruitmentService', () => {
     });
   });
 
+  describe('성별', () => {
+    it("고른 성별을 저장하고 'any' 는 무관(null)으로 둔다 — 안 보낸 저장은 그대로 둔다", async () => {
+      const { service, tx } = setup(makeTeam());
+      await service.start(user, 'team-1', body({ gender: 'female' }));
+      expect(tx.v1TeamRecruitment.upsert.mock.calls[0][0].update.gender).toBe('female');
+
+      const open = setup(makeTeam({}, { gender: 'male' }));
+      await open.service.update(user, 'team-1', body({ gender: 'any', startDate: '2026-12-02' }));
+      expect(open.tx.v1TeamRecruitment.update.mock.calls[0][0].data.gender).toBeNull();
+      await open.service.update(user, 'team-1', body({ startDate: '2026-12-02' }));
+      expect(open.tx.v1TeamRecruitment.update.mock.calls[1][0].data).not.toHaveProperty('gender');
+    });
+  });
+
   describe('listRecruiting — 모집 목록', () => {
     const teamState = (overrides: Record<string, unknown> = {}) => ({
       status: 'active',
@@ -382,14 +400,9 @@ describe('TeamRecruitmentService', () => {
       expect(where).toMatchObject({
         closedAt: null,
         endsAt: { gt: NOW, lte: at(7 * DAY) },
-        team: {
-          status: 'active',
-          deletedAt: null,
-          joinPolicy: { not: 'closed' },
-          sportId: 'sport-football',
-          region: { OR: [{ id: 'seoul' }, { parentId: 'seoul' }] },
-        },
+        team: { AND: [{ status: 'active' }, { joinPolicy: { not: 'closed' } }] },
       });
+      expect(ctx.teams.teamListWhere).toHaveBeenCalledWith(expect.objectContaining({ sportId: 'sport-football', regionId: 'seoul' }));
     });
   });
 });

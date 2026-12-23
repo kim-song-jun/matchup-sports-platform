@@ -68,7 +68,7 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
     });
   });
 
-  it('추천·내 지역을 기준으로 읽어 가로 줄을 그리고, 전체 보기로 모집 목록에 간다', () => {
+  it('추천·내 지역을 기준으로 읽어 가로 줄을 그리고, 전체 보기는 같은 화면의 모집 중 보기다', () => {
     render(<TeamListPageClient />);
     expect(hookMocks.useV1RecruitingTeams).toHaveBeenLastCalledWith(
       { sportId: undefined, sort: 'my_position', preferPositions: 'ala', preferSportIds: 'sport-futsal', preferAgeGroup: undefined, preferRegionId: SEOUL.id, limit: 10 },
@@ -76,15 +76,15 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
     );
     const strip = screen.getByRole('region', { name: '팀원 모집 중 12' });
     expect(within(strip).getByText('추천 팀부터 보여 줘요')).toBeInTheDocument();
-    expect(within(strip).getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/teams/recruiting');
+    expect(within(strip).getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/teams?recruiting=1');
     expect(within(strip).getByRole('link', { name: /종점FS/ })).toHaveTextContent('아라·피보');
   });
 
-  it('종목 칩을 고르면 그 종목을 싣고 가되 필터로 세지 않게 via=teams 를 붙인다', () => {
+  it('종목 칩을 고르면 전체 보기도 그 종목을 싣는다', () => {
     searchParamsMock.value = new URLSearchParams(`sportId=${FUTSAL.id}`);
     render(<TeamListPageClient />);
     expect(hookMocks.useV1RecruitingTeams.mock.lastCall?.[0]).toMatchObject({ sportId: FUTSAL.id });
-    expect(screen.getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', `/teams/recruiting?sportId=${FUTSAL.id}&via=teams`);
+    expect(screen.getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', `/teams?sportId=${FUTSAL.id}&recruiting=1`);
   });
 
   it('필터·검색 중이면 가로 줄을 걷고 읽지도 않는다', () => {
@@ -237,5 +237,44 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
     // 상태 칩은 이름 옆이 아니라 카드 오른쪽 위 모서리 칩이다.
     expect(within(screen.getByRole('link', { name: /종점FS/ })).getByText('모집 중')).toHaveClass('tm-team-card-corner-badge', 'tm-team-card-corner-badge-recruiting');
     expect(within(screen.getByRole('link', { name: /잡초fs/ })).queryByText('모집 중')).not.toBeInTheDocument();
+  });
+
+  describe("'모집 중' 보기", () => {
+    it('팀 목록 자리에 전체 폭 타일과 접기를 두고, 팀 목록 필터를 함께 보낸다', () => {
+      searchParamsMock.value = new URLSearchParams(`recruiting=1&regionId=${SEOUL.id}&genderRule=남&sort=ending_soon&q=종점`);
+      render(<TeamListPageClient />);
+
+      expect(hookMocks.useV1RecruitingTeams.mock.lastCall?.[0]).toMatchObject({
+        regionId: SEOUL.id, genderRule: '남', query: '종점', sort: 'ending_soon', limit: 20,
+      });
+      expect(hookMocks.useV1RecruitingTeams.mock.lastCall?.[1]).toEqual({ enabled: true });
+      const list = screen.getByRole('region', { name: '모집 중인 팀 12' });
+      expect(within(list).getByRole('link', { name: '접기' })).toHaveAttribute('href', `/teams?regionId=${SEOUL.id}&genderRule=%EB%82%A8&q=%EC%A2%85%EC%A0%90`);
+      expect(within(list).getByRole('link', { name: /종점FS/ })).toHaveClass('tm-recruit-tile');
+      expect(screen.queryByRole('region', { name: /팀원 모집 중/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /잡초fs/ })).not.toBeInTheDocument();
+    });
+
+    it('필터 시트의 모집 중은 전체 보기와 같은 상태이고, 종목을 고르면 포지션·마감도 고른다', () => {
+      searchParamsMock.value = new URLSearchParams(`recruiting=1&sportId=${FUTSAL.id}&positions=ala&filter=1`);
+      render(<TeamListPageClient />);
+
+      const sheet = screen.getByRole('dialog', { name: '팀 필터' });
+      expect(within(sheet).getByRole('link', { name: '모집 중' })).toHaveAttribute('aria-current', 'page');
+      expect(within(sheet).getByRole('link', { name: '아라' })).toHaveAttribute('aria-current', 'page');
+      expect(within(sheet).getByRole('link', { name: '7일 안에 마감' })).toBeInTheDocument();
+      expect(within(sheet).getByRole('link', { name: '추천 먼저' })).toBeInTheDocument();
+      expect(within(sheet).queryByRole('link', { name: '활동 많은순' })).not.toBeInTheDocument();
+    });
+
+    it('꺼져 있으면 시트에 모집 전용 조건이 없다', () => {
+      searchParamsMock.value = new URLSearchParams('filter=1');
+      render(<TeamListPageClient />);
+
+      const sheet = screen.getByRole('dialog', { name: '팀 필터' });
+      expect(within(sheet).getByRole('link', { name: '모집 중' })).toHaveAttribute('href', '/teams?filter=1&recruiting=1');
+      expect(within(sheet).queryByText('구하는 포지션')).not.toBeInTheDocument();
+      expect(within(sheet).getByRole('link', { name: '활동 많은순' })).toBeInTheDocument();
+    });
   });
 });

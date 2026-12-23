@@ -83,6 +83,7 @@ export class TeamRecruitmentService {
       const data = {
         ...content,
         ageGroups: content.ageGroups ?? [],
+        gender: content.gender ?? null,
         ...period,
         reminderSentAt: null,
         closedAt: null,
@@ -154,18 +155,14 @@ export class TeamRecruitmentService {
         closedAt: null,
         startedAt: { lte: now },
         endsAt: { gt: now, ...(query.deadline === 'within_7_days' ? { lte: new Date(now.getTime() + SEVEN_DAYS_MS) } : {}) },
-        team: {
-          status: 'active',
-          deletedAt: null,
-          joinPolicy: { not: 'closed' },
-          ...(query.sportId ? { sportId: query.sportId } : {}),
-          ...(query.regionId ? { region: { OR: [{ id: query.regionId }, { parentId: query.regionId }] } } : {}),
-        },
+        // 팀 목록과 같은 조건(종목·지역·성별 조건·레벨·검색어)에 '가입 신청을 받는 팀'만 더한다.
+        team: { AND: [this.teams.teamListWhere(query), { joinPolicy: { not: 'closed' } }] },
       },
       select: {
         teamId: true,
         positions: true,
         ageGroups: true,
+        gender: true,
         message: true,
         startedAt: true,
         endsAt: true,
@@ -249,10 +246,17 @@ export class TeamRecruitmentService {
       if (!normalized.ok) throw validationError(normalized.reason, 'ageGroups');
       ageGroups = normalized.value;
     }
-    return { positions: positions.value, message: message.value, ...(ageGroups !== undefined ? { ageGroups } : {}) } as {
+    const gender = dto.gender === undefined ? undefined : dto.gender === 'any' ? null : dto.gender;
+    return {
+      positions: positions.value,
+      message: message.value,
+      ...(ageGroups !== undefined ? { ageGroups } : {}),
+      ...(gender !== undefined ? { gender } : {}),
+    } as {
       positions: string[];
       message: string;
       ageGroups?: string[];
+      gender?: string | null;
     };
   }
 
@@ -282,6 +286,7 @@ export class TeamRecruitmentService {
       lockedReason: recruitmentLockReason(team),
       positions: row ? [...row.positions] : [],
       ageGroups: row ? [...row.ageGroups] : [],
+      gender: row?.gender ?? null,
       message: row?.message ?? null,
       startedAt: row?.startedAt.toISOString() ?? null,
       endsAt: row?.endsAt.toISOString() ?? null,

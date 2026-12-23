@@ -1599,6 +1599,8 @@ model V1TeamRecruitment {
   positions      String[]  @default([])
   /// 구하는 나이대 코드(teens·20s·30s·40s·50_plus). 비면 '나이 무관'이다.
   ageGroups      String[]  @default([]) @map("age_groups")
+  /// 구하는 성별(male·female). 비면 '성별 무관'이다. 팀 정보의 성별 조건(genderRule)과 따로, 모집할 때 고른다.
+  gender         String?
   /// 한 줄 소개(40자 안쪽). 2026-12-19부터 켜거나 고칠 때 필수다 — 그 전에 켠 모집은 비어 있을 수 있다.
   message        String?
   /// 시작 시각 — 운영진이 고른 시작일의 KST 자정(2026-12-19부터, 그 전에 켠 모집은 켠 시각). 이 시각 전이면 '모집 예정'이다.

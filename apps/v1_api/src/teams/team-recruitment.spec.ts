@@ -29,6 +29,7 @@ const openTeam = { status: 'active', deletedAt: null, joinPolicy: 'approval_requ
 const row = (overrides: Partial<{ positions: string[]; ageGroups: string[]; message: string | null; startedAt: Date; endsAt: Date; closedAt: Date | null }> = {}) => ({
   positions: ['ALA', 'PIVO'],
   ageGroups: ['20s', '30s'],
+  gender: null,
   message: '주말 아침 풋살',
   startedAt: at(-2 * DAY),
   endsAt: at(28 * DAY),
@@ -57,6 +58,7 @@ describe('팀원 모집 규칙', () => {
       expect(recruitmentSummary(row(), openTeam, NOW)).toEqual({
         positions: ['ALA', 'PIVO'],
         ageGroups: ['20s', '30s'],
+        gender: null,
         message: '주말 아침 풋살',
         startedAt: at(-2 * DAY).toISOString(),
         endsAt: at(28 * DAY).toISOString(),

@@ -32,6 +32,7 @@ export type RecruitmentLockReason = 'TEAM_FULL' | 'JOIN_CLOSED' | 'TEAM_NOT_ACTI
 export interface RecruitmentRow {
   readonly positions: readonly string[];
   readonly ageGroups: readonly string[];
+  readonly gender: string | null;
   readonly message: string | null;
   readonly startedAt: Date;
   readonly endsAt: Date;
@@ -85,6 +86,7 @@ export function recruitmentSummary(row: RecruitmentRow | null | undefined, team:
   return {
     positions: [...row.positions],
     ageGroups: [...row.ageGroups],
+    gender: row.gender,
     message: row.message,
     startedAt: row.startedAt.toISOString(),
     endsAt: row.endsAt.toISOString(),

@@ -12,7 +12,7 @@ const TOURNAMENT_FIXTURE_PATH = /^\/tournaments\/([^/]+)\/matches\/([^/]+)$/;
 // 리그 경기 페이지는 주소의 leagueId 가 틀려도 경기가 속한 실제 리그로 열린다 — 판정에는 경기 id 만 쓴다.
 const LEAGUE_FIXTURE_PATH = /^\/league-matches\/[^/]+\/fixtures\/([^/]+)$/;
 // `/:id` 매처에 같이 걸리는 정적 라우트. 빠뜨리면 UUID 가 아니라는 이유로 화면이 있는데도 404 가 된다.
-const STATIC_SIBLING_PATHS = new Set(['/matches/new', '/teams/new', '/teams/recruiting', '/team-matches/new', NOTICES_FEED_PATH]);
+const STATIC_SIBLING_PATHS = new Set(['/matches/new', '/teams/new', '/team-matches/new', NOTICES_FEED_PATH]);
 const UUID_PATH_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {

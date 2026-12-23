@@ -1003,6 +1003,9 @@ export type V1RecruitingSort = 'my_position' | 'ending_soon' | 'recent';
 /** GET /teams/recruiting 쿼리. positions·preferPositions 는 쉼표로 잇는다. */
 export type V1RecruitingTeamsQuery = {
   sportId?: string;
+  query?: string;
+  genderRule?: string;
+  levelCodes?: string;
   regionId?: string;
   positions?: string;
   deadline?: 'within_7_days';
@@ -1145,11 +1148,14 @@ export type V1TeamDetail = {
 
 /** 모집 나이대 코드(2026-12-19). */
 export type V1RecruitmentAgeGroup = 'teens' | '20s' | '30s' | '40s' | '50_plus';
+export type V1RecruitmentGender = 'male' | 'female';
 
 /** 팀 상세·목록에 실리는 열린 모집. positions·ageGroups 가 비어 있으면 '무관'이다. */
 export type V1TeamRecruitmentSummary = {
   positions: string[];
   ageGroups: V1RecruitmentAgeGroup[];
+  /** null 이면 '성별 무관'. */
+  gender?: V1RecruitmentGender | null;
   message: string | null;
   startedAt: string;
   endsAt: string;
@@ -1167,6 +1173,7 @@ export type V1TeamRecruitmentManager = {
   /** 꺼져 있어도 지난번 포지션·나이대·문구가 남아 있다(다시 켤 때 채워 둔다). */
   positions: string[];
   ageGroups: V1RecruitmentAgeGroup[];
+  gender?: V1RecruitmentGender | null;
   message: string | null;
   startedAt: string | null;
   endsAt: string | null;
@@ -1183,6 +1190,7 @@ export type V1TeamRecruitmentManager = {
 export type V1SaveTeamRecruitmentPayload = {
   positions: string[];
   ageGroups: V1RecruitmentAgeGroup[];
+  gender: 'any' | V1RecruitmentGender;
   message: string;
   startDate: string;
   endDate: string;

@@ -12,7 +12,7 @@ import { useV1TeamRecruitment, useV1TeamRecruitmentAction, type V1TeamRecruitmen
 import { extractErrorMessage } from '@/lib/error-message';
 import { DAY_MS, toKstDateString } from '@/lib/kst-calendar';
 import { krHolidayName } from '@/lib/kr-holidays';
-import type { V1RecruitmentAgeGroup, V1TeamRecruitmentLockReason, V1TeamRecruitmentManager } from '@/types/api';
+import type { V1RecruitmentAgeGroup, V1RecruitmentGender, V1TeamRecruitmentLockReason, V1TeamRecruitmentManager } from '@/types/api';
 
 /**
  * 서버와 같은 규칙(team-recruitment.ts): 모집 기간은 시작일·마감일을 포함해 30일까지(시작일은 오늘부터),
@@ -28,6 +28,16 @@ export const RECRUITMENT_AGE_GROUPS: ReadonlyArray<{ code: V1RecruitmentAgeGroup
   { code: '40s', label: '40대' },
   { code: '50_plus', label: '50대+' },
 ];
+
+export const RECRUITMENT_GENDERS: ReadonlyArray<{ code: 'any' | V1RecruitmentGender; label: string }> = [
+  { code: 'any', label: '무관' },
+  { code: 'male', label: '남성' },
+  { code: 'female', label: '여성' },
+];
+
+export function recruitmentGenderLabel(gender: V1RecruitmentGender | null | undefined): string {
+  return RECRUITMENT_GENDERS.find((option) => option.code === (gender ?? 'any'))!.label;
+}
 
 /** 포지션·나이대 고르기 — 아직 안 고름(null) · 무관('any') · 고른 코드들. */
 export type RecruitmentPositionSelection = null | 'any' | string[];
@@ -343,11 +353,13 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
   const counterId = `${ids}-counter`;
   const positionsLabelId = `${ids}-positions`;
   const agesLabelId = `${ids}-ages`;
+  const genderLabelId = `${ids}-gender`;
   const periodLabelId = `${ids}-period`;
   const calendarId = `${ids}-calendar`;
   const mutation = useV1TeamRecruitmentAction(operation.teamId);
   const [selection, setSelection] = useState<RecruitmentPositionSelection>(() => initialRecruitmentSelection(data));
   const [ages, setAges] = useState<RecruitmentPositionSelection>(() => initialAgeSelection(data));
+  const [gender, setGender] = useState<'any' | V1RecruitmentGender>(() => data.gender ?? 'any');
   const [period, setPeriod] = useState<RecruitmentPeriod>(() => initialRecruitmentPeriod(data));
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [message, setMessage] = useState(() => data.message ?? '');
@@ -369,13 +381,14 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
   const missing = !positions ? '포지션을 골라 주세요' : !periodReady ? '모집 기간을 골라 주세요' : trimmedMessage === '' ? '한 줄 소개를 적어 주세요' : null;
   const payload =
     positions && period.start && period.end && trimmedMessage !== ''
-      ? { positions, ageGroups, message: trimmedMessage, startDate: period.start, endDate: period.end }
+      ? { positions, ageGroups, gender, message: trimmedMessage, startDate: period.start, endDate: period.end }
       : null;
   const pending = mutation.isPending;
   const changed =
     payload !== null &&
     (!sameCodes(payload.positions, data.positions) ||
       !sameCodes(payload.ageGroups, data.ageGroups) ||
+      payload.gender !== (data.gender ?? 'any') ||
       payload.message !== (data.message ?? null) ||
       payload.startDate !== data.startDate ||
       payload.endDate !== data.endDate);
@@ -413,28 +426,28 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
     <div className="tm-recruit-sheet">
       {active && data.endsAt ? (
         <div className="tm-recruit-status">
-          <p>
-            {isOpen ? (
-              <>
-                <strong className="tm-recruit-strong">모집 중</strong> ·{' '}
-                <strong className="tm-recruit-strong">{recruitmentDaysLeft(data.endsAt, now)}일 남음</strong>
-              </>
-            ) : (
-              <>
-                <strong className="tm-recruit-strong">모집 예정</strong> · {data.startDate ? formatPeriodDate(data.startDate) : ''}부터 팀 목록에 보여요
-              </>
-            )}
-          </p>
-          <p>
-            {data.pendingJoinApplicationCount > 0
-              ? `기다리는 가입 신청 ${data.pendingJoinApplicationCount}명`
-              : '기다리는 가입 신청이 없어요'}
-          </p>
-          <div className="tm-recruit-status-actions">
-            <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${operation.teamId}/members?tab=requests`} data-sheet-exit onClick={onLeave}>
-              가입 신청 보기
-            </Link>
+          <div>
+            <p>
+              {isOpen ? (
+                <>
+                  <strong className="tm-recruit-strong">모집 중</strong> ·{' '}
+                  <strong className="tm-recruit-strong">{recruitmentDaysLeft(data.endsAt, now)}일 남음</strong>
+                </>
+              ) : (
+                <>
+                  <strong className="tm-recruit-strong">모집 예정</strong> · {data.startDate ? formatPeriodDate(data.startDate) : ''}부터 팀 목록에 보여요
+                </>
+              )}
+            </p>
+            <p>
+              {data.pendingJoinApplicationCount > 0
+                ? `기다리는 가입 신청 ${data.pendingJoinApplicationCount}명`
+                : '기다리는 가입 신청이 없어요'}
+            </p>
           </div>
+          <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${operation.teamId}/members?tab=requests`} data-sheet-exit onClick={onLeave}>
+            가입 신청 보기
+          </Link>
         </div>
       ) : null}
 
@@ -487,6 +500,19 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
               onClick={() => setAges(toggleRecruitmentAge(ages, group.code))}
             >
               {group.label}
+            </PositionChip>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="tm-recruit-field" disabled={locked} aria-labelledby={genderLabelId}>
+        <div className="tm-recruit-label" id={genderLabelId}>
+          성별
+        </div>
+        <div className="tm-recruit-chip-row" style={{ '--tm-recruit-cols': RECRUITMENT_GENDERS.length } as CSSProperties}>
+          {RECRUITMENT_GENDERS.map((option) => (
+            <PositionChip key={option.code} selected={gender === option.code} onClick={() => setGender(option.code)}>
+              {option.label}
             </PositionChip>
           ))}
         </div>
@@ -578,6 +604,7 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
                 // 입력을 서버가 저장한 값으로 다시 채운다(전부 고른 포지션·나이대는 '무관' 칩으로 바뀐다).
                 setSelection(initialRecruitmentSelection(result));
                 setAges(initialAgeSelection(result));
+                setGender(result.gender ?? 'any');
                 setPeriod(initialRecruitmentPeriod(result));
                 setMessage(result.message ?? '');
                 setCalendarOpen(false);

@@ -271,6 +271,7 @@ describe('TeamSchedulesService time-change notice', () => {
     stored: Partial<V1TeamSchedule> = {},
   ) {
     const { service, tx, schedule } = await setup(stored);
+    Object.assign(tx.v1TeamSchedule, { update: jest.fn() });
     tx.v1OutboxEvent.findMany.mockResolvedValue(unsent === undefined ? [] : [{ payload: unsent }]);
     tx.v1TeamSchedule.findUniqueOrThrow.mockResolvedValueOnce(schedule).mockResolvedValue({
       ...schedule, ...(next.startAt ? { startAt: new Date(next.startAt) } : {}), ...(next.endAt ? { endAt: new Date(next.endAt) } : {}), version: 1,
@@ -304,6 +305,13 @@ describe('TeamSchedulesService time-change notice', () => {
         availableAt: new Date(FIXED_NOW + 60_000),
       },
     ]);
+  });
+
+  it('장소만 바꿔도 알림 행을 남긴다', async () => {
+    const { tx } = await update({ placeName: '마포 풋살장' }, {});
+
+    expect(changedRows(tx)).toHaveLength(1);
+    expect(changedRows(tx)[0].payload).toMatchObject({ placeChanged: true });
   });
 
   it('아직 안 나간 알림이 있으면 그 행의 옛 시각을 이어받아 한 건으로 알린다(A→B→C 는 A→C)', async () => {

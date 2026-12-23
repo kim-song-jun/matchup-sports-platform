@@ -97,6 +97,12 @@ export async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled
 /** 연달아 고치는 동안 알림이 나가지 않게 늦춘다 — 마지막 수정만 알린다(앞선 행은 워커가 건너뛴다). */
 const SCHEDULE_CHANGE_NOTICE_DELAY_MS = 60_000;
 
+/** 장소 칸을 보냈고 이름이나 주소가 실제로 달라졌는지. */
+export const isPlaceChanged = (
+  previous: { placeName: string | null; placeAddress: string | null },
+  next: { placeName: string | null; placeAddress: string | null } | undefined,
+): boolean => next !== undefined && (next.placeName !== previous.placeName || next.placeAddress !== previous.placeAddress);
+
 const sameInstant = (a: Date, b: Date): boolean => a.getTime() === b.getTime();
 
 /** 워커가 이미 집었어도(PROCESSING) 알림이 아직 나갔다고 볼 수 없다 — 그 행을 건너뛰면 알린 적 없는 시각에서 출발하게 된다. */
@@ -848,6 +854,7 @@ export class TeamSchedulesService {
         version: dto.expectedVersion + 1,
         previous: { startAt: schedule.startAt, endAt: schedule.endAt, rsvpDeadlineAt: schedule.rsvpDeadlineAt },
         next: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextRsvpDeadlineAt },
+        placeChanged: isPlaceChanged(schedule, place),
       });
 
       // P1-10 fix (continued): capacity genuinely changed and already passed the reject-check

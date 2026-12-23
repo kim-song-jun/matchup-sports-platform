@@ -1069,7 +1069,7 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
                 onChange={(e) => model.onFieldChange('endAt', e.target.value)}
               />
               {model.mode === 'edit' ? (
-                <div className="tm-text-caption">시작·종료 시각을 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.</div>
+                <div className="tm-text-caption">시작·종료 시각이나 장소를 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.</div>
               ) : null}
             </div>
             {draft.type !== 'MATCH' ? (

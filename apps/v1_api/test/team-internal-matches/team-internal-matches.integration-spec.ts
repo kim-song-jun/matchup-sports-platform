@@ -241,6 +241,10 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
       const formed = (await place('place', '상암 풋살장').expect(200)).body.data;
       expect(formed.place.name).toBe('상암 풋살장');
       expect((await db.v1TeamSchedule.findUniqueOrThrow({ where: { id: opened.scheduleId } })).placeName).toBe('상암 풋살장');
+      expect((await changedRows()).at(-1)?.payload).toMatchObject({ placeChanged: true });
+      const rowsBefore = (await changedRows()).length;
+      await place('place', '상암 풋살장').expect(200); // 같은 장소는 다시 알리지 않는다
+      expect(await changedRows()).toHaveLength(rowsBefore);
       await as(owner).del(`${base()}/${opened.id}`).expect(200);
     });
 

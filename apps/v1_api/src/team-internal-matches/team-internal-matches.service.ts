@@ -12,7 +12,7 @@ import type { V1AuthUser } from '../auth/v1-auth-user';
 import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
 import { PrismaService } from '../prisma/prisma.service';
 import { enqueueAutoRsvpReminder } from '../team-schedules/schedule-auto-reminders';
-import { enqueueScheduleChangedNotice, enqueueScheduleNotice } from '../team-schedules/team-schedules.service';
+import { enqueueScheduleChangedNotice, enqueueScheduleNotice, isPlaceChanged } from '../team-schedules/team-schedules.service';
 import type {
   CreateInternalMatchDto,
   FormInternalMatchDto,
@@ -202,7 +202,7 @@ export class TeamInternalMatchesService {
       const changed =
         nextStartAt.getTime() !== schedule.startAt.getTime() || nextDeadlineAt.getTime() !== schedule.rsvpDeadlineAt?.getTime();
       // 장소만 바꿔도 알린다 — 팀원이 옛 장소로 가지 않게.
-      const placeChanged = place !== undefined && (place.placeName !== schedule.placeName || place.placeAddress !== schedule.placeAddress);
+      const placeChanged = isPlaceChanged(schedule, place);
       if (!changed) {
         if (place) await tx.v1TeamSchedule.update({ where: { id: schedule.id }, data: { ...place, version: schedule.version + 1 } });
         if (placeChanged) {
@@ -253,7 +253,17 @@ export class TeamInternalMatchesService {
       }
       // 투표로 연 경기의 장소는 연결된 일정이 가진다.
       if (match.scheduleId === null) await tx.v1TeamInternalMatch.update({ where: { id: match.id }, data: place });
-      else await tx.v1TeamSchedule.update({ where: { id: match.scheduleId }, data: { ...place, version: { increment: 1 } } });
+      else {
+        await tx.$queryRaw`SELECT id FROM "v1_team_schedules" WHERE id = ${match.scheduleId} FOR UPDATE`;
+        const previous = await tx.v1TeamSchedule.findUniqueOrThrow({ where: { id: match.scheduleId } });
+        const updated = await tx.v1TeamSchedule.update({ where: { id: previous.id }, data: { ...place, version: { increment: 1 } } });
+        if (isPlaceChanged(previous, place)) {
+          const times = { startAt: previous.startAt, endAt: previous.endAt, rsvpDeadlineAt: previous.rsvpDeadlineAt };
+          await enqueueScheduleChangedNotice(tx, {
+            scheduleId: previous.id, actorUserId: user.id, version: updated.version, previous: times, next: times, placeChanged: true,
+          });
+        }
+      }
       return this.readDetail(tx, teamId, match.id, user.id, viewer);
     });
   }

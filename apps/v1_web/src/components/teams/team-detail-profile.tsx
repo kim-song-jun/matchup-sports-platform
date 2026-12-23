@@ -12,13 +12,15 @@
 import Link from 'next/link';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { CalendarDays, MapPin } from 'lucide-react';
+import { CalendarDays, House, MapPin } from 'lucide-react';
 import { FitTextLines } from '@/components/v1-ui/fit-text-lines';
 import { ShareIcon } from '@/components/v1-ui/icons';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { TeamGameKindBadge } from './team-game-kind-badge';
 import { optimizedCssUrl } from '@/lib/assets';
+import { hasCoordinates, placeKakaoMapUrl } from '@/lib/place';
+import type { V1PlaceView } from '@/types/api';
 import { gaClick } from '@/lib/click-analytics';
 import { resolveTeamLogoUrl } from '@/lib/team-logo-presets';
 
@@ -265,10 +267,13 @@ export type TeamActivityRows = {
   region: string;
   /** 팀이 적은 활동 지역·메모. */
   area: string;
+  /** 팀이 정한 홈구장. 없으면 '미정'. */
+  homePlace?: V1PlaceView | null;
 };
 
 /** 활동 정보 — 아이콘 두 줄(언제 / 어디서). 모바일·데스크톱 같은 모양. */
 export function TeamActivitySection({ rows }: { rows: TeamActivityRows }) {
+  const home = rows.homePlace;
   return (
     <section className="tm-team-section">
       <SectionTitle title="활동 정보" />
@@ -286,6 +291,21 @@ export function TeamActivitySection({ rows }: { rows: TeamActivityRows }) {
             <div className="tm-text-label">{rows.region || '지역 미정'}</div>
             {rows.area ? <div className="tm-text-caption tm-team-activity-sub">{rows.area}</div> : null}
           </div>
+        </li>
+        <li className="tm-team-activity-row tm-team-activity-row-center">
+          <House size={20} aria-hidden="true" className="tm-team-activity-icon" />
+          <div className="tm-team-activity-body">
+            <div className="tm-text-label">
+              <span className="tm-team-home-place-label">홈구장</span>
+              <span className={home ? undefined : 'tm-team-kv-muted'}>{home?.name ?? '미정'}</span>
+            </div>
+            {home?.address ? <div className="tm-text-caption tm-team-activity-sub">{home.address}</div> : null}
+          </div>
+          {home && hasCoordinates(home) ? (
+            <a className="tm-team-home-place-map" href={placeKakaoMapUrl({ name: home.name, latitude: home.latitude, longitude: home.longitude })} target="_blank" rel="noopener noreferrer" aria-label={`${home.name} 카카오맵에서 보기`}>
+              지도
+            </a>
+          ) : null}
         </li>
       </ul>
     </section>

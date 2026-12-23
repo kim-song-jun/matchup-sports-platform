@@ -1639,6 +1639,13 @@ model V1TeamProfile {
   genderRule        String?   @map("gender_rule")
   memberGoalCount   Int?      @map("member_goal_count")
   membershipFee     Int?      @map("membership_fee")
+  // 홈구장 — 장소 스냅샷(src/places/place-snapshot.ts). 정하지 않으면 전부 null(미정).
+  placeName         String?   @map("place_name")
+  placeAddress      String?   @map("place_address")
+  placeLatitude     Float?    @map("place_latitude")
+  placeLongitude    Float?    @map("place_longitude")
+  placeProvider     String?   @map("place_provider")
+  placeProviderId   String?   @map("place_provider_id")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
   deletedAt         DateTime? @map("deleted_at")

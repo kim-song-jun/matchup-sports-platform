@@ -76,6 +76,8 @@ export type PlacePickerProps = {
   onPendingTextChange?: (text: string) => void;
   /** 옆 칸이 흰 바탕 + 테두리 입력칸인 폼(어드민)은 `outlined` — 한 폼 안의 입력칸은 같은 바탕을 쓴다. */
   fieldTone?: 'filled' | 'outlined';
+  /** 직접 입력 칸 아래 안내. 상세에서 지도 검색을 제공하지 않는 화면이 바꿔 넣는다. */
+  manualHint?: string;
 };
 
 export function PlacePicker({
@@ -92,6 +94,7 @@ export function PlacePicker({
   maxLength,
   onPendingTextChange,
   fieldTone = 'filled',
+  manualHint = '이름만 저장돼요. 지도는 보이지 않고, 상세 화면에서는 지도 앱 이름 검색으로 안내해요.',
 }: PlacePickerProps) {
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
@@ -340,7 +343,7 @@ export function PlacePicker({
             />
           </div>
           <div className="tm-text-caption" style={{ color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.5 }}>
-            이름만 저장돼요. 지도는 보이지 않고, 상세 화면에서는 지도 앱 이름 검색으로 안내해요.
+            {manualHint}
           </div>
           <button
             type="button"

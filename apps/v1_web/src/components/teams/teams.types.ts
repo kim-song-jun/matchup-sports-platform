@@ -1,3 +1,5 @@
+import type { PlaceValue } from '@/lib/place';
+import type { V1PlaceView } from '@/types/api';
 import type { ListRegionSlot } from '@/lib/list-region-preference';
 import type { ReactNode } from 'react';
 import type { TeamCompetitionEntriesModel } from './team-competition-entries-section';
@@ -143,6 +145,7 @@ export type TeamDetailViewModel = {
       types: string[];
       /** 팀이 적은 활동 지역·메모(`activityAreaText`). */
       area: string | null;
+      homePlace?: V1PlaceView | null;
     };
     membersList: Array<{ membershipId: string; userId: string; name: string; role: string; profileHref?: string }>;
     /** 팀 기록(팀 전적·선수 기록) 공개 여부와 지금 보는 사람이 볼 수 있는지. 꺼진 팀은 팀원만 본다. */
@@ -266,6 +269,9 @@ export type TeamFormViewModel = {
     activityTimeSlots: string[];
     activityTypes: string[];
     activityMemo: string;
+    homePlace?: PlaceValue | null;
+    /** 홈구장 검색 칸에 쳐 두고 고르지 않은 글 — 남아 있으면 저장하지 않는다. */
+    homePlacePendingText?: string;
     capacity: number;
     membershipFee?: number | null;
   };

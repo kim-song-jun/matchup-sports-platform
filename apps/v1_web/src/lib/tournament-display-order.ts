@@ -8,7 +8,8 @@ export function compareTournamentGroupNames(a: string, b: string): number {
 export function compareTournamentRounds(a: string, b: string): number {
   const rank = (round: string): number => {
     const label = tournamentRoundLabel(round);
-    if (label.includes('위') && label.includes('3')) return 101;
+    if (label.includes('위') && label.includes('5')) return 98;
+    if (label.includes('위') && label.includes('3')) return 99;
     if (label === '준결승' || label.includes('세미')) return -4;
     if (label.includes('결승')) return 100;
     return -Number(/^(\d+)강$/.exec(label)?.[1] ?? 0);

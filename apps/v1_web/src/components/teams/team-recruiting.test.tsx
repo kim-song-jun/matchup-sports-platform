@@ -222,8 +222,7 @@ describe('모집 카드 화면', () => {
 });
 
 describe('모집 목록 주소·필터 상태', () => {
-  it('팀 목록에서 싣고 온 종목(via=teams)은 필터 수에 세지 않는다', () => {
-    expect(countRecruitingFilters(readRecruitingListState(new URLSearchParams(`sportId=${FUTSAL_ID}&via=teams`)))).toBe(0);
+  it('고른 조건의 수를 센다', () => {
     expect(countRecruitingFilters(readRecruitingListState(new URLSearchParams(`sportId=${FUTSAL_ID}&regionId=${SEOUL.id}&positions=ala,pivo&deadline=within_7_days&sort=recent`)))).toBe(4);
   });
 
@@ -296,17 +295,17 @@ describe('/teams/recruiting 화면', () => {
     expect(navigation.replace).toHaveBeenCalledWith('/teams/recruiting?sort=ending_soon', { scroll: false });
   });
 
-  it('필터 시트 — 종목 전체면 포지션 대신 안내, 결과 수 버튼, 싣고 온 종목은 필터 수에 안 센다', async () => {
-    navigation.search = `sportId=${FUTSAL_ID}&via=teams&filter=1`;
+  it('필터 시트 — 종목 전체면 포지션 대신 안내, 결과 수 버튼', async () => {
+    navigation.search = `sportId=${FUTSAL_ID}&filter=1`;
     start([recruitingTeam()]);
     render(withQuery(<TeamRecruitingListPageClient />));
 
     const sheet = await screen.findByRole('dialog', { name: '모집 필터' });
-    expect(await within(sheet).findByRole('link', { name: '1팀 보기' })).toHaveAttribute('href', `/teams/recruiting?sportId=${FUTSAL_ID}&via=teams`);
-    expect(within(sheet).getByRole('link', { name: '아라' })).toHaveAttribute('href', `/teams/recruiting?sportId=${FUTSAL_ID}&via=teams&filter=1&positions=ala`);
-    // 종목을 바꾸면 포지션을 비우고 via 도 뗀다.
+    expect(await within(sheet).findByRole('link', { name: '1팀 보기' })).toHaveAttribute('href', `/teams/recruiting?sportId=${FUTSAL_ID}`);
+    expect(within(sheet).getByRole('link', { name: '아라' })).toHaveAttribute('href', `/teams/recruiting?sportId=${FUTSAL_ID}&filter=1&positions=ala`);
+    // 종목을 바꾸면 포지션을 비운다.
     expect(within(sheet).getByRole('link', { name: '축구' })).toHaveAttribute('href', `/teams/recruiting?sportId=${SOCCER_ID}&filter=1`);
-    expect(screen.getByRole('link', { name: '필터' })).not.toHaveTextContent(/\d/);
+    expect(screen.getByRole('link', { name: '필터 1' })).toBeInTheDocument();
     expect(requests[0].searchParams.get('sportId')).toBe(FUTSAL_ID);
   });
 

@@ -80,11 +80,20 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
     expect(within(strip).getByRole('link', { name: /종점FS/ })).toHaveTextContent('아라·피보');
   });
 
-  it('종목 칩을 고르면 그 종목을 싣고 가되 필터로 세지 않게 via=teams 를 붙인다', () => {
+  it('종목 칩을 골라도 모집 줄은 전체 종목을 읽고 그대로 둔다 — 필터는 아래 목록만 거른다', () => {
     searchParamsMock.value = new URLSearchParams(`sportId=${FUTSAL.id}`);
     render(<TeamListPageClient />);
-    expect(hookMocks.useV1RecruitingTeams.mock.lastCall?.[0]).toMatchObject({ sportId: FUTSAL.id });
-    expect(screen.getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', `/teams/recruiting?sportId=${FUTSAL.id}&via=teams`);
+    expect(hookMocks.useV1RecruitingTeams.mock.lastCall?.[0]).not.toHaveProperty('sportId');
+    expect(screen.getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/teams/recruiting');
+  });
+
+  it('내 팀 · 팀원 모집 중 · 종목 필터 · 팀 목록 순서로 놓는다', () => {
+    render(<TeamListPageClient />);
+    const strip = screen.getByRole('region', { name: /팀원 모집 중/ });
+    const chips = screen.getByRole('group', { name: '종목 필터' });
+    const card = screen.getByRole('link', { name: /잡초fs/ });
+    expect(strip.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chips.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('필터·검색 중이면 가로 줄을 걷고 읽지도 않는다', () => {
@@ -192,20 +201,20 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
       document.documentElement.removeAttribute('data-teams-recruit-strip');
     });
 
-    it('줄이 있다는 답이 오면 그 종목을 있음으로, 없다는 답이 오면 없음으로 남긴다', () => {
+    it('줄이 있다는 답이 오면 있음으로, 없다는 답이 오면 없음으로 남긴다', () => {
       hookMocks.useV1RecruitingTeams.mockReturnValue(answered([{ ...listTeam('t1', '종점FS', true), recruitment }]));
       const first = render(<TeamListPageClient />);
-      expect(memory()).toEqual({ all: true });
+      expect(memory()).toBe(true);
       expect(attribute()).toBe('1');
       first.unmount();
 
       hookMocks.useV1RecruitingTeams.mockReturnValue(answered([]));
       render(<TeamListPageClient />);
-      expect(memory()).toEqual({ all: false });
+      expect(memory()).toBe(false);
       expect(attribute()).toBe('0');
     });
 
-    it('이전 종목의 답을 들고 있는 동안(placeholder)과 답이 없는 동안에는 남기지 않는다', () => {
+    it('이전 답을 들고 있는 동안(placeholder)과 답이 없는 동안에는 남기지 않는다', () => {
       hookMocks.useV1RecruitingTeams.mockReturnValue({ ...answered([]), isPlaceholderData: true });
       const placeholder = render(<TeamListPageClient />);
       expect(memory()).toBeNull();
@@ -214,20 +223,6 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
       hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true, isSuccess: false });
       render(<TeamListPageClient />);
       expect(memory()).toBeNull();
-    });
-
-    it('종목 칩을 고르면 그 종목의 기억에 맞춰 속성을 다시 정한다', () => {
-      window.localStorage.setItem('teameet.teams.recruit-strip', JSON.stringify({ [FUTSAL.id]: false, all: true }));
-      hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined, isPending: true });
-
-      searchParamsMock.value = new URLSearchParams(`sportId=${FUTSAL.id}`);
-      const { unmount } = render(<TeamListPageClient />);
-      expect(attribute()).toBe('0');
-      unmount();
-
-      searchParamsMock.value = new URLSearchParams('');
-      render(<TeamListPageClient />);
-      expect(attribute()).toBe('1');
     });
   });
 

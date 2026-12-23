@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useV1ApproveTeamJoinApplication,
   useV1ChangeMembershipJersey,
@@ -63,7 +63,7 @@ import { LOCATION_SETTINGS_HREF, useListRegionPreference } from '@/hooks/use-lis
 import { useListRegionHold } from '@/hooks/use-list-region-hold';
 import { listViewKey } from '@/lib/list-view-key';
 import { writeTeamsMyTeamsMemory } from '@/lib/teams-my-teams-hint';
-import { applyRecruitStripAttribute, recruitStripSportKey, writeRecruitStripMemory } from '@/lib/teams-recruit-strip-hint';
+import { writeRecruitStripMemory } from '@/lib/teams-recruit-strip-hint';
 import { buildCoverOnlyUpdatePayload } from './teams-form-client';
 import { TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel, TeamShareResult } from './teams.types';
@@ -141,7 +141,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   useEffect(() => {
     if (myTeamsAnswered) writeTeamsMyTeamsMemory(hasMyTeams);
   }, [myTeamsAnswered, hasMyTeams]);
-  // '팀원 모집 중' 가로 줄 — 고른 종목을 따르고, 추천 → 내 지역 → 최근 시작 순서다.
+  // '팀원 모집 중' 가로 줄 — 종목 필터는 그 아래 목록만 거르므로 전체 종목을 읽는다. 추천 → 내 지역 → 최근 시작 순서다.
   // 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
   const recruitingPrefs = recruitingPreferences({
     profileSports: signedIn ? profile.data?.sports : undefined,
@@ -156,8 +156,8 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     regionsPending: regions.isPending,
   });
   const recruitingQuery = useV1RecruitingTeams({
-    sportId: selectedSportId,
     ...(recruitingOnly ? {
+      sportId: selectedSportId,
       regionId: selectedRegionId,
       genderRule: selectedGenderRule,
       levelCodes: selectedLevels.join(','),
@@ -175,16 +175,12 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   const recruitingStrip = topRowsApplicable
     ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], searchParams)
     : undefined;
-  // 비어 있었는지 종목별로 기억해 다음 방문이 빈 자리를 잡지 않게 한다. keepPreviousData 가 이전 종목의 답을 들고 있는 동안은 쓰지 않는다.
-  const recruitSportKey = recruitStripSportKey(selectedSportId);
+  // 비어 있었는지 기억해 다음 방문이 빈 자리를 잡지 않게 한다.
   const recruitingAnswered = topRowsApplicable && recruitingQuery.isSuccess && !recruitingQuery.isPlaceholderData;
   const recruitingPresent = Boolean(recruitingStrip);
-  useLayoutEffect(() => {
-    applyRecruitStripAttribute(recruitSportKey);
-  }, [recruitSportKey]);
   useEffect(() => {
-    if (recruitingAnswered) writeRecruitStripMemory(recruitSportKey, recruitingPresent);
-  }, [recruitingAnswered, recruitingPresent, recruitSportKey]);
+    if (recruitingAnswered) writeRecruitStripMemory(recruitingPresent);
+  }, [recruitingAnswered, recruitingPresent]);
   const teamFilters = useMemo(() => {
     const filters = teamListQueryFilters({
       sportId: selectedSportId,
@@ -1731,8 +1727,8 @@ function buildRecruitingStrip(
   return {
     total: page.pageInfo?.totalCount ?? cards.length,
     cards,
-    // 같은 화면의 '모집 중' 보기 — 고른 종목은 그대로 둔다.
-    moreHref: buildTeamHref(params, { recruiting: '1', filter: null }),
+    // 줄이 전체 종목이라 '전체 보기'(같은 화면의 모집 중 보기)도 종목을 싣지 않는다.
+    moreHref: buildTeamHref(params, { recruiting: '1', sportId: null, filter: null }),
     // 추천 팀이 하나라도 앞에 있을 때만 안내한다.
     recommendedFirst: cards.some((card) => card.myPosition),
   };

@@ -41,6 +41,9 @@
 @media (max-width: 1023.98px) {
   .tm-scroll-area:has(> .tm-open-in-app-banner):not(:has(.tm-chat-room)) {
     padding-top: var(--tm-open-in-app-banner-height, 56px);
+    /* sticky 는 스크롤 영역의 위쪽 여백 아래에 붙는다. 배너는 함께 스크롤돼 사라지므로 그만큼 당기지 않으면
+     * 고정 줄 위에 빈 틈이 남아 본문이 비친다. 고정 줄은 top: var(--v1-sticky-top, 0px) 를 쓴다. */
+    --v1-sticky-top: calc(-1 * var(--tm-open-in-app-banner-height, 56px));
   }
 
   .tm-scroll-area > .tm-open-in-app-banner {

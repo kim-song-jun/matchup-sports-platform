@@ -30,7 +30,7 @@ describe('팀 상세 회원 탭 막대 — 데스크톱 붙는 위치', () => {
     expect(ruleBody(teams, '.tm-team-detail-desktop-main .tm-team-detail-tabs')).toContain(`top: ${NAV_TOKEN};`);
   });
 
-  it('모바일·태블릿은 앱 상단바 아래 스크롤 영역 맨 위(0)에 붙는다', () => {
-    expect(ruleBody(read('src/app/globals.css'), '\n.tm-team-detail-tabs')).toMatch(/position:\s*sticky[\s\S]*top:\s*0;/);
+  it('모바일·태블릿은 앱 상단바 아래 스크롤 영역 맨 위에 붙는다(앱 배너가 있으면 그 여백만큼 당긴다)', () => {
+    expect(ruleBody(read('src/app/globals.css'), '\n.tm-team-detail-tabs')).toContain('top: var(--v1-sticky-top, 0px);');
   });
 });

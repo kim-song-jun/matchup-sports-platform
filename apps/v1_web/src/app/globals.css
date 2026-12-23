@@ -5528,8 +5528,29 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   align-items: center;
   gap: 8px;
   position: sticky;
-  top: 0;
+  top: var(--v1-sticky-top, 0px);
   z-index: var(--z-raised);
+}
+
+/* 팀 목록 검색창은 높이를 고정한다 — 종목 필터(.tm-team-filter-bar)가 이 값만큼 아래에 붙는다. */
+.tm-team-searchbar {
+  height: var(--tm-team-searchbar-height, 61px);
+}
+
+/* 팀 목록 종목 필터 — 스크롤하면 검색창 아래에 붙는다. 1px 겹쳐 검색창 밑줄을 덮고, 최근 검색 펼침(검색창 층)보다는 아래다.
+ * 좌우 여백을 넘어 화면 끝까지 깔아 붙었을 때 아래 카드가 비치지 않게 한다. */
+.tm-team-filter-bar {
+  position: sticky;
+  top: calc(var(--v1-sticky-top, 0px) + var(--tm-team-searchbar-height, 61px) - 1px);
+  z-index: calc(var(--z-raised) - 1);
+  margin: -8px calc(-1 * var(--v1-shell-page-x)) 0;
+  padding: 8px var(--v1-shell-page-x) 0;
+  border-bottom: 1px solid transparent;
+  background: var(--bg);
+}
+
+.tm-team-filter-bar[data-stuck='true'] {
+  border-bottom-color: var(--grey100);
 }
 
 .tm-team-list {
@@ -6856,7 +6877,7 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
  * 넘어 화면 끝까지 깔아 붙었을 때 아래 글자가 비치지 않게 한다. */
 .tm-team-detail-tabs {
   position: sticky;
-  top: 0;
+  top: var(--v1-sticky-top, 0px);
   z-index: var(--z-raised);
   display: flex;
   /* 탭 제목은 칸을 나누지 않고 글자 폭만큼 왼쪽부터 놓는다 — 첫 글자가 본문 왼쪽 선(20px)에 맞는다(2026-12-18 사용자 확정). */

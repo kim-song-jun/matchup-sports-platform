@@ -39,6 +39,14 @@
     margin-bottom: 8px;
   }
 
+  /* PC 는 검색창이 고정되지 않으므로 종목 필터도 흐름에 둔다. */
+  .tm-team-filter-bar {
+    position: static;
+    margin: 0;
+    padding: 0;
+    border-bottom: 0;
+  }
+
   /* Sport chip row: unwrap from horizontal scroll */
   .tm-team-list .tm-sport-chip-row {
     flex-wrap: wrap;

@@ -126,7 +126,7 @@
 /* The live entry shares the detail grid's outer edge; mobile keeps its gutters. */
 .tm-tournament-detail-entry {
   position: sticky;
-  top: 0;
+  top: var(--v1-sticky-top, 0px);
   z-index: 15;
   background: var(--bg);
   padding: 8px 20px 12px;

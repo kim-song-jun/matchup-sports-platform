@@ -43,7 +43,7 @@
 | GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부. 취소된 신청과 취소된 대회·리그는 빼고, 끝난 것(종료, 또는 마지막 날 `scheduledEndAt ?? scheduledAt` 이 오늘(KST) 이전 — 마지막 날 당일은 남는다)은 남겨 맨 아래에 둔다. 순서는 공개 대회 목록과 같은 묶음 순서(진행 중 → 모집 중 → 준비 중 → 모집 마감 → 종료) |
 | GET | `/teams/recruiting` | Optional | 팀원 모집 중인 팀 목록(필터·정렬) |
 | GET | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 설정 시트 값(꺼져 있어도 지난 포지션·문구) |
-| POST | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 시작 — body `{ positions, ageGroups?, message, startDate, endDate }` |
+| POST | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 시작 — body `{ positions, ageGroups?, gender?, message, startDate, endDate }` |
 | PATCH | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 중·예정인 모집의 포지션·나이대·한 줄 소개·기간 저장(시작한 모집은 마감일만) |
 | POST | `/teams/:teamId/recruitment/close` | Yes(owner/manager) | 모집 끝내기(이미 끝났으면 그대로) |
 
@@ -236,6 +236,8 @@ CAUTION:
   빈 배열로 저장한다. 포지션이 없는 종목(러닝·수영)은 빈 배열만 받는다. 없는 코드는 `400 VALIDATION_FAILED`(`details.field=positions`).
 - **나이대**(`ageGroups`): `teens`·`20s`·`30s`·`40s`·`50_plus` 중 여러 개. 빈 배열 = 나이 무관이고 모두 고르면 빈 배열로 저장한다.
   안 보내면 시작은 무관, 저장은 그대로다. 없는 코드는 `400 VALIDATION_FAILED`(`details.field=ageGroups`).
+- **성별**(`gender`): `any`·`male`·`female`. `any` = 성별 무관이고 `null` 로 저장한다. 안 보내면 시작은 무관, 저장은 그대로다.
+  응답에는 `"male" | "female" | null` 로 나온다. 팀 정보의 성별 조건(`genderRule`)과는 별개다.
 - **한 줄 소개**: 필수(2026-12-19부터 시작·저장할 때), 앞뒤 공백을 걷고 40자(이모지 한 글자)·한 줄까지. 비면 `400 VALIDATION_FAILED`(`details.field=message`).
   예전에 비워 둔 모집은 `null` 일 수 있다.
 - **기간**: `startDate`·`endDate` 는 KST 날짜(`YYYY-MM-DD`). 시작일은 오늘부터, 마감일은 시작일부터, 둘을 포함해 30일까지.
@@ -257,7 +259,7 @@ CAUTION:
 `GET /teams` 항목과 `GET /teams/:teamId` 에 `recruitment` 가 붙는다. 모집 중이 아니면 `null`.
 
 ```json
-{ "positions": ["ALA", "PIVO"], "ageGroups": ["20s", "30s"], "message": "주말 아침 풋살", "startedAt": "ISO", "endsAt": "ISO" }
+{ "positions": ["ALA", "PIVO"], "ageGroups": ["20s", "30s"], "gender": null, "message": "주말 아침 풋살", "startedAt": "ISO", "endsAt": "ISO" }
 ```
 
 `GET /teams/:teamId` 의 `recruitment` 에는 `applicantCount`(이번 모집을 시작한 뒤 들어온 가입 신청 중 대기·승인된 수)가 더 붙는다. 팀 상세의 "팀원 모집 중 · 골키퍼 · N명 지원" 띠가 읽는 숫자이고, 신청자는 드러나지 않는다. 목록 항목에는 없다.
@@ -266,7 +268,7 @@ CAUTION:
 
 | Query | 설명 |
 |---|---|
-| `sportId`, `regionId` | 팀 목록과 같다(시/도면 하위 구/군 포함) |
+| `sportId`, `regionId`, `query`, `genderRule`, `levelCodes` | 팀 목록과 같다(시/도면 하위 구/군 포함) |
 | `positions` | 쉼표로 여러 개. 그 포지션을 구하는 팀 + 포지션 무관 팀 |
 | `deadline=within_7_days` | 7일 안에 끝나는 모집만 |
 | `sort` | `my_position`(기본: 추천 → 내 지역 → 최근 시작) · `ending_soon` · `recent` |
@@ -289,7 +291,7 @@ CAUTION:
 {
   "teamId": "…", "status": "open | scheduled | closed",
   "lockedReason": "TEAM_FULL | JOIN_CLOSED | TEAM_NOT_ACTIVE | null",
-  "positions": ["ALA"], "ageGroups": ["20s"], "message": "…", "startedAt": "ISO | null", "endsAt": "ISO | null",
+  "positions": ["ALA"], "ageGroups": ["20s"], "gender": null, "message": "…", "startedAt": "ISO | null", "endsAt": "ISO | null",
   "startDate": "YYYY-MM-DD | null", "endDate": "YYYY-MM-DD | null",
   "closedAt": "ISO | null", "closedReason": "manual | expired | team_full | join_closed | team_archived | sport_changed | null",
   "positionOptions": [{ "code": "ALA", "label": "아라", "goalkeeper": false }],

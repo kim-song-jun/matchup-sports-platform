@@ -233,6 +233,7 @@ describe('팀원 모집 설정 시트', () => {
     await user.click(within(sheet).getByRole('button', { name: '피보' }));
     await user.click(within(sheet).getByRole('button', { name: '20대' }));
     await user.click(within(sheet).getByRole('button', { name: '30대' }));
+    await user.click(within(sheet).getByRole('button', { name: '여성' }));
     await user.click(within(sheet).getByRole('button', { name: '모집 기간' }));
     expect(within(sheet).getByRole('button', { name: '12월 6일(일)' })).toBeDisabled();
     await user.click(within(sheet).getByRole('button', { name: '12월 7일(월)' }));
@@ -248,6 +249,7 @@ describe('팀원 모집 설정 시트', () => {
     expect(requests('POST')[0]?.body).toEqual({
       positions: ['ala', 'pivo'],
       ageGroups: ['20s', '30s'],
+      gender: 'female',
       message: '평일 저녁',
       startDate: '2026-12-07',
       endDate: '2026-12-20',
@@ -268,7 +270,7 @@ describe('팀원 모집 설정 시트', () => {
     await user.click(within(sheet).getByRole('button', { name: '모집 시작하기' }));
 
     expect(await screen.findByText('12월 10일(목)부터 팀 목록에 우리 팀이 보여요.')).toBeInTheDocument();
-    expect(requests('POST')[0]?.body).toEqual({ positions: [], ageGroups: [], message: '같이 뛰어요', startDate: '2026-12-10', endDate: '2026-12-20' });
+    expect(requests('POST')[0]?.body).toEqual({ positions: [], ageGroups: [], gender: 'any', message: '같이 뛰어요', startDate: '2026-12-10', endDate: '2026-12-20' });
     expect(row()).toHaveTextContent('모집 예정 · 12월 10일(목) 시작');
   });
 
@@ -295,6 +297,7 @@ describe('팀원 모집 설정 시트', () => {
     expect(requests('PATCH')[0]?.body).toEqual({
       positions: ['ala'],
       ageGroups: [],
+      gender: 'any',
       message: '평일 저녁에 같이 뛸 아라 구해요',
       startDate: '2026-11-30',
       endDate: '2026-12-25',

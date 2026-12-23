@@ -25,6 +25,11 @@ export class SaveTeamRecruitmentDto {
   @MaxLength(20, { each: true })
   ageGroups?: string[];
 
+  /** 구하는 성별. 'any' 는 '성별 무관'이다. 보내지 않으면 나이대처럼 시작할 때는 무관, 고칠 때는 그대로 둔다. */
+  @IsOptional()
+  @IsIn(['any', 'male', 'female'])
+  gender?: 'any' | 'male' | 'female';
+
   /** 한 줄 소개. 필수다 — 비우면 서비스가 VALIDATION_FAILED 로 거절한다. */
   @IsOptional()
   @IsString()
@@ -43,6 +48,21 @@ export class SaveTeamRecruitmentDto {
 }
 
 export class RecruitingTeamsQueryDto {
+  /** 팀 목록과 같은 검색어·성별 조건·레벨 — '모집 중'만 보면서도 팀 목록 필터가 그대로 걸린다. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  query?: string;
+
+  @IsOptional()
+  @IsIn(['성별 무관', '남', '여', '무관'])
+  genderRule?: '성별 무관' | '남' | '여' | '무관';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  levelCodes?: string;
+
   @IsOptional()
   @IsString()
   cursor?: string;

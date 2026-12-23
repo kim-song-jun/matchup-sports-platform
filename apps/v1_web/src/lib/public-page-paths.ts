@@ -29,7 +29,6 @@ export const PUBLIC_PAGE_PATTERNS: readonly string[] = [
   '/team-matches/[id]',
   '/team-matches/[id]/record',
   '/teams',
-  '/teams/recruiting',
   '/teams/[id]',
   '/teams/[id]/records',
   '/teams/[id]/schedules',

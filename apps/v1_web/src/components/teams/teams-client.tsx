@@ -48,7 +48,7 @@ import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { teamSharePath } from '@/lib/team-share-route';
 import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/lib/v1-levels';
 import { leagueStateLabel, teamGenderRuleLabel, teamRecruitmentLabel, teamRoleLabel } from '@/lib/v1-status-labels';
-import type { CursorPage, V1Team, V1TeamDetail, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
+import type { CursorPage, V1Team, V1TeamDetail, V1TeamJoinApplication, V1TeamMember, V1RecruitingSort } from '@/types/api';
 import { firstSearchParam, TEAM_LIST_PAGE_SIZE, teamListContinuationPath, teamListQueryFilters, teamListSeedPath, toTeamSort, type CursorListSeed } from '@/lib/public-list-seed';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { TOAST_DURATION_MS, useToast } from '@/components/v1-ui/toast';
@@ -57,7 +57,7 @@ import { DissolvedTeamView } from './dissolved-team-view';
 import { toCompetitionEntryRows } from './team-competition-entries-section';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
-import { buildTeamRecruitStrip, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
+import { buildTeamRecruitStrip, RECRUITING_LIST_PAGE_SIZE, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import type { MyTeamRegion } from '@/lib/list-region-preference';
 import { LOCATION_SETTINGS_HREF, useListRegionPreference } from '@/hooks/use-list-region-preference';
 import { useListRegionHold } from '@/hooks/use-list-region-hold';
@@ -101,10 +101,18 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   // 이어 보기 주소가 싣고 온 "내 지역 먼저"의 기준 지역 — 첫 페이지를 읽을 때 쓴 기준을 그대로 이어야 커서가 같은 순서에서 이어진다.
   const urlNear = firstSearchParam(searchParams.get('near') ?? undefined) ?? undefined;
   const initialCursor = firstSearchParam(searchParams.get('cursor') ?? undefined) ?? undefined;
+  // '모집 중' 보기(전체 보기·필터에서 켠다). 켜면 팀 목록 자리에 모집 목록이 온다 — 화면은 옮기지 않는다.
+  const recruitingOnly = searchParams.get('recruiting') === '1';
+  const recruitPositions = recruitingOnly ? (searchParams.get('positions') ?? '').split(',').filter(Boolean) : [];
+  const recruitDeadline = recruitingOnly && searchParams.get('deadline') === 'within_7_days' ? 'within_7_days' as const : undefined;
+  const recruitSort = recruitingOnly ? toRecruitingSort(searchParams.get('sort')) : 'my_position';
   const filterSearchParams = new URLSearchParams(searchParams.toString());
   filterSearchParams.delete('cursor');
+  // 종목을 바꾸면 그 종목에 없는 포지션이 남지 않게 비운다.
+  filterSearchParams.delete('positions');
   const filterOpen = searchParams.get('filter') === '1';
-  const activeFilterCount = countTeamFilters(selectedSort, selectedGenderRule, selectedLevels, selectedRegionId);
+  const activeFilterCount = countTeamFilters(selectedSort, selectedGenderRule, selectedLevels, selectedRegionId)
+    + (recruitingOnly ? 1 + (recruitPositions.length ? 1 : 0) + (recruitDeadline ? 1 : 0) + (recruitSort === 'my_position' ? 0 : 1) : 0);
   const initialQuery = searchParams.get('q') ?? '';
   const [searchValue, setSearchValue] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
@@ -140,23 +148,32 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     birthDate: signedIn ? profile.data?.profile?.birthDate : undefined,
     provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
   });
+  // 같은 조회를 가로 줄(맨 위 몇 팀)과 '모집 중' 목록(팀 목록과 같은 검색어·필터)이 나눠 쓴다.
+  const recruitingPrefsReady = !recruitingPreferencesLoading({
+    authPending: authMe.isPending,
+    signedIn,
+    profilePending: profile.isPending,
+    regionsPending: regions.isPending,
+  });
   const recruitingQuery = useV1RecruitingTeams({
-    sort: 'my_position',
+    ...(recruitingOnly ? {
+      sportId: selectedSportId,
+      regionId: selectedRegionId,
+      genderRule: selectedGenderRule,
+      levelCodes: selectedLevels.join(','),
+      query: submittedQuery,
+      positions: recruitPositions.join(','),
+      deadline: recruitDeadline,
+    } : {}),
+    sort: recruitSort,
     preferPositions: recruitingPrefs.preferPositions,
     preferSportIds: recruitingPrefs.preferSportIds,
     preferAgeGroup: recruitingPrefs.preferAgeGroup,
     preferRegionId: recruitingPrefs.preferRegionId,
-    limit: RECRUITING_STRIP_LIMIT,
-  }, {
-    enabled: topRowsApplicable && !recruitingPreferencesLoading({
-      authPending: authMe.isPending,
-      signedIn,
-      profilePending: profile.isPending,
-      regionsPending: regions.isPending,
-    }),
-  });
+    limit: recruitingOnly ? RECRUITING_LIST_PAGE_SIZE : RECRUITING_STRIP_LIMIT,
+  }, { enabled: (recruitingOnly || topRowsApplicable) && recruitingPrefsReady });
   const recruitingStrip = topRowsApplicable
-    ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [])
+    ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], searchParams)
     : undefined;
   // 비어 있었는지 기억해 다음 방문이 빈 자리를 잡지 않게 한다.
   const recruitingAnswered = topRowsApplicable && recruitingQuery.isSuccess && !recruitingQuery.isPlaceholderData;
@@ -302,7 +319,14 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     recruitingStripPlaceholder: topRowsApplicable && recruitingQuery.isPending,
     search: searchModel,
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
-    filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),
+    filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen, {
+      on: recruitingOnly,
+      sort: recruitSort,
+      positions: recruitPositions,
+      deadline: recruitDeadline,
+      positionOptions: recruitingOnly ? sports.data?.find((sport) => sport.id === selectedSportId)?.positionOptions ?? [] : [],
+      sportSelected: Boolean(selectedSportId),
+    }),
     regionPriorityNotice,
     regionHold,
     chips: buildTeamSportChips(
@@ -340,6 +364,29 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
       nearby: undefined,
     },
   };
+
+  if (recruitingOnly) {
+    const now = new Date();
+    const cards = (recruitingQuery.data?.pages ?? [])
+      .flatMap((page) => page.items ?? [])
+      .map((item) => toRecruitingCard(item, sports.data ?? [], now))
+      .filter((card): card is RecruitingCardModel => card !== null);
+    model.recruitingList = {
+      total: recruitingQuery.data?.pages[0]?.pageInfo?.totalCount,
+      cards,
+      recommendedFirst: recruitSort === 'my_position' && cards.some((card) => card.myPosition),
+      loading: recruitingQuery.isPending,
+      error: recruitingQuery.isError && cards.length === 0,
+      onRetry: () => void recruitingQuery.refetch(),
+      hasNextPage: Boolean(recruitingQuery.hasNextPage),
+      loadingMore: recruitingQuery.isFetchingNextPage,
+      loadMoreError: recruitingQuery.isFetchNextPageError,
+      onLoadMore: () => void recruitingQuery.fetchNextPage(),
+      collapseHref: buildTeamHref(searchParams, { ...RECRUITING_OFF, filter: null }),
+    };
+    // 칩의 팀 수는 전체 팀 기준이라 모집 중 보기에서는 뺀다.
+    model.chips = model.chips.map((chip) => ({ ...chip, count: undefined }));
+  }
 
   return <TeamListPageView model={model} />;
 
@@ -611,7 +658,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const recruitStrip = !recruitStripBase
     ? undefined
     : authVerified && isTeamOperatorRole(query.data.viewer.role)
-      ? { ...recruitStripBase, ageLabel: null, message: '', href: `/teams/${teamId}/members?tab=requests` }
+      ? { ...recruitStripBase, ageLabel: null, genderLabel: null, message: '', href: `/teams/${teamId}/members?tab=requests` }
       : detailMode === 'mine' ? undefined : recruitStripBase;
   const canViewMembers = query.data.canViewMembers && (query.data.membersVisibilityEnabled || authVerified);
 
@@ -1170,6 +1217,14 @@ function buildTeamFilterSheet(
   regions: ReadonlyArray<{ id: string; name: string; parentId: string | null }>,
   myRegion: MyTeamRegion,
   open: boolean,
+  recruit: {
+    on: boolean;
+    sort: V1RecruitingSort;
+    positions: string[];
+    deadline: 'within_7_days' | undefined;
+    positionOptions: ReadonlyArray<{ code: string; label: string }>;
+    sportSelected: boolean;
+  },
 ): NonNullable<TeamListViewModel['filterSheet']> {
   // 기본(활동 많은순)은 sort 파라미터가 없는 상태다 — 서버에서 순서가 실제로 다른 정렬만 메뉴에 둔다.
   const sortOptions: NonNullable<TeamListViewModel['filterSheet']>['sortOptions'] = [
@@ -1188,6 +1243,27 @@ function buildTeamFilterSheet(
     href: buildTeamHref(params, { levelCodes: toggleLevelCode(levels, code), levels: null, filter: '1' }),
     active: levels.includes(code),
   }));
+  const chip = (label: string, value: string, overrides: Record<string, string | null>, active: boolean) =>
+    ({ label, value, href: buildTeamHref(params, { ...overrides, filter: '1' }), active });
+  const recruitingOptions = [
+    chip('전체', 'all', recruit.on ? RECRUITING_OFF : {}, !recruit.on),
+    chip('모집 중', 'recruiting', recruit.on ? {} : { recruiting: '1', sort: null }, recruit.on),
+  ];
+  // 모집 중 보기에서만 쓰는 조건 — 예전 모집 화면의 정렬·포지션·마감을 여기로 옮겼다.
+  const recruitSortOptions = RECRUITING_SORT_OPTIONS.map((option) =>
+    chip(option.label, option.value, { sort: option.value === 'my_position' ? null : option.value }, recruit.sort === option.value));
+  const positionOptions = !recruit.on || recruit.positionOptions.length === 0 ? [] : [
+    chip('전체', 'all', { positions: null }, recruit.positions.length === 0),
+    ...recruit.positionOptions.map((option) => {
+      const active = recruit.positions.includes(option.code);
+      const next = active ? recruit.positions.filter((code) => code !== option.code) : [...recruit.positions, option.code];
+      return chip(option.label, option.code, { positions: next.join(',') || null }, active);
+    }),
+  ];
+  const deadlineOptions = !recruit.on ? [] : [
+    chip('전체', 'all', { deadline: null }, !recruit.deadline),
+    chip('7일 안에 마감', 'within_7_days', { deadline: recruit.deadline ? null : 'within_7_days' }, Boolean(recruit.deadline)),
+  ];
   // matches-client.tsx buildMatchFilterSheet()와 동일 이유로 시/도(레벨1)만 칩으로 노출한다.
   // 내 지역 칩은 저장한 활동 지역의 시/도 한 곳이고, 같은 시/도의 일반 칩은 중복이라 뺀다.
   const mineProvinceId = myRegion.status === 'ready' ? myRegion.provinceId : undefined;
@@ -1218,18 +1294,35 @@ function buildTeamFilterSheet(
   return {
     open,
     closeHref: buildTeamHref(params, { filter: null }),
-    resetHref: buildTeamHref(params, { sort: null, genderRule: null, levelCodes: null, levels: null, regionId: null, filter: '1' }),
+    resetHref: buildTeamHref(params, { ...RECRUITING_OFF, sort: null, genderRule: null, levelCodes: null, levels: null, regionId: null, filter: '1' }),
     applyHref: buildTeamHref(params, { filter: null }),
     sort,
     genderRule,
     levels,
     regionId: regionId ?? '',
-    sortOptions,
+    recruitingOptions,
+    sortOptions: recruit.on ? recruitSortOptions : sortOptions,
+    positionOptions,
+    positionHint: recruit.on && !recruit.sportSelected ? '종목을 고르면 포지션으로 거를 수 있어요' : undefined,
+    deadlineOptions,
     genderOptions,
     levelOptions,
     regionOptions,
     regionNotice,
   };
+}
+
+/** '모집 중'을 끌 때 함께 지우는 조건 — 팀 목록에는 없는 값들이다. */
+const RECRUITING_OFF = { recruiting: null, positions: null, deadline: null, sort: null };
+
+const RECRUITING_SORT_OPTIONS: ReadonlyArray<{ value: V1RecruitingSort; label: string }> = [
+  { value: 'my_position', label: '추천 먼저' },
+  { value: 'ending_soon', label: '마감 임박' },
+  { value: 'recent', label: '최근 시작' },
+];
+
+function toRecruitingSort(value: string | null): V1RecruitingSort {
+  return value === 'ending_soon' || value === 'recent' ? value : 'my_position';
 }
 
 function toGenderRuleFilter(value: string | null): '' | '성별 무관' | '남' | '여' {
@@ -1625,6 +1718,7 @@ function formatDate(value: string) {
 function buildRecruitingStrip(
   page: { items?: Parameters<typeof toRecruitingCard>[0][]; pageInfo?: { totalCount: number } } | undefined,
   masterSports: Parameters<typeof toRecruitingCard>[1],
+  params: URLSearchParams,
 ): TeamListViewModel['recruitingStrip'] {
   if (!page) return undefined;
   const now = new Date();
@@ -1633,7 +1727,8 @@ function buildRecruitingStrip(
   return {
     total: page.pageInfo?.totalCount ?? cards.length,
     cards,
-    moreHref: RECRUITING_LIST_HREF,
+    // 줄이 전체 종목이라 '전체 보기'(같은 화면의 모집 중 보기)도 종목을 싣지 않는다.
+    moreHref: buildTeamHref(params, { recruiting: '1', sportId: null, filter: null }),
     // 추천 팀이 하나라도 앞에 있을 때만 안내한다.
     recommendedFirst: cards.some((card) => card.myPosition),
   };

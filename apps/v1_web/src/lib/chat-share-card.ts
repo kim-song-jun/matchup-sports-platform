@@ -1,4 +1,5 @@
 import type { V1ChatShareCard, V1ChatShareKind, V1ChatShareLiveState, V1ClientSettableAttendanceStatus } from '@/types/api';
+import { recruitmentGenderLabel } from '@/components/teams/team-recruitment-sheet';
 import type { StatusChipModel } from '@/lib/competition-status';
 import { formatKstMonthDaySlash, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
@@ -204,7 +205,10 @@ function tagsOf(view: V1ChatShareCard): string[] {
   const recruitment = view.live?.recruitment ?? null;
   if (!recruitment) return [];
   const all = [...recruitment.positions, ...recruitment.ageGroups];
-  return all.length > MAX_TAGS ? [...all.slice(0, MAX_TAGS - 1), `+${all.length - (MAX_TAGS - 1)}`] : all;
+  // 모집 성별은 '+N' 으로 접히지 않게 자리를 따로 둔다.
+  const gender = recruitment.gender ? [recruitmentGenderLabel(recruitment.gender)] : [];
+  const max = MAX_TAGS - gender.length;
+  return [...(all.length > max ? [...all.slice(0, max - 1), `+${all.length - (max - 1)}`] : all), ...gender];
 }
 
 /**

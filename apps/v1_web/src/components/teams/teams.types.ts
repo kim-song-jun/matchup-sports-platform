@@ -13,7 +13,7 @@ export type TeamCoverEditorModel = {
   onRemove: () => Promise<boolean>;
 };
 
-import type { RecruitingStripModel, TeamRecruitStripModel } from './team-recruiting';
+import type { RecruitingListModel, RecruitingStripModel, TeamRecruitStripModel } from './team-recruiting';
 import type { ListRegionHoldView } from '@/hooks/use-list-region-hold';
 
 export type TeamModel = {
@@ -68,7 +68,14 @@ export type TeamListViewModel = {
     levels: Array<'beginner' | 'novice' | 'intermediate' | 'advanced'>;
     regionId: string;
     /** 기본(활동 많은순)은 sort 가 비어 있는 상태라 value 가 빈 문자열이다. */
-    sortOptions: Array<{ label: string; value: '' | 'latest' | 'member_count'; href: string; active?: boolean }>;
+    /** 팀원 모집 — 전체 / 모집 중('전체 보기'와 같은 상태). */
+    recruitingOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
+    /** 모집 중 보기에서는 모집 정렬(추천 먼저·마감 임박·최근 시작)이 온다. */
+    sortOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
+    /** 모집 중 보기에서만 채운다. */
+    positionOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
+    positionHint?: string;
+    deadlineOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
     genderOptions: Array<{ label: string; value: '성별 무관' | '남' | '여'; href: string; active?: boolean }>;
     levelOptions: Array<{ label: string; value: 'beginner' | 'novice' | 'intermediate' | 'advanced'; href: string; active?: boolean }>;
     regionOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
@@ -83,6 +90,8 @@ export type TeamListViewModel = {
   myTeams?: Array<{ id: string; name: string; logoUrl: string | null; sport: string; roleLabel: string }>;
   /** '팀원 모집 중' 가로 줄. 검색·필터·이어 보기 중이거나 모집 중인 팀이 없으면 비워 둔다. */
   recruitingStrip?: RecruitingStripModel;
+  /** '모집 중' 보기. 있으면 팀 목록 대신 이 목록을 그린다. */
+  recruitingList?: RecruitingListModel;
   /** 「내 팀」 줄을 싣는 목록인데 로그인 확인이나 답이 아직 없다 — 지난 방문에 줄이 있었다고 기억할 때만 그 자리를 스켈레톤으로 잡는다(CSS). */
   myTeamsPlaceholder?: boolean;
   /** 모집 줄을 싣는 목록인데 답이 아직 없다 — 줄 자리를 비워 두지 않고 스켈레톤으로 잡는다. */

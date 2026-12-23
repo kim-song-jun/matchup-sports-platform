@@ -87,7 +87,7 @@ const TEAM_SELECT = {
   id: true, name: true, status: true, deletedAt: true, joinPolicy: true, memberCount: true,
   sport: { select: { code: true } }, region: { select: { name: true } },
   profile: { select: { logoUrl: true, coverImageUrl: true, memberGoalCount: true } },
-  recruitment: { select: { positions: true, ageGroups: true, message: true, startedAt: true, endsAt: true, closedAt: true } },
+  recruitment: { select: { positions: true, ageGroups: true, gender: true, message: true, startedAt: true, endsAt: true, closedAt: true } },
 } satisfies Prisma.V1TeamSelect;
 
 type MatchRow = Prisma.V1MatchGetPayload<{ select: typeof MATCH_SELECT }>
@@ -393,7 +393,7 @@ export class ShareCardOverlay {
       live: liveOf(openShareState(null, recruitment && row.recruitment ? row.recruitment.endsAt : null, ctx.now), {
         capacity: { filled: row.memberCount, total: row.profile?.memberGoalCount ?? null },
         deadlineAt: recruitment?.endsAt ?? null,
-        recruitment: recruitment ? { positions: recruitment.positions, ageGroups: recruitment.ageGroups, message: recruitment.message === null ? null : maskContactNumbers(recruitment.message), endsAt: recruitment.endsAt } : null,
+        recruitment: recruitment ? { positions: recruitment.positions, ageGroups: recruitment.ageGroups, gender: recruitment.gender, message: recruitment.message === null ? null : maskContactNumbers(recruitment.message), endsAt: recruitment.endsAt } : null,
       }),
       viewer: teamViewer(lookups.teamRoles.get(row.id)),
     };

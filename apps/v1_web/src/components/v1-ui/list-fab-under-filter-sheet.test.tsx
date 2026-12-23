@@ -28,7 +28,7 @@ const pages = [
     name: '팀 목록', pathname: '/teams', fab: '팀 만들기',
     view: (open: boolean) => {
       const model = getTeamListViewModel();
-      return <TeamListPageView model={{ ...model, filterSheet: { ...sheetBase, open, regionId: '', sortOptions: [], regionOptions: [] } }} />;
+      return <TeamListPageView model={{ ...model, filterSheet: { ...sheetBase, open, regionId: '', sortOptions: [], regionOptions: [], recruitingOptions: [], positionOptions: [], deadlineOptions: [] } }} />;
     },
   },
   {

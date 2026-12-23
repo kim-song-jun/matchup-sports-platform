@@ -172,7 +172,7 @@ describe('tournament campaign proxy', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const paths = staticSiblingsOfDetailRoutes();
-    expect(paths).toEqual(expect.arrayContaining(['/matches/new', '/teams/new', '/teams/recruiting', '/notices/feed.xml']));
+    expect(paths).toEqual(expect.arrayContaining(['/matches/new', '/teams/new', '/notices/feed.xml']));
 
     const statuses = await Promise.all(paths.map(async (path) => [path, (await proxy(detailRequest(path))).status]));
 

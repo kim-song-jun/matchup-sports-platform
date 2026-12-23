@@ -17,6 +17,7 @@ import {
 import { V1ApiError } from '@/lib/api-client';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { InternalMatchVoteHeader } from './internal-match-vote-header';
+import { InternalMatchPlaceRow } from './internal-match-place-row';
 import { InternalMatchVotePanel } from './internal-match-vote-panel';
 
 /** 팀 내 경기 상세 — 편성·점수·득점 기록. 팀장·매니저는 결과를 기록·수정하고 경기를 지울 수 있다. */
@@ -65,7 +66,7 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
           <span className="tm-badge tm-badge-sm tm-badge-grey" style={{ marginBottom: 8 }}>편성 완료</span>
         ) : null}
         <div className="tm-text-caption">{formatTournamentDateTimeShort(match.playedAt)}{match.vote ? ` · 참석 ${match.vote.counts.going}명` : ''}</div>
-        <div className="tm-text-caption">{match.place?.name ?? '장소 미정'}</div>
+        <InternalMatchPlaceRow teamId={teamId} match={match} />
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${match.sides.length}, 1fr)`, gap: 12, marginTop: 12 }}>
           {match.sides.map((side) => (
             <div key={side.sideNumber}>

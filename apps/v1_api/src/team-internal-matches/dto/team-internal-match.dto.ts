@@ -140,3 +140,6 @@ export class RecordInternalMatchResultDto {
   @Type(() => InternalMatchGoalInputDto)
   goals?: InternalMatchGoalInputDto[];
 }
+
+/** `placeName: ''`·null = 장소 미정으로 되돌리기. */
+export class UpdateInternalMatchPlaceDto extends PlaceFieldsDto {}

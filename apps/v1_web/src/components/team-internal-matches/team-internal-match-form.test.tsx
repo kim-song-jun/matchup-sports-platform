@@ -48,7 +48,7 @@ describe('TeamInternalMatchFormPageClient', () => {
   it('팀 수보다 적게 고르면 편성 버튼이 막히고, 전체 선택 뒤 편성 → 옮기기 → 저장 순서로 간다', async () => {
     mocks.preview.mockImplementation((_body, options) => options.onSuccess(previewResult));
     render(<TeamInternalMatchFormPageClient teamId="t1" />);
-    fireEvent.click(screen.getByRole('button', { name: /^투표 없이 바로 짜기/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^바로 팀 짜기/ }));
     const run = screen.getByRole('button', { name: '자동 편성하기' }) as HTMLButtonElement;
     expect(run.disabled).toBe(true);
 
@@ -68,7 +68,7 @@ describe('TeamInternalMatchFormPageClient', () => {
   it('한 팀을 비워 두면 저장하지 않고 안내한다', () => {
     mocks.preview.mockImplementation((_body, options) => options.onSuccess(previewResult));
     render(<TeamInternalMatchFormPageClient teamId="t1" />);
-    fireEvent.click(screen.getByRole('button', { name: /^투표 없이 바로 짜기/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^바로 팀 짜기/ }));
     fireEvent.click(screen.getByRole('button', { name: '전체 선택' }));
     fireEvent.click(screen.getByRole('button', { name: '자동 편성하기' }));
     fireEvent.change(screen.getByLabelText('다 팀 옮기기'), { target: { value: '1' } });

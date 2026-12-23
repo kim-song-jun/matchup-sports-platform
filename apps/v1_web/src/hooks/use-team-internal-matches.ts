@@ -132,6 +132,19 @@ export function useUpdateInternalMatchVote(teamId: string, matchId: string) {
   });
 }
 
+/** 팀 편성이 끝난 경기의 장소 고치기. */
+export function useUpdateInternalMatchPlace(teamId: string, matchId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: V1SchedulePlacePayload) => v1Patch<InternalMatchDetail>(`/teams/${teamId}/internal-matches/${matchId}/place`, body),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(keys.detail(teamId, matchId), detail);
+      void queryClient.invalidateQueries({ queryKey: [...keys.all(teamId), 'list'] });
+      if (detail.scheduleId) invalidateScheduleAttendanceQueries(queryClient, teamId, detail.scheduleId);
+    },
+  });
+}
+
 /** 마감하고 팀 짜기 — 편성을 확정하고 투표를 닫는다. */
 export function useFormInternalMatch(teamId: string, matchId: string) {
   const queryClient = useQueryClient();

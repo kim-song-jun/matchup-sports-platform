@@ -1,5 +1,6 @@
 'use client';
 
+import { CalendarCheck, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { AlertBanner, Card, EmptyState, ErrorState, TextField } from '@/components/v1-ui/primitives';
@@ -134,39 +135,43 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
   return (
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card>
-        <div className="tm-text-label" style={{ marginBottom: 12, color: 'var(--text-muted)' }}>어떻게 시작할까요?</div>
+        <div className="tm-text-label" style={{ marginBottom: 12, color: 'var(--text-muted)' }}>팀은 언제 나눌까요?</div>
         <div role="group" aria-label="시작 방법" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           {([
-            { value: 'vote', title: '참석 투표 열기', sub: '응답 받은 뒤 팀 짜기' },
-            { value: 'direct', title: '투표 없이 바로 짜기', sub: '지금 모인 사람으로' },
-          ] as const).map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={mode === option.value}
-              className={`tm-chip ${mode === option.value ? 'tm-chip-active' : ''}`}
-              style={{ minHeight: 64, height: 'auto', display: 'grid', gap: 2, textAlign: 'left', padding: '10px 12px' }}
-              onClick={() => pickMode(option.value)}
-            >
-              <span className="tm-text-body-lg">{option.title}</span>
-              <span className="tm-text-caption">{option.sub}</span>
-            </button>
-          ))}
+            { value: 'vote', title: '투표 먼저 받기', sub: '응답 받고 팀을 짜요', Icon: CalendarCheck },
+            { value: 'direct', title: '바로 팀 짜기', sub: '모인 사람으로 지금 짜요', Icon: Users },
+          ] as const).map(({ value, title, sub, Icon }) => {
+            const active = mode === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={active}
+                className="tm-pressable"
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minHeight: 128, padding: 16, textAlign: 'left', wordBreak: 'keep-all', borderRadius: 'var(--radius-control)', border: `2px solid var(${active ? '--blue500' : '--grey200'})`, background: `var(${active ? '--blue50' : '--bg'})`, color: 'var(--text)' }}
+                onClick={() => pickMode(value)}
+              >
+                <Icon size={28} strokeWidth={2} aria-hidden="true" style={{ marginBottom: 8, color: `var(${active ? '--blue500' : '--text-muted'})` }} />
+                <span className="tm-text-body-lg">{title}</span>
+                <span className="tm-text-caption">{sub}</span>
+              </button>
+            );
+          })}
         </div>
       </Card>
 
       <Card>
-        <div className="tm-text-label" style={{ marginBottom: 16, color: 'var(--text-muted)' }}>경기 정보</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* 칸 사이 간격은 입력칸(.tm-create-field)의 위 여백이 만든다 — gap 을 주면 겹친다. */}
+        <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'calc(var(--spacing-6) * -1)' }}>
           <TextField label="경기 일시" type="datetime-local" value={playedAt} onChange={(e) => changePlayedAt(e.target.value)} />
           <SchedulePlaceField value={place} onChange={setPlace} onPendingTextChange={setPlacePendingText} />
           {mode === 'vote' ? (
             <>
               <TextField label="참석 응답 마감" type="datetime-local" value={deadline} onChange={(e) => { setDeadlineTouched(true); setDeadline(e.target.value); }} />
-              <p className="tm-text-caption" style={{ margin: 0 }}>몇 팀으로 나눌지는 마감하고 팀을 짤 때 정해요.</p>
+              <p className="tm-text-caption" style={{ margin: 'var(--spacing-2) 0 0' }}>몇 팀으로 나눌지는 마감하고 팀을 짤 때 정해요.</p>
             </>
           ) : (
-            <div>
+            <div style={{ marginTop: 24 }}>
               <div className="tm-text-label" style={{ marginBottom: 8 }}>몇 팀으로 나눌까요?</div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {INTERNAL_MATCH_TEAM_COUNTS.map((count) => (

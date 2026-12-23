@@ -21,6 +21,7 @@ vi.mock('@/hooks/use-team-internal-matches', () => ({
   usePreviewInternalMatch: () => ({ mutate: mocks.preview, isPending: false }),
   useFormInternalMatch: () => ({ mutate: mocks.form, isPending: false }),
   useUpdateInternalMatchVote: () => ({ mutate: mocks.update, isPending: false }),
+  useUpdateInternalMatchPlace: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';

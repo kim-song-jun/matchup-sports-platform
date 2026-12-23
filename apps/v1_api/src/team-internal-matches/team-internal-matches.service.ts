@@ -22,6 +22,7 @@ import type {
   OpenInternalMatchVoteDto,
   RecordInternalMatchResultDto,
   UpdateInternalMatchVoteDto,
+  UpdateInternalMatchPlaceDto,
 } from './dto/team-internal-match.dto';
 import { balanceTeams } from './team-balance';
 
@@ -229,6 +230,26 @@ export class TeamInternalMatchesService {
    * 불참한 팀원은 넣을 수 없다. 참석으로 답하지 않은 팀원(미응답·미정)을 넣으면 그 팀원은 참석으로 함께 기록한다 —
    * 일정의 「대신 표시」와 같은 규칙이라 참석 현황과 편성 인원이 어긋나지 않는다.
    */
+  async updatePlace(user: V1AuthUser, teamId: string, matchId: string, dto: UpdateInternalMatchPlaceDto) {
+    this.assertActiveAccount(user);
+    const place = placeColumnsFromFields(dto);
+    if (place === undefined) {
+      throw new UnprocessableEntityException({ code: 'INTERNAL_MATCH_NOTHING_TO_UPDATE', message: '바꿀 장소를 보내 주세요' });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const viewer = await this.requireManager(tx, user, teamId);
+      await tx.$queryRaw`SELECT id FROM "v1_team_internal_matches" WHERE id = ${matchId} FOR UPDATE`;
+      const match = await this.findMatch(tx, teamId, matchId);
+      if (match.formedAt === null) {
+        throw new ConflictException({ code: 'INTERNAL_MATCH_NOT_FORMED', message: '팀을 짠 경기만 여기서 장소를 고칠 수 있어요' });
+      }
+      // 투표로 연 경기의 장소는 연결된 일정이 가진다.
+      if (match.scheduleId === null) await tx.v1TeamInternalMatch.update({ where: { id: match.id }, data: place });
+      else await tx.v1TeamSchedule.update({ where: { id: match.scheduleId }, data: { ...place, version: { increment: 1 } } });
+      return this.readDetail(tx, teamId, match.id, user.id, viewer);
+    });
+  }
+
   async form(user: V1AuthUser, teamId: string, matchId: string, dto: FormInternalMatchDto) {
     this.assertActiveAccount(user);
     const allIds = dto.sides.flatMap((side) => side.userIds);

@@ -651,7 +651,7 @@ export const gameSchemaSourceManifest = {
   // 2026-12-21: V1TeamInviteLink.expiresAt made nullable (null = no expiry) (20261221120000_v1_team_invite_link_no_expiry); historical game migration unchanged.
   // 2026-12-21: additive V1TeamInternalMatch.scheduleId + formedAt (20261221130000_v1_team_internal_match_attendance_vote); historical game migration unchanged.
   // 2026-12-22: additive V1TournamentAward.teamId + (team_id) index + FK (20261222090000_v1_tournament_award_team_id); historical game migration unchanged.
-  schema: '50577963c9bb1a7e7afe72fb8622e4fb2e6e07b6ff24e66e1511f470211b66ab',
+  schema: 'c257669603d182d1a4c9d6bebdd533b3e4490461c7a309922234b73671282b98',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

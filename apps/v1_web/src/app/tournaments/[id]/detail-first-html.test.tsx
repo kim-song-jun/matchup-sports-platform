@@ -146,10 +146,12 @@ describe('대회 상세 첫 HTML', () => {
     tournamentDetail = {
       ...TOURNAMENT,
       status: 'completed',
+      minPlayers: 10,
       venueAddress: '서울특별시 송파구 올림픽로 240',
     };
 
     const html = await serverHtml(TournamentDetailPage({ params: Promise.resolve({ id: 't-1' }) }));
+    expect(html).toContain('팀당 10명');
     expect(html).toContain('>주소</div>');
     expect(html).toContain('서울특별시 송파구 올림픽로 240');
   });

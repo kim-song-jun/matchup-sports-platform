@@ -79,7 +79,13 @@ export const SCHEDULE_CANCELLED_NOTIFICATION_TYPE = 'SCHEDULE_CANCELLED_NOTIFICA
 export const SCHEDULE_CHANGED_NOTIFICATION_TYPE = 'SCHEDULE_CHANGED_NOTIFICATION';
 
 /** 같은 트랜잭션에 알림 outbox 행을 넣는다 — 일정이 롤백되면 알림도 없고, 커밋되면 워커가 반드시 보낸다. */
-export async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', scheduleId: string, actorUserId: string): Promise<void> {
+export async function enqueueScheduleNotice(
+  tx: Tx,
+  kind: 'created' | 'cancelled',
+  scheduleId: string,
+  actorUserId: string,
+  extra: { internalMatchId?: string } = {},
+): Promise<void> {
   await tx.v1OutboxEvent.createMany({
     data: [
       {
@@ -87,7 +93,7 @@ export async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled
         aggregateType: RESOURCE_TYPE,
         aggregateId: scheduleId,
         type: kind === 'created' ? SCHEDULE_CREATED_NOTIFICATION_TYPE : SCHEDULE_CANCELLED_NOTIFICATION_TYPE,
-        payload: { scheduleId, actorUserId },
+        payload: { scheduleId, actorUserId, ...extra },
       },
     ],
     skipDuplicates: true,

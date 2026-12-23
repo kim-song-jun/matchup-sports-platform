@@ -295,9 +295,14 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
       expect(notices).toHaveLength(1);
     });
 
-    it('투표 없이 바로 짠 경기는 처음부터 formed 이고 scheduleId 가 없다', async () => {
-      const created = await as(owner).post(base()).send({ playedAt: '2026-11-21T10:00:00.000Z', sides: sidesOf(players, 2) }).expect(201);
-      expect(created.body.data).toMatchObject({ status: 'formed', scheduleId: null, vote: null });
+    it('투표 없이 바로 짠 경기는 처음부터 formed 이고, 팀 일정과 등록 알림이 함께 생기며 참석은 묻지 않는다', async () => {
+      const created = (await as(owner).post(base()).send({ playedAt: inHours(48), sides: sidesOf(players, 2) }).expect(201)).body.data;
+      expect(created).toMatchObject({ status: 'formed', scheduleId: expect.any(String), vote: null });
+      expect(await db.v1ScheduleAttendance.count({ where: { scheduleId: created.scheduleId, status: 'GOING' } })).toBe(players.length);
+      const notices = await db.v1OutboxEvent.findMany({ where: { aggregateId: created.scheduleId } });
+      expect(notices.map((row) => row.payload)).toEqual([expect.objectContaining({ internalMatchId: created.id })]);
+      await respond(players[0], created.scheduleId, 'NOT_GOING').expect(409);
+      await as(owner).del(`${base()}/${created.id}`).expect(200);
     });
   });
 

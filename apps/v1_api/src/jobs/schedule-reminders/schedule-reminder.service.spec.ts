@@ -844,6 +844,21 @@ describe('ScheduleReminderService', () => {
       expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
+    it('바로 짠 자체전은 참석을 묻지 않고 편성 화면으로 가는 알림을 보낸다', async () => {
+      const tx = noticeTx({ members: ['owner', 'm1'] });
+      const claim = noticeClaim('SCHEDULE_CREATED_NOTIFICATION');
+      await new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never).scheduleCreatedNotificationHandler(
+        { ...claim, payload: { ...(claim.payload as object), internalMatchId: 'im-1' } } as never,
+        tx as never,
+      );
+
+      expect(sentRows(tx)[0]).toMatchObject({
+        title: '자체전 일정이 추가됐어요',
+        body: '"마포 FC" · 6/16 (화) 19:00. 팀 편성을 확인해 주세요.',
+        deepLink: '/teams/t1/internal-matches/im-1',
+      });
+    });
+
     describe('시간 변경 알림', () => {
       // 6/16 (화) 19:00 → 21:00 (KST)
       const NEW_TIMES = { startAt: '2026-06-16T12:00:00.000Z', endAt: '2026-06-16T14:00:00.000Z' };

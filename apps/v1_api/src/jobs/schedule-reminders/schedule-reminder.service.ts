@@ -312,6 +312,10 @@ export class ScheduleReminderService {
       ? { team: schedule.teamName, title: schedule.title, when, reason: schedule.cancelReason ?? undefined }
       : { team: schedule.teamName, title: schedule.title, when };
     const event = scheduleNotice(type, schedule.teamId, schedule.id, vars);
+    // 응답이 마감된 일정(팀을 짠 팀 내 경기 포함)에는 참석을 다시 확인해 달라고 하지 않는다.
+    if (type === 'team_schedule_changed' && schedule.rsvpDeadlineAt !== null && schedule.rsvpDeadlineAt.getTime() <= Date.now()) {
+      event.body = event.body.replace(' 참석 여부를 다시 확인해 주세요.', '');
+    }
     await this.deliverDurableReminder(tx, claim, recipients, event, nightPushAllowed(new Date(), schedule.startAt));
   }
 

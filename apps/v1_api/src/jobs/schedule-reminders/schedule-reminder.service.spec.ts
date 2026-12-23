@@ -686,6 +686,8 @@ describe('ScheduleReminderService', () => {
       state: 'SCHEDULED',
       visibility: 'TEAM',
       cancelReason: null as string | null,
+      rsvpDeadlineAt: null as Date | null,
+      placeName: null as string | null,
     };
 
     beforeEach(() => {
@@ -879,6 +881,13 @@ describe('ScheduleReminderService', () => {
           body: '"마포 FC" · 화요일 정기 훈련 · 6/16 (화) 19:00 → 21:00. 참석 여부를 다시 확인해 주세요.',
           deepLink: '/teams/t1/schedules/s1',
         });
+      });
+
+      it('응답이 마감된 일정이면 참석을 다시 확인해 달라는 문장을 붙이지 않는다', async () => {
+        const tx = changedTx({ members: ['m1'], schedule: { rsvpDeadlineAt: new Date('2000-01-01T00:00:00.000Z') } });
+        await handle(tx);
+
+        expect(sentRows(tx)[0].body).toBe('"마포 FC" · 화요일 정기 훈련 · 6/16 (화) 19:00 → 21:00.');
       });
 
       it('팀 알림을 끈 팀원은 받지 않는다', async () => {

@@ -22,7 +22,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 const CANDIDATE = /https?:\/\/(?:(?![<>"'`])[\x21-\x7e])+|(?<=^|\s)\/[a-z](?:(?![<>"'`])[\x21-\x7e])*/gi;
 /** ASCII sentence punctuation and closing brackets that end up glued to a pasted address. */
-const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/;
+function trimTrailingPunctuation(candidate: string): string {
+  let end = candidate.length;
+  while (end > 0 && '.,;:!?)]'.includes(candidate.charAt(end - 1))) end--;
+  return candidate.slice(0, end);
+}
 const RELATIVE_BASE = 'https://relative.invalid';
 
 const LOCAL_HOST = /^(?:localhost|\[.*\]|\d+(?:\.\d+){3})$/;
@@ -47,7 +51,7 @@ export function configuredShareLinkOrigins(): string[] {
 /** The first address in `text` that is one of ours and names a shareable page; later addresses are never looked at. */
 export function parseFirstTeameetLink(text: string, allowedOrigins: readonly string[]): ShareLinkTarget | null {
   for (const match of text.matchAll(CANDIDATE)) {
-    const path = ownPath(match[0].replace(TRAILING_PUNCTUATION, ''), allowedOrigins);
+    const path = ownPath(trimTrailingPunctuation(match[0]), allowedOrigins);
     const target = path === null ? null : targetOfPath(path);
     if (target !== null) return target;
   }

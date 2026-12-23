@@ -190,13 +190,14 @@ describe('TeamListPageClient — 내 지역 팀 먼저', () => {
 
   it('설정 링크는 파란 밑줄 글자이고 누르는 영역 44px 이며 토큰만 쓴다', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
-    const rule = (selector: string) => css.match(new RegExp(`\\n${selector.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+    const link = css.match(/\n\.tm-list-region-notice-link\s*\{([^}]*)\}/)?.[1] ?? '';
+    const notice = css.match(/\n\.tm-list-region-notice\s*\{([^}]*)\}/)?.[1] ?? '';
 
-    expect(rule('.tm-list-region-notice-link')).toMatch(/min-height:\s*var\(--spacing-11\)/);
-    expect(rule('.tm-list-region-notice-link')).toMatch(/color:\s*var\(--blue700\)/);
-    expect(rule('.tm-list-region-notice-link')).toMatch(/text-decoration:\s*underline/);
+    expect(link).toMatch(/min-height:\s*var\(--spacing-11\)/);
+    expect(link).toMatch(/color:\s*var\(--blue700\)/);
+    expect(link).toMatch(/text-decoration:\s*underline/);
     // 안내 줄은 카드·칩과 같은 왼쪽 선에 맞춘다(좌우 여백 0).
-    expect(rule('.tm-list-region-notice')).toMatch(/padding:\s*0;/);
+    expect(notice).toMatch(/padding:\s*0;/);
     expect(css).not.toMatch(/\.tm-list-region-notice-pill/);
   });
 

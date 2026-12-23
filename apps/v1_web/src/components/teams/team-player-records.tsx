@@ -67,7 +67,7 @@ interface Award {
 const AWARDS: readonly Award[] = [
   { key: 'goals', title: '득점왕', unit: '골', need: '1골이면 올라가요', tone: 'gold' },
   { key: 'assists', title: '도움왕', unit: '도움', need: '1도움이면 올라가요', tone: 'blue' },
-  { key: 'attendance', title: '참석 기록', unit: '회', need: '일정에 참석하면 올라가요', tone: 'green' },
+  { key: 'attendance', title: '팀의 심장', unit: '회', need: '일정에 참석하면 올라가요', tone: 'green' },
 ];
 
 /** 순위 한 줄. 값이 0 이면 순위를 매기지 않는다(`null` → '–'). */
@@ -241,7 +241,7 @@ function AwardCard({ award, data, onOpen }: { award: Award; data: TeamPlayerReco
 }
 
 /**
- * 기록 탭의 **명예의 전당**(2026-12-24 사용자 확정) — 득점왕·도움왕·참석 기록 카드를 옆으로 넘겨 본다.
+ * 기록 탭의 **명예의 전당**(2026-12-24 사용자 확정) — 득점왕·도움왕·팀의 심장(참석 횟수) 카드를 옆으로 넘겨 본다.
  * 득점·도움은 위 필터(구분·시즌)를, 참석 기록은 시즌만 따른다. 기록 공개에 동의하지 않은 선수는 서버가
  * 득점·도움에서 빼고 수만 준다.
  */

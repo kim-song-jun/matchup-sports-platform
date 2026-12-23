@@ -40,6 +40,11 @@ describe('shareLinkOrigins', () => {
 });
 
 describe('parseFirstTeameetLink', () => {
+  it('trims mixed closing punctuation but preserves punctuation inside a path', () => {
+    expect(parse(`/matches/${ID}.,;:!?)]`)).toEqual({ kind: 'match', targetId: ID });
+    expect(parse(`/matches/${ID}!extra`)).toBeNull();
+  });
+
   describe('pages that become a card', () => {
     it.each(SHAREABLE_PATHS)('%s', (path, expected) => {
       expect(parse(`https://teameet.co.kr${path}`)).toEqual(expected);

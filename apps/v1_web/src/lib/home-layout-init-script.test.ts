@@ -17,6 +17,20 @@ function runInitScript() {
 }
 
 describe('HOME_LAYOUT_INIT_SCRIPT', () => {
+  it('초기 스크립트의 고정 블록 목록이 모든 홈 높이 키와 일치한다', () => {
+    const heights = Object.fromEntries(HOME_HEIGHT_BLOCKS.map((key, index) => [key, 100 + index]));
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    window.localStorage.setItem(HOME_LAYOUT_MEMORY_KEY, JSON.stringify({
+      nextGame: true, pendingReviews: null, heights: { ...heights, width: window.innerWidth, extra: 999 },
+    }));
+    runInitScript();
+    for (const [key, value] of Object.entries(heights)) {
+      expect(html.style.getPropertyValue(`--tm-home-height-${key}`)).toBe(`${value}px`);
+      html.style.removeProperty(`--tm-home-height-${key}`);
+    }
+    expect(html.style.getPropertyValue('--tm-home-height-extra')).toBe('');
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
     for (const name of ['data-v1-session', 'data-home-next', 'data-home-reviews', 'data-home-featured', 'data-home-chat']) html.removeAttribute(name);

@@ -351,7 +351,7 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     setPlayers([], 0, member([['u-1', '가람', 7], ['u-2', '나래', 7], ['me', '나야', 3]]));
     render(<TeamRecordsTab teamId="team-1" />);
 
-    expect(rows('팀의 심장')).toEqual(['1위가가람7회1', '1위나나래7회1', '3위나나야나3회3']);
+    expect(rows('참석왕')).toEqual(['1위가가람7회1', '1위나나래7회1', '3위나나야나3회3']);
     expect(within(hallOfFame()).queryByText(/구분과 상관없이/)).toBeNull();
   });
 
@@ -360,8 +360,8 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     setPlayers([player('u-1', '가람', { goals: 1 })]);
     render(<TeamRecordsTab teamId="team-1" />);
 
-    expect(within(card('팀의 심장')).getByText('참석 기록은 팀원만 볼 수 있어요.')).toBeInTheDocument();
-    expect(within(card('팀의 심장')).queryByRole('button')).toBeNull();
+    expect(within(card('참석왕')).getByText('참석 기록은 팀원만 볼 수 있어요.')).toBeInTheDocument();
+    expect(within(card('참석왕')).queryByRole('button')).toBeNull();
     expect(within(card('득점왕')).queryByText('나')).toBeNull();
     expect(within(card('도움왕')).getByText('아직 기록이 없어요. 1도움이면 올라가요.')).toBeInTheDocument();
   });

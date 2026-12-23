@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import styles from './basic-info.module.css';
 import { resolveTournamentImage } from '@/lib/tournament-promo';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
@@ -1103,8 +1104,7 @@ export function TournamentDetailView({
           </div>
           ) : null}
           <div className="tm-hide-desktop">
-            <InfoRow label="일정" value={scheduleLabel(tournament)} />
-            <ScheduleNoticeCaption style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
+            <InfoRow label="일정" value={scheduleLabel(tournament)} showScheduleNotice />
           </div>
           {tournament.venue ? <InfoRow label="장소" value={tournament.venue} /> : null}
           {showsEntryFee ? (
@@ -1117,7 +1117,7 @@ export function TournamentDetailView({
           ) : null}
           <InfoRow
             label="선수단 규모"
-            value={rosterLimitText(tournament.minPlayers, tournament.maxPlayers, (min, max) => `팀당 ${min}~${max}명`)}
+            value={rosterLimitText(tournament.minPlayers, tournament.maxPlayers, formatTeamSize)}
             isLast={!genderQuotaLabel}
           />
           {genderQuotaLabel ? (
@@ -1233,8 +1233,7 @@ export function TournamentDetailView({
           기본 정보
         </div>
         <Card pad={0}>
-          <InfoRow label="일정" value={scheduleLabel(tournament)} />
-          <ScheduleNoticeCaption style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
+          <InfoRow label="일정" value={scheduleLabel(tournament)} showScheduleNotice />
           <InfoRow
             label="참가팀"
             value={
@@ -1250,7 +1249,7 @@ export function TournamentDetailView({
           {completedVenueAddress ? <InfoRow label="주소" value={completedVenueAddress} /> : null}
           <InfoRow
             label="선수단 규모"
-            value={rosterLimitText(tournament.minPlayers, tournament.maxPlayers, (min, max) => `팀당 ${min}~${max}명`)}
+            value={rosterLimitText(tournament.minPlayers, tournament.maxPlayers, formatTeamSize)}
             isLast={!genderQuotaLabel}
           />
           {genderQuotaLabel ? (
@@ -2151,32 +2150,32 @@ function scheduleLabel(tournament: Pick<V1TournamentDetail, 'kind' | 'scheduledA
   return format(tournament.scheduledAt, tournament.scheduledEndAt) ?? '미정';
 }
 
+function formatTeamSize(min: number, max: number) {
+  return min === max ? `팀당 ${min}명` : `팀당 ${min}~${max}명`;
+}
+
 function InfoRow({
   label,
   value,
-  valueColor,
+  showScheduleNotice,
   isLast,
 }: {
   label: string;
   value: string;
-  valueColor?: string;
+  showScheduleNotice?: boolean;
   /** Pass true on the final row of a card to remove the redundant bottom hairline. */
   isLast?: boolean;
 }) {
   return (
     <div
-      className="tm-info-row"
-      style={{ padding: '0 16px', ...(isLast ? { borderBottom: 'none' } : {}) }}
+      className={styles.row}
+      style={isLast ? { borderBottom: 'none' } : undefined}
     >
-      <div className="tm-text-caption" style={{ color: 'var(--text-caption)', flexShrink: 0 }}>
+      <div className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>
         {label}
       </div>
-      <div
-        className="tm-text-label"
-        style={{ textAlign: 'right', color: valueColor ?? 'var(--text-strong)' }}
-      >
-        {value}
-      </div>
+      <div className={`tm-text-label ${styles.value}`}>{value}</div>
+      {showScheduleNotice ? <ScheduleNoticeCaption style={{ gridColumn: '1 / -1', marginTop: 0 }} /> : null}
     </div>
   );
 }

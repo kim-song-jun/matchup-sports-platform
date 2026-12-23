@@ -53,10 +53,11 @@ describe('모집 카드 모델', () => {
       { sportId: SOCCER_ID, sportName: '축구', levelId: null, levelName: null, primary: false, preferredPosition: 'FW' },
       { sportId: FUTSAL_ID, sportName: '풋살', levelId: null, levelName: null, primary: true, preferredPosition: 'ala' },
     ];
-    expect(recruitingPreferences({ profileSports, birthDate: '19950101', provinceId: SEOUL.id, now: NOW })).toEqual({
+    expect(recruitingPreferences({ profileSports, birthDate: '19950101', gender: 'female', provinceId: SEOUL.id, now: NOW })).toEqual({
       preferPositions: 'FW,ala',
       preferSportIds: `${SOCCER_ID},${FUTSAL_ID}`,
       preferAgeGroup: '30s',
+      preferGender: 'female',
       preferRegionId: SEOUL.id,
     });
     // 주 포지션을 안 정해도 종목은 보낸다 — 같은 종목의 포지션 무관 팀이 추천이 된다.
@@ -65,6 +66,7 @@ describe('모집 카드 모델', () => {
       preferPositions: undefined,
       preferSportIds: undefined,
       preferAgeGroup: undefined,
+      preferGender: undefined,
       preferRegionId: undefined,
     });
   });

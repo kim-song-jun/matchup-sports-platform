@@ -141,11 +141,12 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   useEffect(() => {
     if (myTeamsAnswered) writeTeamsMyTeamsMemory(hasMyTeams);
   }, [myTeamsAnswered, hasMyTeams]);
-  // '팀원 모집 중' 가로 줄 — 종목 필터는 그 아래 목록만 거르므로 전체 종목을 읽는다. 추천 → 내 지역 → 최근 시작 순서다.
+  // '팀원 모집 중' 가로 줄 — 종목 필터는 그 아래 목록만 거르므로 전체 종목을 읽는다. 추천 → 내 지역 → 나머지, 각 안에서 활동 많은 순이다.
   // 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
   const recruitingPrefs = recruitingPreferences({
     profileSports: signedIn ? profile.data?.sports : undefined,
     birthDate: signedIn ? profile.data?.profile?.birthDate : undefined,
+    gender: signedIn ? profile.data?.profile?.gender : undefined,
     provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
   });
   // 같은 조회를 가로 줄(맨 위 몇 팀)과 '모집 중' 목록(팀 목록과 같은 검색어·필터)이 나눠 쓴다.
@@ -169,6 +170,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     preferPositions: recruitingPrefs.preferPositions,
     preferSportIds: recruitingPrefs.preferSportIds,
     preferAgeGroup: recruitingPrefs.preferAgeGroup,
+    preferGender: recruitingPrefs.preferGender,
     preferRegionId: recruitingPrefs.preferRegionId,
     limit: recruitingOnly ? RECRUITING_LIST_PAGE_SIZE : RECRUITING_STRIP_LIMIT,
   }, { enabled: (recruitingOnly || topRowsApplicable) && recruitingPrefsReady });

@@ -83,9 +83,10 @@ function setup(team: ReturnType<typeof makeTeam>, role: 'owner' | 'manager' = 'o
   const teams = {
     assertManagerOrOwner: jest.fn().mockResolvedValue(role),
     listItemsInOrder: jest.fn(),
+    hostedMatchCounts: jest.fn().mockResolvedValue(new Map()),
     // 팀 목록과 같은 조건을 쓰는지만 본다(조건 자체는 teams.service 가 만든다).
     teamListWhere: jest.fn(() => ({ status: 'active' })),
-  } as unknown as TeamsService & { assertManagerOrOwner: jest.Mock; listItemsInOrder: jest.Mock };
+  } as unknown as TeamsService & { assertManagerOrOwner: jest.Mock; listItemsInOrder: jest.Mock; hostedMatchCounts: jest.Mock };
   return { service: new TeamRecruitmentService(prisma, teams), tx, teams, prisma };
 }
 
@@ -321,6 +322,7 @@ describe('TeamRecruitmentService', () => {
       teamId,
       positions: [] as string[],
       ageGroups: [] as string[],
+      gender: null as string | null,
       message: '같이 뛰어요',
       startedAt: at(-DAY),
       endsAt: at(29 * DAY),
@@ -376,6 +378,17 @@ describe('TeamRecruitmentService', () => {
       const result = await ctx.service.listRecruiting(null, { preferSportIds: 'sport-futsal', preferAgeGroup: '30s' });
       expect(result.items.map((item) => item.id)).toEqual(['futsal-any', 'futsal-30s', 'soccer-any', 'futsal-40s']);
       expect(result.items.map((item) => item.recruitment?.myPositionMatch)).toEqual([true, true, false, false]);
+    });
+
+    it('추천 안에서는 호스트 팀 매치가 많은 팀이 앞이고, 성별이 다른 모집은 추천에서 빠진다', async () => {
+      const ctx = listSetup([
+        recruitRow('quiet', { startedAt: at(-HOUR) }),
+        recruitRow('busy', { startedAt: at(-9 * DAY) }),
+        recruitRow('female', { startedAt: at(-HOUR), gender: 'female' }),
+      ]);
+      ctx.teams.hostedMatchCounts.mockResolvedValue(new Map([['busy', 4], ['female', 7]]));
+      const result = await ctx.service.listRecruiting(null, { preferSportIds: 'sport-futsal', preferGender: 'male' });
+      expect(result.items.map((item) => [item.id, item.recruitment?.myPositionMatch])).toEqual([['busy', true], ['quiet', true], ['female', false]]);
     });
 
     it('시작일이 아직 오지 않은 모집은 쿼리에서 빠진다', async () => {

@@ -8,7 +8,7 @@ import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { gaClick } from '@/lib/click-analytics';
 import { toKstDateString } from '@/lib/kst-calendar';
-import type { V1Profile, V1RecruitmentAgeGroup, V1RecruitingTeam, V1Sport, V1TeamDetail } from '@/types/api';
+import type { V1Profile, V1RecruitmentAgeGroup, V1RecruitmentGender, V1RecruitingTeam, V1Sport, V1TeamDetail } from '@/types/api';
 import { formatTeamRegion } from './teams.card-model';
 import { ageGroupFromBirthDate, recruitmentAgeLabel, recruitmentDaysLeft, recruitmentGenderLabel, recruitmentPositionsLabel } from './team-recruitment-sheet';
 
@@ -27,6 +27,8 @@ export type RecruitingPreferences = {
   preferSportIds?: string;
   /** 생년월일로 센 내 나이대 — 팀이 나이대를 정했으면 그 안일 때만 추천이다. 모르면 undefined. */
   preferAgeGroup?: V1RecruitmentAgeGroup;
+  /** 내 성별 — 모집이 성별을 정했으면 같을 때만 추천이다. 없으면 undefined. */
+  preferGender?: V1RecruitmentGender;
   /** 내 활동 지역(시/도). 없으면 undefined. */
   preferRegionId?: string;
 };
@@ -36,9 +38,10 @@ export type RecruitingPreferences = {
  * 종목마다 주 포지션이 따로 있어 전부 보낸다.
  * 2026-12-19: 내 종목(같은 종목의 포지션 무관 팀도 추천)과 나이대(팀이 정한 나이대 안일 때만 추천)도 보낸다.
  */
-export function recruitingPreferences({ profileSports, birthDate, provinceId, now = new Date() }: {
+export function recruitingPreferences({ profileSports, birthDate, gender, provinceId, now = new Date() }: {
   profileSports: V1Profile['sports'] | undefined;
   birthDate?: string | null;
+  gender?: V1RecruitmentGender | null;
   now?: Date;
   provinceId?: string;
 }): RecruitingPreferences {
@@ -49,6 +52,7 @@ export function recruitingPreferences({ profileSports, birthDate, provinceId, no
     preferPositions: codes.length ? codes.join(',') : undefined,
     preferSportIds: sportIds.length ? sportIds.join(',') : undefined,
     preferAgeGroup: ageGroupFromBirthDate(birthDate, toKstDateString(now)),
+    preferGender: gender ?? undefined,
     preferRegionId: provinceId,
   };
 }

@@ -62,7 +62,6 @@ function PhoneInfoRow({ value, verified }: { value: string; verified?: boolean }
     <div className="tm-info-row">
       <div className="tm-text-caption">휴대폰</div>
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
-        <span className="tm-text-label" style={{ textAlign: 'right' }}>{value}</span>
         {verified === true ? (
           <span className="tm-badge tm-badge-grey" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <ShieldCheck size={12} strokeWidth={2.5} aria-hidden="true" />
@@ -74,6 +73,8 @@ function PhoneInfoRow({ value, verified }: { value: string; verified?: boolean }
             인증하기
           </Link>
         ) : null}
+        {/* 번호를 끝에 둬야 다른 행의 값과 오른쪽 끝이 맞는다. */}
+        <span className="tm-text-label" style={{ textAlign: 'right' }}>{value}</span>
       </div>
     </div>
   );

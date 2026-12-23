@@ -31,7 +31,7 @@ const reviewDue = (completedAt: string | null | undefined) =>
 export const MY_TODO_SETTLE_CAP_MS = 2500;
 
 /**
- * 「지금 처리할 것」이 기대는 조회 셋(일정·초대·후기). 호출 지점을 하나로 둔다 — 호출마다 `now` 가 달라
+ * 「알림」이 기대는 조회 셋(일정·초대·후기). 호출 지점을 하나로 둔다 — 호출마다 `now` 가 달라
  * 일정 조회 키(`to`)가 갈라져 같은 요청이 한 번 더 나간다.
  * `settled` 는 셋 모두 답(실패 포함)이 오면 마운트 동안 켜진 채 유지된다(래치) — 실패한 조회가 다시 불러오며 pending 으로
  * 돌아가거나 세션 힌트(`hasStoredV1Session`)가 바뀌어도 스켈레톤이 다시 서지 않는다. 답이 늦어도 상한 뒤에는 켠다.
@@ -62,7 +62,7 @@ export function useMyTodoSources() {
 export type MyTodoSources = ReturnType<typeof useMyTodoSources>;
 
 /**
- * 마이페이지 「지금 처리할 것」 — 본인인증, 참석 응답, 남은 후기, 받은 초대를 급한 순으로 모은다.
+ * 마이페이지 「알림」 — 본인인증, 참석 응답, 남은 후기, 받은 초대를 급한 순으로 모은다.
  * 본인인증(안 하면 신청이 막힌다)이 맨 위, 그다음 마감이 빠른 순, 마감이 없는 초대가 맨 아래.
  * 처리할 것이 하나도 없으면 섹션 자체를 그리지 않는다.
  */
@@ -155,9 +155,9 @@ export function MyTodoSection({ phoneVerified, sources }: { phoneVerified?: bool
     return (
       <section className="tm-my-block tm-my-todo" aria-labelledby={titleId}>
         <div className="tm-my-block-head">
-          <h2 id={titleId} className="tm-text-body-lg">지금 처리할 것</h2>
+          <h2 id={titleId} className="tm-text-body-lg">알림</h2>
         </div>
-        <p className="tm-text-caption">지금 처리할 것이 없어요</p>
+        <p className="tm-text-caption">알림이 없어요</p>
       </section>
     );
   }
@@ -168,7 +168,7 @@ export function MyTodoSection({ phoneVerified, sources }: { phoneVerified?: bool
     <section className="tm-my-block tm-my-todo" aria-labelledby={titleId}>
       <div className="tm-my-block-head">
         <h2 id={titleId} className="tm-text-body-lg">
-          지금 처리할 것 <span className="tab-num" style={{ color: 'var(--blue700)' }}>{todos.length}</span>
+          알림 <span className="tab-num" style={{ color: 'var(--blue700)' }}>{todos.length}</span>
         </h2>
       </div>
       <ul id={listId} className="tm-my-rows">

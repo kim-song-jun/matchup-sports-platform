@@ -7478,6 +7478,11 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   color: var(--red700);
 }
 
+.tm-team-cal-row-place-tbd {
+  color: var(--orange700);
+  font-weight: 700;
+}
+
 /* 취소된 줄: 글자는 보조색(4.5:1 이상)으로 낮추고, 글자가 없는 막대만 흐리게 한다. opacity 를 줄 전체에 주면 글자 대비가 무너진다. */
 .tm-team-cal-row.is-muted .tm-team-cal-row-title,
 .tm-team-cal-row.is-muted .tm-team-cal-row-meta {

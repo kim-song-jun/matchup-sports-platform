@@ -128,6 +128,32 @@ export function toPlaceColumns(snapshot: PlaceSnapshot | null) {
   };
 }
 
+/**
+ * `PlaceFieldsDto` 를 저장할 `place*` 칸으로 바꾼다. 장소 칸을 하나도 안 보냈으면 undefined(그대로 둔다),
+ * 이름을 비워 보내면 전부 null(장소 미정).
+ */
+export function placeColumnsFromFields(dto: {
+  placeName?: string | null;
+  placeAddress?: string | null;
+  placeLatitude?: number | null;
+  placeLongitude?: number | null;
+  placeProvider?: string | null;
+  placeProviderId?: string | null;
+}) {
+  rejectPartialPlaceUpdate(dto.placeName, [dto.placeAddress, dto.placeLatitude, dto.placeLongitude, dto.placeProvider, dto.placeProviderId]);
+  if (dto.placeName === undefined) return undefined;
+  return toPlaceColumns(
+    resolvePlaceSnapshot({
+      name: dto.placeName,
+      address: dto.placeAddress,
+      latitude: dto.placeLatitude,
+      longitude: dto.placeLongitude,
+      provider: dto.placeProvider,
+      providerPlaceId: dto.placeProviderId,
+    }),
+  );
+}
+
 // DTO 필드 데코레이터 — 도메인마다 필드 이름(place*/venue*)은 다르지만 규칙은 하나다.
 // IsLatitude 는 "37.5" 같은 문자열도 통과시킨다 — 그대로 Float 칸에 가면 400 이 아니라 500 이 난다.
 const FINITE_NUMBER = { allowNaN: false, allowInfinity: false };

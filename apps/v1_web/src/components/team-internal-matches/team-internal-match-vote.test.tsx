@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn(), back: vi.fn() }) }));
+// 장소 검색은 자체 테스트가 있다 — 여기서는 자리만 둔다.
+vi.mock('@/components/v1-ui/place-picker', () => ({ PlacePicker: () => null }));
 vi.mock('@/hooks/use-team-internal-matches', () => ({
   internalMatchErrorMessageUnlessGated: (_err: unknown, fallback: string) => fallback,
   useTeamInternalMatch: mocks.query,

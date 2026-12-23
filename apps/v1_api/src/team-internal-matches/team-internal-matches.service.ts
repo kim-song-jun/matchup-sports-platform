@@ -9,6 +9,7 @@ import {
 import { V1AttendanceStatus, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
+import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
 import { PrismaService } from '../prisma/prisma.service';
 import { enqueueAutoRsvpReminder } from '../team-schedules/schedule-auto-reminders';
 import { enqueueScheduleChangedNotice, enqueueScheduleNotice } from '../team-schedules/team-schedules.service';
@@ -47,7 +48,7 @@ export class TeamInternalMatchesService {
       where: { teamId },
       orderBy: [{ playedAt: 'desc' }, { id: 'desc' }],
       take: (query.limit ?? 20) + 1,
-      include: { sides: { orderBy: { sideNumber: 'asc' } }, players: { select: { userId: true, sideId: true } } },
+      include: { sides: { orderBy: { sideNumber: 'asc' } }, players: { select: { userId: true, sideId: true } }, schedule: true },
     });
     const limit = query.limit ?? 20;
     return {
@@ -58,6 +59,7 @@ export class TeamInternalMatchesService {
           playedAt: row.playedAt,
           status: row.formedAt === null ? ('voting' as const) : ('formed' as const),
           scheduleId: row.scheduleId,
+          place: toPlaceView(row.schedule ?? row),
           resultRecorded: row.resultRecordedAt !== null,
           sides: row.sides.map((side) => ({
             sideNumber: side.sideNumber,
@@ -109,7 +111,7 @@ export class TeamInternalMatchesService {
       await this.loadMembers(tx, teamId, allIds);
       const match = await tx.v1TeamInternalMatch.create({
         // 투표 없이 바로 짠 경기는 만드는 순간이 곧 편성 확정이다.
-        data: { teamId, createdByUserId: user.id, playedAt: new Date(dto.playedAt), formedAt: new Date() },
+        data: { teamId, createdByUserId: user.id, playedAt: new Date(dto.playedAt), formedAt: new Date(), ...placeColumnsFromFields(dto) },
       });
       await this.writeSides(tx, match.id, dto.sides);
       return match.id;
@@ -145,6 +147,7 @@ export class TeamInternalMatchesService {
           visibility: V1ScheduleVisibility.TEAM,
           state: V1ScheduleState.SCHEDULED,
           version: 0,
+          ...placeColumnsFromFields(dto),
         },
       });
       const match = await tx.v1TeamInternalMatch.create({
@@ -164,8 +167,9 @@ export class TeamInternalMatchesService {
    */
   async updateVote(user: V1AuthUser, teamId: string, matchId: string, dto: UpdateInternalMatchVoteDto) {
     this.assertActiveAccount(user);
-    if (dto.playedAt === undefined && dto.rsvpDeadlineAt === undefined) {
-      throw new UnprocessableEntityException({ code: 'INTERNAL_MATCH_NOTHING_TO_UPDATE', message: '바꿀 시작 시각이나 응답 마감을 보내 주세요' });
+    const place = placeColumnsFromFields(dto);
+    if (dto.playedAt === undefined && dto.rsvpDeadlineAt === undefined && place === undefined) {
+      throw new UnprocessableEntityException({ code: 'INTERNAL_MATCH_NOTHING_TO_UPDATE', message: '바꿀 시작 시각, 응답 마감, 장소 중 하나를 보내 주세요' });
     }
     await this.prisma.$transaction(async (tx) => {
       await this.requireManager(tx, user, teamId);
@@ -196,12 +200,16 @@ export class TeamInternalMatchesService {
       const nextEndAt = new Date(nextStartAt.getTime() + VOTE_SCHEDULE_DURATION_MS);
       const changed =
         nextStartAt.getTime() !== schedule.startAt.getTime() || nextDeadlineAt.getTime() !== schedule.rsvpDeadlineAt?.getTime();
-      if (!changed) return;
+      // 장소만 바꾸면 「일정이 바뀌었어요」 알림은 보내지 않는다(시각 변경만 알린다 — 훈련 일정과 같다).
+      if (!changed) {
+        if (place) await tx.v1TeamSchedule.update({ where: { id: schedule.id }, data: { ...place, version: schedule.version + 1 } });
+        return;
+      }
 
       const nextVersion = schedule.version + 1;
       await tx.v1TeamSchedule.update({
         where: { id: schedule.id },
-        data: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextDeadlineAt, version: nextVersion },
+        data: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextDeadlineAt, version: nextVersion, ...place },
       });
       await tx.v1TeamInternalMatch.update({ where: { id: match.id }, data: { playedAt: nextStartAt } });
       await enqueueAutoRsvpReminder(tx, schedule.id, nextDeadlineAt);
@@ -366,6 +374,7 @@ export class TeamInternalMatchesService {
         sides: { orderBy: { sideNumber: 'asc' } },
         players: true,
         goals: { orderBy: { sortOrder: 'asc' } },
+        schedule: true,
       },
     });
     if (!match) throw new NotFoundException({ code: 'NOT_FOUND', message: '팀 내 경기를 찾을 수 없어요' });
@@ -377,6 +386,7 @@ export class TeamInternalMatchesService {
       playedAt: match.playedAt,
       status: match.formedAt === null ? ('voting' as const) : ('formed' as const),
       scheduleId: match.scheduleId,
+      place: toPlaceView(match.schedule ?? match),
       /** 참석 투표로 연 경기만. 일반 팀원에게는 숫자와 내 응답만 내려가고 명단(attendees)은 팀장·매니저에게만 간다. */
       vote: match.scheduleId === null ? null : await this.readVote(db, teamId, match.scheduleId, viewerUserId, viewer.role !== 'member'),
       resultRecorded: match.resultRecordedAt !== null,

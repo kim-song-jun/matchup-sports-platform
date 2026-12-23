@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn(), back: vi.fn() }) }));
 vi.mock('@/hooks/use-v1-api', () => ({ useV1TeamDetail: mocks.team, useV1TeamMembers: mocks.members }));
+// 장소 검색은 자체 테스트가 있다 — 여기서는 자리만 둔다.
+vi.mock('@/components/v1-ui/place-picker', () => ({ PlacePicker: () => null }));
 vi.mock('@/hooks/use-team-internal-matches', () => ({
   internalMatchErrorMessageUnlessGated: (_err: unknown, fallback: string) => fallback,
   usePreviewInternalMatch: () => ({ mutate: mocks.preview, isPending: false }),
@@ -43,7 +45,7 @@ describe('TeamInternalMatchFormPageClient', () => {
     expect(screen.queryByText('자동 편성하기')).toBeNull();
   });
 
-  it('팀 수보다 적게 고르면 편성 버튼이 막히고, 전체 선택 뒤 편성 → 옮기기 → 저장 순서로 간다', () => {
+  it('팀 수보다 적게 고르면 편성 버튼이 막히고, 전체 선택 뒤 편성 → 옮기기 → 저장 순서로 간다', async () => {
     mocks.preview.mockImplementation((_body, options) => options.onSuccess(previewResult));
     render(<TeamInternalMatchFormPageClient teamId="t1" />);
     fireEvent.click(screen.getByRole('button', { name: /^투표 없이 바로 짜기/ }));
@@ -57,6 +59,8 @@ describe('TeamInternalMatchFormPageClient', () => {
 
     fireEvent.change(screen.getByLabelText('나 팀 옮기기'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: '확정하고 저장' }));
+    fireEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalled());
     const [body] = mocks.create.mock.calls[0];
     expect(body.sides).toEqual([{ userIds: ['u0'] }, { userIds: ['u2', 'u3', 'u1'] }]);
   });
@@ -102,14 +106,16 @@ describe('TeamInternalMatchFormPageClient — 참석 투표 열기', () => {
     expect(screen.getByText('응답 마감은 경기 시작보다 앞이어야 해요.')).toBeTruthy();
   });
 
-  it('올바른 일시·마감이면 투표를 열고 그 경기 화면으로 간다', () => {
+  it('올바른 일시·마감이면 투표를 열고 그 경기 화면으로 간다', async () => {
     mocks.openVote.mockImplementation((_body, options) => options.onSuccess({ id: 'm9' }));
     render(<TeamInternalMatchFormPageClient teamId="t1" />);
     fireEvent.change(screen.getByLabelText('경기 일시'), { target: { value: '2099-01-02T19:00' } });
     fireEvent.change(screen.getByLabelText('참석 응답 마감'), { target: { value: '2099-01-01T13:00' } });
     fireEvent.click(screen.getByRole('button', { name: '참석 투표 열기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
     expect(mocks.openVote).toHaveBeenCalledWith(
-      { playedAt: '2099-01-02T10:00:00.000Z', rsvpDeadlineAt: '2099-01-01T04:00:00.000Z' },
+      { playedAt: '2099-01-02T10:00:00.000Z', rsvpDeadlineAt: '2099-01-01T04:00:00.000Z', placeName: null },
       expect.anything(),
     );
     expect(mocks.replace).toHaveBeenCalledWith('/teams/t1/internal-matches/m9');

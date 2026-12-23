@@ -173,6 +173,7 @@ describe('MD-QA #54 실제 일정 폼·HTTP 정원 해제', () => {
     fireEvent.change(screen.getByLabelText('시작 시각'), { target: { value: '2026-10-10T10:00' } });
     fireEvent.change(screen.getByLabelText('종료 시각'), { target: { value: '2026-10-10T11:00' } });
     await userEvent.click(screen.getByRole('button', { name: '일정 만들기' }));
+    await userEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith(`/teams/${TEAM_ID}/schedules/created-schedule`));
     expect(createBodies[0]).not.toHaveProperty('capacity');
     expect(patchBodies).toHaveLength(0);

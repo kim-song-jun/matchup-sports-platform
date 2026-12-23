@@ -113,6 +113,7 @@ describe('MD-QA #53 — 실제 일정 폼·API 훅·HTTP 날짜 순서', () => {
 
     // When: 실제 폼의 저장을 실행한다.
     await userEvent.click(screen.getByRole('button', { name: mode === 'edit' ? '저장' : '일정 만들기' }));
+    if (mode === 'create') await userEvent.click(await screen.findByRole('button', { name: '미정으로 만들기' }));
 
     // Then: 기존 KST 변환과 수정 버전·idempotency 계약을 유지하고 실제 성공 경로로 이동한다.
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith(`/teams/${TEAM_ID}/schedules/${SCHEDULE_ID}`));

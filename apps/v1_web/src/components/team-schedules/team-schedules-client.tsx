@@ -31,6 +31,9 @@ import { randomUuid } from '@/lib/uuid';
 import { extractErrorCode } from '@/lib/error-message';
 import { isHiddenFromViewerError } from '@/lib/access-denied-error';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { BLANK_PLACE_CONFIRM, PLACE_PENDING_MESSAGE } from './schedule-place-field';
+import { placeFromView, toSchedulePlacePayload } from '@/lib/place';
 import { formatTournamentDateRangeWithTime, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { teamScheduleCancelReasonLabel } from '@/lib/v1-status-labels';
 import { hydrateLineupEditorState } from '@/app/team-matches/[id]/lineup/lineup.view-model';
@@ -547,6 +550,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     dateTimeLabel: schedule ? formatTournamentDateRangeWithTime(schedule.startAt, schedule.endAt) ?? '일정 미정' : '',
     calendarFileHref: canRsvp && schedule ? `${getV1ApiBaseUrl()}/teams/${teamId}/schedules/${scheduleId}/calendar.ics` : null,
     visibilityLabel: schedule ? scheduleVisibilityLabel(schedule.visibility) : '',
+    placeLabel: schedule && schedule.type !== 'MATCH' ? [schedule.place?.name ?? '장소 미정', schedule.place?.address].filter(Boolean).join(' · ') : null,
     capacityLabel: schedule?.capacity != null ? `정원 ${schedule.goingCount}/${schedule.capacity}명` : null,
     opponent,
     roster,
@@ -717,6 +721,7 @@ const EMPTY_DRAFT: ScheduleFormDraft = {
   capacity: '',
   rsvpDeadlineAt: '',
   visibility: 'TEAM',
+  place: null,
 };
 
 export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: string; scheduleId?: string }) {
@@ -745,6 +750,8 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
   const [fieldErrors, setFieldErrors] = useState<ScheduleFormFieldErrors>({});
   const [errorFocusTick, setErrorFocusTick] = useState(0);
   const [rechecking, setRechecking] = useState(false);
+  const [placePendingText, setPlacePendingText] = useState('');
+  const { confirm, ConfirmModal: BlankPlaceModal } = useConfirm();
   const dirty = baseline !== null && (Object.keys(baseline) as Array<keyof ScheduleFormDraft>).some((key) => draft[key] !== baseline[key]);
   const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
 
@@ -761,6 +768,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
       // 주석 참고). 레거시로 MEMBERS가 저장된 일정을 열면 TEAM으로 정규화해 토글에 항상
       // 선택된 버튼이 보이게 한다. 실제 접근 범위는 바뀌지 않는다.
       visibility: detail.data.visibility === 'MEMBERS' ? 'TEAM' : detail.data.visibility,
+      place: placeFromView(detail.data.place),
     };
     setDraft(loaded);
     setBaseline(loaded);
@@ -820,6 +828,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
   function submitChecked(errors: ScheduleFormFieldErrors) {
     const startAtIso = kstDatetimeLocalToIso(draft.startAt);
     const endAtIso = kstDatetimeLocalToIso(draft.endAt);
+    if (!draft.place && placePendingText && draft.type !== 'MATCH') errors = { ...errors, place: PLACE_PENDING_MESSAGE };
     if (Object.keys(errors).length > 0 || !startAtIso || !endAtIso) {
       showFieldErrors(errors);
       return;
@@ -847,11 +856,14 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
         capacity: capacityNum,
         rsvpDeadlineAt: rsvpDeadlineIso,
         visibility: draft.visibility,
+        ...toSchedulePlacePayload(draft.place),
       };
-      create.mutate(payload, {
+      const send = () => create.mutate(payload, {
         onSuccess: (result) => router.push(`/teams/${teamId}/schedules/${result.id}`),
         onError: (err) => reportSubmitError(err, '일정을 만들지 못했어요.'),
       });
+      if (draft.place) send();
+      else void confirm(BLANK_PLACE_CONFIRM).then((ok) => { if (ok) send(); });
       return;
     }
 
@@ -866,6 +878,8 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
       // 미로딩 상태에서 값이 있었는데 사용자가 손대지 않은 경우도 위 draft 값 그대로 보낸다.
       rsvpDeadlineAt: draft.rsvpDeadlineAt.trim() ? rsvpDeadlineIso : null,
       visibility: draft.visibility,
+      // 손대지 않은 장소는 보내지 않는다.
+      ...(draft.place !== baseline?.place ? toSchedulePlacePayload(draft.place) : {}),
     };
     update.mutate(payload, {
       onSuccess: () => router.push(`/teams/${teamId}/schedules/${scheduleId}`),
@@ -882,6 +896,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
     fieldErrors,
     errorFocusTick,
     onFieldChange,
+    onPlacePendingText: setPlacePendingText,
     typeOptions: scheduleCreatableTypeOptions(),
     typeEditable: mode === 'create',
     visibilityOptions: scheduleVisibilityOptions(),
@@ -909,6 +924,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
     <>
       <ScheduleFormPageView model={model} />
       {UnsavedChangesModal}
+      {BlankPlaceModal}
     </>
   );
 }

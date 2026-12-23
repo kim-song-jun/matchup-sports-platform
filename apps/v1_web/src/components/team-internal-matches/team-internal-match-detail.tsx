@@ -65,6 +65,7 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
           <span className="tm-badge tm-badge-sm tm-badge-grey" style={{ marginBottom: 8 }}>편성 완료</span>
         ) : null}
         <div className="tm-text-caption">{formatTournamentDateTimeShort(match.playedAt)}{match.vote ? ` · 참석 ${match.vote.counts.going}명` : ''}</div>
+        <div className="tm-text-caption">{match.place?.name ?? '장소 미정'}</div>
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${match.sides.length}, 1fr)`, gap: 12, marginTop: 12 }}>
           {match.sides.map((side) => (
             <div key={side.sideNumber}>

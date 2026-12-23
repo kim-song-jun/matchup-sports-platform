@@ -23,6 +23,7 @@ async function setup(overrides: Partial<V1TeamSchedule> = {}) {
     timezone: createDto.timezone, capacity: null, rsvpDeadlineAt: null,
     visibility: V1ScheduleVisibility.TEAM, state: V1ScheduleState.SCHEDULED, version: 0,
     cancelReason: null, createdAt: new Date('2026-10-01T00:00:00Z'), updatedAt: new Date('2026-10-01T00:00:00Z'),
+    placeName: null, placeAddress: null, placeLatitude: null, placeLongitude: null, placeProvider: null, placeProviderId: null,
     ...overrides,
   };
   const tx = {

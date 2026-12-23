@@ -3,6 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { AlertBanner, Card, EmptyState, ErrorState, TextField } from '@/components/v1-ui/primitives';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { BLANK_PLACE_CONFIRM, PLACE_PENDING_MESSAGE, SchedulePlaceField } from '@/components/team-schedules/schedule-place-field';
+import { toSchedulePlacePayload, type PlaceValue } from '@/lib/place';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useV1TeamDetail, useV1TeamMembers } from '@/hooks/use-v1-api';
 import { internalMatchErrorMessageUnlessGated, useCreateInternalMatch, useOpenInternalMatchVote, usePreviewInternalMatch } from '@/hooks/use-team-internal-matches';
@@ -45,6 +48,9 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
   const [seed, setSeed] = useState(0);
   const [sides, setSides] = useState<InternalMatchSide[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [place, setPlace] = useState<PlaceValue | null>(null);
+  const [placePendingText, setPlacePendingText] = useState('');
+  const { confirm, ConfirmModal: BlankPlaceModal } = useConfirm();
 
   const teamPending = team.data === undefined && !team.isError;
   const canManage = isTeamOperatorRole(team.data?.viewer.role);
@@ -87,6 +93,13 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
     setSides((current) => (current ? moveInternalMatchPlayer(current, userId, toSideNumber) : current));
   }
 
+  /** 고르지 않은 검색어는 막고, 빈 장소는 한 번 확인한다. */
+  function withPlace(send: () => void) {
+    if (!place && placePendingText) { setError(PLACE_PENDING_MESSAGE); return; }
+    if (place) send();
+    else void confirm(BLANK_PLACE_CONFIRM).then((ok) => { if (ok) send(); });
+  }
+
   function submitVote() {
     const startIso = kstDatetimeLocalToIso(playedAt);
     const deadlineIso = kstDatetimeLocalToIso(deadline);
@@ -95,13 +108,13 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
     if (Date.parse(deadlineIso) >= Date.parse(startIso)) { setError('응답 마감은 경기 시작보다 앞이어야 해요.'); return; }
     if (Date.parse(deadlineIso) <= Date.now()) { setError('응답 마감이 이미 지났어요. 더 늦은 시각으로 골라 주세요.'); return; }
     setError(null);
-    openVote.mutate(
-      { playedAt: startIso, rsvpDeadlineAt: deadlineIso },
+    withPlace(() => openVote.mutate(
+      { playedAt: startIso, rsvpDeadlineAt: deadlineIso, ...toSchedulePlacePayload(place) },
       {
         onSuccess: (match) => router.replace(`/teams/${teamId}/internal-matches/${match.id}`),
         onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '투표를 열지 못했어요.')),
       },
-    );
+    ));
   }
 
   function save() {
@@ -109,13 +122,13 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
     if (!iso) { setError('경기 일시를 입력해 주세요.'); return; }
     if (!sides || sides.some((side) => side.players.length === 0)) { setError('모든 팀에 선수가 1명 이상 있어야 해요.'); return; }
     setError(null);
-    create.mutate(
-      { playedAt: iso, sides: sides.map((side) => ({ userIds: side.players.map((p) => p.userId) })) },
+    withPlace(() => create.mutate(
+      { playedAt: iso, sides: sides.map((side) => ({ userIds: side.players.map((p) => p.userId) })), ...toSchedulePlacePayload(place) },
       {
         onSuccess: (match) => router.replace(`/teams/${teamId}/internal-matches/${match.id}`),
         onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '저장하지 못했어요.')),
       },
-    );
+    ));
   }
 
   return (
@@ -146,6 +159,7 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
         <div className="tm-text-label" style={{ marginBottom: 16, color: 'var(--text-muted)' }}>경기 정보</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <TextField label="경기 일시" type="datetime-local" value={playedAt} onChange={(e) => changePlayedAt(e.target.value)} />
+          <SchedulePlaceField value={place} onChange={setPlace} onPendingTextChange={setPlacePendingText} />
           {mode === 'vote' ? (
             <>
               <TextField label="참석 응답 마감" type="datetime-local" value={deadline} onChange={(e) => { setDeadlineTouched(true); setDeadline(e.target.value); }} />
@@ -216,6 +230,7 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
           ) : null}
         </>
       )}
+      {BlankPlaceModal}
     </div>
   );
 }

@@ -384,3 +384,15 @@ export function detectPlaceNavPlatform(): PlaceNavPlatform {
   if (/Android/i.test(navigator.userAgent)) return 'android-web';
   return 'web';
 }
+
+/** 일정·팀 내 경기: `placeName` + `placeAddress` + `place*` 4필드. 값이 없으면 `placeName: null` = 장소 미정. */
+export function toSchedulePlacePayload(value: PlaceValue | null): {
+  placeName: string | null;
+  placeAddress?: string | null;
+} & V1PlaceSnapshotPayload {
+  if (!value) return { placeName: null };
+  return { placeName: value.name.trim(), placeAddress: cleanText(value.address), ...snapshotFields(value) };
+}
+
+/** 일정·팀 내 경기 장소 이름 길이 — API `PlaceFieldsDto.placeName` 과 같아야 한다. */
+export const SCHEDULE_PLACE_NAME_MAX_LENGTH = 100;

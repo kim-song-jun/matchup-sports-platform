@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { V1ApiError, v1Delete, v1Get, v1Patch, v1Post, v1Put } from '@/lib/api-client';
 import { isGloballyHandledError } from '@/lib/error-message';
+import type { V1PlaceView, V1SchedulePlacePayload } from '@/types/api';
 import { invalidateScheduleAttendanceQueries, putMyScheduleAttendance } from '@/hooks/use-v1-api';
 
 /**
@@ -39,6 +40,7 @@ export type InternalMatchListItem = {
   status: InternalMatchStatus;
   scheduleId: string | null;
   resultRecorded: boolean;
+  place?: V1PlaceView | null;
   sides: InternalMatchSideSummary[];
   /** 내가 뛴 팀 번호. 안 뛰었으면 null. */
   viewerSideNumber: number | null;
@@ -54,6 +56,7 @@ export type InternalMatchDetail = {
   scheduleId: string | null;
   /** 참석 투표로 연 경기만. 투표 없이 바로 짠 경기는 null. */
   vote: InternalMatchVote | null;
+  place?: V1PlaceView | null;
   resultRecorded: boolean;
   canManage: boolean;
   sides: Array<{ sideNumber: number; name: string; score: number | null; players: InternalMatchPlayer[] }>;
@@ -99,7 +102,7 @@ export function usePreviewInternalMatch(teamId: string) {
 export function useCreateInternalMatch(teamId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { playedAt: string; sides: Array<{ userIds: string[] }> }) =>
+    mutationFn: (body: V1SchedulePlacePayload & { playedAt: string; sides: Array<{ userIds: string[] }> }) =>
       v1Post<InternalMatchDetail>(`/teams/${teamId}/internal-matches`, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all(teamId) }),
   });
@@ -109,7 +112,7 @@ export function useCreateInternalMatch(teamId: string) {
 export function useOpenInternalMatchVote(teamId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { playedAt: string; rsvpDeadlineAt: string }) =>
+    mutationFn: (body: V1SchedulePlacePayload & { playedAt: string; rsvpDeadlineAt: string }) =>
       v1Post<InternalMatchDetail>(`/teams/${teamId}/internal-matches/votes`, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all(teamId) }),
   });
@@ -119,7 +122,7 @@ export function useOpenInternalMatchVote(teamId: string) {
 export function useUpdateInternalMatchVote(teamId: string, matchId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { playedAt?: string; rsvpDeadlineAt?: string }) =>
+    mutationFn: (body: V1SchedulePlacePayload & { playedAt?: string; rsvpDeadlineAt?: string }) =>
       v1Patch<InternalMatchDetail>(`/teams/${teamId}/internal-matches/${matchId}/vote`, body),
     onSuccess: (detail) => {
       queryClient.setQueryData(keys.detail(teamId, matchId), detail);

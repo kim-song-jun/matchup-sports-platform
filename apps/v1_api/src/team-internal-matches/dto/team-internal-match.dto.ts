@@ -13,6 +13,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { PlaceFieldsDto } from '../../places/dto/place-fields.dto';
 
 export const TEAM_INTERNAL_MAX_PLAYERS = 60;
 export const TEAM_INTERNAL_MAX_SIDES = 4;
@@ -60,7 +61,7 @@ export class InternalMatchSideInputDto {
   userIds!: string[];
 }
 
-export class CreateInternalMatchDto {
+export class CreateInternalMatchDto extends PlaceFieldsDto {
   @IsDateString()
   playedAt!: string;
 
@@ -74,7 +75,7 @@ export class CreateInternalMatchDto {
 }
 
 /** 참석 투표 열기. 팀 수는 묻지 않는다 — 마감하고 팀을 짤 때 정한다. */
-export class OpenInternalMatchVoteDto {
+export class OpenInternalMatchVoteDto extends PlaceFieldsDto {
   /** 경기 시작 시각. */
   @IsDateString()
   playedAt!: string;
@@ -85,7 +86,7 @@ export class OpenInternalMatchVoteDto {
 }
 
 /** 투표 중인 경기의 시작 시각·응답 마감 고치기. 보낸 값만 바꾸고, 하나는 꼭 있어야 한다. */
-export class UpdateInternalMatchVoteDto {
+export class UpdateInternalMatchVoteDto extends PlaceFieldsDto {
   @IsOptional()
   @IsDateString()
   playedAt?: string;

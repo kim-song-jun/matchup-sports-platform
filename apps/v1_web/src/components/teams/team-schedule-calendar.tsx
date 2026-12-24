@@ -10,7 +10,7 @@ import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/
 import { internalMatchErrorMessageUnlessGated, useAnswerInternalMatchVote, useTeamInternalMatches, type InternalMatchListItem } from '@/hooks/use-team-internal-matches';
 import { useV1TeamSchedules, useV1TeamUpcomingGames } from '@/hooks/use-v1-api';
 import { rosterPermissionHint } from '@/lib/competition-status';
-import { formatKstTime, formatTournamentDateTimeShort } from '@/lib/date-utils';
+import { formatKstTime } from '@/lib/date-utils';
 import { krHolidayName } from '@/lib/kr-holidays';
 import { UPCOMING_GAME_TIME_TBD } from '@/lib/upcoming-game-time';
 import type { V1AttendanceStatus } from '@/types/api';
@@ -20,9 +20,8 @@ import {
   scheduleVisibilityLabel,
 } from '@/components/team-schedules/team-schedules.view-model';
 import { internalMatchScoreText } from '@/components/team-internal-matches/internal-match-score';
-import { AnswerButtons } from './answer-buttons';
+import { AnswerButtons, AnswerSplit } from './answer-buttons';
 import { CalendarHolidayName } from './calendar-holiday-name';
-import { InternalMatchRsvpButtons } from '@/components/team-internal-matches/internal-match-vote-panel';
 import { MyParticipationChip } from './my-participation-chip';
 import { Legend } from './team-calendar-legend';
 import { TeamParticipationSkeleton } from './team-participation-skeleton';
@@ -229,7 +228,7 @@ export function TeamScheduleCalendar({
       ) : (
         <>
           {effectiveMode === 'unanswered' ? (
-            <DayBlock readOnly={!isMember} heading="응답 안 한 일정" showCount entries={unansweredEntries} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
+            <DayBlock readOnly={!isMember} heading="응답 안 한 일정" showCount entries={unansweredEntries} teamId={teamId} canManageRosters={canManageRosters} now={now} />
           ) : null}
           {effectiveMode === 'undated' ? (
             <DayBlock readOnly={!isMember} heading="날짜 미정 경기" showCount entries={undatedGames} teamId={teamId} canManageRosters={canManageRosters} now={now} />
@@ -258,7 +257,7 @@ export function TeamScheduleCalendar({
             />
           ) : null}
           {!expanded && restOfWeek.length > 0 ? (
-            <DayBlock readOnly={!isMember} heading="이번 주 남은 일정" entries={restOfWeek} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
+            <DayBlock readOnly={!isMember} heading="이번 주 남은 일정" entries={restOfWeek} teamId={teamId} canManageRosters={canManageRosters} now={now} />
           ) : null}
           {!expanded && undatedGames.length > 0 ? (
             <UndatedGamesFold readOnly={!isMember} entries={undatedGames} teamId={teamId} canManageRosters={canManageRosters} now={now} />
@@ -520,7 +519,6 @@ type EntryListProps = {
   teamId: string;
   canManageRosters: boolean;
   now: Date;
-  showDate?: boolean;
   /** 여러 팀의 일정을 섞어 보일 때(마이페이지) 줄마다 그 팀의 id 와 이름. */
   teamOf?: (entry: TeamCalendarEntry) => { teamId: string; teamName: string | null };
   /** 팀원이 아니면 참석 응답 버튼·응답 마감 안내를 그리지 않는다. */
@@ -562,7 +560,7 @@ export function DayBlock({
  * 접힌(주간) 화면의 날짜 미정 경기 — 당장 할 일이 거의 없어 「날짜 미정 경기가 N개 있어요」 한 줄로 접어 두고,
  * 누르면 그 자리에서 목록을 펼친다(2026-12-22 사용자 확정 A안: 회색 한 줄 바). 펼친 달력에서는 칩으로 고른다.
  */
-function UndatedGamesFold(props: Omit<EntryListProps, 'showDate' | 'teamOf'>) {
+function UndatedGamesFold(props: Omit<EntryListProps, 'teamOf'>) {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const count = props.entries.length;
@@ -594,18 +592,39 @@ function UndatedGamesFold(props: Omit<EntryListProps, 'showDate' | 'teamOf'>) {
   );
 }
 
-function EntryList({ entries, teamId, teamOf, canManageRosters, now, showDate, readOnly }: EntryListProps) {
+// 목록은 늘 시각순이라 같은 날의 줄은 붙어 있다 — 날짜는 그날 첫 줄에만 보인다.
+function EntryList({ entries, teamId, teamOf, canManageRosters, now, readOnly }: EntryListProps) {
   return (
     <ul className="tm-team-cal-list">
-      {entries.map((entry) => (
-        <li key={entry.key} className={`tm-team-cal-row${isMuted(entry) ? ' is-muted' : ''}`}>
-          <span className={`tm-team-cal-row-bar tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
-          <div className="tm-team-cal-row-body">
-            <EntryRow entry={entry} teamId={teamOf?.(entry).teamId ?? teamId} teamName={teamOf?.(entry).teamName} canManageRosters={canManageRosters} now={now} showDate={showDate} readOnly={readOnly} />
-          </div>
-        </li>
-      ))}
+      {entries.map((entry, index) => {
+        const sameDay = index > 0 && entries[index - 1].dateKey === entry.dateKey;
+        return (
+          <li key={entry.key} className={`tm-team-cal-row${sameDay ? ' is-same-day' : ''}${isMuted(entry) ? ' is-muted' : ''}`}>
+            <RowDate dateKey={entry.dateKey} repeated={sameDay} />
+            <div className="tm-team-cal-row-body">
+              <EntryRow entry={entry} teamId={teamOf?.(entry).teamId ?? teamId} teamName={teamOf?.(entry).teamName} canManageRosters={canManageRosters} now={now} readOnly={readOnly} />
+            </div>
+          </li>
+        );
+      })}
     </ul>
+  );
+}
+
+/** 줄 왼쪽 날짜 기둥(요일·일). 일요일·공휴일은 달력과 같은 빨강. 화면 읽기에는 줄마다 날짜 전체를 알린다. */
+function RowDate({ dateKey, repeated }: { dateKey: string | null; repeated: boolean }) {
+  if (dateKey === null) return <div className="tm-team-cal-row-date">{repeated ? null : <small>미정</small>}</div>;
+  const red = weekdayIndex(dateKey) === 6 || Boolean(krHolidayName(dateKey));
+  return (
+    <div className={`tm-team-cal-row-date${red ? ' is-red' : ''}`}>
+      <span className="sr-only">{dayLabel(dateKey)}</span>
+      {repeated ? null : (
+        <>
+          <small aria-hidden="true">{WEEKDAY_LABELS[weekdayIndex(dateKey)]}</small>
+          <b className="tab-num" aria-hidden="true">{Number(dateKey.slice(8))}</b>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -613,16 +632,16 @@ function isMuted(entry: TeamCalendarEntry): boolean {
   return entry.source === 'schedule' && entry.state === 'CANCELLED';
 }
 
-function timeText(entry: TeamCalendarEntry, showDate?: boolean): string {
+function timeText(entry: TeamCalendarEntry): string {
   if (entry.startAt === null) return UPCOMING_GAME_TIME_TBD;
   const start = formatKstTime(entry.startAt);
-  const time = entry.source === 'schedule' ? `${start}–${formatKstTime(entry.schedule.endAt)}` : start;
-  return showDate && entry.dateKey ? `${dayLabel(entry.dateKey)} ${time}` : time;
+  return entry.source === 'schedule' ? `${start}–${formatKstTime(entry.schedule.endAt)}` : start;
 }
 
-/** 둘째 줄 — "17:00–19:00 · 친선 · 완료 · 참석 1명". 조각마다 따로 감싸 종류·상태 글자를 각각 찾을 수 있게 한다. */
+/** 제목 아래 한 줄 — "17:00–19:00 · 친선 · 완료". 조각마다 따로 감싸 종류·상태 글자를 각각 찾을 수 있게 하고, 조각이 없으면 줄을 그리지 않는다. */
 function MetaLine({ parts }: { parts: Array<ReactNode | null | false | undefined> }) {
   const shown = parts.filter((part): part is ReactNode => part !== null && part !== false && part !== undefined && part !== '');
+  if (shown.length === 0) return null;
   return (
     <div className="tm-team-cal-row-meta">
       {shown.map((part, index) => (
@@ -665,56 +684,46 @@ function RowHead({ title, struck, trailing }: { title: string; struck?: boolean;
   );
 }
 
-function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, readOnly }: {
+function EntryRow({ entry, teamId, teamName, canManageRosters, now, readOnly }: {
   entry: TeamCalendarEntry;
   teamId: string;
   teamName?: string | null;
   canManageRosters: boolean;
   now: Date;
-  showDate?: boolean;
   readOnly?: boolean;
 }) {
   const answerable = readOnly ? null : answerableSchedule(entry, now);
   const closed = readOnly ? false : rsvpClosedWithoutAnswer(entry, now);
   const answer = myAnswer(entry);
-  const kindLabel = TEAM_CALENDAR_KIND_LABEL[entry.kind];
+  const kindLabel = (
+    <span>
+      <span className={`tm-team-cal-dot tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
+      {TEAM_CALENDAR_KIND_LABEL[entry.kind]}
+    </span>
+  );
 
   if (entry.source === 'internal') {
+    const href = `/teams/${teamId}/internal-matches/${entry.match.id}`;
     const vote = entry.match.status === 'voting' ? entry.match.vote : null;
     if (vote) {
-      // 참석 투표 중 — 팀 짜기 전이라 점수 대신 응답 현황을 보이고, 팀원은 이 줄에서 바로 참석/불참을 답한다.
-      const open = !vote.closed && !readOnly;
+      // 참석 투표 중에도 다른 일정과 같은 모양이다(2026-12-25 사용자 결정: 투표 배지·응답 현황 줄 제거). 현황과 응답 바꾸기는 상세에서.
+      const mine = vote.myStatus === 'GOING' || vote.myStatus === 'NOT_GOING' ? vote.myStatus : null;
       return (
         <>
-          <Link className="tm-team-cal-row-link tm-pressable" href={`/teams/${teamId}/internal-matches/${entry.match.id}`}>
-            <RowHead title={entry.title} trailing={<span className="tm-badge tm-badge-sm tm-badge-grey">참석 투표 중</span>} />
-            <MetaLine
-              parts={[
-                timeText(entry, showDate),
-                kindLabel,
-                vote.rsvpDeadlineAt ? `응답 마감 ${formatTournamentDateTimeShort(vote.rsvpDeadlineAt)}` : null,
-                `참석 ${vote.counts.going}`,
-                `불참 ${vote.counts.notGoing}`,
-                `미응답 ${vote.counts.noResponse}`,
-                placeText(entry.match.place),
-              ]}
-            />
+          <Link className="tm-team-cal-row-link tm-pressable" href={href}>
+            <RowHead title={entry.title} trailing={mine ? <AnswerBadge answer={mine} /> : null} />
+            <MetaLine parts={[timeText(entry), kindLabel]} />
+            <MetaLine parts={[placeText(entry.match.place)]} />
           </Link>
-          {readOnly ? null : <InternalVoteAnswer teamId={teamId} match={entry.match} open={open} />}
+          {mine || readOnly ? null : vote.closed ? <RsvpClosedNote /> : <InternalVoteAnswer teamId={teamId} match={entry.match} title={entry.title} />}
         </>
       );
     }
     return (
-      <Link className="tm-team-cal-row-link tm-pressable" href={`/teams/${teamId}/internal-matches/${entry.match.id}`}>
+      <Link className="tm-team-cal-row-link tm-pressable" href={href}>
         <RowHead title={entry.title} trailing={<span className="tm-team-cal-row-score tab-num">{internalMatchScoreText(entry.match)}</span>} />
-        <MetaLine
-          parts={[
-            timeText(entry, showDate),
-            kindLabel,
-            entry.match.viewerSideNumber ? `내 팀 ${entry.match.viewerSideNumber}팀` : null,
-            placeText(entry.match.place),
-          ]}
-        />
+        <MetaLine parts={[timeText(entry), kindLabel]} />
+        <MetaLine parts={[placeText(entry.match.place), entry.match.viewerSideNumber ? `내 팀 ${entry.match.viewerSideNumber}팀` : null]} />
       </Link>
     );
   }
@@ -727,7 +736,8 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
     const body = (
       <>
         <RowHead title={entry.title} trailing={answer ? <AnswerBadge answer={answer} /> : null} />
-        <MetaLine parts={[timeText(entry, showDate), kindLabel, entry.game.opponentName !== null ? entry.game.title : null]} />
+        <MetaLine parts={[timeText(entry), kindLabel]} />
+        <MetaLine parts={[entry.game.opponentName !== null ? entry.game.title : null]} />
       </>
     );
     return (
@@ -748,13 +758,13 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
               <span className="tm-text-caption" style={{ fontWeight: 700, color: UPCOMING_GAME_STATUS_COLOR[status.tone] }}>{status.text}</span>
             </div>
             {closed ? <RsvpClosedNote /> : null}
-            <div className="tm-team-cal-actions">
+            <div className="tm-team-cal-split">
               {actions.map((link) => (
-                <Link key={link.label} className="tm-btn tm-btn-sm tm-btn-neutral" href={link.href} aria-label={`${entry.title} ${link.label}`}>
+                <Link key={link.label} className="tm-btn tm-btn-sm tm-btn-ghost" href={link.href} aria-label={`${entry.title} ${link.label}`}>
                   {link.label}
                 </Link>
               ))}
-              <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${teamId}/tactics/${entry.game.gameId}`} aria-label={`${entry.title} 전술`}>
+              <Link className="tm-btn tm-btn-sm tm-btn-ghost" href={`/teams/${teamId}/tactics/${entry.game.gameId}`} aria-label={`${entry.title} 전술`}>
                 전술
               </Link>
             </div>
@@ -778,14 +788,18 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
         />
         <MetaLine
           parts={[
-            timeText(entry, showDate),
+            timeText(entry),
             teamName,
             kindLabel,
+            cancelled ? <span className="tm-team-cal-row-cancelled">취소됨</span> : null,
+            done ? '완료' : null,
+          ]}
+        />
+        <MetaLine
+          parts={[
+            schedule.type === 'MATCH' || cancelled ? null : placeText(schedule.place),
             // 공개 일정은 표시 없이 두고, "팀 내 공개"·"비공개"만 작게 알린다(2026-12-18). 경기·팀 내 경기는 공개 범위 개념이 없다.
             schedule.visibility === 'PUBLIC' ? null : <span className="tm-team-cal-row-visibility">{schedule.visibility === 'PRIVATE' ? <Lock size={12} strokeWidth={2.4} aria-hidden="true" /> : null}{scheduleVisibilityLabel(schedule.visibility)}</span>,
-            cancelled ? <span className="tm-team-cal-row-cancelled">취소됨</span> : null,
-            schedule.type === 'MATCH' || cancelled ? null : placeText(schedule.place),
-            done ? '완료' : null,
             summary,
           ]}
         />
@@ -796,27 +810,25 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, re
   );
 }
 
-/** 참석 투표 중인 팀 내 경기의 내 응답 — 참석/불참 두 버튼(안 답했으면 둘 다 흰 버튼, 답하면 고른 쪽만 색). 마감되면 흐리게 눌리지 않는다. */
-function InternalVoteAnswer({ teamId, match, open }: { teamId: string; match: InternalMatchListItem; open: boolean }) {
+/** 참석 투표 중인 팀 내 경기의 내 응답 — 다른 일정과 같은 나눔 바. 보내는 곳(투표 버전)만 다르다. */
+function InternalVoteAnswer({ teamId, match, title }: { teamId: string; match: InternalMatchListItem; title: string }) {
   const vote = match.vote;
   const mutation = useAnswerInternalMatchVote(teamId, match.id);
   const [error, setError] = useState<string | null>(null);
   if (!vote) return null;
   return (
-    <div className="tm-team-cal-ask">
-      <InternalMatchRsvpButtons
-        value={vote.myStatus === 'NO_RESPONSE' ? null : vote.myStatus}
-        disabled={!open || mutation.isPending}
-        onAnswer={(status) => {
-          setError(null);
-          mutation.mutate(
-            { scheduleId: vote.scheduleId, status, expectedVersion: vote.myVersion },
-            { onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '응답을 보내지 못했어요. 다시 시도해 주세요.')) },
-          );
-        }}
-      />
-      {error ? <p className="tm-text-caption tm-team-cal-answer-error" role="alert">{error}</p> : null}
-    </div>
+    <AnswerSplit
+      title={title}
+      disabled={mutation.isPending}
+      error={error}
+      onAnswer={(status) => {
+        setError(null);
+        mutation.mutate(
+          { scheduleId: vote.scheduleId, status, expectedVersion: vote.myVersion },
+          { onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '응답을 보내지 못했어요. 다시 시도해 주세요.')) },
+        );
+      }}
+    />
   );
 }
 

@@ -146,7 +146,7 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     expect(within(restOfWeek()).queryByText('다음 주 훈련')).toBeNull();
   });
 
-  it('A안: 오늘은 테두리·고른 날은 채운 원·일요일 표시, 고른 날 제목 옆에 개수, 줄마다 종류 색 띠와 두 줄', async () => {
+  it('A안: 오늘은 테두리·고른 날은 채운 원·일요일 표시, 고른 날 제목 옆에 개수, 줄 왼쪽 날짜 기둥과 종류 색 점', async () => {
     data({
       schedules: [
         schedule({ id: 'today', title: '오늘 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z', myAttendanceStatus: 'GOING' }),
@@ -167,7 +167,11 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     const heading = screen.getByRole('heading', { name: '오늘 · 12월 3일 (목)' });
     expect(heading.parentElement).toHaveTextContent('오늘 · 12월 3일 (목)2개');
     const row = rowOf('오늘 훈련');
-    expect(row.querySelector('.tm-team-cal-row-bar')).toHaveClass('tm-team-cal-dot-teal');
+    expect(row.querySelector('.tm-team-cal-row-meta .tm-team-cal-dot')).toHaveClass('tm-team-cal-dot-teal');
+    // 날짜 기둥은 그날 첫 줄에만 보이고, 화면 읽기용 날짜는 줄마다 있다.
+    expect(row.querySelector('.tm-team-cal-row-date')).toHaveTextContent('12월 3일 (목)목3');
+    expect(rowOf('오늘 저녁 훈련')).toHaveClass('is-same-day');
+    expect(rowOf('오늘 저녁 훈련').querySelector('.tm-team-cal-row-date')).toHaveTextContent(/^12월 3일 \(목\)$/);
     expect(within(row).getByText('참석')).toHaveClass('tm-badge-green');
     expect(within(row).getByText('훈련')).toBeInTheDocument();
     // 응답 안 한 일정은 배지 대신 바로 고르는 버튼.
@@ -307,12 +311,13 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     renderCalendar();
 
     const row = within(rowOf('정기 훈련'));
-    // 응답 상자(「참석할 수 있어요?」)가 응답 전임을 알린다 — 따로 "응답 전" 배지는 없다.
-    expect(row.getByRole('group', { name: '참석할 수 있어요?' })).toBeInTheDocument();
+    // 줄 아래 나눔 바가 응답 전임을 알린다 — 질문 문장도, "응답 전" 배지도 없다.
+    expect(row.getByRole('group', { name: '정기 훈련 참석 응답' })).toHaveClass('tm-team-cal-split');
+    expect(row.queryByText('참석할 수 있어요?')).toBeNull();
     expect(row.queryByText('응답 전')).toBeNull();
     // 두 버튼은 같은 무게 — 어느 쪽도 먼저 칠하지 않아 이미 고른 것처럼 보이지 않는다(제보 1번).
-    expect(row.getByRole('button', { name: '정기 훈련 참석' })).toHaveClass('tm-btn-neutral');
-    expect(row.getByRole('button', { name: '정기 훈련 불참' })).toHaveClass('tm-btn-neutral');
+    expect(row.getByRole('button', { name: '정기 훈련 참석' })).toHaveClass('tm-btn-ghost');
+    expect(row.getByRole('button', { name: '정기 훈련 불참' })).toHaveClass('tm-btn-ghost');
     expect(row.getByRole('button', { name: '정기 훈련 참석' })).not.toHaveClass('tm-btn-primary');
     await userEvent.setup().click(row.getByRole('button', { name: '정기 훈련 참석' }));
     expect(mocks.mutate).toHaveBeenCalledWith('sc-1', { status: 'GOING', expectedVersion: 0 }, expect.anything());
@@ -395,8 +400,8 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     expect(screen.queryByText('성수FS 친선')).toBeNull();
     const row = within(rowOf('vs 성수FS'));
     expect(row.getByText('친선')).toBeInTheDocument();
-    // 친선은 보라 띠(회색은 비활성처럼 읽혔다 — 제보 4번).
-    expect(rowOf('vs 성수FS').querySelector('.tm-team-cal-row-bar')).toHaveClass('tm-team-cal-dot-purple');
+    // 친선은 보라 점(회색은 비활성처럼 읽혔다 — 제보 4번).
+    expect(rowOf('vs 성수FS').querySelector('.tm-team-cal-row-meta .tm-team-cal-dot')).toHaveClass('tm-team-cal-dot-purple');
     expect(row.queryByText(/올 수 있어요|못 가요/)).toBeNull();
     // 응답 전에는 응답만 — 명단 상태·명단·전술은 응답한 뒤에 나온다(제보 2번).
     expect(row.queryByText(/명단 제출/)).toBeNull();
@@ -414,9 +419,9 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
 
     const row = within(rowOf('vs 성수FS'));
     expect(row.getByText('참석')).toHaveClass('tm-badge-green');
-    expect(row.queryByRole('group', { name: '참석할 수 있어요?' })).toBeNull();
+    expect(row.queryByRole('group', { name: 'vs 성수FS 참석 응답' })).toBeNull();
     expect(row.getByText('명단 제출 완료')).toBeInTheDocument();
-    expect(row.getByRole('link', { name: 'vs 성수FS 명단' })).toHaveClass('tm-btn-neutral');
+    expect(row.getByRole('link', { name: 'vs 성수FS 명단' }).parentElement).toHaveClass('tm-team-cal-split');
     expect(row.getByRole('link', { name: 'vs 성수FS 전술' })).toBeInTheDocument();
   });
 
@@ -430,28 +435,37 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     expect(within(link).getByText('자체전')).toBeInTheDocument();
   });
 
-  it('참석 투표 중인 팀 내 경기는 응답 현황과 참석/불참 버튼을 보이고, 같은 일정이 줄로 두 번 나오지 않는다', () => {
+  const votingMatch = (vote: Partial<NonNullable<InternalMatchListItem['vote']>> = {}): InternalMatchListItem => ({
+    id: 'im-v', playedAt: '2026-12-03T10:00:00.000Z', status: 'voting', scheduleId: 'sc-vote', resultRecorded: false, viewerSideNumber: null, sides: [],
+    vote: { scheduleId: 'sc-vote', rsvpDeadlineAt: '2026-12-03T08:00:00.000Z', closed: false, counts: { going: 14, notGoing: 3, noResponse: 5 }, myStatus: null, myVersion: 2, attendees: null, ...vote },
+  });
+
+  it('참석 투표 중인 팀 내 경기도 다른 일정과 같은 나눔 바로 답하고, 투표 배지·응답 현황은 없으며 같은 일정이 두 번 나오지 않는다', () => {
     data({
       schedules: [schedule({ id: 'sc-vote', type: 'EVENT', title: '팀 내 경기', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' })],
-      internal: [{
-        id: 'im-v', playedAt: '2026-12-03T10:00:00.000Z', status: 'voting', scheduleId: 'sc-vote', resultRecorded: false, viewerSideNumber: null, sides: [],
-        vote: { scheduleId: 'sc-vote', rsvpDeadlineAt: '2026-12-03T08:00:00.000Z', closed: false, counts: { going: 14, notGoing: 3, noResponse: 5 }, myStatus: null, myVersion: 2, attendees: null },
-      }],
+      internal: [votingMatch()],
     });
     renderCalendar();
     expect(screen.getAllByText('팀 내 경기')).toHaveLength(1);
     const link = screen.getByRole('link', { name: /팀 내 경기/ });
     expect(link).toHaveAttribute('href', `/teams/${TEAM_ID}/internal-matches/im-v`);
-    expect(link).toHaveTextContent('참석 투표 중');
-    expect(link).toHaveTextContent('참석 14');
-    expect(link).toHaveTextContent('불참 3');
-    expect(link).toHaveTextContent('미응답 5');
+    expect(rowOf('팀 내 경기')).not.toHaveTextContent(/참석 투표 중|참석 14|불참 3|미응답|응답 마감/);
 
-    const going = screen.getByRole('button', { name: '참석' });
-    expect(going).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: '불참' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(going);
+    fireEvent.click(screen.getByRole('button', { name: '팀 내 경기 참석' }));
     expect(mocks.voteAnswer).toHaveBeenCalledWith({ scheduleId: 'sc-vote', status: 'GOING', expectedVersion: 2 }, expect.anything());
+  });
+
+  it('자체전에 답했으면 내 응답 배지만, 안 답한 채 마감이면 마감 안내만 — 둘 다 버튼 없이', () => {
+    data({ internal: [votingMatch({ myStatus: 'NOT_GOING' })] });
+    const { unmount } = renderCalendar();
+    expect(within(rowOf('팀 내 경기')).getByText('불참')).toHaveClass('tm-badge-red');
+    expect(within(rowOf('팀 내 경기')).queryByRole('button')).toBeNull();
+    unmount();
+
+    data({ internal: [votingMatch({ closed: true, myStatus: 'NO_RESPONSE' })] });
+    renderCalendar();
+    expect(within(rowOf('팀 내 경기')).getByText('투표 마감이 지났어요')).toBeInTheDocument();
+    expect(within(rowOf('팀 내 경기')).queryByRole('button')).toBeNull();
   });
 
   it('팀 일정을 못 불러오면 다시 시도할 수 있다', () => {
@@ -557,7 +571,7 @@ describe('팀 일정 달력 — 경기 줄의 명단·전술 입구', () => {
     const friendly = within(rowOf('vs 성수FS'));
     expect(friendly.getByText('명단 제출 전')).toBeInTheDocument();
     expect(friendly.getByRole('link', { name: 'vs 성수FS 명단' })).toHaveAttribute('href', '/team-matches/tm-f/lineup');
-    expect(friendly.getByRole('link', { name: 'vs 성수FS 명단' })).toHaveClass('tm-btn-neutral');
+    expect(friendly.getByRole('link', { name: 'vs 성수FS 명단' }).parentElement).toHaveClass('tm-team-cal-split');
     expect(friendly.queryByText(/참석명단/)).toBeNull();
   });
 

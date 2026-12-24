@@ -330,6 +330,38 @@ describe('GamesService.assignGoalAssist — atomic in-place assist (issue #376)'
     );
     expectHttpCode(failure, 422, 'PARTICIPANT_SIDE_MISMATCH');
   });
+
+  // 카드의 팀 파울 여부 — 기록할 때 고른 값이 저장되고, 경기 중에 같은 행에서 바뀐다.
+  it('stores the team foul answer on a card and changes it in place', async () => {
+    const token = async (id: string) =>
+      (await service.requestTakeover(authUser(ids.operator), gameId, { clientInstanceId: id, lastSequence: 0 })).takeoverToken;
+    const card = await service.appendEvent(authUser(ids.operator), gameId, 'team-foul-card', {
+      takeoverToken: await token('team-foul-card'), expectedVersion: await currentVersion(gameId), clientEventId: 'team-foul-card',
+      type: 'CARD' as never, sideId: homeSideId, participantId: teammateId,
+      period: 1, clockMs: 2000, occurredAt: new Date().toISOString(), payload: { card: 'YELLOW', teamFoul: true },
+    });
+    const cardId = card.event!.id;
+    const eventCountBefore = await prisma.v1GameEvent.count({ where: { gameId } });
+
+    const changed = await service.changeCardTeamFoul(authUser(ids.operator), gameId, cardId, 'team-foul-change', {
+      takeoverToken: await token('team-foul-change'), expectedVersion: await currentVersion(gameId), clientEventId: 'team-foul-change', teamFoul: false,
+    });
+    expect(changed.cardTeamFoulChange).toMatchObject({ eventId: cardId, teamFoul: false, previousTeamFoul: true });
+    const stored = await prisma.v1GameEvent.findUniqueOrThrow({ where: { id: cardId } });
+    expect(stored).toMatchObject({ participantId: teammateId, clockMs: 2000, payload: { card: 'YELLOW', teamFoul: false } });
+    expect(await prisma.v1GameEvent.count({ where: { gameId } })).toBe(eventCountBefore);
+
+    const badToken = await token('team-foul-bad');
+    const badVersion = await currentVersion(gameId);
+    const failure = await captureFailure(() =>
+      service.appendEvent(authUser(ids.operator), gameId, 'team-foul-bad', {
+        takeoverToken: badToken, expectedVersion: badVersion, clientEventId: 'team-foul-bad',
+        type: 'FOUL' as never, sideId: homeSideId, participantId: teammateId,
+        period: 1, clockMs: 2000, occurredAt: new Date().toISOString(), payload: { teamFoul: false },
+      }),
+    );
+    expectHttpCode(failure, 422, 'EVENT_INVALID');
+  });
 });
 
 describe('deriveTournamentRevision — excludes reversed goals/assists from the official result (issue #376)', () => {

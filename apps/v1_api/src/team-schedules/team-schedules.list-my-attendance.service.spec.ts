@@ -112,6 +112,43 @@ describe('TeamSchedulesService.list — 지운 자체전의 취소 일정', () =
   });
 });
 
+describe('TeamSchedulesService.list — sort=sections', () => {
+  async function sectionSetup(open: ReturnType<typeof row>[], past: ReturnType<typeof row>[]) {
+    // 안 끝난 예정 조회만 가까운 순이다 — 정렬 방향으로 두 조회를 가른다.
+    const findMany = jest.fn(async (args: { orderBy: Array<{ startAt?: string }> }) => (args.orderBy[0].startAt === 'asc' ? open : past));
+    const prisma = {
+      v1Team: { findFirst: jest.fn().mockResolvedValue({ id: 'team-1' }) },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamSchedule: { findMany },
+      v1TeamMembership: { findFirst: jest.fn().mockResolvedValue({ id: 'm' }), findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const module = await Test.createTestingModule({ providers: [TeamSchedulesService, { provide: PrismaService, useValue: prisma }] }).compile();
+    return { service: module.get(TeamSchedulesService), findMany };
+  }
+
+  it('puts every unfinished schedule first, then past ones newest first, with a cursor over past only', async () => {
+    const { service, findMany } = await sectionSetup([row('next', [])], [row('past-1', []), row('past-2', [])]);
+    const page = await service.list(member, 'team-1', { sort: 'sections', limit: 1 });
+
+    expect(page.items.map((item) => item.id)).toEqual(['next', 'past-1']);
+    expect(page.nextCursor).toBe('past-1');
+    const [open, past] = findMany.mock.calls.map((call) => JSON.stringify(call[0]));
+    expect(open).toContain('"state":"SCHEDULED","endAt":{"gt":');
+    expect(past).toContain('"OR":[{"state":{"not":"SCHEDULED"}},{"endAt":{"lte":');
+    expect(past).toContain('"orderBy":[{"startAt":"desc"},{"id":"desc"}]');
+  });
+
+  it('reads only past schedules once a cursor is given', async () => {
+    const { service, findMany } = await sectionSetup([row('next', [])], [row('past-2', [])]);
+    const page = await service.list(member, 'team-1', { sort: 'sections', limit: 1, cursor: 'past-1' });
+
+    expect(page.items.map((item) => item.id)).toEqual(['past-2']);
+    expect(page.nextCursor).toBeNull();
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany.mock.calls[0][0]).toMatchObject({ cursor: { id: 'past-1' }, skip: 1 });
+  });
+});
+
 describe('TeamSchedulesService — 비공개(PRIVATE) 일정', () => {
   async function privateSetup(role: 'member' | 'manager') {
     const rows = [{ ...row('private-1', []), visibility: V1ScheduleVisibility.PRIVATE }];

@@ -321,8 +321,8 @@ projection, computed only when there is no official revision yet:
   after regulation the most recent period that has started. The counting rule is the operations
   console's `deriveFoulCounts` (`apps/v1_web/src/lib/team-foul-counter.ts`) copied verbatim in
   `public-team-fouls.ts` (the two apps cannot share code): one `FOUL` event = one foul, a card =
-  one foul except the red that follows a second yellow of the same participant, reversed events
-  are skipped. `threshold` is the competition's **current** `teamFoulThreshold` (blank -> 5), read
+  one foul except the red that follows a second yellow of the same participant and cards recorded
+  with `payload.teamFoul: false` (futsal, 2026-12-24), reversed events are skipped. `threshold` is the competition's **current** `teamFoulThreshold` (blank -> 5), read
   at request time like the console's `GameDetail.teamFoulThreshold`, so a change made in the
   tournament/league settings shows on the next poll. Gated like `periodBreak` (live mode, not an
   official result, `status === 'live'`, a game with a started period), otherwise `null` -- it

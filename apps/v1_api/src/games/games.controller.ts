@@ -19,6 +19,7 @@ import { CancelGameDto, GameCommandDto, GameCommandName } from './dto/game-comma
 import {
   AppendGameEventDto,
   AssignGoalAssistDto,
+  ChangeCardTeamFoulDto,
   ChangeGameEventPlayerDto,
   ListGameEventsQueryDto,
   ReverseGameEventDto,
@@ -209,6 +210,26 @@ export class GamesController {
     const result = this.broadcastCommitted(
       gameId,
       await this.gamesService.changeEventPlayer(user, gameId, eventId, idempotencyKey, dto),
+    );
+    if (!result.replayed) {
+      void this.gameBroadcast.refreshGameSubscribers(gameId, result.version);
+    }
+    return result;
+  }
+
+  /** 경기 중 카드의 팀 파울 여부 바꾸기. 이미 받은 행이 바뀌므로 콘솔 스냅샷도 다시 받게 한다. */
+  @Post(':gameId/events/:eventId/team-foul')
+  @UseGuards(V1AuthGuard)
+  async changeCardTeamFoul(
+    @CurrentUser() user: V1AuthUser,
+    @Param('gameId') gameId: string,
+    @Param('eventId') eventId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() dto: ChangeCardTeamFoulDto,
+  ) {
+    const result = this.broadcastCommitted(
+      gameId,
+      await this.gamesService.changeCardTeamFoul(user, gameId, eventId, idempotencyKey, dto),
     );
     if (!result.replayed) {
       void this.gameBroadcast.refreshGameSubscribers(gameId, result.version);

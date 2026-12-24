@@ -94,6 +94,12 @@ function originalPlayerLabel(event: GameEventRecord, playerName: ReadonlyMap<str
   return typeof originalId === 'string' ? (playerName.get(originalId) ?? null) : '선수 모름';
 }
 
+/** 카드를 기록할 때 고른 팀 파울 여부. 고른 적 없는 카드(이전 기록·묻지 않는 종목)는 아무 말도 하지 않는다. */
+function teamFoulText(card: GameEventRecord): string {
+  if (card.type !== 'CARD' || typeof card.payload.teamFoul !== 'boolean') return '';
+  return card.payload.teamFoul ? '팀 파울에 넣음' : '팀 파울에 안 넣음';
+}
+
 function NoRecordsNote({ plain }: { readonly plain: boolean }) {
   return <p className={`py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>아직 기록이 없어요.</p>;
 }
@@ -415,8 +421,10 @@ export function RecordedEventList({
         // 경고 누적 퇴장이면 이 줄은 레드이고, `mergedYellow` 가 그 레드가 흡수한 두 번째 옐로다.
         const mergedYellow = secondYellowRed.yellowOfRed.get(listedEvent) ?? null;
         const { correction, event } = currentOf(listedEvent);
+        const foulText = teamFoulText(mergedYellow ?? event);
         if (compact) {
-          const teamName = event.sideId === null ? undefined : sideName.get(event.sideId);
+          // 줄 끝부터 잘리므로 팀 파울 여부를 팀 이름보다 앞에 둔다.
+          const teamName = [foulText, event.sideId === null ? undefined : sideName.get(event.sideId)].filter(Boolean).join(' · ');
           const action =
             mergedYellow === null
               ? renderActions(listedEvent, null, true)
@@ -466,7 +474,7 @@ export function RecordedEventList({
               : participantSuffix(event, playerName) + assistSuffix(event, playerName)}
           </>
         );
-        const teamName = event.sideId ? (sideName.get(event.sideId) ?? '') : '';
+        const teamName = [event.sideId ? sideName.get(event.sideId) : undefined, foulText].filter(Boolean).join(' · ');
         const originalPlayer = originalPlayerLabel(event, playerName);
         const disclosures = (
           <>

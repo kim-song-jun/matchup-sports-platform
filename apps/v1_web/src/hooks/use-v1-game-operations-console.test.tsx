@@ -330,6 +330,15 @@ describe('useV1GameOperationsConsole — assignAssist must never enter the offli
       expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
     );
 
+    await act(async () => {
+      await result.current.changeCardTeamFoul({ eventId: 'event-1', teamFoul: false });
+    });
+    expect(mockV1Post).toHaveBeenLastCalledWith(
+      '/games/game-1/events/event-1/team-foul',
+      expect.objectContaining({ takeoverToken: 'tok-1', teamFoul: false }),
+      expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+    );
+
     expect(result.current.queue.items).toHaveLength(0);
     expect(mockSocket.emit).not.toHaveBeenCalledWith(
       'game.event.append',

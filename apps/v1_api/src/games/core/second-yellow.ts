@@ -20,7 +20,11 @@ export function withSendOff(cards: CardCounts): { yellow: number; red: number } 
   return { yellow: cards.yellow, red: lacksSendOff(cards) ? 1 : cards.red };
 }
 
-/** 이미 퇴장한 선수에게 옐로를 더 적으려는가. 첫 옐로는 퇴장 뒤에 늦게 적는 경우가 있어 받는다. */
-export function isYellowAfterSendOff(held: CardCounts): boolean {
+export const SEND_OFF_DUPLICATED_CODE = 'RESULT_SEND_OFF_DUPLICATED';
+export const SEND_OFF_DUPLICATED_MESSAGE = '레드카드가 2장인 선수가 있어요. 한 경기에 퇴장은 한 번이니 하나를 지워 주세요.';
+
+/** 이미 퇴장한 선수에게 이 색 카드를 더 적으려는가. 첫 옐로는 퇴장 뒤에 늦게 적는 경우가 있어 받는다. */
+export function isCardAfterSendOff(held: CardCounts, color: 'YELLOW' | 'RED'): boolean {
+  if (color === 'RED') return held.red > 0;
   return held.yellow >= 2 || (held.yellow === 1 && held.red > 0);
 }

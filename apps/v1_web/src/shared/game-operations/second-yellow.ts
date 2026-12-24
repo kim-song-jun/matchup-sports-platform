@@ -60,16 +60,18 @@ export function hasRedCard(events: readonly GameEventRecord[], queueItems: reado
 }
 
 /**
- * 이미 퇴장한 선수라 옐로를 더 받지 않는가. 더 받으면 나중에 퇴장을 취소했을 때 퇴장 없는 옐로 2장이 남는다.
- * 한 번에 퇴장한 선수의 첫 옐로는 늦게 적는 경우가 있어 받는다. 서버도 같은 기준으로 거절한다(`CARD_PLAYER_SENT_OFF`).
+ * 이미 퇴장한 선수라 이 색 카드를 더 받지 않는가. 레드를 더 받으면 퇴장 한 번에 출전정지가 두 번 쌓이고, 옐로를 더 받으면
+ * 나중에 퇴장을 취소했을 때 퇴장 없는 옐로 2장이 남는다. 한 번에 퇴장한 선수의 첫 옐로는 늦게 적는 경우가 있어 받는다.
+ * 서버도 같은 기준으로 거절한다(`CARD_PLAYER_SENT_OFF`).
  */
-export function isYellowAfterSendOff(
+export function isCardAfterSendOff(
   events: readonly GameEventRecord[],
   queueItems: readonly QueuedGameEvent[],
   participantId: string,
+  color: 'YELLOW' | 'RED',
 ): boolean {
   const cardColors = cardColorsOf(events, queueItems, participantId);
-  return cardColors.includes('RED') && cardColors.includes('YELLOW');
+  return cardColors.includes('RED') && (color === 'RED' || cardColors.includes('YELLOW'));
 }
 
 /** 이 선수가 이미 옐로 2장이라 지금 기록하는 레드가 경고 누적 퇴장인가 — 이 레드는 팀 파울로 세지 않으므로 묻지 않는다. */

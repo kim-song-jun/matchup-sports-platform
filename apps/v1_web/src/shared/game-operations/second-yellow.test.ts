@@ -7,7 +7,7 @@ import {
   hasTwoYellows,
   isAccumulatedRed,
   isSecondYellowWithoutRed,
-  isYellowAfterSendOff,
+  isCardAfterSendOff,
   yellowsHeldBeforeSendOff,
 } from './second-yellow';
 
@@ -195,12 +195,19 @@ describe('cardsCancelledTogether', () => {
   });
 });
 
-describe('isYellowAfterSendOff', () => {
+describe('isCardAfterSendOff', () => {
   it('퇴장한 선수에게 옐로가 이미 있으면 더 받지 않고, 한 번에 퇴장한 선수의 첫 옐로는 받는다', () => {
-    expect(isYellowAfterSendOff([card('p-1', 'YELLOW'), card('p-1', 'YELLOW'), card('p-1', 'RED')], [], 'p-1')).toBe(true);
-    expect(isYellowAfterSendOff([card('p-1', 'YELLOW'), card('p-1', 'RED')], [], 'p-1')).toBe(true);
-    expect(isYellowAfterSendOff([card('p-1', 'RED')], [], 'p-1')).toBe(false);
-    expect(isYellowAfterSendOff([card('p-1', 'YELLOW')], [], 'p-1')).toBe(false);
-    expect(isYellowAfterSendOff([card('p-2', 'YELLOW'), card('p-2', 'RED')], [], 'p-1')).toBe(false);
+    expect(isCardAfterSendOff([card('p-1', 'YELLOW'), card('p-1', 'YELLOW'), card('p-1', 'RED')], [], 'p-1', 'YELLOW')).toBe(true);
+    expect(isCardAfterSendOff([card('p-1', 'YELLOW'), card('p-1', 'RED')], [], 'p-1', 'YELLOW')).toBe(true);
+    expect(isCardAfterSendOff([card('p-1', 'RED')], [], 'p-1', 'YELLOW')).toBe(false);
+    expect(isCardAfterSendOff([card('p-1', 'YELLOW')], [], 'p-1', 'YELLOW')).toBe(false);
+    expect(isCardAfterSendOff([card('p-2', 'YELLOW'), card('p-2', 'RED')], [], 'p-1', 'YELLOW')).toBe(false);
+  });
+
+  it('레드가 있으면 레드를 더 받지 않고, 퇴장이 빠진 옐로 2장에는 레드를 받는다', () => {
+    expect(isCardAfterSendOff([card('p-1', 'RED')], [], 'p-1', 'RED')).toBe(true);
+    expect(isCardAfterSendOff([card('p-1', 'YELLOW'), card('p-1', 'YELLOW'), card('p-1', 'RED')], [], 'p-1', 'RED')).toBe(true);
+    expect(isCardAfterSendOff([card('p-1', 'YELLOW'), card('p-1', 'YELLOW')], [], 'p-1', 'RED')).toBe(false);
+    expect(isCardAfterSendOff([card('p-2', 'RED')], [], 'p-1', 'RED')).toBe(false);
   });
 });

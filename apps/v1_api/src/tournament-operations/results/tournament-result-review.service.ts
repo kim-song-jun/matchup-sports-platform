@@ -16,7 +16,7 @@ import {
 import { resolveGameSource } from '../resolve-game-source';
 import { commandConcurrencyConflict } from '../../games/command-concurrency-error';
 import { assertPenaltyShootoutPersistable } from '../../games/core/penalty-shootout-outcome';
-import { lacksSendOff, SEND_OFF_MISSING_CODE, SEND_OFF_MISSING_MESSAGE } from '../../games/core/second-yellow';
+import { lacksSendOff, SEND_OFF_DUPLICATED_CODE, SEND_OFF_DUPLICATED_MESSAGE, SEND_OFF_MISSING_CODE, SEND_OFF_MISSING_MESSAGE } from '../../games/core/second-yellow';
 import { parseLineupCatalog, parseResultPolicy } from '../../tournaments/competition-config/competition-config.parse';
 import {
   Prisma,
@@ -1846,6 +1846,18 @@ export class TournamentResultReviewService {
     }
     if (content.actualParticipants.some((participant) => lacksSendOff(participant.cards))) {
       throw new UnprocessableEntityException({ code: SEND_OFF_MISSING_CODE, message: SEND_OFF_MISSING_MESSAGE });
+    }
+    const sentOffTwice = content.actualParticipants.filter((participant) => participant.cards.red > 1);
+    if (sentOffTwice.length > 0) {
+      // 예전에 2장으로 저장된 선수가 있어도 점수 같은 다른 기록은 고칠 수 있어야 하므로 늘릴 때만 막는다.
+      const base = await tx.v1GameResultParticipant.findMany({
+        where: { resultRevisionId: baseRevisionId, participantId: { in: sentOffTwice.map((participant) => participant.participantId) } },
+        select: { participantId: true, cards: true },
+      });
+      const savedReds = new Map(base.map((row) => [row.participantId, Number((row.cards as { red?: unknown } | null)?.red ?? 0)]));
+      if (sentOffTwice.some((participant) => participant.cards.red > (savedReds.get(participant.participantId) ?? 0))) {
+        throw new UnprocessableEntityException({ code: SEND_OFF_DUPLICATED_CODE, message: SEND_OFF_DUPLICATED_MESSAGE });
+      }
     }
     const cardEvents = content.actualParticipants.flatMap((participant) => participant.cards.events ?? []);
     if (new Set(cardEvents.map((event) => event.id)).size !== cardEvents.length) {

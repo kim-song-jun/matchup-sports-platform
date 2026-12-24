@@ -34,7 +34,7 @@ import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { v1Keys } from '@/lib/query-keys';
 import { ActionTargetPicker, type EventCaptureCommitInput } from './action-target-picker';
-import { activeCardsOf, cardsCancelledTogether, hasTwoYellows, hasRedCard, isAccumulatedRed, isSecondYellowWithoutRed, isYellowAfterSendOff, yellowsHeldBeforeSendOff } from './second-yellow';
+import { activeCardsOf, cardsCancelledTogether, hasTwoYellows, hasRedCard, isAccumulatedRed, isSecondYellowWithoutRed, isCardAfterSendOff, yellowsHeldBeforeSendOff } from './second-yellow';
 import { rosterForSide } from './lineup-grid';
 import { ElapsedMatchClock } from './elapsed-match-clock';
 import { deriveConsoleStatus } from './console-status';
@@ -2816,7 +2816,7 @@ export function OperateConsoleCore({
               : undefined
           }
           yellowsHeld={(participantId) => yellowsHeldBeforeSendOff(ops.liveEvents, ops.queue.items, participantId)}
-          yellowBlocked={(participantId) => isYellowAfterSendOff(ops.liveEvents, ops.queue.items, participantId)}
+          cardBlocked={(participantId, color) => isCardAfterSendOff(ops.liveEvents, ops.queue.items, participantId, color)}
           lineupPositions={gameDetail.data?.lineupConfig?.positions}
           onCommit={handleCommit}
           onCancel={() => setPendingAction(null)}

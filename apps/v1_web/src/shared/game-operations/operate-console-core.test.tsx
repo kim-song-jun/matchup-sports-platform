@@ -1296,6 +1296,23 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
         cleanup();
       }
     });
+
+    it('이미 퇴장한 선수에게는 레드를 더 기록하지 않는다', async () => {
+      const red = (sequence: number) => yellow(sequence, 'p-1', { payload: { card: 'RED' } });
+      for (const liveEvents of [[red(1)], [yellow(1, 'p-1'), yellow(2, 'p-1'), red(3)]]) {
+        const state = consoleState({ liveEvents });
+        testFixtures.operations.mockReturnValue(state);
+        render(<CoreHarness />);
+        fireEvent.click(screen.getByRole('button', { name: /^레드카드/ }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+
+        const panel = screen.getByRole('group', { name: /퇴장한 선수예요/ });
+        expect(panel).toHaveTextContent('레드카드를 더 기록할 수 없어요');
+        expect(within(panel).queryByRole('button', { name: '그래도 계속' })).toBeNull();
+        expect(state.submitEvent).not.toHaveBeenCalled();
+        cleanup();
+      }
+    });
   });
 
   // 종료 흐름 개편(사용자 결정 2) — 예전엔 마지막 피리어드가 LIVE인 동안

@@ -96,6 +96,8 @@ type HarnessOptions = {
    * 정당하게 만들어진 경기의 정정을 막지 않기 위해).
    */
   readonly baseParticipantCount?: number;
+  /** base 리비전에 저장된 홈 선수의 레드 수. */
+  readonly baseHomeReds?: number;
   /** base 리비전의 state. 재제출(supersede) 레인은 **SUBMITTED** base 를 요구한다
    * (Task 166 — 되돌려 보내는 왕복이 사라져 어드민이 그 자리에서 고친다). */
   readonly baseState?: V1GameResultRevisionState;
@@ -278,6 +280,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
       // base 리비전에 이미 기록된 개인기록 행 수. 빈 `actualParticipants`가
       // "있던 것을 비우는" 것인지 판단하는 유일한 근거다.
       count: async () => options.baseParticipantCount ?? 2,
+      findMany: async () => [{ participantId: ids.homePlayer, cards: { yellow: 0, red: options.baseHomeReds ?? 0 } }],
     },
     v1GameSide: {
       findMany: async () => [
@@ -1485,5 +1488,15 @@ describe('퇴장 없는 옐로 2장', () => {
     const harness = createHarness({ baseState: V1GameResultRevisionState.SUBMITTED });
     expectHttp(await captureFailure(() => harness.supersede(withCards({ yellow: 2, red: 0 }))), 422, 'RESULT_SEND_OFF_MISSING');
     expect(harness.createdRevisions).toHaveLength(0);
+  });
+
+  it('레드를 2장으로 늘리는 고치기는 받지 않고, 예전에 2장으로 저장된 결과의 다른 기록은 고칠 수 있다', async () => {
+    const harness = createHarness({ baseHomeReds: 1 });
+    expectHttp(await captureFailure(() => harness.correct(withCards({ yellow: 0, red: 2 }))), 422, 'RESULT_SEND_OFF_DUPLICATED');
+    expect(harness.createdRevisions).toHaveLength(0);
+
+    const saved = createHarness({ baseHomeReds: 2 });
+    await saved.correct(withCards({ yellow: 0, red: 2 }));
+    expect(saved.createdRevisions).toHaveLength(1);
   });
 });

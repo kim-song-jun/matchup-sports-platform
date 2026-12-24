@@ -147,7 +147,7 @@ import {
 import { changeEventPlayer } from './event-player-change';
 import { assertCardTeamFoulPayload, changeCardTeamFoul } from './event-team-foul-change';
 import { appendEventTimeCorrection, syncRevisionEventTimes } from './event-time-correction';
-import { assertYellowBeforeSendOff } from './card-after-send-off';
+import { assertCardBeforeSendOff } from './card-after-send-off';
 import { withSendOff } from './core/second-yellow';
 import type {
   CreateGameResultRevisionDto,
@@ -455,6 +455,7 @@ export function toGameHttpException(error: GameContractError): HttpException {
     error.code === 'EVENT_INVALID' ||
     error.code === 'PARTICIPANT_INVALID' ||
     error.code === 'PARTICIPANT_SIDE_MISMATCH' ||
+    error.code === 'RESULT_SEND_OFF_DUPLICATED' ||
     error.code === 'RESULT_SEND_OFF_MISSING' ||
     error.code === 'SCORE_EVENT_MISMATCH' ||
     error.code === 'SCORE_INVALID' ||
@@ -6375,7 +6376,7 @@ export class GamesService {
     if (dto.type === V1GameEventType.SUBSTITUTION) {
       return { substitutionInheritedPlacement: await this.assertSubstitution(tx, game, dto) };
     }
-    if (dto.type === V1GameEventType.CARD) await assertYellowBeforeSendOff(tx, game.id, dto);
+    if (dto.type === V1GameEventType.CARD) await assertCardBeforeSendOff(tx, game.id, dto);
     return {};
   }
 

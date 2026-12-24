@@ -75,6 +75,14 @@ describe('sendOffProblems', () => {
     expect(sendOffProblems([R('1'), Y('2')], none).size).toBe(0);
   });
 
+  it('한 번에 퇴장한 선수에게 레드를 더 적으면 막고, 열 때부터 2장이던 레드는 막지 않는다', () => {
+    expect([...sendOffProblems([R('1'), R('2')], none).keys()]).toEqual(['2']);
+    expect([...sendOffProblems([R('1'), R('2')], writtenCardKeys([R('2')])).keys()]).toEqual(['1']);
+    expect(sendOffProblems([R('1'), R('2')], writtenCardKeys([R('1'), R('2')])).size).toBe(0);
+    expect([...sendOffProblems([R('1'), R('2'), R('3')], writtenCardKeys([R('1'), R('2')])).keys()]).toEqual(['3']);
+    expect(sendOffProblems([R('1'), R('2', 'q')], none).size).toBe(0);
+  });
+
   it('열 때부터 있던 카드는 막지 않고, 새로 더한 카드와 옮겨 온 카드는 막는다', () => {
     const opened = openSendOffs([Y('1'), Y('2'), Y('3'), R('4'), Y('5', 'q')]);
     const keys = writtenCardKeys(opened);

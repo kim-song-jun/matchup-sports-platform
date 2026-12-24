@@ -15586,7 +15586,10 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   /* 세 장이 나란하면 단이 좁다 — 이름이 옆 칸으로 조금 넘치게 하고(1·2·3위는 높이가 달라 안 겹친다) 「나」는 원에 겹친다. */
   .tm-hof-stage { padding-inline: var(--spacing-1); }
   .tm-hof-podium { gap: 2px; }
-  .tm-hof-name-line { position: relative; width: calc(100% + 16px); max-width: none; }
+  /* 양옆 6px 까지는 옆 원에 닿지 않는다. 2·3위는 2px 안쪽으로 옮겨 카드 여백(4px)을 넘지 않는다. */
+  .tm-hof-name-line { position: relative; width: calc(100% + 12px); max-width: none; }
+  .tm-hof-place-2 .tm-hof-name-line { left: 2px; }
+  .tm-hof-place-3 .tm-hof-name-line { left: -2px; }
   .tm-hof-podium .tm-hof-me { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin: 0; border: 2px solid var(--card-surface); }
 }
 

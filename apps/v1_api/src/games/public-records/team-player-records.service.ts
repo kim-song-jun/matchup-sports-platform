@@ -19,6 +19,7 @@ import {
 export interface TeamPlayerRecordRow {
   readonly userId: string;
   readonly nickname: string | null;
+  readonly profileImageUrl: string | null;
   readonly profileHref: string | null;
   readonly appearances: number;
   readonly goals: number;
@@ -32,13 +33,17 @@ export interface TeamPlayerRecordsResponse {
   readonly players: readonly TeamPlayerRecordRow[];
   /** 기록은 있지만 공개 동의가 없어 목록에서 뺀 사람 수. 계정 없는 선수는 이름 하나를 한 사람으로 센다. */
   readonly hiddenPlayerCount: number;
-  /** 보는 사람이 이 팀의 활동 멤버일 때만. 아니면 `null` — 참석 기록은 팀 기록 공개를 켜도 팀 밖에 주지 않는다. */
+  readonly attendance: readonly TeamAttendanceRow[];
+  /** 참석은 했지만 공개 동의가 없어 `attendance` 에서 뺀 사람 수. */
+  readonly hiddenAttendeeCount: number;
+  /** 보는 사람이 이 팀의 활동 멤버일 때만. 아니면 `null`. */
   readonly member: TeamPlayerRecordsMember | null;
 }
 
 export interface TeamAttendanceRow {
   readonly userId: string;
   readonly nickname: string | null;
+  readonly profileImageUrl: string | null;
   readonly profileHref: string;
   readonly count: number;
 }
@@ -47,8 +52,11 @@ export interface TeamPlayerRecordsMember {
   readonly viewerUserId: string;
   /** 보는 사람의 경기 기록이 공개 동의가 없어 `players` 에서 빠졌는지. */
   readonly viewerRecordHidden: boolean;
-  readonly attendance: readonly TeamAttendanceRow[];
+  /** 보는 사람이 공개 동의가 없어 `attendance` 에 오르지 않는지. */
+  readonly viewerAttendanceHidden: boolean;
 }
+
+type PublicProfile = { readonly nickname: string | null; readonly profileImageUrl: string | null };
 
 type GameRecords = Pick<TeamPlayerRecordsResponse, 'players' | 'hiddenPlayerCount'> & { readonly hiddenUserIds: ReadonlySet<string> };
 
@@ -67,9 +75,10 @@ type Totals = { consent: ParticipantConsentEligibility; games: Set<string>; goal
  * 공개 동의는 대회·리그 득점 순위와 같은 규칙(`isParticipantPubliclyEligible`)이다. 동의 규칙에
  * 팀원 예외를 만들지 않았다(사용자 확정) — 동의하지 않은 사람은 목록에서 빼고 `hiddenPlayerCount` 로만 센다.
  *
- * **참석 기록**(2026-12-24 사용자 확정)은 팀 활동 멤버에게만 준다(`member.attendance`): 고른 시즌의 끝난 팀 일정
- * (취소·비공개 제외)에 '참석'으로 응답한 수이고 현재 활동 멤버만 센다. 일정에는 대회·리그 구분이 없어
- * `type` 은 보지 않는다.
+ * **참석 기록**(`attendance`)은 고른 시즌의 끝난 팀 일정(취소·비공개 제외)에 '참석'으로 응답한 수이고 현재 활동
+ * 멤버만 센다. 일정에는 대회·리그 구분이 없어 `type` 은 보지 않는다. 보는 사람 범위와 공개 동의는 득점·도움과
+ * 같다(2026-12-25 사용자 확정 — 그 전에는 팀원에게만 줬다): 동의하지 않은 사람은 팀원에게도 빼고
+ * `hiddenAttendeeCount` 로만 센다.
  *
  * 누가 볼 수 있는지는 팀 전적(`GET /teams/:id/records`)과 같다(2026-12-19 사용자 확정 — 기록 탭의 명예의
  * 전당·전체 순위가 이 API 를 쓴다): 팀이 기록을 공개하면(`recordsVisible`) 비회원·비로그인도 보고, 끄면
@@ -86,17 +95,19 @@ export class TeamPlayerRecordsService {
   ): Promise<TeamPlayerRecordsResponse> {
     const isMember = await this.assertCanView(viewerId, teamId);
     const { hiddenUserIds, ...records } = await this.fetchGameRecords(teamId, query);
-    if (!isMember || viewerId === undefined) return { teamId, ...records, member: null };
-
-    const attendance = await this.fetchAttendance(teamId, query.season);
+    const { consentedUserIds, ...attendanceRecords } = await this.fetchAttendance(teamId, query.season);
     return {
       teamId,
       ...records,
-      member: {
-        viewerUserId: viewerId,
-        viewerRecordHidden: hiddenUserIds.has(viewerId),
-        attendance,
-      },
+      ...attendanceRecords,
+      member:
+        isMember && viewerId !== undefined
+          ? {
+              viewerUserId: viewerId,
+              viewerRecordHidden: hiddenUserIds.has(viewerId),
+              viewerAttendanceHidden: !consentedUserIds.has(viewerId),
+            }
+          : null,
     };
   }
 
@@ -157,14 +168,15 @@ export class TeamPlayerRecordsService {
     // 한 경기는 공개하고 다른 경기는 숨긴 사람(경기 단위 숨김)은 목록에 남아 있으므로 숨긴 사람으로 다시 세지 않는다.
     for (const userId of totalsByUserId.keys()) hiddenUserIds.delete(userId);
 
-    const [nicknameByUserId, hiddenGuestNames] = await Promise.all([
-      this.loadNicknames([...totalsByUserId.keys()]),
+    const [profileByUserId, hiddenGuestNames] = await Promise.all([
+      this.loadProfiles([...totalsByUserId.keys()]),
       this.loadGuestNames([...hiddenUnlinkedParticipantIds]),
     ]);
 
     const players = [...totalsByUserId.entries()].map(([userId, totals]) => ({
       userId,
-      nickname: nicknameByUserId.get(userId) ?? null,
+      nickname: profileByUserId.get(userId)?.nickname ?? null,
+      profileImageUrl: profileByUserId.get(userId)?.profileImageUrl ?? null,
       profileHref: resolveParticipantProfileHref(userId, totals.consent),
       appearances: totals.games.size,
       goals: totals.goals,
@@ -182,17 +194,26 @@ export class TeamPlayerRecordsService {
     return { players, hiddenPlayerCount: hiddenUserIds.size + hiddenGuestNames.size, hiddenUserIds };
   }
 
-  private async fetchAttendance(teamId: string, season: string | undefined): Promise<TeamAttendanceRow[]> {
+  private async fetchAttendance(
+    teamId: string,
+    season: string | undefined,
+  ): Promise<Pick<TeamPlayerRecordsResponse, 'attendance' | 'hiddenAttendeeCount'> & { readonly consentedUserIds: ReadonlySet<string> }> {
     const members = await this.prisma.v1TeamMembership.findMany({
       where: { teamId, status: 'active' },
       select: { userId: true },
     });
+    const memberIds = members.map((member) => member.userId);
+    const consents = await this.prisma.v1UserRecordConsent.findMany({
+      where: { userId: { in: memberIds }, state: 'GRANTED' },
+      select: { userId: true },
+    });
+    const consentedUserIds = new Set(consents.map((consent) => consent.userId));
     const range = seasonBounds(season);
     const counts = await this.prisma.v1ScheduleAttendance.groupBy({
       by: ['userId'],
       where: {
         status: V1AttendanceStatus.GOING,
-        userId: { in: members.map((member) => member.userId) },
+        userId: { in: memberIds },
         schedule: {
           teamId,
           state: { not: V1ScheduleState.CANCELLED },
@@ -205,15 +226,18 @@ export class TeamPlayerRecordsService {
       },
       _count: { _all: true },
     });
-    const nicknames = await this.loadNicknames(counts.map((row) => row.userId));
-    return counts
+    const shown = counts.filter((row) => consentedUserIds.has(row.userId));
+    const profiles = await this.loadProfiles(shown.map((row) => row.userId));
+    const attendance = shown
       .map((row) => ({
         userId: row.userId,
-        nickname: nicknames.get(row.userId) ?? null,
+        nickname: profiles.get(row.userId)?.nickname ?? null,
+        profileImageUrl: profiles.get(row.userId)?.profileImageUrl ?? null,
         profileHref: `/users/${encodeURIComponent(row.userId)}`,
         count: row._count._all,
       }))
       .sort((a, b) => b.count - a.count || (a.nickname ?? '').localeCompare(b.nickname ?? '', 'ko'));
+    return { attendance, hiddenAttendeeCount: counts.length - shown.length, consentedUserIds };
   }
 
   /** 볼 수 없으면 던지고, 보는 사람이 활동 멤버인지 돌려준다. */
@@ -258,22 +282,21 @@ export class TeamPlayerRecordsService {
     `);
   }
 
-  /** 대회 득점 순위와 같은 닉네임 규칙 — 탈퇴 회원은 `deleted_…` 식별자 대신 '탈퇴 회원'. */
-  private async loadNicknames(userIds: readonly string[]): Promise<ReadonlyMap<string, string | null>> {
+  /** 대회 득점 순위와 같은 닉네임 규칙 — 탈퇴 회원은 `deleted_…` 식별자 대신 '탈퇴 회원'이고 사진은 주지 않는다. */
+  private async loadProfiles(
+    userIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PublicProfile>> {
     if (userIds.length === 0) return new Map();
     const users = await this.prisma.v1User.findMany({
       where: { id: { in: [...userIds] } },
-      select: { id: true, profile: { select: { nickname: true, displayName: true, deletedAt: true } } },
+      select: { id: true, profile: { select: { nickname: true, displayName: true, deletedAt: true, profileImageUrl: true } } },
     });
     return new Map(
-      users.map((user) => [
-        user.id,
-        user.profile === null
-          ? null
-          : user.profile.deletedAt !== null
-            ? (user.profile.displayName ?? user.profile.nickname ?? null)
-            : (user.profile.nickname ?? null),
-      ]),
+      users.map(({ id, profile }): [string, PublicProfile] => {
+        const deleted = profile !== null && profile.deletedAt !== null;
+        const nickname = deleted ? (profile.displayName ?? profile.nickname) : profile?.nickname;
+        return [id, { nickname: nickname ?? null, profileImageUrl: deleted ? null : (profile?.profileImageUrl ?? null) }];
+      }),
     );
   }
 

@@ -101,20 +101,29 @@ rule (current official revision, `LIVE`/`OFFICIAL_ONLY` only, public competition
 only), so a season whose games are all `STATUS_ONLY` stays in the list with `0`.
 
 `GET /teams/:teamId/player-records` (`season?`, `type?`) returns
-`{ teamId, players[], hiddenPlayerCount }` for the records tab's 명예의 전당 and
-full rankings. Since 2026-12-19 it follows the same access rule as
-`GET /teams/:id/records`: anyone (including anonymous callers, via
-`OptionalV1AuthGuard`) when the team's 기록 공개 is on, otherwise only active
-members (`403 TEAM_RECORDS_HIDDEN`). Before that it was member-only
+`{ teamId, players[], hiddenPlayerCount, attendance[], hiddenAttendeeCount, member }`
+for the records tab's 명예의 전당 and full rankings. Since 2026-12-19 it follows
+the same access rule as `GET /teams/:id/records`: anyone (including anonymous
+callers, via `OptionalV1AuthGuard`) when the team's 기록 공개 is on, otherwise only
+active members (`403 TEAM_RECORDS_HIDDEN`). Before that it was member-only
 (`403 PERMISSION_DENIED`). Players still need public record consent to be listed.
 
-The response also carries `member` (2026-12-24): `null` unless the caller is an
-active member of the team, even when 기록 공개 is on. Otherwise
-`{ viewerUserId, viewerRecordHidden, attendance[] }`, where
-`attendance` is `{ userId, nickname, profileHref, count }` sorted by count: the
-number of this team's schedules in the season that have ended, are not cancelled
-or `PRIVATE`, and that the member answered `GOING`. Only current active members
-are counted, and `type` does not apply (schedules have no category).
+`attendance` is `{ userId, nickname, profileImageUrl, profileHref, count }` sorted
+by count: the number of this team's schedules in the season that have ended, are
+not cancelled or `PRIVATE`, and that the member answered `GOING`. Only current
+active members are counted, and `type` does not apply (schedules have no
+category). Since 2026-12-25 it follows the same rules as `players[]` (before that
+only members received it, as `member.attendance`): a member without public record
+consent is left out for every caller, teammates included, and counted in
+`hiddenAttendeeCount`.
+
+`players[]` rows and `attendance[]` rows carry `profileImageUrl` (2026-12-25):
+`null` for a user with no photo or a deleted account.
+
+`member` is `null` unless the caller is an active member of the team, even when
+기록 공개 is on. Otherwise `{ viewerUserId, viewerRecordHidden,
+viewerAttendanceHidden }`; the two flags say the caller is left out of
+`players[]` or `attendance[]` for lack of consent.
 
 ### Server-enforced visibility (matches the frozen output matrix exactly)
 

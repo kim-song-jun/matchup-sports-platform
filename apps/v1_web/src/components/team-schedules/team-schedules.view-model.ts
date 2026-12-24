@@ -56,8 +56,8 @@ const SCHEDULE_TYPE_LABELS: Record<V1ScheduleType, string> = {
   EVENT: '이벤트',
 };
 
-export function scheduleTypeLabel(type: V1ScheduleType, internalMatchId?: string | null): string {
-  if (internalMatchId) return '자체전';
+export function scheduleTypeLabel(type: V1ScheduleType, isInternalMatch?: boolean): string {
+  if (isInternalMatch) return '자체전';
   return SCHEDULE_TYPE_LABELS[type] ?? type;
 }
 
@@ -282,7 +282,7 @@ export function toScheduleListItemModel(schedule: V1TeamScheduleSummary, teamId:
     id: schedule.id,
     title: schedule.title,
     type: schedule.type,
-    typeLabel: scheduleTypeLabel(schedule.type, schedule.internalMatchId),
+    typeLabel: scheduleTypeLabel(schedule.type, schedule.isInternalMatch),
     state: schedule.state,
     stateLabel: display.stateLabel,
     stateTone: display.stateTone,

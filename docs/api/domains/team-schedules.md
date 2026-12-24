@@ -63,7 +63,7 @@ Reminders and escalation reuse the existing Task 5 DB-leased worker (`V1GameOper
 
 ## Internal-match schedules (「자체전」)
 
-A schedule created by an internal match is stored with `type: EVENT`. List, detail and `/me/schedules` items carry `internalMatchId` (otherwise `null`). `GET /teams/:teamId/schedules?type=INTERNAL` returns only those schedules; `type=EVENT` excludes them.
+A schedule created by an internal match is stored with `type: EVENT`. List, detail and `/me/schedules` items carry `internalMatchId` (otherwise `null`). `GET /teams/:teamId/schedules?type=INTERNAL` returns only those schedules; `type=EVENT` excludes them. Items and detail also carry `isInternalMatch`. Deleting an open internal match leaves its schedule `CANCELLED` with a fixed `cancelReason` (「팀 내 경기가 취소됐어요」) and `internalMatchId: null`; such a schedule still has `isInternalMatch: true` and follows the same type filters. It is recognised by that reason, so an event cancelled by hand with the identical text is treated the same way.
 
 ## Schedule date range and errors
 

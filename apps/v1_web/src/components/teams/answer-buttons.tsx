@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, X } from 'lucide-react';
 import { attendanceStatusLabel, isScheduleStaleConflict, mapScheduleErrorMessageUnlessGated } from '@/components/team-schedules/team-schedules.view-model';
@@ -10,21 +10,49 @@ import type { V1ClientSettableAttendanceStatus, V1TeamScheduleListItem } from '@
 
 // Separate module so the /my todo list does not load the whole team calendar for its two answer buttons.
 /**
- * 응답하지 않은 일정의 응답 상자 — 「참석할 수 있어요?」와 같은 무게의 [✓ 참석]·[✕ 불참] 두 칸(2026-12-07 사용자 확정 시안).
- * 어느 쪽도 먼저 칠하지 않아 고르기 전에 이미 고른 것처럼 보이지 않는다. 상자가 곧 "응답 전"이라 따로 배지를 두지 않는다.
- * 친선도 같은 말(참석·불참)을 쓴다. 응답이 없으니 출석 행 버전은 0 이다.
+ * 줄 아래 나눔 바 — 같은 무게의 [✓ 참석]·[✕ 불참] 두 칸(2026-12-25 사용자 확정). 자체전 투표 줄도 같이 쓴다.
+ * 어느 쪽도 먼저 칠하지 않아 고르기 전에 이미 고른 것처럼 보이지 않는다(2026-12-07). 바가 곧 "응답 전"이라 따로 배지를 두지 않는다.
  */
+export function AnswerSplit({ title, disabled, error, onAnswer }: {
+  title: string;
+  disabled: boolean;
+  error: string | null;
+  onAnswer: (status: V1ClientSettableAttendanceStatus) => void;
+}) {
+  const button = (status: V1ClientSettableAttendanceStatus, icon: ReactNode) => (
+    <button
+      type="button"
+      className="tm-btn tm-btn-sm tm-btn-ghost"
+      disabled={disabled}
+      aria-label={`${title} ${attendanceStatusLabel(status)}`}
+      onClick={() => onAnswer(status)}
+    >
+      {icon}
+      {attendanceStatusLabel(status)}
+    </button>
+  );
+  return (
+    <>
+      <div className="tm-team-cal-split" role="group" aria-label={`${title} 참석 응답`}>
+        {button('GOING', <Check size={16} strokeWidth={2.4} aria-hidden="true" />)}
+        {button('NOT_GOING', <X size={16} strokeWidth={2.4} aria-hidden="true" />)}
+      </div>
+      {error ? <p className="tm-text-caption tm-team-cal-answer-error" role="alert">{error}</p> : null}
+    </>
+  );
+}
+
+/** 응답하지 않은 일정의 응답 버튼. 친선도 같은 말(참석·불참)을 쓴다. 응답이 없으니 출석 행 버전은 0 이다. */
 export function AnswerButtons({ teamId, schedule, title, compact }: {
   teamId: string;
   schedule: V1TeamScheduleListItem;
   title: string;
-  /** 마이 「알림」 — 질문 상자 없이 줄 오른쪽에 [불참][참석] 두 버튼만(2026-12-11 마이 B안). */
+  /** 마이 「알림」 — 나눔 바 없이 줄 오른쪽에 [불참][참석] 두 버튼만(2026-12-11 마이 B안). */
   compact?: boolean;
 }) {
   const mutation = useV1SetMyScheduleAttendance(teamId, schedule.id);
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const questionId = useId();
   const answer = (status: V1ClientSettableAttendanceStatus) => {
     setError(null);
     mutation.mutate(
@@ -43,7 +71,8 @@ export function AnswerButtons({ teamId, schedule, title, compact }: {
       },
     );
   };
-  const button = (status: V1ClientSettableAttendanceStatus, tone: 'neutral' | 'primary', icon?: ReactNode) => (
+  if (!compact) return <AnswerSplit title={title} disabled={mutation.isPending} error={error} onAnswer={answer} />;
+  const button = (status: V1ClientSettableAttendanceStatus, tone: 'neutral' | 'primary') => (
     <button
       type="button"
       className={`tm-btn tm-btn-sm tm-btn-${tone}`}
@@ -51,28 +80,14 @@ export function AnswerButtons({ teamId, schedule, title, compact }: {
       aria-label={`${title} ${attendanceStatusLabel(status)}`}
       onClick={() => answer(status)}
     >
-      {icon}
       {attendanceStatusLabel(status)}
     </button>
   );
-  const errorText = error ? <p className="tm-text-caption tm-team-cal-answer-error" role="alert">{error}</p> : null;
-  if (compact) {
-    return (
-      <div className="tm-my-answer" role="group" aria-label={`${title} 참석 응답`}>
-        {button('NOT_GOING', 'neutral')}
-        {button('GOING', 'primary')}
-        {errorText}
-      </div>
-    );
-  }
   return (
-    <div className="tm-team-cal-ask" role="group" aria-labelledby={questionId}>
-      <p id={questionId} className="tm-text-label tm-team-cal-ask-question">참석할 수 있어요?</p>
-      <div className="tm-team-cal-answer">
-        {button('GOING', 'neutral', <Check size={16} strokeWidth={2.4} aria-hidden="true" />)}
-        {button('NOT_GOING', 'neutral', <X size={16} strokeWidth={2.4} aria-hidden="true" />)}
-        {errorText}
-      </div>
+    <div className="tm-my-answer" role="group" aria-label={`${title} 참석 응답`}>
+      {button('NOT_GOING', 'neutral')}
+      {button('GOING', 'primary')}
+      {error ? <p className="tm-text-caption tm-team-cal-answer-error" role="alert">{error}</p> : null}
     </div>
   );
 }

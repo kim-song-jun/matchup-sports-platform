@@ -7453,29 +7453,48 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   list-style: none;
 }
 
-/* 일정 한 줄 = 왼쪽 종류 색 띠 + 두 줄(제목·내 응답 / 시간·종류·상태·참석). */
+/* 일정 한 줄 = 왼쪽 날짜 기둥 + 제목·시간/종류·장소(2026-12-25 A안). 날짜 사이 선은 끝까지, 같은 날 안의 선은 내용 칸에만 긋는다. */
 .tm-team-cal-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
   gap: var(--spacing-3);
-  padding: var(--spacing-3) 0;
-  border-bottom: 1px solid var(--border);
 }
 
-.tm-team-cal-row:last-child {
-  border-bottom: 0;
+.tm-team-cal-row + .tm-team-cal-row:not(.is-same-day),
+.tm-team-cal-row.is-same-day .tm-team-cal-row-body {
+  border-top: 1px solid var(--border);
 }
 
-.tm-team-cal-row-bar {
-  width: 4px;
-  flex-shrink: 0;
-  border-radius: var(--radius-pill);
+.tm-team-cal-row-date {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding-top: var(--spacing-3);
+  color: var(--text-strong);
+}
+
+.tm-team-cal-row-date small {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-caption);
+}
+
+.tm-team-cal-row-date b {
+  font-size: var(--font-size-subhead);
+  line-height: 28px;
+}
+
+.tm-team-cal-row-date.is-red small,
+.tm-team-cal-row-date.is-red b {
+  color: var(--red700);
 }
 
 .tm-team-cal-row-body {
   display: grid;
-  flex: 1;
+  align-content: start;
   gap: var(--spacing-2);
   min-width: 0;
+  padding: var(--spacing-3) 0;
 }
 
 .tm-team-cal-row-head {
@@ -7520,13 +7539,19 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   font-weight: 700;
 }
 
-/* 취소된 줄: 글자는 보조색(4.5:1 이상)으로 낮추고, 글자가 없는 막대만 흐리게 한다. opacity 를 줄 전체에 주면 글자 대비가 무너진다. */
+/* 종류 색은 글자 앞의 점 — 종류 이름이 늘 함께 있어 색만으로 알리지 않는다. */
+.tm-team-cal-row-meta .tm-team-cal-dot {
+  margin-right: var(--spacing-1);
+  vertical-align: middle;
+}
+
+/* 취소된 줄: 글자는 보조색(4.5:1 이상)으로 낮추고, 글자가 없는 점만 흐리게 한다. opacity 를 줄 전체에 주면 글자 대비가 무너진다. */
 .tm-team-cal-row.is-muted .tm-team-cal-row-title,
 .tm-team-cal-row.is-muted .tm-team-cal-row-meta {
   color: var(--text-muted);
 }
 
-.tm-team-cal-row.is-muted .tm-team-cal-row-bar {
+.tm-team-cal-row.is-muted .tm-team-cal-dot {
   opacity: 0.6;
 }
 
@@ -7545,29 +7570,33 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   gap: var(--spacing-2);
 }
 
-/* 응답 전 상자 — 「참석할 수 있어요?」 + 같은 무게의 [✓ 참석]·[✕ 불참]. 응답하면 상자는 사라지고 내 응답 배지가 첫 줄에 붙는다. */
-.tm-team-cal-ask {
+/* 줄 아래 나눔 바(2026-12-25) — 얇은 테두리의 연한 회색 상자를 같은 폭 칸으로 나눈다([✓ 참석|✕ 불참] · [명단|전술]). 칸은 .tm-btn-ghost 를 그대로 쓴다. */
+.tm-team-cal-split {
   display: grid;
-  gap: var(--spacing-2);
-  padding: var(--spacing-3);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--grey50);
 }
 
-.tm-team-cal-ask-question {
-  margin: 0;
-  color: var(--text-body);
-}
-
-.tm-team-cal-ask .tm-btn {
+.tm-team-cal-split .tm-btn {
   gap: var(--spacing-1);
 }
 
-/* [참석]·[불참] — 같은 폭 두 칸. */
-.tm-team-cal-answer {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-2);
+.tm-team-cal-split .tm-btn:not(:disabled) {
+  color: var(--text-strong);
+}
+
+.tm-team-cal-split .tm-btn:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.tm-team-cal-split .tm-btn + .tm-btn {
+  border-left: 1px solid var(--border);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 .tm-team-cal-strike {
@@ -7578,13 +7607,6 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   grid-column: 1 / -1;
   margin: 0;
   color: var(--red700);
-}
-
-.tm-team-cal-actions {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--spacing-2);
 }
 
 .tm-team-cal-empty {

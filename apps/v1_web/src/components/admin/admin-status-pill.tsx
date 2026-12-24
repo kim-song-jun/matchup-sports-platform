@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { PreResultMatchPhase } from '@/lib/competition-status';
+import type { V1InquiryStatus } from '@/types/api';
 import { leagueLifecycleLabel, leagueStateLabel, matchPhaseLabel, type LeagueStateKey } from '@/lib/v1-status-labels';
 
 // ── Tone → classes ────────────────────────────────────────────────────────
@@ -248,6 +249,18 @@ export const STATUS_META: Record<string, StatusMeta> = {
     icon: <PauseCircle size={12} aria-hidden="true" />,
   },
 
+  // ── 문의 — `closed` 는 모집 마감(주황)과 키가 겹쳐 문의 전용 키를 쓴다. 답할 문의만 눈에 띄게 한다 ──
+  inquiry_received: {
+    label: '접수',
+    tone: 'amber',
+    icon: <AlertCircle size={12} aria-hidden="true" />,
+  },
+  inquiry_closed: {
+    label: '종결',
+    tone: 'gray',
+    icon: <CheckCircle2 size={12} aria-hidden="true" />,
+  },
+
 };
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -282,6 +295,12 @@ export function AdminStatusPill({ status, label, hideIconOnPhone = false }: Admi
       {displayLabel}
     </span>
   );
+}
+
+/** 문의 상태 알약. 답해야 할 '접수'만 주황, 끝난 '종결'은 회색이다. */
+export function AdminInquiryStatusPill({ status, label }: { status: V1InquiryStatus; label: string }) {
+  const pillKey = status === 'received' || status === 'closed' ? `inquiry_${status}` : status;
+  return <AdminStatusPill status={pillKey} label={label} />;
 }
 
 /**

@@ -23,7 +23,7 @@ export type { AdminRankingRow, AdminRankingBarTone } from './admin-ranking-card'
 export { AdminRowMenu } from './admin-row-menu';
 export { AdminCardList } from './admin-card-list';
 export type { AdminCardModel, AdminCardMeta } from './admin-card-list';
-export { AdminLeagueStatePill, AdminMatchPhasePill, AdminStatusPill, STATUS_META, leagueStatePillLabel } from './admin-status-pill';
+export { AdminInquiryStatusPill, AdminLeagueStatePill, AdminMatchPhasePill, AdminStatusPill, STATUS_META, leagueStatePillLabel } from './admin-status-pill';
 export type { StatusMeta } from './admin-status-pill';
 
 // ── Filter / search ───────────────────────────────────────────────────────

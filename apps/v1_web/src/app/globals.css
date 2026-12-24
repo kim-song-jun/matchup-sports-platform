@@ -15478,8 +15478,9 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   animation: tm-hof-rise 0.35s ease-out both;
 }
 
-.tm-hof-medal-1 .tm-hof-block { height: 76px; font-size: 34px; }
-.tm-hof-medal-2 .tm-hof-block { height: 54px; }
+/* 단 높이는 등수가 아니라 자리를 따른다 — 공동 순위여도 2·1·3 모양이 남고, 옆 이름과 높이가 어긋난다. */
+.tm-hof-place-1 .tm-hof-block { height: 76px; font-size: 34px; }
+.tm-hof-place-2 .tm-hof-block { height: 54px; }
 
 @keyframes tm-hof-rise {
   from { transform: scaleY(0.3); }

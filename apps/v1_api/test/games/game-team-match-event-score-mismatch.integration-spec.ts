@@ -94,6 +94,22 @@ describe('Task T1-1 team-match SCORE_EVENT_MISMATCH once real events exist', () 
     });
   }
 
+  async function recordFoul(clientEventId: string, sideId: string, participantId?: string) {
+    const version = await currentVersion();
+    return service.appendEvent(authUser(ids.hostManager), gameId, clientEventId, {
+      expectedVersion: version,
+      clientEventId,
+      takeoverToken: 'n/a',
+      type: V1GameEventType.FOUL,
+      sideId,
+      ...(participantId === undefined ? {} : { participantId }),
+      period: 1,
+      clockMs: 40_000,
+      occurredAt: new Date().toISOString(),
+      payload: {},
+    });
+  }
+
   beforeAll(async () => {
     if (!process.env.DATABASE_URL) {
       throw new Error('DATABASE_URL is required for T1-1 integration verification');
@@ -187,6 +203,9 @@ describe('Task T1-1 team-match SCORE_EVENT_MISMATCH once real events exist', () 
     await recordGoal('t1-1-mismatch-goal-1', hostSideId, hostOneId);
     await recordGoal('t1-1-mismatch-goal-2', hostSideId, hostOneId);
     await recordGoal('t1-1-mismatch-goal-3', awaySideId, awayOneId);
+    // 선수를 고른 파울 하나와 "선수 모름" 파울 하나 — 뒤의 것이 결과 제출을 막으면 안 된다.
+    await recordFoul('t1-1-named-foul', hostSideId, hostTwoId);
+    await recordFoul('t1-1-anonymous-foul', hostSideId);
   });
 
   afterAll(async () => {
@@ -225,7 +244,7 @@ describe('Task T1-1 team-match SCORE_EVENT_MISMATCH once real events exist', () 
    * 다른 케이스처럼 true 를 보내면 두 구현이 같은 결과를 내서 아무것도 증명하지 못한다
    * (실측: 고정을 되돌리는 변이가 유닛 43건 전부 green 이었다).
    */
-  it('이벤트와 일치하는 스코어를 받고, started 는 DTO 값을 무시해 전부 true 로 저장한다', async () => {
+  it('이벤트와 일치하는 스코어를 선수 모름 파울이 있어도 받고, started 는 DTO 값을 무시해 전부 true 로 저장한다', async () => {
     const version = await currentVersion();
     const draft = await service.createResultRevision(authUser(ids.hostManager), gameId, 't1-1-match-draft', {
       expectedVersion: version,
@@ -234,7 +253,7 @@ describe('Task T1-1 team-match SCORE_EVENT_MISMATCH once real events exist', () 
       actualParticipants: [
         // 옛 클라이언트가 "후보" 라고 보내는 모양 — 저장은 출전자로 한다.
         { participantId: hostOneId, sideId: hostSideId, started: false, goals: 2, cards: { yellow: 0, red: 0 }, goalkeeper: false },
-        { participantId: hostTwoId, sideId: hostSideId, started: false, goals: 0, cards: { yellow: 0, red: 0 }, goalkeeper: false },
+        { participantId: hostTwoId, sideId: hostSideId, started: false, goals: 0, cards: { yellow: 0, red: 0 }, goalkeeper: false, fouls: 1 },
         { participantId: awayOneId, sideId: awaySideId, started: false, goals: 1, cards: { yellow: 0, red: 0 }, goalkeeper: false },
       ],
       eventsHash: 't1-1-match-events',
@@ -242,6 +261,8 @@ describe('Task T1-1 team-match SCORE_EVENT_MISMATCH once real events exist', () 
     expect(draft.revisionState).toBe('DRAFT');
     const persisted = await prisma.v1GameResultParticipant.findMany({ where: { resultRevisionId: draft.revisionId } });
     expect(persisted.find((p) => p.participantId === hostOneId)?.goals).toBe(2);
+    // 선수 모름 파울은 누구의 개인 파울로도 남지 않는다.
+    expect(persisted.reduce((sum, row) => sum + (row.fouls ?? 0), 0)).toBe(1);
     expect(persisted).toHaveLength(3);
     expect(persisted.map((row) => row.started)).toEqual([true, true, true]);
   });

@@ -209,7 +209,7 @@ describe('deriveTournamentRevision — missingScorer excludes reversed goals (is
 
     // A scorer-less GOAL (no `participantId` at all) -- appendable because
     // `AppendGameEventDto.participantId` is `@IsOptional()` and
-    // `validateEventShape` only requires a participant for CARD/FOUL, not
+    // `validateEventShape` only requires a participant for CARD, not
     // GOAL. This is exactly the shape that used to trip `missingScorer`
     // forever once reversed below.
     const noScorerGoalToken = (await service.requestTakeover(authUser(ids.operator), gameId, { clientInstanceId: 'ms-reversed-goal-noscorer', lastSequence: 0 })).takeoverToken;

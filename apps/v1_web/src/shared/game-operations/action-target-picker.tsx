@@ -302,8 +302,9 @@ export function ActionTargetPicker({
     titleText = substitutionOut === null ? `${actionLabel} · 나가는 선수` : `${actionLabel} · 들어오는 선수`;
   }
   if (teamFoulPending !== null) titleText = '팀 파울에도 넣을까요?';
-  // 이 단계에서 선수를 누르면 곧바로 저장되는가 — 교체 1단계와 퇴장 확인 중에는 아니다.
-  const tapSaves = sentOffPending === null && (!isSubstitution || substitutionOut !== null);
+  // 이 단계에서 선수를 누르면 곧바로 저장되는가 — 교체 1단계와 퇴장 확인 중, 팀 파울 질문이 남은 카드는 아니다.
+  const asksTeamFoulNext = actionType === 'CARD' && teamFoulChoice !== undefined && teamFoulPending === null;
+  const tapSaves = sentOffPending === null && !asksTeamFoulNext && (!isSubstitution || substitutionOut !== null);
 
   const sendOffTitle =
     sendOffPending === null

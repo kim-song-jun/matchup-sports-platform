@@ -106,7 +106,9 @@ function createFake(options: {
 
   const tx = {
     $queryRaw: async () => [{ id: 'game-1' }],
+    v1TeamMemberUnavailability: { findMany: async () => [] },
     v1TeamMatch: {
+      findFirst: async () => ({ startAt: options.startAt ?? new Date(Date.now() + 60 * 60 * 1000) }),
       findUnique: async () => ({
         id: 'team-match-1',
         hostTeamId: 'team-home',

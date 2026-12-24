@@ -56,6 +56,9 @@ import { JerseyNumberDialog } from './jersey-number-dialog';
 import { DissolvedTeamView } from './dissolved-team-view';
 import { toCompetitionEntryRows } from './team-competition-entries-section';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
+import { TeamAbsenceSection } from '@/components/game-roster/team-absence-section';
+import { useV1TeamUpcomingUnavailability } from '@/hooks/use-v1-game-roster';
+import { shortKstDate } from '@/lib/kst-calendar';
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
 import { buildTeamRecruitStrip, RECRUITING_LIST_PAGE_SIZE, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import type { MyTeamRegion } from '@/lib/list-region-preference';
@@ -848,7 +851,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
 
 /** 알림이 가입 신청 탭을 직접 가리킨다(?tab=requests). 관리 권한이 없으면 화면은 멤버 목록만 그린다. */
 function membersTabFromQuery(value: string | null): TeamMembersViewModel['activeTab'] {
-  return value === 'requests' ? value : 'members';
+  return value === 'requests' || value === 'absent' ? value : 'members';
 }
 
 export function TeamMembersPageClient({ teamId }: { teamId: string }) {
@@ -908,7 +911,8 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   /** 등번호를 고칠 대상. null이면 다이얼로그가 닫혀 있다. */
   const [jerseyTarget, setJerseyTarget] = useState<{ membershipId: string; name: string; current: number | null } | null>(null);
   const [jerseyError, setJerseyError] = useState<string | null>(null);
-  const [unavailabilityTarget, setUnavailabilityTarget] = useState<{ userId: string; displayName: string } | null>(null);
+  /** 결장을 등록할 멤버. 빈 문자열이면 시트 안에서 고른다. */
+  const [unavailabilityUserId, setUnavailabilityUserId] = useState('');
   const [unavailabilityOpen, setUnavailabilityOpen] = useState(false);
   const changeJersey = useV1ChangeMembershipJersey(teamId);
   const canManageMembers = isTeamOperatorRole(viewerRole);
@@ -916,6 +920,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   const canManageInvitations = canManageMembers;
   const canReviewApplications = canManageMembers;
   const applications = useV1TeamJoinApplications(teamId, { status: 'requested', limit: 50 }, { enabled: canReviewApplications });
+  const absences = useV1TeamUpcomingUnavailability(teamId, { enabled: canManageMembers });
   const changeRole = useV1ChangeTeamMembershipRole(teamId);
   const removeMember = useV1RemoveTeamMembership(teamId);
   const approveApplication = useV1ApproveTeamJoinApplication(teamId);
@@ -1045,6 +1050,9 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
 
   const tabs: TeamMembersViewModel['tabs'] = [
     { key: 'members', label: '멤버', count: members.data?.summary.memberCount ?? memberItems.length, onSelect: () => changeMemberLocation({ tab: 'members' }) },
+    ...(canManageMembers
+      ? [{ key: 'absent' as const, label: '결장', count: new Set(absences.data?.items.map((item) => item.userId)).size, onSelect: () => changeMemberLocation({ tab: 'absent' }) }]
+      : []),
     ...(canReviewApplications
       ? [{ key: 'requests' as const, label: '가입 신청', count: requestItems.length, onSelect: () => changeMemberLocation({ tab: 'requests' }) }]
       : []),
@@ -1070,8 +1078,21 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
         : undefined,
     selfNotice:
       !canManageMembers && viewerUserId !== null ? <MyUnavailabilityNotice teamId={teamId} userId={viewerUserId} /> : undefined,
+    absence: (
+      <TeamAbsenceSection
+        teamId={teamId}
+        viewerUserId={viewerUserId}
+        nameOf={(userId) => memberItems.find((member) => member.userId === userId)?.displayName ?? '팀원'}
+        onRegister={() => {
+          setUnavailabilityUserId('');
+          setUnavailabilityOpen(true);
+        }}
+        onRevoked={(name) => showToast(`${name}님의 결장을 취소했어요. 자동 불참은 원래 응답으로 돌아가요.`)}
+      />
+    ),
     members: memberItems.map((member) =>
       toMemberModel(member, {
+        absence: absences.data?.items.find((item) => item.userId === member.userId),
         actionPending,
         canManageMembers,
         canDelegateOwner,
@@ -1099,7 +1120,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
         openUnavailability:
           canManageMembers && member.status === 'active' && member.membershipId !== viewerMembershipId
             ? () => {
-                setUnavailabilityTarget({ userId: member.userId, displayName: member.displayName });
+                setUnavailabilityUserId(member.userId);
                 setUnavailabilityOpen(true);
               }
             : undefined,
@@ -1168,12 +1189,21 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
       {ConfirmModal}
       <TeamMembersPageView model={model} backHref={`/teams/${teamId}`} searchQuery={memberSearch.query} onSearchQueryChange={(query) => changeMemberLocation({ query })} />
       {toast}
-      {unavailabilityTarget !== null ? (
+      {canManageMembers ? (
         <MemberUnavailabilitySheet
           open={unavailabilityOpen}
           teamId={teamId}
-          userId={unavailabilityTarget.userId}
-          displayName={unavailabilityTarget.displayName}
+          userId={unavailabilityUserId}
+          displayName={memberItems.find((member) => member.userId === unavailabilityUserId)?.displayName ?? ''}
+          picker={{
+            options: memberItems.filter((member) => member.status === 'active' && member.membershipId !== viewerMembershipId),
+            onPick: setUnavailabilityUserId,
+            onRegistered: (name) => {
+              setUnavailabilityOpen(false);
+              changeMemberLocation({ tab: 'absent' });
+              showToast(`${name}님의 결장 기간을 등록했어요.`);
+            },
+          }}
           onClose={() => setUnavailabilityOpen(false)}
         />
       ) : null}
@@ -1589,11 +1619,15 @@ function toMemberModel(
     editJersey: () => void;
     /** 결장 기간 시트 — 팀장·매니저가 다른 멤버 행에서만(본인 등록 없음, D6). */
     openUnavailability?: () => void;
+    /** 결장 중이거나 예정된 기간 중 가장 이른 것. 팀장·매니저에게만 온다. */
+    absence?: { startsAt: string; endsAt: string };
     leave: { activeOwnerCount?: number; activeMemberCount?: number; managerCount?: number; onSelect: () => void };
   },
 ): TeamMemberRowModel {
   const role = teamRoleLabel(member.role) ?? '멤버';
   const hasJersey = member.jerseyNumber !== null && member.jerseyNumber !== undefined;
+  const absence = actions.absence;
+  const absentNow = absence !== undefined && Date.parse(absence.startsAt) <= Date.now();
   const itemActions: TeamMemberAction[] = [];
   // 등번호는 권한 계층과 무관한 팀 살림이라 owner 행에도 붙는다 — 주장이 7번을 달 수
   // 없으면 이상하다. 서버가 canEditJersey를 그 기준으로 계산해 준다.
@@ -1605,7 +1639,7 @@ function toMemberModel(
       onSelect: actions.editJersey,
     });
   }
-  if (actions.openUnavailability) itemActions.push({ key: 'unavailability', label: '결장 기간 등록', onSelect: actions.openUnavailability });
+  if (actions.openUnavailability) itemActions.push({ key: 'unavailability', label: '결장 기간 등록', description: '이 기간 모든 경기와 팀 활동에 불참', onSelect: actions.openUnavailability });
   if (actions.canManageMembers && member.canChangeRole && member.role === 'member') {
     itemActions.push({ key: 'promote', label: '매니저로 지정', description: '매니저 권한이 생겨요', disabledReason: actions.promoteDisabledReason, onSelect: actions.promote });
   }
@@ -1640,7 +1674,8 @@ function toMemberModel(
     roleTone: member.role === 'owner' ? 'owner' : role === '매니저' ? 'manager' : undefined,
     // 등번호가 있으면 가입일과 함께 보여준다 — 라인업을 짤 때 누가 몇 번인지 여기서
     // 바로 확인할 수 있어야 팀원 화면과 라인업 화면이 따로 놀지 않는다.
-    meta: hasJersey ? `${member.jerseyNumber}번 · 가입 ${formatDate(member.joinedAt)}` : `가입 ${formatDate(member.joinedAt)}`,
+    meta: `${hasJersey ? `${member.jerseyNumber}번 · ` : ''}${absence ? (absentNow ? `${shortKstDate(Date.parse(absence.endsAt) - 1)}까지 결장` : `${shortKstDate(Date.parse(absence.startsAt))}부터 결장 예정`) : `가입 ${formatDate(member.joinedAt)}`}`,
+    absentNow,
     jerseyNumber: member.jerseyNumber ?? null,
     profileHref: `/users/${member.userId}`,
     actions: itemActions,

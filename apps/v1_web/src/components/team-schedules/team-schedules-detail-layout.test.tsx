@@ -23,7 +23,7 @@ function detailModel(): ScheduleDetailViewModel {
     attendance: {
       visible: true, myStatus: 'GOING', waitlistPosition: null,
       counts: { going: 1, waitlisted: 0 }, deadlineLabel: null, deadlinePassed: false,
-      disabled: false, disabledReason: null, pending: false, error: null,
+      disabled: false, disabledReason: null, absenceNotice: null, goingBlocked: false, pending: false, error: null,
       onSetStatus: () => undefined, friendlyMatch: false,
     },
     attendees: {

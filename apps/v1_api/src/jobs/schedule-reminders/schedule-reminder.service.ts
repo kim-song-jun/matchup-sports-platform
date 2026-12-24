@@ -1,8 +1,8 @@
 import { Prisma } from '@prisma/client';
 import type { GameOperationClaim, GameOperationHandler } from '../v1-game-operations-worker.service';
-import { formatKstMonthDayTime } from '../../common/kst-datetime';
+import { formatKstMonthDayTime, KST_OFFSET_MS } from '../../common/kst-datetime';
 import { nightPushAllowed } from '../../common/quiet-hours';
-import { NotificationsService, notificationCopyFor, type NotificationEventType } from '../../notifications/notifications.service';
+import { NotificationsService, notificationCopyFor, notificationPersonName, type NotificationEventType } from '../../notifications/notifications.service';
 import { WebPushService } from '../../notifications/web-push.service';
 import { isScheduleOutsideLiveCompetition } from '../../common/competition/competition-visibility';
 import { SCHEDULE_CHANGE_UNSENT_STATUSES } from '../../team-schedules/team-schedules.service';
@@ -71,6 +71,16 @@ type ReminderEvent = {
   title: string;
   body: string;
 };
+
+/** 결장 기간은 KST 날짜 단위이고 끝 시각은 마지막 날 다음 0시다. */
+function absencePeriodText(startsAt: Date, endsAt: Date): string {
+  const day = (at: number) => {
+    const kst = new Date(at + KST_OFFSET_MS);
+    return `${kst.getUTCMonth() + 1}/${kst.getUTCDate()}`;
+  };
+  const [first, last] = [day(startsAt.getTime()), day(endsAt.getTime() - 1)];
+  return first === last ? first : `${first} ~ ${last}`;
+}
 
 /** 문구·딥링크는 NotificationsService 의 표(notificationCopyFor)가 단일 소스다 — 여기서 복사하지 않는다. */
 function scheduleNotice(type: NotificationEventType, teamId: string, scheduleId: string, vars?: Parameters<typeof notificationCopyFor>[3]): ReminderEvent {
@@ -300,6 +310,72 @@ export class ScheduleReminderService {
     const excluded = new Set([actorUserId, ...declined.map((row) => row.userId)]);
     return [...new Set([...members, ...activeGuests.map((guest) => guest.id)])].filter((userId) => !excluded.has(userId));
   }
+
+  /**
+   * 결장 등록 알림. 참석으로 답한 일정이 불참으로 바뀌었으면 본인에게 한 번, 그 기간의 매치에 이미 낸 참석명단에
+   * 그 선수가 있으면 팀장·매니저에게 한 번 — 낸 명단은 자동으로 고치지 않는다(2026-12-24 사용자 확정).
+   */
+  readonly absenceRegisteredNotificationHandler: GameOperationHandler = async (claim, tx) => {
+    const { unavailabilityId, goingChanged } = claim.payload as { unavailabilityId: string; goingChanged: number };
+    const absence = await tx.v1TeamMemberUnavailability.findUnique({
+      where: { id: unavailabilityId },
+      select: {
+        teamId: true, userId: true, startsAt: true, endsAt: true, revokedAt: true,
+        team: { select: { name: true } },
+        user: { select: { profile: { select: { nickname: true, displayName: true } } } },
+      },
+    });
+    if (absence === null || absence.revokedAt !== null) return;
+    const { teamId, userId } = absence;
+    const vars = { team: absence.team.name, when: absencePeriodText(absence.startsAt, absence.endsAt) };
+    const now = new Date();
+    const push = nightPushAllowed(now, absence.startsAt);
+
+    if (goingChanged > 0) {
+      const copy = notificationCopyFor('team_absence_attendance_changed', 'team', teamId, { ...vars, count: String(goingChanged) });
+      await this.deliverDurableReminder(
+        tx, claim, [userId],
+        { targetId: teamId, deepLink: `/teams/${teamId}/schedules`, title: copy.title, body: copy.defaultBody },
+        push,
+      );
+    }
+
+    const matches = await tx.v1TeamMatch.findMany({
+      where: {
+        OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }],
+        status: 'matched', deletedAt: null, leagueId: null, tournamentId: null,
+        startAt: { gte: absence.startsAt > now ? absence.startsAt : now, lt: absence.endsAt },
+      },
+      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        game: { select: { sides: { where: { teamId }, select: { id: true } }, lineups: { where: { invalidatedAt: null }, orderBy: { revision: 'desc' }, select: { id: true, sideId: true, state: true } } } },
+      },
+    });
+    const submitted = matches.flatMap((match) => {
+      const side = match.game?.sides[0];
+      const lineup = match.game?.lineups.find((row) => row.sideId === side?.id);
+      return lineup === undefined || lineup.state === 'DRAFT' ? [] : [{ matchId: match.id, lineupId: lineup.id }];
+    });
+    if (submitted.length === 0) return;
+    const listed = await tx.v1GameParticipant.findMany({
+      where: { userId, lineupId: { in: submitted.map((row) => row.lineupId) } },
+      select: { lineupId: true },
+    });
+    const listedIds = new Set(listed.map((row) => row.lineupId));
+    const affected = submitted.filter((row) => listedIds.has(row.lineupId));
+    if (affected.length === 0) return;
+    const managers = (await this.activeManagerIds(tx, teamId)).filter((id) => id !== userId);
+    if (managers.length === 0) return;
+    const copy = notificationCopyFor('team_absence_lineup_notice', 'team', teamId, {
+      ...vars, name: notificationPersonName(absence.user.profile), count: String(affected.length),
+    });
+    await this.deliverDurableReminder(
+      tx, claim, managers,
+      { targetId: teamId, deepLink: `/team-matches/${affected[0].matchId}/lineup`, title: copy.title, body: copy.defaultBody },
+      push,
+    );
+  };
 
   private async deliverScheduleNotice(
     tx: Prisma.TransactionClient,

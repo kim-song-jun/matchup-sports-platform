@@ -257,6 +257,7 @@ export function AdminRegistrationGameRosters({
           teamId={data.teamId}
           userId={sheetPlayer.userId}
           displayName={rosterPersonLabel(sheetPlayer)}
+          showScheduleCounts={false}
           onClose={() => setSheetOpen(false)}
         />
       ) : null}

@@ -49,6 +49,8 @@ function buildModel(
       deadlinePassed: false,
       disabled: true,
       disabledReason: null,
+      absenceNotice: null,
+      goingBlocked: false,
       pending: false,
       error: null,
       onSetStatus: () => undefined,
@@ -116,6 +118,16 @@ describe('일정 상세 — 완료 처리 버튼', () => {
     const button = screen.getByRole('button', { name: '완료 처리' });
     expect(button).not.toBeDisabled();
     expect(screen.queryByText('경기가 끝난 뒤에 완료 처리할 수 있어요.')).not.toBeInTheDocument();
+  });
+});
+
+describe('일정 상세 — 결장 기간', () => {
+  it('자동 불참 안내를 보여 주고, 경기 일정이면 참석 버튼만 막는다', () => {
+    const model = buildModel({}, {}, { visible: true, disabled: false, myStatus: 'NOT_GOING', absenceNotice: '결장 기간(12/20 ~ 1/5)이라 자동으로 불참이 됐어요.', goingBlocked: true });
+    renderPage(<ScheduleDetailPageView model={model} />);
+    expect(screen.getByText(/자동으로 불참이 됐어요/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '참석' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '불참' })).toBeEnabled();
   });
 });
 

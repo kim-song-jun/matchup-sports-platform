@@ -535,7 +535,7 @@ export class TeamSchedulesService {
     const schedule = await this.prisma.v1TeamSchedule.findFirst({
       where: { id: scheduleId, teamId, AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])] },
       include: {
-        attendance: { where: ANSWERED_ATTENDANCE },
+        attendance: { where: ANSWERED_ATTENDANCE, include: { absence: { select: { startsAt: true, endsAt: true } } } },
         internalMatch: { select: { id: true } },
         guestRecruitment: { include: { applications: { select: { state: true } } } },
       },
@@ -585,6 +585,8 @@ export class TeamSchedulesService {
               profileImageUrl: membership.user.profile?.profileImageUrl ?? null,
               status: row?.status ?? ('NO_RESPONSE' as const),
               waitlistPosition: row?.waitlistPosition ?? null,
+              // 결장 기간이라 자동으로 불참이 된 사람.
+              absent: row?.source === V1AttendanceSource.ABSENCE,
               // 팀장·매니저가 대신 정한 응답과 그 버전 — 다시 바꿀 수 있는 사람에게만 알린다.
               ...(isOperator ? { proxied: row?.source === V1AttendanceSource.MANAGER, version: row?.version ?? 0 } : {}),
             };
@@ -621,7 +623,13 @@ export class TeamSchedulesService {
             }
           : null,
       myAttendance: myAttendance
-        ? { status: myAttendance.status, version: myAttendance.version, waitlistPosition: myAttendance.waitlistPosition }
+        ? {
+            status: myAttendance.status,
+            version: myAttendance.version,
+            waitlistPosition: myAttendance.waitlistPosition,
+            // 자동 불참이거나, 결장 중인데 이 일정만 참석으로 바꿨을 때만 — 스스로 불참한 응답에는 붙이지 않는다.
+            absence: myAttendance.source === V1AttendanceSource.ABSENCE || myAttendance.status !== 'NOT_GOING' ? myAttendance.absence : null,
+          }
         : null,
       attendees,
     };

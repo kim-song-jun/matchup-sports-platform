@@ -79,6 +79,7 @@ export const v1Keys = {
   teamMemberUnavailability: (teamId: string, userId: string) =>
     [...v1Keys.team(teamId), 'members', userId, 'unavailability'] as const,
   teamUnavailabilityAll: (teamId: string) => [...v1Keys.team(teamId), 'unavailability'] as const,
+  teamUpcomingUnavailability: (teamId: string) => [...v1Keys.teamUnavailabilityAll(teamId), 'upcoming'] as const,
   teamUnavailability: (teamId: string, activeAt: string) => [...v1Keys.teamUnavailabilityAll(teamId), activeAt] as const,
   /** 어드민 참가 신청 펼침 표 — 조정 쪽에선 신청 id 를 모르므로 이 접두사로 통째 무효화한다. */
   adminGameRostersAll: () => [...v1Keys.all, 'admin', 'game-rosters'] as const,

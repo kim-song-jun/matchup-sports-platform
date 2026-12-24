@@ -90,6 +90,17 @@ The literal contract text at [`global-contract.md`](../global-contract.md#frozen
 
 **Answer on behalf — `PUT .../attendance/:userId` (owner/manager).** `SetProxyAttendanceDto.status` accepts `GOING | NOT_GOING | NO_RESPONSE`; `NO_RESPONSE` deletes the row (`version: 0`, a freed slot promotes the first waitlisted member). `V1ScheduleAttendance.source` records who decided: `SELF` (default, also every row before 2026-12-24) or `MANAGER`. A manager may write only when the member has no answer or the current one is `MANAGER`; otherwise `409 PROXY_ATTENDANCE_ALREADY_ANSWERED`. When the member answers through `/me`, the row becomes `SELF` and only the member can change it. Calling the route on oneself is a normal own answer (`NO_RESPONSE` → `409 ATTENDANCE_STATUS_NOT_ALLOWED`). The RSVP deadline and capacity rules are the same as for `/me`. For owners/managers each `attendees[]` item of the detail carries `proxied` and `version`; other members do not get them.
 
+### 결장 기간 자동 불참 (2026-12-24)
+
+팀원에게 결장 기간(`POST /teams/:teamId/members/:userId/unavailability`)이 걸리면, 그 기간 `[startsAt, endsAt)` 에 시작하는 예정 일정의 응답이 실제로 `NOT_GOING` 으로 바뀐다. 행은 `source: ABSENCE` 와 `absence_id`, 돌아갈 원래 응답(`before_absence_status/source`)을 갖는다.
+
+- **언제**: 등록·취소 요청 안에서 바로, 그 뒤에 생기거나 시각이 옮겨진 일정은 워커의 `ABSENCE_ATTENDANCE_SCAN`(1분)이 맞춘다. 규칙은 `absence-attendance.ts` 한 곳이고 몇 번을 돌려도 같다.
+- **빼는 것**: 이미 시작한 일정, 팀을 이미 짠 자체전, 일반 팀원에게 비공개(`PRIVATE`)인 일정.
+- **되돌리기**: 결장을 취소하거나 일정이 기간 밖으로 가면 원래 응답(없었으면 미응답)으로 돌아간다. 참석이었는데 정원이 찼으면 대기 맨 뒤다. 다른 결장 기간이 아직 덮으면 계속 불참이다.
+- **본인 응답**: 훈련·이벤트·자체전은 본인이 `PUT .../attendance/me` 로 그 일정만 바꿀 수 있고, 이후 맞춤·취소에도 그대로 남는다. `type: MATCH` 일정의 `GOING` 은 `409 ATTENDANCE_ABSENT_MATCH`.
+- **대신 응답**: 결장 중인 팀원은 `409 PROXY_ATTENDANCE_ABSENT`.
+- **상세 응답**: `myAttendance.absence: { startsAt, endsAt } | null`(자동 불참이거나 이 일정만 참석으로 바꿨을 때), `attendees[].absent: boolean`.
+
 ### 2. Reminders are automatic only — no manual trigger route
 
 The earlier `POST .../reminders { kind }` route (and `TriggerReminderDto`) was removed: its business key was the same as the automatic reminder's, so a manual call for the same deadline created nothing and only returned the existing row's status, and the web client discarded that answer. Reminder delivery is described in "Automatic reminders and the time-change notice" above.

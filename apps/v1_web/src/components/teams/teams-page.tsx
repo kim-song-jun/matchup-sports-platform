@@ -1620,6 +1620,8 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
         ) : null}
         {!canManageMembers || model.activeTab === 'members' ? (
           <TeamMembersSection members={model.members} loading={model.membersLoading} searchQuery={searchQuery} onSearchQueryChange={onSearchQueryChange} />
+        ) : model.activeTab === 'absent' ? (
+          model.absence
         ) : model.activeTab === 'requests' ? (
           <JoinRequestSection model={model} />
         ) : null}

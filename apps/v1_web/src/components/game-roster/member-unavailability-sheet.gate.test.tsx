@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
+import { pickPeriod } from '@/test/pick-period';
 import { MemberUnavailabilitySheet } from './member-unavailability-sheet';
 
 vi.mock('next/navigation', () => ({
@@ -36,7 +37,10 @@ const WRITES = [
     fallback: '결장 기간을 등록하지 못했어요. 잠시 후 다시 시도해 주세요.',
     reject: (respond: () => Response) => http.post(REGISTER, respond),
     act: async () => {
-      fireEvent.click(await screen.findByRole('button', { name: '결장 등록' }));
+      await screen.findByRole('button', { name: '결장 등록' });
+      const [today] = new Date(Date.now() + 9 * 3_600_000).toISOString().split('T');
+      pickPeriod(screen, '결장 기간', [today, today]);
+      fireEvent.click(screen.getByRole('button', { name: '결장 등록' }));
     },
     kept: () => expect(screen.getByRole('button', { name: '결장 등록' })).toBeEnabled(),
   },
@@ -58,7 +62,10 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   mock = createV1GameRosterMswHandlers();
   mock.markUnavailable(kim.userId, '2099-01-01T00:00:00.000Z', '2099-01-08T00:00:00.000Z', 'INJURY');
-  server = setupServer(...mock.handlers, http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })));
+  server = setupServer(
+    ...mock.handlers,
+    http.get('*/api/v1/teams/:id/schedules', () => HttpResponse.json({ status: 'success', data: { items: [], nextCursor: null }, timestamp: '2026-10-01T00:00:00.000Z' })),
+    http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })));
   server.listen({ onUnhandledRequest: 'error' });
 });
 

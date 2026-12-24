@@ -22,7 +22,6 @@ import {
   initialRecruitmentSelection,
   isPeriodDateSelectable,
   pickPeriodDate,
-  periodDays,
   recruitmentAgeLabel,
   recruitmentDaysLeft,
   recruitmentRowSub,
@@ -36,6 +35,7 @@ import {
   TeamRecruitmentSheetHost,
   toggleRecruitmentPosition,
 } from './team-recruitment-sheet';
+import { periodDays } from '@/components/v1-ui/period-field';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
 

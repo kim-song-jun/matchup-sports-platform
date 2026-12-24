@@ -10,6 +10,7 @@ import { LINEUP_INCLUDED_NOTIFICATION_TYPE } from '../../team-matches/team-match
 import { SCHEDULE_CHANGED_NOTIFICATION_TYPE, SCHEDULE_CREATED_NOTIFICATION_TYPE } from '../../team-schedules/team-schedules.service';
 import { WITHDRAWAL_FINALIZATION_REPORT_TYPE } from '../../users/withdrawal-finalization-report';
 import { EMAIL_DELIVERY_FAILED_TYPE } from '../../verification/email/email-delivery-failure';
+import { ABSENCE_ATTENDANCE_SCAN_TYPE } from '../absence-attendance/absence-attendance-scan.service';
 import { DAILY_METRICS_ROLLUP_SCAN_TYPE } from '../daily-metrics/daily-metrics-rollup.service';
 import { IDENTITY_LINK_EXPIRY_TYPE } from '../identity-link/identity-link-expiry.service';
 import { INDEXNOW_SUBMIT_SCAN_TYPE } from '../indexnow/indexnow-submit.service';
@@ -46,6 +47,7 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   LINEUP_REMINDER_SCAN_TYPE,
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
   TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE,
+  ABSENCE_ATTENDANCE_SCAN_TYPE,
   TEAM_RECRUITMENT_SCAN_TYPE,
   LOGIN_SECURITY_RETENTION_SCAN_TYPE,
   INDEXNOW_SUBMIT_SCAN_TYPE,

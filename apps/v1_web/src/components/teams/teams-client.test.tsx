@@ -55,6 +55,7 @@ const teamApiMocks = vi.hoisted(() => ({
 // 결장 기간(Task 179 팀 C) — 팀원 본인 안내가 읽는 조회만 갈아 끼운다. 나머지 명단 훅은 실제 것.
 const rosterMocks = vi.hoisted(() => ({
   useV1MemberUnavailability: vi.fn((): { data: unknown; isError: boolean } => ({ data: undefined, isError: false })),
+  useV1TeamUpcomingUnavailability: vi.fn((): { data: unknown } => ({ data: undefined })),
 }));
 
 vi.mock('@/hooks/use-v1-game-roster', async (importOriginal) => ({
@@ -1965,14 +1966,22 @@ describe('TeamMembersPageClient — 결장 기간(Task 179 팀 C)', () => {
 
   it('팀장은 다른 멤버 행에서 결장 기간 시트를 연다 — 본인 행에는 없다(본인 등록 없음)', async () => {
     setup('owner');
+    rosterMocks.useV1TeamUpcomingUnavailability.mockReturnValue({
+      data: { items: [{ id: 'u-1', userId: 'nobody', startsAt: '2020-01-01T15:00:00.000Z', endsAt: '2099-01-05T15:00:00.000Z', reason: null, actorRole: 'TEAM_MANAGER' }] },
+    });
     render(<TeamMembersPageClient teamId="team-1" />);
 
     const own = openSheetOf('김도윤');
-    expect(within(own).queryByRole('button', { name: '결장 기간 등록' })).toBeNull();
+    expect(within(own).queryByRole('button', { name: /^결장 기간 등록/ })).toBeNull();
     fireEvent.click(within(own).getByRole('button', { name: '닫기' }));
 
-    fireEvent.click(within(openSheetOf('박서준')).getByRole('button', { name: '결장 기간 등록' }));
-    expect(await screen.findByRole('dialog', { name: '결장 기간 · 박서준' })).toBeInTheDocument();
+    fireEvent.click(within(openSheetOf('박서준')).getByRole('button', { name: /^결장 기간 등록/ }));
+    expect(await screen.findByRole('dialog', { name: /^결장 기간 등록/ })).toBeInTheDocument();
+    // 고른 멤버가 채워져 있고, 본인은 고를 수 없다.
+    expect(screen.getByRole('combobox', { name: '멤버' })).toHaveDisplayValue('박서준');
+    expect(screen.queryByRole('option', { name: '김도윤' })).toBeNull();
+    // 결장 탭은 팀장·매니저에게만 있다.
+    expect(screen.getByRole('tab', { name: /^결장/, hidden: true })).toBeInTheDocument();
   });
 
   it('팀원은 결장 기간을 등록할 수 없고, 자기 결장 기간만 안내로 본다', () => {
@@ -2014,7 +2023,7 @@ describe('TeamMembersPageClient — 결장 기간(Task 179 팀 C)', () => {
     // 취소된 기간은 빠지고 살아 있는 기간만, 사유와 함께 보인다.
     expect(screen.getByText(/^내 결장 기간: 10\/3 \(.\)~10\/12 \(.\)\(부상\)\. /)).toBeInTheDocument();
     expect(screen.queryByText(/개인 사정/)).toBeNull();
-    expect(within(openSheetOf('김도윤')).queryByRole('button', { name: '결장 기간 등록' })).toBeNull();
+    expect(within(openSheetOf('김도윤')).queryByRole('button', { name: /^결장 기간 등록/ })).toBeNull();
   });
 });
 

@@ -186,7 +186,7 @@ export function TeamMatchLineupPageClient({ teamMatchId }: { teamMatchId: string
   const editable = Boolean(phase?.editable) && isOnline;
   // 첫 기록 뒤: 편집은 닫히고 늦게 온 선수 추가만 열린다(H5 결정 A).
   const addOnly = !matchCancelled && lineupQuery.data?.lateAdditionAllowed === true && !phase?.editable && isOnline;
-  // 친선 참석명단은 결장 기간으로 자동으로 빼지 않는다(제출하는 명단이다) — 고를 때 보이게만 한다(Task 179).
+  // 이미 낸 친선 참석명단은 결장 기간으로 자동으로 고치지 않는다(기본 명단에서만 빠진다) — 고를 때 보이게만 한다(Task 179).
   const kickoffIso = kickoffAt && Number.isFinite(Date.parse(kickoffAt)) ? new Date(kickoffAt).toISOString() : null;
   const unavailabilityQuery = useV1TeamUnavailability(ownTeamId, kickoffIso, {
     enabled: !isCompetition && phase?.editable === true,

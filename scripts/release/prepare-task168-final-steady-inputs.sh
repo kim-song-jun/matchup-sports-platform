@@ -88,7 +88,9 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-24: additive place_* nullable columns on V1TeamSchedule and V1TeamInternalMatch (20261224000000_v1_schedule_place); M11 remains unchanged.
 # 2026-12-24: additive place_* nullable columns on V1TeamProfile (20261224120000_v1_team_home_place); M11 remains unchanged.
 # 2026-12-24: additive V1ScheduleAttendance.source (V1AttendanceSource) (20261224180000_v1_attendance_source); M11 remains unchanged.
-[[ ( "$schema_sha" == e4c1bf017271f91baa5f9c9117e74d54e062be94092533f30ff3a2dfcbe58dab \
+# 2026-12-24: additive V1ScheduleAttendance.absenceId + before_absence_* and V1AttendanceSource value ABSENCE (20261224190000_v1_attendance_absence); M11 remains unchanged.
+[[ ( "$schema_sha" == 0958e9ed6482de217485d16fcce921407722b82e06cde6b25507de68eb336dc2 \
+  || "$schema_sha" == e4c1bf017271f91baa5f9c9117e74d54e062be94092533f30ff3a2dfcbe58dab \
   || "$schema_sha" == 4b573ef00caa9a14139c38d1b89a7ad40d41ee9d11eae5c1e76f5c9ce834d106 \
   || "$schema_sha" == 75826363317ca8a92a9c50c679df52748d529073b5ce6473fc0cd4a27d5a6dbf \
   || "$schema_sha" == b7a2b79a72cbff6e7e2f956b619a38be93368e14667e26464c2155ccaebe5069 \

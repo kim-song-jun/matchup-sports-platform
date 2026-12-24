@@ -18,7 +18,7 @@
 | DELETE | `/teams/:teamId/internal-matches/:matchId` | 팀장·매니저 | 경기와 기록을 지운다(복구 없음). 투표로 연 경기의 팀 일정이 아직 열려 있으면 지우지 않고 취소(`CANCELLED`)로 바꿔 팀원에게 취소 알림을 보낸다(응답은 일정에 남는다). 이미 끝난 일정은 함께 지운다. |
 
 ## 규칙
-- **상태**: 목록·상세의 `status` 는 `voting`(참석 투표 중, 편성 없음)·`formed`(편성 확정)이다. 투표 없이 바로 짠 경기와 기존 경기는 `formed`·`scheduleId: null`·`vote: null` 이다.
+- **상태**: 목록·상세의 `status` 는 `voting`(참석 투표 중, 편성 없음)·`formed`(편성 확정)이다. 투표 없이 바로 짠 경기는 `formed`·`vote: null` 이고 팀 일정의 `scheduleId` 가 있다. 일정 없이 만들어진 옛 경기만 `scheduleId: null` 이다.
 - **투표 현황** `vote`: `{ scheduleId, rsvpDeadlineAt, closed, counts{going,notGoing,noResponse}, myStatus, myVersion, attendees }`. `attendees`(이름+응답, 응답 시각 없음)는 팀장·매니저에게만 오고 일반 팀원에게는 `null` 이다. 참석·불참만 응답으로 세고 미정 등은 미응답으로 센다. 목록 항목에는 투표 중인 경기만 `vote`(명단 없이)가 붙는다.
 - **내 응답**은 일정 API `PUT /teams/:teamId/schedules/:scheduleId/attendance/me`(`expectedVersion` = `myVersion`)로 보낸다. 마감이 지났거나 팀을 짜서 닫히면 409 `RSVP_DEADLINE_PASSED` 다.
 - 투표 중에는 결과를 기록할 수 없다(409 `INTERNAL_MATCH_NOT_FORMED`). 연결된 일정은 일정 화면에서 수정·취소할 수 없다(409 `SCHEDULE_MANAGED_BY_INTERNAL_MATCH`) — 시각·마감은 팀 내 경기의 `PATCH …/vote` 로 고치고, 없애려면 경기를 지운다.

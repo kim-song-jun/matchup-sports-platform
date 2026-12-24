@@ -87,7 +87,8 @@ export type TeamCalendarInternalEntry = EntryBase & {
 export type TeamCalendarEntry = TeamCalendarScheduleEntry | TeamCalendarGameEntry | TeamCalendarInternalEntry;
 
 /** 팀 일정 한 줄의 종류. MATCH 일정은 이어진 경기로 리그·대회·친선을 가른다. */
-export function scheduleCalendarKind(schedule: Pick<V1TeamScheduleListItem, 'type' | 'linkedMatch'>): TeamCalendarKind {
+export function scheduleCalendarKind(schedule: Pick<V1TeamScheduleListItem, 'type' | 'linkedMatch' | 'internalMatchId'>): TeamCalendarKind {
+  if (schedule.internalMatchId) return 'INTERNAL';
   if (schedule.type === 'TRAINING') return 'TRAINING';
   if (schedule.type === 'EVENT') return 'EVENT';
   return schedule.linkedMatch ? scheduleLinkedMatchKind(schedule.linkedMatch) : 'FRIENDLY';

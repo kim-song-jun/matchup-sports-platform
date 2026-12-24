@@ -204,6 +204,13 @@ export async function enqueueScheduleChangedNotice(
   });
 }
 
+/** 팀 내 경기가 만든 일정은 저장 종류가 EVENT 라, 「이벤트」에서는 빼고 「자체전」으로 고른다. */
+function scheduleTypeWhere(type: V1ScheduleType | 'INTERNAL' | undefined): Prisma.V1TeamScheduleWhereInput {
+  if (type === undefined) return {};
+  if (type === 'INTERNAL') return { internalMatch: { isNot: null } };
+  return { type, ...(type === V1ScheduleType.EVENT ? { internalMatch: { is: null } } : {}) };
+}
+
 type LinkedMatch = { teamMatchId: string; tournamentId: string | null; leagueId: string | null };
 type MatchProjection = { linkedMatch: LinkedMatch; confirmed: boolean };
 
@@ -438,7 +445,7 @@ export class TeamSchedulesService {
       ],
       teamId,
       visibility: isMember ? undefined : V1ScheduleVisibility.PUBLIC,
-      ...(query.type ? { type: query.type } : {}),
+      ...scheduleTypeWhere(query.type),
       ...(query.state ? { state: query.state } : {}),
       ...(query.from || query.to
         ? {
@@ -452,7 +459,7 @@ export class TeamSchedulesService {
 
     const rows = await this.prisma.v1TeamSchedule.findMany({
       where,
-      include: { attendance: { select: { status: true, userId: true } } },
+      include: { attendance: { select: { status: true, userId: true } }, internalMatch: { select: { id: true } } },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -493,6 +500,7 @@ export class TeamSchedulesService {
       where: { id: scheduleId, teamId, AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])] },
       include: {
         attendance: true,
+        internalMatch: { select: { id: true } },
         guestRecruitment: { include: { applications: { select: { state: true } } } },
       },
     });
@@ -628,7 +636,7 @@ export class TeamSchedulesService {
           where: { ...where, state: group.state, ...(group.ended === undefined ? {} : { endAt: group.ended ? { lte: now } : { gt: now } }) },
           // Full attendance list (not filtered to the caller) — toSummary()'s goingCount/
           // waitlistedCount must reflect the schedule's real totals, not just the caller's own row.
-          include: { attendance: { select: { userId: true, status: true } } },
+          include: { attendance: { select: { userId: true, status: true } }, internalMatch: { select: { id: true } } },
           orderBy: [{ startAt: group.order }, { id: group.order }],
           take: remaining,
           ...(cursorId !== null && group.key === cursorKey ? { cursor: { id: cursorId }, skip: 1 } : {}),
@@ -1108,6 +1116,7 @@ export class TeamSchedulesService {
       placeProvider: string | null;
       placeProviderId: string | null;
       attendance?: Array<{ status: string; userId: string }>;
+      internalMatch?: { id: string } | null;
     },
     matchProjectionByTeamMatchId: Map<string, MatchProjection> = new Map(),
     // 정원 산정 일원화 (M-F-team-schedule-attendance-orphan-cleanup fix): 팀을 나가거나
@@ -1133,6 +1142,7 @@ export class TeamSchedulesService {
       state: row.state,
       version: row.version,
       teamMatchId: row.teamMatchId,
+      internalMatchId: row.internalMatch?.id ?? null,
       place: toPlaceView(row),
       linkedMatch:
         row.type === V1ScheduleType.MATCH && row.teamMatchId
@@ -1172,6 +1182,7 @@ export class TeamSchedulesService {
       placeLongitude: number | null;
       placeProvider: string | null;
       placeProviderId: string | null;
+      internalMatch?: { id: string } | null;
     },
     matchConfirmed: boolean | null = null,
   ) {
@@ -1189,6 +1200,7 @@ export class TeamSchedulesService {
       state: row.state,
       version: row.version,
       teamMatchId: row.teamMatchId,
+      internalMatchId: row.internalMatch?.id ?? null,
       place: toPlaceView(row),
       matchConfirmed: row.type === V1ScheduleType.MATCH && row.teamMatchId ? matchConfirmed : null,
     };

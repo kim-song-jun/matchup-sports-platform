@@ -68,6 +68,28 @@ describe('TeamSchedulesService.list — myAttendanceStatus', () => {
   });
 });
 
+describe('TeamSchedulesService.list — 자체전 종류', () => {
+  it('picks schedules made by an internal match, leaves them out of 이벤트, and returns the match id', async () => {
+    const findMany = jest.fn().mockResolvedValue([{ ...row('im', []), type: V1ScheduleType.EVENT, internalMatch: { id: 'im-1' } }]);
+    const prisma = {
+      v1Team: { findFirst: jest.fn().mockResolvedValue({ id: 'team-1' }) },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamSchedule: { findMany },
+      v1TeamMembership: { findFirst: jest.fn().mockResolvedValue({ id: 'm' }), findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const module = await Test.createTestingModule({ providers: [TeamSchedulesService, { provide: PrismaService, useValue: prisma }] }).compile();
+    const service = module.get(TeamSchedulesService);
+
+    const page = await service.list(member, 'team-1', { type: 'INTERNAL' });
+    await service.list(member, 'team-1', { type: V1ScheduleType.EVENT });
+
+    expect(page.items[0].internalMatchId).toBe('im-1');
+    expect(findMany.mock.calls[0][0].where).toMatchObject({ internalMatch: { isNot: null } });
+    expect(findMany.mock.calls[0][0].where.type).toBeUndefined();
+    expect(findMany.mock.calls[1][0].where).toMatchObject({ type: 'EVENT', internalMatch: { is: null } });
+  });
+});
+
 describe('TeamSchedulesService — 비공개(PRIVATE) 일정', () => {
   async function privateSetup(role: 'member' | 'manager') {
     const rows = [{ ...row('private-1', []), visibility: V1ScheduleVisibility.PRIVATE }];

@@ -14,10 +14,10 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1TeamDetail: () => ({ data: { teamId: 'fixture-team', name: '합성 일정 팀', viewer: { role: state.role } } }),
-  useV1TeamSchedules: (teamId: string, filters: { type?: string; state?: string }) => {
+  useV1TeamScheduleList: (teamId: string, filters: { type?: string; state?: string }) => {
     state.query(teamId, filters);
-    return { data: { items: state.items.filter((item) => (!filters.type || item.type === filters.type)
-      && (!filters.state || item.state === filters.state)) },
+    return { data: { pages: [{ items: state.items.filter((item) => (!filters.type || item.type === filters.type)
+      && (!filters.state || item.state === filters.state)) }] },
       isLoading: state.loading, isError: state.error, refetch: state.refetch };
   },
 }));
@@ -57,7 +57,8 @@ describe('#1547 빈 일정의 조회 범위', () => {
     expect(screen.queryByText(/첫 일정을/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '8일' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryAllByRole('link', { name: '일정 만들기' }).length > 0).toBe(role !== 'member');
-    expect(state.query).toHaveBeenLastCalledWith('fixture-team', { limit: 100 });
+    // 10월 달력에 보이는 첫날(9/27)부터 마지막 날(11/7)까지만 읽는다.
+    expect(state.query).toHaveBeenLastCalledWith('fixture-team', { from: '2026-09-26T15:00:00.000Z', to: '2026-11-07T14:59:59.000Z', limit: 100 });
   });
 
   it.each(['owner', 'manager', 'member'])('%s의 필터 없는 전체0은 원래 등록 안내를 유지한다', (role) => {
@@ -94,9 +95,12 @@ describe('#1547 빈 일정의 조회 범위', () => {
     expect(screen.queryByText('선택한 날짜에 일정이 없어요')).not.toBeInTheDocument();
   });
 
-  it.each(['이벤트', '완료'])('%s 조건의 결과0을 최초 등록 상태로 오해시키지 않는다', (label) => {
-    page(); fireEvent.click(screen.getByRole('button', { name: label }));
-    expect(screen.getByText('조건에 맞는 일정이 없어요')).toBeInTheDocument();
+  it.each(['이벤트', '완료'])('%s 조건의 결과0을 최초 등록 상태로 오해시키지 않는다', async (label) => {
+    page();
+    fireEvent.click(screen.getByRole('button', { name: '필터' }));
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    fireEvent.click(screen.getByRole('button', { name: '적용하기' }));
+    expect(await screen.findByText('조건에 맞는 일정이 없어요')).toBeInTheDocument();
     expect(screen.getByText('종류·상태 필터를 바꿔서 다시 확인해 보세요.')).toBeInTheDocument();
     expect(screen.queryByText(/첫 일정을/)).not.toBeInTheDocument();
   });

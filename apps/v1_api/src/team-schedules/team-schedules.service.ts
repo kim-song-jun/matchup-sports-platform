@@ -477,14 +477,29 @@ export class TeamSchedulesService {
         : {}),
     };
 
+    // `sections`: 첫 쪽은 안 끝난 예정 전부(가까운 순) 뒤에 지난 일정(최근 순), 커서는 지난 일정만 넘긴다.
+    const sections = query.sort === 'sections';
+    const now = new Date();
+    const include = { attendance: { select: { status: true, userId: true } }, internalMatch: { select: { id: true } } } as const;
+    // shortcut: 안 끝난 예정은 100건까지. 그보다 많이 잡는 팀이 생기면 이 묶음에도 커서를 둔다.
+    const openRows = sections && !query.cursor
+      ? await this.prisma.v1TeamSchedule.findMany({
+          where: { AND: [where, { state: V1ScheduleState.SCHEDULED, endAt: { gt: now } }] },
+          include,
+          orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+          take: 100,
+        })
+      : [];
+    const order = sections ? 'desc' : 'asc';
     const rows = await this.prisma.v1TeamSchedule.findMany({
-      where,
-      include: { attendance: { select: { status: true, userId: true } }, internalMatch: { select: { id: true } } },
-      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+      where: sections ? { AND: [where, { OR: [{ state: { not: V1ScheduleState.SCHEDULED } }, { endAt: { lte: now } }] }] } : where,
+      include,
+      orderBy: [{ startAt: order }, { id: order }],
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
-    const pageItems = rows.slice(0, limit);
+    const pageRows = rows.slice(0, limit);
+    const pageItems = [...openRows, ...pageRows];
     const hasNext = rows.length > limit;
     const matchProjectionByTeamMatchId = await this.loadMatchConfirmationMap(pageItems);
     const activeMemberUserIds = await this.activeMemberUserIds(teamId);
@@ -498,7 +513,7 @@ export class TeamSchedulesService {
         ...this.toSummary(row, matchProjectionByTeamMatchId, activeMemberUserIds),
         myAttendanceStatus: viewerId ? (row.attendance.find((a) => a.userId === viewerId)?.status ?? null) : null,
       })),
-      nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null,
+      nextCursor: hasNext ? pageRows.at(-1)?.id ?? null : null,
     };
   }
 

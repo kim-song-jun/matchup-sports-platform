@@ -43,6 +43,14 @@ export class ScheduleListQueryDto {
   @IsOptional()
   @IsEnum(V1ScheduleState)
   state?: V1ScheduleState;
+
+  /**
+   * `sections` = 팀 일정 전체 보기의 순서. 첫 쪽에 아직 안 끝난 예정 전부(가까운 순)와 지난 일정 `limit` 건(최근 순)을 주고,
+   * 커서는 지난 일정만 이어 받는다. 안 보내면 시작 시각 순(팀 상세 일정 탭·캘린더).
+   */
+  @IsOptional()
+  @IsIn(['sections'])
+  sort?: 'sections';
 }
 
 // 매치 ↔ 팀일정 연동(레인 schedule): `type: MATCH`는 TeamMatchesService가 트랜잭션 안에서만 만들 수

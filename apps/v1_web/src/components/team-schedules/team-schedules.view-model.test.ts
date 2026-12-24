@@ -23,6 +23,8 @@ import {
   scheduleStateLabel,
   scheduleTypeLabel,
   toScheduleListItemModel,
+  buildScheduleSections,
+  scheduleCalendarRange,
   validateScheduleDraft,
 } from './team-schedules.view-model';
 import type { ScheduleFormDraft } from './team-schedules.types';
@@ -511,5 +513,40 @@ describe('myScheduleStateDisplay — 끝났는데 예정으로 남은 일정', (
     const past = { ...base, endAt: '2026-11-20T02:00:00.000Z' };
     expect(myScheduleStateDisplay({ ...past, state: 'COMPLETED' }, NOW).stateLabel).toBe('완료');
     expect(myScheduleStateDisplay({ ...past, state: 'CANCELLED' }, NOW).stateLabel).toBe('취소됨');
+  });
+});
+
+describe('전체 보기 묶음', () => {
+  // KST 2026-12-24 15:00
+  const now = new Date('2026-12-24T06:00:00.000Z');
+  const at = (id: string, startAt: string, endAt: string, state: 'SCHEDULED' | 'CANCELLED' | 'COMPLETED' = 'SCHEDULED') =>
+    schedule({ id, startAt, endAt, state });
+
+  it('다가오는 → 오늘·진행 중 → 지난 순이고, 지난 일정만 최근 순이다. 취소·완료는 날짜와 상관없이 지난 일정이다', () => {
+    const sections = buildScheduleSections([
+      at('old', '2026-12-01T01:00:00Z', '2026-12-01T03:00:00Z'),
+      at('ended-today', '2026-12-24T00:00:00Z', '2026-12-24T02:00:00Z'),
+      at('tonight', '2026-12-24T11:00:00Z', '2026-12-24T13:00:00Z'),
+      at('live', '2026-12-24T05:00:00Z', '2026-12-24T07:00:00Z'),
+      at('tomorrow', '2026-12-24T15:00:00Z', '2026-12-24T17:00:00Z'),
+      at('cancelled-later', '2026-12-30T01:00:00Z', '2026-12-30T03:00:00Z', 'CANCELLED'),
+      at('done-later', '2026-12-26T01:00:00Z', '2026-12-26T03:00:00Z', 'COMPLETED'),
+    ], 'team-1', now);
+
+    expect(sections.map((section) => [section.title, section.items.map((item) => item.id)])).toEqual([
+      ['다가오는 일정', ['tomorrow']],
+      ['오늘 · 진행 중', ['live', 'tonight']],
+      ['지난 일정', ['cancelled-later', 'done-later', 'ended-today', 'old']],
+    ]);
+    expect(sections[1].items[0].stateLabel).toBe('진행 중');
+    expect(sections[1].items[1].stateLabel).not.toBe('진행 중');
+  });
+
+  it('빈 묶음은 뺀다', () => {
+    expect(buildScheduleSections([], 'team-1', now)).toEqual([]);
+  });
+
+  it('달력 조회 기간은 6주 달력의 첫날 0시부터 마지막 날 끝까지다(KST)', () => {
+    expect(scheduleCalendarRange(new Date(2026, 11, 1))).toEqual({ from: '2026-11-28T15:00:00.000Z', to: '2027-01-09T14:59:59.000Z' });
   });
 });

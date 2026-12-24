@@ -14,7 +14,7 @@ import {
   useV1TeamMatch,
   useV1TeamMatchLineup,
   useV1TeamSchedule,
-  useV1TeamSchedules,
+  useV1TeamScheduleList,
   useV1UpdateTeamSchedule,
 } from '@/hooks/use-v1-api';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
@@ -59,6 +59,8 @@ import {
   attendanceLockedReason,
   attendanceStatusLabel,
   buildScheduleCalendarMonth,
+  buildScheduleSections,
+  scheduleCalendarRange,
   dateKeyOf,
   kstMonthStart,
   isDeadlinePassed,
@@ -147,25 +149,34 @@ export function TeamScheduleListPageClient({ teamId }: { teamId: string }) {
     window.history.replaceState(null, '', listPathForState(next));
   }
 
-  // 서버 캡(최대 100)을 그대로 사용 — 캘린더가 한 달 치를 필터 없이 훑어보려면
-  // 목록 API의 종류/상태 필터를 그대로 쓰되 넉넉한 limit으로 한 페이지에 담는다.
+  // 목록은 서버 순서(안 끝난 예정 전부 + 지난 일정 20건씩), 캘린더는 달력에 보이는 기간만 읽는다.
   const filters = useMemo(() => {
-    const next: Record<string, string | number> = { limit: 100 };
+    const next: Record<string, string | number> =
+      view === 'calendar' ? { ...scheduleCalendarRange(monthDate), limit: 100 } : { sort: 'sections', limit: 20 };
     if (typeFilter !== 'all') next.type = typeFilter;
     if (stateFilter !== 'all') next.state = stateFilter;
     return next;
-  }, [typeFilter, stateFilter]);
+  }, [view, monthDate, typeFilter, stateFilter]);
 
-  const query = useV1TeamSchedules(teamId, filters, { refetchOnWindowFocus: 'always' });
-  const items = query.data?.items ?? [];
+  const query = useV1TeamScheduleList(teamId, filters);
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   const canManage = isScheduleManagerRole(team.data?.viewer.role);
   const todayKey = dateKeyOf(new Date().toISOString());
   const calendar = buildScheduleCalendarMonth(items, monthDate, todayKey);
-  const listItems = items.map((item) => toScheduleListItemModel(item, teamId));
-  const visibleItems =
-    view === 'calendar' && selectedDateKey ? listItems.filter((item) => item.dateKey === selectedDateKey) : listItems;
+  const monthKey = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, '0')}`;
+  const calendarItems = items
+    .filter((item) => {
+      const dateKey = dateKeyOf(item.startAt);
+      return selectedDateKey ? dateKey === selectedDateKey : dateKey.startsWith(monthKey);
+    })
+    .map((item) => toScheduleListItemModel(item, teamId));
+  const sections = view === 'list'
+    ? buildScheduleSections(items, teamId)
+    : calendarItems.length > 0 ? [{ key: 'calendar', title: null, items: calendarItems }] : [];
   const hasSelectedDate = view === 'calendar' && selectedDateKey !== null;
   const hasQueryFilters = typeFilter !== 'all' || stateFilter !== 'all';
+  const monthStep = (step: number) => () =>
+    changeNavigation({ monthDate: new Date(draft.current.monthDate.getFullYear(), draft.current.monthDate.getMonth() + step, 1), selectedDateKey: null });
 
   const model: ScheduleListViewModel = {
     teamId,
@@ -175,25 +186,29 @@ export function TeamScheduleListPageClient({ teamId }: { teamId: string }) {
     view,
     onViewChange: (view) => changeNavigation({ view }),
     typeFilter,
-    onTypeFilterChange: (typeFilter) => changeNavigation({ typeFilter }),
     stateFilter,
-    onStateFilterChange: (stateFilter) => changeNavigation({ stateFilter }),
+    onFilterApply: (typeFilter, stateFilter) => changeNavigation({ typeFilter, stateFilter }),
     typeOptions: scheduleTypeFilterOptions(),
     stateOptions: scheduleStateFilterOptions(),
     calendar,
     selectedDateKey,
     onSelectDate: (selectedDateKey) => changeNavigation({ selectedDateKey }),
-    onPrevMonth: () => changeNavigation({ monthDate: new Date(draft.current.monthDate.getFullYear(), draft.current.monthDate.getMonth() - 1, 1) }),
-    onNextMonth: () => changeNavigation({ monthDate: new Date(draft.current.monthDate.getFullYear(), draft.current.monthDate.getMonth() + 1, 1) }),
-    items: listItems,
-    visibleItems,
+    onPrevMonth: monthStep(-1),
+    onNextMonth: monthStep(1),
+    sections,
+    hasNextPage: view === 'list' && query.hasNextPage,
+    loadMorePending: query.isFetchingNextPage,
+    loadMoreError: query.isFetchNextPageError,
+    onLoadMore: () => void query.fetchNextPage(),
     loading: query.isLoading || query.isPlaceholderData,
-    error: query.isError,
+    error: query.isError && !query.isFetchNextPageError,
     onRetry: () => void query.refetch(),
     emptyTitle: hasSelectedDate ? '선택한 날짜에 일정이 없어요'
-      : hasQueryFilters ? '조건에 맞는 일정이 없어요' : '아직 등록된 일정이 없어요',
+      : hasQueryFilters ? '조건에 맞는 일정이 없어요'
+      : view === 'calendar' ? '이 달에는 일정이 없어요' : '아직 등록된 일정이 없어요',
     emptySub: hasSelectedDate ? '다른 날짜를 선택하거나 날짜 필터를 해제해 보세요.'
       : hasQueryFilters ? '종류·상태 필터를 바꿔서 다시 확인해 보세요.'
+      : view === 'calendar' ? '다른 달을 넘겨서 확인해 보세요.'
       : canManage ? '팀원과 함께할 첫 일정을 만들어 보세요.'
       : '팀장·매니저가 일정을 등록하면 여기서 확인할 수 있어요.',
   };

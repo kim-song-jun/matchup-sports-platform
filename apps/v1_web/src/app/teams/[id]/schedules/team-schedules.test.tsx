@@ -15,7 +15,7 @@ import TeamScheduleEditPage from './[scheduleId]/edit/page';
 
 const scheduleApiMocks = vi.hoisted(() => ({
   useV1TeamDetail: vi.fn(),
-  useV1TeamSchedules: vi.fn(),
+  useV1TeamScheduleList: vi.fn(),
   useV1TeamSchedule: vi.fn(),
   useV1TeamMatch: vi.fn(),
   useV1TeamMatchLineup: vi.fn(),
@@ -144,8 +144,8 @@ beforeEach(() => {
   // 모든 라우트가 공통으로 호출하는 훅에 안전한 기본값을 깔아둔다 — 각 테스트는
   // 자신이 실제로 검증하려는 훅만 덮어쓴다.
   scheduleApiMocks.useV1TeamDetail.mockReturnValue({ data: makeTeamDetail('owner'), isError: false });
-  scheduleApiMocks.useV1TeamSchedules.mockReturnValue({
-    data: { items: [], nextCursor: null },
+  scheduleApiMocks.useV1TeamScheduleList.mockReturnValue({
+    data: { pages: [{ items: [], nextCursor: null }] },
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
@@ -171,8 +171,8 @@ beforeEach(() => {
 
 describe('TeamSchedulesPage — 목록 라우트 권한 게이팅', () => {
   beforeEach(() => {
-    scheduleApiMocks.useV1TeamSchedules.mockReturnValue({
-      data: { items: [scheduleSummary()], nextCursor: null },
+    scheduleApiMocks.useV1TeamScheduleList.mockReturnValue({
+      data: { pages: [{ items: [scheduleSummary()], nextCursor: null }] },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
@@ -209,8 +209,8 @@ describe('TeamSchedulesPage — 목록 라우트 권한 게이팅', () => {
 
   it('목록의 상태값은 텍스트 라벨을 유지한 배지로 렌더된다', async () => {
     // 아직 안 끝난 예정 — 기본 fixture 는 지난 날짜라 현재 시각에 기대지 않게 먼 미래로 둔다.
-    scheduleApiMocks.useV1TeamSchedules.mockReturnValue({
-      data: { items: [scheduleSummary({ startAt: '2099-01-01T12:00:00.000Z', endAt: '2099-01-01T14:00:00.000Z' })], nextCursor: null },
+    scheduleApiMocks.useV1TeamScheduleList.mockReturnValue({
+      data: { pages: [{ items: [scheduleSummary({ startAt: '2099-01-01T12:00:00.000Z', endAt: '2099-01-01T14:00:00.000Z' })], nextCursor: null }] },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
@@ -235,11 +235,11 @@ describe('TeamSchedulesPage — 목록 라우트 권한 게이팅', () => {
   });
 
   it('상대팀을 아직 못 구한 팀 매치는 「상대팀 모집 중」 글자만 달고 카드를 흐리게 하지 않는다', async () => {
-    scheduleApiMocks.useV1TeamSchedules.mockReturnValue({
-      data: {
+    scheduleApiMocks.useV1TeamScheduleList.mockReturnValue({
+      data: { pages: [{
         items: [scheduleSummary({ type: 'MATCH', matchConfirmed: false, startAt: '2099-01-01T12:00:00.000Z', endAt: '2099-01-01T14:00:00.000Z' })],
         nextCursor: null,
-      },
+      }] },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
@@ -252,8 +252,8 @@ describe('TeamSchedulesPage — 목록 라우트 권한 게이팅', () => {
   });
 
   it('취소된 일정도 컬러가 아닌 텍스트로 상태를 알린다', async () => {
-    scheduleApiMocks.useV1TeamSchedules.mockReturnValue({
-      data: { items: [scheduleSummary({ state: 'CANCELLED' })], nextCursor: null },
+    scheduleApiMocks.useV1TeamScheduleList.mockReturnValue({
+      data: { pages: [{ items: [scheduleSummary({ state: 'CANCELLED' })], nextCursor: null }] },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
@@ -269,7 +269,7 @@ describe('TeamSchedulesPage — 목록 라우트 권한 게이팅', () => {
 
   it('목록 조회 실패 시 재시도 가능한 에러 상태를 보여준다', async () => {
     const refetch = vi.fn();
-    scheduleApiMocks.useV1TeamSchedules.mockReturnValue({
+    scheduleApiMocks.useV1TeamScheduleList.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,

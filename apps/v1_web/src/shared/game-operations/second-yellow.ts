@@ -59,6 +59,19 @@ export function hasRedCard(events: readonly GameEventRecord[], queueItems: reado
   return cardColorsOf(events, queueItems, participantId).includes('RED');
 }
 
+/**
+ * 이미 퇴장한 선수라 옐로를 더 받지 않는가. 더 받으면 나중에 퇴장을 취소했을 때 퇴장 없는 옐로 2장이 남는다.
+ * 한 번에 퇴장한 선수의 첫 옐로는 늦게 적는 경우가 있어 받는다. 서버도 같은 기준으로 거절한다(`CARD_PLAYER_SENT_OFF`).
+ */
+export function isYellowAfterSendOff(
+  events: readonly GameEventRecord[],
+  queueItems: readonly QueuedGameEvent[],
+  participantId: string,
+): boolean {
+  const cardColors = cardColorsOf(events, queueItems, participantId);
+  return cardColors.includes('RED') && cardColors.includes('YELLOW');
+}
+
 /** 이 선수가 이미 옐로 2장이라 지금 기록하는 레드가 경고 누적 퇴장인가 — 이 레드는 팀 파울로 세지 않으므로 묻지 않는다. */
 export function hasTwoYellows(
   events: readonly GameEventRecord[],
@@ -80,7 +93,8 @@ export function isAccumulatedRed(events: readonly GameEventRecord[], event: Game
 
 /**
  * 이 카드를 취소할 때 함께 취소해야 하는 카드까지, 되돌릴 순서(나중 기록 먼저)로 돌려준다. 옐로 2장이면 언제나 퇴장이라
- * 경고 누적 레드와 그 근거 옐로는 따로 남지 않는다. 근거 옐로가 2장 넘게 남으면 레드는 그대로 유효하다.
+ * 경고 누적 레드와 그 근거 옐로는 따로 남지 않는다. 퇴장을 취소하면 옐로는 첫 장만 남고, 옐로 하나를 취소해도 2장 이상
+ * 남으면 레드는 그대로 유효하다.
  */
 export function cardsCancelledTogether(events: readonly GameEventRecord[], event: GameEventRecord): readonly GameEventRecord[] {
   if (event.type !== 'CARD' || event.participantId === null) return [event];
@@ -88,8 +102,8 @@ export function cardsCancelledTogether(events: readonly GameEventRecord[], event
   const yellowsBefore = (red: GameEventRecord) =>
     cards.filter((card) => card.payload.card === 'YELLOW' && card.sequence < red.sequence);
   if (event.payload.card === 'RED') {
-    const yellows = yellowsBefore(event);
-    return yellows.length >= 2 ? [event, yellows[yellows.length - 1]] : [event];
+    const yellows = cards.filter((card) => card.payload.card === 'YELLOW');
+    return yellows.length >= 2 ? [event, ...yellows.slice(1).reverse()] : [event];
   }
   const red = cards.find(
     (card) => card.payload.card === 'RED' && card.sequence > event.sequence && yellowsBefore(card).length === 2,

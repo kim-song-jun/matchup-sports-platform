@@ -16,6 +16,7 @@ import {
 import { resolveGameSource } from '../resolve-game-source';
 import { commandConcurrencyConflict } from '../../games/command-concurrency-error';
 import { assertPenaltyShootoutPersistable } from '../../games/core/penalty-shootout-outcome';
+import { lacksSendOff, SEND_OFF_MISSING_CODE, SEND_OFF_MISSING_MESSAGE } from '../../games/core/second-yellow';
 import { parseLineupCatalog, parseResultPolicy } from '../../tournaments/competition-config/competition-config.parse';
 import {
   Prisma,
@@ -1842,6 +1843,9 @@ export class TournamentResultReviewService {
           message: '기존 결과에 기록된 선수를 모두 뺄 수는 없어요. 출전 선수를 확인해 주세요.',
         });
       }
+    }
+    if (content.actualParticipants.some((participant) => lacksSendOff(participant.cards))) {
+      throw new UnprocessableEntityException({ code: SEND_OFF_MISSING_CODE, message: SEND_OFF_MISSING_MESSAGE });
     }
     const cardEvents = content.actualParticipants.flatMap((participant) => participant.cards.events ?? []);
     if (new Set(cardEvents.map((event) => event.id)).size !== cardEvents.length) {

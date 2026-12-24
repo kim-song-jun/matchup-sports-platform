@@ -12,6 +12,7 @@ import type {
 } from '@/hooks/use-tournament-result-review';
 import type { GameLineup, GameEventRecord } from '@/types/game-operations';
 import { cardsForParticipant, deriveEditableCardEvents, type EditableCardEvent } from '@/lib/result-card-events';
+import { openSendOffs, reconcileSendOffs, sendOffProblems, writtenCardKeys } from '@/lib/result-send-off';
 import { formatGameResultScoreWithPenalties, readGameResultScore } from '@/lib/game-result-score';
 import { describeGoalTimelineMismatch, isScoreOnlyResult } from './goal-timeline-consistency';
 import { needsPeriodChoice, periodLabel } from '@/shared/game-operations';
@@ -302,6 +303,15 @@ function StatNumberField({
   );
 }
 
+/** 카드 순서와 화면용 표시를 빼고 내용만 비교한다. */
+function cardFingerprint(cards: readonly EditableCardEvent[]): string {
+  return JSON.stringify(
+    cards
+      .map(({ id, card, participantId, minute, period }) => [id, card, participantId, minute ?? null, period ?? null])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  );
+}
+
 /**
  * ResultEditModal -- shared score + per-participant stat + MVP + reason form
  * for both `POST /games/:gameId/corrections` (correction) and
@@ -377,11 +387,17 @@ export function ResultEditModal({
     })),
   );
   // 홈팀부터 보여 준다 — 서버 순서를 그대로 쓰면 원정이 먼저 나왔다(2026-10-13 alpha). 같은 팀 안 순서는 그대로다.
+  const [cardEvents, setCardEvents] = useState(() => openSendOffs(deriveEditableCardEvents(base.participants, events)));
+  const [openedCardKeys] = useState(() => writtenCardKeys(cardEvents));
   const [participants, setParticipants] = useState<EditableParticipant[]>(() => {
     const isHome = (sideId: string) => sides.find((side) => side.id === sideId)?.sideKey === 'HOME';
-    return base.participants.map(toEditable).sort((a, b) => Number(isHome(b.sideId)) - Number(isHome(a.sideId)));
+    // 퇴장이 빠진 채 저장된 옐로 2장은 열 때 채운 카드 수로 보여 준다.
+    const withSendOff = (participant: EditableParticipant): EditableParticipant =>
+      participant.cards.yellow >= 2 && participant.cards.red === 0
+        ? { ...participant, cards: cardsForParticipant(cardEvents, participant.participantId) }
+        : participant;
+    return base.participants.map(toEditable).map(withSendOff).sort((a, b) => Number(isHome(b.sideId)) - Number(isHome(a.sideId)));
   });
-  const [cardEvents, setCardEvents] = useState(() => deriveEditableCardEvents(base.participants, events));
   const [mvpParticipantId, setMvpParticipantId] = useState<string>(base.mvpParticipantId ?? '');
   const [reason, setReason] = useState('');
   const [participantsExpanded, setParticipantsExpanded] = useState(true);
@@ -585,7 +601,7 @@ export function ResultEditModal({
     () => deriveEditableCardEvents(base.participants, events),
     [base.participants, events],
   );
-  const cardEventsChanged = JSON.stringify(cardEvents) !== JSON.stringify(baseCardEventsSnapshot);
+  const cardEventsChanged = cardFingerprint(cardEvents) !== cardFingerprint(baseCardEventsSnapshot);
   const goalEventsChanged = JSON.stringify(goalEvents) !== JSON.stringify(baseGoalEventsSnapshot);
   const mvpChanged = mvpParticipantId !== (base.mvpParticipantId ?? '');
   const modifiedParticipantCount = participantDiffs.length + addedCount + removedCount;
@@ -642,11 +658,18 @@ export function ResultEditModal({
     goalEvents,
     participants,
   });
+  const cardProblems = sendOffProblems(cardEvents, openedCardKeys);
+  const cardNotice = cardEvents.some((event) => event.participantId === '')
+    ? '선수를 고르지 않은 카드가 있어요. 선수를 고르거나 카드를 지워 주세요.'
+    : cardProblems.size > 0
+      ? '이미 퇴장한 선수에게 적은 카드가 있어요. 카드 기록을 확인해 주세요.'
+      : null;
+  const submitBlockedReason = timelineMismatch ?? cardNotice;
   const canSubmit =
     trimmedReason.length > 0 &&
     (!penaltiesAllowed || submittablePenalties !== null) &&
     (!penaltiesAllowed || penaltyCountsWarning === null) &&
-    timelineMismatch === null &&
+    submitBlockedReason === null &&
     !submitting;
 
   function updateParticipant(participantId: string, patch: Partial<EditableParticipant>) {
@@ -672,7 +695,8 @@ export function ResultEditModal({
     );
   }
 
-  function replaceCardEvents(next: EditableCardEvent[]) {
+  function replaceCardEvents(edited: EditableCardEvent[]) {
+    const next = reconcileSendOffs(cardEvents, edited);
     setCardEvents(next);
     setParticipants((current) => current.map((participant) => ({
       ...participant, cards: cardsForParticipant(next, participant.participantId),
@@ -1101,6 +1125,7 @@ export function ResultEditModal({
             }))}
             periods={periods}
             periodCount={periodCount}
+            problems={cardProblems}
             onChange={replaceCardEvents}
           />
           {cardEventsChanged ? (
@@ -1226,6 +1251,9 @@ export function ResultEditModal({
                           onValueChange={(red) => updateParticipant(pid, { cards: { ...participant.cards, red } })}
                         />
                       </div>
+                      {cardEvents.some((event) => event.accumulated && event.participantId === pid) ? (
+                        <p className="tm-text-caption break-keep text-[var(--text-body)]">옐로 2장이라 퇴장이 함께 들어가요.</p>
+                      ) : null}
                       <label className="tm-text-caption flex min-h-[44px] items-center gap-1.5">
                         <input
                           type="checkbox"
@@ -1323,13 +1351,13 @@ export function ResultEditModal({
           ) : null}
         </div>
 
-        {timelineMismatch ? (
+        {submitBlockedReason ? (
           <p
             id={timelineMismatchId}
             role="alert"
             className="tm-text-caption shrink-0 border-t border-[var(--border)] bg-[var(--tint-red)] px-6 py-3 font-medium text-[var(--red700)]"
           >
-            {timelineMismatch}
+            {submitBlockedReason}
           </p>
         ) : null}
 
@@ -1352,7 +1380,7 @@ export function ResultEditModal({
             type="button"
             className="tm-btn tm-btn-md tm-btn-primary min-h-11 flex-1 rounded-xl"
             disabled={!canSubmit}
-            aria-describedby={timelineMismatch ? timelineMismatchId : undefined}
+            aria-describedby={submitBlockedReason ? timelineMismatchId : undefined}
             aria-busy={submitting ? 'true' : undefined}
             onClick={() => {
               if (!canSubmit) return;

@@ -1,3 +1,4 @@
+import { openSendOffs, reconcileSendOffs, sendOffProblems, writtenCardKeys, type ResultCard } from '@/lib/result-send-off';
 import { randomUuid } from '@/lib/uuid';
 import type {
   V1GameResultRevision,
@@ -9,7 +10,37 @@ import type {
 /** 득점 이벤트 한 건 — participantId가 null이면 "익명"(선수를 특정하지 않고 기록). */
 export type GoalDraft = { key: string; participantId: string | null };
 /** 카드 이벤트 한 건. participantId가 ''이면 아직 선수를 고르지 않은 상태(제출 차단 대상). */
-export type CardDraft = { key: string; participantId: string; type: 'yellow' | 'red' };
+export type CardDraft = {
+  key: string;
+  participantId: string;
+  type: 'yellow' | 'red';
+  /** 옐로 2장이라 자동으로 붙은 퇴장. */
+  accumulated?: boolean;
+};
+
+const toResultCard = (draft: CardDraft): ResultCard => ({
+  id: draft.key,
+  participantId: draft.participantId,
+  card: draft.type === 'yellow' ? 'YELLOW' : 'RED',
+  accumulated: draft.accumulated,
+});
+
+const toCardDraft = (card: ResultCard): CardDraft => ({
+  key: card.id,
+  participantId: card.participantId,
+  type: card.card === 'YELLOW' ? 'yellow' : 'red',
+  ...(card.accumulated ? { accumulated: true } : {}),
+});
+
+/** 카드를 고친 뒤 경고 누적 퇴장을 맞춘 목록. */
+export function editCardDrafts(previous: readonly CardDraft[], edited: readonly CardDraft[]): CardDraft[] {
+  return reconcileSendOffs(previous.map(toResultCard), edited.map(toResultCard)).map(toCardDraft);
+}
+
+export const cardDraftKeys = (drafts: readonly CardDraft[]) => writtenCardKeys(drafts.map(toResultCard));
+
+export const cardDraftProblems = (drafts: readonly CardDraft[], openedKeys: ReadonlySet<string>) =>
+  sendOffProblems(drafts.map(toResultCard), openedKeys);
 
 /** One roster row the host can attribute goals/cards to on the result form. */
 export type ResultRosterRow = {
@@ -140,7 +171,7 @@ export function hydrateResultFormFromRevision(revision: V1GameResultRevision): {
   return {
     homeGoals,
     awayGoals: revisionScoreAway(revision),
-    cardDrafts,
+    cardDrafts: openSendOffs(cardDrafts.map(toResultCard)).map(toCardDraft),
     mvpParticipantId: revision.mvpParticipantId ?? '',
     reason: revision.reason ?? '',
     substituteIds,

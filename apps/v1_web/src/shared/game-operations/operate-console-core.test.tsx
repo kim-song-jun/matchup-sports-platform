@@ -1271,11 +1271,28 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       for (const liveEvents of [
         [],
         [yellow(1, 'p-2')],
-        [yellow(1, 'p-1'), yellow(2, 'p-1', { payload: { card: 'RED' } })],
+        [yellow(1, 'p-1', { payload: { card: 'RED' } })],
       ]) {
         const submitEvent = await recordYellow(liveEvents);
         await waitFor(() => expect(submitEvent).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        cleanup();
+      }
+    });
+
+    it('옐로가 있고 이미 퇴장한 선수에게는 옐로를 더 기록하지 않는다', async () => {
+      const red = (sequence: number) => yellow(sequence, 'p-1', { payload: { card: 'RED' } });
+      for (const liveEvents of [[yellow(1, 'p-1'), red(2)], [yellow(1, 'p-1'), yellow(2, 'p-1'), red(3)]]) {
+        const state = consoleState({ liveEvents });
+        testFixtures.operations.mockReturnValue(state);
+        render(<CoreHarness />);
+        fireEvent.click(screen.getByRole('button', { name: /^옐로카드/ }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+
+        const panel = screen.getByRole('group', { name: /퇴장한 선수예요/ });
+        expect(panel).toHaveTextContent('옐로카드를 더 기록할 수 없어요');
+        expect(within(panel).queryByRole('button', { name: '그래도 계속' })).toBeNull();
+        expect(state.submitEvent).not.toHaveBeenCalled();
         cleanup();
       }
     });

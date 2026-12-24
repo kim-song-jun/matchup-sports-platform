@@ -171,10 +171,105 @@ describe('card timeline correction', () => {
     fireEvent.click(screen.getByRole('button', { name: '카드 추가' }));
     fireEvent.change(screen.getByLabelText('1번째 카드 시간(분)'), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText('사유'), { target: { value: '누락 카드 추가' } });
+    // 선수를 고르기 전에는 저장할 수 없다 — 첫 선수를 미리 골라 두지 않는다.
+    expect(screen.getByLabelText('1번째 카드 선수')).toHaveValue('');
+    expect(screen.getByRole('button', { name: '고친 내용 저장' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('선수를 고르지 않은 카드가 있어요');
+    fireEvent.change(screen.getByLabelText('1번째 카드 선수'), { target: { value: HOME_PARTICIPANT_ID } });
     fireEvent.click(screen.getByRole('button', { name: '고친 내용 저장' }));
     expect(props.onConfirm.mock.calls[0][0].actualParticipants[0].cards).toMatchObject({
       yellow: 1, red: 0, events: [{ minute: 0, card: 'YELLOW' }],
     });
+  });
+});
+
+describe('옐로 2장은 언제나 퇴장', () => {
+  const SEND_OFF = /경고 누적 퇴장 · /;
+  const save = () => screen.getByRole('button', { name: '고친 내용 저장' });
+  function open(cards: { yellow: number; red: number } = { yellow: 0, red: 0 }) {
+    const props = baseProps();
+    props.base.participants[0].cards = cards;
+    render(<ResultEditModal {...props} lineups={[]} />);
+    fireEvent.change(screen.getByLabelText('사유'), { target: { value: '카드 정정' } });
+    const saved = () => {
+      fireEvent.click(save());
+      return props.onConfirm.mock.calls[0][0].actualParticipants as Array<{ cards: { yellow: number; red: number; events?: object[] } }>;
+    };
+    return { props, saved };
+  }
+  function addYellow(nth: number, participantId = HOME_PARTICIPANT_ID) {
+    fireEvent.click(screen.getByRole('button', { name: '카드 추가' }));
+    fireEvent.change(screen.getByLabelText(`${nth}번째 카드 선수`), { target: { value: participantId } });
+  }
+
+  it('같은 선수에게 옐로 2장을 적으면 퇴장이 붙어 함께 저장된다', () => {
+    const { saved } = open();
+    addYellow(1);
+    expect(screen.queryByText(SEND_OFF)).not.toBeInTheDocument();
+    addYellow(2);
+    expect(screen.getByText(SEND_OFF)).toBeInTheDocument();
+    // 자동으로 붙은 퇴장은 고치거나 지우는 칸이 없다.
+    expect(screen.queryByLabelText('3번째 카드 선수')).not.toBeInTheDocument();
+    const [home] = saved();
+    expect(home.cards).toMatchObject({ yellow: 2, red: 1 });
+    // 화면용 표시는 서버가 거절하는 필드라 보내지 않는다.
+    expect(JSON.stringify(home.cards)).not.toContain('accumulated');
+  });
+
+  it('옐로를 지우거나 다른 선수로 바꾸면 퇴장도 함께 빠진다', () => {
+    const { saved } = open({ yellow: 2, red: 1 });
+    expect(screen.getByText(SEND_OFF)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('2번째 카드 선수'), { target: { value: AWAY_PARTICIPANT_ID } });
+    expect(screen.queryByText(SEND_OFF)).not.toBeInTheDocument();
+    const [home, away] = saved();
+    expect(home.cards).toMatchObject({ yellow: 1, red: 0 });
+    expect(away.cards).toMatchObject({ yellow: 1, red: 0 });
+  });
+
+  it('선수별 경고·퇴장 숫자 칸으로도 규칙을 벗어날 수 없다', () => {
+    const { saved } = open();
+    fireEvent.change(screen.getAllByLabelText('경고')[0], { target: { value: '2' } });
+    expect(screen.getAllByLabelText('퇴장')[0]).toHaveValue(1);
+    expect(screen.getByText('옐로 2장이라 퇴장이 함께 들어가요.')).toBeInTheDocument();
+    fireEvent.change(screen.getAllByLabelText('퇴장')[0], { target: { value: '0' } });
+    expect(screen.getAllByLabelText('퇴장')[0]).toHaveValue(1);
+    expect(saved()[0].cards).toMatchObject({ yellow: 2, red: 1 });
+  });
+
+  it('이미 퇴장한 선수에게 카드를 더 적으면 이유를 보이고 저장을 막는다', () => {
+    open({ yellow: 2, red: 1 });
+    addYellow(3);
+    expect(screen.getByText(/이미 옐로 2장으로 퇴장한 선수예요/)).toBeInTheDocument();
+    expect(screen.getByLabelText('3번째 카드 선수')).toHaveAttribute('aria-invalid', 'true');
+    expect(save()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('3번째 카드 선수'), { target: { value: AWAY_PARTICIPANT_ID } });
+    expect(save()).toBeEnabled();
+  });
+
+  it('한 번에 받은 레드는 그대로 고치고 지울 수 있다', () => {
+    const { saved } = open({ yellow: 0, red: 1 });
+    expect(screen.queryByText(SEND_OFF)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1번째 카드 삭제' }));
+    expect(saved()[0].cards).toMatchObject({ yellow: 0, red: 0 });
+  });
+
+  it('퇴장이 빠진 채 저장된 결과를 열면 퇴장을 채워 두고 바뀐 내용으로 알린다', () => {
+    const { saved } = open({ yellow: 2, red: 0 });
+    expect(screen.getByText(SEND_OFF)).toBeInTheDocument();
+    expect(screen.getByText(/카드 기록 변경/)).toBeInTheDocument();
+    expect(saved()[0].cards).toMatchObject({ yellow: 2, red: 1 });
+  });
+
+  it('퇴장이 있는 결과를 열기만 하면 바뀐 내용이 없다', () => {
+    open({ yellow: 2, red: 1 });
+    expect(screen.queryByText(/카드 기록 변경/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/참가자 기록 변경/)).not.toBeInTheDocument();
+  });
+
+  it('예전에 옐로 3장으로 저장된 결과도 다른 기록을 고쳐 저장할 수 있다', () => {
+    const { saved } = open({ yellow: 3, red: 1 });
+    expect(save()).toBeEnabled();
+    expect(saved()[0].cards).toMatchObject({ yellow: 3, red: 1 });
   });
 });
 

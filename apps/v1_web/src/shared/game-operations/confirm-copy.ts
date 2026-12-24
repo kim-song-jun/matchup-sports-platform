@@ -160,11 +160,15 @@ export function sentOffPlayerNoticeCopy(input: {
   /** 기록 이름("골"·"레드카드"·"어시스트" …). */
   readonly noun: string;
   readonly verb?: '기록' | '추가';
+  /** 더 기록할 수 없으면 묻지 않고 이유와 고치는 길을 알린다. */
+  readonly blocked?: boolean;
 }): SentOffPlayerNoticeCopy {
   const when = input.sentOffWhen === null ? '' : `${input.sentOffWhen}에 `;
   return {
     title: `${josa(input.playerName, ['은', '는'])} 퇴장한 선수예요`,
-    message: `${when}레드카드를 받고 퇴장했어요. 그래도 ${josa(input.noun, ['을', '를'])} ${input.verb ?? '기록'}할까요?`,
+    message: input.blocked
+      ? `${when}레드카드를 받고 퇴장해서 옐로카드를 더 기록할 수 없어요. 앞의 카드가 잘못됐으면 기록 목록에서 먼저 취소해 주세요.`
+      : `${when}레드카드를 받고 퇴장했어요. 그래도 ${josa(input.noun, ['을', '를'])} ${input.verb ?? '기록'}할까요?`,
     backLabel: '다른 선수 고르기',
     continueLabel: '그래도 계속',
   };

@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { QueuedGameEvent } from '@/lib/game-operations-queue';
 import type { GameEventRecord } from '@/types/game-operations';
 import type { EventCaptureCommitInput } from './action-target-picker';
-import { cardsCancelledTogether, hasTwoYellows, isAccumulatedRed, isSecondYellowWithoutRed, yellowsHeldBeforeSendOff } from './second-yellow';
+import {
+  cardsCancelledTogether,
+  hasTwoYellows,
+  isAccumulatedRed,
+  isSecondYellowWithoutRed,
+  isYellowAfterSendOff,
+  yellowsHeldBeforeSendOff,
+} from './second-yellow';
 
 let seq = 0;
 function card(participantId: string | null, color: 'YELLOW' | 'RED', overrides: Partial<GameEventRecord> = {}): GameEventRecord {
@@ -179,6 +186,21 @@ describe('cardsCancelledTogether', () => {
     const last = at(4, 'RED');
     const y3 = at(3, 'YELLOW');
     expect(ids([y1, y2, y3, last], y1)).toEqual(['e-1']);
-    expect(ids([y1, y2, y3, last], last)).toEqual(['e-4', 'e-3']);
+    expect(ids([y1, y2, y3, last], last)).toEqual(['e-4', 'e-3', 'e-2']);
+  });
+
+  it('퇴장을 취소하면 옐로가 퇴장 앞뒤 어디에 있든 첫 장만 남는다', () => {
+    const late = at(4, 'YELLOW');
+    expect(ids([y1, red, late], red)).toEqual(['e-3', 'e-4']);
+  });
+});
+
+describe('isYellowAfterSendOff', () => {
+  it('퇴장한 선수에게 옐로가 이미 있으면 더 받지 않고, 한 번에 퇴장한 선수의 첫 옐로는 받는다', () => {
+    expect(isYellowAfterSendOff([card('p-1', 'YELLOW'), card('p-1', 'YELLOW'), card('p-1', 'RED')], [], 'p-1')).toBe(true);
+    expect(isYellowAfterSendOff([card('p-1', 'YELLOW'), card('p-1', 'RED')], [], 'p-1')).toBe(true);
+    expect(isYellowAfterSendOff([card('p-1', 'RED')], [], 'p-1')).toBe(false);
+    expect(isYellowAfterSendOff([card('p-1', 'YELLOW')], [], 'p-1')).toBe(false);
+    expect(isYellowAfterSendOff([card('p-2', 'YELLOW'), card('p-2', 'RED')], [], 'p-1')).toBe(false);
   });
 });

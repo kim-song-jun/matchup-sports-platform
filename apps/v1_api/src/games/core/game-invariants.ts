@@ -5,6 +5,7 @@ import type {
   GameScore,
 } from '../games.types';
 import { GameContractError } from './game-contract';
+import { lacksSendOff, SEND_OFF_MISSING_CODE, SEND_OFF_MISSING_MESSAGE, withSendOff } from './second-yellow';
 
 const eventTypes = new Set<string>(Object.values(V1GameEventType));
 const sideScopedEventTypes = new Set<V1GameEventType>([
@@ -98,6 +99,9 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
     assertNonNegativeInteger(participant.goals, '선수 득점은');
     assertNonNegativeInteger(participant.cards.yellow, '선수 경고는');
     assertNonNegativeInteger(participant.cards.red, '선수 퇴장은');
+    if (lacksSendOff(participant.cards)) {
+      throw new GameContractError(SEND_OFF_MISSING_CODE, SEND_OFF_MISSING_MESSAGE);
+    }
     if (participant.minutesPlayed !== undefined) {
       assertNonNegativeInteger(participant.minutesPlayed, '선수 출전 시간은');
     }
@@ -256,7 +260,8 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
       }
     }
     for (const [participantId, cards] of participantCards) {
-      const eventCards = eventCardsByParticipant.get(participantId) ?? { yellow: 0, red: 0 };
+      // 레드 저장만 실패한 기록은 옐로 2장만 남는다 — 결과에는 퇴장이 있어야 하므로 채운 수와 비교한다.
+      const eventCards = withSendOff(eventCardsByParticipant.get(participantId) ?? { yellow: 0, red: 0 });
       if (eventCards.yellow !== cards.yellow || eventCards.red !== cards.red) {
         throw new GameContractError(
           'SCORE_EVENT_MISMATCH',

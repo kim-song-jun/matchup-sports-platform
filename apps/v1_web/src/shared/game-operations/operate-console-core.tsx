@@ -34,7 +34,7 @@ import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { v1Keys } from '@/lib/query-keys';
 import { ActionTargetPicker, type EventCaptureCommitInput } from './action-target-picker';
-import { hasTwoYellows, isAccumulatedRed, isSecondYellowWithoutRed } from './second-yellow';
+import { activeCardsOf, cardsCancelledTogether, hasTwoYellows, hasRedCard, isAccumulatedRed, isSecondYellowWithoutRed, yellowsHeldBeforeSendOff } from './second-yellow';
 import { rosterForSide } from './lineup-grid';
 import { ElapsedMatchClock } from './elapsed-match-clock';
 import { deriveConsoleStatus } from './console-status';
@@ -76,7 +76,7 @@ import {
   commandConfirmCopy,
   recordNounOf,
   recordedToastCopy,
-  secondYellowConfirmCopy,
+  sendOffCancelConfirmCopy,
   penaltyShootoutFinishConfirmCopy,
   penaltyShootoutOverrideFinishConfirmCopy,
   penaltyShootoutStartConfirmCopy,
@@ -1503,8 +1503,8 @@ export function OperateConsoleCore({
     [showToast, resolveRecordedEvent, waitForQueueIdle, describeError],
   );
 
-  // 기록은 확인 없이 저장하고 5초 되돌리기로 복구한다. 확인을 남기는 예외는 수상한 시계와 두 번째 옐로 뒤의 레드뿐이다
-  // (퇴장한 선수 확인은 선택 시트 안에서 끝난다).
+  // 기록은 확인 없이 저장하고 5초 되돌리기로 복구한다. 확인을 남기는 예외는 수상한 시계뿐이다
+  // (퇴장한 선수·두 번째 옐로 확인은 선택 시트 안에서 끝난다). 옐로 2장이면 언제나 퇴장이라 두 번째 옐로에는 레드를 이어서 적는다.
   const handleCommit = useCallback(
     async (input: EventCaptureCommitInput) => {
       if (commandBlocked) return;
@@ -1519,7 +1519,7 @@ export function OperateConsoleCore({
       ) {
         return;
       }
-      const askRed = isSecondYellowWithoutRed(liveEventsRef.current, opsRef.current.queue.items, input);
+      const sendsOff = isSecondYellowWithoutRed(liveEventsRef.current, opsRef.current.queue.items, input);
       // 끊긴 채 적은 기록은 이 기기 큐에만 있다 — 서버 되돌리기를 약속하지 않는다.
       const connected = opsRef.current.connectionStatus === 'connected';
       await waitForReverseInFlight();
@@ -1530,25 +1530,31 @@ export function OperateConsoleCore({
       }
       const recordedIds = [recordedId];
       let noun = recordNounOf(input);
-      if (askRed) {
-        const redInput: EventCaptureCommitInput = { ...input, payload: { card: 'RED' } };
-        if (await confirm(secondYellowConfirmCopy(input, sidesNow, lineupsNow, periodCount, cardTeamFoulChoice))) {
-          // 서버는 레드 앞에 옐로가 있는지 보지 않는다 — 옐로가 확정되기 전에 레드를 적재하면 옐로가 실패해도
-          // 레드만 남고, 옐로를 다시 보내면 기록 순서가 뒤집힌다.
-          if ((await waitForEventSettled(recordedId)) !== 'acked') {
-            showToast('옐로 기록이 실패했어요. 옐로를 다시 보낸 뒤 레드를 기록해 주세요.');
-            return;
-          }
-          await waitForQueueIdle();
-          await waitForReverseInFlight();
-          const redId = await opsRef.current.submitEvent(redInput);
-          if (redId === null) {
-            setRecordError({ kind: 'save', message: RECORD_SAVE_FAILED });
-          } else {
-            recordedIds.push(redId);
-            noun = SECOND_YELLOW_RED_LABEL;
-          }
+      if (sendsOff) {
+        // 서버는 레드 앞에 옐로가 있는지 보지 않는다 — 옐로가 확정되기 전에 레드를 적재하면 옐로가 실패해도
+        // 레드만 남고, 옐로를 다시 보내면 기록 순서가 뒤집힌다.
+        if (!connected) {
+          showToast(recordedToastCopy(input, sidesNow, lineupsNow, SECOND_YELLOW_RED_LABEL).offlineMessage, {
+            description: `${teamFoulNote(input)}연결되면 옐로와 레드를 차례로 보내요. 그때까지 이 화면을 닫지 마세요`,
+          });
         }
+        if ((await waitForEventSettled(recordedId)) !== 'acked') {
+          showToast('옐로 기록이 실패했어요. 옐로를 다시 보낸 뒤 레드를 기록해 주세요.');
+          return;
+        }
+        await waitForQueueIdle();
+        await waitForReverseInFlight();
+        // 기다리는 사이 레드를 따로 기록했으면 두 번 적지 않는다.
+        const alreadyRed =
+          input.participantId !== undefined && hasRedCard(liveEventsRef.current, opsRef.current.queue.items, input.participantId);
+        const redId = alreadyRed ? null : await opsRef.current.submitEvent({ ...input, payload: { card: 'RED' } });
+        if (redId !== null) {
+          recordedIds.push(redId);
+          noun = SECOND_YELLOW_RED_LABEL;
+        } else if (!alreadyRed) {
+          setRecordError({ kind: 'save', message: RECORD_SAVE_FAILED });
+        }
+        if (!connected) return;
       }
       const copy = recordedToastCopy(input, sidesNow, lineupsNow, noun);
       if (!connected) {
@@ -1560,7 +1566,7 @@ export function OperateConsoleCore({
         action: { label: '되돌리기', onClick: () => void undoRecord(recordedIds, noun) },
       });
     },
-    [commandBlocked, showToast, confirm, waitForQueueIdle, waitForEventSettled, waitForReverseInFlight, undoRecord, gameDetail.data?.sides, lineupsQuery.data, clockWarningMinutes, periodCount, cardTeamFoulChoice],
+    [commandBlocked, showToast, confirm, waitForQueueIdle, waitForEventSettled, waitForReverseInFlight, undoRecord, gameDetail.data?.sides, lineupsQuery.data, clockWarningMinutes, periodCount],
   );
 
   // 이슈 #376 — 예전엔 ops.reverseEvent(되돌리기) + ops.submitEvent(재제출) 두 번
@@ -1626,6 +1632,23 @@ export function OperateConsoleCore({
   const handleReverseEvent = useCallback(
     async (event: GameEventRecord) => {
       if (commandBlocked) return;
+      const together = cardsCancelledTogether(ops.liveEvents, event);
+      if (together.length > 1) {
+        const fromYellow = event.payload.card === 'YELLOW';
+        const yellowsLeft =
+          activeCardsOf(ops.liveEvents, event.participantId ?? '').filter((card) => card.payload.card === 'YELLOW').length - 1;
+        if (!(await confirm(sendOffCancelConfirmCopy({ fromYellow, yellowsLeft })))) return;
+        // 레드를 먼저 되돌린다 — 도중에 멈춰도 근거 없는 레드가 남지 않는다.
+        for (const [index, card] of together.entries()) {
+          try {
+            await ops.reverseEvent({ eventId: card.id, reason: `${eventTypeLabel(card)} 기록 취소` });
+          } catch (err) {
+            if (index === 0) throw err;
+            showToast('레드카드는 취소했지만 옐로카드는 못 취소했어요. 기록 목록에서 옐로카드를 취소해 주세요.');
+          }
+        }
+        return;
+      }
       const label =
         event.type === 'GOAL'
           ? '골'
@@ -1648,36 +1671,7 @@ export function OperateConsoleCore({
       if (!ok) return;
       await ops.reverseEvent({ eventId: event.id, reason: `${label} 기록 취소` });
     },
-    [commandBlocked, confirm, ops],
-  );
-
-  /**
-   * 경고 누적 퇴장 합친 줄의 기록 취소 — 레드만(`yellow` 가 null) 또는 두 번째 옐로까지 모두. 레드를 먼저 되돌린다 — 도중에
-   * 멈춰도 "옐로 2장"(옐로만 둘 때와 같은 상태)이 남아 근거 없는 레드가 남지 않는다.
-   */
-  const handleReverseSecondYellowRed = useCallback(
-    async (red: GameEventRecord, yellow: GameEventRecord | null) => {
-      if (commandBlocked) return;
-      const ok = await confirm(
-        yellow === null
-          ? {
-              title: '레드카드 기록을 취소할까요?',
-              message: '옐로 2장은 그대로 남고 퇴장만 취소돼요. 취소 기록이 감사 로그에 남아요.',
-              confirmLabel: '레드 취소',
-              tone: 'danger',
-            }
-          : {
-              title: '두 번째 옐로와 레드를 모두 취소할까요?',
-              message: '첫 번째 옐로는 그대로 남아요. 취소 기록이 감사 로그에 남아요. 취소 후 올바른 기록을 다시 입력해 주세요.',
-              confirmLabel: '모두 취소',
-              tone: 'danger',
-            },
-      );
-      if (!ok) return;
-      await ops.reverseEvent({ eventId: red.id, reason: '레드카드 기록 취소' });
-      if (yellow !== null) await ops.reverseEvent({ eventId: yellow.id, reason: '옐로카드 기록 취소' });
-    },
-    [commandBlocked, confirm, ops],
+    [commandBlocked, confirm, ops, showToast],
   );
 
   const hasOpenModal =
@@ -2819,6 +2813,7 @@ export function OperateConsoleCore({
                 }
               : undefined
           }
+          yellowsHeld={(participantId) => yellowsHeldBeforeSendOff(ops.liveEvents, ops.queue.items, participantId)}
           lineupPositions={gameDetail.data?.lineupConfig?.positions}
           onCommit={handleCommit}
           onCancel={() => setPendingAction(null)}
@@ -2892,31 +2887,7 @@ export function OperateConsoleCore({
             setEditLinked([]);
             void handleReverseEvent(target);
           }}
-          cancelOptions={
-            editLinked.length > 0
-              ? [
-                  {
-                    label: '레드카드만 취소 (퇴장 취소)',
-                    onSelect: () => {
-                      const red = editTarget;
-                      setEditTarget(null);
-                      setEditLinked([]);
-                      void handleReverseSecondYellowRed(red, null);
-                    },
-                  },
-                  {
-                    label: '옐로·레드 모두 취소',
-                    onSelect: () => {
-                      const red = editTarget;
-                      const yellow = editLinked[0] ?? null;
-                      setEditTarget(null);
-                      setEditLinked([]);
-                      void handleReverseSecondYellowRed(red, yellow);
-                    },
-                  },
-                ]
-              : undefined
-          }
+          cancelLabel={editLinked.length > 0 ? '경고 누적 퇴장 취소하기' : undefined}
           onClose={() => {
             setEditTarget(null);
             setEditLinked([]);

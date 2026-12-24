@@ -12,6 +12,7 @@ import { participantIdentityName } from './participant-identity';
 import { periodPrefix } from './period-label';
 import { formatPlayerLabel } from './player-label';
 import { SentOffConfirmPanel } from './sent-off-confirm-panel';
+import { SendOffPanel } from './send-off-panel';
 import { TeamFoulQuestion } from './team-foul-choice';
 import { FOCUSABLE_SELECTOR, useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import type {
@@ -83,6 +84,11 @@ export interface ActionTargetPickerProps {
     /** 이 선수의 이 카드는 묻지 않는가 — 경고 누적 퇴장 레드는 팀 파울로 세지 않는다. */
     readonly skipFor: (participantId: string) => boolean;
   };
+  /**
+   * 옐로 전용 — 레드 없이 이미 받은 옐로 장수(없으면 null). 1이면 이 옐로로 퇴장이라 저장 전에 알리고(호출부가 레드를
+   * 이어서 기록한다), 2 이상이면 옐로를 더 받지 않고 레드만 기록한다.
+   */
+  readonly yellowsHeld?: (participantId: string) => number | null;
   readonly lineupPositions?: readonly V1LineupConfigPosition[];
   readonly onCommit: (input: EventCaptureCommitInput) => void;
   readonly onCancel: () => void;
@@ -106,6 +112,11 @@ const TARGET_QUESTION: Partial<Record<GameEventType, string>> = {
  * 팀이 정해지고, 그다음 "들어올 선수"(같은 팀 후보)를 고르면 커밋한다. 시각은
  * 액션을 탭한 순간에 이미 고정돼 있고 두 단계 내내 다시 얼지 않는다.
  */
+/** "옐로카드 · 7 박민재". */
+function pickedSummary(actionLabel: string, participant: GameLineupParticipant): string {
+  return `${actionLabel} · ${formatPlayerLabel(participant.jerseyNumber, participantIdentityName(participant))}`;
+}
+
 export function ActionTargetPicker({
   open,
   actionLabel,
@@ -123,6 +134,7 @@ export function ActionTargetPicker({
   sentOffParticipantIds,
   sentOffRedCards,
   teamFoulChoice,
+  yellowsHeld,
   lineupPositions,
   onCommit,
   onCancel,
@@ -143,6 +155,13 @@ export function ActionTargetPicker({
     readonly participant: GameLineupParticipant;
   } | null>(null);
 
+  // 이 옐로로 퇴장인 선택. `held` 는 이미 받은 옐로 장수다.
+  const [sendOffPending, setSendOffPending] = useState<{
+    readonly sideId: string;
+    readonly participant: GameLineupParticipant;
+    readonly held: number;
+  } | null>(null);
+
   // 부모(operate-console)는 pendingAction이 null이 아닌 동안 이 컴포넌트를
   // 계속 마운트해 둔 채 새 액션으로 교체할 수 있다(모달이 열린 채로 다른
   // 액션 버튼을 다시 누르는 경우) — 그때 이전 SUBSTITUTION 1단계 선택이
@@ -152,6 +171,7 @@ export function ActionTargetPicker({
     setSubstitutionOut(null);
     setSentOffPending(null);
     setTeamFoulPending(null);
+    setSendOffPending(null);
   }, [actionType, frozen.occurredAt]);
 
   // focus 저장/복원 · ESC 닫기 · Tab focus trap · 스크롤 잠금 · backdrop 클릭 닫기를
@@ -181,12 +201,12 @@ export function ActionTargetPicker({
   // 여기서는 건너뛰고, 패널이 닫혀 목록으로 돌아올 때만 첫 focusable 로 옮긴다.
   const lastFocusKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    const currentKey = teamFoulPending?.participant.id ?? sentOffPending?.participant.id ?? substitutionOut?.participant.id ?? null;
+    const currentKey = sendOffPending?.participant.id ?? teamFoulPending?.participant.id ?? sentOffPending?.participant.id ?? substitutionOut?.participant.id ?? null;
     if (lastFocusKeyRef.current === currentKey) return;
     lastFocusKeyRef.current = currentKey;
-    if (!open || sentOffPending !== null || teamFoulPending !== null) return;
+    if (!open || sentOffPending !== null || teamFoulPending !== null || sendOffPending !== null) return;
     dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
-  }, [open, substitutionOut, sentOffPending, teamFoulPending, dialogRef]);
+  }, [open, substitutionOut, sentOffPending, teamFoulPending, sendOffPending, dialogRef]);
 
   if (!open) return null;
 
@@ -199,7 +219,7 @@ export function ActionTargetPicker({
       ? (sides.find((side) => side.id !== targetSideId)?.id ?? targetSideId)
       : targetSideId;
 
-  const commitPlayer = (input: { sideId: string; participant: GameLineupParticipant }, teamFoul?: boolean) => {
+  const commitPlayer = (input: { sideId: string; participant: GameLineupParticipant }, answer: Record<string, unknown> = {}) => {
     onCommit({
       type: actionType,
       participantId: input.participant.id,
@@ -207,12 +227,17 @@ export function ActionTargetPicker({
       period: frozen.period,
       clockMs: frozen.clockMs,
       occurredAt: frozen.occurredAt,
-      payload: teamFoul === undefined ? payload : { ...payload, teamFoul },
+      payload: { ...payload, ...answer },
     });
   };
 
-  /** 카드는 팀 파울 여부를 묻고 나서, 나머지는 바로 저장한다. */
+  /** 두 번째 옐로는 퇴장을 알리고, 나머지 카드는 팀 파울 여부를 묻고 나서, 그 밖에는 바로 저장한다. */
   const askOrCommit = (input: { sideId: string; participant: GameLineupParticipant }) => {
+    const held = actionType === 'CARD' && cardColor === 'YELLOW' ? (yellowsHeld?.(input.participant.id) ?? null) : null;
+    if (held !== null) {
+      setSendOffPending({ ...input, held });
+      return;
+    }
     if (actionType === 'CARD' && teamFoulChoice !== undefined && !teamFoulChoice.skipFor(input.participant.id)) {
       setTeamFoulPending(input);
       return;
@@ -278,8 +303,15 @@ export function ActionTargetPicker({
   }
   if (teamFoulPending !== null) titleText = '팀 파울에도 넣을까요?';
   // 이 단계에서 선수를 누르면 곧바로 저장되는가 — 교체 1단계와 퇴장 확인 중, 팀 파울 질문이 남은 카드는 아니다.
-  const asksTeamFoulNext = actionType === 'CARD' && teamFoulChoice !== undefined && teamFoulPending === null;
+  const asksTeamFoulNext = actionType === 'CARD' && teamFoulChoice !== undefined && teamFoulPending === null && sendOffPending === null;
   const tapSaves = sentOffPending === null && !asksTeamFoulNext && (!isSubstitution || substitutionOut !== null);
+
+  const sendOffTitle =
+    sendOffPending === null
+      ? null
+      : sendOffPending.held === 1
+        ? '옐로 2장째라 퇴장이에요'
+        : `이미 옐로 ${sendOffPending.held}장이에요`;
 
   const unknownPlayerButton = (side: GameSide) => {
     const creditedSide = sides.find((candidate) => candidate.id !== side.id);
@@ -318,7 +350,7 @@ export function ActionTargetPicker({
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div>
             <h2 id="action-target-picker-title" className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
-              {titleText}
+              {sendOffTitle ?? titleText}
             </h2>
             {isSubstitution && substitutionOut !== null ? (
               <p className="mt-0.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
@@ -341,12 +373,33 @@ export function ActionTargetPicker({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {teamFoulPending !== null && teamFoulChoice !== undefined ? (
+          {sendOffPending !== null ? (
+            sendOffPending.held === 1 && teamFoulChoice !== undefined ? (
+              <TeamFoulQuestion
+                sendsOff
+                summary={pickedSummary(actionLabel, sendOffPending.participant)}
+                otherFouls={teamFoulChoice.foulsOf(sendOffPending.sideId)}
+                onBack={() => setSendOffPending(null)}
+                onSelect={(teamFoul) => commitPlayer(sendOffPending, { teamFoul })}
+              />
+            ) : (
+              <SendOffPanel
+                summary={pickedSummary(sendOffPending.held === 1 ? actionLabel : '레드카드', sendOffPending.participant)}
+                message={
+                  sendOffPending.held === 1
+                    ? '옐로카드와 레드카드를 함께 기록해요.'
+                    : `옐로를 더 넣을 수 없어요. 빠진 퇴장을 레드카드로 기록해요.${teamFoulChoice === undefined ? '' : ' 이 레드는 팀 파울로 세지 않아요.'}`
+                }
+                onBack={() => setSendOffPending(null)}
+                onConfirm={() => commitPlayer(sendOffPending, sendOffPending.held === 1 ? {} : { card: 'RED' })}
+              />
+            )
+          ) : teamFoulPending !== null && teamFoulChoice !== undefined ? (
             <TeamFoulQuestion
-              summary={`${actionLabel} · ${formatPlayerLabel(teamFoulPending.participant.jerseyNumber, participantIdentityName(teamFoulPending.participant))}`}
+              summary={pickedSummary(actionLabel, teamFoulPending.participant)}
               otherFouls={teamFoulChoice.foulsOf(teamFoulPending.sideId)}
               onBack={() => setTeamFoulPending(null)}
-              onSelect={(teamFoul) => commitPlayer(teamFoulPending, teamFoul)}
+              onSelect={(teamFoul) => commitPlayer(teamFoulPending, { teamFoul })}
             />
           ) : sentOffPending !== null ? (
             <SentOffConfirmPanel

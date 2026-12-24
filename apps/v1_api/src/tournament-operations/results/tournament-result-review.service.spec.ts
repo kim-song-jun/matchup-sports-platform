@@ -1466,3 +1466,24 @@ describe('동시 처리 충돌 응답', () => {
     );
   });
 });
+
+describe('퇴장 없는 옐로 2장', () => {
+  const withCards = (cards: { yellow: number; red: number }) => ({
+    actualParticipants: [{ ...validParticipants[0], cards }, validParticipants[1]],
+  });
+
+  it('확정 뒤 고치기에서 받지 않고, 퇴장이 있으면 받는다', async () => {
+    const harness = createHarness();
+    expectHttp(await captureFailure(() => harness.correct(withCards({ yellow: 2, red: 0 }))), 422, 'RESULT_SEND_OFF_MISSING');
+    expect(harness.createdRevisions).toHaveLength(0);
+
+    await harness.correct(withCards({ yellow: 2, red: 1 }));
+    expect(harness.createdRevisions).toHaveLength(1);
+  });
+
+  it('확정 전 고쳐서 보내기에서도 받지 않는다', async () => {
+    const harness = createHarness({ baseState: V1GameResultRevisionState.SUBMITTED });
+    expectHttp(await captureFailure(() => harness.supersede(withCards({ yellow: 2, red: 0 }))), 422, 'RESULT_SEND_OFF_MISSING');
+    expect(harness.createdRevisions).toHaveLength(0);
+  });
+});

@@ -34,7 +34,7 @@ import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { v1Keys } from '@/lib/query-keys';
 import { ActionTargetPicker, type EventCaptureCommitInput } from './action-target-picker';
-import { activeCardsOf, cardsCancelledTogether, hasTwoYellows, hasRedCard, isAccumulatedRed, isSecondYellowWithoutRed, yellowsHeldBeforeSendOff } from './second-yellow';
+import { activeCardsOf, cardsCancelledTogether, hasTwoYellows, hasRedCard, isAccumulatedRed, isSecondYellowWithoutRed, isYellowAfterSendOff, yellowsHeldBeforeSendOff } from './second-yellow';
 import { rosterForSide } from './lineup-grid';
 import { ElapsedMatchClock } from './elapsed-match-clock';
 import { deriveConsoleStatus } from './console-status';
@@ -1635,8 +1635,10 @@ export function OperateConsoleCore({
       const together = cardsCancelledTogether(ops.liveEvents, event);
       if (together.length > 1) {
         const fromYellow = event.payload.card === 'YELLOW';
-        const yellowsLeft =
-          activeCardsOf(ops.liveEvents, event.participantId ?? '').filter((card) => card.payload.card === 'YELLOW').length - 1;
+        const cancelledIds = new Set(together.map((card) => card.id));
+        const yellowsLeft = activeCardsOf(ops.liveEvents, event.participantId ?? '').filter(
+          (card) => card.payload.card === 'YELLOW' && !cancelledIds.has(card.id),
+        ).length;
         if (!(await confirm(sendOffCancelConfirmCopy({ fromYellow, yellowsLeft })))) return;
         // 레드를 먼저 되돌린다 — 도중에 멈춰도 근거 없는 레드가 남지 않는다.
         for (const [index, card] of together.entries()) {
@@ -2814,6 +2816,7 @@ export function OperateConsoleCore({
               : undefined
           }
           yellowsHeld={(participantId) => yellowsHeldBeforeSendOff(ops.liveEvents, ops.queue.items, participantId)}
+          yellowBlocked={(participantId) => isYellowAfterSendOff(ops.liveEvents, ops.queue.items, participantId)}
           lineupPositions={gameDetail.data?.lineupConfig?.positions}
           onCommit={handleCommit}
           onCancel={() => setPendingAction(null)}

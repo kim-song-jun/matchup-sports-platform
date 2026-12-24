@@ -311,6 +311,7 @@ Every route requires `V1AuthGuard` and reuses the [game aggregate](./games.md)'s
 | `409` | `REVISION_MUST_BE_SUPERSEDED` | a correction officialize no longer supersedes the current pointer; a void target is not the current official revision; or a correction's `baseRevisionId` is not the current official revision |
 | `409` | `NEXT_FIXTURE_CONFLICT` | void blocked because a downstream bracket fixture already advanced past `scheduled` |
 | `422` | `PARTICIPANT_INVALID` \| `PARTICIPANT_SIDE_MISMATCH` \| `SCORE_EVENT_MISMATCH` \| `SCORE_INVALID` \| `EVENT_INVALID` | `supersede-and-submit`/`corrections` content invariant violations |
+| `422` | `RESULT_SEND_OFF_MISSING` | `supersede-and-submit`/`corrections`: a participant has two or more yellows and no red (2026-12-25) |
 
 ## 어드민 빠른 결과 확정 (Task 20261057)
 

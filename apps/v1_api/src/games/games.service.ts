@@ -147,6 +147,8 @@ import {
 import { changeEventPlayer } from './event-player-change';
 import { assertCardTeamFoulPayload, changeCardTeamFoul } from './event-team-foul-change';
 import { appendEventTimeCorrection, syncRevisionEventTimes } from './event-time-correction';
+import { assertYellowBeforeSendOff } from './card-after-send-off';
+import { withSendOff } from './core/second-yellow';
 import type {
   CreateGameResultRevisionDto,
   DecideGameResultRevisionDto,
@@ -453,6 +455,7 @@ export function toGameHttpException(error: GameContractError): HttpException {
     error.code === 'EVENT_INVALID' ||
     error.code === 'PARTICIPANT_INVALID' ||
     error.code === 'PARTICIPANT_SIDE_MISMATCH' ||
+    error.code === 'RESULT_SEND_OFF_MISSING' ||
     error.code === 'SCORE_EVENT_MISMATCH' ||
     error.code === 'SCORE_INVALID' ||
     error.code === 'SUBSTITUTION_INVALID' ||
@@ -6372,6 +6375,7 @@ export class GamesService {
     if (dto.type === V1GameEventType.SUBSTITUTION) {
       return { substitutionInheritedPlacement: await this.assertSubstitution(tx, game, dto) };
     }
+    if (dto.type === V1GameEventType.CARD) await assertYellowBeforeSendOff(tx, game.id, dto);
     return {};
   }
 
@@ -6770,7 +6774,7 @@ export class GamesService {
           goals: goalCount.get(participant.id) ?? 0,
           assists: assistCount.get(participant.id) ?? 0,
           fouls: foulCount.get(participant.id) ?? 0,
-          cards: jsonInput(cardCount.get(participant.id) ?? { yellow: 0, red: 0 }),
+          cards: jsonInput(withSendOff(cardCount.get(participant.id) ?? { yellow: 0, red: 0 })),
           // 예전엔 false 로 못박혀 있었다 — 라인업이 이미 골키퍼를 알고 있는데도
           // 기록에는 남지 않아 개인 프로필에서 GK 출전을 구분할 수 없었다.
           // 포지션 코드는 경기의 competition config 에서 읽는다(종목마다 다르다).

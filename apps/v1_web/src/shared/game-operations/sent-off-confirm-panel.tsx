@@ -12,6 +12,8 @@ export interface SentOffConfirmPanelProps {
   /** 기록 이름("골"·"레드카드"·"어시스트" …). */
   readonly noun: string;
   readonly verb?: '기록' | '추가';
+  /** 이 기록은 퇴장한 선수에게 더 남길 수 없다 — 이어 가는 버튼 없이 이유만 보인다. */
+  readonly blocked?: boolean;
   /** 선택 화면으로 돌아가 다른 선수를 고른다. */
   readonly onBack: () => void;
   /** 퇴장한 선수인 걸 알고도 이어 간다. */
@@ -24,10 +26,10 @@ export interface SentOffConfirmPanelProps {
  *
  * 처음 포커스는 "다른 선수 고르기"에 둔다 — 습관적으로 Enter 를 눌러도 퇴장 선수에게 기록되지 않게.
  */
-export function SentOffConfirmPanel({ playerName, sentOffWhen, noun, verb, onBack, onContinue }: SentOffConfirmPanelProps) {
+export function SentOffConfirmPanel({ playerName, sentOffWhen, noun, verb, blocked = false, onBack, onContinue }: SentOffConfirmPanelProps) {
   const titleId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
-  const copy = sentOffPlayerNoticeCopy({ playerName, sentOffWhen, noun, verb });
+  const copy = sentOffPlayerNoticeCopy({ playerName, sentOffWhen, noun, verb, blocked });
 
   useEffect(() => {
     rootRef.current?.querySelector<HTMLElement>('button')?.focus();
@@ -50,13 +52,15 @@ export function SentOffConfirmPanel({ playerName, sentOffWhen, noun, verb, onBac
           <p className="mt-1 break-keep text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">{copy.message}</p>
         </div>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <div className={`mt-4 grid gap-2 ${blocked ? 'grid-cols-1' : 'grid-cols-2'}`}>
         <Button size="md" variant="outline" block onClick={onBack}>
           {copy.backLabel}
         </Button>
-        <Button size="md" variant="danger" block onClick={onContinue}>
-          {copy.continueLabel}
-        </Button>
+        {blocked ? null : (
+          <Button size="md" variant="danger" block onClick={onContinue}>
+            {copy.continueLabel}
+          </Button>
+        )}
       </div>
     </div>
   );

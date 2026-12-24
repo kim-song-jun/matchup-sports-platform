@@ -89,6 +89,8 @@ export interface ActionTargetPickerProps {
    * 이어서 기록한다), 2 이상이면 옐로를 더 받지 않고 레드만 기록한다.
    */
   readonly yellowsHeld?: (participantId: string) => number | null;
+  /** 옐로 전용 — 이미 퇴장한 선수라 옐로를 더 받지 않는가. */
+  readonly yellowBlocked?: (participantId: string) => boolean;
   readonly lineupPositions?: readonly V1LineupConfigPosition[];
   readonly onCommit: (input: EventCaptureCommitInput) => void;
   readonly onCancel: () => void;
@@ -135,6 +137,7 @@ export function ActionTargetPicker({
   sentOffRedCards,
   teamFoulChoice,
   yellowsHeld,
+  yellowBlocked,
   lineupPositions,
   onCommit,
   onCancel,
@@ -406,6 +409,7 @@ export function ActionTargetPicker({
               playerName={participantIdentityName(sentOffPending.participant)}
               sentOffWhen={sentOffWhen}
               noun={recordNounOf({ type: actionType, payload })}
+              blocked={actionType === 'CARD' && cardColor === 'YELLOW' && yellowBlocked?.(sentOffPending.participant.id) === true}
               onBack={() => setSentOffPending(null)}
               onContinue={() => {
                 const chosen = sentOffPending;

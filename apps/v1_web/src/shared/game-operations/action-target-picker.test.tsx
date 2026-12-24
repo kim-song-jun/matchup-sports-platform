@@ -635,6 +635,27 @@ describe('ActionTargetPicker — 퇴장한 선수는 기록 전에 한 번 더 �
     expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ type: actionType, participantId: 'p-jung' }));
   });
 
+  it('옐로를 더 받지 않는 선수는 이유만 보이고 이어 가는 버튼이 없다', async () => {
+    const onCommit = renderPicker({ actionLabel: '옐로카드', actionType: 'CARD', cardColor: 'YELLOW', yellowBlocked: () => true });
+
+    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
+
+    expect(screen.getByRole('group', { name: '정우진은 퇴장한 선수예요' })).toHaveTextContent('옐로카드를 더 기록할 수 없어요');
+    expect(screen.queryByRole('button', { name: '그래도 계속' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '다른 선수 고르기' }));
+    await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
+    expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p-cho' }));
+  });
+
+  it('옐로가 막힌 선수라도 골·파울·레드카드는 그대로 확인 뒤 기록한다', async () => {
+    const onCommit = renderPicker({ actionLabel: '파울', actionType: 'FOUL', yellowBlocked: () => true });
+
+    await userEvent.click(screen.getByRole('button', { name: /정우진/ }));
+    await userEvent.click(screen.getByRole('button', { name: '그래도 계속' }));
+
+    expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ type: 'FOUL', participantId: 'p-jung' }));
+  });
+
   it('퇴장 시각을 모르면 시각 없이 묻는다', async () => {
     renderPicker({ sentOffRedCards: undefined });
 

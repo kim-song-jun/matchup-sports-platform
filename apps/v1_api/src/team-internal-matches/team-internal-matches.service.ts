@@ -317,13 +317,19 @@ export class TeamInternalMatchesService {
         throw new UnprocessableEntityException({ code: 'INTERNAL_MATCH_PLAYER_NOT_GOING', message: '불참한 팀원은 팀에 넣을 수 없어요' });
       }
       const going = new Set(rows.filter((row) => row.status === V1AttendanceStatus.GOING).map((row) => row.userId));
-      const answered = new Set(rows.map((row) => row.userId));
+      const answered = new Map(rows.map((row) => [row.userId, row.status]));
       for (const userId of allIds) {
         if (going.has(userId)) continue;
         if (answered.has(userId)) {
           await tx.v1ScheduleAttendance.update({
             where: { scheduleId_userId: { scheduleId: match.scheduleId, userId } },
-            data: { status: V1AttendanceStatus.GOING, waitlistPosition: null, version: { increment: 1 } },
+            data: {
+              status: V1AttendanceStatus.GOING,
+              // 예전 '미정'은 미응답이라 운영진이 대신 정한 것으로 남긴다. 대기자는 본인이 답한 그대로 둔다.
+              ...(answered.get(userId) === V1AttendanceStatus.MAYBE ? { source: answerSource(user, userId) } : {}),
+              waitlistPosition: null,
+              version: { increment: 1 },
+            },
           });
         } else {
           await tx.v1ScheduleAttendance.create({ data: { scheduleId: match.scheduleId, userId, status: V1AttendanceStatus.GOING, source: answerSource(user, userId) } });

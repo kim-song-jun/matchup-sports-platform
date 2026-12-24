@@ -1,5 +1,5 @@
 /**
- * 팀 일정 쓰기(참석 응답·대신 표시·취소·완료·용병 모집·신청 승인·일정 만들기/수정) — 실제 훅이 MSW 서버에 보내는 요청이
+ * 팀 일정 쓰기(참석 응답·대신 표시·취소·완료·일정 만들기/수정) — 실제 훅이 MSW 서버에 보내는 요청이
  * 활동 정보·휴대폰 인증 게이트에 막힐 때, 전역 안내 창만 뜨고 화면 안에는 같은 뜻의 오류가 겹치지 않는지 본다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -49,11 +49,6 @@ function teamDetail(role: Role): V1TeamDetail {
     viewer: { role, membershipId: role === 'none' ? null : 'membership-me', joinState: role === 'none' ? 'none' : 'active', canRequestJoin: false, disabledReason: null, manageRoute: null },
   } as unknown as V1TeamDetail;
 }
-
-const recruitment = (state: 'OPEN' | 'CLOSED' = 'OPEN') => ({
-  id: 'recruitment-1', scheduleId: SCHEDULE_ID, slots: 2, closesAt: '2030-01-09T01:00:00Z', note: null,
-  visibility: 'PUBLIC' as const, state, version: 1, applicantCount: 1, approvedCount: 0,
-});
 
 function scheduleDetail(overrides: Partial<V1TeamScheduleDetail> = {}): V1TeamScheduleDetail {
   return {
@@ -118,49 +113,6 @@ const SCENARIOS: Scenario[] = [
     networkError: '일정을 완료 처리하지 못했어요.',
   },
   {
-    name: '용병 모집 열기', role: 'manager', page: 'detail', method: 'post', path: `${SCHEDULE_API}/guest-recruitment`,
-    fire: () => fireEvent.click(screen.getByRole('button', { name: '용병 모집 열기' })),
-    retry: () => screen.getByRole('button', { name: '용병 모집 열기' }),
-    networkError: '용병 모집을 열지 못했어요.',
-  },
-  {
-    name: '용병 모집 마감', role: 'manager', page: 'detail', method: 'patch', path: `${SCHEDULE_API}/guest-recruitment`,
-    schedule: { guestRecruitment: recruitment() },
-    fire: () => fireEvent.click(screen.getByRole('button', { name: '모집 마감' })),
-    retry: () => screen.getByRole('button', { name: '모집 마감' }),
-    networkError: '모집 상태를 바꾸지 못했어요.',
-  },
-  {
-    name: '용병 모집 정보 저장', role: 'manager', page: 'detail', method: 'patch', path: `${SCHEDULE_API}/guest-recruitment`,
-    schedule: { guestRecruitment: recruitment() },
-    prepare: async () => {
-      fireEvent.click(await screen.findByRole('button', { name: '모집 정보 수정' }));
-    },
-    fire: () => fireEvent.click(screen.getByRole('button', { name: '저장' })),
-    retry: () => screen.getByRole('button', { name: '저장' }),
-    networkError: '모집 정보를 저장하지 못했어요.',
-  },
-  {
-    name: '용병 신청 승인', role: 'manager', page: 'detail', method: 'patch', path: `${SCHEDULE_API}/guest-recruitment/applications/application-1`,
-    schedule: { guestRecruitment: recruitment() },
-    prepare: async () => {
-      await screen.findByRole('button', { name: '지원자님 신청 승인' });
-    },
-    fire: () => fireEvent.click(screen.getByRole('button', { name: '지원자님 신청 승인' })),
-    retry: () => screen.getByRole('button', { name: '지원자님 신청 승인' }),
-    networkError: '승인하지 못했어요.',
-  },
-  {
-    name: '용병으로 신청', role: 'none', page: 'detail', method: 'post', path: `${SCHEDULE_API}/guest-recruitment/applications`,
-    schedule: { visibility: 'PUBLIC', guestRecruitment: recruitment() },
-    prepare: async () => {
-      fireEvent.change(await screen.findByRole('textbox', { name: /표시 이름/ }), { target: { value: '용병 지원' } });
-    },
-    fire: () => fireEvent.click(screen.getByRole('button', { name: '신청하기' })),
-    retry: () => screen.getByRole('button', { name: '신청하기' }),
-    networkError: '신청하지 못했어요.',
-  },
-  {
     name: '일정 만들기', role: 'manager', page: 'create', method: 'post', path: `*/api/v1/teams/${TEAM_ID}/schedules`,
     prepare: async () => {
       fireEvent.change(await screen.findByRole('textbox', { name: '제목' }), { target: { value: '새 훈련' } });
@@ -191,8 +143,6 @@ function start(scenario: Scenario, writeResponse: Parameters<typeof http.post>[1
   server = setupServer(
     http.get(`*/api/v1/teams/${TEAM_ID}`, () => ok(teamDetail(scenario.role))),
     http.get(SCHEDULE_API, () => ok(scheduleDetail(scenario.schedule))),
-    http.get(`${SCHEDULE_API}/guest-recruitment/applications`, () =>
-      ok({ items: [{ applicationId: 'application-1', displayName: '지원자', note: null, state: 'PENDING' }] })),
     http.get('*/api/v1/auth/me', () => ok({ user: { id: 'user-me', displayName: '나' } })),
     http[scenario.method](scenario.path, writeResponse),
     http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),

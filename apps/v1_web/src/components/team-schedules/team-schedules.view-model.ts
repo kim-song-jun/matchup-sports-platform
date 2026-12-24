@@ -5,7 +5,6 @@ import { matchPhaseLabel } from '@/lib/v1-status-labels';
 import { formatTournamentDateRangeWithTime, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import type {
   V1AttendanceStatus,
-  V1GuestRecruitmentState,
   V1ScheduleState,
   V1ScheduleType,
   V1ScheduleVisibility,
@@ -133,11 +132,10 @@ export function scheduleVisibilityLabel(visibility: V1ScheduleVisibility): strin
 
 /**
  * 취소 확인 창의 알림 안내 — 서버 취소 알림(schedule-reminder.service scheduleCancelledNotificationHandler)의
- * 수신자와 같아야 한다: 팀원(불참 응답자·본인 제외) + 전체 공개 일정일 때만 승인된 용병.
+ * 수신자와 같아야 한다: 팀원(불참 응답자·본인 제외).
  */
-export function scheduleCancelNoticeLine(visibility: V1ScheduleVisibility, approvedGuestCount: number): string {
-  if (visibility === 'PRIVATE') return '팀장·매니저에게 알림이 가요.';
-  return visibility === 'PUBLIC' && approvedGuestCount > 0 ? '팀원과 승인된 용병에게 알림이 가요.' : '팀원에게 알림이 가요.';
+export function scheduleCancelNoticeLine(visibility: V1ScheduleVisibility): string {
+  return visibility === 'PRIVATE' ? '팀장·매니저에게 알림이 가요.' : '팀원에게 알림이 가요.';
 }
 
 const ATTENDANCE_STATUS_LABELS: Record<V1AttendanceStatus, string> = {
@@ -149,16 +147,6 @@ const ATTENDANCE_STATUS_LABELS: Record<V1AttendanceStatus, string> = {
 
 export function attendanceStatusLabel(status: V1AttendanceStatus): string {
   return ATTENDANCE_STATUS_LABELS[status] ?? status;
-}
-
-const GUEST_RECRUITMENT_STATE_LABELS: Record<V1GuestRecruitmentState, string> = {
-  OPEN: '모집 중',
-  CLOSED: '마감',
-  FILLED: '충원 완료',
-};
-
-export function guestRecruitmentStateLabel(state: V1GuestRecruitmentState): string {
-  return GUEST_RECRUITMENT_STATE_LABELS[state] ?? state;
 }
 
 /**
@@ -185,10 +173,6 @@ const SCHEDULE_ERROR_MESSAGES: Record<string, string> = {
   RSVP_DEADLINE_PASSED: '투표 마감 시간이 지났어요.',
   NOT_FOUND_OR_ARCHIVED: '일정을 찾을 수 없어요. 삭제됐거나 접근 권한이 없을 수 있어요.',
   PERMISSION_DENIED: '이 작업을 수행할 권한이 없어요.',
-  GUEST_RECRUITMENT_NOT_FOUND: '용병 모집 정보를 찾을 수 없어요.',
-  GUEST_RECRUITMENT_ALREADY_EXISTS: '이미 용병 모집이 열려 있어요.',
-  GUEST_RECRUITMENT_TERMINAL: '이미 마감된 용병 모집이에요.',
-  GUEST_RECRUITMENT_DEADLINE_PASSED: '용병 모집 마감 시간이 지났어요.',
   IDEMPOTENCY_KEY_REQUIRED: '요청을 다시 시도해 주세요.',
   IDEMPOTENCY_PAYLOAD_CONFLICT: '요청이 겹쳤어요. 새로고침 후 다시 시도해 주세요.',
   PROXY_ATTENDANCE_ALREADY_ANSWERED: '팀원이 이미 응답했어요. 최신 내용으로 새로고침했어요.',
@@ -207,13 +191,6 @@ export function capacityBelowGoingMessage(goingCount?: number): string {
     : `이미 참석을 확정한 ${goingCount}명보다 정원을 적게 줄일 수 없어요.`;
 }
 
-/** 용병 모집 인원 거절 문구 — 서버(409)와 수정 패널 검사가 같은 말을 쓴다. */
-export function slotsBelowApprovedMessage(approvedCount?: number): string {
-  return approvedCount === undefined
-    ? '이미 승인한 용병 수보다 모집 인원을 적게 줄일 수 없어요.'
-    : `이미 승인한 용병 ${approvedCount}명보다 모집 인원을 적게 줄일 수 없어요.`;
-}
-
 function detailCount(err: unknown, key: string): number | undefined {
   const details = extractErrorDetails(err);
   if (typeof details !== 'object' || details === null) return undefined;
@@ -224,7 +201,6 @@ function detailCount(err: unknown, key: string): number | undefined {
 export function mapScheduleErrorMessage(err: unknown, fallback: string): string {
   const code = extractErrorCode(err);
   if (code === 'SCHEDULE_CAPACITY_BELOW_GOING_COUNT') return capacityBelowGoingMessage(detailCount(err, 'goingCount'));
-  if (code === 'GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT') return slotsBelowApprovedMessage(detailCount(err, 'approvedCount'));
   if (code && SCHEDULE_ERROR_MESSAGES[code]) return SCHEDULE_ERROR_MESSAGES[code];
   return extractErrorMessage(err, fallback);
 }
@@ -366,10 +342,10 @@ const AUTO_REMINDER_LEAD_MS = 3 * 60 * 60 * 1000;
 /**
  * 운영 관리 카드에 붙이는 자동 알림 안내. 서버는 마감 3시간 전에 예약하되 밤이면 앞 저녁으로 당기므로
  * 정확한 시각은 말하지 않는다. 마감이 3시간 안이면 예약이 없으니 그대로 알려서 기다리게 만들지 않는다.
- * 이미 지난 마감과 닫힌 모집은 말할 게 없다.
+ * 이미 지난 마감은 말할 게 없다.
  */
 export function scheduleAutoReminderNotice(
-  input: { rsvpDeadlineAt: string | null; guestRecruitment: { state: V1GuestRecruitmentState; closesAt: string } | null },
+  input: { rsvpDeadlineAt: string | null },
   now: number = Date.now(),
 ): string[] {
   const lines: string[] = [];
@@ -379,15 +355,6 @@ export function scheduleAutoReminderNotice(
       rsvp - AUTO_REMINDER_LEAD_MS > now
         ? '응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.'
         : '투표 마감이 3시간 안이라 더 보낼 자동 알림은 없어요.',
-    );
-  }
-  const recruitment = input.guestRecruitment;
-  const closes = recruitment && recruitment.state === 'OPEN' ? Date.parse(recruitment.closesAt) : Number.NaN;
-  if (closes > now) {
-    lines.push(
-      closes - AUTO_REMINDER_LEAD_MS > now
-        ? '용병 모집도 마감 3시간 전쯤 팀원에게 자동으로 알려 드려요.'
-        : '용병 모집 마감이 3시간 안이라 더 보낼 자동 알림은 없어요.',
     );
   }
   return lines;

@@ -74,15 +74,6 @@ describe('toChatShareCardModel — 펼친 카드', () => {
     expect(model(chatShareCardFixture('team', 'open', { live: { recruitment: { ...recruitment, gender: 'female' } } })).tags).toEqual(['골키퍼', '수비수', '미드필더', '공격수', '+4', '여성']);
   });
 
-  it('용병 모집은 자리 수와 마감일을, 찼거나 닫히면 그 사실을 한 줄로 말한다', () => {
-    const guest = (state: 'OPEN' | 'CLOSED' | 'FILLED') =>
-      model(chatShareCardFixture('team_schedule', 'open', { live: { guest: { state, slots: 2, closesAt: '2026-12-24T14:59:59.000Z' } } })).facts.find((fact) => fact.icon === 'guest')?.text;
-
-    expect(guest('OPEN')).toBe('용병 2자리 · 12/24 마감');
-    expect(guest('FILLED')).toBe('용병 모집이 찼어요');
-    expect(guest('CLOSED')).toBe('용병 모집이 닫혔어요');
-  });
-
   it('보는 사람의 관계는 칩 글자로, 이미 관계가 있으면 신청 버튼 대신 자세히 보기', () => {
     const host = model(chatShareCardFixture('match', 'open', { viewer: { code: 'host' } }));
     const member = model(chatShareCardFixture('team', 'open', { viewer: { code: 'team_member' } }));

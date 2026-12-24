@@ -35,18 +35,6 @@ function detailModel(): ScheduleDetailViewModel {
       counts: { all: 2, going: 1, noResponse: 1 }, canProxy: true,
       proxyPendingUserId: null, proxyError: null, viewerUserId: 'me', onProxyGoing: () => undefined,
     },
-    guestRecruitment: {
-      visible: true, slots: 2, applicantCount: 1, approvedCount: 0,
-      closesAtLabel: '10월 9일 마감', note: null, stateLabel: '모집 중', visibilityLabel: '전체 공개', isOpen: true,
-      manage: {
-        onCreate: () => undefined, onToggleOpen: () => undefined, onEdit: () => undefined,
-        pending: false, exists: true, scheduleActive: true,
-        applications: {
-          items: [], loading: false, error: null, onApprove: () => undefined,
-          onReject: () => undefined, pendingApplicationId: null,
-        },
-      },
-    },
     manage: {
       visible: true, editHref: '/teams/team-1/schedules/schedule-1/edit',
       onCancel: () => undefined, onComplete: () => undefined, canComplete: false,
@@ -77,7 +65,7 @@ describe('일정 상세 정보 구조 — 실제 상세 뷰 소비자', () => {
     renderDetail(detailModel());
     const response = screen.getByRole('region', { name: '내 참석' });
     const attendance = screen.getByRole('region', { name: '참석 현황' });
-    const management = screen.getByRole('complementary', { name: '모집 및 운영' });
+    const management = screen.getByRole('complementary', { name: '운영' });
     expect(response).not.toContainElement(attendance);
     expect(management).not.toContainElement(attendance);
     const filters = within(attendance).getByRole('group', { name: '참석 현황 필터' });
@@ -93,16 +81,15 @@ describe('일정 상세 정보 구조 — 실제 상세 뷰 소비자', () => {
     expect(row).toHaveTextContent('이름이아주길어도응답을확인해야하는팀원');
     expect(within(row).getByText('미응답')).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: /참석으로 대신 표시/ })).toBeEnabled();
-    expect(within(management).getByRole('region', { name: '용병 모집' })).toBeInTheDocument();
     expect(within(management).getByRole('button', { name: '완료 처리' })).toBeDisabled();
     expect(within(management).getByText('응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.')).toBeInTheDocument();
     expect(within(management).queryByRole('button', { name: /알림 보내기/ })).not.toBeInTheDocument();
   });
 
   it('멤버가 내 응답을 바꿀 때 현황의 조회 선택과 관리 권한을 유지한다', () => {
-    // Given: 운영 권한과 모집 정보가 없는 멤버 상세예요.
+    // Given: 운영 권한이 없는 멤버 상세예요.
     const model = detailModel();
-    renderDetail({ ...model, manage: { ...model.manage, visible: false }, guestRecruitment: { ...model.guestRecruitment, visible: false, manage: undefined }, attendees: { ...model.attendees, canProxy: false } });
+    renderDetail({ ...model, manage: { ...model.manage, visible: false }, attendees: { ...model.attendees, canProxy: false } });
     const response = screen.getByRole('region', { name: '내 참석' });
     const attendance = screen.getByRole('region', { name: '참석 현황' });
 
@@ -113,7 +100,7 @@ describe('일정 상세 정보 구조 — 실제 상세 뷰 소비자', () => {
     expect(within(response).getByRole('button', { name: '미정' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(attendance).getByRole('button', { name: '전체 2' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '모집·운영으로 바로가기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '운영으로 바로가기' })).not.toBeInTheDocument();
     expect(within(attendance).queryByRole('button', { name: /대신 표시/ })).not.toBeInTheDocument();
   });
 
@@ -148,7 +135,6 @@ describe('일정 상세 정보 구조 — 실제 상세 뷰 소비자', () => {
       attendance: { ...model.attendance, disabled: true, disabledReason: '취소된 일정이에요.', counts: { going: 50, waitlisted: 0 } },
       attendees: { ...model.attendees, items, canProxy: false, counts: { all: 50, going: 50, noResponse: 0 } },
       manage: { ...model.manage, visible: false },
-      guestRecruitment: { ...model.guestRecruitment, visible: false, manage: undefined },
     });
 
     // Then: 실제 사유가 목록 앞에 있고 모든 참석자 응답은 유지돼요.
@@ -160,7 +146,7 @@ describe('일정 상세 정보 구조 — 실제 상세 뷰 소비자', () => {
   });
 
   it('관리자가 대리 참석 50개를 거치지 않고 운영 영역으로 이동하고 첫 액션을 탭한다', async () => {
-    // Given: 대리 표시가 가능한 팀원 50명과 실제 모집 관리 액션이 있어요.
+    // Given: 대리 표시가 가능한 팀원 50명과 실제 운영 액션이 있어요.
     const user = userEvent.setup();
     const model = detailModel();
     const items = [
@@ -171,13 +157,13 @@ describe('일정 상세 정보 구조 — 실제 상세 뷰 소비자', () => {
     ];
     renderDetail({ ...model, attendees: { ...model.attendees, items, counts: { all: 51, going: 1, noResponse: 50 } } });
     const attendance = screen.getByRole('region', { name: '참석 현황' });
-    const jump = within(attendance).getByRole('button', { name: '모집·운영으로 바로가기' });
+    const jump = within(attendance).getByRole('button', { name: '운영으로 바로가기' });
     const proxyButtons = within(attendance).getAllByRole('button', { name: /참석으로 대신 표시/ });
     expect(proxyButtons).toHaveLength(50);
     for (const proxy of proxyButtons) {
       expect(jump.compareDocumentPosition(proxy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    const management = screen.getByRole('complementary', { name: '모집 및 운영' });
+    const management = screen.getByRole('complementary', { name: '운영' });
     const focus = vi.spyOn(management, 'focus');
     // jsdom에 없는 스크롤 API만 이 요소 경계에서 관측하고, 실제 위치는 alpha에서 검증해요.
     const scrollIntoView = vi.fn<HTMLElement['scrollIntoView']>();
@@ -187,11 +173,11 @@ describe('일정 상세 정보 구조 — 실제 상세 뷰 소비자', () => {
     // When: 바로가기 버튼을 키보드로 활성화해요.
     await user.keyboard('{Enter}');
 
-    // Then: 실제 보조 영역이 포커스를 받고 다음 Tab은 첫 모집 액션에 닿아요.
+    // Then: 실제 보조 영역이 포커스를 받고 다음 Tab은 첫 운영 액션에 닿아요.
     expect(management).toHaveFocus();
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'start', inline: 'nearest', behavior: 'instant' });
     await user.tab();
-    expect(within(management).getByRole('button', { name: '모집 정보 수정' })).toHaveFocus();
+    expect(within(management).getByRole('link', { name: '일정 수정' })).toHaveFocus();
   });
 });

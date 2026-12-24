@@ -1743,57 +1743,6 @@ export const v1MswHandlers = [
       replayed: false,
     });
   }),
-  http.post(`${api}/teams/:teamId/schedules/:scheduleId/guest-recruitment`, async ({ params, request }) => {
-    const body = await request.json() as V1CreateGuestRecruitmentDto;
-    v1GuestRecruitmentFixture = {
-      id: 'guest-rec-1',
-      scheduleId: String(params.scheduleId),
-      slots: body.slots,
-      closesAt: body.closesAt,
-      note: body.note ?? null,
-      visibility: body.visibility ?? 'MEMBERS',
-      state: 'OPEN',
-      version: 1,
-      applicantCount: 0,
-      approvedCount: 0,
-    };
-    v1GuestApplications = [];
-    return ok({ ...v1GuestRecruitmentFixture, replayed: false });
-  }),
-  http.patch(`${api}/teams/:teamId/schedules/:scheduleId/guest-recruitment`, async ({ request }) => {
-    const body = await request.json() as V1UpdateGuestRecruitmentDto;
-    if (!v1GuestRecruitmentFixture) return notFound('삭제됐거나 볼 수 없는 용병 모집이에요.');
-    if (body.slots !== undefined) v1GuestRecruitmentFixture.slots = body.slots;
-    if (body.closesAt !== undefined) v1GuestRecruitmentFixture.closesAt = body.closesAt;
-    if (body.note !== undefined) v1GuestRecruitmentFixture.note = body.note;
-    if (body.visibility !== undefined) v1GuestRecruitmentFixture.visibility = body.visibility;
-    if (body.state !== undefined) v1GuestRecruitmentFixture.state = body.state === 'open' ? 'OPEN' : 'CLOSED';
-    v1GuestRecruitmentFixture.version += 1;
-    return ok({ ...v1GuestRecruitmentFixture, replayed: false });
-  }),
-  http.post(`${api}/teams/:teamId/schedules/:scheduleId/guest-recruitment/applications`, async ({ request }) => {
-    const body = await request.json() as V1CreateGuestApplicationDto;
-    const existing = v1GuestApplications.find((item) => item.displayName === body.displayName);
-    if (existing) {
-      return ok({
-        applicationId: existing.applicationId,
-        state: existing.state,
-        displayName: existing.displayName,
-        note: existing.note,
-        alreadyApplied: true,
-        replayed: false,
-      });
-    }
-    const application = {
-      applicationId: `guest-app-${v1GuestApplications.length + 1}`,
-      state: 'PENDING' as const,
-      displayName: body.displayName,
-      note: body.note ?? null,
-    };
-    v1GuestApplications.push(application);
-    if (v1GuestRecruitmentFixture) v1GuestRecruitmentFixture.applicantCount += 1;
-    return ok({ ...application, alreadyApplied: false, replayed: false });
-  }),
   http.get(`${api}/me/schedule`, () => ok({
     items: [
       {

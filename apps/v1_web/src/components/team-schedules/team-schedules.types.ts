@@ -1,4 +1,4 @@
-import type { V1GuestRecruitmentVisibility, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@/types/api';
+import type { V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@/types/api';
 import type { PlaceValue } from '@/lib/place';
 
 export type ScheduleTypeFilter = 'all' | V1ScheduleType | 'INTERNAL';
@@ -64,77 +64,6 @@ export type ScheduleListViewModel = {
   onRetry: () => void;
   emptyTitle: string;
   emptySub: string;
-};
-
-export type ScheduleGuestApplicationFormModel = {
-  displayName: string;
-  note: string;
-  onDisplayNameChange: (value: string) => void;
-  onNoteChange: (value: string) => void;
-  onSubmit: () => void;
-  submitting: boolean;
-  error: string | null;
-  successMessage: string | null;
-  /** OPEN 상태 + 마감 전 + (아직 신청하지 않았을 때)만 노출 */
-  visible: boolean;
-};
-
-export type ScheduleGuestRecruitmentModel = {
-  visible: boolean;
-  slots: number;
-  applicantCount: number;
-  approvedCount: number;
-  closesAtLabel: string;
-  note: string | null;
-  stateLabel: string;
-  /** "전체 공개"(PUBLIC) 또는 "팀원 전용"(MEMBERS) — 비멤버가 이 모집을 볼 수 있는지가
-   * 화면에서 바로 드러나야, 팀원 전용으로 열어둔 모집에 신청이 안 들어오는 걸 방치하지 않는다. */
-  visibilityLabel: string;
-  isOpen: boolean;
-  /** owner/manager 전용 */
-  manage?: {
-    onCreate: () => void;
-    onToggleOpen: () => void;
-    onEdit: () => void;
-    pending: boolean;
-    exists: boolean;
-    /** 예정된 일정만 모집을 열고 고칠 수 있다 — 취소·종료된 일정은 서버가 SCHEDULE_TERMINAL 로 거절한다. */
-    scheduleActive: boolean;
-    editPanel?: {
-      open: boolean;
-      slots: string;
-      closesAt: string;
-      note: string;
-      /** 공개 범위 — PUBLIC이어야 비멤버(용병 신청의 유일한 대상)에게 노출된다. */
-      visibility: V1GuestRecruitmentVisibility;
-      onSlotsChange: (value: string) => void;
-      onClosesAtChange: (value: string) => void;
-      onNoteChange: (value: string) => void;
-      onVisibilityChange: (value: V1GuestRecruitmentVisibility) => void;
-      onSave: () => void;
-      onDismiss: () => void;
-      pending: boolean;
-      error: string | null;
-    };
-    /** manager+ 전용 신청자 목록·승인/거절. 신청이 하나도 없어도 섹션은 노출한다(0건임을 보여줘야 함). */
-    applications: {
-      items: ScheduleGuestApplicantItem[];
-      loading: boolean;
-      error: string | null;
-      onApprove: (applicationId: string) => void;
-      onReject: (applicationId: string) => void;
-      pendingApplicationId: string | null;
-    };
-  };
-  applicationForm?: ScheduleGuestApplicationFormModel;
-};
-
-export type ScheduleGuestApplicantItem = {
-  applicationId: string;
-  displayName: string;
-  note: string | null;
-  state: 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
-  stateLabel: string;
 };
 
 export type ScheduleAttendanceModel = {
@@ -255,7 +184,6 @@ export type ScheduleDetailViewModel = {
   history: ScheduleHistoryEntry[];
   attendance: ScheduleAttendanceModel;
   attendees: ScheduleAttendeeListModel;
-  guestRecruitment: ScheduleGuestRecruitmentModel;
   manage: ScheduleManageActionsModel;
   cancelModal: {
     open: boolean;

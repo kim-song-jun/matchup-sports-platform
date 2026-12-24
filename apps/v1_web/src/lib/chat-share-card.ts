@@ -5,7 +5,7 @@ import { formatKstMonthDaySlash, formatTournamentDateTimeShort } from '@/lib/dat
 import { DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
 import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { getSportAccent } from '@/lib/v1-sport-accent';
-import { chatShareCollapsedLabel, chatShareGuestLabel, chatShareKindLabel, chatShareRsvpNote, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, playerCardTierLabel, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
+import { chatShareCollapsedLabel, chatShareKindLabel, chatShareRsvpNote, chatShareStateLabel, chatShareViewerLabel, isChatShareCollapsedState, playerCardTierLabel, type ChatShareCollapsedState } from '@/lib/v1-status-labels';
 
 /** Mirrors the server's `CHAT_SHARE_KINDS`. */
 const CHAT_SHARE_KINDS = ['team_schedule', 'match', 'team_match', 'team', 'team_invite', 'tournament', 'fixture', 'player_card'] as const satisfies readonly V1ChatShareKind[];
@@ -17,7 +17,7 @@ export function isChatShareKind(kind: unknown): kind is V1ChatShareKind {
   return typeof kind === 'string' && (CHAT_SHARE_KINDS as readonly string[]).includes(kind);
 }
 
-export type ChatShareFactIcon = 'when' | 'place' | 'sub' | 'people' | 'guest' | 'score' | 'competition' | 'stat';
+export type ChatShareFactIcon = 'when' | 'place' | 'sub' | 'people' | 'score' | 'competition' | 'stat';
 
 export type ChatShareFact = { icon: ChatShareFactIcon; text: string };
 
@@ -185,11 +185,6 @@ function factsOf(view: V1ChatShareCard): ChatShareFact[] {
     if (view.kind === 'match') facts.push({ icon: 'people', text: total === null ? `${filled}명 참가` : `${filled}/${total}명 참가` });
     else if (view.kind === 'team') facts.push({ icon: 'people', text: total === null ? `팀원 ${filled}명` : `팀원 ${filled}/${total}명` });
     else if (view.kind === 'tournament') facts.push({ icon: 'people', text: total === null ? `${filled}팀 참가` : `${filled}/${total}팀 참가` });
-  }
-  const guest = view.live?.guest ?? null;
-  if (guest) {
-    const closes = guest.state === 'OPEN' ? formatKstMonthDaySlash(guest.closesAt) : null;
-    facts.push({ icon: 'guest', text: chatShareGuestLabel(guest.state, guest.slots, closes) });
   }
   const player = playerCardFact(view);
   if (player) facts.push(player);

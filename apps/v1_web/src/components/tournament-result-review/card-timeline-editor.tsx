@@ -136,7 +136,7 @@ export function CardTimelineEditor({ events, participants, periods, periodCount,
               )}
             </div>
             {problem !== undefined ? (
-              <p id={`${prefix}-${index}-problem`} role="alert" className="tm-text-caption break-keep font-medium text-[var(--red700)]">
+              <p id={`${prefix}-${index}-problem`} role="alert" className="break-keep text-[length:var(--font-size-caption)] font-medium text-[var(--red700)]">
                 {problem}
               </p>
             ) : null}

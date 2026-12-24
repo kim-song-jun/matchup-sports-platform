@@ -1355,7 +1355,7 @@ export function ResultEditModal({
           <p
             id={timelineMismatchId}
             role="alert"
-            className="tm-text-caption shrink-0 border-t border-[var(--border)] bg-[var(--tint-red)] px-6 py-3 font-medium text-[var(--red700)]"
+            className="shrink-0 break-keep border-t border-[var(--border)] bg-[var(--tint-red)] px-6 py-3 text-[length:var(--font-size-caption)] font-medium text-[var(--red700)]"
           >
             {submitBlockedReason}
           </p>

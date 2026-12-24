@@ -12,7 +12,7 @@ import type { V1AuthUser } from '../auth/v1-auth-user';
 import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
 import { PrismaService } from '../prisma/prisma.service';
 import { enqueueAutoRsvpReminder } from '../team-schedules/schedule-auto-reminders';
-import { enqueueScheduleChangedNotice, enqueueScheduleNotice, isPlaceChanged } from '../team-schedules/team-schedules.service';
+import { enqueueScheduleChangedNotice, enqueueScheduleNotice, isPlaceChanged, INTERNAL_MATCH_CANCEL_REASON } from '../team-schedules/team-schedules.service';
 import type {
   CreateInternalMatchDto,
   FormInternalMatchDto,
@@ -419,7 +419,7 @@ export class TeamInternalMatchesService {
         // 이미 「새 일정」 알림을 받은 팀원에게 취소가 전해지지 않는다(워커는 CANCELLED 상태일 때만 보낸다).
         const cancelled = await tx.v1TeamSchedule.updateMany({
           where: { id: match.scheduleId, teamId, state: 'SCHEDULED', endAt: { gt: new Date() } },
-          data: { state: 'CANCELLED', cancelReason: '팀 내 경기가 취소됐어요', version: { increment: 1 } },
+          data: { state: 'CANCELLED', cancelReason: INTERNAL_MATCH_CANCEL_REASON, version: { increment: 1 } },
         });
         if (cancelled.count === 1) {
           await enqueueScheduleNotice(tx, 'cancelled', match.scheduleId, user.id);

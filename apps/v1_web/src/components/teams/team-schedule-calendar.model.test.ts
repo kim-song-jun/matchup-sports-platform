@@ -108,7 +108,7 @@ describe('팀 일정 달력 — 세 출처 합치기', () => {
     expect(scheduleCalendarKind(schedule({ type: 'MATCH', linkedMatch: null }))).toBe('FRIENDLY');
     expect(scheduleCalendarKind(schedule({ type: 'EVENT' }))).toBe('EVENT');
     // 팀 내 경기가 만든 일정은 저장 종류(EVENT)와 상관없이 자체전이다.
-    expect(scheduleCalendarKind(schedule({ type: 'EVENT', internalMatchId: 'im-1' }))).toBe('INTERNAL');
+    expect(scheduleCalendarKind(schedule({ type: 'EVENT', isInternalMatch: true }))).toBe('INTERNAL');
   });
 });
 

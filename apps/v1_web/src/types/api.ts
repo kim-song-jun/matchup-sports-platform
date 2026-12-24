@@ -1492,6 +1492,8 @@ export type V1TeamScheduleSummary = {
   teamMatchId: string | null;
   /** 팀 내 경기(자체전)가 만든 일정이면 그 경기 id. */
   internalMatchId?: string | null;
+  /** 팀 내 경기가 만든 일정. 경기를 지워 남은 취소 일정도 true(이때 internalMatchId 는 null). */
+  isInternalMatch?: boolean;
   linkedMatch: { teamMatchId: string; tournamentId: string | null; leagueId: string | null } | null;
   /**
    * 매치 ↔ 팀일정 연동: type이 'MATCH'일 때만 유효한 파생 필드 — TeamMatch.approvedApplicantTeamId

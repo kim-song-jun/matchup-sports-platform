@@ -205,10 +205,30 @@ export async function enqueueScheduleChangedNotice(
 }
 
 /** 팀 내 경기가 만든 일정은 저장 종류가 EVENT 라, 「이벤트」에서는 빼고 「자체전」으로 고른다. */
+/** 팀 내 경기를 지워 취소한 일정의 고정 사유. 경기 행이 사라진 뒤에도 자체전인지 이 값으로 가린다. */
+export const INTERNAL_MATCH_CANCEL_REASON = '팀 내 경기가 취소됐어요';
+
+// shortcut: 누가 이벤트를 취소하며 같은 문장을 직접 쓰면 자체전으로 본다. 문제가 되면 일정에 출처 컬럼을 둔다.
+const orphanInternalWhere = {
+  type: V1ScheduleType.EVENT,
+  state: V1ScheduleState.CANCELLED,
+  cancelReason: INTERNAL_MATCH_CANCEL_REASON,
+} satisfies Prisma.V1TeamScheduleWhereInput;
+
+function isInternalSchedule(row: { type: string; state: string; cancelReason?: string | null; internalMatch?: { id: string } | null }) {
+  return Boolean(row.internalMatch) || (row.type === orphanInternalWhere.type && row.state === orphanInternalWhere.state && row.cancelReason === orphanInternalWhere.cancelReason);
+}
+
 function scheduleTypeWhere(type: V1ScheduleType | 'INTERNAL' | undefined): Prisma.V1TeamScheduleWhereInput {
   if (type === undefined) return {};
-  if (type === 'INTERNAL') return { internalMatch: { isNot: null } };
-  return { type, ...(type === V1ScheduleType.EVENT ? { internalMatch: { is: null } } : {}) };
+  if (type === 'INTERNAL') return { OR: [{ internalMatch: { isNot: null } }, orphanInternalWhere] };
+  if (type !== V1ScheduleType.EVENT) return { type };
+  // NOT 한 번으로 묶으면 cancelReason 이 null 인 취소 일정까지 빠진다(SQL NULL 비교).
+  return {
+    type,
+    internalMatch: { is: null },
+    OR: [{ state: { not: V1ScheduleState.CANCELLED } }, { cancelReason: null }, { cancelReason: { not: INTERNAL_MATCH_CANCEL_REASON } }],
+  };
 }
 
 type LinkedMatch = { teamMatchId: string; tournamentId: string | null; leagueId: string | null };
@@ -442,10 +462,10 @@ export class TeamSchedulesService {
         await visibleTeamMatchScheduleWhere(this.prisma, [teamId]),
         // 비공개(PRIVATE) 일정은 팀장·매니저에게만 — 팀 밖은 아래에서 PUBLIC 만 남긴다.
         await privateScheduleHiddenWhere(this.prisma, isMember ? user?.id : null, [teamId]),
+        scheduleTypeWhere(query.type),
       ],
       teamId,
       visibility: isMember ? undefined : V1ScheduleVisibility.PUBLIC,
-      ...scheduleTypeWhere(query.type),
       ...(query.state ? { state: query.state } : {}),
       ...(query.from || query.to
         ? {
@@ -1116,6 +1136,7 @@ export class TeamSchedulesService {
       placeProvider: string | null;
       placeProviderId: string | null;
       attendance?: Array<{ status: string; userId: string }>;
+      cancelReason?: string | null;
       internalMatch?: { id: string } | null;
     },
     matchProjectionByTeamMatchId: Map<string, MatchProjection> = new Map(),
@@ -1143,6 +1164,7 @@ export class TeamSchedulesService {
       version: row.version,
       teamMatchId: row.teamMatchId,
       internalMatchId: row.internalMatch?.id ?? null,
+      isInternalMatch: isInternalSchedule(row),
       place: toPlaceView(row),
       linkedMatch:
         row.type === V1ScheduleType.MATCH && row.teamMatchId
@@ -1182,6 +1204,7 @@ export class TeamSchedulesService {
       placeLongitude: number | null;
       placeProvider: string | null;
       placeProviderId: string | null;
+      cancelReason?: string | null;
       internalMatch?: { id: string } | null;
     },
     matchConfirmed: boolean | null = null,
@@ -1201,6 +1224,7 @@ export class TeamSchedulesService {
       version: row.version,
       teamMatchId: row.teamMatchId,
       internalMatchId: row.internalMatch?.id ?? null,
+      isInternalMatch: isInternalSchedule(row),
       place: toPlaceView(row),
       matchConfirmed: row.type === V1ScheduleType.MATCH && row.teamMatchId ? matchConfirmed : null,
     };

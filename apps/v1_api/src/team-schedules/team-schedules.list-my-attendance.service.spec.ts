@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { PrismaService } from '../prisma/prisma.service';
-import { TeamSchedulesService } from './team-schedules.service';
+import { TeamSchedulesService, INTERNAL_MATCH_CANCEL_REASON } from './team-schedules.service';
 
 /**
  * 팀 일정 목록의 "내 참석 응답"(2026-12-03). 팀 상세 일정 탭이 줄에서 바로 참석/불참을 받으려면 각 줄에
@@ -84,9 +84,31 @@ describe('TeamSchedulesService.list — 자체전 종류', () => {
     await service.list(member, 'team-1', { type: V1ScheduleType.EVENT });
 
     expect(page.items[0].internalMatchId).toBe('im-1');
-    expect(findMany.mock.calls[0][0].where).toMatchObject({ internalMatch: { isNot: null } });
-    expect(findMany.mock.calls[0][0].where.type).toBeUndefined();
-    expect(findMany.mock.calls[1][0].where).toMatchObject({ type: 'EVENT', internalMatch: { is: null } });
+    const typeWhere = (call: number) => findMany.mock.calls[call][0].where.AND.at(-1);
+    expect(typeWhere(0).OR).toEqual([{ internalMatch: { isNot: null } }, { type: 'EVENT', state: 'CANCELLED', cancelReason: INTERNAL_MATCH_CANCEL_REASON }]);
+    expect(typeWhere(1)).toMatchObject({ type: 'EVENT', internalMatch: { is: null } });
+    expect(typeWhere(1).OR).toContainEqual({ cancelReason: null });
+  });
+});
+
+describe('TeamSchedulesService.list — 지운 자체전의 취소 일정', () => {
+  it('keeps the 자체전 mark for an EVENT cancelled by deleting its match, and only for that', async () => {
+    const cancelled = { ...row('a', []), type: V1ScheduleType.EVENT, state: V1ScheduleState.CANCELLED, internalMatch: null };
+    const findMany = jest.fn().mockResolvedValue([
+      { ...cancelled, cancelReason: INTERNAL_MATCH_CANCEL_REASON },
+      { ...cancelled, id: 'b', cancelReason: '우천' },
+    ]);
+    const prisma = {
+      v1Team: { findFirst: jest.fn().mockResolvedValue({ id: 'team-1' }) },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamSchedule: { findMany },
+      v1TeamMembership: { findFirst: jest.fn().mockResolvedValue({ id: 'm' }), findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const module = await Test.createTestingModule({ providers: [TeamSchedulesService, { provide: PrismaService, useValue: prisma }] }).compile();
+
+    const page = await module.get(TeamSchedulesService).list(member, 'team-1', {});
+
+    expect(page.items.map((item) => item.isInternalMatch)).toEqual([true, false]);
   });
 });
 

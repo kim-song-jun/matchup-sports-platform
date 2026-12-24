@@ -5248,6 +5248,7 @@ describe('OperateConsole — 카드의 팀 파울 선택(풋살)', () => {
       pickCard('옐로카드');
       const dialog = screen.getByRole('dialog', { name: '옐로 2장째라 퇴장이에요' });
       expect(within(dialog).getByRole('button', { name: /팀 파울에 넣고 퇴장/ })).toHaveTextContent('1 → 2');
+      expect(within(dialog).getByText(/누르면 바로 저장돼요/)).toBeInTheDocument();
       expect(ops.submitEvent).not.toHaveBeenCalled();
       fireEvent.click(within(dialog).getByRole('button', { name: button }));
       await waitFor(() => expect(ops.submitEvent).toHaveBeenCalledTimes(2));

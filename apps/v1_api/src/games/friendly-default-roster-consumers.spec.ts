@@ -105,6 +105,7 @@ async function consumerFixture(options: { readonly scheduled?: boolean; readonly
         return { count: data.length };
       },
     },
+    v1TeamMemberUnavailability: { findMany: async () => [] },
     v1TeamMembership: {
       findMany: async ({ where }: { where: { userId?: string; status?: string; teamId?: string | { in: string[] } } }) => members.filter((member) =>
         (where.userId === undefined || member.userId === where.userId) &&

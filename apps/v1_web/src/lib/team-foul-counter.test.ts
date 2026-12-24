@@ -140,6 +140,31 @@ describe('deriveFoulCounts', () => {
   });
 });
 
+describe('deriveFoulCounts — 카드의 팀 파울 선택(2026-12-24)', () => {
+  const chosen = (event: GameEventRecord, teamFoul: boolean): GameEventRecord => ({ ...event, payload: { ...event.payload, teamFoul } });
+
+  it('넣은 카드만 세고, 고른 값이 없는 이전 카드는 전처럼 센다', () => {
+    expect(deriveFoulCounts([chosen(card('e1', 's-home', 'p-1', 'YELLOW'), true)], 1)).toEqual({ 's-home': 1 });
+    expect(deriveFoulCounts([chosen(card('e1', 's-home', 'p-1', 'YELLOW'), false)], 1)).toEqual({});
+    expect(deriveFoulCounts([chosen(card('e1', 's-home', 'p-1', 'RED'), false)], 1)).toEqual({});
+    expect(deriveFoulCounts([card('e1', 's-home', 'p-1', 'YELLOW'), card('e2', 's-home', 'p-2', 'RED')], 1)).toEqual({ 's-home': 2 });
+  });
+
+  it('넣지 않은 옐로도 경고 누적에는 들어가 뒤의 레드를 세지 않는다', () => {
+    const events = [
+      chosen(card('e1', 's-home', 'p-1', 'YELLOW'), false),
+      chosen(card('e2', 's-home', 'p-1', 'YELLOW'), true),
+      card('e3', 's-home', 'p-1', 'RED'),
+    ];
+    expect(deriveFoulCounts(events, 1)).toEqual({ 's-home': 1 });
+  });
+
+  it('카드를 취소하면 넣은 팀 파울도 빠진다', () => {
+    const reversal: GameEventRecord = { ...foul('e2', 's-home', 1), type: 'CORRECTION', reversesEventId: 'e1' };
+    expect(deriveFoulCounts([chosen(card('e1', 's-home', 'p-1', 'YELLOW'), true), reversal], 1)).toEqual({});
+  });
+});
+
 describe('resolveTeamFoulThreshold', () => {
   it('서버가 준 값을 그대로 쓰고, 없거나 범위 밖이면 기본값(5)이다', () => {
     expect(DEFAULT_TEAM_FOUL_THRESHOLD).toBe(5);

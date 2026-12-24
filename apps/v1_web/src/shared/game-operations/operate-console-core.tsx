@@ -34,7 +34,7 @@ import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { v1Keys } from '@/lib/query-keys';
 import { ActionTargetPicker, type EventCaptureCommitInput } from './action-target-picker';
-import { isSecondYellowWithoutRed } from './second-yellow';
+import { hasTwoYellows, isAccumulatedRed, isSecondYellowWithoutRed } from './second-yellow';
 import { rosterForSide } from './lineup-grid';
 import { ElapsedMatchClock } from './elapsed-match-clock';
 import { deriveConsoleStatus } from './console-status';
@@ -167,6 +167,8 @@ export interface OperateConsoleRuntime {
     assignAssist(input: { eventId: string; assistParticipantId: string | null }): Promise<void>;
     /** 경기 중 기록의 선수 바꾸기. 없는 런타임(데모·구형 어댑터)은 "고치기"에 그 탭이 없다. */
     changeEventPlayer?(input: { eventId: string; participantId: string }): Promise<void>;
+    /** 경기 중 카드의 팀 파울 여부 바꾸기. 없는 런타임은 "고치기"에 그 탭이 없다. */
+    changeCardTeamFoul?(input: { eventId: string; teamFoul: boolean }): Promise<void>;
     applyCommandResult(result: { state: GameState; version: number }): boolean;
   };
 }
@@ -405,6 +407,9 @@ const COMMAND_REJECTION_CODES: ReadonlySet<string> = new Set([
   'EVENT_PLAYER_NOT_CHANGEABLE',
   'EVENT_PLAYER_UNCHANGED',
   'EVENT_PLAYER_CARD_CONFLICT',
+  'EVENT_TEAM_FOUL_CHANGE_NOT_LIVE',
+  'EVENT_TEAM_FOUL_NOT_CHANGEABLE',
+  'EVENT_TEAM_FOUL_UNCHANGED',
   'GAME_EVENT_NOT_FOUND',
   'GAME_PARTICIPANT_NOT_FOUND',
   'GAME_SIDE_NOT_FOUND',
@@ -944,6 +949,8 @@ export function OperateConsoleCore({
     ? commandsForState.filter((command) => command !== 'end')
     : commandsForState;
 
+  /** 풋살 — 카드를 기록할 때 팀 파울에 넣을지 묻고, "고치기"에서 바꿀 수 있다. */
+  const cardTeamFoulChoice = gameDetail.data?.cardTeamFoulChoice === true;
   const foulCounts = useMemo(
     () => deriveFoulCounts(ops.liveEvents, periodForDisplay?.number ?? 1),
     [ops.liveEvents, periodForDisplay?.number],
@@ -1525,7 +1532,7 @@ export function OperateConsoleCore({
       let noun = recordNounOf(input);
       if (askRed) {
         const redInput: EventCaptureCommitInput = { ...input, payload: { card: 'RED' } };
-        if (await confirm(secondYellowConfirmCopy(input, sidesNow, lineupsNow, periodCount))) {
+        if (await confirm(secondYellowConfirmCopy(input, sidesNow, lineupsNow, periodCount, cardTeamFoulChoice))) {
           // 서버는 레드 앞에 옐로가 있는지 보지 않는다 — 옐로가 확정되기 전에 레드를 적재하면 옐로가 실패해도
           // 레드만 남고, 옐로를 다시 보내면 기록 순서가 뒤집힌다.
           if ((await waitForEventSettled(recordedId)) !== 'acked') {
@@ -1545,15 +1552,15 @@ export function OperateConsoleCore({
       }
       const copy = recordedToastCopy(input, sidesNow, lineupsNow, noun);
       if (!connected) {
-        showToast(copy.offlineMessage, { description: '연결되면 보내요' });
+        showToast(copy.offlineMessage, { description: `${teamFoulNote(input)}연결되면 보내요` });
         return;
       }
       showToast(copy.message, {
-        description: '잘못 눌렀으면 5초 안에 되돌려요',
+        description: `${teamFoulNote(input)}잘못 눌렀으면 5초 안에 되돌려요`,
         action: { label: '되돌리기', onClick: () => void undoRecord(recordedIds, noun) },
       });
     },
-    [commandBlocked, showToast, confirm, waitForQueueIdle, waitForEventSettled, waitForReverseInFlight, undoRecord, gameDetail.data?.sides, lineupsQuery.data, clockWarningMinutes, periodCount],
+    [commandBlocked, showToast, confirm, waitForQueueIdle, waitForEventSettled, waitForReverseInFlight, undoRecord, gameDetail.data?.sides, lineupsQuery.data, clockWarningMinutes, periodCount, cardTeamFoulChoice],
   );
 
   // 이슈 #376 — 예전엔 ops.reverseEvent(되돌리기) + ops.submitEvent(재제출) 두 번
@@ -1593,6 +1600,26 @@ export function OperateConsoleCore({
       description: clearedAssistId === null ? undefined : '이 골의 어시스트는 비워졌어요',
       // 선수 모름으로는 되돌릴 수 없다 — 그때는 되돌리기를 내지 않는다.
       action: previousId === null ? undefined : { label: '되돌리기', onClick: () => void undo() },
+    });
+  };
+
+  /** 카드의 팀 파울 여부 바꾸기와 그 되돌리기. 고른 적 없던 카드는 팀 파울로 세던 기록이라 되돌리면 "넣기"가 된다. */
+  const changeTeamFoul = async (event: GameEventRecord, teamFoul: boolean) => {
+    const change = ops.changeCardTeamFoul;
+    if (change === undefined) return;
+    if (commandBlocked) throw new Error('다른 작업을 처리하고 있어요. 잠시 후 다시 시도해 주세요.');
+    await change({ eventId: event.id, teamFoul });
+    const undo = async () => {
+      try {
+        await change({ eventId: event.id, teamFoul: !teamFoul });
+        showToast('되돌렸어요');
+      } catch (err) {
+        if (!isGloballyHandledError(err)) showToast(describeError(err, '되돌리지 못했어요. 기록 목록에서 다시 고쳐 주세요.'));
+      }
+    };
+    showToast(teamFoul ? '팀 파울에 넣었어요' : '팀 파울에서 뺐어요', {
+      tone: 'success',
+      action: { label: '되돌리기', onClick: () => void undo() },
     });
   };
 
@@ -2174,6 +2201,8 @@ export function OperateConsoleCore({
   }
 
   const matchInPlay = gameState === 'LIVE' || gameState === 'PAUSED';
+  const teamFoulCard =
+    cardTeamFoulChoice && ops.changeCardTeamFoul !== undefined ? teamFoulCardOf(editTarget, editLinked, ops.liveEvents) : null;
   const halftime = halftimePeriod !== null && gameState === 'LIVE';
   const labelOf = (command: GameCommandName) =>
     commandLabel(command, currentPeriod?.number ?? null, halftimePeriod?.number ?? null, periodCount);
@@ -2781,6 +2810,15 @@ export function OperateConsoleCore({
           substitutionUsedBySideId={substitutionUsedBySideId}
           sentOffParticipantIds={sentOffParticipantIds}
           sentOffRedCards={sentOffRedCards}
+          teamFoulChoice={
+            cardTeamFoulChoice
+              ? {
+                  foulsOf: (sideId) => deriveFoulCounts(ops.liveEvents, pendingAction.frozen.period)[sideId] ?? 0,
+                  skipFor: (participantId) =>
+                    pendingAction.cardColor === 'RED' && hasTwoYellows(ops.liveEvents, ops.queue.items, participantId),
+                }
+              : undefined
+          }
           lineupPositions={gameDetail.data?.lineupConfig?.positions}
           onCommit={handleCommit}
           onCancel={() => setPendingAction(null)}
@@ -2799,6 +2837,20 @@ export function OperateConsoleCore({
                   onSubmit: (participantId) => changePlayer(editTarget, participantId),
                   failureMessage: (err) =>
                     isGloballyHandledError(err) ? null : describeError(err, '선수를 바꾸지 못했어요. 다시 시도해 주세요.'),
+                }
+              : undefined
+          }
+          teamFoulChange={
+            canOperate && matchInPlay && teamFoulCard !== null
+              ? {
+                  otherFouls:
+                    (deriveFoulCounts(ops.liveEvents, teamFoulCard.period)[teamFoulCard.sideId ?? ''] ?? 0) -
+                    (teamFoulCard.payload.teamFoul === false ? 0 : 1),
+                  selected: teamFoulCard.payload.teamFoul !== false,
+                  secondYellow: editLinked.length > 0,
+                  onSubmit: (teamFoul) => changeTeamFoul(teamFoulCard, teamFoul),
+                  failureMessage: (err) =>
+                    isGloballyHandledError(err) ? null : describeError(err, '팀 파울을 바꾸지 못했어요. 다시 시도해 주세요.'),
                 }
               : undefined
           }
@@ -2931,6 +2983,27 @@ export function teammatesForSide(
   if (sideId === null) return [];
   // 선수 시트(`LineupGrid`)와 같은 명단을 봐야 한다 — 규칙이 갈리면 시트에 없는 선수가 어시스트 후보로 뜬다.
   return rosterForSide(lineups, sideId).filter((participant) => participant.id !== excludeParticipantId);
+}
+
+/** 카드 기록 토스트에 덧붙이는 말 — 방금 고른 답을 그 자리에서 다시 확인하게 한다. 묻지 않은 기록이면 빈 문자열. */
+function teamFoulNote(input: EventCaptureCommitInput): string {
+  if (typeof input.payload.teamFoul !== 'boolean') return '';
+  return input.payload.teamFoul ? '팀 파울에 넣었어요. ' : '팀 파울에 넣지 않았어요. ';
+}
+
+/**
+ * "고치기"의 팀 파울 탭이 고칠 카드. 합친 줄(경고 누적 퇴장)은 두 번째 옐로이고, 짝을 못 찾아 따로 보이는
+ * 경고 누적 레드는 팀 파울로 세지 않으므로 없다. 시트를 연 뒤 바뀐 값을 읽도록 지금 목록에서 다시 찾는다.
+ */
+function teamFoulCardOf(
+  target: GameEventRecord | null,
+  linked: readonly GameEventRecord[],
+  events: readonly GameEventRecord[],
+): GameEventRecord | null {
+  const picked = linked[0] ?? target;
+  const card = picked === null ? undefined : events.find((event) => event.id === picked.id);
+  if (card === undefined || card.type !== 'CARD' || card.sideId === null || isAccumulatedRed(events, card)) return null;
+  return card;
 }
 
 function isPlayerChangeable(event: GameEventRecord): boolean {

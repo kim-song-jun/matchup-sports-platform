@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ActionTargetPicker } from './action-target-picker';
@@ -784,5 +784,97 @@ describe('ActionTargetPicker — 두 팀 한 시트 · 선수 모름 · 문구',
     expect(dialog).toHaveClass('max-h-[calc(100dvh-48px)]');
     expect(screen.getByRole('region', { name: '홈 · 강남 풋살 클럽' }).closest('[class*="overflow-y-auto"]')).not.toBeNull();
     expect(screen.getByRole('heading', { name: '골 · 누가 넣었나요?' }).closest('[class*="overflow-y-auto"]')).toBeNull();
+  });
+});
+
+describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
+  function renderCard(overrides: Partial<ComponentProps<typeof ActionTargetPicker>> = {}) {
+    const onCommit = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <ActionTargetPicker
+        open
+        actionLabel="옐로카드"
+        actionType="CARD"
+        cardColor="YELLOW"
+        frozen={FROZEN}
+        sides={SIDES}
+        lineups={LINEUPS}
+        allowTeamOnly={false}
+        teamFoulChoice={{ foulsOf: (sideId) => (sideId === 's-away' ? 4 : 1), skipFor: () => false }}
+        onCommit={onCommit}
+        onCancel={onCancel}
+        {...overrides}
+      />,
+    );
+    return { user: userEvent.setup(), onCommit, onCancel };
+  }
+
+  it.each([
+    { name: /팀 파울에 넣기/, teamFoul: true },
+    { name: /넣지 않기/, teamFoul: false },
+  ])('답을 골라야 저장하고, 고른 값을 카드와 함께 넘긴다 ($teamFoul)', async ({ name, teamFoul }) => {
+    const { user, onCommit } = renderCard();
+    await user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));
+
+    expect(onCommit).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: '팀 파울에도 넣을까요?' });
+    expect(within(dialog).getByText('옐로카드 · 10 조현우')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /팀 파울에 넣기/ })).toHaveTextContent('4 → 5');
+    expect(within(dialog).getByRole('button', { name: /넣지 않기/ })).toHaveTextContent('4 그대로');
+    // 습관적으로 Enter 를 눌러도 답이 정해지지 않는다.
+    expect(within(dialog).getByRole('button', { name: '다른 선수' })).toHaveFocus();
+
+    await user.click(within(dialog).getByRole('button', { name }));
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'CARD', participantId: 'p-cho', sideId: 's-away', clockMs: 120_000, payload: { card: 'YELLOW', teamFoul } }),
+    );
+  });
+
+  it('"다른 선수"로 돌아가 다시 고르면 그 선수로 저장한다', async () => {
+    const { user, onCommit } = renderCard();
+    await user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));
+    await user.click(screen.getByRole('button', { name: '다른 선수' }));
+    await user.click(screen.getByRole('button', { name: /정우진 선수로 기록/ }));
+    expect(screen.getByRole('button', { name: /팀 파울에 넣기/ })).toHaveTextContent('1 → 2');
+    await user.click(screen.getByRole('button', { name: /넣지 않기/ }));
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p-jung', sideId: 's-home' }));
+  });
+
+  it('질문에서 닫으면 카드도 저장하지 않는다', async () => {
+    const { user, onCommit, onCancel } = renderCard();
+    await user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));
+    await user.click(screen.getByRole('button', { name: '기록 그만두기' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('경고 누적 레드는 묻지 않고 바로 저장하며 답을 싣지 않는다', async () => {
+    const { user, onCommit } = renderCard({
+      actionLabel: '레드카드', cardColor: 'RED', teamFoulChoice: { foulsOf: () => 4, skipFor: (id) => id === 'p-cho' },
+    });
+    await user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));
+    expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'RED' } }));
+  });
+
+  it('묻지 않는 종목과 카드가 아닌 기록은 전처럼 바로 저장한다', async () => {
+    const soccer = renderCard({ teamFoulChoice: undefined });
+    await soccer.user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));
+    expect(soccer.onCommit).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'YELLOW' } }));
+    cleanup();
+    const foul = renderCard({ actionType: 'FOUL', actionLabel: '파울', cardColor: undefined });
+    await foul.user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));
+    expect(foul.onCommit).toHaveBeenCalledWith(expect.objectContaining({ type: 'FOUL', payload: {} }));
+  });
+
+  it('퇴장한 선수면 퇴장 확인을 먼저 하고 이어서 묻는다', async () => {
+    const { user, onCommit } = renderCard({ sentOffParticipantIds: new Set(['p-cho']) });
+    await user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));
+    await user.click(screen.getByRole('button', { name: '그래도 계속' }));
+    expect(onCommit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /팀 파울에 넣기/ }));
+    expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'YELLOW', teamFoul: true } }));
   });
 });

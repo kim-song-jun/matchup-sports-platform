@@ -17,6 +17,7 @@ import {
 } from '@/lib/event-time-correction';
 import { isGloballyHandledError } from '@/lib/error-message';
 import { EventPlayerChangePanel, type EventPlayerChangePanelProps } from './event-player-change-panel';
+import { TeamFoulChangePanel, type TeamFoulChangePanelProps } from './team-foul-choice';
 
 export const EVENT_TIME_REASON_MAX_LENGTH = 200;
 
@@ -25,9 +26,9 @@ export const EVENT_TIME_REASON_MAX_LENGTH = 200;
 export const TAB_FONT = { fontSize: 'var(--font-size-body-sm)', fontWeight: 700 } as const;
 export const CLOCK_FONT = { fontSize: 'calc(var(--font-size-heading) * 1.75)', fontWeight: 800 } as const;
 
-type SheetTab = 'player' | 'time' | 'cancel';
+type SheetTab = 'teamFoul' | 'player' | 'time' | 'cancel';
 
-const TAB_LABEL: Record<SheetTab, string> = { player: '선수 바꾸기', time: '시각 고치기', cancel: '기록 취소' };
+const TAB_LABEL: Record<SheetTab, string> = { teamFoul: '팀 파울', player: '선수 바꾸기', time: '시각 고치기', cancel: '기록 취소' };
 
 export interface EventTimeCorrectionSheetProps {
   readonly open: boolean;
@@ -58,9 +59,11 @@ export interface EventTimeCorrectionSheetProps {
    */
   readonly cancelOptions?: ReadonlyArray<{ readonly label: string; readonly onSelect: () => void }>;
   /**
-   * 운영 콘솔 전용: "선수 바꾸기" 탭. 경기 중인 골·자책골·카드·파울에만 준다. 있으면 이 탭이 처음 열린다.
+   * 운영 콘솔 전용: "선수 바꾸기" 탭. 경기 중인 골·자책골·카드·파울에만 준다. "팀 파울" 탭이 없으면 이 탭이 처음 열린다.
    */
   readonly playerChange?: Omit<EventPlayerChangePanelProps, 'onDone' | 'onPendingChange'>;
+  /** 운영 콘솔 전용: "팀 파울" 탭. 경기 중인 풋살 카드에만 준다. 있으면 이 탭이 처음 열린다. */
+  readonly teamFoulChange?: Omit<TeamFoulChangePanelProps, 'onDone' | 'onPendingChange'>;
   readonly onClose: () => void;
 }
 
@@ -89,6 +92,7 @@ export function EventTimeCorrectionSheet({
   linkedNotice,
   cancelOptions,
   playerChange,
+  teamFoulChange,
   onClose,
 }: EventTimeCorrectionSheetProps) {
   const idPrefix = useId();
@@ -96,9 +100,15 @@ export function EventTimeCorrectionSheet({
   const reasonId = `${idPrefix}-reason`;
   const tabId = (key: SheetTab) => `${idPrefix}-tab-${key}`;
   const panelId = `${idPrefix}-panel`;
-  const [selectedTab, setTab] = useState<SheetTab>(playerChange === undefined ? 'time' : 'player');
-  // 시트를 연 사이 경기가 끝나면 선수 바꾸기가 사라진다 — 시각 고치기로 물러난다.
-  const tab: SheetTab = selectedTab === 'player' && playerChange === undefined ? 'time' : selectedTab;
+  const tabs: readonly SheetTab[] = [
+    ...(teamFoulChange === undefined ? [] : (['teamFoul'] as const)),
+    ...(playerChange === undefined ? [] : (['player'] as const)),
+    'time',
+    'cancel',
+  ];
+  const [selectedTab, setTab] = useState<SheetTab>(tabs[0]);
+  // 시트를 연 사이 경기가 끝나면 팀 파울·선수 바꾸기가 사라진다 — 시각 고치기로 물러난다.
+  const tab: SheetTab = tabs.includes(selectedTab) ? selectedTab : 'time';
   const [clockMs, setClockMs] = useState(currentClockMs);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -112,7 +122,6 @@ export function EventTimeCorrectionSheet({
   if (!open) return null;
 
   const showTabs = mode === 'operator' && (onRequestCancelRecord !== undefined || cancelOptions !== undefined);
-  const tabs: readonly SheetTab[] = playerChange === undefined ? ['time', 'cancel'] : ['player', 'time', 'cancel'];
   const inRange = isClockInRange(clockMs, maxClockMs);
   const unchanged = clockMs === currentClockMs;
   const trimmedReason = reason.trim();
@@ -191,7 +200,7 @@ export function EventTimeCorrectionSheet({
           )}
         </div>
 
-        {linkedNotice !== undefined ? (
+        {linkedNotice !== undefined && tab !== 'teamFoul' ? (
           <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">{linkedNotice}</p>
         ) : null}
 
@@ -240,7 +249,9 @@ export function EventTimeCorrectionSheet({
           aria-labelledby={showTabs ? tabId(tab) : undefined}
           className="flex flex-col gap-3.5"
         >
-          {tab === 'player' && playerChange !== undefined ? (
+          {tab === 'teamFoul' && teamFoulChange !== undefined ? (
+            <TeamFoulChangePanel {...teamFoulChange} onPendingChange={setPending} onDone={onClose} />
+          ) : tab === 'player' && playerChange !== undefined ? (
             <EventPlayerChangePanel {...playerChange} onPendingChange={setPending} onDone={onClose} />
           ) : tab === 'cancel' && showTabs ? (
             <div className="flex flex-col gap-3">

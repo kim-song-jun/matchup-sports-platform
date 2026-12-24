@@ -236,6 +236,8 @@ export interface GameEventAppendResult extends GameMutationResult {
     clearedAssistParticipantId?: string;
     changedAt: string;
   };
+  /** 카드의 팀 파울 여부를 바꾼 결과. */
+  cardTeamFoulChange?: { eventId: string; teamFoul: boolean; previousTeamFoul: boolean | null; changedAt: string };
   revisionAssistSync?: {
     revisionId: string;
     revision: number;

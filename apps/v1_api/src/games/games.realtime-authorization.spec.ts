@@ -156,6 +156,22 @@ describe('GET /games/:gameId realtime authorization response', () => {
     expect(await unset.service.getGame(user, GAME_ID)).toEqual(expect.objectContaining({ teamFoulThreshold: 5 }));
   });
 
+  // 카드의 팀 파울 여부는 풋살에서만 묻는다.
+  it('asks for the card team-foul answer only on futsal games', async () => {
+    const user = { id: USER_ID } as V1AuthUser;
+    const choiceFor = async (sport?: { code: string }) => {
+      const { service } = createGameService({
+        gameFixture: { ...unscopedFixture, ...(sport === undefined ? {} : { sport }) },
+        assignments: [],
+        memberships: [{ teamId: 'host-team', role: 'owner' }],
+      });
+      return (await service.getGame(user, GAME_ID)).cardTeamFoulChoice;
+    };
+    expect(await choiceFor({ code: 'futsal' })).toBe(true);
+    expect(await choiceFor({ code: 'soccer' })).toBe(false);
+    expect(await choiceFor()).toBe(false);
+  });
+
   it('preserves platform-operations bypass as an explicit response state', async () => {
     const { service } = createGameService({
       admin: {

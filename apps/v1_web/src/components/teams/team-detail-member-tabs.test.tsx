@@ -404,6 +404,19 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     expect(within(screen.getByRole('dialog', { name: '참석왕 전체 순위' })).getByText('기록을 공개하지 않은 선수 2명은 순위에서 뺐어요.')).toBeInTheDocument();
   });
 
+  it.each([
+    [7, '참석한 팀원 7명 모두 기록을 공개하지 않았어요.'],
+    [1, '참석한 팀원 1명이 기록을 공개하지 않았어요.'],
+  ])('참석한 팀원 %d명이 모두 비공개면 참석왕은 기록이 없다고 말하지 않는다', (hiddenAttendeeCount, text) => {
+    setTeamRecords();
+    setPlayers([], 0, { member: null, attendance: [], hiddenAttendeeCount });
+    render(<TeamRecordsTab teamId="team-1" />);
+
+    expect(within(card('참석왕')).getByText(text)).toBeInTheDocument();
+    expect(within(card('참석왕')).queryByText(/아직 기록이 없어요/)).toBeNull();
+    expect(within(card('도움왕')).getByText('아직 기록이 없어요. 1도움이면 올라가요.')).toBeInTheDocument();
+  });
+
   it('사진이 있으면 시상대와 전체 순위에 넣고, 없거나 불러오지 못하면 기본 프사다', async () => {
     setTeamRecords();
     setPlayers([

@@ -177,6 +177,12 @@ function AwardCard({ award, data, onOpen }: { award: Award; data: TeamPlayerReco
   if (myIndex > 4) rows.push(ranked[myIndex]);
   const myMissing = member && myIndex < 0;
   const myHidden = award.key === 'attendance' ? member?.viewerAttendanceHidden : member?.viewerRecordHidden;
+  // 참석은 있는데 모두 비공개라 비어 있으면 '기록이 없다'고 말하지 않는다.
+  const hiddenAttendees = award.key === 'attendance' ? (data.hiddenAttendeeCount ?? 0) : 0;
+  const emptyText =
+    hiddenAttendees > 0
+      ? `참석한 팀원 ${hiddenAttendees > 1 ? `${hiddenAttendees}명 모두` : '1명이'} 기록을 공개하지 않았어요.`
+      : `아직 기록이 없어요. ${award.need}.`;
 
   return (
     <article className={`tm-hof-card tm-hof-card-${award.tone}`} aria-label={award.title}>
@@ -195,7 +201,7 @@ function AwardCard({ award, data, onOpen }: { award: Award; data: TeamPlayerReco
         </ol>
       </div>
       {ranked.length === 0 && !(myMissing && myHidden) ? (
-        <p className="tm-hof-empty">{`아직 기록이 없어요. ${award.need}.`}</p>
+        <p className="tm-hof-empty">{emptyText}</p>
       ) : (
         <>
           {rows.length > 0 || myMissing ? (

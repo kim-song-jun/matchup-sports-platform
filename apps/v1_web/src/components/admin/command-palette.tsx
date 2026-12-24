@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, Search, Shield, User } from 'lucide-react';
+import { CalendarDays, Medal, Search, Shield, User } from 'lucide-react';
 import { useV1AdminGlobalSearch } from '@/hooks/admin/use-v1-admin-console';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
+import { tournamentStatusLabel } from '@/lib/v1-status-labels';
 import { AdminStatusPill } from './admin-status-pill';
 
 /**
- * 어드민 전역 검색 팔레트 (⌘K / Ctrl+K) — 회원·팀·매치를 한 입력에서 찾아 바로 이동한다.
- * 회원·팀·매치 모두 상세 페이지로 딥링크한다.
+ * 어드민 전역 검색 팔레트 (⌘K / Ctrl+K) — 회원·팀·대회·매치를 한 입력에서 찾아 바로 이동한다.
+ * 네 종류 모두 상세 페이지로 딥링크한다.
  */
 
 interface CommandPaletteProps {
@@ -20,10 +21,12 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   key: string;
-  group: '회원' | '팀' | '매치';
+  group: '회원' | '팀' | '대회' | '매치';
   label: string;
   sublabel: string | null;
   status: string;
+  /** 상태 알약 기본 말과 다를 때만(대회 `closed` = '접수 마감') */
+  statusLabel?: string;
   href: string;
 }
 
@@ -32,6 +35,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 const GROUP_ICON = {
   회원: User,
   팀: Shield,
+  대회: Medal,
   매치: CalendarDays,
 } as const;
 
@@ -86,6 +90,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         sublabel: null,
         status: hit.status,
         href: `/admin/teams/${hit.teamId}`,
+      })),
+      ...data.tournaments.map((hit) => ({
+        key: `tournament-${hit.tournamentId}`,
+        group: '대회' as const,
+        label: hit.label,
+        sublabel: hit.sublabel,
+        status: hit.status,
+        statusLabel: tournamentStatusLabel(hit.status),
+        href: `/admin/tournaments/${encodeURIComponent(hit.tournamentId)}`,
       })),
       ...data.matches.map((hit) => ({
         key: `match-${hit.matchId}`,
@@ -157,8 +170,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="회원 닉네임·이메일, 팀명, 매치명 검색"
-            aria-label="회원·팀·매치 전역 검색"
+            placeholder="회원 닉네임·이메일, 팀명, 대회명, 매치명 검색"
+            aria-label="회원·팀·대회·매치 전역 검색"
             className="flex-1 min-h-[52px] bg-transparent text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none"
             role="combobox"
             aria-expanded={items.length > 0}
@@ -174,7 +187,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         <div className="max-h-[50vh] overflow-y-auto overscroll-contain">
           {query.length === 0 && (
             <p className="px-4 py-8 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">
-              검색어를 입력하면 회원·팀·매치를 한 번에 찾아요.
+              검색어를 입력하면 회원·팀·대회·매치를 한 번에 찾아요.
             </p>
           )}
           {isFetching && query.length > 0 && (
@@ -224,7 +237,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                           </span>
                         )}
                       </span>
-                      <AdminStatusPill status={item.status} />
+                      <AdminStatusPill status={item.status} label={item.statusLabel} />
                     </button>
                   </li>
                 );

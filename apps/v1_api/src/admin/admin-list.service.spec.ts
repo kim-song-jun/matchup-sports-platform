@@ -18,6 +18,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { TOURNAMENT_SURFACE_KIND } from '../tournaments/tournament-surface';
 import { AdminService } from './admin.service';
 
 // ─── Shared fixtures ──────────────────────────────────────────────────────────
@@ -1398,10 +1399,43 @@ describe('AdminService — list/detail endpoints', () => {
     it('returns empty domains for blank q without touching the DB', async () => {
       prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
       const result = await service.globalSearch(adminAuthUser, { q: '   ' });
-      expect(result).toEqual({ users: [], teams: [], matches: [] });
+      expect(result).toEqual({ users: [], teams: [], tournaments: [], matches: [] });
       expect(prisma.v1User.findMany).not.toHaveBeenCalled();
       expect(prisma.v1Team.findMany).not.toHaveBeenCalled();
+      expect(prisma.v1Tournament.findMany).not.toHaveBeenCalled();
       expect(prisma.v1Match.findMany).not.toHaveBeenCalled();
+    });
+
+    it('finds tournaments by title within the admin tournament list scope', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
+      prisma.v1User.findMany.mockResolvedValue([]);
+      prisma.v1Team.findMany.mockResolvedValue([]);
+      prisma.v1Match.findMany.mockResolvedValue([]);
+      prisma.v1Tournament.findMany.mockResolvedValue([
+        { id: 'tour-1', title: 'KUFF 대학왕중왕전', venue: 'KUFF 중앙 풋살 스타디움', status: 'in_progress' },
+      ]);
+
+      const result = await service.globalSearch(adminAuthUser, { q: ' kuff ' });
+
+      // 대회 목록과 같은 범위: 정규 리그·지운 대회는 제외한다.
+      expect(prisma.v1Tournament.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            ...TOURNAMENT_SURFACE_KIND,
+            deletedAt: null,
+            title: { contains: 'kuff', mode: 'insensitive' },
+          },
+          take: 5,
+        }),
+      );
+      expect(result.tournaments).toEqual([
+        {
+          tournamentId: 'tour-1',
+          label: 'KUFF 대학왕중왕전',
+          sublabel: 'KUFF 중앙 풋살 스타디움',
+          status: 'in_progress',
+        },
+      ]);
     });
 
     it('queries the same q fields as the list endpoints and maps slim palette rows', async () => {

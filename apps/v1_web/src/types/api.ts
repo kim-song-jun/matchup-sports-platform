@@ -3168,6 +3168,13 @@ export type V1AdminGlobalSearchTeamHit = {
   status: string;
 };
 
+export type V1AdminGlobalSearchTournamentHit = {
+  tournamentId: string;
+  label: string;
+  sublabel: string | null;
+  status: V1TournamentStatus;
+};
+
 export type V1AdminGlobalSearchMatchHit = {
   matchId: string;
   label: string;
@@ -3178,6 +3185,7 @@ export type V1AdminGlobalSearchMatchHit = {
 export type V1AdminGlobalSearchResult = {
   users: V1AdminGlobalSearchUserHit[];
   teams: V1AdminGlobalSearchTeamHit[];
+  tournaments: V1AdminGlobalSearchTournamentHit[];
   matches: V1AdminGlobalSearchMatchHit[];
 };
 

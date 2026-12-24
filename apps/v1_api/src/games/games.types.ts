@@ -228,6 +228,14 @@ export interface GameEventAppendResult extends GameMutationResult {
     revisionState: 'SUBMITTED' | 'OFFICIAL';
     supersedesRevisionId: string;
   };
+  /** 기록의 선수 바꾸기 응답에만 있다. 감사 기록(`after: response`)에도 그대로 남는다. */
+  eventPlayerChange?: {
+    eventId: string;
+    previousParticipantId: string | null;
+    participantId: string;
+    clearedAssistParticipantId?: string;
+    changedAt: string;
+  };
   revisionAssistSync?: {
     revisionId: string;
     revision: number;

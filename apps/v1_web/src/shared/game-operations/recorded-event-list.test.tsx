@@ -954,4 +954,16 @@ describe('RecordedEventList — 콘솔 표시(plain)', () => {
     expect(within(earlier).getByRole('button', { name: '이 골에 어시스트 추가' })).toHaveTextContent('어시스트');
     expect(within(latest).getByRole('button', { name: '기록 고치기 (골)' })).toHaveTextContent('고치기');
   });
+
+  it('선수를 바꾼 기록은 처음 기록한 선수를 보이고, 처음 선수로 되돌아오면 숨긴다', () => {
+    const changed = (participantId: string) => ({
+      ...goal(1, HOME_SIDE_ID, participantId, 6 * 60000),
+      payload: { playerChanges: [{ previousParticipantId: null, changedAt: '' }, { previousParticipantId: 'p-x', changedAt: '' }] },
+    });
+    const { rerender } = render(<RecordedEventList appearance="plain" events={[changed('p-jung')]} sides={SIDES} lineups={LINEUPS} />);
+    expect(screen.getByText('선수 바꿈 · 처음 기록: 선수 모름')).toBeInTheDocument();
+    const back = { ...changed('p-jung'), payload: { playerChanges: [{ previousParticipantId: 'p-jung', changedAt: '' }] } };
+    rerender(<RecordedEventList appearance="plain" events={[back]} sides={SIDES} lineups={LINEUPS} />);
+    expect(screen.queryByText(/선수 바꿈/)).toBeNull();
+  });
 });

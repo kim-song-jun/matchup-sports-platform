@@ -5,6 +5,7 @@ import { V1GameEventType } from '@prisma/client';
 import {
   AppendGameEventDto,
   AssignGoalAssistDto,
+  ChangeGameEventPlayerDto,
   ReverseGameEventDto,
 } from './game-event.dto';
 
@@ -30,12 +31,19 @@ const validAssist = {
   assistParticipantId: '87000000-0000-4000-8000-000000000001',
 };
 
+const validPlayerChange = {
+  expectedVersion: 0,
+  clientEventId: 'player-1',
+  participantId: '87000000-0000-4000-8000-000000000001',
+};
+
 describe('game event DTO takeover token transport contract', () => {
   type TestDto = new () => { takeoverToken?: string };
   const cases: Array<{ name: string; dto: TestDto; validBody: object }> = [
     { name: 'append', dto: AppendGameEventDto, validBody: validAppend },
     { name: 'reverse', dto: ReverseGameEventDto, validBody: validReverse },
     { name: 'assist', dto: AssignGoalAssistDto, validBody: validAssist },
+    { name: 'player change', dto: ChangeGameEventPlayerDto, validBody: validPlayerChange },
   ];
 
   it.each(cases)('$name allows token omission but rejects supplied invalid values', async ({ dto, validBody }) => {

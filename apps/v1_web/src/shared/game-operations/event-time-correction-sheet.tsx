@@ -16,6 +16,7 @@ import {
   parseTypedClock,
 } from '@/lib/event-time-correction';
 import { isGloballyHandledError } from '@/lib/error-message';
+import { EventPlayerChangePanel, type EventPlayerChangePanelProps } from './event-player-change-panel';
 
 export const EVENT_TIME_REASON_MAX_LENGTH = 200;
 
@@ -24,7 +25,9 @@ export const EVENT_TIME_REASON_MAX_LENGTH = 200;
 export const TAB_FONT = { fontSize: 'var(--font-size-body-sm)', fontWeight: 700 } as const;
 export const CLOCK_FONT = { fontSize: 'calc(var(--font-size-heading) * 1.75)', fontWeight: 800 } as const;
 
-type SheetTab = 'time' | 'cancel';
+type SheetTab = 'player' | 'time' | 'cancel';
+
+const TAB_LABEL: Record<SheetTab, string> = { player: '선수 바꾸기', time: '시각 고치기', cancel: '기록 취소' };
 
 export interface EventTimeCorrectionSheetProps {
   readonly open: boolean;
@@ -54,6 +57,10 @@ export interface EventTimeCorrectionSheetProps {
    * 취소"와 "옐로·레드 모두 취소"로 갈린다. 앞쪽일수록 되돌림이 가벼운 선택지다.
    */
   readonly cancelOptions?: ReadonlyArray<{ readonly label: string; readonly onSelect: () => void }>;
+  /**
+   * 운영 콘솔 전용: "선수 바꾸기" 탭. 경기 중인 골·자책골·카드·파울에만 준다. 있으면 이 탭이 처음 열린다.
+   */
+  readonly playerChange?: Omit<EventPlayerChangePanelProps, 'onDone' | 'onPendingChange'>;
   readonly onClose: () => void;
 }
 
@@ -81,15 +88,17 @@ export function EventTimeCorrectionSheet({
   onRequestCancelRecord,
   linkedNotice,
   cancelOptions,
+  playerChange,
   onClose,
 }: EventTimeCorrectionSheetProps) {
   const idPrefix = useId();
   const hintId = `${idPrefix}-hint`;
   const reasonId = `${idPrefix}-reason`;
-  const tabIdTime = `${idPrefix}-tab-time`;
-  const tabIdCancel = `${idPrefix}-tab-cancel`;
+  const tabId = (key: SheetTab) => `${idPrefix}-tab-${key}`;
   const panelId = `${idPrefix}-panel`;
-  const [tab, setTab] = useState<SheetTab>('time');
+  const [selectedTab, setTab] = useState<SheetTab>(playerChange === undefined ? 'time' : 'player');
+  // 시트를 연 사이 경기가 끝나면 선수 바꾸기가 사라진다 — 시각 고치기로 물러난다.
+  const tab: SheetTab = selectedTab === 'player' && playerChange === undefined ? 'time' : selectedTab;
   const [clockMs, setClockMs] = useState(currentClockMs);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -103,6 +112,7 @@ export function EventTimeCorrectionSheet({
   if (!open) return null;
 
   const showTabs = mode === 'operator' && (onRequestCancelRecord !== undefined || cancelOptions !== undefined);
+  const tabs: readonly SheetTab[] = playerChange === undefined ? ['time', 'cancel'] : ['player', 'time', 'cancel'];
   const inRange = isClockInRange(clockMs, maxClockMs);
   const unchanged = clockMs === currentClockMs;
   const trimmedReason = reason.trim();
@@ -189,17 +199,12 @@ export function EventTimeCorrectionSheet({
           <div
             role="tablist"
             aria-label="기록 고치는 방법"
-            className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] bg-[var(--surface-soft)] p-1"
+            className="grid auto-cols-fr grid-flow-col gap-1 rounded-[var(--radius-control)] bg-[var(--surface-soft)] p-1"
           >
-            {(
-              [
-                ['time', tabIdTime, '시각 고치기'],
-                ['cancel', tabIdCancel, '기록 취소'],
-              ] as const
-            ).map(([key, id, label]) => (
+            {tabs.map((key, index) => (
               <button
                 key={key}
-                id={id}
+                id={tabId(key)}
                 type="button"
                 role="tab"
                 aria-selected={tab === key}
@@ -211,9 +216,10 @@ export function EventTimeCorrectionSheet({
                 onKeyDown={(event) => {
                   if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
                     event.preventDefault();
-                    const next = key === 'time' ? 'cancel' : 'time';
+                    const step = event.key === 'ArrowRight' ? 1 : -1;
+                    const next = tabs[(index + step + tabs.length) % tabs.length];
                     setTab(next);
-                    document.getElementById(next === 'time' ? tabIdTime : tabIdCancel)?.focus();
+                    document.getElementById(tabId(next))?.focus();
                   }
                 }}
                 className={`min-h-[44px] rounded-[var(--radius-chip)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)] ${
@@ -222,7 +228,7 @@ export function EventTimeCorrectionSheet({
                     : 'text-[var(--text-muted)]'
                 }`}
               >
-                {label}
+                {TAB_LABEL[key]}
               </button>
             ))}
           </div>
@@ -231,13 +237,15 @@ export function EventTimeCorrectionSheet({
         <div
           id={panelId}
           role={showTabs ? 'tabpanel' : undefined}
-          aria-labelledby={showTabs ? (tab === 'time' ? tabIdTime : tabIdCancel) : undefined}
+          aria-labelledby={showTabs ? tabId(tab) : undefined}
           className="flex flex-col gap-3.5"
         >
-          {tab === 'cancel' && showTabs ? (
+          {tab === 'player' && playerChange !== undefined ? (
+            <EventPlayerChangePanel {...playerChange} onPendingChange={setPending} onDone={onClose} />
+          ) : tab === 'cancel' && showTabs ? (
             <div className="flex flex-col gap-3">
               <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
-                시각이 아니라 기록 자체가 잘못됐다면 취소하고 올바른 기록을 다시 입력해 주세요. 취소 기록이 감사 로그에 남아요.
+                {playerChange === undefined ? '시각이 아니라 기록 자체가' : '선수나 시각이 아니라 기록 자체가'} 잘못됐다면 취소하고 올바른 기록을 다시 입력해 주세요. 취소 기록이 감사 로그에 남아요.
               </p>
               {cancelOptions !== undefined ? (
                 cancelOptions.map((option, index) => (

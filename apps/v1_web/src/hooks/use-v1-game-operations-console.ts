@@ -37,6 +37,7 @@ import { reportClientError } from '@/lib/client-error-reporter';
 import { v1Keys } from '@/lib/query-keys';
 import type {
   AssignGoalAssistResult,
+  ChangeGameEventPlayerRequest,
   GameEventRecord,
   GameRealtimeAuthorization,
   GameEventType,
@@ -259,6 +260,11 @@ export interface UseV1GameOperationsConsoleResult {
    * (GamesService.assignGoalAssist의 문서 주석 참고).
    */
   assignAssist(input: { eventId: string; assistParticipantId: string | null }): Promise<void>;
+  /**
+   * 경기 중 기록의 선수 바꾸기. `assignAssist` 와 같은 이유로 큐를 거치지 않는 온라인 전용 REST 호출이다.
+   * 새 선수가 그 골의 어시스트였으면 서버가 어시스트를 비운다.
+   */
+  changeEventPlayer(input: { eventId: string; participantId: string }): Promise<void>;
   /**
    * UX 감사 — `start`/`pause`/`resume`/`end`/`end-period`/`start-period`/
    * `revert-period` 커맨드는 항상 REST로만
@@ -1374,6 +1380,46 @@ export function useV1GameOperationsConsole(
     [gameId, realtimeAuthorizationReady, gameSnapshot, takeover, queryClient, advanceGameVersion],
   );
 
+  const changeEventPlayer = useCallback(
+    async (input: { eventId: string; participantId: string }) => {
+      const requiresLease = operationModeRef.current === 'tournament-leased';
+      const leaseToken = takeover.status === 'held' ? takeover.token : null;
+      if (
+        !isMountedRef.current ||
+        !writeAccessRef.current ||
+        !gameId ||
+        activeGameIdRef.current !== gameId ||
+        !gameSnapshot ||
+        (requiresLease && (
+          heldTakeoverGameIdRef.current !== gameId ||
+          !isTakeoverHeld(takeover) ||
+          takeoverStatusRef.current !== 'held' ||
+          leaseToken === null ||
+          takeoverTokenRef.current !== leaseToken
+        ))
+      ) {
+        throw new Error('경기 기록 권한이 없어 선수를 바꿀 수 없어요.');
+      }
+      const clientEventId = randomUuid();
+      const result = await v1Post<{ gameId: string; state: GameState; version: number }>(
+        `/games/${gameId}/events/${input.eventId}/player`,
+        {
+          expectedVersion: acceptedVersionRef.current,
+          clientEventId,
+          ...(requiresLease && leaseToken !== null ? { takeoverToken: leaseToken } : {}),
+          participantId: input.participantId,
+        } satisfies ChangeGameEventPlayerRequest,
+        { headers: { 'Idempotency-Key': clientEventId } },
+      );
+      if (!isMountedRef.current || activeGameIdRef.current !== gameId) return;
+      advanceGameVersion(result.version);
+      void queryClient.invalidateQueries({ queryKey: v1Keys.game(gameId) });
+      // 이미 받은 행의 선수가 바뀌므로 증분 이벤트로는 갱신되지 않는다 — 전체를 다시 읽는다.
+      resyncEventsRef.current?.();
+    },
+    [gameId, realtimeAuthorizationReady, gameSnapshot, takeover, queryClient, advanceGameVersion],
+  );
+
   // UX 감사 — REST 커맨드(start/pause/resume/end/end-period/start-period/
   // revert-period) 성공 응답을
   // 그 자리에서 gameSnapshot에 반영한다. 자세한 이유는
@@ -1405,6 +1451,7 @@ export function useV1GameOperationsConsole(
       reverseEvent,
       correctEventTime,
       assignAssist,
+      changeEventPlayer,
       applyCommandResult,
     }),
     [
@@ -1423,6 +1470,7 @@ export function useV1GameOperationsConsole(
       reverseEvent,
       correctEventTime,
       assignAssist,
+      changeEventPlayer,
       applyCommandResult,
     ],
   );
@@ -1536,6 +1584,14 @@ export function gameOperationsErrorMessage(code: string): string {
       return '어시스트로 올릴 수 없는 선수예요. 골 기록과 같은 팀의 다른 선수를 골라 주세요.';
     case 'EVENT_ALREADY_REVERSED':
       return '이미 취소된 기록이에요. 기록 목록을 새로 확인해 주세요.';
+    case 'EVENT_PLAYER_CHANGE_NOT_LIVE':
+      return '경기 중에만 선수를 바꿀 수 있어요. 끝난 경기는 결과 고치기를 이용해 주세요.';
+    case 'EVENT_PLAYER_NOT_CHANGEABLE':
+      return '선수를 바꿀 수 있는 기록이 아니에요.';
+    case 'EVENT_PLAYER_UNCHANGED':
+      return '지금 기록된 선수와 같아요. 다른 선수를 골라 주세요.';
+    case 'EVENT_PLAYER_CARD_CONFLICT':
+      return '다른 카드가 있는 선수의 카드는 바꿀 수 없어요. 기록을 취소하고 다시 기록해 주세요.';
     case 'GAME_EVENT_NOT_FOUND':
       return '기록을 찾을 수 없어요. 기록 목록을 새로 확인해 주세요.';
     case 'GAME_PARTICIPANT_NOT_FOUND':
@@ -1582,6 +1638,10 @@ const NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES = new Set<string>([
   'INVALID_ACTOR_SCOPE',
   'ASSIST_INVALID',
   'EVENT_ALREADY_REVERSED',
+  'EVENT_PLAYER_CHANGE_NOT_LIVE',
+  'EVENT_PLAYER_NOT_CHANGEABLE',
+  'EVENT_PLAYER_UNCHANGED',
+  'EVENT_PLAYER_CARD_CONFLICT',
   'GAME_EVENT_NOT_FOUND',
   'GAME_PARTICIPANT_NOT_FOUND',
   'GAME_SIDE_NOT_FOUND',

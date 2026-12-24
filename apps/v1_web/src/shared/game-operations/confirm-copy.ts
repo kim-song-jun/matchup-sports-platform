@@ -170,19 +170,12 @@ export function sentOffPlayerNoticeCopy(input: {
   };
 }
 
-/** 같은 경기에서 같은 선수에게 두 번째 옐로를 기록한 직후, 레드(경고 누적 퇴장)도 남길지 묻는 시트. */
-export function secondYellowConfirmCopy(
-  input: EventCaptureCommitInput,
-  sides: readonly GameSide[],
-  lineups: readonly GameLineup[],
-  periodCount?: number | null,
-): ConfirmCopy & { readonly cancelLabel: string } {
-  const when = `${periodPrefix(input.period, periodCount)}${formatMatchClock(input.clockMs)}`;
+/** 경고 누적 퇴장에 얽힌 카드의 취소 확인 — 옐로 2장이면 언제나 퇴장이라 옐로 하나와 레드를 함께 취소한다. */
+export function sendOffCancelConfirmCopy(input: { readonly fromYellow: boolean; readonly yellowsLeft: number }): ConfirmCopy {
   return {
-    title: `${josa(playerLabel(input.participantId, lineups), ['이', '가'])} 이 경기에서 옐로 2장이에요`,
-    message: `${sideLabel(input.sideId, sides)} · ${when}. 경고 누적 퇴장으로 레드카드도 기록할까요?`,
-    confirmLabel: '레드도 기록',
-    cancelLabel: '옐로만 둘게요',
+    title: input.fromYellow ? '옐로카드 기록을 취소할까요?' : '경고 누적 퇴장을 취소할까요?',
+    message: `${input.fromYellow ? '퇴장(레드카드)도 함께 취소되고' : '옐로카드와 레드카드가 함께 취소되고'} 옐로 ${input.yellowsLeft}장이 남아요. 취소 기록이 감사 로그에 남아요.`,
+    confirmLabel: '함께 취소',
     tone: 'danger',
   };
 }

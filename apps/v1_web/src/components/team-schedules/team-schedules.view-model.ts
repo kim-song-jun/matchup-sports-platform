@@ -18,6 +18,7 @@ import type {
   ScheduleFormDraft,
   ScheduleFormFieldErrors,
   ScheduleListItemModel,
+  ScheduleListSection,
 } from './team-schedules.types';
 
 // ── 입력 한도 ──────────────────────────────────────────────────────────────────
@@ -274,8 +275,43 @@ export function kstMonthStart(instant: Date): Date {
   return new Date(year, month - 1, 1);
 }
 
+/**
+ * 전체 보기의 묶음. 취소·완료됐거나 끝난 일정은 「지난」, 남은 것 중 오늘(KST)까지 시작하는 것은 「오늘·진행 중」.
+ * 서버 `sort=sections` 의 지난 일정 조건과 같은 기준이다.
+ */
+export function scheduleSection(
+  schedule: Pick<V1TeamScheduleSummary, 'state' | 'startAt' | 'endAt'>,
+  now: Date,
+): 'upcoming' | 'today' | 'past' {
+  if (schedule.state !== 'SCHEDULED' || Date.parse(schedule.endAt) <= now.getTime()) return 'past';
+  return dateKeyOf(schedule.startAt) <= toKstDateString(now) ? 'today' : 'upcoming';
+}
+
+/** 묶음 순서는 다가오는 → 오늘·진행 중 → 지난. 앞의 둘은 가까운 순, 지난 일정은 최근 순. 빈 묶음은 뺀다. */
+export function buildScheduleSections(schedules: V1TeamScheduleSummary[], teamId: string, now: Date = new Date()): ScheduleListSection[] {
+  const ascending = [...schedules].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+  const pick = (key: 'upcoming' | 'today' | 'past') =>
+    ascending.filter((item) => scheduleSection(item, now) === key).map((item) => toScheduleListItemModel(item, teamId, now));
+  return [
+    { key: 'upcoming', title: '다가오는 일정', items: pick('upcoming') },
+    { key: 'today', title: '오늘 · 진행 중', items: pick('today') },
+    { key: 'past', title: '지난 일정', items: pick('past').reverse() },
+  ].filter((section) => section.items.length > 0);
+}
+
+/** 달력(6주 고정)이 보여 주는 첫날 0시부터 마지막 날까지의 KST 조회 기간. */
+export function scheduleCalendarRange(monthDate: Date): { from: string; to: string } {
+  const days = buildScheduleCalendarMonth([], monthDate, '').weeks.flat();
+  return {
+    from: kstDatetimeLocalToIso(`${days[0].dateKey}T00:00`) ?? '',
+    to: kstDatetimeLocalToIso(`${days[days.length - 1].dateKey}T23:59:59`) ?? '',
+  };
+}
+
 export function toScheduleListItemModel(schedule: V1TeamScheduleSummary, teamId: string, now: Date = new Date()): ScheduleListItemModel {
-  const display = myScheduleStateDisplay(schedule, now);
+  // 지금 하고 있는 일정은 「예정」 대신 「진행 중」. 상대팀을 못 구한 경기는 그 글자를 그대로 둔다.
+  const live = scheduleSection(schedule, now) === 'today' && Date.parse(schedule.startAt) <= now.getTime() && schedule.matchConfirmed !== false;
+  const display = live ? { stateLabel: matchPhaseLabel('live'), stateTone: 'default' as const } : myScheduleStateDisplay(schedule, now);
   return {
     id: schedule.id,
     title: schedule.title,

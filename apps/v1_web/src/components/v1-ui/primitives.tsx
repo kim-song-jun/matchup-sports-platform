@@ -388,15 +388,17 @@ type ListItemProps = {
    * 배지 텍스트와 함께 쓴다(호출부 책임).
    */
   style?: CSSProperties;
+  /** 제목만 한 단계 흐린 글자색(취소된 일정). 이것만으로 뜻을 전하지 않게 trailing 배지 글자와 함께 쓴다. */
+  muted?: boolean;
   /** `href` 로 이동하기 직전에 부른다. 이동을 막지 않는다. */
   onNavigate?: () => void;
 };
 
-export function ListItem({ title, sub, trailing, chev, href, style, onNavigate }: ListItemProps) {
+export function ListItem({ title, sub, trailing, chev, href, style, muted, onNavigate }: ListItemProps) {
   const content = (
     <>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="tm-text-body" style={{ color: 'var(--text-strong)', lineHeight: 1.35 }}>
+        <div className="tm-text-body" style={{ color: muted ? 'var(--text-caption)' : 'var(--text-strong)', lineHeight: 1.35 }}>
           {title}
         </div>
         {sub ? <div className="tm-text-caption" style={{ marginTop: 2 }}>{sub}</div> : null}

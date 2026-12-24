@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearStoredV1Session } from '@/lib/session-storage';
 import { v1Keys } from '@/lib/query-keys';
 import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests, waitForOverlayHistory } from '@/lib/overlay-history';
 import type { V1TeamDetail, V1TeamScheduleDetail } from '@/types/api';
 import { TeamScheduleDetailPageClient, TeamScheduleListPageClient } from './team-schedules-client';
 
@@ -127,7 +128,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup(); client.clear(); server.resetHandlers(); server.close();
-  vi.restoreAllMocks(); __resetNavigationHistoryForTests(); vi.useRealTimers(); vi.unstubAllEnvs(); originalReplace(null, '', '/');
+  vi.restoreAllMocks(); __resetNavigationHistoryForTests(); __resetOverlayHistoryForTests(); vi.useRealTimers(); vi.unstubAllEnvs(); originalReplace(null, '', '/');
 });
 // 현재 화면의 실제 응답을 기다린다. 상세가 unmount된 뒤 남은 auth 재시도는 목록 계약 밖이다.
 async function idle() { await waitFor(() => expect(client.isFetching({ type: 'active' })).toBe(0)); }
@@ -136,6 +137,22 @@ async function goBack(action: string) {
   else act(() => navigation.back());
 }
 function params() { return new URL(navigation.path, 'https://teameet.example').searchParams; }
+// 필터 시트를 열어 고르고 적용한다. 주소 반영은 시트의 이력 항목을 걷은 뒤라, 첫 조건이 실릴 때까지 기다린다.
+async function applyFilter(labels: string[], param: string, value: string) {
+  await userEvent.click(screen.getByRole('button', { name: /^필터/ }));
+  for (const label of labels) await userEvent.click(screen.getByRole('button', { name: label }));
+  await userEvent.click(screen.getByRole('button', { name: '적용하기' }));
+  await waitFor(() => expect(params().get(param)).toBe(value));
+  // 주소만이 아니라 화면도 새 조건으로 다시 그려진 뒤에 이어 간다.
+  await screen.findByRole('button', { name: /^필터 \d개 적용$/ });
+}
+async function expectFilterChosen(...labels: string[]) {
+  await userEvent.click(screen.getByRole('button', { name: `필터 ${labels.length}개 적용` }));
+  for (const label of labels) expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
+  await userEvent.click(screen.getByRole('button', { name: '닫기' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitForOverlayHistory();
+}
 
 describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
   it('상세 auth 재시도가 남아도 복귀 목록의 실제 응답 완료를 기다린다', async () => {
@@ -197,9 +214,8 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
       expect(params().get('type')).toBe('TRAINING'); expect(params().get('state')).toBe('SCHEDULED');
       expect(requests.at(-1)?.searchParams.get('type')).toBe('TRAINING');
       expect(requests.at(-1)?.searchParams.get('state')).toBe('SCHEDULED');
-      expect(screen.getByRole('button', { name: '훈련' })).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByRole('button', { name: '예정' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.queryByRole('link', { name: /취소된 훈련|팀 행사/ })).not.toBeInTheDocument();
+      await expectFilterChosen('훈련', '예정');
     } finally {
       releaseAuth(); releaseList();
       await waitFor(() => expect(client.isFetching()).toBe(0));
@@ -225,10 +241,9 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
 
     try {
       // When: 조건은 바뀌었지만 새 API 응답은 계속 지연한다.
-      await userEvent.click(screen.getByRole('button', { name: label }));
+      await applyFilter([label], param, value);
       await waitFor(() => expect(requestStarted).toBe(true));
       expect(client.isFetching()).toBe(1);
-      expect(params().get(param)).toBe(value);
 
       // Then: 이전 카드로 새 목록에 잘못 복귀하는 진입점을 남기지 않는다.
       expect(screen.queryByRole('link', { name: new RegExp(oldTitle) })).not.toBeInTheDocument();
@@ -237,7 +252,7 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
       await userEvent.click(await screen.findByRole('link', { name: new RegExp(newTitle) }));
       await screen.findByRole('heading', { name: newTitle });
       await goBack('header Back'); await screen.findByRole('heading', { name: '합성 복귀 팀 · 일정' }); await idle();
-      expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
+      await expectFilterChosen(label);
       expect(params().get(param)).toBe(value);
       expect(screen.getByRole('link', { name: new RegExp(newTitle) })).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: new RegExp(oldTitle) })).not.toBeInTheDocument();
@@ -264,8 +279,7 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
   it.each(['header Back', 'browser Back'])('훈련·예정 선택 후 %s하면 같은 선택과 실제 필터 결과를 복원한다', async (action) => {
     // Given: 실제 API 목록에서 종류와 상태를 고른다.
     renderRoute(); await screen.findByRole('link', { name: /10월 훈련/ });
-    await userEvent.click(screen.getByRole('button', { name: '훈련' }));
-    await userEvent.click(screen.getByRole('button', { name: '예정' })); await idle();
+    await applyFilter(['훈련', '예정'], 'type', 'TRAINING'); await idle();
     expect(screen.queryByRole('link', { name: /취소된 훈련|팀 행사/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: /10월 훈련/ }));
     await screen.findByRole('heading', { name: '10월 훈련' });
@@ -274,12 +288,40 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
     await goBack(action); await screen.findByRole('heading', { name: '합성 복귀 팀 · 일정' }); await idle();
 
     // Then: remount에도 제어와 API 결과가 함께 복원된다.
-    expect(screen.getByRole('button', { name: '훈련' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '예정' })).toHaveAttribute('aria-pressed', 'true');
+    await expectFilterChosen('훈련', '예정');
     expect(params().get('type')).toBe('TRAINING'); expect(params().get('state')).toBe('SCHEDULED');
     expect(requests.at(-1)?.searchParams.get('type')).toBe('TRAINING');
     expect(requests.at(-1)?.searchParams.get('state')).toBe('SCHEDULED');
     expect(screen.queryByRole('link', { name: /취소된 훈련|팀 행사/ })).not.toBeInTheDocument();
+  });
+
+  it('필터는 적용해야 반영되고, 적용한 뒤 뒤로가기 한 번이면 이전 화면으로 간다', async () => {
+    renderRoute('/home'); act(() => navigation.navigate(LIST));
+    await screen.findByRole('link', { name: /팀 행사/ });
+    await userEvent.click(screen.getByRole('button', { name: '필터' }));
+    await userEvent.click(screen.getByRole('button', { name: '훈련' }));
+    await userEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(params().has('type')).toBe(false);
+    await applyFilter(['훈련'], 'type', 'TRAINING'); await idle();
+    expect(screen.queryByRole('link', { name: /팀 행사/ })).not.toBeInTheDocument();
+    act(() => navigation.back());
+    await waitFor(() => expect(window.location.pathname).toBe('/home'));
+  });
+
+  it('「지난 일정 더 보기」는 커서로 다음 쪽을 이어 붙인다', async () => {
+    server.use(http.get('*/api/v1/teams/:teamId/schedules', ({ request }) => {
+      const url = new URL(request.url); requests.push(url);
+      return url.searchParams.get('cursor')
+        ? ok({ items: [schedule('aug-training', '8월 훈련', '2026-08-10T01:00:00Z')], nextCursor: null })
+        : ok({ items: [schedules[0], schedule('sep-training', '9월 훈련', '2026-09-10T01:00:00Z')], nextCursor: 'sep-training' });
+    }));
+    renderRoute(); await screen.findByRole('link', { name: /9월 훈련/ });
+    expect(requests[0].searchParams.get('sort')).toBe('sections');
+    await userEvent.click(screen.getByRole('button', { name: '지난 일정 더 보기' }));
+    await screen.findByRole('link', { name: /8월 훈련/ });
+    expect(requests.at(-1)?.searchParams.get('cursor')).toBe('sep-training');
+    expect(screen.getByRole('link', { name: /9월 훈련/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '지난 일정 더 보기' })).not.toBeInTheDocument();
   });
 
   it.each(['header Back', 'browser Back'])('캘린더·다음 달·선택 날짜에서 %s하면 보기·월·날짜를 복원한다', async (action) => {
@@ -306,16 +348,11 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
     // Given: 최초 query만 늦게 보고하는 Next 경계.
     renderRoute(); await screen.findByRole('link', { name: /10월 훈련/ }); navigation.reportedQuery = '';
 
-    // When: 같은 React flush 전에 종류·상태·보기를 연속 바꾼다.
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: '훈련' }));
-      fireEvent.click(screen.getByRole('button', { name: '예정' }));
-      fireEvent.click(screen.getByRole('tab', { name: '캘린더' }));
-    }); await idle();
+    // When: 종류·상태를 적용한 뒤 곧바로 보기를 바꾼다.
+    await applyFilter(['훈련', '예정'], 'type', 'TRAINING');
+    act(() => { fireEvent.click(screen.getByRole('tab', { name: '캘린더' })); }); await idle();
 
     // Then: local draft 와 실제 URL 이 마지막 조합을 유지한다.
-    expect(screen.getByRole('button', { name: '훈련' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '예정' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('tab', { name: '캘린더' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: /10월 훈련/ })).toHaveAttribute('href', `${LIST}/oct-training`);
     expect(params().get('type')).toBe('TRAINING'); expect(params().get('state')).toBe('SCHEDULED'); expect(params().get('view')).toBe('calendar');

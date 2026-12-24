@@ -47,9 +47,9 @@ export type ScheduleListViewModel = {
   view: 'list' | 'calendar';
   onViewChange: (view: 'list' | 'calendar') => void;
   typeFilter: ScheduleTypeFilter;
-  onTypeFilterChange: (value: ScheduleTypeFilter) => void;
   stateFilter: ScheduleStateFilter;
-  onStateFilterChange: (value: ScheduleStateFilter) => void;
+  /** 필터 시트의 「적용하기」 — 두 값을 한 번에 바꾼다. */
+  onFilterApply: (typeFilter: ScheduleTypeFilter, stateFilter: ScheduleStateFilter) => void;
   typeOptions: Array<{ value: ScheduleTypeFilter; label: string }>;
   stateOptions: Array<{ value: ScheduleStateFilter; label: string }>;
   calendar: ScheduleCalendarModel;
@@ -57,13 +57,24 @@ export type ScheduleListViewModel = {
   onSelectDate: (dateKey: string | null) => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
-  items: ScheduleListItemModel[];
-  visibleItems: ScheduleListItemModel[];
+  /** 목록은 다가오는·오늘·지난 묶음, 캘린더는 제목 없는 한 묶음. 비어 있으면 빈 상태를 그린다. */
+  sections: ScheduleListSection[];
+  /** 「지난 일정 더 보기」 — 목록 보기에서만 true 가 된다. */
+  hasNextPage: boolean;
+  loadMorePending: boolean;
+  loadMoreError: boolean;
+  onLoadMore: () => void;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
   emptyTitle: string;
   emptySub: string;
+};
+
+export type ScheduleListSection = {
+  key: string;
+  title: string | null;
+  items: ScheduleListItemModel[];
 };
 
 export type ScheduleAttendanceModel = {

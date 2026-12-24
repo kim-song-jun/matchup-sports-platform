@@ -9,6 +9,8 @@ import type { GameEventRecord } from '@/types/game-operations';
  * 2026-11-18 사용자 결정으로 집계 대상이 넓어졌다(MD-QA #189 의 "집계 규칙 유지"를 바꾼다):
  * - FOUL 이벤트 1건 = 파울 1개.
  * - 카드(옐로·레드) 1장 = 파울 1개. 카드는 반칙에 대한 제재라 따로 파울을 또 기록하지 않아도 센다.
+ *   2026-12-24 부터 풋살은 카드를 기록할 때 넣을지 고른다 — 넣지 않기로 한 카드(`payload.teamFoul === false`)는 세지 않고,
+ *   고른 값이 없는 카드(그전 기록·묻지 않는 종목)는 전처럼 센다.
  * - 단, 한 선수가 옐로 2장을 받은 뒤 붙는 레드(경고 누적 퇴장)는 세지 않는다. 두 번째 옐로가 이미
  *   그 반칙으로 1개를 셌고 레드는 그 결과일 뿐이다. 취소된 옐로는 장수에 넣지 않는다.
  *
@@ -33,6 +35,7 @@ export function deriveFoulCounts(events: readonly GameEventRecord[], period: num
           yellowCardsByParticipant.set(event.participantId, yellows + 1);
         }
       }
+      if (event.payload.teamFoul === false) continue;
     } else if (event.type !== 'FOUL') {
       continue;
     }

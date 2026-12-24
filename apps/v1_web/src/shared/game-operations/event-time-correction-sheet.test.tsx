@@ -266,34 +266,13 @@ describe('EventTimeCorrectionSheet — 함께 옮기는 기록이 있을 때', (
     expect(screen.queryByText(/함께 옮겨져요/)).not.toBeInTheDocument();
   });
 
-  it('"기록 취소" 탭에 선택지가 있으면 단일 취소 버튼 대신 선택지마다 버튼을 보여주고, 누른 선택지만 부른다', async () => {
+  it('취소 버튼 글자를 정하면 무엇이 취소되는지 그 글자로 보여 준다', async () => {
     const user = userEvent.setup();
-    const onRedOnly = vi.fn();
-    const onBoth = vi.fn();
-    const { onRequestCancelRecord } = renderSheet({
-      cancelOptions: [
-        { label: '레드카드만 취소 (퇴장 취소)', onSelect: onRedOnly },
-        { label: '옐로·레드 모두 취소', onSelect: onBoth },
-      ],
-    });
-
+    const onRequestCancelRecord = vi.fn();
+    renderSheet({ onRequestCancelRecord, cancelLabel: '경고 누적 퇴장 취소하기' });
     await user.click(screen.getByRole('tab', { name: '기록 취소' }));
-    expect(screen.queryByRole('button', { name: '이 기록 취소하기' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '레드카드만 취소 (퇴장 취소)' }));
-    expect(onRedOnly).toHaveBeenCalledTimes(1);
-    expect(onBoth).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: '옐로·레드 모두 취소' }));
-    expect(onBoth).toHaveBeenCalledTimes(1);
-    expect(onRequestCancelRecord).not.toHaveBeenCalled();
-  });
-
-  it('취소 선택지만 넘겨도(onRequestCancelRecord 없이) 기록 취소 탭이 열린다', async () => {
-    const user = userEvent.setup();
-    renderSheet({ onRequestCancelRecord: undefined, cancelOptions: [{ label: '옐로·레드 모두 취소', onSelect: vi.fn() }] });
-
-    expect(screen.getByRole('tab', { name: '기록 취소' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: '기록 취소' }));
-    expect(screen.getByRole('button', { name: '옐로·레드 모두 취소' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '경고 누적 퇴장 취소하기' }));
+    expect(onRequestCancelRecord).toHaveBeenCalledTimes(1);
   });
 });
 

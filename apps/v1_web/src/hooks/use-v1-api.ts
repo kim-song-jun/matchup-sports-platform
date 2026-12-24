@@ -1622,6 +1622,23 @@ export function useV1TeamSchedules(teamId: string, filters?: ListFilters, option
   return query;
 }
 
+/**
+ * 팀 일정 전체 보기 — 커서(`nextCursor`)로 이어 받는다. 키가 `teamSchedules(teamId, filters)` 아래라 기존 무효화가 그대로 닿는다.
+ */
+export function useV1TeamScheduleList(teamId: string, filters: ListFilters) {
+  const query = useInfiniteQuery({
+    queryKey: [...v1Keys.teamSchedules(teamId, filters), 'infinite'] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => v1Get<V1TeamSchedulesPage>(`/teams/${teamId}/schedules`, { ...filters, ...(pageParam ? { cursor: pageParam } : {}) }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchOnWindowFocus: 'always',
+    enabled: Boolean(teamId),
+    placeholderData: keepPreviousData,
+  });
+  useV1WindowFocusRefetch(query, Boolean(teamId), 'always');
+  return query;
+}
+
 export function useV1TeamSchedule(teamId: string, scheduleId: string, options?: QueryOptions & { refetchOnWindowFocus?: boolean | 'always' }) {
   const query = useQuery({
     queryKey: v1Keys.teamSchedule(teamId, scheduleId),

@@ -81,30 +81,43 @@ interface Entry {
 }
 
 /** 고른 상의 전체 순위. 참석 기록은 팀원이 아니면 `null`(볼 수 없음). */
+/**
+ * 공동 순위 안의 자리 순서(2026-12-24 사용자 확정): 나 → 참석 많은 순 → 받은 순서(이름순). 첫 사람이 시상대 가운데에 선다.
+ * 참석 횟수는 팀원에게만 오므로 팀 밖에서는 이름순이다. 등수는 바꾸지 않는다.
+ */
+function orderTies(entries: Entry[], member: TeamPlayerRecordsResponse['member']): Entry[] {
+  const attended = new Map(member?.attendance.map((row) => [row.userId, row.count]));
+  const isMe = (entry: Entry) => Number(entry.userId === member?.viewerUserId);
+  const rankOrder = (entry: Entry) => entry.rank ?? Number.MAX_SAFE_INTEGER;
+  return [...entries].sort(
+    (a, b) => rankOrder(a) - rankOrder(b) || isMe(b) - isMe(a) || (attended.get(b.userId) ?? 0) - (attended.get(a.userId) ?? 0),
+  );
+}
+
 function awardEntries(data: TeamPlayerRecordsResponse, key: AwardKey): Entry[] | null {
   if (key === 'attendance') {
     if (!data.member) return null;
     // 서버가 횟수 → 이름순으로 준다. 횟수가 같으면 같은 순위.
     const rows = data.member.attendance;
-    return rows.map((row) => ({
+    return orderTies(rows.map((row) => ({
       userId: row.userId,
       nickname: row.nickname,
       profileHref: row.profileHref,
       value: row.count,
       rank: rows.findIndex((other) => other.count === row.count) + 1,
       sub: null,
-    }));
+    })), data.member);
   }
   const sorted = sortTeamPlayers(data.players, key);
   const ranks = rankTeamPlayers(sorted, key);
-  return sorted.map((player, index) => ({
+  return orderTies(sorted.map((player, index) => ({
     userId: player.userId,
     nickname: player.nickname,
     profileHref: player.profileHref,
     value: player[key],
     rank: player[key] > 0 ? ranks[index] : null,
     sub: rankSubLine(player, key),
-  }));
+  })), data.member);
 }
 
 /** 사진이 오지 않는 응답이라 이름 첫 글자를 연한 색 원에 넣는다. 색은 사람마다 고정(userId 기준)이고 뜻은 없다. */

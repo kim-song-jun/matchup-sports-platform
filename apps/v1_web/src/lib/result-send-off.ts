@@ -104,21 +104,27 @@ export const writtenCardKeys = (cards: readonly ResultCard[]): ReadonlySet<strin
  */
 export function sendOffProblems(cards: readonly ResultCard[], openedKeys: ReadonlySet<string>): ReadonlyMap<string, string> {
   const problems = new Map<string, string>();
+  const isNew = (card: ResultCard) => !openedKeys.has(writtenKey(card));
   for (const participantId of playersOf(cards)) {
     const yellows = cards.filter((card) => card.participantId === participantId && card.card === 'YELLOW');
     const reds = redsOf(cards, participantId);
     const direct = reds.filter((card) => !card.accumulated);
     if (reds.some((card) => card.accumulated)) {
-      const isNew = (card: ResultCard) => !openedKeys.has(writtenKey(card));
       const extraYellows = yellows.length > 2 ? yellows.filter(isNew).slice(-(yellows.length - 2)) : [];
       for (const card of [...extraYellows, ...direct.filter(isNew)]) {
         problems.set(card.id, '이미 옐로 2장으로 퇴장한 선수예요. 다른 선수를 골라 주세요.');
       }
-    } else if (direct.length > 0 && yellows.length >= 2) {
+      continue;
+    }
+    if (direct.length > 0 && yellows.length >= 2) {
       problems.set(
         yellows[yellows.length - 1].id,
         '이미 레드카드를 받은 선수예요. 옐로 2장으로 퇴장했다면 레드카드를 먼저 지워 주세요.',
       );
+    }
+    const extraReds = direct.length > 1 ? direct.filter(isNew).slice(-(direct.length - 1)) : [];
+    for (const card of extraReds) {
+      problems.set(card.id, '이미 레드카드를 받은 선수예요. 한 경기에 퇴장은 한 번이에요.');
     }
   }
   return problems;

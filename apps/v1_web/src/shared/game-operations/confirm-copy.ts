@@ -167,7 +167,7 @@ export function sentOffPlayerNoticeCopy(input: {
   return {
     title: `${josa(input.playerName, ['은', '는'])} 퇴장한 선수예요`,
     message: input.blocked
-      ? `${when}레드카드를 받고 퇴장해서 옐로카드를 더 기록할 수 없어요. 앞의 카드가 잘못됐으면 기록 목록에서 먼저 취소해 주세요.`
+      ? `${when}레드카드를 받고 퇴장해서 ${josa(input.noun, ['을', '를'])} 더 ${input.verb ?? '기록'}할 수 없어요. 앞의 카드가 잘못됐으면 기록 목록에서 먼저 취소해 주세요.`
       : `${when}레드카드를 받고 퇴장했어요. 그래도 ${josa(input.noun, ['을', '를'])} ${input.verb ?? '기록'}할까요?`,
     backLabel: '다른 선수 고르기',
     continueLabel: '그래도 계속',

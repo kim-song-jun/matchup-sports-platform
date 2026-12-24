@@ -5,7 +5,7 @@ import type {
   GameScore,
 } from '../games.types';
 import { GameContractError } from './game-contract';
-import { lacksSendOff, SEND_OFF_MISSING_CODE, SEND_OFF_MISSING_MESSAGE, withSendOff } from './second-yellow';
+import { lacksSendOff, SEND_OFF_DUPLICATED_CODE, SEND_OFF_DUPLICATED_MESSAGE, SEND_OFF_MISSING_CODE, SEND_OFF_MISSING_MESSAGE, withSendOff } from './second-yellow';
 
 const eventTypes = new Set<string>(Object.values(V1GameEventType));
 const sideScopedEventTypes = new Set<V1GameEventType>([
@@ -238,6 +238,10 @@ export function validateGameResultInvariants(input: GameResultInvariantInput): v
   const teamMatchWithoutEvents =
     input.sourceType === V1GameSourceType.TEAM_MATCH && input.events.length === 0;
   if (teamMatchWithoutEvents) {
+    // 콘솔 기록이 있는 경기는 여기서 막지 않는다 — 예전에 레드가 2장 기록된 경기도 끝낼 수 있어야 한다.
+    if (input.participants.some((participant) => participant.cards.red > 1)) {
+      throw new GameContractError(SEND_OFF_DUPLICATED_CODE, SEND_OFF_DUPLICATED_MESSAGE);
+    }
     for (const side of input.sides) {
       const sideScore = side.sideKey === 'HOME' ? input.score.home : input.score.away;
       if ((personalGoalsBySideId.get(side.id) ?? 0) > sideScore) {

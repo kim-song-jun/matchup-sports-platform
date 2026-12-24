@@ -938,6 +938,8 @@ describe('대회 결과 정정 레인 가드', () => {
     expectHttpCode(await captureFailure(() => correct(setup, withHomeCards({ yellow: 2, red: 0 }))), 422, 'RESULT_SEND_OFF_MISSING');
     expect(await revisionCount(setup.gameId)).toBe(before);
 
+    expectHttpCode(await captureFailure(() => correct(setup, withHomeCards({ yellow: 0, red: 2 }))), 422, 'RESULT_SEND_OFF_DUPLICATED');
+
     const corrected = await correct(setup, withHomeCards({ yellow: 1, red: 0 }));
     expect(corrected.revisionState).toBe(V1GameResultRevisionState.DRAFT);
   });

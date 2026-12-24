@@ -74,6 +74,6 @@
 3. 이미 퇴장한 선수에게 카드를 더 적으면 이유가 보이고 저장이 막힌다. 한 번에 받은 레드는 그대로 고치고 지울 수 있다.
 4. 저장하고 확정하면 공개 경기 상세와 선수 기록에 퇴장이 보이고, 퇴장 출전정지를 정한 대회는 다음 경기 명단에서 그 선수가 빠진다.
 5. 콘솔을 쓰지 않은 친선 경기의 결과 입력에서도 2·3번이 같고, 검토 화면에 "경고 누적 퇴장"이 보인다.
-6. 콘솔에서 옐로를 받고 퇴장한 선수에게 옐로를 주려 하면 "옐로카드를 더 기록할 수 없어요"만 보이고 이어 가는 버튼이 없다.
+6. 콘솔에서 옐로를 받고 퇴장한 선수에게 옐로를 주려 하면 "옐로카드를 더 기록할 수 없어요"만 보이고 이어 가는 버튼이 없다. 어떻게 퇴장했든 퇴장한 선수에게 레드를 주려 할 때도 같다("레드카드를 더 기록할 수 없어요"). 결과 고치기와 친선 결과 입력에서도 두 번째 레드에는 이유가 보이고 저장이 막힌다.
 
 자동 회귀: `apps/v1_web/src/lib/result-send-off.test.ts`, `result-edit-modal.test.tsx`, `team-match-result-client.test.tsx`, `apps/v1_api/src/games/core/second-yellow.spec.ts`, `apps/v1_api/test/tournaments/tournament-correction-guards.integration-spec.ts`.

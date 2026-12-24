@@ -654,7 +654,8 @@ export const gameSchemaSourceManifest = {
   // 2026-12-23: additive V1TeamRecruitment.gender nullable column (20261223100000_v1_team_recruitment_gender); M11 remains unchanged.
   // 2026-12-24: additive place_* nullable columns on V1TeamSchedule and V1TeamInternalMatch (20261224000000_v1_schedule_place); historical game migration unchanged.
   // 2026-12-24: additive place_* nullable columns on V1TeamProfile (20261224120000_v1_team_home_place); historical game migration unchanged.
-  schema: '4b573ef00caa9a14139c38d1b89a7ad40d41ee9d11eae5c1e76f5c9ce834d106',
+  // 2026-12-24: additive V1ScheduleAttendance.source (V1AttendanceSource) (20261224180000_v1_attendance_source); historical game migration unchanged.
+  schema: 'e4c1bf017271f91baa5f9c9117e74d54e062be94092533f30ff3a2dfcbe58dab',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

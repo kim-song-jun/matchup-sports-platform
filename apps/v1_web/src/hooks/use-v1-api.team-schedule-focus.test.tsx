@@ -155,7 +155,7 @@ describe.each([{ cache: 'fresh', staleTime: Infinity }, { cache: 'stale', staleT
     await waitFor(() => {
       expect(detailUi.getByRole('heading', { name: '새로운 훈련' })).toBeVisible();
       expect(detailUi.getByText('정원 1/10명')).toBeVisible();
-      expect(detailUi.getByRole('button', { name: '참석 1' })).toBeVisible();
+      expect(detailUi.getByRole('tab', { name: '참석 1' })).toBeVisible();
       expect(calendarUi.getByText('새로운 훈련')).toBeVisible();
     });
     expect(calendarUi.getByRole('tab', { name: '캘린더' })).toHaveAttribute('aria-selected', 'true');

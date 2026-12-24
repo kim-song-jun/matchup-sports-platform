@@ -252,25 +252,24 @@ describe('ChatShareCard — 팀 방 참석 응답', () => {
     render(<ChatShareCard model={toChatShareCardModel(card, NOW)} compact={compact} onAnswer={onAnswer} />);
   const choice = (name: string) => screen.getByRole('button', { name });
 
-  it('세 버튼이 한 묶음으로 보이고, 고른 것만 눌려 있으며 체크가 글자와 함께 붙는다', () => {
-    renderRsvp(schedule(chatShareRsvpFixture({ response: { status: 'MAYBE', version: 2, waitlistPosition: null } })), vi.fn());
+  it('두 버튼이 한 묶음으로 보이고, 고른 것만 눌려 있으며 체크가 글자와 함께 붙는다', () => {
+    renderRsvp(schedule(chatShareRsvpFixture({ response: { status: 'NOT_GOING', version: 2, waitlistPosition: null } })), vi.fn());
 
     const group = screen.getByRole('group', { name: '토요 정기 훈련 참석 응답' });
-    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['참석', '미정', '불참']);
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['참석', '불참']);
     expect(choice('참석')).toHaveAttribute('aria-pressed', 'false');
-    expect(choice('미정')).toHaveAttribute('aria-pressed', 'true');
-    expect(choice('불참')).toHaveAttribute('aria-pressed', 'false');
+    expect(choice('불참')).toHaveAttribute('aria-pressed', 'true');
     // Not colour alone: only the chosen one carries the check mark.
-    expect(choice('미정').querySelector('svg')).not.toBeNull();
+    expect(choice('불참').querySelector('svg')).not.toBeNull();
     expect(choice('참석').querySelector('svg')).toBeNull();
-    expect(screen.getByText('내 응답: 미정')).toBeInTheDocument();
-    expect(group).toHaveAccessibleDescription('내 응답: 미정');
+    expect(screen.getByText('내 응답: 불참')).toBeInTheDocument();
+    expect(group).toHaveAccessibleDescription('내 응답: 불참');
   });
 
   it('아직 답하지 않았으면 아무것도 눌려 있지 않고 일정 보기 링크는 그대로 하나다', () => {
     renderRsvp(schedule(chatShareRsvpFixture()), vi.fn());
 
-    for (const name of ['참석', '미정', '불참']) expect(choice(name)).toHaveAttribute('aria-pressed', 'false');
+    for (const name of ['참석', '불참']) expect(choice(name)).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('내 응답: 아직 안 했어요')).toBeInTheDocument();
     expect(screen.getAllByRole('link')).toHaveLength(1);
     expect(screen.getByRole('link')).toHaveAccessibleName('일정 보기, 토요 정기 훈련');

@@ -73,7 +73,7 @@ function message(id: string, scheduleId: string, rsvp: V1ChatShareRsvp | null): 
   };
 }
 
-const answered = (status: 'GOING' | 'MAYBE' | 'NOT_GOING', version: number) => chatShareRsvpFixture({ response: { status, version, waitlistPosition: null } });
+const answered = (status: 'GOING' | 'NOT_GOING', version: number) => chatShareRsvpFixture({ response: { status, version, waitlistPosition: null } });
 
 /** Two loaded pages: the schedule is shared on both of them, and another schedule's card sits between. */
 function seededPages(rsvp: V1ChatShareRsvp): ChatMessagePages {
@@ -159,20 +159,20 @@ describe('useChatShareRsvp', () => {
   });
 
   it('실패하면 모든 카드가 이전 응답으로 돌아가고 이유를 돌려준다 — 다른 일정은 그대로', async () => {
-    const { answer, cards, target } = setup(answered('MAYBE', 2));
+    const { answer, cards, target } = setup(answered('NOT_GOING', 2));
     setPut(failure(400, 'VALIDATION_FAILED'));
 
     const message = await act(async () => answer(target(), 'GOING'));
 
     expect(message).toEqual(expect.any(String));
-    for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]?.response).toEqual({ status: 'MAYBE', version: 2, waitlistPosition: null });
+    for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]?.response).toEqual({ status: 'NOT_GOING', version: 2, waitlistPosition: null });
     expect(cards().m3?.response).toBeNull();
     // Nothing was out of date, so the schedule is not re-read.
     expect(server$.detailReads).toBe(0);
   });
 
   it('보내는 사이 서버에서 읽어 온 더 새 응답은 실패한 되돌리기가 덮어쓰지 않는다', async () => {
-    const { client, answer, cards, target } = setup(answered('MAYBE', 2));
+    const { client, answer, cards, target } = setup(answered('NOT_GOING', 2));
     let release: () => void = () => undefined;
     server$.put.hold = new Promise((resolve) => { release = resolve; });
     setPut(failure(400, 'VALIDATION_FAILED'));
@@ -191,16 +191,16 @@ describe('useChatShareRsvp', () => {
   });
 
   it('마감이 지났다는 거절은 카드를 되돌린 뒤 일정을 다시 읽어 버튼을 닫고 서버의 내 응답을 보여 준다', async () => {
-    const { answer, cards, target } = setup(answered('MAYBE', 2));
+    const { answer, cards, target } = setup(answered('NOT_GOING', 2));
     setPut(failure(409, 'RSVP_DEADLINE_PASSED'));
-    setDetail(ok({ id: 'schedule-1', state: 'SCHEDULED', rsvpDeadlineAt: '2026-12-20T00:00:00.000Z', myAttendance: { status: 'MAYBE', version: 2, waitlistPosition: null } }));
+    setDetail(ok({ id: 'schedule-1', state: 'SCHEDULED', rsvpDeadlineAt: '2026-12-20T00:00:00.000Z', myAttendance: { status: 'NOT_GOING', version: 2, waitlistPosition: null } }));
 
     const message = await act(async () => answer(target(), 'GOING'));
 
     expect(message).toBe('투표 마감 시간이 지났어요.');
     expect(server$.detailReads).toBe(1);
     for (const id of ['m4', 'm2', 'm1']) {
-      expect(cards()[id]).toMatchObject({ open: false, response: { status: 'MAYBE', version: 2 } });
+      expect(cards()[id]).toMatchObject({ open: false, response: { status: 'NOT_GOING', version: 2 } });
     }
     expect(cards().m3?.open).toBe(true);
   });
@@ -232,14 +232,14 @@ describe('useChatShareRsvp', () => {
   });
 
   it('일정을 다시 읽지 못하면 되돌린 상태로 두고 처음 이유를 돌려준다 — 방을 다시 읽는 쪽이 맞춘다', async () => {
-    const { client, answer, cards, target } = setup(answered('MAYBE', 2));
+    const { client, answer, cards, target } = setup(answered('NOT_GOING', 2));
     setPut(failure(409, 'VERSION_CONFLICT'));
     setDetail(failure(404, 'SCHEDULE_NOT_FOUND'));
 
     const message = await act(async () => answer(target(), 'GOING'));
 
     expect(message).toBe('다른 곳에서 먼저 정보를 바꿨어요. 최신 내용으로 새로고침했어요. 다시 시도해 주세요.');
-    expect(cards().m4).toMatchObject({ open: true, response: { status: 'MAYBE', version: 2 } });
+    expect(cards().m4).toMatchObject({ open: true, response: { status: 'NOT_GOING', version: 2 } });
     expect(client.getQueryState(PAGES_KEY)?.isInvalidated).toBe(true);
   });
 
@@ -285,7 +285,7 @@ describe('useChatShareRsvp', () => {
       await waitFor(() => expect(server$.puts).toHaveLength(1));
       let last: Promise<string | null> = Promise.resolve(null);
       act(() => {
-        void answer(target(), 'MAYBE');
+        void answer(target(), 'GOING');
         last = answer(target(), 'NOT_GOING');
       });
       release();
@@ -353,25 +353,25 @@ describe('useChatShareRsvp', () => {
     it('첫 응답이 낡은 버전이라 거절되면 서버의 지금 버전으로 마지막 선택을 보낸다', async () => {
       const { answer, cards, target } = setup();
       const release = hold();
-      queuePut(failure(409, 'VERSION_CONFLICT'), answerOk('MAYBE', 4));
-      setDetail(ok({ id: 'schedule-1', state: 'SCHEDULED', rsvpDeadlineAt: '2099-01-01T00:00:00.000Z', myAttendance: { status: 'NOT_GOING', version: 3, waitlistPosition: null } }));
+      queuePut(failure(409, 'VERSION_CONFLICT'), answerOk('NOT_GOING', 4));
+      setDetail(ok({ id: 'schedule-1', state: 'SCHEDULED', rsvpDeadlineAt: '2099-01-01T00:00:00.000Z', myAttendance: { status: 'GOING', version: 3, waitlistPosition: null } }));
 
       act(() => { void answer(target(), 'GOING'); });
       await waitFor(() => expect(server$.puts).toHaveLength(1));
       let last: Promise<string | null> = Promise.resolve(null);
-      act(() => { last = answer(target(), 'MAYBE'); });
+      act(() => { last = answer(target(), 'NOT_GOING'); });
       release();
       await act(async () => { await last; });
 
       expect(server$.puts.map((put) => put.body)).toEqual([
         { status: 'GOING', expectedVersion: 0 },
-        { status: 'MAYBE', expectedVersion: 3 },
+        { status: 'NOT_GOING', expectedVersion: 3 },
       ]);
-      expect(cards().m4?.response).toEqual(SHOWN('MAYBE', 4));
+      expect(cards().m4?.response).toEqual(SHOWN('NOT_GOING', 4));
     });
 
     it('안내 창이 따로 뜨는 거절이면 이어서 누른 선택도 보내지 않고 카드를 되돌린다', async () => {
-      const { answer, cards, target } = setup(answered('MAYBE', 2));
+      const { answer, cards, target } = setup(answered('NOT_GOING', 2));
       const release = hold();
       queuePut(failure(403, 'ACTIVITY_PROFILE_REQUIRED'));
 
@@ -384,7 +384,7 @@ describe('useChatShareRsvp', () => {
 
       expect(message).toBeNull();
       expect(server$.puts).toHaveLength(1);
-      for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]?.response).toEqual(SHOWN('MAYBE', 2));
+      for (const id of ['m4', 'm2', 'm1']) expect(cards()[id]?.response).toEqual(SHOWN('NOT_GOING', 2));
     });
 
     it('거절된 사이 마감이 지난 것으로 확인되면 마지막 선택은 보내지 않는다', async () => {
@@ -396,7 +396,7 @@ describe('useChatShareRsvp', () => {
       act(() => { void answer(target(), 'GOING'); });
       await waitFor(() => expect(server$.puts).toHaveLength(1));
       let last: Promise<string | null> = Promise.resolve(null);
-      act(() => { last = answer(target(), 'MAYBE'); });
+      act(() => { last = answer(target(), 'NOT_GOING'); });
       release();
       await act(async () => { await last; });
 
@@ -410,7 +410,7 @@ describe('useChatShareRsvp', () => {
       ['PERMISSION_DENIED', 403],
       ['NOT_FOUND_OR_ARCHIVED', 404],
     ] as const)('%s: 그 일정의 모든 카드(오래된 쪽 포함)에서 응답 칸이 사라지고, 방 메시지를 다시 읽게 한다', async (code, statusCode) => {
-      const { client, answer, cards, target } = setup(answered('MAYBE', 2));
+      const { client, answer, cards, target } = setup(answered('NOT_GOING', 2));
       setPut(failure(statusCode, code));
 
       const message = await act(async () => answer(target(), 'GOING'));

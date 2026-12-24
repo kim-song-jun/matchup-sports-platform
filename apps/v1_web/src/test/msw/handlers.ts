@@ -620,10 +620,10 @@ let v1ScheduleFixture = {
   cancelledAt: null as string | null,
 };
 
-let v1ScheduleAttendanceCounts = { going: 10, maybe: 2, notGoing: 1, waitlisted: 0 };
+let v1ScheduleAttendanceCounts = { going: 10, notGoing: 1, waitlisted: 0 };
 
 let v1MyAttendance: {
-  status: 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' | null;
+  status: 'GOING' | 'NOT_GOING' | 'WAITLISTED' | null;
   version: number;
   waitlistPosition: number | null;
 } = { status: 'GOING', version: 1, waitlistPosition: null };
@@ -683,7 +683,7 @@ function scheduleSummary() {
 const v1ScheduleAttendeesFixture: V1TeamScheduleDetail['attendees'] = [
   { userId: 'user-owner', nickname: '팀장원', profileImageUrl: null, status: 'GOING', waitlistPosition: null },
   { userId: 'user-manager', nickname: '매니저준', profileImageUrl: null, status: 'GOING', waitlistPosition: null },
-  { userId: 'user-member', nickname: '멤버현', profileImageUrl: null, status: 'MAYBE', waitlistPosition: null },
+  { userId: 'user-member', nickname: '멤버현', profileImageUrl: null, status: 'NOT_GOING', waitlistPosition: null },
   { userId: 'user-host', nickname: '호스트민', profileImageUrl: null, status: 'NO_RESPONSE', waitlistPosition: null },
 ];
 
@@ -1718,16 +1718,14 @@ export const v1MswHandlers = [
     const body = await request.json() as V1SetScheduleAttendanceDto;
     const previous = v1MyAttendance.status;
     if (previous === 'GOING') v1ScheduleAttendanceCounts.going = Math.max(0, v1ScheduleAttendanceCounts.going - 1);
-    if (previous === 'MAYBE') v1ScheduleAttendanceCounts.maybe = Math.max(0, v1ScheduleAttendanceCounts.maybe - 1);
     if (previous === 'NOT_GOING') v1ScheduleAttendanceCounts.notGoing = Math.max(0, v1ScheduleAttendanceCounts.notGoing - 1);
     if (previous === 'WAITLISTED') v1ScheduleAttendanceCounts.waitlisted = Math.max(0, v1ScheduleAttendanceCounts.waitlisted - 1);
     const capacity = v1ScheduleFixture.capacity;
-    // 서버는 GOING이 정원을 채우면 WAITLISTED로 파생시킨다 — 클라이언트는 GOING/MAYBE/NOT_GOING만
+    // 서버는 GOING이 정원을 채우면 WAITLISTED로 파생시킨다 — 클라이언트는 GOING/NOT_GOING만
     // 보낼 수 있다(V1ClientSettableAttendanceStatus), WAITLISTED 승격은 이 목만 유일한 경로.
     const isFull = body.status === 'GOING' && capacity !== null && v1ScheduleAttendanceCounts.going >= capacity;
     const nextStatus = isFull ? 'WAITLISTED' : body.status;
     if (nextStatus === 'GOING') v1ScheduleAttendanceCounts.going += 1;
-    if (nextStatus === 'MAYBE') v1ScheduleAttendanceCounts.maybe += 1;
     if (nextStatus === 'NOT_GOING') v1ScheduleAttendanceCounts.notGoing += 1;
     if (nextStatus === 'WAITLISTED') v1ScheduleAttendanceCounts.waitlisted += 1;
     v1MyAttendance = {

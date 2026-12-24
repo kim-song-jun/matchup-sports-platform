@@ -79,13 +79,13 @@ export type ScheduleListSection = {
 
 export type ScheduleAttendanceModel = {
   visible: boolean;
-  myStatus: 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' | null;
+  myStatus: 'GOING' | 'NOT_GOING' | 'WAITLISTED' | null;
   waitlistPosition: number | null;
   /** Only the aggregates the schedule read paths actually return. The backend's `toSummary()`
-   * and `detail()` compute `goingCount`/`waitlistedCount` only -- MAYBE/NOT_GOING totals exist
+   * and `detail()` compute `goingCount`/`waitlistedCount` only -- the NOT_GOING total exists
    * solely on the ephemeral `PUT .../attendance/me` mutation response, so they are NOT part of a
    * schedule read. Carrying them here would force the caller to invent a value, which is how this
-   * shape previously rendered a permanent, fabricated "미정 0명 · 불참 0명". */
+   * shape previously rendered a permanent, fabricated "불참 0명". */
   counts: { going: number; waitlisted: number };
   deadlineLabel: string | null;
   deadlinePassed: boolean;
@@ -93,10 +93,10 @@ export type ScheduleAttendanceModel = {
   disabledReason: string | null;
   pending: boolean;
   error: string | null;
-  onSetStatus: (status: 'GOING' | 'MAYBE' | 'NOT_GOING') => void;
+  onSetStatus: (status: 'GOING' | 'NOT_GOING') => void;
   /**
    * 친선 경기 일정이면 응답을 "올 수 있어요? (팀장 참고용)"으로 부른다 — 출전은 참석명단이 정하므로
-   * 둘 다 "참석"이면 겹쳐 읽혔다(H5 결정 6). 훈련·모임·대회·리그 일정은 "참석/미정/불참" 그대로다.
+   * 둘 다 "참석"이면 겹쳐 읽혔다(H5 결정 6). 훈련·모임·대회·리그 일정은 "참석/불참" 그대로다.
    */
   friendlyMatch: boolean;
 };
@@ -105,39 +105,30 @@ export type ScheduleAttendeeItem = {
   userId: string;
   nickname: string;
   profileImageUrl: string | null;
-  status: 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
+  status: 'GOING' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
+  /** 팀장·매니저가 대신 정한 응답이면 true. 팀장·매니저에게만 내려온다. */
+  proxied?: boolean;
+  /** 대신 응답을 바꿀 때 보낼 버전. 팀장·매니저에게만 내려온다. */
+  version?: number;
 };
 
-/** 원본 목업(preview.html "02 · 일정 상세와 참석 현황")의 전체/참석/미응답 탭 명단.
- * 비멤버/공개 열람자에게는 서버가 attendees=null을 내려주므로 visible=false다. */
+export type ProxyAttendanceStatus = 'GOING' | 'NOT_GOING' | 'NO_RESPONSE';
+
+/** 팀원 응답 현황(참석·미응답·불참). 비멤버/공개 열람자에게는 서버가 attendees=null을 내려주므로 visible=false다. */
 export type ScheduleAttendeeListModel = {
   visible: boolean;
   items: ScheduleAttendeeItem[];
-  counts: { all: number; going: number; noResponse: number };
   /**
-   * 팀장·매니저가 팀원의 참석을 대신 표시할 수 있는지. 리그 대진은 운영자가 일방 배정하는
-   * 의무 경기라 선수가 앱을 안 열면 팀장이 라인업을 못 짠다(라인업 저장의 출석 게이트).
-   * false 면 대리 버튼 자체가 렌더되지 않는다 — 서버도 403 으로 막지만, 누를 수 없는
-   * 버튼을 보여주고 눌러서 실패하게 두지 않는다.
+   * 팀장·매니저가 답하지 않은 팀원의 응답을 대신 정할 수 있는지. false 면 「미응답 설정」이 렌더되지 않는다 —
+   * 서버도 403 으로 막지만, 누를 수 없는 버튼을 보여주고 눌러서 실패하게 두지 않는다.
    */
   canProxy: boolean;
-  /**
-   * 대리 표시 진행 중인 팀원 userId. 진행 중에는 **모든 줄의** 대리 버튼이 잠기고,
-   * 그 줄만 "처리 중…" 으로 바뀐다 -- 대리 응답은 스케줄의 `expectedVersion` 을 실어
-   * 보내므로 두 줄을 동시에 누르면 뒤엣것이 버전 충돌로 실패한다. 한 번에 하나씩
-   * 보내 실패를 아예 만들지 않는 쪽을 택했다.
-   */
-  proxyPendingUserId: string | null;
-  /** 대리 표시 실패 사유. 실패해도 목록은 그대로 두고 이 문구만 덧붙인다. */
+  proxyPending: boolean;
   proxyError: string | null;
-  /**
-   * 보고 있는 사람의 userId. 참석자 목록은 active 멤버 **전원**이라 팀장 자신의 줄도
-   * 거기 있는데, 자기 줄에까지 "대신 표시"가 뜨면 위쪽 "내 참석" 버튼과 같은 일을 하는
-   * 버튼이 두 개가 된다(alpha 실화면에서 확인). 자기 줄을 가려내는 데만 쓴다.
-   * 아직 로그인 정보를 못 받았으면 null -- 그동안은 대리 버튼을 내지 않는다.
-   */
+  /** 내 줄은 「미응답 설정」에서 뺀다(위쪽 「내 참석」이 같은 일을 한다). 로그인 정보를 못 받았으면 null 이고 그동안은 설정을 열지 않는다. */
   viewerUserId: string | null;
-  onProxyGoing: (userId: string) => void;
+  /** 고른 사람만 저장한다. 모두 저장됐으면 true, 하나라도 실패하면 proxyError 를 채우고 false. */
+  onSaveProxy: (changes: Array<{ userId: string; status: ProxyAttendanceStatus; expectedVersion: number }>) => Promise<boolean>;
 };
 
 export type ScheduleManageActionsModel = {

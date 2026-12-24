@@ -8,9 +8,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { closeOverlayThenNavigate } from '@/lib/overlay-history';
 import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, PlusIcon } from '@/components/v1-ui/icons';
-import { josa } from '@/lib/korean';
-import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
-import { UserAvatar } from '@/components/v1-ui/user-avatar';
+import { friendlyRsvpLabel, scheduleRsvpLabel } from '@/lib/v1-status-labels';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { onRadioFocusKeyDown, onTabListKeyDown, rovingTabIndexes } from '@/components/v1-ui/roving-focus';
@@ -30,6 +28,7 @@ import type {
   ScheduleListViewModel,
 } from './team-schedules.types';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { ScheduleAttendeeSection } from './schedule-attendee-section';
 import { SchedulePlaceField } from './schedule-place-field';
 import { CalendarConnectButton } from './calendar-connect-sheet';
 import detailStyles from './team-schedules-detail.module.css';
@@ -408,7 +407,7 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
                   compact
                 />
                 <div className={detailStyles.responseActions}>
-                  {(['GOING', 'MAYBE', 'NOT_GOING'] as const).map((status) => (
+                  {(['GOING', 'NOT_GOING'] as const).map((status) => (
                     <button
                       key={status}
                       type="button"
@@ -420,7 +419,7 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
                     >
                       {/* 잠긴(취소·마감) 일정은 비활성 배경이 색을 덮어 내 응답이 안 보였다(W2-V3) — 체크로도 표시한다. */}
                       {attendance.myStatus === status ? <Check size={16} strokeWidth={2.4} aria-hidden="true" /> : null}
-                      {attendance.friendlyMatch ? friendlyRsvpLabel(status) : ATTENDEE_STATUS_LABEL[status]}
+                      {attendance.friendlyMatch ? friendlyRsvpLabel(status) : scheduleRsvpLabel(status)}
                     </button>
                   ))}
                 </div>
@@ -620,112 +619,6 @@ function ScheduleCancelConfirm({ model }: { model: ScheduleDetailViewModel['canc
       onConfirm={model.onConfirm}
       onCancel={model.onDismiss}
     />
-  );
-}
-
-const ATTENDEE_STATUS_LABEL: Record<string, string> = {
-  GOING: '참석',
-  MAYBE: '미정',
-  NOT_GOING: '불참',
-  WAITLISTED: '대기',
-  NO_RESPONSE: '미응답',
-};
-
-const ATTENDEE_STATUS_BADGE_CLASS: Record<string, string> = {
-  GOING: 'tm-badge-green',
-  MAYBE: 'tm-badge-grey',
-  NOT_GOING: 'tm-badge-grey',
-  WAITLISTED: 'tm-badge-blue',
-  NO_RESPONSE: 'tm-badge-orange',
-};
-
-/** 내 응답을 바꾸는 액션과 분리한 팀원 응답 조회예요. */
-function ScheduleAttendeeSection({ model, friendlyMatch, onJumpToManagement }: {
-  readonly model: ScheduleDetailViewModel['attendees'];
-  readonly friendlyMatch: boolean;
-  readonly onJumpToManagement?: () => void;
-}) {
-  const [tab, setTab] = useState<'all' | 'going' | 'no_response'>('all');
-  const headingId = useId();
-  if (!model.visible) return null;
-  const statusLabel = (status: string) => (friendlyMatch ? friendlyRsvpLabel(status) : ATTENDEE_STATUS_LABEL[status] ?? status);
-
-  const filtered =
-    tab === 'going'
-      ? model.items.filter((item) => item.status === 'GOING')
-      : tab === 'no_response'
-        ? model.items.filter((item) => item.status === 'NO_RESPONSE')
-        : model.items;
-  /*
-    미응답 팀원만 대리 표시 대상이다 — 이미 응답한 사람의 의사를 팀장이
-    덮어쓰지 않는다. 정원이 찼으면 서버가 본인 응답과 똑같이 대기자로
-    내리므로(사용자 확정) 여기서 따로 막지 않는다.
-  */
-  const canProxyItem = (item: (typeof model.items)[number]) =>
-    model.canProxy && item.status === 'NO_RESPONSE' && model.viewerUserId !== null && item.userId !== model.viewerUserId;
-  const goingLabel = statusLabel('GOING');
-
-  return (
-    <section aria-labelledby={headingId}>
-      <div className={detailStyles.attendanceHeading}>
-        <SectionTitle id={headingId} title={friendlyMatch ? '응답 현황' : '참석 현황'} compact />
-        {onJumpToManagement ? (
-          <div className="tm-show-desktop">
-            <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={onJumpToManagement}>
-              운영으로 바로가기
-            </button>
-          </div>
-        ) : null}
-      </div>
-      <div className={detailStyles.filters} role="group" aria-label={friendlyMatch ? '응답 현황 필터' : '참석 현황 필터'}>
-        <button type="button" className={`tm-chip ${detailStyles.filterButton}`} aria-pressed={tab === 'all'} onClick={() => setTab('all')}>
-          전체 {model.counts.all}
-        </button>
-        <button type="button" className={`tm-chip ${detailStyles.filterButton}`} aria-pressed={tab === 'going'} onClick={() => setTab('going')}>
-          {statusLabel('GOING')} {model.counts.going}
-        </button>
-        <button type="button" className={`tm-chip ${detailStyles.filterButton}`} aria-pressed={tab === 'no_response'} onClick={() => setTab('no_response')}>
-          미응답 {model.counts.noResponse}
-        </button>
-      </div>
-      {model.proxyError ? (
-        <div className="tm-text-caption" role="alert" style={{ color: 'var(--red700)', marginBottom: 8 }}>
-          {model.proxyError}
-        </div>
-      ) : null}
-      {/* 행 버튼은 "대신 표시"만 말한다(390 에서 한 줄) — 무엇으로 남는지는 여기서 한 번(W4-V2). */}
-      {filtered.some(canProxyItem) ? (
-        <p className="tm-text-caption" style={{ color: 'var(--text-muted)', margin: '0 0 8px', lineHeight: 1.5 }}>
-          {`미응답 팀원은 [대신 표시]를 누르면 '${goingLabel}'${josa(goingLabel, ['으로', '로']).slice(goingLabel.length)} 남겨요.`}
-        </p>
-      ) : null}
-      {filtered.length === 0 ? (
-        <div className="tm-text-caption">해당하는 팀원이 없어요.</div>
-      ) : (
-        <ul className={detailStyles.attendeeList}>
-          {filtered.map((item) => (
-            <li key={item.userId} className={detailStyles.attendeeRow}>
-              <UserAvatar imageUrl={item.profileImageUrl} size={32} />
-              <div className={`tm-text-body ${detailStyles.attendeeName}`}>{item.nickname}</div>
-              {canProxyItem(item) ? (
-                <button
-                  type="button"
-                  className={`tm-btn tm-btn-sm tm-btn-neutral ${detailStyles.proxyButton}`}
-                  disabled={model.proxyPendingUserId !== null}
-                  aria-label={`${item.nickname} ${josa(goingLabel, ['으로', '로'])} 대신 표시`}
-                  onClick={() => model.onProxyGoing(item.userId)}
-                >
-                  {model.proxyPendingUserId === item.userId ? '처리 중…' : '대신 표시'}
-                </button>
-              ) : null}
-              <span className={`tm-badge ${ATTENDEE_STATUS_BADGE_CLASS[item.status] ?? 'tm-badge-grey'} ${detailStyles.attendeeStatus}`}>
-                {statusLabel(item.status)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 

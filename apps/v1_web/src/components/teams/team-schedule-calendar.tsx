@@ -643,7 +643,6 @@ function placeText(place: { name: string } | null | undefined): ReactNode {
 const ANSWER_TONE: Record<V1AttendanceStatus, 'green' | 'red' | 'grey' | 'orange'> = {
   GOING: 'green',
   NOT_GOING: 'red',
-  MAYBE: 'grey',
   WAITLISTED: 'orange',
 };
 

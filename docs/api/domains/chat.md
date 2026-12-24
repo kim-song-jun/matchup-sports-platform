@@ -257,7 +257,7 @@ counts ended rooms). `section` with `status=archived` is a `400 VALIDATION_FAILE
   - `rsvp` (Task 20261220 PR4, per-reader, additive) is filled only on the overlaid card of a `team_schedule` read **in that team's own
     room** by an **active member of that team** (a `PRIVATE` schedule additionally needs owner/manager, as for the audience); it is `null`
     in every other room, for a non-member, in `lite` mode and on the room-level snapshot. Shape: `{ teamId, open, response: { status:
-    'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED', version, waitlistPosition } | null }`. `open` is true while the schedule is
+    'GOING' | 'NOT_GOING' | 'WAITLISTED', version, waitlistPosition } | null }`. `open` is true while the schedule is
     `SCHEDULED` and its `rsvpDeadlineAt` has not passed (a deadline equal to now is still open) — the same two rules
     `PUT /teams/:teamId/schedules/:scheduleId/attendance/me` enforces with `SCHEDULE_NOT_ACTIVE` / `RSVP_DEADLINE_PASSED`. A client offers the answer buttons only while `live.state` is also `scheduled`. `response` is the
     viewer's own attendance row, kept when `open` is false so the card can still show it. The answer is written with the existing attendance

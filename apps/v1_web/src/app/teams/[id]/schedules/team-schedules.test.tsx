@@ -353,7 +353,7 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
     expect(screen.queryByRole('link', { name: '일정 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '일정 취소' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '참석' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '미정' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '미정' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '불참' })).toBeInTheDocument();
   });
 
@@ -372,9 +372,9 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
     expect(screen.queryByRole('button', { name: '참석' })).not.toBeInTheDocument();
   });
 
-  it('참석 요약은 서버가 실제로 보내는 참석/대기 합계만 보여주고, 미정·불참 합계를 지어내지 않는다', async () => {
+  it('참석 요약은 서버가 실제로 보내는 참석/대기 합계만 보여주고, 불참 합계를 지어내지 않는다', async () => {
     // 회귀 테스트: 스케줄 읽기 경로(toSummary/detail)는 goingCount/waitlistedCount만
-    // 반환한다. maybe/notGoing 합계는 PUT attendance/me 뮤테이션 응답에만 존재하는
+    // 반환한다. notGoing 합계는 PUT attendance/me 뮤테이션 응답에만 존재하는
     // 필드라, 상세 화면이 그 숫자를 지어내 보여주면(과거 결함) 서버가 절대 보내지 않은
     // 값을 사용자에게 보여주는 셈이다.
     scheduleApiMocks.useV1TeamDetail.mockReturnValue({ data: makeTeamDetail('member'), isError: false });
@@ -388,7 +388,6 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
     render(page);
 
     expect(screen.getByText(/참석 5명.*대기 2명/)).toBeInTheDocument();
-    expect(screen.queryByText(/미정 ?\d+명/)).not.toBeInTheDocument();
     expect(screen.queryByText(/불참 ?\d+명/)).not.toBeInTheDocument();
   });
 

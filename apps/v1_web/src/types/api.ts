@@ -1469,8 +1469,8 @@ export type V1ScheduleType = 'MATCH' | 'TRAINING' | 'EVENT';
 export type V1ScheduleVisibility = 'TEAM' | 'MEMBERS' | 'PUBLIC' | 'PRIVATE';
 export type V1ScheduleState = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED';
 /** WAITLISTED는 서버가 용량 초과 시에만 부여하는 파생 상태 — 클라이언트가 직접 설정할 수 없다. */
-export type V1AttendanceStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';
-export type V1ClientSettableAttendanceStatus = 'GOING' | 'MAYBE' | 'NOT_GOING';
+export type V1AttendanceStatus = 'GOING' | 'NOT_GOING' | 'WAITLISTED';
+export type V1ClientSettableAttendanceStatus = 'GOING' | 'NOT_GOING';
 export type V1GuestRecruitmentVisibility = 'MEMBERS' | 'PUBLIC';
 /** FILLED은 approvedCount === slots일 때 서버가 파생하는 상태 — 클라이언트가 설정할 수 없다. */
 export type V1GuestRecruitmentState = 'OPEN' | 'CLOSED' | 'FILLED';
@@ -1535,6 +1535,10 @@ export type V1ScheduleGuestRecruitmentView = {
 
 /** GET .../schedules/:scheduleId 참가자 명단 항목 — 팀원(멤버)에게만 노출됨 */
 export type V1ScheduleAttendeeView = {
+  /** 팀장·매니저가 대신 정한 응답인지. 팀장·매니저에게만 내려온다. */
+  proxied?: boolean;
+  /** 응답 행의 버전(없으면 0). 팀장·매니저에게만 내려온다. */
+  version?: number;
   userId: string;
   nickname: string;
   profileImageUrl: string | null;
@@ -1627,8 +1631,18 @@ export type V1SetScheduleAttendanceResult = {
   status: V1AttendanceStatus;
   version: number;
   waitlistPosition: number | null;
-  counts: { going: number; maybe: number; notGoing: number; waitlisted: number };
+  counts: { going: number; notGoing: number; waitlisted: number };
   replayed: boolean;
+};
+
+/** 팀장·매니저의 대신 응답 — 미응답으로 되돌릴 수도 있다. */
+export type V1SetProxyScheduleAttendanceDto = {
+  status: V1ClientSettableAttendanceStatus | 'NO_RESPONSE';
+  expectedVersion: number;
+};
+
+export type V1SetProxyScheduleAttendanceResult = Omit<V1SetScheduleAttendanceResult, 'status'> & {
+  status: V1AttendanceStatus | 'NO_RESPONSE';
 };
 
 export type V1CreateGuestRecruitmentDto = {
@@ -2362,7 +2376,7 @@ export type V1TeamMatchLineup = {
   }>;
 };
 
-export type V1TeamMatchRsvpStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
+export type V1TeamMatchRsvpStatus = 'GOING' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
 
 export type V1TeamMatchLineupOpponentSummary = {
   teamName: string | null;

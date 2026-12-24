@@ -221,11 +221,10 @@ export function sharedRecordActionLabel(action: string): string { return actionL
 
 /**
  * 친선 경기 일정의 응답(RSVP) — 참석명단과 이름이 겹치지 않게 "올 수 있어요?"로 부른다(H5 결정 A).
- * 훈련·모임 일정의 "참석/미정/불참"은 그대로다. 일정 화면의 응답 버튼과 참석명단 후보 칩이 같이 쓴다.
+ * 훈련·모임 일정의 "참석/불참"은 그대로다. 일정 화면의 응답 버튼과 참석명단 후보 칩이 같이 쓴다.
  */
 const FRIENDLY_RSVP_LABEL: Record<string, string> = {
   GOING: '올 수 있어요',
-  MAYBE: '미정',
   NOT_GOING: '못 가요',
   WAITLISTED: '대기',
   NO_RESPONSE: '미응답',
@@ -233,6 +232,13 @@ const FRIENDLY_RSVP_LABEL: Record<string, string> = {
 
 export function friendlyRsvpLabel(status: string): string {
   return FRIENDLY_RSVP_LABEL[status] ?? status;
+}
+
+/** 일정 응답의 이름(참석·불참·대기·미응답). */
+const SCHEDULE_RSVP_LABEL: Record<string, string> = { GOING: '참석', NOT_GOING: '불참', WAITLISTED: '대기', NO_RESPONSE: '미응답' };
+
+export function scheduleRsvpLabel(status: string): string {
+  return SCHEDULE_RSVP_LABEL[status] ?? status;
 }
 
 /** 개인 매치가 시작된 뒤의 표시 상태(displayState) 라벨. 시작 전·완료 상태는 null — 호출부의 기존 라벨을 쓴다. */
@@ -696,10 +702,10 @@ export function chatShareViewerLabel(code: V1ChatShareViewerCode): string {
   return CHAT_SHARE_VIEWER_LABEL[code];
 }
 
-const CHAT_SHARE_RSVP_LABEL: Record<V1ClientSettableAttendanceStatus, string> = { GOING: '참석', MAYBE: '미정', NOT_GOING: '불참' };
+const CHAT_SHARE_RSVP_LABEL: Record<V1ClientSettableAttendanceStatus, string> = { GOING: '참석', NOT_GOING: '불참' };
 
-/** The three answer buttons of a team schedule card, in the order they are drawn. */
-export const CHAT_SHARE_RSVP_CHOICES: readonly V1ClientSettableAttendanceStatus[] = ['GOING', 'MAYBE', 'NOT_GOING'];
+/** The two answer buttons of a team schedule card, in the order they are drawn. */
+export const CHAT_SHARE_RSVP_CHOICES: readonly V1ClientSettableAttendanceStatus[] = ['GOING', 'NOT_GOING'];
 
 /** Shown in place of the note while an answer is on its way. */
 export const CHAT_SHARE_RSVP_PENDING_NOTE = '응답을 보내고 있어요';

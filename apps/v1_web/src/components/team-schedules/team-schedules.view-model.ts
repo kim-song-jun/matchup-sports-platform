@@ -141,7 +141,6 @@ export function scheduleCancelNoticeLine(visibility: V1ScheduleVisibility): stri
 
 const ATTENDANCE_STATUS_LABELS: Record<V1AttendanceStatus, string> = {
   GOING: '참석',
-  MAYBE: '미정',
   NOT_GOING: '불참',
   WAITLISTED: '대기',
 };
@@ -177,7 +176,6 @@ const SCHEDULE_ERROR_MESSAGES: Record<string, string> = {
   IDEMPOTENCY_KEY_REQUIRED: '요청을 다시 시도해 주세요.',
   IDEMPOTENCY_PAYLOAD_CONFLICT: '요청이 겹쳤어요. 새로고침 후 다시 시도해 주세요.',
   PROXY_ATTENDANCE_ALREADY_ANSWERED: '팀원이 이미 응답했어요. 최신 내용으로 새로고침했어요.',
-  PROXY_ATTENDANCE_STATUS_NOT_ALLOWED: '대신 표시할 수 있는 건 참석뿐이에요.',
   SCHEDULE_MATCH_SOURCE_REQUIRED: '경기 일정은 팀매치를 먼저 선택해야 해요.',
   SCHEDULE_TEAM_MATCH_NOT_ALLOWED: '경기가 아닌 일정에는 팀매치를 연결할 수 없어요.',
   TEAM_MATCH_NOT_FOUND_FOR_TEAM: '선택한 팀매치가 이 팀 소속이 아니에요.',

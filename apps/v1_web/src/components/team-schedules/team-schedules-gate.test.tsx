@@ -84,16 +84,20 @@ const SCENARIOS: Scenario[] = [
     networkError: '참석 여부를 바꾸지 못했어요.',
   },
   {
-    name: '팀원 대신 참석 표시', role: 'manager', page: 'detail', method: 'put', path: `${SCHEDULE_API}/attendance/user-other`,
+    name: '팀원 대신 응답 저장', role: 'manager', page: 'detail', method: 'put', path: `${SCHEDULE_API}/attendance/user-other`,
     schedule: {
       attendees: [
         { userId: 'user-me', nickname: '나', profileImageUrl: null, status: 'GOING', waitlistPosition: null },
         { userId: 'user-other', nickname: '다른팀원', profileImageUrl: null, status: 'NO_RESPONSE', waitlistPosition: null },
       ],
     },
-    fire: () => fireEvent.click(screen.getByRole('button', { name: /다른팀원.*대신 표시/ })),
-    retry: () => screen.getByRole('button', { name: /다른팀원.*대신 표시/ }),
-    networkError: '참석을 대신 표시하지 못했어요.',
+    prepare: async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '미응답 설정' }));
+      fireEvent.click(within(screen.getByRole('group', { name: '다른팀원 응답' })).getByRole('button', { name: '참석' }));
+    },
+    fire: () => fireEvent.click(screen.getByRole('button', { name: '1명 저장' })),
+    retry: () => screen.getByRole('button', { name: '1명 저장' }),
+    networkError: '응답을 저장하지 못했어요.',
   },
   {
     name: '일정 취소', role: 'manager', page: 'detail', method: 'post', path: `${SCHEDULE_API}/cancel`,

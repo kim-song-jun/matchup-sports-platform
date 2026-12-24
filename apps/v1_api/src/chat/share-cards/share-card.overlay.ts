@@ -5,6 +5,7 @@ import { MatchParticipantTally, tallyParticipantsByMatch } from '../../matches/m
 import { PrismaService } from '../../prisma/prisma.service';
 import { PUBLIC_PLAYER_CARD_USER_WHERE } from '../../profile/player-card-for-user';
 import { friendlyTeamMatchWhere } from '../../team-matches/team-match-public-where';
+import { ANSWERED_ATTENDANCE, answeredStatus } from '../../team-schedules/answered-attendance';
 import { hiddenTeamMatchIds, SCHEDULE_OPERATOR_ROLES } from '../../team-schedules/schedule-visibility';
 import { inviteLinkState } from '../../teams/team-invite-link-state';
 import { recruitmentSummary } from '../../teams/team-recruitment';
@@ -74,7 +75,7 @@ const SCHEDULE_SELECT = {
 
 /** 보는 사람 본인의 출석 한 줄(팀 방 참석 응답). 본문 카드에서만 읽는다. */
 const scheduleViewerSelect = (viewerId: string) => ({
-  attendance: { where: { userId: viewerId }, take: 1, select: { status: true, version: true, waitlistPosition: true } },
+  attendance: { where: { userId: viewerId, ...ANSWERED_ATTENDANCE }, take: 1, select: { status: true, version: true, waitlistPosition: true } },
 }) satisfies Prisma.V1TeamScheduleSelect;
 
 const TEAM_MATCH_SELECT = {
@@ -513,11 +514,12 @@ function matchViewer(row: MatchRow, viewerId: string): { code: ChatShareViewerCo
 /** 출석 쓰기(`ScheduleAttendanceService`)가 받는 조건과 같다: 일정이 예정이고 응답 마감 시각이 지나지 않았다. */
 function scheduleRsvp(schedule: ScheduleRow, now: Date): ChatShareRsvp {
   const mine = schedule.attendance?.[0];
+  const status = answeredStatus(mine?.status);
   const deadlinePassed = schedule.rsvpDeadlineAt !== null && schedule.rsvpDeadlineAt.getTime() < now.getTime();
   return {
     teamId: schedule.teamId,
     open: schedule.state === 'SCHEDULED' && !deadlinePassed,
-    response: mine ? { status: mine.status, version: mine.version, waitlistPosition: mine.waitlistPosition } : null,
+    response: mine && status ? { status, version: mine.version, waitlistPosition: mine.waitlistPosition } : null,
   };
 }
 

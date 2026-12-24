@@ -254,24 +254,59 @@ describe('Task 12 attendance lane — ScheduleAttendanceService', () => {
     expect(row.status).toBe('NOT_GOING');
   });
 
-  it('대리로는 참석만 표시할 수 있다', async () => {
-    // 승인된 범위는 "대신 응답"까지다. 불참·미정을 대신 눌러 주는 것은 대신 답하는 게
-    // 아니라 대신 정하는 것이라 여기 포함되지 않는다.
+  it('팀장이 대신 정한 응답은 불참으로도, 미응답으로도 다시 바꿀 수 있다', async () => {
     const schedule = await createSchedule();
+    const proxy = (status: 'GOING' | 'NOT_GOING' | 'NO_RESPONSE', expectedVersion: number) =>
+      service.setAttendanceOnBehalf(authUser(ids.owner), ids.userA, ids.team, schedule.id, { status, expectedVersion }, randomUUID());
+
+    expect(await proxy('GOING', 0)).toMatchObject({ status: 'GOING', version: 0 });
+    expect(await proxy('NOT_GOING', 0)).toMatchObject({ status: 'NOT_GOING', version: 1 });
+    const row = await prisma.v1ScheduleAttendance.findUniqueOrThrow({
+      where: { scheduleId_userId: { scheduleId: schedule.id, userId: ids.userA } },
+    });
+    expect(row.source).toBe('MANAGER');
+
+    expect(await proxy('NO_RESPONSE', 1)).toMatchObject({ status: 'NO_RESPONSE', version: 0, counts: { going: 0, notGoing: 0 } });
+    expect(await prisma.v1ScheduleAttendance.count({ where: { scheduleId: schedule.id } })).toBe(0);
+  });
+
+  it('대신 정해 둔 응답을 본인이 다시 답하면 그때부터 팀장은 못 바꾼다', async () => {
+    const schedule = await createSchedule();
+    await service.setAttendanceOnBehalf(authUser(ids.owner), ids.userA, ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
+    await service.setMyAttendance(authUser(ids.userA), ids.team, schedule.id, { status: 'NOT_GOING', expectedVersion: 0 }, randomUUID());
 
     const error = await captureFailure(() =>
-      service.setAttendanceOnBehalf(
-        authUser(ids.owner),
-        ids.userA,
-        ids.team,
-        schedule.id,
-        { status: 'NOT_GOING', expectedVersion: 0 },
-        'proxy-notgoing-key',
-      ),
+      service.setAttendanceOnBehalf(authUser(ids.owner), ids.userA, ids.team, schedule.id, { status: 'NO_RESPONSE', expectedVersion: 1 }, randomUUID()),
     );
+    expectHttpCode(error, 409, 'PROXY_ATTENDANCE_ALREADY_ANSWERED');
+  });
 
-    expectHttpCode(error, 409, 'PROXY_ATTENDANCE_STATUS_NOT_ALLOWED');
-    expect(await prisma.v1ScheduleAttendance.count({ where: { scheduleId: schedule.id } })).toBe(0);
+  it('대신 참석을 미응답으로 되돌리면 대기 1번이 그 자리에 올라간다', async () => {
+    const schedule = await createSchedule({ capacity: 1 });
+    await service.setAttendanceOnBehalf(authUser(ids.owner), ids.userA, ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
+    await service.setMyAttendance(authUser(ids.userB), ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
+    await service.setAttendanceOnBehalf(authUser(ids.owner), ids.userA, ids.team, schedule.id, { status: 'NO_RESPONSE', expectedVersion: 0 }, randomUUID());
+
+    const rows = await prisma.v1ScheduleAttendance.findMany({ where: { scheduleId: schedule.id } });
+    expect(rows).toEqual([expect.objectContaining({ userId: ids.userB, status: 'GOING', waitlistPosition: null })]);
+  });
+
+  it('팀장·매니저도 자기 참석을 미응답으로 되돌릴 수는 없다', async () => {
+    const schedule = await createSchedule();
+    const error = await captureFailure(() =>
+      service.setAttendanceOnBehalf(authUser(ids.owner), ids.owner, ids.team, schedule.id, { status: 'NO_RESPONSE', expectedVersion: 0 }, randomUUID()),
+    );
+    expectHttpCode(error, 409, 'ATTENDANCE_STATUS_NOT_ALLOWED');
+  });
+
+  it('예전 「미정」 행은 미응답이다 — 버전 0 으로 본인도 팀장도 답할 수 있다', async () => {
+    const schedule = await createSchedule();
+    await prisma.v1ScheduleAttendance.createMany({
+      data: [ids.userA, ids.userB].map((userId) => ({ scheduleId: schedule.id, userId, status: 'MAYBE' as const, version: 3 })),
+    });
+    const own = await service.setMyAttendance(authUser(ids.userA), ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
+    const proxied = await service.setAttendanceOnBehalf(authUser(ids.owner), ids.userB, ids.team, schedule.id, { status: 'GOING', expectedVersion: 0 }, randomUUID());
+    expect([own, proxied]).toEqual([expect.objectContaining({ status: 'GOING', version: 4 }), expect.objectContaining({ status: 'GOING', version: 4 })]);
   });
 
   it('같은 키를 다른 대상자에게 재사용하면 조용히 replay 되지 않고 충돌로 드러난다', async () => {
@@ -372,7 +407,7 @@ describe('Task 12 attendance lane — ScheduleAttendanceService', () => {
       'cap-b-key',
     );
     expect(second).toMatchObject({ status: 'WAITLISTED', waitlistPosition: 1, replayed: false });
-    expect(second.counts).toEqual({ going: 1, maybe: 0, notGoing: 0, waitlisted: 1 });
+    expect(second.counts).toEqual({ going: 1, notGoing: 0, waitlisted: 1 });
 
     const replay = await service.setMyAttendance(
       authUser(ids.userB),
@@ -467,10 +502,10 @@ describe('Task 12 attendance lane — ScheduleAttendanceService', () => {
       authUser(ids.userA),
       ids.team,
       schedule.id,
-      { status: 'MAYBE', expectedVersion: 0 },
+      { status: 'NOT_GOING', expectedVersion: 0 },
       'genuine-stale-key-1',
     );
-    expect(created).toMatchObject({ status: 'MAYBE', version: 0 });
+    expect(created).toMatchObject({ status: 'NOT_GOING', version: 0 });
 
     // Second call legitimately succeeds: expectedVersion:0 still matches the row's real, current
     // version. This is the write the ORIGINAL (buggy) test wrongly expected to fail with 409.
@@ -660,7 +695,7 @@ describe('Task 12 attendance lane — ScheduleAttendanceService', () => {
         // The response's own counts must also exclude the ghost row, matching the definition
         // capacity uses — a caller reading `counts.going` must never see a number the capacity
         // check itself disagrees with.
-        expect(userC.counts).toEqual({ going: 2, maybe: 0, notGoing: 0, waitlisted: 0 });
+        expect(userC.counts).toEqual({ going: 2, notGoing: 0, waitlisted: 0 });
       } finally {
         // Restore fixture state for any later test relying on userB's membership.
         await prisma.v1TeamMembership.updateMany({

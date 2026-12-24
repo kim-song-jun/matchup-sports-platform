@@ -9,7 +9,7 @@ import {
   useV1CreateTeamSchedule,
   useV1MyScheduleInfinite,
   useV1SetMyScheduleAttendance,
-  useV1SetScheduleAttendanceOnBehalf,
+  useV1SetScheduleAttendancesOnBehalf,
   useV1TeamDetail,
   useV1TeamMatch,
   useV1TeamMatchLineup,
@@ -270,7 +270,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     if (message !== null) setConflictBanner(message);
   }
 
-  function onSetStatus(status: 'GOING' | 'MAYBE' | 'NOT_GOING') {
+  function onSetStatus(status: 'GOING' | 'NOT_GOING') {
     if (!schedule) return;
     setAttendanceError(null);
     setAttendance.mutate(
@@ -307,20 +307,22 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
   // 마감이 지났거나 일정이 SCHEDULED 가 아니면 대리로도 바꿀 수 없다. 둘이 갈리면
   // "팀장은 마감 후에도 바꿀 수 있나?"가 화면마다 다르게 답해진다.
   const attendanceDisabled = !schedule || schedule.state !== 'SCHEDULED' || rsvpDeadlinePassed;
-  const [proxyPendingUserId, setProxyPendingUserId] = useState<string | null>(null);
   const { data: me } = useV1AuthMe();
   const [proxyError, setProxyError] = useState<string | null>(null);
-  const setAttendanceOnBehalf = useV1SetScheduleAttendanceOnBehalf(teamId, scheduleId);
-  function onProxyGoing(userId: string) {
+  const setAttendancesOnBehalf = useV1SetScheduleAttendancesOnBehalf(teamId, scheduleId);
+  async function onSaveProxy(changes: Parameters<ScheduleDetailViewModel['attendees']['onSaveProxy']>[0]): Promise<boolean> {
     setProxyError(null);
-    setProxyPendingUserId(userId);
-    setAttendanceOnBehalf.mutate(
-      { userId, status: 'GOING', expectedVersion: 0 },
-      {
-        onError: (err) => setProxyError(reportPossibleConflict(err, '참석을 대신 표시하지 못했어요.')),
-        onSettled: () => setProxyPendingUserId(null),
-      },
-    );
+    try {
+      const { failures } = await setAttendancesOnBehalf.mutateAsync(changes);
+      const [first] = failures;
+      if (!first) return true;
+      const nickname = schedule?.attendees?.find((attendee) => attendee.userId === first.userId)?.nickname ?? '팀원';
+      const who = failures.length > 1 ? `${nickname}님 외 ${failures.length - 1}명` : `${nickname}님`;
+      setProxyError(`${who}의 응답은 저장하지 못했어요. ${mapScheduleErrorMessage(first.error, '다시 시도해 주세요.')}`);
+    } catch (err) {
+      setProxyError(mapScheduleErrorMessageUnlessGated(err, '응답을 저장하지 못했어요.'));
+    }
+    return false;
   }
 
   const history: ScheduleDetailViewModel['history'] = [];
@@ -410,12 +412,9 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
         nickname: attendee.nickname,
         profileImageUrl: attendee.profileImageUrl,
         status: attendee.status,
+        proxied: attendee.proxied,
+        version: attendee.version,
       })),
-      counts: {
-        all: schedule?.attendees?.length ?? 0,
-        going: schedule?.attendees?.filter((attendee) => attendee.status === 'GOING').length ?? 0,
-        noResponse: schedule?.attendees?.filter((attendee) => attendee.status === 'NO_RESPONSE').length ?? 0,
-      },
       // 대리 표시는 팀장·매니저만 — 서버도 403 으로 막지만 누를 수 없는 버튼을
       // 보여주고 눌러서 실패하게 두지 않는다. 마감·상태 제약은 본인 응답과 같은
       // 판정을 쓴다(attendance.disabled) — 마감이 지났으면 대리로도 못 바꾼다.
@@ -424,9 +423,9 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       // 아직 /auth/me 가 안 왔으면 null 이고, 그동안은 어느 줄에도 버튼이 안 뜬다:
       // 잠깐 안 보이는 쪽이, 자기 줄에 잘못 떴다가 사라지는 쪽보다 낫다.
       viewerUserId: me?.user.id ?? null,
-      proxyPendingUserId: proxyPendingUserId,
-      proxyError: proxyError,
-      onProxyGoing: onProxyGoing,
+      proxyPending: setAttendancesOnBehalf.isPending,
+      proxyError,
+      onSaveProxy,
     },
     manage: {
       visible: canManage && schedule?.state === 'SCHEDULED',

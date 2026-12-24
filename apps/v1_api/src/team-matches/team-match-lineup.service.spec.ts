@@ -1482,7 +1482,7 @@ describe('TeamMatchLineupService.getLineup — 팀 일정 응답은 읽기 전�
     const { prisma } = createFake({
       scheduleAttendance: [
         { userId: 'user-1', status: 'GOING' },
-        { userId: 'user-2', status: 'MAYBE' },
+        { userId: 'user-2', status: 'NOT_GOING' },
       ],
     });
     const service = new TeamMatchLineupService(prisma, audit);
@@ -1490,7 +1490,7 @@ describe('TeamMatchLineupService.getLineup — 팀 일정 응답은 읽기 전�
     const lineup = await service.getLineup(manager, 'team-match-1');
     expect(lineup.eligibleMembers.map((member) => [member.userId, member.rsvpStatus])).toEqual([
       ['user-1', 'GOING'],
-      ['user-2', 'MAYBE'],
+      ['user-2', 'NOT_GOING'],
       ['user-3', 'NO_RESPONSE'],
     ]);
   });

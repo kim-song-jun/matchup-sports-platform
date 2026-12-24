@@ -94,7 +94,7 @@ Public team-match list/detail include the assigned field's name. For league/tour
 - 추가 시각은 운영 감사(`LINEUP_LATE_ADDITION`)와, 공동 기록이 있으면 그 변경 이력(`action: participant_add`, `after: { participantId, sideId, name, jerseyNumber }`)에 남는다. 이력이 생기면 기록 `version` 이 오르고 양 팀 종료 확인이 초기화된다.
 - 오류: 409 `LINEUP_NOT_LOCKED`(첫 기록 전 — 참석명단에서 바로 고친다) · `LINEUP_LATE_ADDITION_CLOSED`(결과 revision 존재·제출본 또는 검증된 고정 명단 없음) · `LINEUP_MATCH_TERMINAL` · `ROSTER_MANAGED_BY_ADJUSTMENTS`(대회·리그); 422 `LINEUP_DUPLICATE_PARTICIPANT`/`LINEUP_DUPLICATE_JERSEY_NUMBER`/`LINEUP_PARTICIPANT_INELIGIBLE`; 403 `PERMISSION_DENIED`.
 - **상대 참석명단**: 공개 시각은 `V1GameVisibilityPolicy.lineupAt`, 없으면 킥오프 1시간 전. `GET .../lineup` 의 `opponent: { teamName, submitted, published, participantCount }` — 공개 전에는 제출 여부만, `participantCount` 는 공개 뒤에만 숫자. `GET .../lineup/opponent` 는 공개 뒤 `{ teamMatchId, teamName, publicLineupAt, participants: [{ jerseyNumber, displayName }] }`(번호순, 번호 없는 사람은 뒤)만 준다 — 공개 전 403 `OPPONENT_LINEUP_NOT_PUBLIC`(`details.publicLineupAt`), 미제출 404 `OPPONENT_LINEUP_NOT_SUBMITTED`, 대회·리그 409.
-- **응답 칩**: `eligibleMembers[].rsvpStatus` 는 이 경기 팀 일정(취소 제외)의 응답(`GOING`/`MAYBE`/`NOT_GOING`/`WAITLISTED`, 답이 없으면 `NO_RESPONSE`)이고 연결된 일정이 없으면 null. 읽기 전용 — 저장·추가 자격에 쓰지 않는다.
+- **응답 칩**: `eligibleMembers[].rsvpStatus` 는 이 경기 팀 일정(취소 제외)의 응답(`GOING`/`NOT_GOING`/`WAITLISTED`, 답이 없으면 `NO_RESPONSE`)이고 연결된 일정이 없으면 null. 읽기 전용 — 저장·추가 자격에 쓰지 않는다.
 - `GET .../lineup` 에 `ownTeamName` 도 싣는다.
 - **상대 팀에도 소속 (Task 180 W4-V4)**: `eligibleMembers[].alsoOpponentMember` 는 그 팀원이 **상대 팀의 활성 멤버**인지다(상대가 정해지지 않았으면 전원 false). 상대 참석명단은 읽지 않고 팀 멤버십만 본다 — 공개 전 명단 내용이 새지 않는다. 상대 팀이 멤버 목록을 비공개로 둬도 싣는다(우리 팀원 본인의 소속). 안내용이라 저장·제출·늦은 추가는 이 값으로 막지 않는다 — 화면은 칩을 달고 "모두 넣기"에서 기본으로 뺀다.
 

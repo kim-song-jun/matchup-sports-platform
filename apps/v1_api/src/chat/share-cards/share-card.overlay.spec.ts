@@ -502,9 +502,9 @@ describe('ShareCardOverlay', () => {
       };
 
       it('팀 방의 활성 팀원은 내 답과 그 출석 행의 버전을 받고, 응답은 열려 있다', async () => {
-        const schedules = [scheduleRow('s1', { attendance: [answer(VIEWER, 'MAYBE', 4)] })];
+        const schedules = [scheduleRow('s1', { attendance: [answer(VIEWER, 'NOT_GOING', 4)] })];
 
-        expect(await rsvpOf({ schedules, teamRoles: MEMBER })).toEqual({ teamId: 'team-1', open: true, response: { status: 'MAYBE', version: 4, waitlistPosition: null } });
+        expect(await rsvpOf({ schedules, teamRoles: MEMBER })).toEqual({ teamId: 'team-1', open: true, response: { status: 'NOT_GOING', version: 4, waitlistPosition: null } });
       });
 
       it('아직 답하지 않았으면 response 는 null 이다(첫 응답은 버전 0)', async () => {

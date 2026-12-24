@@ -156,6 +156,8 @@ import type {
   V1CancelScheduleResult,
   V1CompleteScheduleResult,
   V1SetScheduleAttendanceDto,
+  V1SetProxyScheduleAttendanceDto,
+  V1SetProxyScheduleAttendanceResult,
   V1SetScheduleAttendanceResult,
   V1CreateGuestApplicationDto,
   V1GuestApplicationResult,
@@ -1739,16 +1741,28 @@ export function useV1SetMyScheduleAttendance(teamId: string, scheduleId: string)
  * 남의 출석을 바꾼 경우 그 사람의 "내 일정"은 그 사람 브라우저의 캐시라 여기서 손댈 수
  * 없다 — 서버가 진실이고 다음 조회에 반영된다.
  */
-export function useV1SetScheduleAttendanceOnBehalf(teamId: string, scheduleId: string) {
+export function useV1SetScheduleAttendancesOnBehalf(teamId: string, scheduleId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ userId, ...body }: V1SetScheduleAttendanceDto & { userId: string }) =>
-      v1Put<V1SetScheduleAttendanceResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/attendance/${userId}`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => invalidateScheduleAttendanceQueries(queryClient, teamId, scheduleId),
+    // 그새 본인이 답한 사람(409)이 있어도 나머지는 저장한다. 그 밖의 오류는 다음 사람도 막히므로 멈춘다.
+    // 정원·대기 순서가 갈리지 않게 한 명씩 보낸다.
+    mutationFn: async (changes: ReadonlyArray<V1SetProxyScheduleAttendanceDto & { userId: string }>) => {
+      const failures: Array<{ userId: string; error: unknown }> = [];
+      for (const { userId, ...body } of changes) {
+        try {
+          await v1Put<V1SetProxyScheduleAttendanceResult>(
+            `/teams/${teamId}/schedules/${scheduleId}/attendance/${userId}`,
+            body,
+            idempotencyInit(),
+          );
+        } catch (error) {
+          if (!(error instanceof V1ApiError) || error.statusCode !== 409) throw error;
+          failures.push({ userId, error });
+        }
+      }
+      return { failures };
+    },
+    onSettled: () => invalidateScheduleAttendanceQueries(queryClient, teamId, scheduleId),
   });
 }
 

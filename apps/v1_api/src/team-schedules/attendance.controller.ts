@@ -3,7 +3,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { ScheduleAttendanceService } from './attendance.service';
-import { SetAttendanceDto } from './dto/attendance.dto';
+import { SetAttendanceDto, SetProxyAttendanceDto } from './dto/attendance.dto';
 
 /**
  * Owns exactly the "attendance" lane route (PUT .../attendance/me) of the frozen contract
@@ -30,7 +30,7 @@ export class ScheduleAttendanceController {
   }
 
   /**
-   * 팀장·매니저가 팀원의 참석을 대신 표시한다.
+   * 팀장·매니저가 아직 답하지 않은 팀원의 응답을 대신 정한다. 대신 정한 응답만 다시 바꾸거나 되돌릴 수 있다.
    *
    * 출석은 원래 본인만 설정할 수 있는데(`.../attendance/me`), 리그 대진은 운영자가 일방
    * 배정하는 의무 경기라 선수 한 명이 앱을 안 열면 팀장이 라인업을 못 짠다
@@ -47,7 +47,7 @@ export class ScheduleAttendanceController {
     @Param('scheduleId') scheduleId: string,
     @Param('userId') targetUserId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
-    @Body() dto: SetAttendanceDto,
+    @Body() dto: SetProxyAttendanceDto,
   ) {
     return this.attendance.setAttendanceOnBehalf(
       user,

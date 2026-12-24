@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -58,12 +58,11 @@ function buildModel(
     attendees: {
       visible: false,
       items: [],
-      counts: { all: 0, going: 0, noResponse: 0 },
       canProxy: false,
-      proxyPendingUserId: null,
+      proxyPending: false,
       proxyError: null,
       viewerUserId: null,
-      onProxyGoing: () => undefined,
+      onSaveProxy: async () => true,
       ...attendeesOverrides,
     },
     manage: {
@@ -120,66 +119,79 @@ describe('일정 상세 — 완료 처리 버튼', () => {
   });
 });
 
-describe('일정 상세 — 팀장 대리 참석 표시', () => {
-  const attendee = (userId: string, nickname: string, status: 'GOING' | 'NO_RESPONSE') => ({
-    userId,
-    nickname,
-    profileImageUrl: null,
-    status,
+describe('일정 상세 — 미응답 설정', () => {
+  type Attendee = ScheduleDetailViewModel['attendees']['items'][number];
+  const attendee = (userId: string, nickname: string, status: Attendee['status'], extra: Partial<Attendee> = {}): Attendee => ({
+    userId, nickname, profileImageUrl: null, status, ...extra,
+  });
+  const items = [
+    attendee('u-1', '안답한', 'NO_RESPONSE', { version: 0 }),
+    attendee('u-2', '직접답한', 'GOING', { proxied: false, version: 2 }),
+    attendee('u-3', '대신정한', 'NOT_GOING', { proxied: true, version: 5 }),
+  ];
+  const open = (overrides: Partial<ScheduleDetailViewModel['attendees']> = {}) => {
+    renderPage(<ScheduleDetailPageView model={buildModel({ visible: false }, { visible: true, items, canProxy: true, viewerUserId: 'u-me', ...overrides })} />);
+    fireEvent.click(screen.getByRole('button', { name: '미응답 설정' }));
+    return screen.getByRole('dialog', { name: '미응답 설정' });
+  };
+  const choice = (dialog: HTMLElement, name: string, label: string) =>
+    within(within(dialog).getByRole('group', { name: `${name} 응답` })).getByRole('button', { name: label });
+
+  it('답하지 않은 사람과 대신 정한 사람만 나오고, 본인이 직접 답한 사람은 없다', () => {
+    const dialog = open();
+    expect(within(dialog).getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual(['안답한 응답', '대신정한 응답']);
+    expect(choice(dialog, '안답한', '미응답')).toHaveAttribute('aria-pressed', 'true');
+    expect(choice(dialog, '대신정한', '불참')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).getByText('대신 응답')).toBeInTheDocument();
   });
 
-  function renderAttendees(overrides: Partial<ScheduleDetailViewModel['attendees']>) {
-    const model = buildModel({ visible: false }, {
-      visible: true,
-      items: [attendee('u-1', '미응답이', 'NO_RESPONSE'), attendee('u-2', '참석했다', 'GOING')],
-      counts: { all: 2, going: 1, noResponse: 1 },
-      ...overrides,
-    });
-    renderPage(<ScheduleDetailPageView model={model} />);
-    return model;
-  }
+  it('바꾼 사람만 그 사람의 버전으로 한 번에 저장하고, 저장되면 닫힌다', async () => {
+    const onSaveProxy = vi.fn(async () => true);
+    const dialog = open({ onSaveProxy });
+    expect(within(dialog).getByRole('button', { name: '저장' })).toBeDisabled();
 
-  it('팀장에게는 미응답 팀원에만 대리 표시 버튼이 뜬다', () => {
-    // 뷰어는 목록에 없는 제3자(팀장) — 자기 줄 규칙과 섞이지 않게 명시한다.
-    renderAttendees({ canProxy: true, viewerUserId: 'u-me' });
-    // 이미 응답한 사람의 의사를 팀장이 덮어쓰지 않는다.
-    expect(screen.getByRole('button', { name: '미응답이 참석으로 대신 표시' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '참석했다 참석으로 대신 표시' })).toBeNull();
+    fireEvent.click(choice(dialog, '안답한', '참석'));
+    fireEvent.click(choice(dialog, '대신정한', '미응답'));
+    fireEvent.click(within(dialog).getByRole('button', { name: '2명 저장' }));
+
+    expect(onSaveProxy).toHaveBeenCalledExactlyOnceWith([
+      { userId: 'u-1', status: 'GOING', expectedVersion: 0 },
+      { userId: 'u-3', status: 'NO_RESPONSE', expectedVersion: 5 },
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('2명의 응답을 저장했어요')).toBeInTheDocument();
   });
 
-  it('보고 있는 본인의 줄에는 대리 버튼이 뜨지 않는다', () => {
-    // 참석자 목록은 active 멤버 전원이라 팀장 자신의 줄도 거기 있다. 자기 줄에까지
-    // "대신 표시"가 뜨면 위쪽 "내 참석"과 같은 일을 하는 버튼이 두 개가 된다
-    // (alpha 실화면에서 확인).
-    renderAttendees({ canProxy: true, viewerUserId: 'u-1' });
-    expect(screen.queryByRole('button', { name: '미응답이 참석으로 대신 표시' })).toBeNull();
+  it('고른 값을 원래대로 돌리면 저장할 것이 없다', () => {
+    const dialog = open();
+    fireEvent.click(choice(dialog, '안답한', '참석'));
+    fireEvent.click(choice(dialog, '안답한', '미응답'));
+    expect(within(dialog).getByRole('button', { name: '저장' })).toBeDisabled();
   });
 
-  it('viewerUserId 를 아직 모르면 어느 줄에도 버튼을 내지 않는다', () => {
-    // 잠깐 안 보이는 쪽이, 자기 줄에 잘못 떴다가 사라지는 쪽보다 낫다.
-    renderAttendees({ canProxy: true, viewerUserId: null });
-    expect(screen.queryByRole('button', { name: /참석으로 대신 표시/ })).toBeNull();
+  it('저장에 실패하면 열린 채로 사유를 알린다', async () => {
+    const onSaveProxy = vi.fn(async () => false);
+    const dialog = open({ onSaveProxy, proxyError: '안답한님의 응답은 저장하지 못했어요. 팀원이 이미 응답했어요.' });
+    fireEvent.click(choice(dialog, '안답한', '불참'));
+    fireEvent.click(within(dialog).getByRole('button', { name: '1명 저장' }));
+    await waitFor(() => expect(onSaveProxy).toHaveBeenCalled());
+    expect(screen.getByRole('dialog', { name: '미응답 설정' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('안답한님의 응답은 저장하지 못했어요.');
   });
 
-  it('권한이 없으면 버튼 자체가 렌더되지 않는다', () => {
-    // 서버도 403 으로 막지만, 누를 수 없는 버튼을 보여주고 눌러서 실패하게 두지 않는다.
-    renderAttendees({ canProxy: false });
-    expect(screen.queryByRole('button', { name: /참석으로 대신 표시/ })).toBeNull();
-    // 누를 버튼이 없으면 그 버튼을 설명하는 줄도 없다(W4-V2).
-    expect(screen.queryByText(/\[대신 표시\]를 누르면/)).toBeNull();
+  it.each([
+    ['권한이 없거나 마감됐으면', { canProxy: false }],
+    ['내가 누구인지 아직 모르면', { viewerUserId: null }],
+    ['남은 미응답이 나뿐이면', { items: items.slice(0, 2), viewerUserId: 'u-1' }],
+  ])('%s 설정 버튼이 없다', (_, overrides) => {
+    renderPage(<ScheduleDetailPageView model={buildModel({ visible: false }, { visible: true, items, canProxy: true, viewerUserId: 'u-me', ...overrides })} />);
+    expect(screen.queryByRole('button', { name: '미응답 설정' })).toBeNull();
   });
 
-  it('대리 표시 중에는 버튼이 비활성화되고 진행 상태를 알린다', () => {
-    renderAttendees({ canProxy: true, viewerUserId: 'u-me', proxyPendingUserId: 'u-1' });
-    const button = screen.getByRole('button', { name: '미응답이 참석으로 대신 표시' });
-    expect(button).toBeDisabled();
-    expect(button).toHaveTextContent('처리 중…');
-  });
-
-  it('대리 표시가 실패하면 사유를 알리되 목록은 그대로 둔다', () => {
-    renderAttendees({ canProxy: true, viewerUserId: 'u-me', proxyError: '참석을 대신 표시하지 못했어요.' });
-    expect(screen.getByRole('alert')).toHaveTextContent('참석을 대신 표시하지 못했어요.');
-    expect(screen.getByText('미응답이')).toBeInTheDocument();
+  it('대기자가 있으면 대기 목록도 넘겨 볼 수 있다', () => {
+    renderPage(<ScheduleDetailPageView model={buildModel({ visible: false }, { visible: true, items: [...items, attendee('u-4', '기다리는', 'WAITLISTED')] })} />);
+    fireEvent.click(screen.getByRole('tab', { name: '대기 1' }));
+    expect(within(screen.getByRole('tabpanel', { name: '대기 1' })).getByText('기다리는')).toBeInTheDocument();
   });
 });
 
@@ -311,7 +323,6 @@ describe('일정 상세 — 친선 경기 응답 이름 (H5 A-3)', () => {
       { userId: 'u-2', nickname: '선수02', profileImageUrl: null, status: 'NOT_GOING' as const },
       { userId: 'u-3', nickname: '선수03', profileImageUrl: null, status: 'NO_RESPONSE' as const },
     ],
-    counts: { all: 3, going: 1, noResponse: 1 },
     canProxy: true,
     viewerUserId: 'u-me',
   };
@@ -328,10 +339,10 @@ describe('일정 상세 — 친선 경기 응답 이름 (H5 A-3)', () => {
     expect(screen.getByText('이 응답은 출전을 정하지 않아요. 출전 선수는 팀장·매니저가 참석명단으로 정해요.')).toBeInTheDocument();
     expect(screen.getByText('올 수 있어요 7명')).toBeInTheDocument();
     expect(screen.getByText('응답 현황')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '올 수 있어요 1' })).toBeInTheDocument();
-    // W4-V2 — 버튼 글자는 짧게(390 에서 한 줄), 무엇으로 남는지는 목록 위 한 줄과 버튼 이름이 말한다.
-    expect(screen.getByRole('button', { name: '선수03 올 수 있어요로 대신 표시' })).toHaveTextContent(/^대신 표시$/);
-    expect(screen.getByText("미응답 팀원은 [대신 표시]를 누르면 '올 수 있어요'로 남겨요.")).toBeInTheDocument();
+    for (const name of ['올 수 있어요 1', '미응답 1', '못 가요 1']) expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+    // 「미응답 설정」의 선택지도 같은 말을 쓴다.
+    fireEvent.click(screen.getByRole('button', { name: '미응답 설정' }));
+    expect(within(screen.getByRole('group', { name: '선수03 응답' })).getAllByRole('button').map((button) => button.textContent)).toEqual(['미응답', '올 수 있어요', '못 가요']);
     expect(screen.queryByText(/^참석/)).not.toBeInTheDocument();
   });
 
@@ -346,7 +357,7 @@ describe('일정 상세 — 친선 경기 응답 이름 (H5 A-3)', () => {
     expect(screen.getByRole('button', { name: '올 수 있어요', pressed: true })).toBeInTheDocument();
   });
 
-  it('대조군 — 훈련·모임·대회·리그 일정은 "내 참석 · 참석/미정/불참" 그대로다', () => {
+  it('대조군 — 훈련·모임·대회·리그 일정은 "내 참석 · 참석/불참" 그대로다', () => {
     renderPage(<ScheduleDetailPageView model={buildModel({ visible: false }, attendees, { ...attendance, friendlyMatch: false })} />);
 
     expect(screen.getByText('내 참석')).toBeInTheDocument();
@@ -354,21 +365,17 @@ describe('일정 상세 — 친선 경기 응답 이름 (H5 A-3)', () => {
     expect(screen.getByRole('button', { name: '불참', pressed: false })).toBeInTheDocument();
     expect(screen.getByText('참석 현황')).toBeInTheDocument();
     expect(screen.queryByText(/올 수 있어요/)).not.toBeInTheDocument();
-    // 같은 버튼·같은 설명 틀 — 조사는 이름을 따른다('참석'으로).
-    expect(screen.getByText("미응답 팀원은 [대신 표시]를 누르면 '참석'으로 남겨요.")).toBeInTheDocument();
     expect(screen.queryByText(/출전을 정하지 않아요/)).not.toBeInTheDocument();
   });
 
-  // W2-V3 — 잠긴(취소) 일정은 비활성 배경이 선택 색을 덮어 내 응답이 세 버튼 중 어느 것인지 안 보였다.
+  // W2-V3 — 잠긴(취소) 일정은 비활성 배경이 선택 색을 덮어 내 응답이 버튼 중 어느 것인지 안 보였다.
   it('잠긴 일정에서도 내 응답은 색이 아니라 체크 표시로 구분된다', () => {
     renderPage(<ScheduleDetailPageView model={buildModel({ visible: false }, {}, { ...attendance, disabled: true, friendlyMatch: false })} />);
 
     const mine = screen.getByRole('button', { name: '참석', pressed: true });
     expect(mine).toBeDisabled();
     expect(mine.querySelector('svg')).not.toBeNull();
-    for (const other of ['미정', '불참']) {
-      expect(screen.getByRole('button', { name: other }).querySelector('svg')).toBeNull();
-    }
+    expect(screen.getByRole('button', { name: '불참' }).querySelector('svg')).toBeNull();
   });
 });
 

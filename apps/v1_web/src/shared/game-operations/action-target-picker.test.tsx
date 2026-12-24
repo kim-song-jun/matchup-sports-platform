@@ -859,6 +859,13 @@ describe('ActionTargetPicker — 카드의 팀 파울 질문', () => {
     expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'RED' } }));
   });
 
+  it('선수를 고르는 단계에서는 바로 저장된다고 말하지 않고, 답하는 단계에서만 말한다', async () => {
+    const { user } = renderCard();
+    expect(screen.queryByText(/누르면 바로 저장돼요/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));
+    expect(screen.getByText(/누르면 바로 저장돼요/)).toBeInTheDocument();
+  });
+
   it('묻지 않는 종목과 카드가 아닌 기록은 전처럼 바로 저장한다', async () => {
     const soccer = renderCard({ teamFoulChoice: undefined });
     await soccer.user.click(screen.getByRole('button', { name: /조현우 선수로 기록/ }));

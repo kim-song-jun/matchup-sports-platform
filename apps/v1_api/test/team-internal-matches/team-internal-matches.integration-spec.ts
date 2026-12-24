@@ -265,6 +265,8 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
       const opened = (await as(owner).post(`${base()}/votes`).send({ playedAt: inHours(48), rsvpDeadlineAt: inHours(24) }).expect(201)).body.data;
       await respond(players[0], opened.scheduleId, 'GOING').expect(200);
       await respond(players[1], opened.scheduleId, 'NOT_GOING').expect(200);
+      // '미정'을 없애기 전에 본인이 남긴 응답.
+      await db.v1ScheduleAttendance.create({ data: { scheduleId: opened.scheduleId, userId: players[2], status: 'MAYBE', source: 'SELF' } });
 
       await as(players[0]).post(`${base()}/${opened.id}/formation`).send({ sides: sidesOf(players.slice(2, 6), 2) }).expect(403);
       const notGoing = await as(owner).post(`${base()}/${opened.id}/formation`).send({ sides: sidesOf(players.slice(0, 4), 2) }).expect(422);
@@ -278,6 +280,10 @@ describe('팀 내 경기 HTTP/DB 계약', () => {
       // 미응답이던 팀원은 참석으로 함께 기록된다.
       const rows = await db.v1ScheduleAttendance.findMany({ where: { scheduleId: opened.scheduleId, status: 'GOING' } });
       expect(rows.map((row) => row.userId).sort()).toEqual([...roster].sort());
+      // 본인이 답한 사람만 SELF, 미응답과 예전 '미정'은 운영진이 대신 정한 응답이다.
+      expect(Object.fromEntries(rows.map((row) => [row.userId, row.source]))).toEqual({
+        [players[0]]: 'SELF', [players[2]]: 'MANAGER', [players[3]]: 'MANAGER', [players[4]]: 'MANAGER',
+      });
       // 투표가 닫혀 더 이상 응답할 수 없다.
       const late = await respond(players[5], opened.scheduleId, 'GOING');
       expect(late.status).toBe(409);

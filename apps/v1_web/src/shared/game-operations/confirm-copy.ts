@@ -176,11 +176,13 @@ export function secondYellowConfirmCopy(
   sides: readonly GameSide[],
   lineups: readonly GameLineup[],
   periodCount?: number | null,
+  /** 카드마다 팀 파울 여부를 묻는 경기(풋살)면 이 레드는 묻지 않는 이유를 덧붙인다. */
+  explainTeamFoul = false,
 ): ConfirmCopy & { readonly cancelLabel: string } {
   const when = `${periodPrefix(input.period, periodCount)}${formatMatchClock(input.clockMs)}`;
   return {
     title: `${josa(playerLabel(input.participantId, lineups), ['이', '가'])} 이 경기에서 옐로 2장이에요`,
-    message: `${sideLabel(input.sideId, sides)} · ${when}. 경고 누적 퇴장으로 레드카드도 기록할까요?`,
+    message: `${sideLabel(input.sideId, sides)} · ${when}. 경고 누적 퇴장으로 레드카드도 기록할까요?${explainTeamFoul ? ' 이 레드는 팀 파울로 세지 않아요.' : ''}`,
     confirmLabel: '레드도 기록',
     cancelLabel: '옐로만 둘게요',
     tone: 'danger',

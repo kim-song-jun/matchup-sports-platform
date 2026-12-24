@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { QueuedGameEvent } from '@/lib/game-operations-queue';
 import type { GameEventRecord } from '@/types/game-operations';
 import type { EventCaptureCommitInput } from './action-target-picker';
-import { isSecondYellowWithoutRed } from './second-yellow';
+import { hasTwoYellows, isAccumulatedRed, isSecondYellowWithoutRed } from './second-yellow';
 
 let seq = 0;
 function card(participantId: string | null, color: 'YELLOW' | 'RED', overrides: Partial<GameEventRecord> = {}): GameEventRecord {
@@ -118,5 +118,30 @@ describe('isSecondYellowWithoutRed', () => {
 
   it('선수 없이 기록되는 이벤트에는 묻지 않는다', () => {
     expect(isSecondYellowWithoutRed([card(null, 'YELLOW')], [], committing(undefined))).toBe(false);
+  });
+});
+
+describe('hasTwoYellows', () => {
+  it('확정된 옐로와 전송 중인 옐로를 함께 세고, 취소된 옐로는 빼며, 다른 선수는 세지 않는다', () => {
+    const first = card('p-1', 'YELLOW');
+    expect(hasTwoYellows([first], [], 'p-1')).toBe(false);
+    expect(hasTwoYellows([first, card('p-1', 'YELLOW')], [], 'p-1')).toBe(true);
+    expect(hasTwoYellows([first], [queued('p-1', 'YELLOW', 'sending')], 'p-1')).toBe(true);
+    expect(hasTwoYellows([first, card('p-1', 'YELLOW'), reversal(first)], [], 'p-1')).toBe(false);
+    expect(hasTwoYellows([first, card('p-2', 'YELLOW')], [], 'p-1')).toBe(false);
+  });
+});
+
+describe('isAccumulatedRed', () => {
+  it('먼저 기록된 옐로가 2장 살아 있는 레드만 경고 누적이다', () => {
+    const first = card('p-1', 'YELLOW');
+    const second = card('p-1', 'YELLOW');
+    const red = card('p-1', 'RED');
+    expect(isAccumulatedRed([first, second, red], red)).toBe(true);
+    expect(isAccumulatedRed([first, red], red)).toBe(false);
+    expect(isAccumulatedRed([first, second, red, reversal(second)], red)).toBe(false);
+    expect(isAccumulatedRed([first, second, red], second)).toBe(false);
+    const later = card('p-1', 'YELLOW');
+    expect(isAccumulatedRed([first, red, later], red)).toBe(false);
   });
 });

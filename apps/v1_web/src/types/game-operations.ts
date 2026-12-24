@@ -242,6 +242,8 @@ export interface GameDetail {
    * 콘솔이 렌더돼야 한다. 없으면 기본값(`DEFAULT_TEAM_FOUL_THRESHOLD`)으로 읽는다.
    */
   teamFoulThreshold?: number;
+  /** 카드를 기록할 때 팀 파울에 넣을지 묻는가(풋살). 이 필드가 없던 서버 응답에서는 묻지 않고 전처럼 센다. */
+  cardTeamFoulChoice?: boolean;
 }
 
 /** `result.penaltyShootout` from the game's pinned competition config, resolved
@@ -371,6 +373,14 @@ export interface ChangeGameEventPlayerRequest {
   clientEventId: string;
   takeoverToken?: string;
   participantId: string;
+}
+
+/** 경기 중 카드의 팀 파울 여부 바꾸기(`POST /games/:gameId/events/:eventId/team-foul`) — 백엔드 `ChangeCardTeamFoulDto`. */
+export interface ChangeCardTeamFoulRequest {
+  expectedVersion: number;
+  clientEventId: string;
+  takeoverToken?: string;
+  teamFoul: boolean;
 }
 
 export interface GameTakeoverGrant {

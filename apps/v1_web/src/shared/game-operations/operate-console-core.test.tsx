@@ -5124,3 +5124,158 @@ describe('OperateConsole — 쉬는 시간', () => {
     expect(screen.getAllByText('쉬는 시간이 끝났어요')).toHaveLength(1);
   });
 });
+
+// 2026-12-24 사용자 확정: 풋살은 카드를 기록할 때 팀 파울에 넣을지 고르고, 경기 중에 "고치기"에서 바꾼다.
+describe('OperateConsole — 카드의 팀 파울 선택(풋살)', () => {
+  const card = (sequence: number, color: 'YELLOW' | 'RED', payload: Record<string, unknown> = {}, clockMs = sequence * 60_000): GameEventRecord =>
+    ({ ...goal(sequence), type: 'CARD', period: 1, clockMs, payload: { card: color, ...payload } }) as GameEventRecord;
+  const givenGame = (cardTeamFoulChoice: boolean | undefined, state: GameState = 'LIVE') =>
+    testFixtures.game.mockReturnValue({
+      data: {
+        id: 'game-1', state, version: 2, lastSequence: 1, lineups: [], cardTeamFoulChoice,
+        periods: [{ id: 'period-1', gameId: 'game-1', number: 1, state: state === 'LIVE' ? 'LIVE' : 'ENDED', startedAt: new Date().toISOString(), endedAt: null, pausedTotalMs: 0, pausedAt: null }],
+        sides: [
+          { id: SIDE_ID, gameId: 'game-1', sideKey: 'HOME', teamId: null, displayNameSnapshot: '강남 풋살 클럽', createdAt: '', updatedAt: '' },
+          { id: 'side-away', gameId: 'game-1', sideKey: 'AWAY', teamId: null, displayNameSnapshot: '성수 풋살 클럽', createdAt: '', updatedAt: '' },
+        ],
+      },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+  beforeEach(() => {
+    testFixtures.auth.mockReturnValue({ data: { user: { id: 'user-1' } } });
+    testFixtures.lineups.mockReturnValue({
+      data: { gameId: 'game-1', lineups: [{ sideId: SIDE_ID, invalidatedAt: null, participants: [
+        { id: 'p-1', gameId: 'game-1', sideId: SIDE_ID, lineupId: 'l-1', displayNameSnapshot: '정우진', jerseyNumber: 10, position: null, createdAt: '', updatedAt: '' },
+      ] }] },
+      isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    givenGame(true);
+  });
+  const pickCard = (name: '옐로카드' | '레드카드') => {
+    fireEvent.click(screen.getByRole('button', { name }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+  };
+  const setup = (overrides: Partial<MockedOperations> = {}) => {
+    const changeCardTeamFoul = vi.fn<NonNullable<OperationsContract['changeCardTeamFoul']>>().mockResolvedValue(undefined);
+    const ops = consoleState({ liveEvents: [], changeCardTeamFoul, ...overrides });
+    testFixtures.operations.mockReturnValue(ops);
+    render(<CoreHarness />);
+    return { ops, changeCardTeamFoul };
+  };
+
+  it('옐로를 고르면 묻고, 답과 함께 저장한 뒤 고른 답을 토스트로 알린다', async () => {
+    const { ops } = setup({ liveEvents: [{ ...card(1, 'YELLOW', { teamFoul: true }), participantId: 'p-9' }] });
+    pickCard('옐로카드');
+    const dialog = screen.getByRole('dialog', { name: '팀 파울에도 넣을까요?' });
+    expect(ops.submitEvent).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole('button', { name: /팀 파울에 넣기/ })).toHaveTextContent('1 → 2');
+    fireEvent.click(within(dialog).getByRole('button', { name: /넣지 않기/ }));
+    await waitFor(() =>
+      expect(ops.submitEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'CARD', payload: { card: 'YELLOW', teamFoul: false } })),
+    );
+    expect(await screen.findByText('팀 파울에 넣지 않았어요. 잘못 눌렀으면 5초 안에 되돌려요')).toBeInTheDocument();
+  });
+
+  it('연결이 끊겨도 답을 함께 이 기기에 저장한다', async () => {
+    const { ops } = setup({ connectionStatus: 'disconnected' });
+    pickCard('레드카드');
+    fireEvent.click(screen.getByRole('button', { name: /팀 파울에 넣기/ }));
+    await waitFor(() => expect(ops.submitEvent).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'RED', teamFoul: true } })));
+    expect(await screen.findByText('팀 파울에 넣었어요. 연결되면 보내요')).toBeInTheDocument();
+  });
+
+  it('두 번째 옐로도 묻고, 이어서 기록하는 레드는 묻지 않고 답도 싣지 않는다', async () => {
+    const acked = { ...queuedEvent('q-1', 'acked', 'CARD') };
+    const { ops } = setup({ liveEvents: [card(1, 'YELLOW', { teamFoul: false })], queue: { items: [acked] } });
+    ops.submitEvent.mockResolvedValue('q-1');
+    pickCard('옐로카드');
+    fireEvent.click(screen.getByRole('button', { name: /팀 파울에 넣기/ }));
+    const sheet = await screen.findByRole('dialog', { name: '정우진이 이 경기에서 옐로 2장이에요' });
+    expect(sheet).toHaveTextContent('이 레드는 팀 파울로 세지 않아요.');
+    fireEvent.click(within(sheet).getByRole('button', { name: '레드도 기록' }));
+    await waitFor(() => expect(ops.submitEvent).toHaveBeenCalledTimes(2));
+    expect(ops.submitEvent.mock.calls.map(([input]) => input.payload)).toEqual([{ card: 'YELLOW', teamFoul: true }, { card: 'RED' }]);
+  });
+
+  it('옐로가 이미 2장인 선수의 레드는 묻지 않는다', async () => {
+    const { ops } = setup({ liveEvents: [card(1, 'YELLOW'), card(2, 'YELLOW')] });
+    pickCard('레드카드');
+    await waitFor(() => expect(ops.submitEvent).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'RED' } })));
+    expect(screen.queryByRole('dialog', { name: '팀 파울에도 넣을까요?' })).toBeNull();
+  });
+
+  it.each([false, undefined])('풋살이 아니거나 서버가 알려 주지 않으면(%s) 묻지 않고, 고치기에도 그 탭이 없다', async (choice) => {
+    givenGame(choice);
+    const { ops } = setup({ liveEvents: [{ ...card(1, 'YELLOW'), participantId: 'p-9' }] });
+    pickCard('옐로카드');
+    await waitFor(() => expect(ops.submitEvent).toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'YELLOW' } })));
+    fireEvent.click(screen.getByRole('button', { name: '기록 고치기 (옐로카드)' }));
+    await screen.findByRole('dialog', { name: '옐로카드 기록 고치기' });
+    expect(screen.queryByRole('tab', { name: '팀 파울' })).toBeNull();
+  });
+
+  it('고치기의 첫 탭에서 바로 바꾸고, 되돌리면 전 값으로 다시 저장한다', async () => {
+    const { changeCardTeamFoul } = setup({ liveEvents: [card(1, 'YELLOW', { teamFoul: true })] });
+    fireEvent.click(screen.getByRole('button', { name: '기록 고치기 (옐로카드)' }));
+    const dialog = await screen.findByRole('dialog', { name: '옐로카드 기록 고치기' });
+    expect(within(dialog).getByRole('tab', { name: '팀 파울' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(dialog).getByRole('button', { name: /팀 파울에 넣기/ })).toHaveAttribute('aria-pressed', 'true');
+    // 이 카드를 뺀 숫자가 기준이다.
+    expect(within(dialog).getByRole('button', { name: /넣지 않기/ })).toHaveTextContent('0 그대로');
+    fireEvent.click(within(dialog).getByRole('button', { name: /넣지 않기/ }));
+    await waitFor(() => expect(changeCardTeamFoul).toHaveBeenCalledWith({ eventId: 'event-1', teamFoul: false }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('팀 파울에서 뺐어요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
+    await waitFor(() => expect(changeCardTeamFoul).toHaveBeenLastCalledWith({ eventId: 'event-1', teamFoul: true }));
+  });
+
+  it('이전 카드는 "넣기"로 보이고, 지금 고른 칸을 누르면 저장 없이 닫는다', async () => {
+    const { changeCardTeamFoul } = setup({ liveEvents: [card(1, 'RED')] });
+    fireEvent.click(screen.getByRole('button', { name: '기록 고치기 (레드카드)' }));
+    const dialog = await screen.findByRole('dialog', { name: '레드카드 기록 고치기' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /팀 파울에 넣기/, pressed: true }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(changeCardTeamFoul).not.toHaveBeenCalled();
+  });
+
+  it('저장하지 못하면 이유를 보여 주고 시트를 열어 둔다', async () => {
+    const { changeCardTeamFoul } = setup({ liveEvents: [card(1, 'YELLOW')] });
+    changeCardTeamFoul.mockRejectedValue(new Error('x'));
+    fireEvent.click(screen.getByRole('button', { name: '기록 고치기 (옐로카드)' }));
+    const dialog = await screen.findByRole('dialog', { name: '옐로카드 기록 고치기' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /넣지 않기/ }));
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /넣지 않기/ })).toBeEnabled();
+  });
+
+  it('경고 누적 퇴장 줄에서는 두 번째 옐로를 고친다', async () => {
+    const { changeCardTeamFoul } = setup({
+      liveEvents: [card(1, 'YELLOW', { teamFoul: true }), card(2, 'YELLOW', { teamFoul: true }, 300_000), card(3, 'RED', {}, 300_000)],
+    });
+    fireEvent.click(screen.getByRole('button', { name: '기록 고치기 (경고 누적 퇴장)' }));
+    const dialog = await screen.findByRole('dialog', { name: '경고 누적 퇴장 기록 고치기' });
+    expect(within(dialog).getByText(/두 번째 옐로카드의 팀 파울이에요/)).toBeInTheDocument();
+    expect(within(dialog).queryByText('옐로카드와 레드카드가 함께 옮겨져요.')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: /팀 파울에 넣기/ })).toHaveTextContent('1 → 2');
+    fireEvent.click(within(dialog).getByRole('button', { name: /넣지 않기/ }));
+    await waitFor(() => expect(changeCardTeamFoul).toHaveBeenCalledWith({ eventId: 'event-2', teamFoul: false }));
+  });
+
+  it('합치지 못한 경고 누적 레드에는 팀 파울 탭이 없다', async () => {
+    setup({ liveEvents: [card(1, 'YELLOW'), card(2, 'YELLOW'), card(3, 'RED')] });
+    fireEvent.click(screen.getByRole('button', { name: '기록 고치기 (레드카드)' }));
+    await screen.findByRole('dialog', { name: '레드카드 기록 고치기' });
+    expect(screen.queryByRole('tab', { name: '팀 파울' })).toBeNull();
+  });
+
+  it('기록 목록은 고른 답을 보여 주고, 고른 적 없는 카드에는 아무 말도 하지 않는다', () => {
+    setup({
+      liveEvents: [card(1, 'YELLOW', { teamFoul: true }), { ...card(2, 'YELLOW', { teamFoul: false }), participantId: 'p-2' }, { ...card(3, 'RED'), participantId: 'p-3' }],
+    });
+    // 폰 첫 화면은 최근 두 줄만 보이므로 전체 보기에서 읽는다.
+    fireEvent.click(screen.getByRole('button', { name: '전체 보기' }));
+    const rows = within(within(screen.getByRole('dialog')).getByRole('list', { name: '기록 목록' })).getAllByRole('listitem');
+    expect(rows.map((row) => /팀 파울에 (안 )?넣음/.exec(row.textContent ?? '')?.[0] ?? null)).toEqual([null, '팀 파울에 안 넣음', '팀 파울에 넣음']);
+  });
+});

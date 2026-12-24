@@ -84,6 +84,16 @@ function participantSuffix(
   return '';
 }
 
+/** 선수를 바꾼 기록이면 처음 기록한 선수. 바꾼 적이 없거나 처음 선수로 되돌아왔으면 null. */
+function originalPlayerLabel(event: GameEventRecord, playerName: ReadonlyMap<string, string>): string | null {
+  const history: unknown = event.payload?.playerChanges;
+  if (!Array.isArray(history) || history.length === 0) return null;
+  const first = history[0] as { previousParticipantId?: unknown } | null;
+  const originalId = first?.previousParticipantId;
+  if (originalId === event.participantId) return null;
+  return typeof originalId === 'string' ? (playerName.get(originalId) ?? null) : '선수 모름';
+}
+
 function NoRecordsNote({ plain }: { readonly plain: boolean }) {
   return <p className={`py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>아직 기록이 없어요.</p>;
 }
@@ -457,8 +467,14 @@ export function RecordedEventList({
           </>
         );
         const teamName = event.sideId ? (sideName.get(event.sideId) ?? '') : '';
+        const originalPlayer = originalPlayerLabel(event, playerName);
         const disclosures = (
           <>
+            {originalPlayer !== null ? (
+              <p className={`text-[length:var(--font-size-caption)] text-[var(--text-muted)] ${plain ? 'px-2' : ''}`}>
+                선수 바꿈 · 처음 기록: {originalPlayer}
+              </p>
+            ) : null}
             {yellowCurrent !== null && yellowCurrent.correction !== null ? (
               <EventTimeCorrectionDisclosure
                 plain={plain}

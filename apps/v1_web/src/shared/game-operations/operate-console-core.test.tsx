@@ -590,6 +590,52 @@ describe('OperateConsoleCore — 기록된 이벤트 / 전송 상태 분리', ()
     await waitFor(() => expect(ops.reverseEvent).toHaveBeenCalledWith({ eventId: 'event-1', reason: '골 기록 취소' }));
   });
 
+  // 경기 중 선수 바꾸기 — "고치기" 시트의 첫 탭.
+  const lineupPlayer = (id: string, name: string, jerseyNumber: number) => ({
+    id, gameId: 'game-1', sideId: SIDE_ID, lineupId: 'l-1', displayNameSnapshot: name, jerseyNumber,
+  });
+  const PLAYERS = [lineupPlayer('p-1', '정우진', 10), lineupPlayer('p-2', '이민호', 7), lineupPlayer('p-3', '박서준', 3)];
+
+  const givenLineup = (participants: readonly object[]) =>
+    testFixtures.lineups.mockReturnValue({
+      data: { gameId: 'game-1', lineups: [{ sideId: SIDE_ID, invalidatedAt: null, participants }] },
+      isLoading: false, isError: false, error: null, refetch: vi.fn(),
+    });
+
+  it('경기 중 "선수 바꾸기"로 어시스트한 선수를 득점자로 바꾸고, 되돌리면 어시스트까지 돌려놓는다', async () => {
+    givenLineup(PLAYERS);
+    const changeEventPlayer = vi.fn<NonNullable<OperationsContract['changeEventPlayer']>>().mockResolvedValue(undefined);
+    const ops = consoleState({ liveEvents: [{ ...goal(1), assistParticipantId: 'p-2' }], changeEventPlayer });
+    ops.assignAssist.mockResolvedValue(undefined);
+    testFixtures.operations.mockReturnValue(ops);
+    render(<CoreHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: '기록 고치기 (골)' }));
+    const dialog = await screen.findByRole('dialog', { name: '골 기록 고치기' });
+    expect(within(dialog).getByRole('tab', { name: '선수 바꾸기' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(within(dialog).getByRole('button', { name: /이민호/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '이민호 선수로 바꾸기' }));
+
+    await waitFor(() => expect(changeEventPlayer).toHaveBeenCalledWith({ eventId: 'event-1', participantId: 'p-2' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '골 기록 고치기' })).toBeNull());
+    expect(screen.getByText('이 골의 어시스트는 비워졌어요')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
+    await waitFor(() => expect(changeEventPlayer).toHaveBeenLastCalledWith({ eventId: 'event-1', participantId: 'p-1' }));
+    await waitFor(() => expect(ops.assignAssist).toHaveBeenCalledWith({ eventId: 'event-1', assistParticipantId: 'p-2' }));
+  });
+
+  it('다른 카드가 있는 선수의 카드는 선수를 바꿀 수 없다고 알린다', async () => {
+    givenLineup(PLAYERS);
+    const card = (sequence: number): GameEventRecord =>
+      ({ ...goal(sequence), type: 'CARD', clockMs: sequence * 60000, payload: { card: 'YELLOW' } }) as GameEventRecord;
+    testFixtures.operations.mockReturnValue(consoleState({ liveEvents: [card(1), card(2)], changeEventPlayer: vi.fn() }));
+    render(<CoreHarness />);
+    fireEvent.click(screen.getAllByRole('button', { name: '기록 고치기 (옐로카드)' })[0]);
+    const dialog = await screen.findByRole('dialog', { name: '옐로카드 기록 고치기' });
+    expect(within(dialog).getByText(/이 선수는 다른 카드도 있어서/)).toBeInTheDocument();
+  });
+
   it('ops.correctEventTime 이 없는 런타임에서는 "고치기"가 기록 취소로 이어진다', () => {
     const ops = consoleState({ liveEvents: [goal(1)] });
     delete (ops as { correctEventTime?: unknown }).correctEventTime;

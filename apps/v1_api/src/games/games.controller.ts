@@ -19,6 +19,7 @@ import { CancelGameDto, GameCommandDto, GameCommandName } from './dto/game-comma
 import {
   AppendGameEventDto,
   AssignGoalAssistDto,
+  ChangeGameEventPlayerDto,
   ListGameEventsQueryDto,
   ReverseGameEventDto,
   CorrectGameEventTimeDto,
@@ -193,6 +194,26 @@ export class GamesController {
     return this.gamesService
       .assignGoalAssist(user, gameId, eventId, idempotencyKey, dto)
       .then((result) => this.broadcastCommitted(gameId, result));
+  }
+
+  /** 경기 중 기록의 선수 바꾸기. 이미 받은 행의 선수가 바뀌므로 `correct-time` 처럼 콘솔 스냅샷도 다시 받게 한다. */
+  @Post(':gameId/events/:eventId/player')
+  @UseGuards(V1AuthGuard)
+  async changeEventPlayer(
+    @CurrentUser() user: V1AuthUser,
+    @Param('gameId') gameId: string,
+    @Param('eventId') eventId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() dto: ChangeGameEventPlayerDto,
+  ) {
+    const result = this.broadcastCommitted(
+      gameId,
+      await this.gamesService.changeEventPlayer(user, gameId, eventId, idempotencyKey, dto),
+    );
+    if (!result.replayed) {
+      void this.gameBroadcast.refreshGameSubscribers(gameId, result.version);
+    }
+    return result;
   }
 
   @Get(':gameId/lineups')

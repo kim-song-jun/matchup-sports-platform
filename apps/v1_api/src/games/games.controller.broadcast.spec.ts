@@ -2,7 +2,7 @@ import type { PinoLogger } from 'nestjs-pino';
 import { GamesController } from './games.controller';
 import { GameBroadcastRegistry } from './game-broadcast.registry';
 import type { GamesService } from './games.service';
-import type { AppendGameEventDto, AssignGoalAssistDto, ReverseGameEventDto } from './dto/game-event.dto';
+import type { AppendGameEventDto, AssignGoalAssistDto, ChangeGameEventPlayerDto, ReverseGameEventDto } from './dto/game-event.dto';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 
 /**
@@ -33,6 +33,7 @@ describe('GamesController — REST 변경의 committed event delivery', () => {
       appendEvent: jest.fn().mockResolvedValue(result),
       reverseEvent: jest.fn().mockResolvedValue(result),
       assignGoalAssist: jest.fn().mockResolvedValue(result),
+      changeEventPlayer: jest.fn().mockResolvedValue(result),
     } as unknown as GamesService;
     const controller = new GamesController(service, {
       emitCommittedEvent,
@@ -70,6 +71,10 @@ describe('GamesController — REST 변경의 committed event delivery', () => {
     const assist = setup(committedResult);
     await assist.controller.assignGoalAssist(user, 'game-1', 'event-1', 'idem-3', {} as AssignGoalAssistDto);
     expect(assist.emitCommittedEvent).toHaveBeenCalledWith('game-1', 12, expect.objectContaining({ sequence: 7 }));
+
+    const player = setup(committedResult);
+    await player.controller.changeEventPlayer(user, 'game-1', 'event-1', 'idem-4', {} as ChangeGameEventPlayerDto);
+    expect(player.emitCommittedEvent).toHaveBeenCalledWith('game-1', 12, expect.objectContaining({ sequence: 7 }));
   });
 
   it('영속 event가 없는 결과(구버전 멱등 replay)는 보내지 않는다', async () => {

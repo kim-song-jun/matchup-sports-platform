@@ -365,6 +365,14 @@ export interface AssignGoalAssistResult extends GameMutationResult {
   event: GameEventRecord;
 }
 
+/** 경기 중 기록의 선수 바꾸기(`POST /games/:gameId/events/:eventId/player`) — 백엔드 `ChangeGameEventPlayerDto`. */
+export interface ChangeGameEventPlayerRequest {
+  expectedVersion: number;
+  clientEventId: string;
+  takeoverToken?: string;
+  participantId: string;
+}
+
 export interface GameTakeoverGrant {
   gameId: string;
   takeoverToken: string;

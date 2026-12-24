@@ -134,6 +134,7 @@ import type { CancelGameDto, GameCommandDto } from './dto/game-command.dto';
 import type {
   AppendGameEventDto,
   AssignGoalAssistDto,
+  ChangeGameEventPlayerDto,
   CorrectGameEventTimeDto,
   ReverseGameEventDto,
 } from './dto/game-event.dto';
@@ -142,6 +143,7 @@ import {
   isTimeCorrectionEvent,
   overlayEventTimeCorrections,
 } from './core/event-time-corrections';
+import { changeEventPlayer } from './event-player-change';
 import { appendEventTimeCorrection, syncRevisionEventTimes } from './event-time-correction';
 import type {
   CreateGameResultRevisionDto,
@@ -357,6 +359,9 @@ export function gameAuthorizationAction(action: string): GameAuthorizationAction
     // MD-QA #187: 사건 시각 정정도 이미 기록된 사건을 바로잡는 일이라 취소·어시스트와 같은
     // 권한 묶음이다(팀 매치는 호스트 owner/manager, 대회는 event_reverse 를 가진 스태프).
     case 'event_time_correct':
+      return 'event_reverse';
+    // 기록된 사건의 선수를 바로잡는 일이라 취소·어시스트·시각 정정과 같은 권한 묶음이다.
+    case 'event_player_change':
       return 'event_reverse';
     case 'result_revision_create':
     case 'result_revision_submit':
@@ -2827,6 +2832,61 @@ export class GamesService {
           sequence: target.sequence,
           event: toPersistedGameEvent(updatedEvent),
           ...(revisionAssistSync === null ? {} : { revisionAssistSync }),
+        };
+      },
+    );
+  }
+
+  /**
+   * 경기 중 기록의 선수 바꾸기(운영 콘솔). 규칙은 `event-player-change.ts` 에 있다.
+   *
+   * `reverseEvent`·`assignGoalAssist` 와 같은 경계(`withCommand`: 경기 행 잠금 · expectedVersion · Idempotency-Key =
+   * clientEventId · 대회 경기는 takeover 토큰 · 감사 기록)를 지난다. 진행 중인 경기만 받으므로 제출된 결과 리비전을
+   * 다시 맞출 일이 없다 — 종료할 때 바뀐 선수로 결과가 만들어진다.
+   */
+  async changeEventPlayer(
+    user: V1AuthUser,
+    gameId: string,
+    eventId: string,
+    headerIdempotencyKey: string | undefined,
+    dto: ChangeGameEventPlayerDto,
+  ): Promise<GameEventAppendResult> {
+    return this.withCommand(
+      {
+        gameId,
+        action: 'event_player_change',
+        actor: await this.resolveActor(this.prisma, gameId, user.id, 'event_reverse'),
+        expectedVersion: dto.expectedVersion,
+        headerIdempotencyKey,
+        bodyCommandId: dto.clientEventId,
+        takeoverToken: dto.takeoverToken,
+        payload: { eventId, ...dto },
+      },
+      async (tx, game, context) => {
+        this.requireTakeover(game.id, game.sourceType, context);
+        const changed = await changeEventPlayer(tx, {
+          gameId,
+          gameState: game.state,
+          eventId,
+          participantId: dto.participantId,
+          assertInCurrentRoster: async (participantId) => {
+            const friendly =
+              game.sourceType === V1GameSourceType.TEAM_MATCH &&
+              (await this.resolveTeamMatchCompetitionContext(tx, game.teamMatchId)) === null;
+            if (friendly) await this.assertFriendlyTeamMatchLineupsReady(tx, game.id, [participantId]);
+            else await assertCurrentEventParticipants(tx, game.id, [participantId]);
+          },
+        });
+        return {
+          gameId,
+          state: changed.state,
+          version: changed.version,
+          durableCommandId: context.durableCommandId,
+          replayed: false,
+          clientEventId: dto.clientEventId,
+          sequence: changed.event.sequence,
+          event: toPersistedGameEvent(changed.event),
+          eventPlayerChange: { eventId: changed.event.id, participantId: dto.participantId, ...changed.change },
         };
       },
     );

@@ -112,6 +112,11 @@ function FieldConsoleSession({ previewPhase = 'before' }: { previewPhase?: 'befo
       if (!event || event.type !== 'GOAL') throw new Error('득점 기록을 찾을 수 없어요.');
       publish({ game: { ...current.current.game, version: current.current.game.version + 1 }, events: current.current.events.map((row) => row.id === eventId ? { ...row, assistParticipantId } : row) });
     },
+    changeEventPlayer: async ({ eventId, participantId }) => {
+      if (current.current.game.state === 'ENDED') throw new Error('종료된 샘플 경기의 기록은 수정할 수 없어요.');
+      if (!current.current.events.some((row) => row.id === eventId)) throw new Error('샘플 기록을 찾을 수 없어요.');
+      publish({ game: { ...current.current.game, version: current.current.game.version + 1 }, events: current.current.events.map((row) => row.id === eventId ? { ...row, participantId, assistParticipantId: row.assistParticipantId === participantId ? null : row.assistParticipantId } : row) });
+    },
     requestTakeover: () => { throw new Error('체험은 한 명의 구장 담당자만 지원해요.'); },
     retryFailedEvent: () => { throw new Error('체험에는 실제 서버 전송 대기 기록이 없어요.'); },
     applyCommandResult: (result) => result.version >= current.current.game.version,

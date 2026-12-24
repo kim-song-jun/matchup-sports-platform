@@ -306,6 +306,30 @@ describe('GamesService.assignGoalAssist — atomic in-place assist (issue #376)'
     const eventCountAfterRetry = await prisma.v1GameEvent.count({ where: { gameId } });
     expect(eventCountAfterRetry).toBe(eventCountBefore);
   });
+
+  // 경기 중 선수 바꾸기 — 위 테스트가 어시스트로 올린 선수를 득점자로 바꾼다.
+  it('changes the scorer to the assisting teammate in place, clears that assist and keeps the score', async () => {
+    const eventCountBefore = await prisma.v1GameEvent.count({ where: { gameId } });
+    const token = (await service.requestTakeover(authUser(ids.operator), gameId, { clientInstanceId: 'player-change', lastSequence: 0 })).takeoverToken;
+    const version = await currentVersion(gameId);
+    const changed = await service.changeEventPlayer(authUser(ids.operator), gameId, goalEventId, 'player-change', {
+      expectedVersion: version, clientEventId: 'player-change', takeoverToken: token, participantId: teammateId,
+    });
+    expect(changed.version).toBe(version + 1);
+    expect(changed.eventPlayerChange).toMatchObject({ previousParticipantId: scorerId, participantId: teammateId, clearedAssistParticipantId: teammateId });
+
+    const stored = await prisma.v1GameEvent.findUniqueOrThrow({ where: { id: goalEventId } });
+    expect(stored).toMatchObject({ participantId: teammateId, assistParticipantId: null, sideId: homeSideId, clockMs: 1000 });
+    expect(await prisma.v1GameEvent.count({ where: { gameId } })).toBe(eventCountBefore);
+
+    const awayToken = (await service.requestTakeover(authUser(ids.operator), gameId, { clientInstanceId: 'player-change-away', lastSequence: 0 })).takeoverToken;
+    const failure = await captureFailure(() =>
+      service.changeEventPlayer(authUser(ids.operator), gameId, goalEventId, 'player-change-away', {
+        expectedVersion: version + 1, clientEventId: 'player-change-away', takeoverToken: awayToken, participantId: awayParticipantId,
+      }),
+    );
+    expectHttpCode(failure, 422, 'PARTICIPANT_SIDE_MISMATCH');
+  });
 });
 
 describe('deriveTournamentRevision — excludes reversed goals/assists from the official result (issue #376)', () => {

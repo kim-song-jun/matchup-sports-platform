@@ -42,6 +42,7 @@ import { ConsoleStatusPanel, type RosterRow } from './console-status-panel';
 import { ConsoleScoreCard } from './console-score-card';
 import { RecordGrid, type RecordCellKey } from './record-grid';
 import { RecordedEventList, eventTypeLabel, hasCancelledRecords } from './recorded-event-list';
+import type { EventPlayerChangePanelProps } from './event-player-change-panel';
 import { EventTimeCorrectionSheet } from './event-time-correction-sheet';
 import { collectEventTimeCorrections, eventClockUpperBoundMs, eventTimeCorrectionErrorMessage, isTimeCorrectionRow } from '@/lib/event-time-correction';
 import { SECOND_YELLOW_RED_LABEL } from '@/lib/second-yellow-red';
@@ -61,7 +62,13 @@ import {
 import { RedCardPenaltyBanner, type PenaltyNowAnchor } from './red-card-penalty-banner';
 import { useEventToast, EventToasts, type EventToastItem } from './event-toast';
 import { deriveFoulCounts, resolveTeamFoulThreshold } from '@/lib/team-foul-counter';
-import { deriveOnPitchParticipantIds, deriveSentOffRedCards, countActiveSubstitutions } from '@/lib/on-pitch-state';
+import {
+  countActiveSubstitutions,
+  deriveOnPitchParticipantIds,
+  deriveSentOffRedCards,
+  wasSentOffAt,
+  type SentOffRedCard,
+} from '@/lib/on-pitch-state';
 import { formatMatchClock } from '@/lib/game-operations-clock';
 import { endPeriodLabel, periodLabel, periodPrefix, regularPeriodCountOf } from './period-label';
 import {
@@ -158,6 +165,8 @@ export interface OperateConsoleRuntime {
     /** MD-QA #187: 시각 정정. 없는 런타임(데모·구형 어댑터)은 "수정"이 기존 "수정·취소"로 물러난다. */
     correctEventTime?(input: { eventId: string; clockMs: number; reason: string }): Promise<void>;
     assignAssist(input: { eventId: string; assistParticipantId: string | null }): Promise<void>;
+    /** 경기 중 기록의 선수 바꾸기. 없는 런타임(데모·구형 어댑터)은 "고치기"에 그 탭이 없다. */
+    changeEventPlayer?(input: { eventId: string; participantId: string }): Promise<void>;
     applyCommandResult(result: { state: GameState; version: number }): boolean;
   };
 }
@@ -392,6 +401,10 @@ const RECORDING_RIGHTS_LOST_CODES: ReadonlySet<string> = new Set([
 const COMMAND_REJECTION_CODES: ReadonlySet<string> = new Set([
   'ASSIST_INVALID',
   'EVENT_ALREADY_REVERSED',
+  'EVENT_PLAYER_CHANGE_NOT_LIVE',
+  'EVENT_PLAYER_NOT_CHANGEABLE',
+  'EVENT_PLAYER_UNCHANGED',
+  'EVENT_PLAYER_CARD_CONFLICT',
   'GAME_EVENT_NOT_FOUND',
   'GAME_PARTICIPANT_NOT_FOUND',
   'GAME_SIDE_NOT_FOUND',
@@ -1556,6 +1569,32 @@ export function OperateConsoleCore({
     },
     [commandBlocked, ops],
   );
+
+  /** 선수 바꾸기와 그 되돌리기. 새 선수가 어시스트였으면 서버가 어시스트를 비우므로, 되돌릴 때 어시스트도 돌려놓는다. */
+  const changePlayer = async (event: GameEventRecord, participantId: string) => {
+    const change = ops.changeEventPlayer;
+    if (change === undefined) return;
+    if (commandBlocked) throw new Error('다른 작업을 처리하고 있어요. 잠시 후 다시 시도해 주세요.');
+    await change({ eventId: event.id, participantId });
+    const previousId = event.participantId;
+    const clearedAssistId = event.assistParticipantId === participantId ? participantId : null;
+    const undo = async () => {
+      if (previousId === null) return;
+      try {
+        await change({ eventId: event.id, participantId: previousId });
+        if (clearedAssistId !== null) await ops.assignAssist({ eventId: event.id, assistParticipantId: clearedAssistId });
+        showToast('되돌렸어요');
+      } catch (err) {
+        if (!isGloballyHandledError(err)) showToast(describeError(err, '되돌리지 못했어요. 기록 목록에서 다시 고쳐 주세요.'));
+      }
+    };
+    showToast('선수를 바꿨어요', {
+      tone: 'success',
+      description: clearedAssistId === null ? undefined : '이 골의 어시스트는 비워졌어요',
+      // 선수 모름으로는 되돌릴 수 없다 — 그때는 되돌리기를 내지 않는다.
+      action: previousId === null ? undefined : { label: '되돌리기', onClick: () => void undo() },
+    });
+  };
 
   const handleReverseEvent = useCallback(
     async (event: GameEventRecord) => {
@@ -2751,6 +2790,18 @@ export function OperateConsoleCore({
         <EventTimeCorrectionSheet
           open
           mode="operator"
+          playerChange={
+            canOperate && matchInPlay && editLinked.length === 0 && ops.changeEventPlayer !== undefined && isPlayerChangeable(editTarget)
+              ? {
+                  noun: eventTypeLabel(editTarget),
+                  assistParticipantId: editTarget.assistParticipantId,
+                  ...playerChangeCandidates({ event: editTarget, events: ops.liveEvents, sides, lineups, sentOffRedCards, periodCount }),
+                  onSubmit: (participantId) => changePlayer(editTarget, participantId),
+                  failureMessage: (err) =>
+                    isGloballyHandledError(err) ? null : describeError(err, '선수를 바꾸지 못했어요. 다시 시도해 주세요.'),
+                }
+              : undefined
+          }
           title={`${editLinked.length > 0 ? SECOND_YELLOW_RED_LABEL : eventTypeLabel(editTarget)} 기록 고치기`}
           summary={eventTimeSummary(editTarget, sides, lineups, editLinked.length > 0 ? SECOND_YELLOW_RED_LABEL : eventTypeLabel(editTarget))}
           linkedNotice={editLinked.length > 0 ? '옐로카드와 레드카드가 함께 옮겨져요.' : undefined}
@@ -2880,6 +2931,56 @@ export function teammatesForSide(
   if (sideId === null) return [];
   // 선수 시트(`LineupGrid`)와 같은 명단을 봐야 한다 — 규칙이 갈리면 시트에 없는 선수가 어시스트 후보로 뜬다.
   return rosterForSide(lineups, sideId).filter((participant) => participant.id !== excludeParticipantId);
+}
+
+function isPlayerChangeable(event: GameEventRecord): boolean {
+  return event.type === 'GOAL' || event.type === 'OWN_GOAL' || event.type === 'CARD' || event.type === 'FOUL';
+}
+
+/**
+ * "선수 바꾸기" 후보. 자책골은 점수를 얻은 팀의 상대 팀 명단이다. 카드는 다른 카드가 살아 있는 선수가 얽히면
+ * 경고 누적의 짝이 깨지므로 서버(`EVENT_PLAYER_CARD_CONFLICT`)와 같은 기준으로 미리 막는다.
+ */
+function playerChangeCandidates({
+  event,
+  events,
+  sides,
+  lineups,
+  sentOffRedCards,
+  periodCount,
+}: {
+  readonly event: GameEventRecord;
+  readonly events: readonly GameEventRecord[];
+  readonly sides: ReadonlyArray<{ readonly id: string }>;
+  readonly lineups: readonly GameLineup[];
+  readonly sentOffRedCards: ReadonlyMap<string, SentOffRedCard>;
+  readonly periodCount: number | null | undefined;
+}): Pick<EventPlayerChangePanelProps, 'candidates' | 'blockedReason'> {
+  const sideId = event.type === 'OWN_GOAL' ? (sides.find((side) => side.id !== event.sideId)?.id ?? null) : event.sideId;
+  const reversedIds = new Set(events.map((item) => item.reversesEventId));
+  const cardHolders = new Set(
+    event.type === 'CARD'
+      ? events.filter((item) => item.type === 'CARD' && item.id !== event.id && !reversedIds.has(item.id)).map((item) => item.participantId)
+      : [],
+  );
+  if (event.participantId !== null && cardHolders.has(event.participantId)) {
+    return {
+      candidates: [],
+      blockedReason: '이 선수는 다른 카드도 있어서 선수를 바꿀 수 없어요. 기록을 취소하고 다시 기록해 주세요.',
+    };
+  }
+  const candidates = teammatesForSide(sideId, lineups, null).map((participant) => {
+    if (participant.id === event.participantId) return { participant, note: '지금 선수', disabled: true };
+    if (cardHolders.has(participant.id)) return { participant, note: '다른 카드 있음', disabled: true };
+    const red = sentOffRedCards.get(participant.id);
+    return {
+      participant,
+      note: participant.id === event.assistParticipantId ? '어시스트한 선수' : undefined,
+      sentOffWhen:
+        red !== undefined && wasSentOffAt(red, event) ? `${periodPrefix(red.period, periodCount)}${formatMatchClock(red.clockMs)}` : undefined,
+    };
+  });
+  return { candidates };
 }
 
 /** 더보기 시트가 열려 있고 쉬는 시간이 흐르는 동안만 1초마다 남은 시간을 갱신한다 — 콘솔 루트 재렌더를 막는다. */

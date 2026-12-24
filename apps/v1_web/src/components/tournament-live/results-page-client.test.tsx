@@ -137,6 +137,16 @@ describe('ResultsPageClient', () => {
     expect(within(confirmedSection).getByText('2:1')).toBeInTheDocument();
   });
 
+  it('승부차기로 끝난 경기는 점수 아래 줄에 승부차기를 두고, 좁은 목록에서는 선축을 뺀다', async () => {
+    pages[0].items[1].currentScore = { home: 1, away: 1, penalties: { home: 2, away: 0, firstKickSideKey: 'HOME' } };
+    renderPage();
+
+    const confirmedSection = await screen.findByRole('region', { name: '확정됨 1' });
+    expect(within(confirmedSection).getByText('1:1')).toBeInTheDocument();
+    expect(within(confirmedSection).getByText('승부차기 2:0')).toBeInTheDocument();
+    expect(within(confirmedSection).queryByText(/선축/)).not.toBeInTheDocument();
+  });
+
   it('데스크톱에서는 첫 확정 대기 경기가 골라져 확정 패널이 열리고, 확정된 줄은 고치기 패널을 연다', async () => {
     const user = userEvent.setup();
     renderPage();

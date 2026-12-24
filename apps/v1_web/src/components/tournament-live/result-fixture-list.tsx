@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { AdminLinkButton } from '@/components/admin/admin-button';
 import { ResultListBadge, WarningBadge } from '@/components/tournament-ops/badges';
-import { formatGameResultScoreWithPenalties, readGameResultScore } from '@/lib/game-result-score';
+import { formatGameResultScore, formatPenaltyShootout, readGameResultScore } from '@/lib/game-result-score';
 import { kstTimeLabel } from './ops-board-model';
 import type { TournamentOperationsBoardItem } from '@/hooks/use-tournament-result-review';
 import type { V1TournamentOperationsWarningCode } from '@/types/api';
@@ -41,7 +41,9 @@ function pendingWarnings(item: ResultListItem, overdue: boolean): V1TournamentOp
 
 function Row({ item, kind, selected, onSelect, title, overdue }: { item: ResultListItem; kind: 'pending' | 'confirmed' | 'void'; selected: boolean; onSelect: (item: ResultListItem) => void; title: string; overdue: boolean }) {
   const warnings = kind === 'pending' ? pendingWarnings(item, overdue) : [];
-  const score = kind === 'confirmed' && readGameResultScore(item.currentScore) !== null ? formatGameResultScoreWithPenalties(item.currentScore) : null;
+  const result = kind === 'confirmed' ? readGameResultScore(item.currentScore) : null;
+  // 줄이 좁아 승부차기는 점수 아래 줄에 두고 선축은 뺀다 — 선축은 고른 경기의 결과 패널에 나온다.
+  const penalties = result?.penalties ? formatPenaltyShootout({ home: result.penalties.home, away: result.penalties.away }) : null;
   const meta = metaOf(item);
   return (
     <li>
@@ -70,7 +72,14 @@ function Row({ item, kind, selected, onSelect, title, overdue }: { item: ResultL
           ) : null}
         </span>
         <span className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-          {score ? <span className="min-w-[36px] text-right text-[length:var(--font-size-body-sm)] font-bold tabular-nums text-[var(--text-strong)]">{score}</span> : null}
+          {result ? (
+            <span className="min-w-[36px] text-right tabular-nums">
+              <span className="block text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{formatGameResultScore(item.currentScore)}</span>
+              {penalties ? (
+                <span className={`block whitespace-nowrap text-[length:var(--font-size-caption)] ${selected ? 'text-[var(--text-body)]' : 'text-[var(--text-muted)]'}`}>{penalties}</span>
+              ) : null}
+            </span>
+          ) : null}
           <ResultListBadge kind={kind} onSelected={selected} />
         </span>
       </button>

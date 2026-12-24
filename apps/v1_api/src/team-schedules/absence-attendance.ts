@@ -24,13 +24,13 @@ export function findCoveringAbsence(tx: Tx, teamId: string, userId: string, at: 
  * 일정이 만들어지고 옮겨지는 곳이 대회·리그·매치·훈련으로 흩어져 있어, 곳곳에 훅을 심지 않고 어긋난 행을
  * 찾아 고친다 — 몇 번을 돌려도 결과가 같다. 팀을 이미 짠 자체전은 편성이 곧 명단이라 건드리지 않는다.
  *
- * `goingChanged` 는 참석(대기 포함)에서 불참으로 바뀐 응답 수다.
+ * `goingChanged` 는 참석(대기 포함)에서 불참으로 바뀐 응답 수, `goingChangedByAbsence` 는 그것을 결장 기간별로 센 것이다.
  */
 export async function syncAbsenceAttendance(
   tx: Tx,
   scope: { teamId?: string; userId?: string } = {},
   now: Date = new Date(),
-): Promise<{ goingChanged: number }> {
+): Promise<{ goingChanged: number; goingChangedByAbsence: Map<string, number> }> {
   const only = Prisma.sql`
     ${scope.teamId === undefined ? Prisma.empty : Prisma.sql`AND s.team_id = ${scope.teamId}`}
     ${scope.userId === undefined ? Prisma.empty : Prisma.sql`AND m.user_id = ${scope.userId}`}
@@ -69,6 +69,7 @@ export async function syncAbsenceAttendance(
   `;
 
   let goingChanged = 0;
+  const goingChangedByAbsence = new Map<string, number>();
   // 일정 행은 늘 id 순으로 잠근다 — 등록 요청과 스캔이 겹쳐도 서로 기다리다 멈추지 않는다.
   due.sort((a, b) => (a.scheduleId < b.scheduleId ? -1 : a.scheduleId > b.scheduleId ? 1 : 0));
   for (const { scheduleId, userId } of due) {
@@ -83,7 +84,10 @@ export async function syncAbsenceAttendance(
     const target = { teamId: schedule.teamId, schedule, userId, existing };
 
     if (covering !== null && existing?.absenceId == null) {
-      if (existing?.status === 'GOING' || existing?.status === 'WAITLISTED') goingChanged += 1;
+      if (existing?.status === 'GOING' || existing?.status === 'WAITLISTED') {
+        goingChanged += 1;
+        goingChangedByAbsence.set(covering.id, (goingChangedByAbsence.get(covering.id) ?? 0) + 1);
+      }
       await writeAttendance(tx, {
         ...target,
         status: 'NOT_GOING',
@@ -104,5 +108,5 @@ export async function syncAbsenceAttendance(
       await tx.v1ScheduleAttendance.update({ where: { id: existing.id }, data: { absenceId: covering?.id ?? null } });
     }
   }
-  return { goingChanged };
+  return { goingChanged, goingChangedByAbsence };
 }

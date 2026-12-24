@@ -323,6 +323,8 @@ export type TeamMemberRowModel = {
   role: string;
   /** 배지는 팀장·매니저만. 멤버는 기본 상태라 배지 없이 둔다. */
   roleTone?: 'owner' | 'manager';
+  /** 지금 결장 기간인 멤버 — 이름 옆에 「결장 중」 배지. */
+  absentNow?: boolean;
   meta: string;
   jerseyNumber?: number | null;
   profileHref?: string;
@@ -336,13 +338,15 @@ export type TeamMembersViewModel = {
   teamName: string;
   /** Live viewer role from the team detail response; absent only in the loading fallback. */
   viewerRole?: string | null;
-  activeTab: 'members' | 'requests';
-  tabs: Array<{ key: 'members' | 'requests'; label: string; count: number; onSelect: () => void }>;
+  activeTab: 'members' | 'absent' | 'requests';
+  tabs: Array<{ key: 'members' | 'absent' | 'requests'; label: string; count: number; onSelect: () => void }>;
   summary: { total: number; managers: number; pending: number };
   /** 팀원 본인에게만 보이는 안내(내 결장 기간 등). 멤버 탭 위에 놓인다. */
   selfNotice?: ReactNode;
   /** 역할 변경·내보내기가 서버에서 거절됐을 때의 이유. 목록 위에 뜨고 화면으로 끌어온다. */
   actionError?: string | null;
+  /** 「결장」 탭 본문 — 팀장·매니저에게만 있다. */
+  absence?: ReactNode;
   /** 팀장 혼자 남은 팀에서만(Task 180 H3 A-1) — 멤버 초대·팀 해체 입구. */
   soloOwner?: { inviteHref: string; dissolveHref: string };
   members: TeamMemberRowModel[];

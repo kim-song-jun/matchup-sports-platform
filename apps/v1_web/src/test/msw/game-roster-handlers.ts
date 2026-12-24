@@ -403,7 +403,8 @@ export function createV1GameRosterMswHandlers() {
       const activeAt = url.searchParams.get('activeAt') ?? NOW;
       if (Number.isNaN(Date.parse(activeAt))) return fail(400, 'VALIDATION_ERROR', 'activeAt 형식이 올바르지 않아요.');
       const items = state.unavailabilities
-        .filter((u) => u.teamId === params.teamId && u.revokedAt === null && u.startsAt <= activeAt && activeAt < u.endsAt)
+        .filter((u) => u.teamId === params.teamId && u.revokedAt === null)
+        .filter((u) => (url.searchParams.get('scope') === 'upcoming' ? u.endsAt > new Date().toISOString() : u.startsAt <= activeAt && activeAt < u.endsAt))
         .map(({ id, userId, reason, startsAt, endsAt, actorRole }) => ({ id, userId, reason, startsAt, endsAt, actorRole }));
       return ok({ items });
     }),

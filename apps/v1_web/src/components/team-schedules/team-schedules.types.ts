@@ -80,6 +80,10 @@ export type ScheduleAttendanceModel = {
   deadlinePassed: boolean;
   disabled: boolean;
   disabledReason: string | null;
+  /** 결장 기간 안내 한 줄. */
+  absenceNotice: string | null;
+  /** 결장 중인 경기 일정 — 본인이 참석으로 바꿀 수 없다(서버 409). */
+  goingBlocked: boolean;
   pending: boolean;
   error: string | null;
   onSetStatus: (status: 'GOING' | 'NOT_GOING') => void;
@@ -95,6 +99,8 @@ export type ScheduleAttendeeItem = {
   nickname: string;
   profileImageUrl: string | null;
   status: 'GOING' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
+  /** 결장 기간이라 자동으로 불참이 된 사람. */
+  absent?: boolean;
   /** 팀장·매니저가 대신 정한 응답이면 true. 팀장·매니저에게만 내려온다. */
   proxied?: boolean;
   /** 대신 응답을 바꿀 때 보낼 버전. 팀장·매니저에게만 내려온다. */

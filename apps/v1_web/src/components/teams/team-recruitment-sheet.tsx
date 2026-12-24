@@ -2,16 +2,16 @@
 
 import Link from 'next/link';
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Megaphone } from 'lucide-react';
+import { Megaphone } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { ErrorState } from '@/components/v1-ui/primitives';
+import { PeriodField, formatPeriodDate, periodDays, type DatePeriod } from '@/components/v1-ui/period-field';
 import { useToast } from '@/components/v1-ui/toast';
 import { useV1TeamRecruitment, useV1TeamRecruitmentAction, type V1TeamRecruitmentAction } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { DAY_MS, toKstDateString } from '@/lib/kst-calendar';
-import { krHolidayName } from '@/lib/kr-holidays';
 import type { V1RecruitmentAgeGroup, V1RecruitmentGender, V1TeamRecruitmentLockReason, V1TeamRecruitmentManager } from '@/types/api';
 
 /**
@@ -43,7 +43,7 @@ export function recruitmentGenderLabel(gender: V1RecruitmentGender | null | unde
 export type RecruitmentPositionSelection = null | 'any' | string[];
 
 /** 모집 기간 — KST 'YYYY-MM-DD'. 마감일은 그날 끝까지다. */
-export type RecruitmentPeriod = { start: string | null; end: string | null };
+export type RecruitmentPeriod = DatePeriod;
 
 export type TeamRecruitmentOperation = {
   teamId: string;
@@ -63,24 +63,6 @@ export function clampRecruitmentMessage(value: string): string {
 /** 남은 날 — 끝나는 날에도 '1일 남음'으로 센다(0일 남음은 보여 주지 않는다). */
 export function recruitmentDaysLeft(endsAt: string, now: Date): number {
   return Math.max(1, Math.ceil((new Date(endsAt).getTime() - now.getTime()) / DAY_MS));
-}
-
-/** 'YYYY-MM-DD' 에 날 수를 더한다(KST 달력 날짜끼리라 시간대와 무관하다). */
-export function addDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * DAY_MS).toISOString().slice(0, 10);
-}
-
-/** 시작일·마감일을 포함한 날 수. */
-export function periodDays(start: string, end: string): number {
-  return Math.round((Date.parse(`${end}T00:00:00.000Z`) - Date.parse(`${start}T00:00:00.000Z`)) / DAY_MS) + 1;
-}
-
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
-/** '12월 19일(토)' */
-export function formatPeriodDate(date: string): string {
-  const day = new Date(`${date}T00:00:00.000Z`);
-  return `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일(${WEEKDAYS[day.getUTCDay()]})`;
 }
 
 /**
@@ -354,15 +336,14 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
   const positionsLabelId = `${ids}-positions`;
   const agesLabelId = `${ids}-ages`;
   const genderLabelId = `${ids}-gender`;
-  const periodLabelId = `${ids}-period`;
-  const calendarId = `${ids}-calendar`;
   const mutation = useV1TeamRecruitmentAction(operation.teamId);
   const [selection, setSelection] = useState<RecruitmentPositionSelection>(() => initialRecruitmentSelection(data));
   const [ages, setAges] = useState<RecruitmentPositionSelection>(() => initialAgeSelection(data));
   const [gender, setGender] = useState<'any' | V1RecruitmentGender>(() => data.gender ?? 'any');
   const [period, setPeriod] = useState<RecruitmentPeriod>(() => initialRecruitmentPeriod(data));
-  const [calendarOpen, setCalendarOpen] = useState(false);
   const [message, setMessage] = useState(() => data.message ?? '');
+  // 저장하면 펼친 달력을 접는다.
+  const [savedCount, setSavedCount] = useState(0);
   const [showHints, setShowHints] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -518,44 +499,19 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
         </div>
       </fieldset>
 
-      <div className="tm-recruit-field">
-        <div className="tm-recruit-label" id={periodLabelId}>
-          모집 기간{fixedStart ? <small>마감일만 바꿀 수 있어요</small> : null}
-        </div>
-        <button
-          type="button"
-          className="tm-input tm-recruit-period"
-          disabled={locked}
-          aria-labelledby={periodLabelId}
-          aria-describedby={`${ids}-period-value`}
-          aria-expanded={calendarOpen}
-          aria-controls={calendarId}
-          onClick={() => setCalendarOpen((value) => !value)}
-        >
-          <CalendarDays size={20} strokeWidth={2} aria-hidden="true" />
-          <span id={`${ids}-period-value`} className="tm-recruit-period-value">
-            {period.start ? (
-              <>
-                <b>{formatPeriodDate(period.start)}</b> ~ {period.end ? <b>{formatPeriodDate(period.end)}</b> : '마감일'}
-              </>
-            ) : (
-              '시작일과 마감일을 골라 주세요'
-            )}
-          </span>
-          {period.start && period.end ? <span className="tm-recruit-period-days">{periodDays(period.start, period.end)}일</span> : null}
-        </button>
-        {calendarOpen ? (
-          <RecruitmentPeriodCalendar
-            id={calendarId}
-            period={period}
-            today={today}
-            fixedStart={fixedStart}
-            onPick={(date) => setPeriod((current) => pickPeriodDate(current, date, fixedStart))}
-            onDone={() => setCalendarOpen(false)}
-          />
-        ) : null}
-        {showHints && !periodReady ? <p className="tm-recruit-error">모집 기간을 골라 주세요.</p> : null}
-      </div>
+      <PeriodField
+        key={savedCount}
+        label="모집 기간"
+        labelNote={fixedStart ? '마감일만 바꿀 수 있어요' : undefined}
+        endLabel="마감일"
+        guide={fixedStart ? `마감일을 눌러요 · 오늘부터 최대 ${RECRUITMENT_MAX_DAYS}일` : `시작일과 마감일을 차례로 눌러요 · 최대 ${RECRUITMENT_MAX_DAYS}일`}
+        period={period}
+        today={today}
+        disabled={locked}
+        isSelectable={(date) => isPeriodDateSelectable(period, date, today, fixedStart)}
+        onPick={(date) => setPeriod((current) => pickPeriodDate(current, date, fixedStart))}
+        error={showHints && !periodReady ? '모집 기간을 골라 주세요.' : undefined}
+      />
 
       <div className="tm-recruit-field">
         <label className="tm-recruit-label" htmlFor={messageId}>
@@ -607,7 +563,7 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
                 setGender(result.gender ?? 'any');
                 setPeriod(initialRecruitmentPeriod(result));
                 setMessage(result.message ?? '');
-                setCalendarOpen(false);
+                setSavedCount((count) => count + 1);
                 onNotice('모집 내용을 저장했어요.');
               });
             }}
@@ -628,114 +584,6 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
           {locked ? '모집할 수 없어요' : pending ? '시작하고 있어요' : missing && showHints ? missing : '모집 시작하기'}
         </button>
       )}
-    </div>
-  );
-}
-
-/** 'YYYY-MM' 의 달력 칸 — 앞뒤 달 날짜로 주를 채운다. */
-function monthCells(month: string): Array<{ date: string; outside: boolean }> {
-  const first = `${month}-01`;
-  const leading = new Date(`${first}T00:00:00.000Z`).getUTCDay();
-  const start = addDays(first, -leading);
-  const cells: Array<{ date: string; outside: boolean }> = [];
-  for (let index = 0; index < 42; index += 1) {
-    const date = addDays(start, index);
-    if (index >= 35 && date.slice(0, 7) !== month) break;
-    cells.push({ date, outside: date.slice(0, 7) !== month });
-  }
-  return cells;
-}
-
-function shiftMonth(month: string, delta: number): string {
-  const [year, monthNumber] = month.split('-').map(Number);
-  return new Date(Date.UTC(year, monthNumber - 1 + delta, 1)).toISOString().slice(0, 7);
-}
-
-/** 모집 기간 달력 — 시작일과 마감일을 차례로 누른다(일정 탭 달력과 같은 칸 모양). 지난 날·30일을 넘는 날은 막는다. */
-function RecruitmentPeriodCalendar({
-  id,
-  period,
-  today,
-  fixedStart,
-  onPick,
-  onDone,
-}: {
-  id: string;
-  period: RecruitmentPeriod;
-  today: string;
-  fixedStart: string | null;
-  onPick: (date: string) => void;
-  onDone: () => void;
-}) {
-  const [month, setMonth] = useState(() => (period.end ?? period.start ?? today).slice(0, 7));
-  const [year, monthNumber] = month.split('-').map(Number);
-  const canGoBack = month > today.slice(0, 7);
-  return (
-    <div className="tm-recruit-cal" id={id}>
-      <div className="tm-team-cal-nav">
-        <span className="tm-team-cal-nav-label" aria-live="polite">
-          {year}년 {monthNumber}월
-        </span>
-        <span className="tm-team-cal-nav-buttons">
-          <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 달" disabled={!canGoBack} onClick={() => setMonth(shiftMonth(month, -1))}>
-            <ChevronLeft size={20} aria-hidden="true" />
-          </button>
-          <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
-            <ChevronRight size={20} aria-hidden="true" />
-          </button>
-        </span>
-      </div>
-      <div className="tm-team-cal-month" role="group" aria-label={`${year}년 ${monthNumber}월`}>
-        {WEEKDAYS.map((weekday, index) => (
-          <div key={weekday} className={`tm-team-cal-weekday${index === 0 ? ' is-sunday' : ''}`} aria-hidden="true">
-            {weekday}
-          </div>
-        ))}
-        {monthCells(month).map(({ date, outside }) => {
-          const selectable = isPeriodDateSelectable(period, date, today, fixedStart);
-          const isStart = date === period.start;
-          const isEnd = date === period.end;
-          const inRange = Boolean(period.start && period.end && date > period.start && date < period.end);
-          // 공휴일은 일요일처럼 빨간 숫자 + 읽기 라벨에 이름(팀·마이 일정 달력과 같은 규칙, 2026-12-22 A안).
-          const holiday = krHolidayName(date);
-          const className = [
-            'tm-team-cal-day',
-            new Date(`${date}T00:00:00.000Z`).getUTCDay() === 0 ? 'is-sunday' : '',
-            holiday ? 'is-holiday' : '',
-            outside ? 'is-outside' : '',
-            date === today ? 'is-today' : '',
-            !selectable ? 'is-disabled' : '',
-            isStart ? 'is-start' : '',
-            isEnd ? 'is-end' : '',
-            isStart && (isEnd || !period.end) ? 'is-single' : '',
-            inRange ? 'in-range' : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
-          const label = `${formatPeriodDate(date)}${holiday ? `, ${holiday}` : ''}${isStart ? ', 시작일' : ''}${isEnd ? ', 마감일' : ''}`;
-          return (
-            <button
-              key={date}
-              type="button"
-              className={className}
-              disabled={!selectable}
-              aria-label={label}
-              aria-pressed={isStart || isEnd || inRange}
-              onClick={() => onPick(date)}
-            >
-              <span className="tm-team-cal-day-num">{Number(date.slice(8))}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="tm-recruit-cal-foot">
-        <span className="tm-text-caption">
-          {fixedStart ? `마감일을 눌러요 · 오늘부터 최대 ${RECRUITMENT_MAX_DAYS}일` : `시작일과 마감일을 차례로 눌러요 · 최대 ${RECRUITMENT_MAX_DAYS}일`}
-        </span>
-        <button type="button" className="tm-btn tm-btn-sm tm-btn-primary" disabled={!period.start || !period.end} onClick={onDone}>
-          완료
-        </button>
-      </div>
     </div>
   );
 }

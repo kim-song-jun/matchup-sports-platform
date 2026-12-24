@@ -438,16 +438,29 @@ export function useV1TeamUnavailability(
   });
 }
 
+/** 멤버 관리 결장 탭용 — 아직 끝나지 않은(결장 중·예정) 기간 전부. */
+export function useV1TeamUpcomingUnavailability(teamId: string, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: v1Keys.teamUpcomingUnavailability(teamId),
+    queryFn: () => v1Get<V1TeamUnavailabilityList>(`/teams/${teamId}/unavailability`, { scope: 'upcoming' }),
+    enabled: options?.enabled ?? true,
+    retry: false,
+  });
+}
+
 /** 결장 기간은 그 팀의 기간 안 경기 여러 개를 바꾼다 — 어느 경기인지 응답이 알려 주지 않는다. */
 function afterUnavailabilityWrite(queryClient: QueryClient, teamId: string, userId: string) {
   void queryClient.invalidateQueries({ queryKey: v1Keys.teamMemberUnavailability(teamId, userId) });
   void queryClient.invalidateQueries({ queryKey: v1Keys.teamUnavailabilityAll(teamId) });
   void queryClient.invalidateQueries({ queryKey: v1Keys.teamGameRosterAll(teamId) });
+  // 기간 안 일정의 참석 응답도 서버가 같이 바꾼다.
+  void queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
+  void queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
   invalidateLineupReaders(queryClient, null);
   invalidateTeamRosterViews(queryClient, teamId);
 }
 
-/** 결장 기간 등록(owner·manager·플랫폼 운영자, 본인 불가). 기간 안 시작 전 대회·리그 경기에서 빠진다. */
+/** 결장 기간 등록(owner·manager·플랫폼 운영자, 본인 불가). 기간 안 경기 명단과 매치·팀 활동 참석에서 빠진다. */
 export function useV1CreateMemberUnavailability(teamId: string, userId: string) {
   const { v1Post } = useV1DataSource();
   const queryClient = useQueryClient();

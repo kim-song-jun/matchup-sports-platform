@@ -2,7 +2,9 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Prisma, type V1TeamMemberUnavailability } from '@prisma/client';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { PrismaService } from '../../prisma/prisma.service';
-import type { CreateMemberUnavailabilityDto } from './dto/team-game-roster.dto';
+import { syncAbsenceAttendance } from '../../team-schedules/absence-attendance';
+import { enqueueAbsenceRegisteredNotice } from '../../team-schedules/absence-notice';
+import type { CreateMemberUnavailabilityDto, TeamUnavailabilityQueryDto } from './dto/team-game-roster.dto';
 import { unavailabilityCoveringWhere } from './game-roster-loader';
 import { enqueueRosterResync } from './roster-resync-events';
 import { loadDisplayNames } from './game-roster.service';
@@ -37,7 +39,8 @@ function toView(row: V1TeamMemberUnavailability, names: ReadonlyMap<string, stri
 }
 
 /**
- * Task 179 팀 C — 팀원 결장 기간. 기간 안에 시작하는 대회·리그 경기에서 자동으로 빠진다(친선 제외).
+ * Task 179 팀 C — 팀원 결장 기간. 기간 안에 시작하는 대회·리그 경기 명단과 매치·팀 활동 참석에서 자동으로
+ * 빠진다(2026-12-24 사용자 확정 — 그전에는 친선·팀 활동에 적용하지 않았다).
  * 등록·취소는 팀 owner·manager 와 플랫폼 운영자만, 본인 것은 등록하지 않는다(D6).
  */
 @Injectable()
@@ -58,10 +61,13 @@ export class MemberUnavailabilityService {
 
   /**
    * 그 시각(없으면 지금)을 덮는 활동 팀원의 결장 기간 — 친선 참석명단의 "결장 중" 표시용.
+   * `scope: 'upcoming'` 이면 아직 끝나지 않은 기간 전부 — 멤버 관리 결장 탭용.
    * 한 사람이 겹치는 기간을 여러 개 가지면 경기 명단 계산처럼 먼저 시작한 기간이 앞선다.
    */
-  listActive(user: V1AuthUser, teamId: string, activeAt?: string) {
-    const at = activeAt === undefined ? new Date() : new Date(activeAt);
+  listActive(user: V1AuthUser, teamId: string, query: TeamUnavailabilityQueryDto = {}) {
+    const at = query.activeAt === undefined ? new Date() : new Date(query.activeAt);
+    const period =
+      query.scope === 'upcoming' ? { teamId, revokedAt: null, endsAt: { gt: new Date() } } : unavailabilityCoveringWhere(teamId, at);
     return this.prisma.$transaction(async (tx) => {
       await this.authorize(tx, teamId, user.id, 'read');
       const members = await tx.v1TeamMembership.findMany({
@@ -69,7 +75,7 @@ export class MemberUnavailabilityService {
         select: { userId: true },
       });
       const items = await tx.v1TeamMemberUnavailability.findMany({
-        where: { ...unavailabilityCoveringWhere(teamId, at), userId: { in: members.map((member) => member.userId) } },
+        where: { ...period, userId: { in: members.map((member) => member.userId) } },
         orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
         select: { id: true, userId: true, reason: true, startsAt: true, endsAt: true, actorRole: true },
       });
@@ -107,6 +113,8 @@ export class MemberUnavailabilityService {
         },
       });
       await enqueuePeriodResync(tx, created);
+      const { goingChanged } = await syncAbsenceAttendance(tx, { teamId, userId });
+      await enqueueAbsenceRegisteredNotice(tx, created.id, goingChanged);
       const names = await loadDisplayNames(tx, [created.actorUserId]);
       return { unavailability: toView(created, names) };
     });
@@ -128,6 +136,7 @@ export class MemberUnavailabilityService {
         data: { revokedAt: new Date(), revokedByUserId: user.id },
       });
       await enqueuePeriodResync(tx, updated);
+      await syncAbsenceAttendance(tx, { teamId, userId });
       const names = await loadDisplayNames(tx, [updated.actorUserId]);
       return { alreadyApplied: false, unavailability: toView(updated, names) };
     });

@@ -1,3 +1,9 @@
+import {
+  ABSENCE_ATTENDANCE_SCAN_TYPE,
+  AbsenceAttendanceScanService,
+  scheduleNextAbsenceAttendanceScan,
+} from './absence-attendance/absence-attendance-scan.service';
+import { ABSENCE_REGISTERED_NOTIFICATION_TYPE } from '../team-schedules/absence-notice';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -151,6 +157,7 @@ async function bootstrap(): Promise<void> {
   worker.registerHandler(SCHEDULE_CREATED_NOTIFICATION_TYPE, scheduleReminders.scheduleCreatedNotificationHandler);
   worker.registerHandler(SCHEDULE_CANCELLED_NOTIFICATION_TYPE, scheduleReminders.scheduleCancelledNotificationHandler);
   worker.registerHandler(SCHEDULE_CHANGED_NOTIFICATION_TYPE, scheduleReminders.scheduleChangedNotificationHandler);
+  worker.registerHandler(ABSENCE_REGISTERED_NOTIFICATION_TYPE, scheduleReminders.absenceRegisteredNotificationHandler);
 
   // 라인업 리마인더 lane. 이벤트가 아니라 "아직 안 한 상태"를 감지해야 하므로 주기
   // 스캔이 필요한데, 두 번째 스케줄러를 들이지 않고 이 워커의 outbox 루프를 그대로
@@ -177,6 +184,11 @@ async function bootstrap(): Promise<void> {
   const scheduleAutoComplete = new TeamScheduleAutoCompleteService(prisma);
   worker.registerHandler(TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE, scheduleAutoComplete.scanHandler);
   await prisma.$transaction((tx) => scheduleNextScheduleAutoCompleteScan(tx, new Date()));
+
+  // 결장 기간에 새로 걸린 일정의 자동 불참(2026-12-24). 같은 자기 예약 스캔이다.
+  const absenceAttendance = new AbsenceAttendanceScanService(prisma);
+  worker.registerHandler(ABSENCE_ATTENDANCE_SCAN_TYPE, absenceAttendance.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextAbsenceAttendanceScan(tx, new Date()));
 
   // 팀원 모집 끝남 처리·끝나기 3일 전 연장 안내(2026-12-07). 같은 자기 예약 스캔이다.
   const recruitmentScan = new TeamRecruitmentScanService(prisma, webPush);

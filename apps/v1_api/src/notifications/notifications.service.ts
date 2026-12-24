@@ -74,6 +74,10 @@ export type NotificationEventType =
   // 워커(jobs/team-recruitment)가 직접 쓴다 — targetId 는 teamId, {reason} 은 끝난 이유 문장이다.
   | 'team_recruitment_ending'
   | 'team_recruitment_closed'
+  // 결장 기간을 등록했을 때(2026-12-24): 참석으로 답한 일정이 불참으로 바뀐 본인에게, 이미 낸 매치 명단에 그 선수가
+  // 있으면 팀장·매니저에게. 워커(jobs/schedule-reminders)가 outbox 로 받아 쓴다 — targetId 는 teamId.
+  | 'team_absence_attendance_changed'
+  | 'team_absence_lineup_notice'
   // 팀 일정 생성·취소·시간 변경(H1-schedule-*). 워커(jobs/schedule-reminders)가 outbox 로 받아 쓴다 — targetId "${teamId}:${scheduleId}".
   | 'team_schedule_created'
   | 'team_schedule_cancelled'
@@ -217,6 +221,8 @@ const TEAM_MEMBERSHIP_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'team_invitation_declined',
   'team_recruitment_ending',
   'team_recruitment_closed',
+  'team_absence_attendance_changed',
+  'team_absence_lineup_notice',
 ]);
 
 /** targetId 가 "${teamId}:${scheduleId}" 인 일정 알림 — 야간 예외 판정에 일정 시작 시각을 읽는다. */
@@ -715,6 +721,8 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_invitation_declined: '{name}님이 초대를 거절했어요',
   team_recruitment_ending: '팀원 모집이 3일 뒤 끝나요',
   team_recruitment_closed: '팀원 모집이 끝났어요',
+  team_absence_attendance_changed: '결장 기간이라 불참으로 바뀌었어요',
+  team_absence_lineup_notice: '매치 명단에 결장 선수가 있어요',
   team_schedule_created: '새 일정이 올라왔어요',
   team_schedule_cancelled: '일정이 취소됐어요',
   team_schedule_changed: '일정이 바뀌었어요',
@@ -820,6 +828,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_invitation_declined: '"{team}" 팀 초대가 거절됐어요.',
   team_recruitment_ending: '"{team}" · 계속 모집하려면 운영 메뉴에서 마감일을 바꿔 주세요.',
   team_recruitment_closed: '"{team}" · {reason}',
+  team_absence_attendance_changed: '"{team}" · 결장 기간 {when}에 참석으로 답한 일정 {count}개가 불참으로 바뀌었어요.',
+  team_absence_lineup_notice: '"{team}" · {name}님의 결장 기간 {when}에 이미 낸 매치 명단이 {count}개 있어요. 명단은 그대로예요.',
   team_schedule_created: '"{team}" · {title} · {when}. 참석 여부를 알려 주세요.',
   // 취소 사유는 팀장·매니저가 적은 문장 그대로다.
   team_schedule_cancelled: '"{team}" · {title}({when}) · {reason}',

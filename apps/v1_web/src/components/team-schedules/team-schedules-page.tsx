@@ -342,7 +342,7 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
                       key={status}
                       type="button"
                       aria-pressed={attendance.myStatus === status}
-                      disabled={attendance.disabled || attendance.pending}
+                      disabled={attendance.disabled || attendance.pending || (status === 'GOING' && attendance.goingBlocked)}
                       className={`tm-btn tm-btn-sm ${attendance.myStatus === status ? 'tm-btn-primary' : 'tm-btn-neutral'}`}
                       style={{ minHeight: 'var(--size-control-sm)', fontWeight: attendance.myStatus === status ? 700 : undefined }}
                       onClick={() => attendance.onSetStatus(status)}
@@ -368,6 +368,11 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
                 {attendance.friendlyMatch ? '올 수 있어요' : '참석'} {attendance.counts.going}명
                 {attendance.counts.waitlisted > 0 ? ` · 대기 ${attendance.counts.waitlisted}명` : ''}
               </div>
+              {attendance.absenceNotice ? (
+                <div className="tm-text-caption" role="status" style={{ marginTop: 'var(--spacing-1)', color: 'var(--orange700)' }}>
+                  {attendance.absenceNotice}
+                </div>
+              ) : null}
               {attendance.deadlineLabel ? (
                 <div className="tm-text-caption" style={{ marginTop: 'var(--spacing-1)', color: attendance.deadlinePassed ? 'var(--red700)' : undefined }}>
                   {attendance.deadlineLabel}

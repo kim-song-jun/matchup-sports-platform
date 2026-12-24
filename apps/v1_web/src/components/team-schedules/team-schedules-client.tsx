@@ -85,7 +85,7 @@ import {
   scheduleVisibilityOptions,
   toScheduleListItemModel,
 } from './team-schedules.view-model';
-import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
+import { isoToKstDatetimeLocal, kstDatetimeLocalToIso, shortKstDate } from '@/lib/kst-calendar';
 
 // ── 목록 ──────────────────────────────────────────────────────────────────────
 
@@ -385,6 +385,8 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       deadlinePassed: rsvpDeadlinePassed,
       disabled: !schedule || schedule.state !== 'SCHEDULED' || rsvpDeadlinePassed || setAttendance.isPending,
       disabledReason: schedule ? attendanceLockedReason(schedule.state, rsvpDeadlinePassed) : null,
+      absenceNotice: absenceNotice(schedule),
+      goingBlocked: Boolean(schedule?.myAttendance?.absence) && schedule?.type === 'MATCH',
       pending: setAttendance.isPending,
       error: attendanceError,
       onSetStatus,
@@ -397,6 +399,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
         nickname: attendee.nickname,
         profileImageUrl: attendee.profileImageUrl,
         status: attendee.status,
+        absent: attendee.absent,
         proxied: attendee.proxied,
         version: attendee.version,
       })),
@@ -761,4 +764,13 @@ export function MySchedulePageClient() {
   };
 
   return <MySchedulePageView model={model} />;
+}
+
+/** 결장 기간 때문에 내 응답이 정해졌을 때의 한 줄. 경기 일정은 본인이 바꿀 수 없어 팀장·매니저에게 알리라고 한다. */
+function absenceNotice(schedule: V1TeamScheduleDetail | undefined): string | null {
+  const mine = schedule?.myAttendance;
+  if (!schedule || !mine?.absence) return null;
+  if (mine.status !== 'NOT_GOING') return '결장 기간이지만 이 일정만 참석으로 바꿨어요.';
+  const range = `${shortKstDate(Date.parse(mine.absence.startsAt))} ~ ${shortKstDate(Date.parse(mine.absence.endsAt) - 1)}`;
+  return `결장 기간(${range})이라 자동으로 불참이 됐어요. ${schedule.type === 'MATCH' ? '나올 수 있으면 팀장·매니저에게 알려 주세요.' : '나올 수 있으면 참석을 눌러 주세요.'}`;
 }

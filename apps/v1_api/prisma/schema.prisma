@@ -553,6 +553,8 @@ enum V1AttendanceStatus {
 enum V1AttendanceSource {
   SELF
   MANAGER
+  /// 결장 기간이라 자동으로 불참이 됐다.
+  ABSENCE
 }
 
 enum V1GuestRecruitmentVisibility {
@@ -4358,12 +4360,19 @@ model V1ScheduleAttendance {
   status           V1AttendanceStatus
   waitlistPosition Int?               @map("waitlist_position")
   source           V1AttendanceSource @default(SELF)
+  /// 이 응답이 걸린 결장 기간. 자동 불참(ABSENCE)이거나, 결장 중에 본인이 직접 답한 응답이다.
+  absenceId        String?            @map("absence_id")
+  /// 자동 불참이 되기 전 응답 — 결장을 취소하면 여기로 돌아간다. 비어 있으면 미응답이었다.
+  beforeAbsenceStatus V1AttendanceStatus? @map("before_absence_status")
+  beforeAbsenceSource V1AttendanceSource? @map("before_absence_source")
   version          Int                @default(0)
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @updatedAt @map("updated_at")
   schedule         V1TeamSchedule     @relation(fields: [scheduleId], references: [id], onDelete: Cascade, map: "v1_schedule_attendance_schedule_fk")
+  absence          V1TeamMemberUnavailability? @relation(fields: [absenceId], references: [id], onDelete: SetNull, map: "v1_schedule_attendance_absence_fk")
 
   @@unique([scheduleId, userId], map: "v1_schedule_attendance_schedule_user_key")
+  @@index([absenceId], map: "v1_schedule_attendance_absence_id_idx")
   @@map("v1_schedule_attendance")
 }
 
@@ -4671,6 +4680,7 @@ model V1TeamMemberUnavailability {
   revokedByUserId String?   @map("revoked_by_user_id")
   team            V1Team    @relation(fields: [teamId], references: [id], onDelete: Cascade, map: "v1_team_member_unavailabilities_team_fk")
   user            V1User    @relation(fields: [userId], references: [id], onDelete: Restrict, map: "v1_team_member_unavailabilities_user_fk")
+  attendances     V1ScheduleAttendance[]
 
   @@index([teamId, userId], map: "v1_team_member_unavailabilities_team_id_user_id_idx")
   @@index([userId], map: "v1_team_member_unavailabilities_user_id_idx")

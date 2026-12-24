@@ -1535,6 +1535,8 @@ export type V1ScheduleGuestRecruitmentView = {
 
 /** GET .../schedules/:scheduleId 참가자 명단 항목 — 팀원(멤버)에게만 노출됨 */
 export type V1ScheduleAttendeeView = {
+  /** 결장 기간이라 자동으로 불참이 된 사람. */
+  absent?: boolean;
   /** 팀장·매니저가 대신 정한 응답인지. 팀장·매니저에게만 내려온다. */
   proxied?: boolean;
   /** 응답 행의 버전(없으면 0). 팀장·매니저에게만 내려온다. */
@@ -1551,7 +1553,13 @@ export type V1TeamScheduleDetail = V1TeamScheduleSummary & {
   cancelReason: string | null;
   cancelledAt: string | null;
   guestRecruitment: V1ScheduleGuestRecruitmentView | null;
-  myAttendance: { status: V1AttendanceStatus; version: number; waitlistPosition: number | null } | null;
+  myAttendance: {
+    status: V1AttendanceStatus;
+    version: number;
+    waitlistPosition: number | null;
+    /** 결장 기간이라 자동 불참이 됐거나, 결장 중인데 이 일정만 참석으로 바꾼 응답일 때 그 기간. */
+    absence?: { startsAt: string; endsAt: string } | null;
+  } | null;
   /** 활성 팀원 전체 명단(응답자+미응답자). 비멤버/공개 열람자에게는 null. */
   attendees: V1ScheduleAttendeeView[] | null;
 };

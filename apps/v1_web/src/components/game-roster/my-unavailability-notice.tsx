@@ -24,7 +24,7 @@ export function MyUnavailabilityNotice({ teamId, userId }: { teamId: string; use
   return (
     <AlertBanner
       tone="info"
-      message={`내 결장 기간: ${periods}. 이 기간 대회·리그 경기에서 빠져요. 바꾸려면 팀장·매니저에게 알려 주세요.`}
+      message={`내 결장 기간: ${periods}. 이 기간 대회·리그, 매치, 팀 활동에서 자동으로 불참이 돼요. 바꾸려면 팀장·매니저에게 알려 주세요.`}
     />
   );
 }

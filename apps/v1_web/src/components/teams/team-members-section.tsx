@@ -107,6 +107,7 @@ function TeamMemberRow({ member, onOpen }: { member: TeamMemberRowModel; onOpen:
         {member.roleTone ? (
           <span className={`tm-badge tm-badge-sm ${member.roleTone === 'owner' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>{member.role}</span>
         ) : null}
+        {member.absentNow ? <span className="tm-badge tm-badge-sm tm-badge-orange">결장 중</span> : null}
       </span>
       <span className="tm-text-caption line-clamp-1" style={{ display: 'block', marginTop: 2 }}>{member.meta}</span>
     </>

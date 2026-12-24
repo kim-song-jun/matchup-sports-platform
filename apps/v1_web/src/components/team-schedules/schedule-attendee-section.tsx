@@ -136,6 +136,7 @@ export function ScheduleAttendeeSection({ model, friendlyMatch, onJumpToManageme
                     <li key={item.userId} className={styles.attendeeRow}>
                       <UserAvatar imageUrl={item.profileImageUrl} size={28} />
                       <AttendeeName item={item} />
+                      {item.absent ? <span className="tm-badge tm-badge-sm tm-badge-orange" style={{ flex: 'none' }}>결장</span> : null}
                     </li>
                   ))}
                 </ul>

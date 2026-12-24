@@ -86,4 +86,9 @@ export class TeamUnavailabilityQueryDto {
   // IsISO8601 는 주·연중 일수·기본 형식도 통과시키는데 new Date() 가 못 읽어 500 이 난다 — 확장 형식 + 시간대만 받는다.
   @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/)
   activeAt?: string;
+
+  @ApiPropertyOptional({ enum: ['upcoming'], description: '아직 끝나지 않은 결장 기간 전부(멤버 관리 결장 탭). activeAt 은 무시한다' })
+  @IsOptional()
+  @IsIn(['upcoming'])
+  scope?: 'upcoming';
 }

@@ -1001,3 +1001,51 @@ describe('ScheduleReminderService', () => {
     });
   });
 });
+
+describe('ScheduleReminderService.absenceRegisteredNotificationHandler', () => {
+  beforeEach(() => jest.useFakeTimers({ now: new Date('2026-11-20T03:00:00.000Z') }));
+  afterEach(() => jest.useRealTimers());
+
+  const match = (id: string, lineupState: string) => ({
+    id,
+    game: { sides: [{ id: `${id}-side` }], lineups: [{ id: `${id}-lineup`, sideId: `${id}-side`, state: lineupState }] },
+  });
+
+  async function run(goingChanged: number, options: { matches?: unknown[]; listed?: string[]; revokedAt?: Date } = {}) {
+    const createManyAndReturn = insertedRows([]);
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ userId: 'owner' }, { userId: 'player' }]),
+      v1TeamMemberUnavailability: {
+        findUnique: jest.fn().mockResolvedValue({
+          teamId: 't1', userId: 'player', startsAt: new Date('2026-12-19T15:00:00Z'), endsAt: new Date('2027-01-05T15:00:00Z'),
+          revokedAt: options.revokedAt ?? null, team: { name: '성수' }, user: { profile: { nickname: '재민', displayName: null } },
+        }),
+      },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue(options.matches ?? []) },
+      v1GameParticipant: { findMany: jest.fn().mockResolvedValue((options.listed ?? []).map((lineupId) => ({ lineupId }))) },
+      v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
+      v1Notification: { createManyAndReturn },
+    };
+    const service = new ScheduleReminderService({} as never, { sendToUser: jest.fn().mockResolvedValue({}) } as never);
+    await service.absenceRegisteredNotificationHandler({ id: 'o1', payload: { unavailabilityId: 'u1', goingChanged } } as never, tx as never);
+    return createManyAndReturn.mock.calls.flatMap(([arg]) => arg.data as Array<{ recipientUserId: string; body: string; deepLink: string }>);
+  }
+
+  it('참석이 불참으로 바뀐 일정이 있으면 본인에게만 한 번 알린다', async () => {
+    const rows = await run(2);
+    expect(rows.map((row) => row.recipientUserId)).toEqual(['player']);
+    expect(rows[0].body).toBe('"성수" · 결장 기간 12/20 ~ 1/5에 참석으로 답한 일정 2개가 불참으로 바뀌었어요.');
+  });
+
+  it('이미 낸 매치 명단에 있으면 팀장·매니저에게 알리고(결장자 제외), 초안이나 명단에 없는 매치는 세지 않는다', async () => {
+    const rows = await run(0, { matches: [match('m1', 'DRAFT'), match('m2', 'SUBMITTED'), match('m3', 'LOCKED')], listed: ['m2-lineup'] });
+    expect(rows).toEqual([
+      expect.objectContaining({ recipientUserId: 'owner', deepLink: '/team-matches/m2/lineup', body: expect.stringContaining('재민님의 결장 기간 12/20 ~ 1/5에 이미 낸 매치 명단이 1개') }),
+    ]);
+  });
+
+  it('바뀐 것이 없거나 그사이 취소됐으면 아무에게도 알리지 않는다', async () => {
+    expect(await run(0)).toEqual([]);
+    expect(await run(2, { revokedAt: new Date() })).toEqual([]);
+  });
+});

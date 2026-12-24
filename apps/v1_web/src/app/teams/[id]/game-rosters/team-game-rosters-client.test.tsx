@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
+import { pickPeriod } from '@/test/pick-period';
 import { TeamGameRostersClient } from './team-game-rosters-client';
 
 const nav = vi.hoisted(() => ({ search: '' }));
@@ -40,6 +41,19 @@ beforeEach(() => {
   mock = createV1GameRosterMswHandlers();
   server = setupServer(
     ...mock.handlers,
+    http.get('*/api/v1/teams/:id/schedules', () =>
+      HttpResponse.json({
+        status: 'success',
+        data: {
+          items: [
+            { id: 's1', type: 'MATCH', startAt: '2026-10-04T05:00:00.000Z', linkedMatch: { teamMatchId: 'm1', tournamentId: 't1', leagueId: null } },
+            { id: 's2', type: 'TRAINING', startAt: '2026-10-08T05:00:00.000Z', linkedMatch: null },
+          ],
+          nextCursor: null,
+        },
+        timestamp: NOW,
+      }),
+    ),
     http.get('*/api/v1/teams/:requestedTeamId', ({ params }) => {
       if (params.requestedTeamId !== teamId) return new HttpResponse(null, { status: 404 });
       return HttpResponse.json({ status: 'success', data: { teamId, name: '현재 경로의 합성 팀' }, timestamp: NOW });
@@ -485,19 +499,16 @@ describe('경기 명단 관리 — 칩 접근성', () => {
 });
 
 describe('경기 명단 관리 — 결장 기간 시트(팀 C)', () => {
-  it('KST 날짜 기간·사유로 등록하고, 영향 경기 수를 미리 알려 주며, 등록 뒤 표가 결장으로 바뀐다', async () => {
+  it('KST 날짜 기간·사유로 등록하고, 영향받는 일정 수를 미리 알려 주며, 등록 뒤 표가 결장으로 바뀐다', async () => {
     renderPage();
     const card = within(await playerCard('박서준'));
     fireEvent.click(card.getByRole('button', { name: '박서준 결장 기간' }));
 
     const dialog = within(await screen.findByRole('dialog', { name: '결장 기간 · 박서준' }));
-    fireEvent.change(dialog.getByLabelText('시작일'), { target: { value: '2026-10-03' } });
-    fireEvent.change(dialog.getByLabelText('마지막 날'), { target: { value: '2026-10-12' } });
-    expect(dialog.getByText(/이 기간 대회·리그 경기 2개에서 빠져요/)).toBeInTheDocument();
-    // L19 — 친선은 자동으로 빠지지 않는다는 것을 같은 안내에서 밝힌다(결장 배지만 붙는다).
-    expect(dialog.getByText(/친선 경기는 자동으로 빠지지 않고, 참석명단에 결장 배지만 붙어요/)).toBeInTheDocument();
-    fireEvent.change(dialog.getByLabelText('마지막 날'), { target: { value: '2026-10-05' } });
-    expect(dialog.getByText(/이 기간 대회·리그 경기 1개에서 빠져요/)).toBeInTheDocument();
+    pickPeriod(dialog, '결장 기간', ['2026-10-03', '2026-10-12']);
+    expect(await dialog.findByText(/대회·리그 1개 · 팀 활동 1개에 불참으로 표시돼요\. 나중에 생기는 일정도 자동으로 불참이 돼요/)).toBeInTheDocument();
+    pickPeriod(dialog, '결장 기간', ['2026-10-03', '2026-10-05']);
+    expect(dialog.getByText(/대회·리그 1개에 불참으로 표시돼요/)).toBeInTheDocument();
 
     // 사유 칩 줄은 화면에 보이는 라벨로 이름이 붙는다(스크린리더 전용 aria-label 이 아니라).
     const reasons = dialog.getByRole('group', { name: '사유 (선택)' });
@@ -516,14 +527,15 @@ describe('경기 명단 관리 — 결장 기간 시트(팀 C)', () => {
     );
   });
 
-  it('마지막 날이 시작일보다 앞이면 등록을 막는다', async () => {
+  it('마지막 날까지 골라야 등록할 수 있고, 시작일보다 앞을 누르면 그날이 새 시작일이다', async () => {
     renderPage();
     fireEvent.click(within(await playerCard('김민재')).getByRole('button', { name: '김민재 결장 기간' }));
     const dialog = within(await screen.findByRole('dialog'));
-    fireEvent.change(dialog.getByLabelText('시작일'), { target: { value: '2026-10-10' } });
-    fireEvent.change(dialog.getByLabelText('마지막 날'), { target: { value: '2026-10-03' } });
-    expect(dialog.getByText('마지막 날은 시작일과 같거나 뒤여야 해요.')).toBeInTheDocument();
+    pickPeriod(dialog, '결장 기간', ['2026-10-10', '2026-10-03']);
     expect(dialog.getByRole('button', { name: '결장 등록' })).toBeDisabled();
+    pickPeriod(dialog, '결장 기간', ['2026-10-10']);
+    expect(dialog.getByText('8일')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: '결장 등록' })).toBeEnabled();
   });
 });
 
@@ -535,37 +547,22 @@ describe('경기 명단 관리 — 결장 기간 시트 등록·취소 뒤 상�
   }
 
   async function register(dialog: ReturnType<typeof within>, from: string, to: string, message: string) {
-    fireEvent.change(dialog.getByLabelText('시작일'), { target: { value: from } });
-    fireEvent.change(dialog.getByLabelText('마지막 날'), { target: { value: to } });
+    pickPeriod(dialog, '결장 기간', [from, to]);
     fireEvent.click(dialog.getByRole('button', { name: '결장 등록' }));
     await dialog.findByText(message);
   }
 
-  it('시작일·마지막 날 입력은 연도를 4자리로 제한하면서 마지막 날 min(시작일)을 유지한다', async () => {
-    const dialog = await openSheet();
-
-    expect(dialog.getByLabelText('시작일')).toHaveAttribute('max', '9999-12-31');
-    const end = dialog.getByLabelText('마지막 날');
-    expect(end).toHaveAttribute('max', '9999-12-31');
-    fireEvent.change(dialog.getByLabelText('시작일'), { target: { value: '2026-10-03' } });
-    expect(end).toHaveAttribute('min', '2026-10-03');
-  });
-
   it('등록에 성공하면 사유·날짜가 초기값으로 돌아와 방금 등록한 기간이 폼에 남지 않는다', async () => {
     const dialog = await openSheet();
-    const defaultStart = (dialog.getByLabelText('시작일') as HTMLInputElement).value;
-    const defaultEnd = (dialog.getByLabelText('마지막 날') as HTMLInputElement).value;
-    expect(defaultStart).not.toBe('2026-10-03');
     fireEvent.click(dialog.getByRole('button', { name: '부상' }));
 
     await register(dialog, '2026-10-03', '2026-10-05', '결장 기간을 등록했어요.');
 
-    expect(dialog.getByLabelText('시작일')).toHaveValue(defaultStart);
-    expect(dialog.getByLabelText('마지막 날')).toHaveValue(defaultEnd);
+    expect(dialog.getByText('시작일과 마지막 날을 골라 주세요')).toBeInTheDocument();
     expect(dialog.getByRole('button', { name: '부상' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('겹치는 다른 결장 기간이 남아 있으면 취소 문구가 그 경기는 계속 빠진다고 알린다', async () => {
+  it('겹치는 다른 결장 기간이 남아 있으면 취소 문구가 그 일정은 계속 불참이라고 알린다', async () => {
     const dialog = await openSheet();
     await register(dialog, '2026-10-03', '2026-10-05', '결장 기간을 등록했어요.');
     await register(dialog, '2026-10-04', '2026-10-08', '결장 기간을 등록했어요.');
@@ -573,11 +570,11 @@ describe('경기 명단 관리 — 결장 기간 시트 등록·취소 뒤 상�
 
     fireEvent.click(dialog.getAllByRole('button', { name: /결장 취소$/ })[0]);
 
-    expect(await dialog.findByText('결장 기간을 취소했어요. 다른 결장 기간에 걸린 경기는 계속 빠져요.')).toBeInTheDocument();
+    expect(await dialog.findByText('결장 기간을 취소했어요. 다른 결장 기간에 걸린 일정은 계속 불참이에요.')).toBeInTheDocument();
     await waitFor(() => expect(dialog.getAllByRole('button', { name: /결장 취소$/ })).toHaveLength(1));
   });
 
-  it('겹치지 않는 기간만 남았으면 취소한 기간 경기가 다시 출전으로 돌아간다고 알린다', async () => {
+  it('겹치지 않는 기간만 남았으면 원래 응답으로 돌아간다고 알린다', async () => {
     const dialog = await openSheet();
     await register(dialog, '2026-10-03', '2026-10-05', '결장 기간을 등록했어요.');
     await register(dialog, '2026-10-20', '2026-10-22', '결장 기간을 등록했어요.');
@@ -585,7 +582,7 @@ describe('경기 명단 관리 — 결장 기간 시트 등록·취소 뒤 상�
 
     fireEvent.click(dialog.getAllByRole('button', { name: /결장 취소$/ })[0]);
 
-    expect(await dialog.findByText('결장 기간을 취소했어요. 그 기간 경기에 다시 출전으로 들어가요.')).toBeInTheDocument();
+    expect(await dialog.findByText('결장 기간을 취소했어요. 자동 불참은 원래 응답으로 돌아가요.')).toBeInTheDocument();
     await waitFor(() => expect(dialog.getAllByRole('button', { name: /결장 취소$/ })).toHaveLength(1));
   });
 });

@@ -220,7 +220,11 @@ function createFake(options: {
       findFirst: async (args: { where: { userId: string } }) =>
         (options.admins ?? []).includes(args.where.userId) ? { id: `admin-${args.where.userId}` } : null,
     },
-    v1TeamMatch: { count: async () => (options.competitionHidden ? 0 : 1) },
+    v1TeamMatch: {
+      count: async () => (options.competitionHidden ? 0 : 1),
+      findFirst: async () => ({ startAt: new Date('2026-10-10T00:00:00Z') }),
+    },
+    v1TeamMemberUnavailability: { findMany: async () => [] },
     v1GameOperationFlag: { findUnique: async () => null },
     v1TeamMatchRecord: {
       upsert: async (args: { create: { version: number; goals: unknown[]; subMatches: unknown[]; confirmations: unknown[]; officialAt: Date | null } }) => {

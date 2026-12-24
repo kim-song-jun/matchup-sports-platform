@@ -259,8 +259,9 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
     expect(all.players).toEqual([expect.objectContaining({ userId: player, appearances: PUBLIC.length, goals: PUBLIC.length, yellowCards: 0 })]);
 
     // 기록 공개(기본값)인 팀은 비로그인·다른 팀 사람도 같은 순위를 본다(2026-12-19 — 기록 탭 명예의 전당).
-    // 참석 기록·내 정보(`member`)는 팀원에게만 간다(2026-12-24).
-    expect(all.member).toEqual({ viewerUserId: ownerA, viewerRecordHidden: false, attendance: [] });
+    // 참석 순위(`attendance`)도 같은 규칙이고, 내 정보(`member`)만 팀원에게 간다(2026-12-25).
+    expect(all.member).toEqual({ viewerUserId: ownerA, viewerRecordHidden: false, viewerAttendanceHidden: true });
+    expect(all).toMatchObject({ attendance: [], hiddenAttendeeCount: 0 });
     expect((await get(`/teams/${teamA}/player-records`).expect(200)).body.data).toEqual({ ...all, member: null });
     expect((await get(`/teams/${teamA}/player-records`, ownerB).expect(200)).body.data).toEqual({ ...all, member: null });
 

@@ -15387,12 +15387,6 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
 }
 
 .tm-hof-avatar-lg { width: 46px; height: 46px; font-size: 18px; }
-.tm-hof-avatar-sm { width: 36px; height: 36px; font-size: 14px; }
-.tm-hof-avatar-blue { background: var(--blue50); color: var(--blue700); }
-.tm-hof-avatar-green { background: var(--green50); color: var(--green700); }
-.tm-hof-avatar-yellow { background: var(--yellow50); color: var(--yellow700); }
-.tm-hof-avatar-orange { background: var(--orange50); color: var(--orange700); }
-.tm-hof-avatar-grey { background: var(--grey100); color: var(--text-muted); }
 
 .tm-hof-avatar-empty {
   box-sizing: border-box;

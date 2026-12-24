@@ -27,7 +27,7 @@ function buildPrisma(options: {
   consents?: { userId: string; state: 'GRANTED' | 'REVOKED' }[];
   snapshots?: { participantId: string; state: 'GRANTED' | 'REVOKED' }[];
   participants?: { id: string; displayNameSnapshot: string }[];
-  users?: { id: string; profile: { nickname: string; displayName: string | null; deletedAt: Date | null } | null }[];
+  users?: { id: string; profile: { nickname: string; displayName: string | null; deletedAt: Date | null; profileImageUrl?: string | null } | null }[];
 }) {
   const queryRaw = jest.fn().mockResolvedValue(options.facts ?? []);
   const resultFindMany = jest.fn().mockResolvedValue(
@@ -63,7 +63,11 @@ function buildPrisma(options: {
         (options.links ?? []).map((link) => ({ ...link, linkId: `link-${link.participantId}` })),
       ),
     },
-    v1UserRecordConsent: { findMany: jest.fn().mockResolvedValue(options.consents ?? []) },
+    v1UserRecordConsent: {
+      findMany: jest.fn().mockImplementation(({ where }: { where: { state?: string } }) =>
+        Promise.resolve((options.consents ?? []).filter((row) => !where.state || row.state === where.state)),
+      ),
+    },
     v1ParticipantConsentSnapshot: {
       findMany: jest.fn().mockResolvedValue(
         (options.snapshots ?? []).map((row) => ({ linkId: `link-${row.participantId}`, state: row.state })),
@@ -88,17 +92,20 @@ function sqlText(call: unknown[]): string {
 }
 
 describe('TeamPlayerRecordsService', () => {
-  it('팀원에게는 끝난 일정의 참석 수를 많은 순으로 준다 — 취소·비공개·안 끝난 일정은 빼고 현재 멤버만, 구분은 보지 않는다', async () => {
+  it('끝난 일정의 참석 수를 많은 순으로 준다 — 취소·비공개·안 끝난 일정은 빼고 현재 멤버만, 구분은 보지 않는다', async () => {
     const { prisma, attendanceGroupBy } = buildPrisma({
       memberIds: [viewer, 'u-2'],
       attendance: [{ userId: viewer, count: 3 }, { userId: 'u-2', count: 7 }],
       hiddenMatchIds: ['match-held'],
-      users: [{ id: 'u-2', profile: { nickname: '나래', displayName: null, deletedAt: null } }],
+      consents: [{ userId: viewer, state: 'GRANTED' }, { userId: 'u-2', state: 'GRANTED' }],
+      users: [{ id: 'u-2', profile: { nickname: '나래', displayName: null, deletedAt: null, profileImageUrl: '/uploads/u-2.webp' } }],
     });
     const result = await new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', { season: '2026', type: 'league' });
 
-    expect(result.member?.attendance.map((row) => [row.userId, row.count])).toEqual([['u-2', 7], [viewer, 3]]);
-    expect(result.member).toMatchObject({ viewerUserId: viewer, viewerRecordHidden: false });
+    expect(result.attendance.map((row) => [row.userId, row.count])).toEqual([['u-2', 7], [viewer, 3]]);
+    expect(result.attendance[0]?.profileImageUrl).toBe('/uploads/u-2.webp');
+    expect(result.hiddenAttendeeCount).toBe(0);
+    expect(result.member).toMatchObject({ viewerUserId: viewer, viewerRecordHidden: false, viewerAttendanceHidden: false });
     expect(attendanceGroupBy.mock.calls[0][0].where).toEqual({
       status: 'GOING',
       userId: { in: [viewer, 'u-2'] },
@@ -120,19 +127,35 @@ describe('TeamPlayerRecordsService', () => {
     );
   });
 
-  it('기록을 공개한 팀이면 비로그인·비회원도 보지만 참석 기록은 받지 않는다', async () => {
-    const { prisma, queryRaw, membershipFindFirst, attendanceGroupBy } = buildPrisma({ membership: null, facts: [] });
+  it('공개 동의하지 않은 팀원의 참석은 팀원에게도 빼고 사람 수로만 센다', async () => {
+    const { prisma } = buildPrisma({
+      memberIds: [viewer, 'u-off', 'u-none'],
+      attendance: [{ userId: viewer, count: 2 }, { userId: 'u-off', count: 9 }, { userId: 'u-none', count: 1 }],
+      // u-off 는 끈 사람, u-none 은 동의 행이 없는 사람 — 둘 다 득점·도움과 같이 빠진다.
+      consents: [{ userId: viewer, state: 'REVOKED' }, { userId: 'u-off', state: 'REVOKED' }],
+    });
+    const result = await new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {});
+
+    expect(result.attendance).toEqual([]);
+    expect(result.hiddenAttendeeCount).toBe(3);
+    expect(result.member?.viewerAttendanceHidden).toBe(true);
+  });
+
+  it('기록을 공개한 팀이면 비로그인·비회원도 참석 기록까지 본다 — 내 정보는 없다', async () => {
+    const { prisma, membershipFindFirst } = buildPrisma({
+      membership: null,
+      facts: [],
+      memberIds: ['u-2'],
+      attendance: [{ userId: 'u-2', count: 4 }],
+      consents: [{ userId: 'u-2', state: 'GRANTED' }],
+    });
     const service = new TeamPlayerRecordsService(prisma);
-    await expect(service.getPlayerRecords(undefined, 'team-1', {})).resolves.toEqual({
-      teamId: 'team-1',
-      players: [],
-      hiddenPlayerCount: 0,
+    await expect(service.getPlayerRecords(undefined, 'team-1', {})).resolves.toMatchObject({
+      attendance: [{ userId: 'u-2', count: 4 }],
       member: null,
     });
     expect(membershipFindFirst).not.toHaveBeenCalled();
     await expect(service.getPlayerRecords(viewer, 'team-1', {})).resolves.toMatchObject({ member: null });
-    expect(attendanceGroupBy).not.toHaveBeenCalled();
-    expect(queryRaw).toHaveBeenCalledTimes(2);
   });
 
   it('기록을 끈 팀이면 활동 팀원이 아닌 사람에게 403 TEAM_RECORDS_HIDDEN 을 돌려주고 기록을 읽지 않는다', async () => {
@@ -169,7 +192,9 @@ describe('TeamPlayerRecordsService', () => {
       teamId: 'team-1',
       players: [],
       hiddenPlayerCount: 0,
-      member: expect.objectContaining({ attendance: [] }),
+      attendance: [],
+      hiddenAttendeeCount: 0,
+      member: expect.objectContaining({ viewerUserId: viewer }),
     });
     expect(resultFindMany).not.toHaveBeenCalled();
   });
@@ -204,10 +229,10 @@ describe('TeamPlayerRecordsService', () => {
       ],
       consents: ['user-a', 'user-b', 'user-c', 'user-d'].map((userId) => ({ userId, state: 'GRANTED' as const })),
       users: [
-        { id: 'user-a', profile: { nickname: '가람', displayName: null, deletedAt: null } },
+        { id: 'user-a', profile: { nickname: '가람', displayName: null, deletedAt: null, profileImageUrl: '/uploads/a.webp' } },
         { id: 'user-b', profile: { nickname: '다온', displayName: null, deletedAt: null } },
         { id: 'user-c', profile: { nickname: '나래', displayName: null, deletedAt: null } },
-        { id: 'user-d', profile: { nickname: 'deleted_ab12cd34', displayName: '탈퇴 회원', deletedAt: official } },
+        { id: 'user-d', profile: { nickname: 'deleted_ab12cd34', displayName: '탈퇴 회원', deletedAt: official, profileImageUrl: '/uploads/old.webp' } },
       ],
     });
 
@@ -222,10 +247,10 @@ describe('TeamPlayerRecordsService', () => {
     expect(result.hiddenPlayerCount).toBe(0);
     expect(result.players).toEqual([
       // 3골 동률: 출전 1경기인 다온이 먼저, 출전도 같은 가람·나래는 이름순.
-      { userId: 'user-b', nickname: '다온', profileHref: '/users/user-b', appearances: 1, goals: 3, assists: 0, yellowCards: 0, redCards: 0 },
-      { userId: 'user-a', nickname: '가람', profileHref: '/users/user-a', appearances: 2, goals: 3, assists: 1, yellowCards: 2, redCards: 1 },
-      { userId: 'user-c', nickname: '나래', profileHref: '/users/user-c', appearances: 2, goals: 3, assists: 2, yellowCards: 0, redCards: 0 },
-      { userId: 'user-d', nickname: '탈퇴 회원', profileHref: '/users/user-d', appearances: 1, goals: 0, assists: 0, yellowCards: 0, redCards: 0 },
+      { userId: 'user-b', nickname: '다온', profileImageUrl: null, profileHref: '/users/user-b', appearances: 1, goals: 3, assists: 0, yellowCards: 0, redCards: 0 },
+      { userId: 'user-a', nickname: '가람', profileImageUrl: '/uploads/a.webp', profileHref: '/users/user-a', appearances: 2, goals: 3, assists: 1, yellowCards: 2, redCards: 1 },
+      { userId: 'user-c', nickname: '나래', profileImageUrl: null, profileHref: '/users/user-c', appearances: 2, goals: 3, assists: 2, yellowCards: 0, redCards: 0 },
+      { userId: 'user-d', nickname: '탈퇴 회원', profileImageUrl: null, profileHref: '/users/user-d', appearances: 1, goals: 0, assists: 0, yellowCards: 0, redCards: 0 },
     ]);
   });
 

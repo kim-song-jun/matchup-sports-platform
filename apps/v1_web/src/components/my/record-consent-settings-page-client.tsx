@@ -146,7 +146,8 @@ export function RecordConsentSettingsPageClient() {
                 <div className="tm-text-caption tm-my-settings-footnote">
                   {/* 소급 공개("지난 경기도 함께")는 켜기 전에 반드시 알아야 하는 조건(사용자 명시 결정)이다. */}
                   출전·득점·도움·경고·퇴장·MVP가 프로필에 보여요.
-                  내 계정이 라인업에 있는 경기만, 지난 경기도 함께예요. 끄면 바로 비공개예요.
+                  내 계정이 라인업에 있는 경기만, 지난 경기도 함께예요. 팀 명예의 전당의 참석 횟수도 이 설정을 따라요.
+                  끄면 바로 비공개예요.
                 </div>
               </section>
             </>

@@ -534,6 +534,8 @@ export interface PublicTeamRecordsResponse {
 export interface TeamPlayerRecordRow {
   readonly userId: string;
   readonly nickname: string | null;
+  /** 탈퇴 회원이거나 사진이 없으면 null. 옛 서버에는 없어 optional. */
+  readonly profileImageUrl?: string | null;
   /** 공개 프로필 주소. 서버가 열어도 되는지까지 판단한 값이다. */
   readonly profileHref: string | null;
   readonly appearances: number;
@@ -548,11 +550,20 @@ export interface TeamPlayerRecordsResponse {
   readonly teamId: string;
   readonly players: readonly TeamPlayerRecordRow[];
   readonly hiddenPlayerCount: number;
-  /** 보는 사람이 활동 팀원일 때만. 참석 기록과 '내 순위'에 쓴다. 옛 서버에는 없어 optional. */
+  /** 참석 기록. 공개 동의하지 않은 사람은 빠지고 `hiddenAttendeeCount` 로만 센다. 옛 서버에는 없어 optional. */
+  readonly attendance?: readonly {
+    readonly userId: string;
+    readonly nickname: string | null;
+    readonly profileImageUrl?: string | null;
+    readonly profileHref: string;
+    readonly count: number;
+  }[];
+  readonly hiddenAttendeeCount?: number;
+  /** 보는 사람이 활동 팀원일 때만. '내 순위'에 쓴다. */
   readonly member?: {
     readonly viewerUserId: string;
     readonly viewerRecordHidden: boolean;
-    readonly attendance: readonly { readonly userId: string; readonly nickname: string | null; readonly profileHref: string; readonly count: number }[];
+    readonly viewerAttendanceHidden?: boolean;
   } | null;
 }
 

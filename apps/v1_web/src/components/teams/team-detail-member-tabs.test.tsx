@@ -178,9 +178,9 @@ function player(userId: string, nickname: string, stats: Partial<Record<'appeara
   return { userId, nickname, profileHref: `/users/${userId}`, appearances: 1, goals: 0, assists: 0, yellowCards: 0, redCards: 0, ...stats };
 }
 
-function setPlayers(players: unknown[], hiddenPlayerCount = 0, member: unknown = null) {
+function setPlayers(players: unknown[], hiddenPlayerCount = 0, rest: Record<string, unknown> = { member: null, attendance: [] }) {
   playerRecordsQuery.current = {
-    data: { teamId: 'team-1', players, hiddenPlayerCount, member },
+    data: { teamId: 'team-1', players, hiddenPlayerCount, ...rest },
     isPending: false, isError: false, error: null, refetch: vi.fn(),
   };
 }
@@ -197,12 +197,15 @@ function card(name: string) {
   return within(hallOfFame()).getByRole('article', { name });
 }
 
-function member(attendance: [string, string, number][], extra: { viewerUserId?: string; viewerRecordHidden?: boolean } = {}) {
+function attendees(rows: [string, string, number][]) {
+  return rows.map(([userId, nickname, count]) => ({ userId, nickname, profileImageUrl: null, profileHref: `/users/${userId}`, count }));
+}
+
+/** 팀원이 받는 응답 조각 — 참석 기록과 '나'. */
+function member(attendance: [string, string, number][], extra: { viewerRecordHidden?: boolean; viewerAttendanceHidden?: boolean } = {}) {
   return {
-    viewerUserId: 'me',
-    viewerRecordHidden: false,
-    ...extra,
-    attendance: attendance.map(([userId, nickname, count]) => ({ userId, nickname, profileHref: `/users/${userId}`, count })),
+    attendance: attendees(attendance),
+    member: { viewerUserId: 'me', viewerRecordHidden: false, viewerAttendanceHidden: false, ...extra },
   };
 }
 
@@ -351,9 +354,9 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     render(<TeamRecordsTab teamId="team-1" />);
 
     expect(rows('득점왕')).toEqual([
-      '1위나나래5골1',
-      '2위가가람5골2',
-      '3위다다온4골3',
+      '1위나래5골1',
+      '2위가람5골2',
+      '3위다온4골3',
       '4라온3골',
       '5마루2골',
       '6나야나1골',
@@ -369,38 +372,73 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     setTeamRecords();
     setPlayers(tied, 0, member([['u-2', '나래', 9], ['u-1', '가람', 2], ['me', '하늘', 1]]));
     const { unmount } = render(<TeamRecordsTab teamId="team-1" />);
-    expect(rows('득점왕')).toEqual(['1위하하늘나5골1', '1위나나래5골1', '1위가가람5골1', '4라온3골']);
+    expect(rows('득점왕')).toEqual(['1위하늘나5골1', '1위나래5골1', '1위가람5골1', '4라온3골']);
     unmount();
 
-    // 팀 밖에서는 참석 기록을 받지 않아 이름순이다.
-    setPlayers(tied);
+    // 팀 밖에서는 '나'가 없어 참석 많은 순이다.
+    setPlayers(tied, 0, { member: null, attendance: attendees([['u-2', '나래', 9], ['u-1', '가람', 2], ['me', '하늘', 1]]) });
     render(<TeamRecordsTab teamId="team-1" />);
-    expect(rows('득점왕')).toEqual(['1위가가람5골1', '1위나나래5골1', '1위하하늘5골1', '4라온3골']);
+    expect(rows('득점왕')).toEqual(['1위나래5골1', '1위가람5골1', '1위하늘5골1', '4라온3골']);
   });
 
-  it('참석 기록은 팀원에게 보이고 횟수가 같으면 같은 순위다 — 구분을 고르지 않으면 안내도 없다', () => {
+  it('참석 기록은 횟수가 같으면 같은 순위다 — 구분을 고르지 않으면 안내도 없다', () => {
     setTeamRecords();
     setPlayers([], 0, member([['u-1', '가람', 7], ['u-2', '나래', 7], ['me', '나야', 3]]));
     render(<TeamRecordsTab teamId="team-1" />);
 
-    expect(rows('참석왕')).toEqual(['1위가가람7회1', '1위나나래7회1', '3위나나야나3회3']);
+    expect(rows('참석왕')).toEqual(['1위가람7회1', '1위나래7회1', '3위나야나3회3']);
     expect(within(hallOfFame()).queryByText(/구분과 상관없이/)).toBeNull();
   });
 
-  it('팀원이 아니면 참석 기록은 잠기고 내 줄이 없다', () => {
+  it('팀원이 아니어도 참석 기록이 보이고 내 줄은 없다 — 뺀 사람 수는 참석왕 전체 순위에서 알려 준다', async () => {
     setTeamRecords();
-    setPlayers([player('u-1', '가람', { goals: 1 })]);
+    setPlayers([player('u-1', '가람', { goals: 1 })], 0, { member: null, attendance: attendees([['u-2', '나래', 4]]), hiddenAttendeeCount: 2 });
     render(<TeamRecordsTab teamId="team-1" />);
 
-    expect(within(card('참석왕')).getByText('참석 기록은 팀원만 볼 수 있어요.')).toBeInTheDocument();
-    expect(within(card('참석왕')).queryByRole('button')).toBeNull();
+    expect(within(card('참석왕')).getByText('나래')).toBeInTheDocument();
+    expect(within(card('참석왕')).queryByText('나')).toBeNull();
     expect(within(card('득점왕')).queryByText('나')).toBeNull();
     expect(within(card('도움왕')).getByText('아직 기록이 없어요. 1도움이면 올라가요.')).toBeInTheDocument();
+
+    await userEvent.setup().click(column(/^참석왕 전체 순위/));
+    expect(within(screen.getByRole('dialog', { name: '참석왕 전체 순위' })).getByText('기록을 공개하지 않은 선수 2명은 순위에서 뺐어요.')).toBeInTheDocument();
+  });
+
+  it.each([
+    [7, '참석한 팀원 7명 모두 기록을 공개하지 않았어요.'],
+    [1, '참석한 팀원 1명이 기록을 공개하지 않았어요.'],
+  ])('참석한 팀원 %d명이 모두 비공개면 참석왕은 기록이 없다고 말하지 않는다', (hiddenAttendeeCount, text) => {
+    setTeamRecords();
+    setPlayers([], 0, { member: null, attendance: [], hiddenAttendeeCount });
+    render(<TeamRecordsTab teamId="team-1" />);
+
+    expect(within(card('참석왕')).getByText(text)).toBeInTheDocument();
+    expect(within(card('참석왕')).queryByText(/아직 기록이 없어요/)).toBeNull();
+    expect(within(card('도움왕')).getByText('아직 기록이 없어요. 1도움이면 올라가요.')).toBeInTheDocument();
+  });
+
+  it('사진이 있으면 시상대와 전체 순위에 넣고, 없거나 불러오지 못하면 기본 프사다', async () => {
+    setTeamRecords();
+    setPlayers([
+      { ...player('u-1', '가람', { goals: 2 }), profileImageUrl: 'https://img.example/a.jpg' },
+      player('u-2', '나래', { goals: 1 }),
+    ]);
+    render(<TeamRecordsTab teamId="team-1" />);
+
+    const photo = card('득점왕').querySelector('img') as HTMLImageElement;
+    expect(card('득점왕').querySelectorAll('img')).toHaveLength(1);
+    expect(photo).toHaveAttribute('src', 'https://img.example/a.jpg');
+    fireEvent.error(photo);
+    expect(card('득점왕').querySelector('img')).toBeNull();
+    expect(card('득점왕').querySelectorAll('svg.lucide-user-round')).toHaveLength(2);
+
+    await userEvent.setup().click(column(/^득점왕 전체 순위/));
+    expect(screen.getByRole('dialog').querySelector('img')).toHaveAttribute('src', 'https://img.example/a.jpg');
   });
 
   it('기록을 공개하지 않은 내 줄은 득점·도움에서 공개를 권한다', () => {
     setTeamRecords();
-    setPlayers([player('u-1', '가람', { goals: 1 })], 1, member([], { viewerRecordHidden: true }));
+    setPlayers([player('u-1', '가람', { goals: 1 })], 1, member([], { viewerRecordHidden: true, viewerAttendanceHidden: true }));
     render(<TeamRecordsTab teamId="team-1" />);
 
     expect(within(card('득점왕')).getByText('기록 공개하고 순위에 도전해 보세요')).toBeInTheDocument();
@@ -408,6 +446,8 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     expect(within(card('도움왕')).getByText('기록 공개하고 순위에 도전해 보세요')).toBeInTheDocument();
     expect(within(card('도움왕')).queryByText(/아직 기록이 없어요/)).toBeNull();
     expect(within(card('도움왕')).queryByRole('button')).toBeNull();
+    // 참석왕도 같은 규칙이다.
+    expect(within(card('참석왕')).getByText('기록 공개하고 순위에 도전해 보세요')).toBeInTheDocument();
   });
 
   it('카드의 전체 순위 보기는 그 상의 순위 시트를 연다 — 경고·퇴장은 보이지 않는다', async () => {
@@ -424,8 +464,8 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     expect(within(sheet).getByText('통산 · 2명')).toBeInTheDocument();
     const list = within(sheet).getByRole('list', { name: '득점왕 순위' });
     expect(within(list).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
-      '1가가람9경기 출전 · 도움 37골',
-      '–나나래14경기 출전 · 도움 60골',
+      '1가람9경기 출전 · 도움 37골',
+      '–나래14경기 출전 · 도움 60골',
     ]);
     expect(within(list).getByRole('link', { name: '가람' })).toHaveAttribute('href', '/users/u-1');
     expect(within(sheet).queryByText(/경고|퇴장|🟨|🟥/)).toBeNull();

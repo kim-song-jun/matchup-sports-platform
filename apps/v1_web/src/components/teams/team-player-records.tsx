@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode, type UIEvent } from 'react';
-import { Crown, Lock, Trophy } from 'lucide-react';
+import { Crown, Trophy } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
+import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { extractErrorMessage } from '@/lib/error-message';
 import { overlayLinkClick } from '@/lib/overlay-history';
 import { useTeamPlayerRecords } from '@/components/public-game-records/use-public-game-records';
@@ -74,68 +75,52 @@ const AWARDS: readonly Award[] = [
 interface Entry {
   readonly userId: string;
   readonly nickname: string | null;
+  readonly profileImageUrl: string | null | undefined;
   readonly profileHref: string | null;
   readonly value: number;
   readonly rank: number | null;
   readonly sub: string | null;
 }
 
-/** 고른 상의 전체 순위. 참석 기록은 팀원이 아니면 `null`(볼 수 없음). */
 /**
  * 공동 순위 안의 자리 순서(2026-12-24 사용자 확정): 나 → 참석 많은 순 → 받은 순서(이름순). 첫 사람이 시상대 가운데에 선다.
- * 참석 횟수는 팀원에게만 오므로 팀 밖에서는 이름순이다. 등수는 바꾸지 않는다.
+ * 등수는 바꾸지 않는다.
  */
-function orderTies(entries: Entry[], member: TeamPlayerRecordsResponse['member']): Entry[] {
-  const attended = new Map(member?.attendance.map((row) => [row.userId, row.count]));
-  const isMe = (entry: Entry) => Number(entry.userId === member?.viewerUserId);
+function orderTies(entries: Entry[], data: TeamPlayerRecordsResponse): Entry[] {
+  const attended = new Map(data.attendance?.map((row) => [row.userId, row.count]));
+  const isMe = (entry: Entry) => Number(entry.userId === data.member?.viewerUserId);
   const rankOrder = (entry: Entry) => entry.rank ?? Number.MAX_SAFE_INTEGER;
   return [...entries].sort(
     (a, b) => rankOrder(a) - rankOrder(b) || isMe(b) - isMe(a) || (attended.get(b.userId) ?? 0) - (attended.get(a.userId) ?? 0),
   );
 }
 
-function awardEntries(data: TeamPlayerRecordsResponse, key: AwardKey): Entry[] | null {
+/** 고른 상의 전체 순위. */
+function awardEntries(data: TeamPlayerRecordsResponse, key: AwardKey): Entry[] {
   if (key === 'attendance') {
-    if (!data.member) return null;
     // 서버가 횟수 → 이름순으로 준다. 횟수가 같으면 같은 순위.
-    const rows = data.member.attendance;
+    const rows = data.attendance ?? [];
     return orderTies(rows.map((row) => ({
       userId: row.userId,
       nickname: row.nickname,
+      profileImageUrl: row.profileImageUrl,
       profileHref: row.profileHref,
       value: row.count,
       rank: rows.findIndex((other) => other.count === row.count) + 1,
       sub: null,
-    })), data.member);
+    })), data);
   }
   const sorted = sortTeamPlayers(data.players, key);
   const ranks = rankTeamPlayers(sorted, key);
   return orderTies(sorted.map((player, index) => ({
     userId: player.userId,
     nickname: player.nickname,
+    profileImageUrl: player.profileImageUrl,
     profileHref: player.profileHref,
     value: player[key],
     rank: player[key] > 0 ? ranks[index] : null,
     sub: rankSubLine(player, key),
-  })), data.member);
-}
-
-/** 사진이 오지 않는 응답이라 이름 첫 글자를 연한 색 원에 넣는다. 색은 사람마다 고정(userId 기준)이고 뜻은 없다. */
-const AVATAR_TONES = ['blue', 'green', 'yellow', 'orange', 'grey'] as const;
-
-function avatarTone(userId: string): (typeof AVATAR_TONES)[number] {
-  let hash = 0;
-  for (const char of userId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return AVATAR_TONES[hash % AVATAR_TONES.length];
-}
-
-function PlayerInitial({ player, size }: { player: Pick<Entry, 'userId' | 'nickname'>; size: 'lg' | 'sm' }) {
-  const name = player.nickname ?? '?';
-  return (
-    <span className={`tm-hof-avatar tm-hof-avatar-${size} tm-hof-avatar-${avatarTone(player.userId)}`} aria-hidden="true">
-      {Array.from(name)[0] ?? '?'}
-    </span>
-  );
+  })), data);
 }
 
 function displayName(player: Pick<Entry, 'nickname'>): string {
@@ -147,15 +132,15 @@ function MeTag() {
 }
 
 /** 시상대 한 단. 화면에는 2·1·3 순서로 놓이고(CSS order), 읽는 순서는 1·2·3 이다. */
-function PodiumStep({ entry, place, unit, locked, isMe }: { entry: Entry | undefined; place: 1 | 2 | 3; unit: string; locked: boolean; isMe: boolean }) {
+function PodiumStep({ entry, place, unit, isMe }: { entry: Entry | undefined; place: 1 | 2 | 3; unit: string; isMe: boolean }) {
   if (!entry || entry.rank === null) {
     return (
       <li className={`tm-hof-step tm-hof-place-${place} tm-hof-step-empty`}>
         <span className="tm-hof-crown" />
         <span className="tm-hof-avatar tm-hof-avatar-lg tm-hof-avatar-empty" aria-hidden="true">
-          {locked ? <Lock size={18} strokeWidth={2} /> : '?'}
+          ?
         </span>
-        <span className="tm-hof-name tm-hof-name-empty">{locked ? '팀원 공개' : '빈자리'}</span>
+        <span className="tm-hof-name tm-hof-name-empty">빈자리</span>
         <span className="tm-hof-value">&nbsp;</span>
         <span className="tm-hof-block" aria-hidden="true" />
       </li>
@@ -165,7 +150,7 @@ function PodiumStep({ entry, place, unit, locked, isMe }: { entry: Entry | undef
     <li className={`tm-hof-step tm-hof-place-${place} tm-hof-medal-${entry.rank}`}>
       <span className="tm-hof-crown">{entry.rank === 1 ? <Crown size={22} fill="currentColor" aria-hidden="true" /> : null}</span>
       <span className="sr-only">{`${entry.rank}위`}</span>
-      <PlayerInitial player={entry} size="lg" />
+      <UserAvatar imageUrl={entry.profileImageUrl} size={place === 1 ? 66 : 46} className="tm-hof-avatar" />
       <span className="tm-hof-name-line">
         <span className="tm-hof-name">{displayName(entry)}</span>
         {isMe ? <MeTag /> : null}
@@ -185,14 +170,19 @@ function PodiumStep({ entry, place, unit, locked, isMe }: { entry: Entry | undef
  */
 function AwardCard({ award, data, onOpen }: { award: Award; data: TeamPlayerRecordsResponse; onOpen: () => void }) {
   const entries = awardEntries(data, award.key);
-  const locked = entries === null;
-  const ranked = (entries ?? []).filter((entry) => entry.rank !== null);
+  const ranked = entries.filter((entry) => entry.rank !== null);
   const member = data.member;
   const myIndex = member ? ranked.findIndex((entry) => entry.userId === member.viewerUserId) : -1;
   const rows = ranked.slice(3, 5);
   if (myIndex > 4) rows.push(ranked[myIndex]);
   const myMissing = member && myIndex < 0;
-  const myHidden = award.key !== 'attendance' && member?.viewerRecordHidden;
+  const myHidden = award.key === 'attendance' ? member?.viewerAttendanceHidden : member?.viewerRecordHidden;
+  // 참석은 있는데 모두 비공개라 비어 있으면 '기록이 없다'고 말하지 않는다.
+  const hiddenAttendees = award.key === 'attendance' ? (data.hiddenAttendeeCount ?? 0) : 0;
+  const emptyText =
+    hiddenAttendees > 0
+      ? `참석한 팀원 ${hiddenAttendees > 1 ? `${hiddenAttendees}명 모두` : '1명이'} 기록을 공개하지 않았어요.`
+      : `아직 기록이 없어요. ${award.need}.`;
 
   return (
     <article className={`tm-hof-card tm-hof-card-${award.tone}`} aria-label={award.title}>
@@ -205,16 +195,13 @@ function AwardCard({ award, data, onOpen }: { award: Award; data: TeamPlayerReco
               place={place}
               entry={ranked[place - 1]}
               unit={award.unit}
-              locked={locked}
               isMe={ranked[place - 1]?.userId === member?.viewerUserId && member !== undefined && member !== null}
             />
           ))}
         </ol>
       </div>
-      {locked ? (
-        <p className="tm-hof-empty">참석 기록은 팀원만 볼 수 있어요.</p>
-      ) : ranked.length === 0 && !(myMissing && myHidden) ? (
-        <p className="tm-hof-empty">{`아직 기록이 없어요. ${award.need}.`}</p>
+      {ranked.length === 0 && !(myMissing && myHidden) ? (
+        <p className="tm-hof-empty">{emptyText}</p>
       ) : (
         <>
           {rows.length > 0 || myMissing ? (
@@ -256,7 +243,7 @@ function AwardCard({ award, data, onOpen }: { award: Award; data: TeamPlayerReco
 /**
  * 기록 탭의 **명예의 전당**(2026-12-24 사용자 확정) — 득점왕·도움왕·참석왕 카드를 옆으로 넘겨 본다.
  * 득점·도움은 위 필터(구분·시즌)를, 참석 기록은 시즌만 따른다. 기록 공개에 동의하지 않은 선수는 서버가
- * 득점·도움에서 빼고 수만 준다.
+ * 세 상 모두에서 빼고 수만 준다.
  */
 export function TeamHallOfFame({ teamId, filter }: { teamId: string; filter: TeamRecordFilterValue }) {
   const [sheet, setSheet] = useState<AwardKey | null>(null);
@@ -294,13 +281,13 @@ export function TeamHallOfFame({ teamId, filter }: { teamId: string; filter: Tea
             <span key={award.key} className={index === page ? 'is-on' : undefined} />
           ))}
         </div>
-        {filter.type !== 'all' && data.member ? <p className="tm-hof-note">참석 기록은 구분과 상관없이 시즌의 모든 팀 일정을 세요.</p> : null}
+        {filter.type !== 'all' ? <p className="tm-hof-note">참석 기록은 구분과 상관없이 시즌의 모든 팀 일정을 세요.</p> : null}
         <HiddenNote count={data.hiddenPlayerCount} />
         {sheet !== null ? (
           <TeamRankingSheet
             award={AWARDS.find((award) => award.key === sheet) ?? AWARDS[0]}
-            entries={awardEntries(data, sheet) ?? []}
-            hiddenPlayerCount={sheet === 'attendance' ? 0 : data.hiddenPlayerCount}
+            entries={awardEntries(data, sheet)}
+            hiddenPlayerCount={sheet === 'attendance' ? (data.hiddenAttendeeCount ?? 0) : data.hiddenPlayerCount}
             scope={sheet === 'attendance' ? (filter.season ? `${filter.season} 시즌` : '전체 시즌') : scope}
             myUserId={data.member?.viewerUserId}
             onClose={() => setSheet(null)}
@@ -350,7 +337,7 @@ function TeamRankingSheet({
             <span className={`tm-hof-rank tm-rank-sheet-rank${entry.rank !== null && entry.rank <= 3 ? ` tm-hof-rank-${entry.rank}` : ''}`}>
               {entry.rank ?? '–'}
             </span>
-            <PlayerInitial player={entry} size="sm" />
+            <UserAvatar imageUrl={entry.profileImageUrl} size={36} />
             <span className="tm-rank-sheet-mid">
               {entry.profileHref ? (
                 // 시트가 쌓은 뒤로가기 항목을 프로필로 바꿔 끼운다 — 돌아오면 시트 없이 기록 탭이다.

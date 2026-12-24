@@ -8,6 +8,7 @@ import { TeamScheduleDetailPageClient, TeamScheduleFormPageClient, TeamScheduleL
 import { createV1QueryClient } from '@/lib/query-client';
 import type { V1AuthMe, V1TeamDetail, V1TeamScheduleDetail, V1TeamScheduleSummary } from '@/types/api';
 import { useV1SetMyScheduleAttendance, useV1TeamSchedule, useV1TeamSchedules, useV1UpdateTeamSchedule } from './use-v1-api';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/teams/team-1/schedules', useSearchParams: () => new URLSearchParams(),
@@ -112,7 +113,7 @@ beforeEach(() => {
   focusManager.setFocused(undefined);
 });
 afterEach(() => {
-  cleanup(); clients.splice(0).forEach((client) => client.clear()); server.resetHandlers();
+  cleanup(); clients.splice(0).forEach((client) => client.clear()); server.resetHandlers(); __resetOverlayHistoryForTests();
   vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.useRealTimers(); focusManager.setFocused(undefined);
 });
 afterAll(() => server.close());
@@ -130,8 +131,11 @@ describe.each([{ cache: 'fresh', staleTime: Infinity }, { cache: 'stale', staleT
     await waitFor(() => expect(detailUi.getByRole('heading', { name: '이전 훈련' })).toBeVisible());
     fireEvent.click(calendarUi.getByRole('tab', { name: '캘린더' }));
     fireEvent.click(calendarUi.getByRole('button', { name: '다음 달' }));
+    fireEvent.click(calendarUi.getByRole('button', { name: '필터' }));
     fireEvent.click(calendarUi.getByRole('button', { name: '훈련' }));
     fireEvent.click(calendarUi.getByRole('button', { name: '예정' }));
+    fireEvent.click(calendarUi.getByRole('button', { name: '적용하기' }));
+    await waitFor(() => expect(calendarUi.getByRole('button', { name: '필터 2개 적용' })).toBeVisible());
     await waitFor(() => expect(calendarUi.getByText('이전 훈련')).toBeVisible());
     fireEvent.click(calendarUi.getByRole('button', { name: '15일, 일정 1건' }));
     await waitFor(() => expect(clients.every((client) => client.isFetching() === 0)).toBe(true));
@@ -159,7 +163,7 @@ describe.each([{ cache: 'fresh', staleTime: Infinity }, { cache: 'stale', staleT
     expect(calendarUi.getByText('2026년 11월')).toBeVisible();
     const listReads = reads.map((url) => new URL(url)).filter((url) => url.pathname.endsWith('/schedules'));
     expect(listReads).toHaveLength(1);
-    expect(Object.fromEntries(listReads[0].searchParams)).toEqual({ limit: '100', type: 'TRAINING', state: 'SCHEDULED' });
+    expect(Object.fromEntries(listReads[0].searchParams)).toEqual({ from: expect.any(String), to: expect.any(String), limit: '100', type: 'TRAINING', state: 'SCHEDULED' });
     expect(reads.filter((url) => url.endsWith(`/${scheduleId}`))).toHaveLength(1);
   });
 });

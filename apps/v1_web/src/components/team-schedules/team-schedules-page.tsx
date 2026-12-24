@@ -6,7 +6,8 @@ import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AlertBanner, Card, EmptyState, ErrorState, ListItem, SectionTitle, TextField } from '@/components/v1-ui/primitives';
 import { Check, ChevronDown } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/icons';
+import { closeOverlayThenNavigate } from '@/lib/overlay-history';
+import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, PlusIcon } from '@/components/v1-ui/icons';
 import { josa } from '@/lib/korean';
 import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
@@ -33,7 +34,7 @@ import { SchedulePlaceField } from './schedule-place-field';
 import { CalendarConnectButton } from './calendar-connect-sheet';
 import detailStyles from './team-schedules-detail.module.css';
 
-// ── 목록 (calendar/list 토글 + type/state 필터) ───────────────────────────────
+// ── 목록 (calendar/list 토글 + 필터 시트) ───────────────────────────────
 
 export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }) {
   // floatingSlot(일정 만들기 FAB)은 model.canManage(팀 상세 fetch 의존) 런타임 값이라
@@ -64,42 +65,30 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
       {/* .tm-team-list 는 padding만 정의된 block 컨테이너라 gap이 무시됐다 —
           flex column으로 만들어 토글/필터/목록 사이 12px 간격이 실제로 적용되게 한다. */}
       <div className="tm-team-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div role="tablist" aria-label="보기 방식" onKeyDown={onTabListKeyDown} style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={model.view === 'list'}
-            tabIndex={viewTabStops[0]}
-            className={`tm-btn tm-btn-sm ${model.view === 'list' ? 'tm-btn-primary' : 'tm-btn-neutral'}`}
-            onClick={() => model.onViewChange('list')}
-          >
-            목록
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={model.view === 'calendar'}
-            tabIndex={viewTabStops[1]}
-            className={`tm-btn tm-btn-sm ${model.view === 'calendar' ? 'tm-btn-primary' : 'tm-btn-neutral'}`}
-            onClick={() => model.onViewChange('calendar')}
-          >
-            캘린더
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          <FilterChipGroup
-            label="종류"
-            options={model.typeOptions}
-            value={model.typeFilter}
-            onChange={model.onTypeFilterChange}
-          />
-          <FilterChipGroup
-            label="상태"
-            options={model.stateOptions}
-            value={model.stateFilter}
-            onChange={model.onStateFilterChange}
-          />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div role="tablist" aria-label="보기 방식" onKeyDown={onTabListKeyDown} style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={model.view === 'list'}
+              tabIndex={viewTabStops[0]}
+              className={`tm-btn tm-btn-sm ${model.view === 'list' ? 'tm-btn-primary' : 'tm-btn-neutral'}`}
+              onClick={() => model.onViewChange('list')}
+            >
+              목록
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={model.view === 'calendar'}
+              tabIndex={viewTabStops[1]}
+              className={`tm-btn tm-btn-sm ${model.view === 'calendar' ? 'tm-btn-primary' : 'tm-btn-neutral'}`}
+              onClick={() => model.onViewChange('calendar')}
+            >
+              캘린더
+            </button>
+          </div>
+          <ScheduleFilterButton model={model} />
         </div>
 
         {model.view === 'calendar' ? (
@@ -110,7 +99,7 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
           <ErrorState message="일정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={model.onRetry} />
         ) : model.loading ? (
           <PageSkeleton variant="list" />
-        ) : model.visibleItems.length === 0 ? (
+        ) : model.sections.length === 0 ? (
           <EmptyState
             illustration={{ name: 'landing-hero' }}
             title={model.emptyTitle}
@@ -119,44 +108,125 @@ export function ScheduleListPageView({ model }: { model: ScheduleListViewModel }
             ctaHref={model.canManage ? model.createHref : undefined}
           />
         ) : (
-          <div className="tm-team-open-match-list">
-            {model.visibleItems.map((item) => (
-              <ListItem
-                key={item.id}
-                href={item.href}
-                title={item.title}
-                sub={[item.typeLabel, item.dateTimeLabel, item.attendanceSummary].filter((part) => part !== null).join(' · ')}
-                // 컬러만으로 상태를 구분하지 않도록 텍스트(stateLabel)를 유지한 채 배지로 감싼다 —
-                // 상세 페이지(line 257 부근)와 동일하게 stateTone(색 계산은 이미 view-model에 있었음)을 소비.
-                trailing={
-                  <span className={`tm-badge ${item.stateTone === 'default' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>
-                    {item.stateLabel}
-                  </span>
-                }
-                chev
-              />
-            ))}
-          </div>
+          model.sections.map((section) => (
+            <section key={section.key} aria-label={section.title ?? '일정'}>
+              {section.title ? <h2 className="tm-text-label" style={{ margin: '4px 0 8px' }}>{section.title}</h2> : null}
+              <div className="tm-team-open-match-list">
+                {section.items.map((item) => (
+                  <ListItem
+                    key={item.id}
+                    href={item.href}
+                    title={item.title}
+                    muted={item.state === 'CANCELLED'}
+                    sub={[item.typeLabel, item.dateTimeLabel, item.attendanceSummary].filter((part) => part !== null).join(' · ')}
+                    // 컬러만으로 상태를 구분하지 않도록 텍스트(stateLabel)를 유지한 채 배지로 감싼다 —
+                    // 상세 페이지와 동일하게 stateTone(색 계산은 이미 view-model에 있었음)을 소비.
+                    trailing={
+                      <span className={`tm-badge ${item.stateTone === 'default' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>
+                        {item.stateLabel}
+                      </span>
+                    }
+                    chev
+                  />
+                ))}
+              </div>
+            </section>
+          ))
         )}
+
+        {!model.error && !model.loading && model.hasNextPage ? (
+          <div>
+            {model.loadMoreError ? (
+              <p className="tm-text-caption tm-load-more-error" role="alert">
+                다음 목록을 불러오지 못했어요. 다시 시도해 주세요.
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more"
+              disabled={model.loadMorePending}
+              onClick={model.onLoadMore}
+            >
+              {model.loadMorePending ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '지난 일정 더 보기'}
+            </button>
+          </div>
+        ) : null}
       </div>
+    </>
+  );
+}
+
+/** 종류·상태를 한 시트에서 고른다. 고른 값은 「적용하기」를 눌러야 목록에 반영된다. */
+function ScheduleFilterButton({ model }: { model: ScheduleListViewModel }) {
+  const [draft, setDraft] = useState<Pick<ScheduleListViewModel, 'typeFilter' | 'stateFilter'> | null>(null);
+  const count = [model.typeFilter, model.stateFilter].filter((value) => value !== 'all').length;
+  const close = () => setDraft(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="tm-list-filter-button"
+        style={{ marginLeft: 'auto', marginRight: -8 }}
+        aria-label={count > 0 ? `필터 ${count}개 적용` : '필터'}
+        aria-haspopup="dialog"
+        onClick={() => setDraft({ typeFilter: model.typeFilter, stateFilter: model.stateFilter })}
+      >
+        <FilterIcon size={21} strokeWidth={2} />
+        {count > 0 ? <span className="tm-list-filter-count tab-num">{count}</span> : null}
+      </button>
+      {draft ? (
+        <BottomSheet open onClose={close} ariaLabel="일정 필터">
+          <div className="tm-filter-sheet-handle" />
+          <div className="tm-filter-sheet-head">
+            <div className="tm-text-subhead">필터</div>
+            <button
+              type="button"
+              className="tm-btn tm-btn-sm tm-btn-ghost"
+              style={{ color: 'var(--text-caption)' }}
+              onClick={() => setDraft({ typeFilter: 'all', stateFilter: 'all' })}
+            >
+              초기화
+            </button>
+          </div>
+          <div className="tm-filter-section">
+            <FilterChipGroup label="종류" labelClassName="tm-text-label" options={model.typeOptions} value={draft.typeFilter} onChange={(typeFilter) => setDraft({ ...draft, typeFilter })} />
+          </div>
+          <div className="tm-filter-section">
+            <FilterChipGroup label="상태" labelClassName="tm-text-label" options={model.stateOptions} value={draft.stateFilter} onChange={(stateFilter) => setDraft({ ...draft, stateFilter })} />
+          </div>
+          <div className="tm-filter-actions">
+            <button type="button" className="tm-btn tm-btn-lg tm-btn-neutral" onClick={close}>닫기</button>
+            <button
+              type="button"
+              className="tm-btn tm-btn-lg tm-btn-primary"
+              // 시트가 쌓은 이력 항목을 먼저 걷고 주소를 바꾼다 — 겹치면 뒤로가기가 옛 필터로 돌아간다.
+              onClick={() => void closeOverlayThenNavigate(close, () => model.onFilterApply(draft.typeFilter, draft.stateFilter))}
+            >
+              적용하기
+            </button>
+          </div>
+        </BottomSheet>
+      ) : null}
     </>
   );
 }
 
 function FilterChipGroup<T extends string>({
   label,
+  labelClassName = 'tm-text-caption',
   options,
   value,
   onChange,
 }: {
   label: string;
+  labelClassName?: string;
   options: Array<{ value: T; label: string }>;
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
     <div>
-      <div className="tm-text-caption" style={{ marginBottom: 8 }}>{label}</div>
+      <div className={labelClassName} style={{ marginBottom: 8 }}>{label}</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {options.map((option) => (
           <button

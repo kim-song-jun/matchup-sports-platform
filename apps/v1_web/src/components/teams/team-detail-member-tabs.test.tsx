@@ -366,12 +366,16 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     expect(within(card('도움왕')).getByText('아직 기록이 없어요. 1도움이면 올라가요.')).toBeInTheDocument();
   });
 
-  it('기록을 공개하지 않은 내 줄은 득점·도움에서 "기록 비공개"로 알린다', () => {
+  it('기록을 공개하지 않은 내 줄은 득점·도움에서 공개를 권한다', () => {
     setTeamRecords();
     setPlayers([player('u-1', '가람', { goals: 1 })], 1, member([], { viewerRecordHidden: true }));
     render(<TeamRecordsTab teamId="team-1" />);
 
-    expect(within(card('득점왕')).getByText('기록 비공개')).toBeInTheDocument();
+    expect(within(card('득점왕')).getByText('기록 공개하고 순위에 도전해 보세요')).toBeInTheDocument();
+    // 순위에 아무도 없는 도움왕도 "아직 기록이 없어요" 대신 같은 안내를 보이고, 빈 전체 순위는 열지 않는다.
+    expect(within(card('도움왕')).getByText('기록 공개하고 순위에 도전해 보세요')).toBeInTheDocument();
+    expect(within(card('도움왕')).queryByText(/아직 기록이 없어요/)).toBeNull();
+    expect(within(card('도움왕')).queryByRole('button')).toBeNull();
   });
 
   it('카드의 전체 순위 보기는 그 상의 순위 시트를 연다 — 경고·퇴장은 보이지 않는다', async () => {

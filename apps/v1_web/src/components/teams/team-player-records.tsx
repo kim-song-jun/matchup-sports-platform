@@ -139,7 +139,7 @@ function PodiumStep({ entry, place, unit, locked, isMe }: { entry: Entry | undef
     return (
       <li className={`tm-hof-step tm-hof-place-${place} tm-hof-step-empty`}>
         <span className="tm-hof-crown" />
-        <span className="tm-hof-avatar tm-hof-face tm-hof-avatar-empty" aria-hidden="true">
+        <span className="tm-hof-avatar tm-hof-avatar-lg tm-hof-avatar-empty" aria-hidden="true">
           {locked ? <Lock size={18} strokeWidth={2} /> : '?'}
         </span>
         <span className="tm-hof-name tm-hof-name-empty">{locked ? '팀원 공개' : '빈자리'}</span>
@@ -200,7 +200,7 @@ function AwardCard({ award, data, onOpen }: { award: Award; data: TeamPlayerReco
       </div>
       {locked ? (
         <p className="tm-hof-empty">참석 기록은 팀원만 볼 수 있어요.</p>
-      ) : ranked.length === 0 ? (
+      ) : ranked.length === 0 && !(myMissing && myHidden) ? (
         <p className="tm-hof-empty">{`아직 기록이 없어요. ${award.need}.`}</p>
       ) : (
         <>
@@ -224,16 +224,16 @@ function AwardCard({ award, data, onOpen }: { award: Award; data: TeamPlayerReco
               })}
               {myMissing ? (
                 <li className="tm-hof-row is-me is-missing">
-                  <span className="tm-hof-rank">–</span>
-                  <span className="tm-hof-row-name">내 기록</span>
-                  <b>{myHidden ? '기록 비공개' : award.need}</b>
+                  <b>{myHidden ? '기록 공개하고 순위에 도전해 보세요' : award.need}</b>
                 </li>
               ) : null}
             </ul>
           ) : null}
-          <button type="button" className="tm-hof-all" onClick={onOpen} aria-label={`${award.title} 전체 순위 보기`}>
-            전체 순위 보기 <span aria-hidden="true">›</span>
-          </button>
+          {ranked.length > 0 ? (
+            <button type="button" className="tm-hof-all" onClick={onOpen} aria-label={`${award.title} 전체 순위 보기`}>
+              전체 순위 보기 <span aria-hidden="true">›</span>
+            </button>
+          ) : null}
         </>
       )}
     </article>

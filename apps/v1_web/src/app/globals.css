@@ -15481,9 +15481,9 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   font-weight: 700;
 }
 
-/* 내 기록이 아직 없는 줄 — 안내 문구가 길어 세 장이 나란한 폭에서도 잘리지 않게 작게 둔다. */
-.tm-hof-row.is-missing .tm-hof-row-name {
-  flex: 1 0 auto;
+/* 내 기록이 순위에 없는 줄 — 안내 한 문장만 가운데 둔다. 세 장이 나란한 폭에서도 잘리지 않게 작게. */
+.tm-hof-row.is-missing {
+  justify-content: center;
 }
 
 .tm-hof-row.is-missing b {

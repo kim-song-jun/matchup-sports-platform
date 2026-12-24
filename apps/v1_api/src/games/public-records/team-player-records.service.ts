@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, V1AttendanceStatus, V1ScheduleState, V1ScheduleVisibility } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { visibleTeamMatchScheduleWhere } from '../../team-schedules/team-schedules.service';
 import { TeamPlayerRecordsQueryDto } from './dto/public-records-query.dto';
 import {
   isParticipantPubliclyEligible,
@@ -198,6 +199,8 @@ export class TeamPlayerRecordsService {
           visibility: { not: V1ScheduleVisibility.PRIVATE },
           endAt: { lt: new Date() },
           ...(range ? { startAt: range } : {}),
+          // 일정 화면에서 감추는 경기(취소·삭제·보류)의 참석은 세지 않는다.
+          AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])],
         },
       },
       _count: { _all: true },

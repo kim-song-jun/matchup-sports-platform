@@ -19,6 +19,7 @@ function buildPrisma(options: {
   membership?: { id: string } | null;
   memberIds?: string[];
   attendance?: { userId: string; count: number }[];
+  hiddenMatchIds?: string[];
   facts?: { gameId: string; revisionId: string }[];
   sides?: { id: string; gameId: string }[];
   results?: ResultRow[];
@@ -52,8 +53,8 @@ function buildPrisma(options: {
       findFirst: jest.fn().mockResolvedValue(options.membership === undefined ? { id: 'membership-1' } : options.membership),
       findMany: jest.fn().mockResolvedValue((options.memberIds ?? []).map((userId) => ({ userId }))),
     },
-    v1ScheduleAttendance: { groupBy: attendanceGroupBy,
-    },
+    v1ScheduleAttendance: { groupBy: attendanceGroupBy },
+    v1TeamMatch: { findMany: jest.fn().mockResolvedValue((options.hiddenMatchIds ?? []).map((id) => ({ id }))) },
     $queryRaw: queryRaw,
     v1GameSide: { findMany: sideFindMany },
     v1GameResultParticipant: { findMany: resultFindMany },
@@ -91,6 +92,7 @@ describe('TeamPlayerRecordsService', () => {
     const { prisma, attendanceGroupBy } = buildPrisma({
       memberIds: [viewer, 'u-2'],
       attendance: [{ userId: viewer, count: 3 }, { userId: 'u-2', count: 7 }],
+      hiddenMatchIds: ['match-held'],
       users: [{ id: 'u-2', profile: { nickname: '나래', displayName: null, deletedAt: null } }],
     });
     const result = await new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', { season: '2026', type: 'league' });
@@ -106,6 +108,7 @@ describe('TeamPlayerRecordsService', () => {
         visibility: { not: 'PRIVATE' },
         endAt: { lt: expect.any(Date) },
         startAt: { gte: new Date('2025-12-31T15:00:00.000Z'), lt: new Date('2026-12-31T15:00:00.000Z') },
+        AND: [{ OR: [{ teamMatchId: null }, { teamMatchId: { notIn: ['match-held'] } }] }],
       },
     });
   });

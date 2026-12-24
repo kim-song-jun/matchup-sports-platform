@@ -25,8 +25,6 @@ function menu(overrides: Partial<TeamManageMenuModel> = {}): TeamManageMenuModel
     membersHref: `/teams/${teamId}/members`,
     editHref: `/teams/${teamId}/edit`,
     inviteHref: `/teams/${teamId}/invite`,
-    competitionEntriesHref: `/teams/${teamId}/competition-entries`,
-    matchManagementHref: `/teams/${teamId}/match-management`,
     contactInboxHref: '/chat?category=team_contact',
     contactSettingsHref: `/teams/${teamId}/contact/settings`,
     pendingApplications: 0,
@@ -80,23 +78,21 @@ describe('팀 관리 메뉴 — ⋯ 버튼과 시트', () => {
     expect(trigger.querySelector('.tm-team-manage-badge')).toHaveTextContent('5');
   });
 
-  it('누르면 사람·팀·경기·컨택 묶음의 일곱 줄이 열리고, 줄을 누르면 시트가 닫힌다', async () => {
+  it('누르면 멤버·팀·컨택 묶음의 다섯 줄이 열리고, 줄을 누르면 시트가 닫힌다', async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
     renderMenu(menu({ pendingApplications: 4, pendingContacts: 1 }));
     await user.click(screen.getByRole('button', { name: /^팀 관리 메뉴/ }));
 
     const sheet = screen.getByRole('dialog', { name: '팀 관리' });
-    expect(Array.from(sheet.querySelectorAll('.tm-team-manage-group')).map((node) => node.textContent)).toEqual(['사람', '팀', '경기', '컨택']);
+    expect(Array.from(sheet.querySelectorAll('.tm-team-manage-group')).map((node) => node.textContent)).toEqual(['멤버', '팀', '컨택']);
     const members = within(sheet).getByRole('link', { name: /^멤버 관리/ });
     expect(members).toHaveAttribute('href', `/teams/${teamId}/members`);
     expect(members).toHaveTextContent('멤버 12명');
     expect(within(members).getByLabelText('기다리는 가입 신청 4건')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: /^팀 정보 수정/ })).toHaveAttribute('href', `/teams/${teamId}/edit`);
-    // 경기 묶음은 한 줄 — 신청 현황·참가 명단·경기별 출전이 모두 이 줄 안(대회 화면 탭)에서 열린다.
-    expect(within(sheet).getByRole('link', { name: /^대회·리그 관리/ })).toHaveAttribute('href', `/teams/${teamId}/competition-entries`);
-    expect(within(sheet).getByRole('link', { name: /^매치 관리/ })).toHaveAttribute('href', `/teams/${teamId}/match-management`);
-    expect(within(sheet).queryByRole('link', { name: /경기 명단 관리|참가 선수 관리/ })).toBeNull();
+    // 대회·리그·매치 관리는 팀 상세의 경기 관리 탭으로 옮겼다.
+    expect(within(sheet).queryByRole('link', { name: /대회·리그 관리|매치 관리/ })).toBeNull();
     expect(within(sheet).getByRole('link', { name: /^받은 컨택/ })).toHaveAttribute('href', '/chat?category=team_contact');
     expect(within(sheet).getByLabelText('답장을 기다리는 컨택 1건')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: /^컨택 설정/ })).toHaveAttribute('href', `/teams/${teamId}/contact/settings`);

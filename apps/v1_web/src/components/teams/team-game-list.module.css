@@ -1,14 +1,17 @@
-.body {
+/* 팀 상세 경기 관리 탭과 멤버 관리 결장 탭이 함께 쓰는 카드형 목록. */
+.panel {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-4);
-  padding: var(--spacing-4) var(--v1-shell-page-x) var(--spacing-6);
 }
 
-@media (min-width: 1024px) {
-  .body {
-    padding-inline: 0;
-  }
+.caption {
+  margin: 0;
+}
+
+.filters {
+  display: flex;
+  gap: var(--spacing-2);
 }
 
 .notice {
@@ -49,6 +52,16 @@
   padding: var(--spacing-3) var(--spacing-4);
 }
 
+/* 제목과 상태를 한 줄에 두려고 버튼 쪽 폭을 줄인 줄. */
+.rowTight {
+  gap: var(--spacing-2);
+}
+
+.rowAction {
+  flex: none;
+  padding-inline: var(--spacing-2);
+}
+
 .row + .row {
   border-top: 1px solid var(--line);
 }
@@ -71,6 +84,26 @@
 
 .rowTitle {
   overflow-wrap: anywhere;
+}
+
+/* 이름만 줄이고 상태 알약은 자르지 않는다. */
+.rowOneLine {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.rowOneLine > :global(.tm-badge) {
+  flex: none;
+  white-space: nowrap;
+}
+
+.rowName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rowMeta {

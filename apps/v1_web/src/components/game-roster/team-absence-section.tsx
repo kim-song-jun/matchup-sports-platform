@@ -9,7 +9,7 @@ import { gameRosterErrorMessageUnlessGated } from '@/lib/game-roster-errors';
 import { formatExclusiveEndRangeShort } from '@/lib/date-utils';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { gameRosterReasonLabel } from '@/lib/v1-status-labels';
-import listStyles from '@/app/teams/[id]/match-management/team-match-management.module.css';
+import listStyles from '@/components/teams/team-game-list.module.css';
 import { countSchedules, upcomingScheduleFilters } from './member-unavailability-sheet';
 
 /** 멤버 관리 「결장」 탭 — 결장 중·예정인 멤버와 등록 입구. 본인 결장은 서버가 막아 취소 버튼을 내지 않는다. */

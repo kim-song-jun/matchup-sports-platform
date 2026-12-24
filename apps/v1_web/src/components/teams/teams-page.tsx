@@ -40,6 +40,7 @@ import {
   useTeamDetailTabIds,
   type TeamDetailTabKey,
 } from './team-detail-member-tabs';
+import { TeamGameManageTab } from './team-game-manage-tab';
 
 import {
   TeamActivitySection,
@@ -371,7 +372,9 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   const heroActionMountedRef = useRef(false);
   const mobileBodyRef = useRef<HTMLElement>(null);
   const mobileCtaRef = useRef<HTMLDivElement>(null);
-  const [activeTab, setActiveTab] = useTeamDetailTab();
+  // 팀 일정 만들기·⋯ 팀 관리 시트와 같은 판정이다(팀장·매니저, 인증 확인 뒤).
+  const canManage = model.manageMenu !== undefined;
+  const [activeTab, setActiveTab] = useTeamDetailTab(canManage);
   const desktopTabIds = useTeamDetailTabIds();
   const mobileTabIds = useTeamDetailTabIds();
   // 상단 이미지 — 헤더 알약 버튼과 만든 직후 안내 카드가 같은 시트를 연다(시트는 헤더 밖에 한 번만 그린다).
@@ -559,7 +562,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   // P2: 완료 메시지 .tm-complete-check 마이크로인터랙션
   const heroStatus = heroMessage ? <div className="tm-text-caption tm-complete-check tm-team-hero-message" role="status">{heroMessage}</div> : null;
   const reportMenu = model.reportable ? <ReportMenu target={{ type: 'team', id: team.id }} /> : undefined;
-  // 팀원도 가입 전인 사람도 [홈 · 기록 · 정보] 탭으로 본다(2026-12-18 사용자 확정). 처음엔 모두 홈이다.
+  // 팀원도 가입 전인 사람도 [홈 · 기록 · 정보] 탭으로 본다(2026-12-18 사용자 확정). 처음엔 모두 홈이다. 팀장·매니저만 [경기 관리]가 더 있다.
   // 홈 = (가입 안 한 사람에게만) 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력(운영 기능 입구는 헤더 ⋯ 팀 관리 시트), 정보 = 가입 조건 · 참가 경기 · 멤버.
   const manageMore = model.manageMenu ? <TeamManageMenu menu={model.manageMenu} /> : undefined;
   const renderTab = (tab: TeamDetailTabKey, layout: 'mobile' | 'desktop') => {
@@ -573,14 +576,14 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           <TeamScheduleCalendar
             teamId={team.id}
             isMember={mode === 'mine'}
-            // 팀 일정을 만드는 사람 = 팀장·매니저(인증 확인 뒤). ⋯ 팀 관리 시트와 같은 판정이다.
-            canManageSchedules={model.manageMenu !== undefined}
+            canManageSchedules={canManage}
             canManageRosters={model.canManageGameRosters === true}
             canManageInternalMatches={model.canManageInternalMatches === true}
           />
         </>
       );
     }
+    if (tab === 'manage') return <TeamGameManageTab teamId={team.id} />;
     if (tab === 'records') return <TeamRecordsTab teamId={team.id} locked={!team.recordsAccess.canView} />;
     return (
       <>
@@ -611,8 +614,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           {model.justCreated && model.manageMenu ? <TeamCreatedNotice inviteHref={model.manageMenu.inviteHref} /> : null}
           {coverNudge}
           <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} report={reportMenu} coverAction={coverAction} />
-          <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} />
-          <TeamDetailTabPanel tab={activeTab} ids={desktopTabIds}>{renderTab(activeTab, 'desktop')}</TeamDetailTabPanel>
+          <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} canManage={canManage} />
+          <TeamDetailTabPanel tab={activeTab} ids={desktopTabIds} canManage={canManage}>{renderTab(activeTab, 'desktop')}</TeamDetailTabPanel>
         </div>
 
         <aside className="tm-team-detail-desktop-sidebar" aria-label="가입">
@@ -635,8 +638,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
         {/* 이 화면은 데스크톱·모바일 JSX 를 따로 그린다 — 두 블록을 함께 고치는 것이 이 파일의 규약이다. */}
         {mode === 'mine' ? heroStatus : null}
-        <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={mobileTabIds} />
-        <TeamDetailTabPanel tab={activeTab} ids={mobileTabIds} onChange={setActiveTab}>{renderTab(activeTab, 'mobile')}</TeamDetailTabPanel>
+        <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={mobileTabIds} canManage={canManage} />
+        <TeamDetailTabPanel tab={activeTab} ids={mobileTabIds} onChange={setActiveTab} canManage={canManage}>{renderTab(activeTab, 'mobile')}</TeamDetailTabPanel>
       </article>
       {/* 소속 회원의 팀 채팅 — 하단 긴 버튼 대신 오른쪽 아래 동그란 버튼(모바일). 데스크톱은 오른쪽 카드 버튼 그대로.
           셸의 floatingSlot 은 화면 전체에 한 칸이고 부모(TeamDetailPageClient)가 자식보다 늦게 게시해 지워진다 —

@@ -52,6 +52,9 @@ const teamApiMocks = vi.hoisted(() => ({
   useV1LeaveTeam: vi.fn(),
 }));
 
+// 경기 관리 탭의 내용은 team-game-manage-tab.test.tsx 가 본다.
+vi.mock('./team-game-manage-tab', () => ({ TeamGameManageTab: () => <p>경기 관리 본문</p> }));
+
 // 결장 기간(Task 179 팀 C) — 팀원 본인 안내가 읽는 조회만 갈아 끼운다. 나머지 명단 훅은 실제 것.
 const rosterMocks = vi.hoisted(() => ({
   useV1MemberUnavailability: vi.fn((): { data: unknown; isError: boolean } => ({ data: undefined, isError: false })),
@@ -590,7 +593,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     const { mobile, desktop } = renderScheduleEntry(role);
     for (const block of [mobile, desktop]) {
       const tablist = within(block).getByRole('tablist', { name: '팀 메뉴' });
-      expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['홈', '기록', '정보']);
+      expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(role === 'member' ? ['홈', '기록', '정보'] : ['홈', '기록', '정보', '경기 관리']);
       expect(within(tablist).getByRole('tab', { name: '홈' })).toHaveAttribute('aria-selected', 'true');
     }
     for (const block of [mobile, desktop]) {
@@ -723,26 +726,38 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(within(sheet).getByRole('link', { name: /받은 컨택/ })).toHaveAttribute('href', '/chat?category=team_contact');
     expect(within(sheet).getByLabelText('답장을 기다리는 컨택 2건')).toBeInTheDocument();
     expect(within(sheet).queryByLabelText('답장을 기다리는 컨택 3건')).not.toBeInTheDocument();
-    // 대회·리그 관리가 Task 179 팀 B(경기별 출전)·참가 명단의 진입점이다.
-    expect(within(sheet).getByRole('link', { name: /대회·리그 관리/ })).toHaveAttribute('href', '/teams/team-1/competition-entries');
   });
 
-  it('팀 관리 시트는 사람·팀·경기·컨택 묶음 순서로 줄마다 아이콘·이름·한 줄 설명·›를 가진다', async () => {
+  it('경기 관리 탭 주소로 들어온 팀원은 홈을 보고, 팀장은 그 탭을 본다', () => {
+    viewAsOwner();
+    navigationMocks.searchParams = new URLSearchParams('tab=manage');
+    const { unmount } = render(<TeamDetailPageClient teamId="team-1" />);
+    for (const tab of screen.getAllByRole('tab', { name: '경기 관리' })) expect(tab).toHaveAttribute('aria-selected', 'true');
+    unmount();
+
+    teamApiMocks.useV1TeamDetail.mockReturnValue({
+      ...teamApiMocks.useV1TeamDetail(),
+      data: baseTeamDetail({ viewer: { role: 'member', membershipId: 'mem-1', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
+    });
+    render(<TeamDetailPageClient teamId="team-1" />);
+    expect(screen.queryByRole('tab', { name: '경기 관리' })).toBeNull();
+    for (const tab of screen.getAllByRole('tab', { name: '홈' })) expect(tab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('팀 관리 시트는 멤버·팀·컨택 묶음 순서로 줄마다 아이콘·이름·한 줄 설명·›를 가진다', async () => {
     const user = userEvent.setup();
     viewAsOwner();
     render(<TeamDetailPageClient teamId="team-1" />);
 
     const sheet = await openManageSheet(user);
-    expect(Array.from(sheet.querySelectorAll('.tm-team-manage-group')).map((node) => node.textContent)).toEqual(['사람', '팀', '경기', '컨택']);
+    expect(Array.from(sheet.querySelectorAll('.tm-team-manage-group')).map((node) => node.textContent)).toEqual(['멤버', '팀', '컨택']);
     const rows = Array.from(sheet.querySelectorAll<HTMLElement>('.tm-team-ops-row'));
     expect(rows.map((row) => row.querySelector('.tm-text-label')?.textContent)).toEqual([
-      '멤버 관리', '팀 정보 수정', '팀원 모집', '대회·리그 관리', '매치 관리', '받은 컨택', '컨택 설정',
+      '멤버 관리', '팀 정보 수정', '팀원 모집', '받은 컨택', '컨택 설정',
     ]);
     expect(rows.filter((row) => row.tagName === 'A').map((row) => row.getAttribute('href'))).toEqual([
       '/teams/team-1/members',
       '/teams/team-1/edit',
-      '/teams/team-1/competition-entries',
-      '/teams/team-1/match-management',
       '/chat?category=team_contact',
       '/teams/team-1/contact/settings',
     ]);

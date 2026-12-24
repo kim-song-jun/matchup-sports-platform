@@ -7737,7 +7737,7 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   padding-bottom: var(--spacing-2);
 }
 
-/* 사람·팀·경기·컨택 묶음 이름 — 두 번째 묶음부터 위 간격을 더 둔다. */
+/* 멤버·팀·컨택 묶음 이름 — 두 번째 묶음부터 위 간격을 더 둔다. */
 .tm-team-manage-group {
   margin: var(--spacing-2) 0 0;
   padding: 0 var(--spacing-1);
@@ -7762,12 +7762,18 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   height: 18px;
   padding: 0 4px;
   border-radius: var(--radius-pill);
-  background: var(--static-blue);
+  background: var(--red500);
   color: var(--static-white);
   font-size: var(--font-size-micro);
   font-weight: 700;
   line-height: 18px;
   text-align: center;
+}
+
+/* 시트 안의 처리할 일 숫자 — ⋯ 배지와 같은 빨강. */
+.tm-team-ops-count {
+  background: var(--red500);
+  color: var(--static-white);
 }
 
 .tm-team-ops-row {

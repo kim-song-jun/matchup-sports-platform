@@ -94,6 +94,24 @@ describe('탭 이름 읽기 — 예전 주소 호환', () => {
   });
 });
 
+describe('경기 관리 탭은 팀장·매니저에게만 있다', () => {
+  const ids = { tab: (k: string) => `tab-${k}`, panel: (k: string) => `panel-${k}` } as Parameters<typeof TeamDetailTabBar>[0]['ids'];
+
+  it.each([[false, ['홈', '기록', '정보']], [true, ['홈', '기록', '정보', '경기 관리']]])('관리 권한 %s', (canManage, labels) => {
+    render(<TeamDetailTabBar active="home" onChange={vi.fn()} ids={ids} canManage={canManage} />);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(labels);
+  });
+
+  it('정보 탭에서 왼쪽으로 밀면 권한이 있을 때만 경기 관리로 간다', () => {
+    const onChange = vi.fn();
+    render(<TeamDetailTabPanel tab="info" ids={ids} onChange={onChange} canManage><p>본문</p></TeamDetailTabPanel>);
+    const panel = screen.getByRole('tabpanel');
+    fireEvent.touchStart(panel, { touches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchEnd(panel, { changedTouches: [{ clientX: 100, clientY: 100 }] });
+    expect(onChange).toHaveBeenLastCalledWith('manage');
+  });
+});
+
 describe('탭 본문 좌우 밀기', () => {
   const ids = { tab: (k: string) => `tab-${k}`, panel: (k: string) => `panel-${k}` } as Parameters<typeof TeamDetailTabPanel>[0]['ids'];
   function swipe(el: HTMLElement, from: [number, number], to: [number, number]) {

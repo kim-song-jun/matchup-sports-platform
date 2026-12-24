@@ -174,6 +174,6 @@ describe('대회·리그 관리 — 대회 화면', () => {
   it('이 팀의 신청이 아니면 찾을 수 없다고 안내하고 목록으로 돌아가는 길을 준다', async () => {
     renderPage('registration-none');
     expect(await screen.findByText('찾을 수 없는 신청이에요')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '대회·리그 관리로' })).toHaveAttribute('href', '/teams/team-1/competition-entries');
+    expect(screen.getByRole('link', { name: '경기 관리로' })).toHaveAttribute('href', '/teams/team-1?tab=manage');
   });
 });

@@ -1588,8 +1588,6 @@ function buildTeamManageMenu(
     membersHref: `/teams/${team.teamId}/members`,
     editHref: `/teams/${team.teamId}/edit`,
     inviteHref: `/teams/${team.teamId}/invite`,
-    competitionEntriesHref: `/teams/${team.teamId}/competition-entries`,
-    matchManagementHref: `/teams/${team.teamId}/match-management`,
     // 컨택은 채팅방으로 흡수됐다 — 팀컨택 필터가 걸린 채팅 목록으로 보낸다.
     contactInboxHref: '/chat?category=team_contact',
     contactSettingsHref: `/teams/${team.teamId}/contact/settings`,

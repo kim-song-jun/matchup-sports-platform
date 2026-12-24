@@ -25,7 +25,7 @@ function splitFilterValues({ value }: { value: unknown }) {
 
 // ─── List query DTOs ──────────────────────────────────────────────────────────
 
-/** GET /admin/search — 커맨드 팔레트 전역 검색. 회원/팀/매치 3도메인 동시 조회 */
+/** GET /admin/search — 커맨드 팔레트 전역 검색. 회원/팀/대회/매치 4도메인 동시 조회 */
 export class AdminGlobalSearchQueryDto {
   @IsString()
   @MaxLength(100)

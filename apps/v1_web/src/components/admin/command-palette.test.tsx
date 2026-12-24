@@ -25,11 +25,14 @@ const result = {
     { userId: 'u-1', label: '호스트민', sublabel: 'host@teameet.v1', status: 'active' },
   ],
   teams: [{ teamId: 't-1', label: '민FC', status: 'active' }],
+  tournaments: [
+    { tournamentId: 'tour-1', label: '민 풋살 대회', sublabel: '서울 풋살장', status: 'closed' },
+  ],
   matches: [{ matchId: 'm-1', label: '민 매치', sublabel: '서울 풋살장', status: 'open' }],
 };
 
 function typeAndDebounce(value: string) {
-  fireEvent.change(screen.getByRole('combobox', { name: '회원·팀·매치 전역 검색' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: '회원·팀·대회·매치 전역 검색' }), {
     target: { value },
   });
   act(() => {
@@ -77,11 +80,25 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('shows tournaments with their own status words and deep-links to the tournament', async () => {
+    render(<CommandPalette open onClose={vi.fn()} />);
+    typeAndDebounce('민');
+
+    expect(screen.getByText('대회')).toBeInTheDocument();
+    const option = screen.getByRole('option', { name: /민 풋살 대회/ });
+    // 매치의 '마감'이 아니라 대회 목록과 같은 말을 쓴다.
+    expect(option).toHaveTextContent('접수 마감');
+
+    fireEvent.click(option);
+    await flushNavigation();
+    expect(pushMock).toHaveBeenCalledWith('/admin/tournaments/tour-1');
+  });
+
   it('navigates with arrow keys and Enter, clamping at both ends', async () => {
     render(<CommandPalette open onClose={vi.fn()} />);
     typeAndDebounce('민');
 
-    const input = screen.getByRole('combobox', { name: '회원·팀·매치 전역 검색' });
+    const input = screen.getByRole('combobox', { name: '회원·팀·대회·매치 전역 검색' });
     // 위로는 0에서 멈춘다
     fireEvent.keyDown(input, { key: 'ArrowUp' });
     fireEvent.keyDown(input, { key: 'ArrowDown' });
@@ -90,7 +107,7 @@ describe('CommandPalette', () => {
     // 두 번째 항목(팀 민FC)으로 이동
     expect(pushMock).toHaveBeenCalledWith('/admin/teams/t-1');
 
-    // 아래로는 마지막 항목에서 멈춘다 (3개 항목에 ArrowDown 5회)
+    // 아래로는 마지막 항목에서 멈춘다 (4개 항목에 ArrowDown 5회)
     pushMock.mockClear();
     for (let i = 0; i < 5; i += 1) fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -100,13 +117,13 @@ describe('CommandPalette', () => {
 
   it('does not hijack arrow keys when there are no results', () => {
     searchMock.mockImplementation((q: string) => ({
-      data: q ? { users: [], teams: [], matches: [] } : undefined,
+      data: q ? { users: [], teams: [], tournaments: [], matches: [] } : undefined,
       isFetching: false,
     }));
     render(<CommandPalette open onClose={vi.fn()} />);
     typeAndDebounce('없는검색어');
 
-    const input = screen.getByRole('combobox', { name: '회원·팀·매치 전역 검색' });
+    const input = screen.getByRole('combobox', { name: '회원·팀·대회·매치 전역 검색' });
     const arrowNotPrevented = fireEvent.keyDown(input, { key: 'ArrowDown' });
     // preventDefault가 호출되지 않아야 한다 (fireEvent는 defaultPrevented면 false 반환)
     expect(arrowNotPrevented).toBe(true);

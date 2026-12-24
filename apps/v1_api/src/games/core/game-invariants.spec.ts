@@ -461,17 +461,42 @@ describe('validateGameResultInvariants — assist/foul cross-check (T1-4)', () =
     ).toThrow(expect.objectContaining({ code: 'EVENT_INVALID' }));
   });
 
-  it('rejects a FOUL event with no participant as a shape violation', () => {
-    expect(() =>
-      validateGameResultInvariants({
-        sourceType: V1GameSourceType.TOURNAMENT_FIXTURE,
-        score: { home: 0, away: 0 },
-        sides: twoSides,
-        participants: [],
-        events: [{ type: 'FOUL' as V1GameEventType, sideId: 'side-home', period: 1, clockMs: 500 }],
-        scorerPolicy: 'required',
-        missingScorer: false,
-      }),
-    ).toThrow(expect.objectContaining({ code: 'EVENT_INVALID' }));
+  describe('선수 모름 파울', () => {
+    const player = { id: 'p1', sideId: 'side-home', goals: 0, cards: { yellow: 0, red: 0 } };
+    const foul = { type: V1GameEventType.FOUL, sideId: 'side-home', period: 1, clockMs: 500 };
+    const input = (
+      sourceType: V1GameSourceType,
+      events: Parameters<typeof validateGameResultInvariants>[0]['events'],
+      fouls: number,
+    ) => ({
+      sourceType,
+      score: { home: 0, away: 0 },
+      sides: twoSides,
+      participants: [{ ...player, fouls }],
+      events,
+      scorerPolicy: 'required' as const,
+      missingScorer: false,
+    });
+
+    it.each([V1GameSourceType.TEAM_MATCH, V1GameSourceType.TOURNAMENT_FIXTURE])('%s 결과를 막지 않는다(취소한 파울도)', (sourceType) => {
+      expect(() =>
+        validateGameResultInvariants(input(sourceType, [foul, { ...foul, reversed: true }, { ...foul, participantId: 'p1' }], 1)),
+      ).not.toThrow();
+    });
+
+    it('누구의 개인 파울로도 세지 않는다', () => {
+      expect(() => validateGameResultInvariants(input(V1GameSourceType.TEAM_MATCH, [foul], 1))).toThrow(
+        expect.objectContaining({ code: 'SCORE_EVENT_MISMATCH' }),
+      );
+    });
+
+    it('어느 팀의 파울인지는 있어야 하고, 카드는 여전히 선수가 있어야 한다', () => {
+      const { sideId: _side, ...noSide } = foul;
+      for (const event of [noSide, { ...foul, type: V1GameEventType.CARD, card: 'YELLOW' as const }]) {
+        expect(() => validateGameResultInvariants(input(V1GameSourceType.TEAM_MATCH, [event], 0))).toThrow(
+          expect.objectContaining({ code: 'EVENT_INVALID' }),
+        );
+      }
+    });
   });
 });

@@ -63,9 +63,7 @@ function validateEventShape(event: GameResultEvent): void {
   ) {
     throw new GameContractError('EVENT_INVALID', '카드를 받은 선수와 카드 색을 골라 주세요.');
   }
-  if (event.type === V1GameEventType.FOUL && event.participantId === undefined) {
-    throw new GameContractError('EVENT_INVALID', '파울한 선수를 골라 주세요.');
-  }
+  // 파울은 선수 없이도("선수 모름") 기록할 수 있다 — 팀 파울로만 세고 개인 기록은 남기지 않는다.
   if (
     event.type === V1GameEventType.OWN_GOAL &&
     event.participantId === undefined &&

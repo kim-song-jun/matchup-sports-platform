@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { Activity, Ban, CalendarDays, Check, Clock, EyeOff, Goal, Lock, MapPin, Trophy, User, UserPlus, Users, XCircle, type LucideIcon } from 'lucide-react';
+import { Activity, Ban, CalendarDays, Check, Clock, EyeOff, Goal, Lock, MapPin, Trophy, User, Users, XCircle, type LucideIcon } from 'lucide-react';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { SportGlyph } from '@/components/v1-ui/sport-glyph';
 import { StatusChip } from '@/components/v1-ui/status-chip';
@@ -23,7 +23,6 @@ const FACT_ICON: Record<ChatShareFactIcon, LucideIcon> = {
   place: MapPin,
   sub: Users,
   people: User,
-  guest: UserPlus,
   score: Goal,
   competition: Trophy,
   stat: Activity,

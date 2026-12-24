@@ -23,9 +23,6 @@ const scheduleApiMocks = vi.hoisted(() => ({
   useV1SetMyScheduleAttendance: vi.fn(),
   useV1CancelTeamSchedule: vi.fn(),
   useV1CompleteTeamSchedule: vi.fn(),
-  useV1CreateGuestRecruitment: vi.fn(),
-  useV1UpdateGuestRecruitment: vi.fn(),
-  useV1ApplyGuestRecruitment: vi.fn(),
   useV1CreateTeamSchedule: vi.fn(),
   useV1UpdateTeamSchedule: vi.fn(),
 }));
@@ -166,9 +163,6 @@ beforeEach(() => {
   scheduleApiMocks.useV1SetMyScheduleAttendance.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1CancelTeamSchedule.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1CompleteTeamSchedule.mockReturnValue(idleMutation());
-  scheduleApiMocks.useV1CreateGuestRecruitment.mockReturnValue(idleMutation());
-  scheduleApiMocks.useV1UpdateGuestRecruitment.mockReturnValue(idleMutation());
-  scheduleApiMocks.useV1ApplyGuestRecruitment.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1CreateTeamSchedule.mockReturnValue(idleMutation());
   scheduleApiMocks.useV1UpdateTeamSchedule.mockReturnValue(idleMutation());
 });
@@ -317,18 +311,6 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
         startAt: '2099-01-02T12:00:00.000Z',
         endAt: '2099-01-02T14:00:00.000Z',
         rsvpDeadlineAt: '2099-01-01T12:00:00.000Z',
-        guestRecruitment: {
-          id: 'rec-1',
-          scheduleId: 'sched-1',
-          slots: 2,
-          closesAt: '2099-01-01T09:00:00.000Z',
-          note: null,
-          visibility: 'PUBLIC',
-          state: 'OPEN',
-          version: 0,
-          applicantCount: 0,
-          approvedCount: 0,
-        },
       }),
       isLoading: false,
       isError: false,
@@ -338,7 +320,6 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
     render(page);
 
     expect(screen.getByText('응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.')).toBeInTheDocument();
-    expect(screen.getByText('용병 모집도 마감 3시간 전쯤 팀원에게 자동으로 알려 드려요.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /알림 보내기/ })).not.toBeInTheDocument();
   });
 

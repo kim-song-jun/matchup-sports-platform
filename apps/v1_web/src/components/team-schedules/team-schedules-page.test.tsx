@@ -66,17 +66,6 @@ function buildModel(
       onProxyGoing: () => undefined,
       ...attendeesOverrides,
     },
-    guestRecruitment: {
-      visible: false,
-      slots: 0,
-      applicantCount: 0,
-      approvedCount: 0,
-      closesAtLabel: '',
-      note: null,
-      stateLabel: '',
-      visibilityLabel: '',
-      isOpen: false,
-    },
     manage: {
       visible: true,
       editHref: '/teams/team-1/schedules/schedule-1/edit',
@@ -216,13 +205,9 @@ describe('일정 상세 — 접근 불가', () => {
 });
 
 describe('일정 상세 — 취소 확인 창 (H9 A-3)', () => {
-  function withCancel(cancel: Partial<ScheduleDetailViewModel['cancelModal']>, recruitmentOpen = false) {
+  function withCancel(cancel: Partial<ScheduleDetailViewModel['cancelModal']>) {
     const base = buildModel({});
-    return {
-      ...base,
-      guestRecruitment: { ...base.guestRecruitment, isOpen: recruitmentOpen },
-      cancelModal: { ...base.cancelModal, open: true, ...cancel },
-    };
+    return { ...base, cancelModal: { ...base.cancelModal, open: true, ...cancel } };
   }
 
   it('닫혀 있으면 화면 아래 인라인 패널 없이 운영 관리 버튼만 있다', () => {
@@ -251,28 +236,9 @@ describe('일정 상세 — 취소 확인 창 (H9 A-3)', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it('용병 모집이 열려 있을 때만 함께 닫힌다고 알린다', () => {
-    const view = renderPage(<ScheduleDetailPageView model={withCancel({}, true)} />);
-    expect(screen.getByRole('dialog')).toHaveTextContent('열려 있는 용병 모집도 함께 닫혀요');
-
-    view.rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <ScheduleDetailPageView model={withCancel({}, false)} />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByRole('dialog')).not.toHaveTextContent('용병 모집');
-  });
-
   it('취소하면 누구에게 알림이 가는지 확인 창에 한 줄로 알린다', () => {
-    const view = renderPage(<ScheduleDetailPageView model={withCancel({})} />);
+    renderPage(<ScheduleDetailPageView model={withCancel({})} />);
     expect(screen.getByRole('dialog')).toHaveTextContent('되돌릴 수 없어요. 팀원에게 알림이 가요.');
-
-    view.rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <ScheduleDetailPageView model={withCancel({ noticeLine: '팀원과 승인된 용병에게 알림이 가요.' }, true)} />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByRole('dialog')).toHaveTextContent('함께 닫혀요. 팀원과 승인된 용병에게 알림이 가요.');
   });
 
   it('취소 요청이 실패하면 창을 연 채로 사유를 알린다', () => {
@@ -322,59 +288,6 @@ describe('일정 상세 — 참석명단 요약 (H9 D-1)', () => {
     );
     expect(screen.getByText('아직 정하지 않았어요 · 팀장·매니저가 정해요')).toBeInTheDocument();
     expect(screen.queryByText(/명단에 (있어요|없어요)/)).not.toBeInTheDocument();
-  });
-});
-
-describe('일정 상세 — 용병 모집 열기', () => {
-  function withRecruitment(scheduleActive: boolean, recruitment: Partial<ScheduleDetailViewModel['guestRecruitment']> = {}) {
-    const base = buildModel({});
-    const exists = recruitment.visible ?? false;
-    return {
-      ...base,
-      guestRecruitment: {
-        ...base.guestRecruitment,
-        ...recruitment,
-        manage: {
-          onCreate: () => undefined,
-          onToggleOpen: () => undefined,
-          onEdit: () => undefined,
-          pending: false,
-          exists,
-          scheduleActive,
-          applications: { items: [], loading: false, error: null, onApprove: () => undefined, onReject: () => undefined, pendingApplicationId: null },
-        },
-      },
-    };
-  }
-  const closedRecruitment = { visible: true, slots: 3, applicantCount: 1, approvedCount: 0, stateLabel: '마감', closesAtLabel: '10월 7일 20:00 마감' };
-
-  it('예정된 일정에서만 모집을 열 수 있다', () => {
-    renderPage(<ScheduleDetailPageView model={withRecruitment(true)} />);
-    expect(screen.getByText('아직 용병 모집이 열려 있지 않아요.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '용병 모집 열기' })).toBeInTheDocument();
-  });
-
-  // W2-V4 — 취소된 일정에 "아직 … 열려 있지 않아요"만 남으면 앞으로 열릴 것처럼 읽혔다.
-  it('취소·종료된 일정에 열린 적 없는 모집은 칸째 없다', () => {
-    renderPage(<ScheduleDetailPageView model={withRecruitment(false)} />);
-    expect(screen.queryByText('용병 모집')).not.toBeInTheDocument();
-    expect(screen.queryByText(/아직 용병 모집이/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '용병 모집 열기' })).not.toBeInTheDocument();
-    // 모집이 없으면 보조 영역에는 실제 운영 섹션만 남고 수정 동선이 유지돼요.
-    const management = screen.getByRole('complementary', { name: '모집 및 운영' });
-    expect(within(management).getAllByRole('region')).toHaveLength(1);
-    expect(within(management).getByRole('region', { name: '운영 관리' })).toContainElement(screen.getByRole('link', { name: '일정 수정' }));
-  });
-
-  it('취소된 일정의 모집 기록은 읽기만 남고, 서버가 거절할 수정·마감 버튼은 없다', () => {
-    renderPage(<ScheduleDetailPageView model={withRecruitment(false, closedRecruitment)} />);
-    expect(screen.getByText('용병 모집')).toBeInTheDocument();
-    expect(screen.getByText(/1\/3명 신청 · 승인 0명 · 마감/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '모집 정보 수정' })).not.toBeInTheDocument();
-
-    cleanup();
-    renderPage(<ScheduleDetailPageView model={withRecruitment(true, closedRecruitment)} />);
-    expect(screen.getByRole('button', { name: '모집 정보 수정' })).toBeInTheDocument();
   });
 });
 

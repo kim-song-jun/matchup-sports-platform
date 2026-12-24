@@ -166,14 +166,12 @@ function apiError(statusCode: number, code: string, message: string, details?: u
 describe('team-schedules view-model — 서버가 영어로 보낸 거절을 한국어 안내로', () => {
   it.each([
     ['SCHEDULE_CAPACITY_BELOW_GOING_COUNT', 409, { capacity: 3, goingCount: 5 }, '이미 참석을 확정한 5명보다 정원을 적게 줄일 수 없어요.'],
-    ['GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT', 409, { slots: 1, approvedCount: 2 }, '이미 승인한 용병 2명보다 모집 인원을 적게 줄일 수 없어요.'],
   ])('%s 는 details 의 인원을 넣은 한국어 문구가 된다', (code, status, details, expected) => {
     expect(mapScheduleErrorMessage(apiError(status, code, 'English server message', details), '실패했어요')).toBe(expected);
   });
 
   it.each([
     ['SCHEDULE_CAPACITY_BELOW_GOING_COUNT', '이미 참석을 확정한 인원보다 정원을 적게 줄일 수 없어요.'],
-    ['GUEST_RECRUITMENT_SLOTS_BELOW_APPROVED_COUNT', '이미 승인한 용병 수보다 모집 인원을 적게 줄일 수 없어요.'],
   ])('%s 는 details 가 없어도 영어 서버 문장을 내지 않는다', (code, expected) => {
     expect(mapScheduleErrorMessage(apiError(409, code, 'English server message'), '실패했어요')).toBe(expected);
   });
@@ -333,9 +331,9 @@ describe('scheduleAutoReminderNotice — 운영 관리 카드의 자동 알림 �
   const NOW = Date.parse('2026-12-20T03:00:00.000Z');
   const HOUR = 60 * 60 * 1000;
   const at = (hours: number) => new Date(NOW + hours * HOUR).toISOString();
-  const none = { rsvpDeadlineAt: null, guestRecruitment: null };
+  const none = { rsvpDeadlineAt: null };
 
-  it('마감도 용병 모집도 없으면 말할 게 없다', () => {
+  it('마감이 없으면 말할 게 없다', () => {
     expect(scheduleAutoReminderNotice(none, NOW)).toEqual([]);
   });
 
@@ -358,23 +356,6 @@ describe('scheduleAutoReminderNotice — 운영 관리 카드의 자동 알림 �
     expect(scheduleAutoReminderNotice({ ...none, rsvpDeadlineAt: at(-1) }, NOW)).toEqual([]);
   });
 
-  it('열린 용병 모집만 다룬다 — 마감이 멀면 예약, 3시간 안이면 예약 없음, 닫힘·가득 참·지난 마감은 침묵', () => {
-    const recruitment = (state: 'OPEN' | 'CLOSED' | 'FILLED', hours: number) => ({ rsvpDeadlineAt: null, guestRecruitment: { state, closesAt: at(hours) } });
-    expect(scheduleAutoReminderNotice(recruitment('OPEN', 30), NOW)).toEqual(['용병 모집도 마감 3시간 전쯤 팀원에게 자동으로 알려 드려요.']);
-    expect(scheduleAutoReminderNotice(recruitment('OPEN', 1), NOW)).toEqual(['용병 모집 마감이 3시간 안이라 더 보낼 자동 알림은 없어요.']);
-    expect(scheduleAutoReminderNotice(recruitment('CLOSED', 30), NOW)).toEqual([]);
-    expect(scheduleAutoReminderNotice(recruitment('FILLED', 30), NOW)).toEqual([]);
-    expect(scheduleAutoReminderNotice(recruitment('OPEN', -2), NOW)).toEqual([]);
-  });
-
-  it('투표 마감과 용병 모집이 함께 있으면 두 줄을 이 순서로 낸다', () => {
-    expect(
-      scheduleAutoReminderNotice({ rsvpDeadlineAt: at(24), guestRecruitment: { state: 'OPEN', closesAt: at(48) } }, NOW),
-    ).toEqual([
-      '응답하지 않은 팀원에게는 투표 마감 3시간 전쯤 자동으로 알림이 가요.',
-      '용병 모집도 마감 3시간 전쯤 팀원에게 자동으로 알려 드려요.',
-    ]);
-  });
 });
 
 describe('team-schedules view-model — KST 날짜 기준 (브라우저 시간대 무관)', () => {
@@ -487,14 +468,10 @@ describe('scheduleOpponentTeamName — 일정을 가진 팀 기준의 상대 (W3
 });
 
 describe('scheduleCancelNoticeLine — 서버 취소 알림 수신자와 같은 말', () => {
-  it('전체 공개 일정에 승인된 용병이 있으면 용병도 알림을 받는다고 말한다', () => {
-    expect(scheduleCancelNoticeLine('PUBLIC', 2)).toBe('팀원과 승인된 용병에게 알림이 가요.');
-  });
-
-  it('승인된 용병이 없거나, 공개가 아닌 일정이면 용병을 말하지 않는다 — 비공개 일정 용병에겐 서버도 보내지 않는다', () => {
-    expect(scheduleCancelNoticeLine('PUBLIC', 0)).toBe('팀원에게 알림이 가요.');
-    expect(scheduleCancelNoticeLine('TEAM', 3)).toBe('팀원에게 알림이 가요.');
-    expect(scheduleCancelNoticeLine('MEMBERS', 3)).toBe('팀원에게 알림이 가요.');
+  it('비공개 일정은 팀장·매니저, 그 밖은 팀원에게 알린다고 말한다', () => {
+    expect(scheduleCancelNoticeLine('PRIVATE')).toBe('팀장·매니저에게 알림이 가요.');
+    expect(scheduleCancelNoticeLine('PUBLIC')).toBe('팀원에게 알림이 가요.');
+    expect(scheduleCancelNoticeLine('TEAM')).toBe('팀원에게 알림이 가요.');
   });
 });
 

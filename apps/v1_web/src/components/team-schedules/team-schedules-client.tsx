@@ -2,12 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  useV1ApplyGuestRecruitment,
   useV1CancelTeamSchedule,
   useV1CompleteTeamSchedule,
-  useV1CreateGuestRecruitment,
   useV1CreateTeamSchedule,
   useV1MyScheduleInfinite,
   useV1SetMyScheduleAttendance,
@@ -17,17 +15,11 @@ import {
   useV1TeamMatchLineup,
   useV1TeamSchedule,
   useV1TeamSchedules,
-  useV1UpdateGuestRecruitment,
   useV1UpdateTeamSchedule,
 } from '@/hooks/use-v1-api';
 import { useV1AuthMe } from '@/hooks/use-v1-app-shell';
-// guest-recruitment applications 목록·승인/거절 전용 훅은 아직 hooks/use-v1-api.ts에 없다(이
-// 배치의 ownedFiles가 그 파일을 포함하지 않아 새 훅을 그쪽에 추가할 수 없음) — 같은 파일이
-// 이미 쓰는 저수준 클라이언트(v1Get/v1Patch)를 이 컴포넌트 안에서 직접 useQuery/useMutation과
-// 조합해 동일한 패턴(성공 시 teamSchedule invalidate)을 재현한다.
-import { getV1ApiBaseUrl, v1Get, v1Patch } from '@/lib/api-client';
+import { getV1ApiBaseUrl } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
-import { randomUuid } from '@/lib/uuid';
 import { extractErrorCode } from '@/lib/error-message';
 import { isHiddenFromViewerError } from '@/lib/access-denied-error';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
@@ -41,11 +33,7 @@ import { usePublicMatch } from '@/components/public-game-records/use-public-game
 import { teamGameDetailHref } from '@/lib/team-game-links';
 import type {
   V1CreateScheduleDto,
-  V1GuestApplicationListItem,
-  V1GuestRecruitmentVisibility,
   V1MyScheduleItem,
-  V1ReviewGuestApplicationDto,
-  V1ReviewGuestApplicationResult,
   V1TeamScheduleDetail,
   V1UpdateScheduleDto,
 } from '@/types/api';
@@ -73,7 +61,6 @@ import {
   buildScheduleCalendarMonth,
   dateKeyOf,
   kstMonthStart,
-  guestRecruitmentStateLabel,
   isDeadlinePassed,
   isScheduleManagerRole,
   isScheduleMemberRole,
@@ -82,7 +69,6 @@ import {
   mapScheduleErrorMessageUnlessGated,
   scheduleDraftTimesFromDateParam,
   scheduleFieldErrorFromServer,
-  slotsBelowApprovedMessage,
   validateScheduleDraft,
   myScheduleStateDisplay,
   scheduleAutoReminderNotice,
@@ -100,34 +86,6 @@ import {
   toScheduleListItemModel,
 } from './team-schedules.view-model';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
-
-const GUEST_APPLICATION_STATE_LABELS: Record<string, string> = {
-  PENDING: '대기 중',
-  APPROVED: '승인됨',
-  REJECTED: '거절됨',
-  WITHDRAWN: '취소됨',
-};
-
-const GUEST_RECRUITMENT_VISIBILITY_LABELS: Record<V1GuestRecruitmentVisibility, string> = {
-  PUBLIC: '전체 공개',
-  MEMBERS: '팀원 전용',
-};
-
-// team-schedules.view-model.ts의 mapScheduleErrorMessage/SCHEDULE_ERROR_MESSAGES는 이 배치의
-// ownedFiles 밖이라 새 도메인 코드를 그쪽에 등록할 수 없다 — 등록하지 않으면 서버가 던진 영문
-// message가 그대로 화면에 새어(에러 어조 규칙 위반) 나가므로, 신청 승인/거절 전용 코드 3개만
-// 이 파일 안에서 얹어 감싼다(다른 모든 코드는 그대로 mapScheduleErrorMessage에 위임).
-const GUEST_APPLICATION_REVIEW_ERROR_MESSAGES: Record<string, string> = {
-  GUEST_APPLICATION_NOT_FOUND: '신청 정보를 찾을 수 없어요.',
-  GUEST_APPLICATION_NOT_PENDING: '이미 처리된 신청이에요. 새로고침 후 다시 확인해 주세요.',
-  GUEST_RECRUITMENT_FULL: '모집 인원이 이미 다 찼어요.',
-};
-
-function mapReviewApplicationErrorMessage(err: unknown, fallback: string): string | null {
-  const code = extractErrorCode(err);
-  if (code && GUEST_APPLICATION_REVIEW_ERROR_MESSAGES[code]) return GUEST_APPLICATION_REVIEW_ERROR_MESSAGES[code];
-  return mapScheduleErrorMessageUnlessGated(err, fallback);
-}
 
 // ── 목록 ──────────────────────────────────────────────────────────────────────
 
@@ -262,33 +220,12 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
   const setAttendance = useV1SetMyScheduleAttendance(teamId, scheduleId);
   const cancelSchedule = useV1CancelTeamSchedule(teamId, scheduleId);
   const completeSchedule = useV1CompleteTeamSchedule(teamId, scheduleId);
-  const createRecruitment = useV1CreateGuestRecruitment(teamId, scheduleId);
-  const updateRecruitment = useV1UpdateGuestRecruitment(teamId, scheduleId);
-  const applyRecruitment = useV1ApplyGuestRecruitment(teamId, scheduleId);
-
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
-
-  const [recruitmentEditOpen, setRecruitmentEditOpen] = useState(false);
-  const [recruitmentSlots, setRecruitmentSlots] = useState('1');
-  const [recruitmentClosesAt, setRecruitmentClosesAt] = useState('');
-  const [recruitmentNote, setRecruitmentNote] = useState('');
-  const [recruitmentVisibility, setRecruitmentVisibility] = useState<V1GuestRecruitmentVisibility>('PUBLIC');
-  const [recruitmentEditError, setRecruitmentEditError] = useState<string | null>(null);
-  const [recruitmentRechecking, setRecruitmentRechecking] = useState(false);
-
-  const [applicantName, setApplicantName] = useState('');
-  const [applicantNote, setApplicantNote] = useState('');
-  const [applicationError, setApplicationError] = useState<string | null>(null);
-  const [applicationSuccess, setApplicationSuccess] = useState<string | null>(null);
-  const [applicationSubmitted, setApplicationSubmitted] = useState(false);
-
-  const [applicationActionError, setApplicationActionError] = useState<string | null>(null);
-  const [pendingApplicationId, setPendingApplicationId] = useState<string | null>(null);
 
   const schedule = detail.data;
   // 데스크톱 뒤로가기(AppBackLink)의 fallback — 들어온 화면이 없을 때만 쓴다.
@@ -302,43 +239,6 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       : '';
   // 명단 조회(GET /team-matches/:id/lineup)는 팀장·매니저만 된다 — 멤버는 부르지 않는다(403).
   const friendlyLineup = useV1TeamMatchLineup(friendlyTeamMatchId, { enabled: canManage });
-
-  // 신청자 목록 + 승인/거절 — Task 12(guest-recruitment)에 없던 lane. 전용 훅이 아직
-  // hooks/use-v1-api.ts에 없어(이 배치의 ownedFiles 밖) 같은 저수준 클라이언트를 여기서
-  // 직접 조합한다. manager+만, 그리고 모집이 실제로 열려 있을 때만 불러온다.
-  const guestApplicationsQueryKey = ['v1', 'guest-recruitment-applications', teamId, scheduleId] as const;
-  const guestApplicationsQuery = useQuery({
-    queryKey: guestApplicationsQueryKey,
-    queryFn: () =>
-      v1Get<{ items: V1GuestApplicationListItem[] }>(`/teams/${teamId}/schedules/${scheduleId}/guest-recruitment/applications`),
-    enabled: canManage && Boolean(schedule?.guestRecruitment),
-  });
-  const reviewApplication = useMutation({
-    mutationFn: ({ applicationId, state }: { applicationId: string; state: 'approved' | 'rejected' }) =>
-      v1Patch<V1ReviewGuestApplicationResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/guest-recruitment/applications/${applicationId}`,
-        { state } satisfies V1ReviewGuestApplicationDto,
-        { headers: { 'Idempotency-Key': randomUuid() } },
-      ),
-    onSuccess: () => {
-      // 승인은 recruitment.approvedCount/state(FILLED 도달 여부)도 함께 바꾸므로 둘 다 갱신한다.
-      void queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) });
-      void queryClient.invalidateQueries({ queryKey: guestApplicationsQueryKey });
-    },
-  });
-
-  function onReviewApplication(applicationId: string, state: 'approved' | 'rejected') {
-    setApplicationActionError(null);
-    setPendingApplicationId(applicationId);
-    reviewApplication.mutate(
-      { applicationId, state },
-      {
-        onSettled: () => setPendingApplicationId(null),
-        onError: (err) =>
-          setApplicationActionError(mapReviewApplicationErrorMessage(err, state === 'approved' ? '승인하지 못했어요.' : '거절하지 못했어요.')),
-      },
-    );
-  }
 
   /** 게이트 오류면 null — 호출부는 오류 상태를 세우지 않는다. */
   function reportPossibleConflict(err: unknown, fallback: string): string | null {
@@ -387,89 +287,6 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     );
   }
 
-  function onCreateRecruitment() {
-    if (!schedule) return;
-    const closesAt = schedule.rsvpDeadlineAt ?? schedule.startAt;
-    // 용병 모집은 정의상 팀 밖 사람을 구하는 기능이다 — visibility를 생략하면 서버가
-    // MEMBERS로 기본값을 매겨, 신청 폼을 볼 수 있는 유일한 대상(비멤버)에게 영원히 보이지
-    // 않는 모집이 만들어진다(신규 결함). 새로 여는 모집은 항상 PUBLIC으로 시작하고,
-    // 필요하면 아래 "모집 정보 수정" 패널에서 팀원 전용으로 바꿀 수 있다.
-    createRecruitment.mutate(
-      { slots: 1, closesAt, visibility: 'PUBLIC' },
-      { onError: (err) => reportBannerError(err, '용병 모집을 열지 못했어요.') },
-    );
-  }
-
-  function onToggleRecruitmentOpen() {
-    const recruitment = schedule?.guestRecruitment;
-    if (!recruitment) return;
-    updateRecruitment.mutate(
-      { expectedVersion: recruitment.version, state: recruitment.state === 'OPEN' ? 'closed' : 'open' },
-      { onError: (err) => reportBannerError(err, '모집 상태를 바꾸지 못했어요.') },
-    );
-  }
-
-  function onOpenRecruitmentEdit() {
-    const recruitment = schedule?.guestRecruitment;
-    if (!recruitment) return;
-    setRecruitmentSlots(String(recruitment.slots));
-    setRecruitmentClosesAt(isoToKstDatetimeLocal(recruitment.closesAt));
-    setRecruitmentNote(recruitment.note ?? '');
-    setRecruitmentVisibility(recruitment.visibility);
-    setRecruitmentEditError(null);
-    setRecruitmentEditOpen(true);
-  }
-
-  function onSaveRecruitmentEdit() {
-    const recruitment = schedule?.guestRecruitment;
-    if (!recruitment) return;
-    const closesAtIso = kstDatetimeLocalToIso(recruitmentClosesAt);
-    const slotsNum = Number(recruitmentSlots);
-    if (!closesAtIso || !Number.isFinite(slotsNum) || slotsNum < 1) {
-      setRecruitmentEditError('모집 인원과 마감 시각을 다시 확인해 주세요.');
-      return;
-    }
-    if (slotsNum < recruitment.approvedCount) {
-      // 화면의 승인 수는 낡았을 수 있다 — 막기 전에 최신 값으로 다시 확인한다.
-      setRecruitmentEditError(null);
-      setRecruitmentRechecking(true);
-      void detail.refetch().then((fresh) => {
-        setRecruitmentRechecking(false);
-        const approvedCount = fresh.data?.guestRecruitment?.approvedCount ?? recruitment.approvedCount;
-        if (slotsNum < approvedCount) setRecruitmentEditError(slotsBelowApprovedMessage(approvedCount));
-        else saveRecruitmentEdit(recruitment.version, slotsNum, closesAtIso);
-      });
-      return;
-    }
-    saveRecruitmentEdit(recruitment.version, slotsNum, closesAtIso);
-  }
-
-  function saveRecruitmentEdit(expectedVersion: number, slots: number, closesAt: string) {
-    setRecruitmentEditError(null);
-    updateRecruitment.mutate(
-      { expectedVersion, slots, closesAt, note: recruitmentNote.trim() || undefined, visibility: recruitmentVisibility },
-      {
-        onSuccess: () => setRecruitmentEditOpen(false),
-        onError: (err) => setRecruitmentEditError(reportPossibleConflict(err, '모집 정보를 저장하지 못했어요.')),
-      },
-    );
-  }
-
-  function onApplyRecruitment() {
-    setApplicationError(null);
-    applyRecruitment.mutate(
-      { displayName: applicantName.trim(), note: applicantNote.trim() || undefined },
-      {
-        onSuccess: (result) => {
-          setApplicationSubmitted(true);
-          setApplicationSuccess(result.alreadyApplied ? '이미 신청했어요.' : '용병으로 신청했어요.');
-        },
-        onError: (err) => setApplicationError(mapScheduleErrorMessageUnlessGated(err, '신청하지 못했어요.')),
-      },
-    );
-  }
-
-  const recruitment = schedule?.guestRecruitment ?? null;
   const rsvpDeadlinePassed = isDeadlinePassed(schedule?.rsvpDeadlineAt ?? null);
   // 본인 응답과 대리 표시가 **같은 제약**을 따르도록 판정을 한 곳에서 만든다 —
   // 마감이 지났거나 일정이 SCHEDULED 가 아니면 대리로도 바꿀 수 없다. 둘이 갈리면
@@ -490,7 +307,6 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       },
     );
   }
-  const recruitmentDeadlinePassed = isDeadlinePassed(recruitment?.closesAt ?? null);
 
   const history: ScheduleDetailViewModel['history'] = [];
   if (schedule?.state === 'CANCELLED') {
@@ -597,74 +413,6 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       proxyError: proxyError,
       onProxyGoing: onProxyGoing,
     },
-    guestRecruitment: {
-      visible: Boolean(recruitment),
-      slots: recruitment?.slots ?? 0,
-      applicantCount: recruitment?.applicantCount ?? 0,
-      approvedCount: recruitment?.approvedCount ?? 0,
-      closesAtLabel: recruitment ? `${formatTournamentDateTimeLong(recruitment.closesAt)} 마감` : '',
-      note: recruitment?.note ?? null,
-      stateLabel: recruitment ? guestRecruitmentStateLabel(recruitment.state) : '',
-      visibilityLabel: recruitment ? GUEST_RECRUITMENT_VISIBILITY_LABELS[recruitment.visibility] : '',
-      isOpen: recruitment?.state === 'OPEN',
-      manage: canManage
-        ? {
-            onCreate: onCreateRecruitment,
-            onToggleOpen: onToggleRecruitmentOpen,
-            onEdit: onOpenRecruitmentEdit,
-            pending: createRecruitment.isPending || updateRecruitment.isPending,
-            exists: Boolean(recruitment),
-            scheduleActive: schedule?.state === 'SCHEDULED',
-            editPanel: recruitmentEditOpen
-              ? {
-                  open: true,
-                  slots: recruitmentSlots,
-                  closesAt: recruitmentClosesAt,
-                  note: recruitmentNote,
-                  visibility: recruitmentVisibility,
-                  onSlotsChange: setRecruitmentSlots,
-                  onClosesAtChange: setRecruitmentClosesAt,
-                  onNoteChange: setRecruitmentNote,
-                  onVisibilityChange: setRecruitmentVisibility,
-                  onSave: onSaveRecruitmentEdit,
-                  onDismiss: () => setRecruitmentEditOpen(false),
-                  pending: updateRecruitment.isPending || recruitmentRechecking,
-                  error: recruitmentEditError,
-                }
-              : undefined,
-            applications: {
-              items: (guestApplicationsQuery.data?.items ?? []).map((item) => ({
-                applicationId: item.applicationId,
-                displayName: item.displayName,
-                note: item.note,
-                state: item.state,
-                stateLabel: GUEST_APPLICATION_STATE_LABELS[item.state] ?? item.state,
-              })),
-              loading: guestApplicationsQuery.isLoading,
-              error: guestApplicationsQuery.isError
-                ? mapScheduleErrorMessage(guestApplicationsQuery.error, '신청자 목록을 불러오지 못했어요.')
-                : applicationActionError,
-              onApprove: (applicationId: string) => onReviewApplication(applicationId, 'approved'),
-              onReject: (applicationId: string) => onReviewApplication(applicationId, 'rejected'),
-              pendingApplicationId,
-            },
-          }
-        : undefined,
-      applicationForm:
-        !canRsvp && recruitment && recruitment.state === 'OPEN' && !recruitmentDeadlinePassed
-          ? {
-              displayName: applicantName,
-              note: applicantNote,
-              onDisplayNameChange: setApplicantName,
-              onNoteChange: setApplicantNote,
-              onSubmit: onApplyRecruitment,
-              submitting: applyRecruitment.isPending,
-              error: applicationError,
-              successMessage: applicationSuccess,
-              visible: !applicationSubmitted,
-            }
-          : undefined,
-    },
     manage: {
       visible: canManage && schedule?.state === 'SCHEDULED',
       editHref: `/teams/${teamId}/schedules/${scheduleId}/edit`,
@@ -686,12 +434,11 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       completePending: completeSchedule.isPending,
       autoReminderNotice: scheduleAutoReminderNotice({
         rsvpDeadlineAt: schedule?.rsvpDeadlineAt ?? null,
-        guestRecruitment: recruitment ? { state: recruitment.state, closesAt: recruitment.closesAt } : null,
       }),
     },
     cancelModal: {
       open: cancelOpen,
-      noticeLine: schedule ? scheduleCancelNoticeLine(schedule.visibility, recruitment?.approvedCount ?? 0) : '',
+      noticeLine: schedule ? scheduleCancelNoticeLine(schedule.visibility) : '',
       reason: cancelReason,
       onReasonChange: setCancelReason,
       onConfirm: onCancelConfirm,

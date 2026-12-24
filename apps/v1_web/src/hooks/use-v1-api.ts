@@ -157,9 +157,6 @@ import type {
   V1CompleteScheduleResult,
   V1SetScheduleAttendanceDto,
   V1SetScheduleAttendanceResult,
-  V1CreateGuestRecruitmentDto,
-  V1UpdateGuestRecruitmentDto,
-  V1GuestRecruitmentMutationResult,
   V1CreateGuestApplicationDto,
   V1GuestApplicationResult,
   V1MySchedulePage,
@@ -1726,45 +1723,6 @@ export function useV1SetScheduleAttendanceOnBehalf(teamId: string, scheduleId: s
         idempotencyInit(),
       ),
     onSuccess: () => invalidateScheduleAttendanceQueries(queryClient, teamId, scheduleId),
-  });
-}
-
-export function useV1CreateGuestRecruitment(teamId: string, scheduleId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateGuestRecruitmentDto) =>
-      v1Post<V1GuestRecruitmentMutationResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/guest-recruitment`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) }),
-  });
-}
-
-export function useV1UpdateGuestRecruitment(teamId: string, scheduleId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1UpdateGuestRecruitmentDto) =>
-      v1Patch<V1GuestRecruitmentMutationResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/guest-recruitment`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) }),
-  });
-}
-
-export function useV1ApplyGuestRecruitment(teamId: string, scheduleId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: V1CreateGuestApplicationDto) =>
-      v1Post<V1GuestApplicationResult>(
-        `/teams/${teamId}/schedules/${scheduleId}/guest-recruitment/applications`,
-        body,
-        idempotencyInit(),
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: v1Keys.teamSchedule(teamId, scheduleId) }),
   });
 }
 

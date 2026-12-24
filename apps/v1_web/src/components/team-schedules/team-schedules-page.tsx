@@ -258,9 +258,9 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
     return <PageSkeleton variant="detail" />;
   }
 
-  const { attendance, guestRecruitment, manage } = model;
+  const { attendance, manage } = model;
   const hasAttendanceDetails = Boolean(model.roster) || model.attendees.visible || model.history.length > 0;
-  const hasManagementDetails = showsGuestRecruitment(guestRecruitment) || manage.visible;
+  const hasManagementDetails = manage.visible;
 
   return (
     <>
@@ -416,10 +416,7 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
               </div>
             ) : null}
             {hasManagementDetails ? (
-              <aside ref={managementRef} tabIndex={-1} aria-label="모집 및 운영" className={detailStyles.aside}>
-                {showsGuestRecruitment(guestRecruitment) ? (
-                  <Card style={{ padding: 'var(--spacing-4)' }}><GuestRecruitmentSection model={guestRecruitment} /></Card>
-                ) : null}
+              <aside ref={managementRef} tabIndex={-1} aria-label="운영" className={detailStyles.aside}>
                 {manage.visible ? (
                   <section aria-labelledby={`${detailId}-manage`}>
                     <Card style={{ padding: 'var(--spacing-4)' }}>
@@ -469,7 +466,7 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
           </div>
         ) : null}
 
-        <ScheduleCancelConfirm model={model.cancelModal} recruitmentOpen={guestRecruitment.isOpen} />
+        <ScheduleCancelConfirm model={model.cancelModal} />
       </div>
     </>
   );
@@ -520,20 +517,13 @@ function ScheduleRosterSummary({ model }: { model: NonNullable<ScheduleDetailVie
 /** 서버 CancelScheduleDto 의 cancelReason @MaxLength(500) 과 같다. */
 const CANCEL_REASON_MAX_LENGTH = 500;
 
-function ScheduleCancelConfirm({
-  model,
-  recruitmentOpen,
-}: {
-  model: ScheduleDetailViewModel['cancelModal'];
-  recruitmentOpen: boolean;
-}) {
+function ScheduleCancelConfirm({ model }: { model: ScheduleDetailViewModel['cancelModal'] }) {
   return (
     <ConfirmModal
       open={model.open}
       title="일정을 취소할까요?"
       message={[
         '취소하면 이 일정은 "취소됨"으로 바뀌고 되돌릴 수 없어요.',
-        recruitmentOpen ? '열려 있는 용병 모집도 함께 닫혀요.' : '',
         model.noticeLine,
       ]
         .filter(Boolean)
@@ -606,7 +596,7 @@ function ScheduleAttendeeSection({ model, friendlyMatch, onJumpToManagement }: {
         {onJumpToManagement ? (
           <div className="tm-show-desktop">
             <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" onClick={onJumpToManagement}>
-              모집·운영으로 바로가기
+              운영으로 바로가기
             </button>
           </div>
         ) : null}
@@ -660,244 +650,6 @@ function ScheduleAttendeeSection({ model, friendlyMatch, onJumpToManagement }: {
         </ul>
       )}
     </section>
-  );
-}
-
-/**
- * 취소·종료된 일정은 모집을 열 수도 고칠 수도 없다 — 열린 적 없는 모집을 "아직"이라 말하지 않고 칸을 없앤다(W2-V4).
- * 부모가 구분선 칸을 만들기 전에 판정해야 빈 칸이 남지 않는다.
- */
-function showsGuestRecruitment(model: ScheduleDetailViewModel['guestRecruitment']): boolean {
-  return model.visible || Boolean(model.manage?.scheduleActive);
-}
-
-function GuestRecruitmentSection({ model }: { model: ScheduleDetailViewModel['guestRecruitment'] }) {
-  const headingId = useId();
-  const scheduleActive = model.manage?.scheduleActive ?? false;
-  const noteLimitError = scheduleTextLimitMessage('안내 메모는', model.manage?.editPanel?.note ?? '', GUEST_RECRUITMENT_NOTE_MAX_LENGTH);
-  const applicantNameLimitError = scheduleTextLimitMessage('표시 이름은', model.applicationForm?.displayName ?? '', GUEST_APPLICANT_NAME_MAX_LENGTH);
-  const applicantNoteLimitError = scheduleTextLimitMessage('메모는', model.applicationForm?.note ?? '', GUEST_APPLICANT_NOTE_MAX_LENGTH);
-
-  return (
-    <section aria-labelledby={headingId}>
-      <div className={detailStyles.sectionHeading}><SectionTitle id={headingId} title="용병 모집" compact /></div>
-      {model.visible ? (
-        <>
-          <div className="tm-text-body">
-            {model.applicantCount}/{model.slots}명 신청 · 승인 {model.approvedCount}명 · {model.stateLabel}
-            {model.visibilityLabel ? (
-              <span className={`tm-badge ${model.visibilityLabel === '전체 공개' ? 'tm-badge-blue' : 'tm-badge-grey'}`} style={{ marginLeft: 6 }}>
-                {model.visibilityLabel}
-              </span>
-            ) : null}
-          </div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>{model.closesAtLabel}</div>
-          {model.note ? <div className="tm-text-caption" style={{ marginTop: 4 }}>{model.note}</div> : null}
-        </>
-      ) : (
-        <div className="tm-text-caption">아직 용병 모집이 열려 있지 않아요.</div>
-      )}
-
-      {model.manage && scheduleActive ? (
-        <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-          {!model.manage.exists ? (
-            <button type="button" className="tm-btn tm-btn-sm tm-btn-primary" disabled={model.manage.pending} onClick={model.manage.onCreate}>
-              용병 모집 열기
-            </button>
-          ) : (
-            <>
-              <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" disabled={model.manage.pending} onClick={model.manage.onEdit}>
-                모집 정보 수정
-              </button>
-              {model.isOpen ? (
-                <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" disabled={model.manage.pending} onClick={model.manage.onToggleOpen}>
-                  모집 마감
-                </button>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {model.manage?.editPanel?.open ? (
-        <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-          <TextField
-            label="모집 인원"
-            type="number"
-            min={1}
-            value={model.manage.editPanel.slots}
-            onChange={(e) => model.manage?.editPanel?.onSlotsChange(e.target.value)}
-            disabled={model.manage.editPanel.pending}
-          />
-          <TextField
-            label="마감 시각"
-            type="datetime-local"
-            value={model.manage.editPanel.closesAt}
-            onChange={(e) => model.manage?.editPanel?.onClosesAtChange(e.target.value)}
-            disabled={model.manage.editPanel.pending}
-          />
-          <TextField
-            label="안내 메모"
-            optional
-            multiline
-            rows={2}
-            value={model.manage.editPanel.note}
-            error={noteLimitError}
-            onChange={(e) => model.manage?.editPanel?.onNoteChange(e.target.value)}
-            disabled={model.manage.editPanel.pending}
-          />
-          <div style={{ marginTop: 8 }}>
-            <div className="tm-text-label" style={{ marginBottom: 8, color: 'var(--text-muted)' }}>공개 범위</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {(
-                [
-                  { value: 'PUBLIC' as const, label: '전체 공개' },
-                  { value: 'MEMBERS' as const, label: '팀원 전용' },
-                ]
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={model.manage?.editPanel?.visibility === option.value}
-                  className={`tm-chip ${model.manage?.editPanel?.visibility === option.value ? 'tm-chip-active' : ''}`}
-                  disabled={model.manage?.editPanel?.pending}
-                  onClick={() => model.manage?.editPanel?.onVisibilityChange(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            {model.manage.editPanel.visibility === 'MEMBERS' ? (
-              <div className="tm-text-caption" style={{ marginTop: 6 }}>
-                팀원 전용으로 두면 팀 밖의 사람은 이 모집을 보거나 신청할 수 없어요.
-              </div>
-            ) : null}
-          </div>
-          {model.manage.editPanel.error ? <div style={{ marginTop: 8 }}><AlertBanner tone="error" message={model.manage.editPanel.error} /></div> : null}
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={model.manage.editPanel.onDismiss} disabled={model.manage.editPanel.pending}>
-              닫기
-            </button>
-            <button type="button" className="tm-btn tm-btn-sm tm-btn-primary" onClick={model.manage.editPanel.onSave} disabled={model.manage.editPanel.pending || Boolean(noteLimitError)}>
-              {model.manage.editPanel.pending ? '저장하는 중…' : '저장'}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {model.manage?.exists ? <GuestApplicantList model={model.manage.applications} /> : null}
-
-      {model.applicationForm ? (
-        <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-          {/* successMessage는 visible(=아직 미신청) 게이트 밖에 둔다 — 신청 성공 직후
-              visible이 false로 바뀌어도 "신청했어요" 확인 메시지는 계속 보여야 한다. */}
-          {model.applicationForm.successMessage ? (
-            <div style={{ marginBottom: 8 }}>
-              <AlertBanner tone="info" message={model.applicationForm.successMessage} />
-            </div>
-          ) : null}
-          {model.applicationForm.visible ? (
-            <>
-              <div className="tm-text-caption" style={{ marginBottom: 8 }}>용병으로 신청하기</div>
-              <TextField
-                label="표시 이름"
-                value={model.applicationForm.displayName}
-                error={applicantNameLimitError}
-                onChange={(e) => model.applicationForm?.onDisplayNameChange(e.target.value)}
-                disabled={model.applicationForm.submitting}
-              />
-              <TextField
-                label="메모"
-                optional
-                multiline
-                rows={2}
-                value={model.applicationForm.note}
-                error={applicantNoteLimitError}
-                onChange={(e) => model.applicationForm?.onNoteChange(e.target.value)}
-                disabled={model.applicationForm.submitting}
-              />
-              {model.applicationForm.error ? (
-                <div style={{ marginTop: 8 }}><AlertBanner tone="error" message={model.applicationForm.error} /></div>
-              ) : null}
-              <button
-                type="button"
-                className="tm-btn tm-btn-sm tm-btn-primary"
-                style={{ marginTop: 8 }}
-                disabled={model.applicationForm.submitting || model.applicationForm.displayName.trim().length === 0 || Boolean(applicantNameLimitError || applicantNoteLimitError)}
-                onClick={model.applicationForm.onSubmit}
-              >
-                {model.applicationForm.submitting ? '신청하는 중…' : '신청하기'}
-              </button>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-const GUEST_APPLICATION_STATE_BADGE_CLASS: Record<string, string> = {
-  PENDING: 'tm-badge-orange',
-  APPROVED: 'tm-badge-green',
-  REJECTED: 'tm-badge-grey',
-  WITHDRAWN: 'tm-badge-grey',
-};
-
-/** manager+ 전용 신청자 목록 — 승인/거절 버튼이 여기 없어서 신청이 영구 PENDING으로 남던
- * 결함(승인 API 자체가 없었음)의 화면쪽 절반. PENDING 행에만 승인/거절 버튼을 보여준다. */
-function GuestApplicantList({ model }: { model: NonNullable<ScheduleDetailViewModel['guestRecruitment']['manage']>['applications'] }) {
-  return (
-    <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-      <div className="tm-text-label" style={{ marginBottom: 8 }}>신청자 목록</div>
-      {model.error ? <div style={{ marginBottom: 8 }}><AlertBanner tone="error" message={model.error} /></div> : null}
-      {model.loading ? (
-        <div className="tm-text-caption">불러오는 중…</div>
-      ) : model.items.length === 0 ? (
-        <div className="tm-text-caption">아직 신청자가 없어요.</div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {model.items.map((item) => {
-            const pending = model.pendingApplicationId === item.applicationId;
-            return (
-              <div
-                key={item.applicationId}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', flexWrap: 'wrap' }}
-              >
-                <div style={{ flex: 1, minWidth: 120 }}>
-                  <div className="tm-text-body">{item.displayName}</div>
-                  {item.note ? <div className="tm-text-caption" style={{ marginTop: 2 }}>{item.note}</div> : null}
-                </div>
-                <span className={`tm-badge ${GUEST_APPLICATION_STATE_BADGE_CLASS[item.state] ?? 'tm-badge-grey'}`}>
-                  {item.stateLabel}
-                </span>
-                {item.state === 'PENDING' ? (
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      type="button"
-                      className="tm-btn tm-btn-sm tm-btn-neutral"
-                      disabled={pending}
-                      onClick={() => model.onReject(item.applicationId)}
-                      aria-label={`${item.displayName}님 신청 거절`}
-                    >
-                      거절
-                    </button>
-                    <button
-                      type="button"
-                      className="tm-btn tm-btn-sm tm-btn-primary"
-                      disabled={pending}
-                      onClick={() => model.onApprove(item.applicationId)}
-                      aria-label={`${item.displayName}님 신청 승인`}
-                    >
-                      {pending ? '처리 중…' : '승인'}
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
   );
 }
 

@@ -724,13 +724,3 @@ export function chatShareRsvpNote(
   return `내 응답: ${CHAT_SHARE_RSVP_LABEL[response.status]}${closedNote}`;
 }
 
-const CHAT_SHARE_GUEST_LABEL: Record<'OPEN' | 'CLOSED' | 'FILLED', (slots: number, closes: string | null) => string> = {
-  OPEN: (slots, closes) => `용병 ${slots}자리${closes ? ` · ${closes} 마감` : ''}`,
-  FILLED: () => '용병 모집이 찼어요',
-  CLOSED: () => '용병 모집이 닫혔어요',
-};
-
-/** Guest recruitment line of a team schedule card; `closes` is the formatted close date, shown only while open. */
-export function chatShareGuestLabel(state: 'OPEN' | 'CLOSED' | 'FILLED', slots: number, closes: string | null): string {
-  return CHAT_SHARE_GUEST_LABEL[state](slots, closes);
-}

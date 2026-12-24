@@ -7,13 +7,14 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, V1GameSourceType, V1Tournament } from '@prisma/client';
+import { Prisma, V1GameSourceType, V1GameState, V1Tournament } from '@prisma/client';
 import { AdminContextService } from '../common/admin-context.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildPageInfo, paginationArgs } from '../common/pagination/page-args';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { rejectPartialPlaceUpdate, resolvePlaceSnapshot } from '../places/place-snapshot';
+import { competitionTeamTargets, enqueueRosterResync } from '../games/roster/roster-resync-events';
 import { scheduleBracketPublishNotice } from '../jobs/bracket-publish/bracket-publish-notice.service';
 import { captureCompetitionScheduleAfter, notifyFixtureSchedule } from './fixture-schedule-notice';
 import { isBracketPublished } from './tournament-detail.presenter';
@@ -696,6 +697,9 @@ export class TournamentsAdminService {
     if (dto.redCardSuspensionMatches !== undefined) {
       data.redCardSuspensionMatches = dto.redCardSuspensionMatches;
     }
+    const suspensionRulesChanged =
+      (data.yellowAccumulationLimit !== undefined && data.yellowAccumulationLimit !== existing.yellowAccumulationLimit)
+      || (data.redCardSuspensionMatches !== undefined && data.redCardSuspensionMatches !== existing.redCardSuspensionMatches);
     // 팀 파울 경고 기준 — undefined = 유지, null = 기본값(5개)으로 되돌리기. 화면 안내 기준일 뿐이라
     // 출전정지 규정과 달리 경기가 시작된 뒤에도 바꿀 수 있다(대회·리그 중간 수정 요구).
     if (dto.teamFoulThreshold !== undefined) data.teamFoulThreshold = dto.teamFoulThreshold;
@@ -816,6 +820,16 @@ export class TournamentsAdminService {
           code: 'TOURNAMENT_VERSION_CONFLICT',
           message: '대회 정보가 다른 곳에서 이미 수정됐어요. 새로고침 후 다시 시도해 주세요.',
         });
+      }
+      // 출전정지는 경기 명단에서 빠지는 이유다. 결과가 나올 때만 다시 계산하면 규정을 바꾼 뒤에도 옛 규정으로 만든
+      // 명단으로 다음 경기가 시작된다. 시작한 경기의 명단은 워커가 건드리지 않는다.
+      if (suspensionRulesChanged) {
+        const sides = await tx.v1GameSide.findMany({
+          where: { teamId: { not: null }, game: { state: V1GameState.SCHEDULED, teamMatch: { tournamentId, deletedAt: null } } },
+          distinct: ['teamId'],
+          select: { teamId: true },
+        });
+        await enqueueRosterResync(tx, competitionTeamTargets(tournamentId, sides.map((side) => side.teamId)));
       }
       // 단계·조별 경기 시간은 이전 종목의 규칙 버전을 가리키므로 종목과 함께 지운다. 종목은 대진이 없을 때만
       // 바뀌어 옮길 경기(경기별 재정의)도 없다 — 단계·조 설정은 새 종목 기본값 위에서 다시 정한다.

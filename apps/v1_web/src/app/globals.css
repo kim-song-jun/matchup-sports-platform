@@ -15583,6 +15583,11 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   .tm-hof-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
   .tm-hof-card { width: auto; }
   .tm-hof-dots { display: none; }
+  /* 세 장이 나란하면 단이 좁다 — 이름이 옆 칸으로 조금 넘치게 하고(1·2·3위는 높이가 달라 안 겹친다) 「나」는 원에 겹친다. */
+  .tm-hof-stage { padding-inline: var(--spacing-1); }
+  .tm-hof-podium { gap: 2px; }
+  .tm-hof-name-line { position: relative; width: calc(100% + 16px); max-width: none; }
+  .tm-hof-podium .tm-hof-me { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin: 0; border: 2px solid var(--card-surface); }
 }
 
 /* 순위 동그라미 — 1·2·3위는 시상식(.tm-medal-*)과 같은 금·은·동. 숫자는 어두운 글씨라 세 색 모두 4.5:1 을 넘는다. */

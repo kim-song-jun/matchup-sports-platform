@@ -22,6 +22,7 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import { resolveTeamMatchCompetitionConfig } from '../../src/team-matches/resolve-team-match-competition-config';
 import { updateTournamentMatchInTx } from '../../src/tournaments/tournament-match-update';
 import { TournamentPlayersService } from '../../src/tournaments/tournament-players.service';
+import { TournamentsAdminService } from '../../src/tournaments/tournaments-admin.service';
 import { seedLeagueOnTournamentAxis } from '../fixtures/league-on-tournament-axis.fixture';
 import { drainOutboxWorker } from '../helpers/drain-outbox-worker';
 import { createV1IntegrationApp } from '../integration/integration-app';
@@ -340,6 +341,44 @@ describe('경기 명단 계산 동기화 (Task 179)', () => {
       expect(await rosterOf(g3.gameId, g3.sideId)).toEqual(sorted([a2]));
       // 카드가 없는 B 팀 명단은 그대로다.
       expect((await latestLineup(g4B.gameId, g4B.sideId)).id).toBe(g4BBefore.id);
+    });
+
+    it('대회 중간에 출전정지 규정을 켜고 끄면 시작 전 경기 명단이 새 규정대로 바뀌고, 시작한 경기는 그대로다', async () => {
+      const f = await seedTournament({ redCardRule: false, redCardOnA1: true });
+      const [a1, a2] = f.teamA.members;
+      const g3 = side(f, 'g3', f.teamA.id);
+      const g4 = side(f, 'g4', f.teamA.id);
+      await syncTeam(f.tournament.id, f.teamA.id);
+      const update = async (data: { redCardSuspensionMatches?: number | null; yellowAccumulationLimit?: number | null }) => {
+        const { updatedAt } = await prisma.v1Tournament.findUniqueOrThrow({ where: { id: f.tournament.id } });
+        await app.get(TournamentsAdminService).update(authUser(adminUserId), f.tournament.id, {
+          expectedVersion: updatedAt.toISOString(),
+          ...data,
+        });
+      };
+      const queued = () =>
+        prisma.v1OutboxEvent.count({ where: { type: 'COMPETITION_ROSTER_RESYNC', aggregateId: f.teamA.id, status: 'PENDING' } });
+      expect(await rosterOf(g3.gameId, g3.sideId)).toEqual(sorted([a1, a2]));
+
+      // 같은 값을 다시 보내면 다시 계산하지 않는다.
+      await update({ redCardSuspensionMatches: null, yellowAccumulationLimit: null });
+      expect(await queued()).toBe(0);
+
+      await update({ redCardSuspensionMatches: 1 });
+      await drainWorker();
+      expect(await rosterOf(g3.gameId, g3.sideId)).toEqual(sorted([a2]));
+      expect(await rosterOf(g4.gameId, g4.sideId)).toEqual(sorted([a1, a2]));
+
+      await update({ redCardSuspensionMatches: 2 });
+      await drainWorker();
+      expect(await rosterOf(g4.gameId, g4.sideId)).toEqual(sorted([a2]));
+
+      // g3 가 시작한 뒤 규정을 끄면 아직 시작하지 않은 g4 에만 돌아온다.
+      await prisma.v1Game.update({ where: { id: g3.gameId }, data: { state: 'LIVE' } });
+      await update({ redCardSuspensionMatches: null });
+      await drainWorker();
+      expect(await rosterOf(g3.gameId, g3.sideId)).toEqual(sorted([a2]));
+      expect(await rosterOf(g4.gameId, g4.sideId)).toEqual(sorted([a1, a2]));
     });
 
     it('조정은 그 경기·그 사이드에만 걸리고, 되돌리면 다시 들어온다', async () => {

@@ -40,6 +40,7 @@
 - 생성: 6강3/준결승1/결승1, 정확히5개 TeamMatch/Game. V1Tournament.sixTeamBracket에 경기 식별자/진출 선택/직행 출처/기준 버전 저장.
 - `GET /admin/tournaments/:id/bracket/six-team`: active admin, state/results/teams/candidates/automaticBye/directFinalOrder/version 조회.
 - 결승 직행 비교 순서(2026-11-11, MD-QA #186): `PATCH /admin/tournaments/:id` 의 `sixTeamDirectFinalOrder: string[] | null` — `goals_for`·`goal_difference`·`fewest_goals_against` 를 한 번씩(운영자 선택은 언제나 마지막이라 배열에 없다). 생략 = 유지, `null` = 기본(다득점 → 득실차 → 최소 실점, `null` 로 저장). 6강 방식이 아니면 `400 SIX_TEAM_ORDER_INVALID`, 6강 첫 세 경기 중 하나라도 공식 결과가 있으면 `409 SIX_TEAM_ORDER_LOCKED`(같은 순서 재전송은 허용). 관리자 상세는 `sixTeamDirectFinalOrder`(항상 3칸)·`sixTeamDirectFinalOrderBlockedReason`, 공개 상세는 6강 방식일 때 `sixTeamDirectFinalOrder`(아니면 `null`). 감사 `tournament.update` before/after 에 `sixTeamDirectFinalOrder`.
+- 출전정지 규정(2026-12-25): `PATCH /admin/tournaments/:id` 의 `yellowAccumulationLimit`·`redCardSuspensionMatches`(1~20 정수, `null` = 끄기, 생략 = 유지)는 대회 중에도 바꿀 수 있다. 값이 실제로 바뀌면 같은 트랜잭션에서 시작 전 경기가 있는 팀마다 `COMPETITION_ROSTER_RESYNC` 이벤트를 남기고, 워커가 그 경기들의 명단을 새 규정으로 다시 계산한다. 이미 시작한 경기의 명단과 치른 경기의 카드 기록은 그대로다.
 - `PUT /admin/tournaments/:id/bracket/six-team`: mutation admin(owner/ops), `{version,reason,manual,bye?,swapSemi?,swapFinal?,winners:{[fixtureId]:registrationId}}`.
   사유 필수. winners는 각 경기 참가팀 내 선택, bye는6강 진출팀3팀 내 선택. 외부팀/중복/구버전 거절.
   `manual:false`는 직행 성적 자동 선정, winners override는 그대로 유지(각 경기 선택에서 공식 결과 따르기로 해제).

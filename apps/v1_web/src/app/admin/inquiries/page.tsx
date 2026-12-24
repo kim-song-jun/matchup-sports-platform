@@ -13,7 +13,7 @@ import {
   AdminListFilterBar,
   AdminPageHeader,
   AdminSelect,
-  AdminStatusPill,
+  AdminInquiryStatusPill,
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
@@ -289,7 +289,7 @@ function AdminInquiriesPageContent() {
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <AdminStatusPill status={row.status} label={STATUS_LABEL[row.status]} />
+                  <AdminInquiryStatusPill status={row.status} label={STATUS_LABEL[row.status]} />
                   <span className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
                     {CATEGORY_LABEL[row.category]}
                     {row.reportReason ? ` · ${inquiryReportReasonLabel(row.reportReason)}` : ''}
@@ -320,7 +320,7 @@ function AdminInquiriesPageContent() {
               key: 'status',
               header: '상태',
               width: 'w-[104px]',
-              render: (row) => <AdminStatusPill status={row.status} label={STATUS_LABEL[row.status]} />,
+              render: (row) => <AdminInquiryStatusPill status={row.status} label={STATUS_LABEL[row.status]} />,
             },
             {
               key: 'category',

@@ -10,6 +10,7 @@ import {
   AdminLinkButton,
   AdminPageHeader,
   AdminSelect,
+  AdminInquiryStatusPill,
   AdminStatusPill,
   AdminToasts,
   useAdminToast,
@@ -473,7 +474,7 @@ export default function AdminInquiryDetailPage() {
                   </span>
                 </div>
               </div>
-              <AdminStatusPill status={inquiry.status} label={STATUS_LABEL[inquiry.status]} />
+              <AdminInquiryStatusPill status={inquiry.status} label={STATUS_LABEL[inquiry.status]} />
             </div>
 
             {targetLink ? (

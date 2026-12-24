@@ -543,7 +543,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     scheduleId,
     backHref,
     title: schedule?.title ?? '불러오는 중…',
-    typeLabel: schedule ? scheduleTypeLabel(schedule.type) : '',
+    typeLabel: schedule ? scheduleTypeLabel(schedule.type, schedule.internalMatchId) : '',
     stateLabel: matchDisplay?.stateLabel ?? '',
     stateTone: matchDisplay?.stateTone ?? 'default',
     state: schedule?.state ?? 'SCHEDULED',
@@ -668,6 +668,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     manage: {
       visible: canManage && schedule?.state === 'SCHEDULED',
       editHref: `/teams/${teamId}/schedules/${scheduleId}/edit`,
+      internalMatchHref: schedule?.internalMatchId ? `/teams/${teamId}/internal-matches/${schedule.internalMatchId}` : null,
       onCancel: () => {
         setCancelError(null);
         setCancelOpen(true);
@@ -994,7 +995,7 @@ export function MySchedulePageClient() {
         teamId: item.teamId,
         teamName: item.teamName ?? '팀',
         title: item.title,
-        typeLabel: scheduleTypeLabel(item.type),
+        typeLabel: scheduleTypeLabel(item.type, item.internalMatchId),
         stateLabel: display.stateLabel,
         stateTone: display.stateTone,
         dateTimeLabel: formatTournamentDateRangeWithTime(item.startAt, item.endAt) ?? '일정 미정',

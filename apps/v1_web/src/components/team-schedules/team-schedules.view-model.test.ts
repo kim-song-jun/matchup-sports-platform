@@ -244,6 +244,11 @@ describe('team-schedules view-model — list item / labels', () => {
     expect(item.dateKey).toBe(dateKeyOf(schedule().startAt));
   });
 
+  it('labels a schedule made by an internal match as 자체전', () => {
+    const item = toScheduleListItemModel(schedule({ type: 'EVENT', internalMatchId: 'im-1' }), 'team-1', BEFORE_FIXTURE_END);
+    expect(item.typeLabel).toBe('자체전');
+  });
+
   it('marks a cancelled/completed schedule with muted tone', () => {
     expect(toScheduleListItemModel(schedule({ state: 'CANCELLED' }), 't').stateTone).toBe('muted');
     expect(toScheduleListItemModel(schedule({ state: 'COMPLETED' }), 't').stateTone).toBe('muted');

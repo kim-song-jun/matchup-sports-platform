@@ -766,7 +766,7 @@ describe('TeamScheduleCreatePage — 생성 폼 권한 게이팅', () => {
   });
 
   it('만들 때는 시간 변경 알림 안내가 없고, 고칠 때만 시작·종료 시각 아래에 보인다', async () => {
-    const notice = '시작·종료 시각을 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.';
+    const notice = '시작·종료 시각이나 장소를 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.';
     scheduleApiMocks.useV1TeamDetail.mockReturnValue({ data: makeTeamDetail('manager'), isError: false });
     const create = await TeamScheduleCreatePage({ params: Promise.resolve({ id: 'team-1' }) });
     const created = render(create);

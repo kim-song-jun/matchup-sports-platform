@@ -686,6 +686,8 @@ describe('ScheduleReminderService', () => {
       state: 'SCHEDULED',
       visibility: 'TEAM',
       cancelReason: null as string | null,
+      rsvpDeadlineAt: null as Date | null,
+      placeName: null as string | null,
     };
 
     beforeEach(() => {
@@ -842,6 +844,21 @@ describe('ScheduleReminderService', () => {
       expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
+    it('바로 짠 팀 내 경기는 참석을 묻지 않고 편성 화면으로 가는 알림을 보낸다', async () => {
+      const tx = noticeTx({ members: ['owner', 'm1'] });
+      const claim = noticeClaim('SCHEDULE_CREATED_NOTIFICATION');
+      await new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never).scheduleCreatedNotificationHandler(
+        { ...claim, payload: { ...(claim.payload as object), internalMatchId: 'im-1' } } as never,
+        tx as never,
+      );
+
+      expect(sentRows(tx)[0]).toMatchObject({
+        title: '팀 내 경기 일정이 추가됐어요',
+        body: '"마포 FC" · 6/16 (화) 19:00. 팀 편성을 확인해 주세요.',
+        deepLink: '/teams/t1/internal-matches/im-1',
+      });
+    });
+
     describe('시간 변경 알림', () => {
       // 6/16 (화) 19:00 → 21:00 (KST)
       const NEW_TIMES = { startAt: '2026-06-16T12:00:00.000Z', endAt: '2026-06-16T14:00:00.000Z' };
@@ -879,6 +896,13 @@ describe('ScheduleReminderService', () => {
           body: '"마포 FC" · 화요일 정기 훈련 · 6/16 (화) 19:00 → 21:00. 참석 여부를 다시 확인해 주세요.',
           deepLink: '/teams/t1/schedules/s1',
         });
+      });
+
+      it('응답이 마감된 일정이면 참석을 다시 확인해 달라는 문장을 붙이지 않는다', async () => {
+        const tx = changedTx({ members: ['m1'], schedule: { rsvpDeadlineAt: new Date('2000-01-01T00:00:00.000Z') } });
+        await handle(tx);
+
+        expect(sentRows(tx)[0].body).toBe('"마포 FC" · 화요일 정기 훈련 · 6/16 (화) 19:00 → 21:00.');
       });
 
       it('팀 알림을 끈 팀원은 받지 않는다', async () => {

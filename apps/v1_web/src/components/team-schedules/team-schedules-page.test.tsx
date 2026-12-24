@@ -215,6 +215,17 @@ describe('일정 상세 — 접근 불가', () => {
   });
 });
 
+describe('일정 상세 — 팀 내 경기 일정', () => {
+  it('수정·취소 대신 그 경기로 가는 링크를 둔다', () => {
+    const base = buildModel({});
+    const href = '/teams/team-1/internal-matches/internal-1';
+    renderPage(<ScheduleDetailPageView model={{ ...base, manage: { ...base.manage, internalMatchHref: href } }} />);
+    expect(screen.getByRole('link', { name: '팀 내 경기 보기' })).toHaveAttribute('href', href);
+    expect(screen.queryByRole('link', { name: '일정 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '일정 취소' })).not.toBeInTheDocument();
+  });
+});
+
 describe('일정 상세 — 취소 확인 창 (H9 A-3)', () => {
   function withCancel(cancel: Partial<ScheduleDetailViewModel['cancelModal']>, recruitmentOpen = false) {
     const base = buildModel({});

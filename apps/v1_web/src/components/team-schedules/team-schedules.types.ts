@@ -1,7 +1,7 @@
 import type { V1GuestRecruitmentVisibility, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@/types/api';
 import type { PlaceValue } from '@/lib/place';
 
-export type ScheduleTypeFilter = 'all' | V1ScheduleType;
+export type ScheduleTypeFilter = 'all' | V1ScheduleType | 'INTERNAL';
 export type ScheduleStateFilter = 'all' | V1ScheduleState;
 
 export type ScheduleListItemModel = {
@@ -203,6 +203,8 @@ export type ScheduleAttendeeListModel = {
 export type ScheduleManageActionsModel = {
   visible: boolean;
   editHref: string;
+  /** 팀 내 경기가 만든 일정은 일정에서 못 고치므로(서버 409) 수정·취소 대신 그 경기로 보낸다. */
+  internalMatchHref?: string | null;
   onCancel: () => void;
   onComplete: () => void;
   canComplete: boolean;

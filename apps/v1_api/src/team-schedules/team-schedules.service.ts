@@ -79,7 +79,13 @@ export const SCHEDULE_CANCELLED_NOTIFICATION_TYPE = 'SCHEDULE_CANCELLED_NOTIFICA
 export const SCHEDULE_CHANGED_NOTIFICATION_TYPE = 'SCHEDULE_CHANGED_NOTIFICATION';
 
 /** 같은 트랜잭션에 알림 outbox 행을 넣는다 — 일정이 롤백되면 알림도 없고, 커밋되면 워커가 반드시 보낸다. */
-export async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled', scheduleId: string, actorUserId: string): Promise<void> {
+export async function enqueueScheduleNotice(
+  tx: Tx,
+  kind: 'created' | 'cancelled',
+  scheduleId: string,
+  actorUserId: string,
+  extra: { internalMatchId?: string } = {},
+): Promise<void> {
   await tx.v1OutboxEvent.createMany({
     data: [
       {
@@ -87,7 +93,7 @@ export async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled
         aggregateType: RESOURCE_TYPE,
         aggregateId: scheduleId,
         type: kind === 'created' ? SCHEDULE_CREATED_NOTIFICATION_TYPE : SCHEDULE_CANCELLED_NOTIFICATION_TYPE,
-        payload: { scheduleId, actorUserId },
+        payload: { scheduleId, actorUserId, ...extra },
       },
     ],
     skipDuplicates: true,
@@ -96,6 +102,12 @@ export async function enqueueScheduleNotice(tx: Tx, kind: 'created' | 'cancelled
 
 /** 연달아 고치는 동안 알림이 나가지 않게 늦춘다 — 마지막 수정만 알린다(앞선 행은 워커가 건너뛴다). */
 const SCHEDULE_CHANGE_NOTICE_DELAY_MS = 60_000;
+
+/** 장소 칸을 보냈고 이름이나 주소가 실제로 달라졌는지. */
+export const isPlaceChanged = (
+  previous: { placeName: string | null; placeAddress: string | null },
+  next: { placeName: string | null; placeAddress: string | null } | undefined,
+): boolean => next !== undefined && (next.placeName !== previous.placeName || next.placeAddress !== previous.placeAddress);
 
 const sameInstant = (a: Date, b: Date): boolean => a.getTime() === b.getTime();
 
@@ -190,6 +202,13 @@ export async function enqueueScheduleChangedNotice(
     ],
     skipDuplicates: true,
   });
+}
+
+/** 팀 내 경기가 만든 일정은 저장 종류가 EVENT 라, 「이벤트」에서는 빼고 「자체전」으로 고른다. */
+function scheduleTypeWhere(type: V1ScheduleType | 'INTERNAL' | undefined): Prisma.V1TeamScheduleWhereInput {
+  if (type === undefined) return {};
+  if (type === 'INTERNAL') return { internalMatch: { isNot: null } };
+  return { type, ...(type === V1ScheduleType.EVENT ? { internalMatch: { is: null } } : {}) };
 }
 
 type LinkedMatch = { teamMatchId: string; tournamentId: string | null; leagueId: string | null };
@@ -426,7 +445,7 @@ export class TeamSchedulesService {
       ],
       teamId,
       visibility: isMember ? undefined : V1ScheduleVisibility.PUBLIC,
-      ...(query.type ? { type: query.type } : {}),
+      ...scheduleTypeWhere(query.type),
       ...(query.state ? { state: query.state } : {}),
       ...(query.from || query.to
         ? {
@@ -440,7 +459,7 @@ export class TeamSchedulesService {
 
     const rows = await this.prisma.v1TeamSchedule.findMany({
       where,
-      include: { attendance: { select: { status: true, userId: true } } },
+      include: { attendance: { select: { status: true, userId: true } }, internalMatch: { select: { id: true } } },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -481,6 +500,7 @@ export class TeamSchedulesService {
       where: { id: scheduleId, teamId, AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])] },
       include: {
         attendance: true,
+        internalMatch: { select: { id: true } },
         guestRecruitment: { include: { applications: { select: { state: true } } } },
       },
     });
@@ -616,7 +636,7 @@ export class TeamSchedulesService {
           where: { ...where, state: group.state, ...(group.ended === undefined ? {} : { endAt: group.ended ? { lte: now } : { gt: now } }) },
           // Full attendance list (not filtered to the caller) — toSummary()'s goingCount/
           // waitlistedCount must reflect the schedule's real totals, not just the caller's own row.
-          include: { attendance: { select: { userId: true, status: true } } },
+          include: { attendance: { select: { userId: true, status: true } }, internalMatch: { select: { id: true } } },
           orderBy: [{ startAt: group.order }, { id: group.order }],
           take: remaining,
           ...(cursorId !== null && group.key === cursorKey ? { cursor: { id: cursorId }, skip: 1 } : {}),
@@ -848,6 +868,7 @@ export class TeamSchedulesService {
         version: dto.expectedVersion + 1,
         previous: { startAt: schedule.startAt, endAt: schedule.endAt, rsvpDeadlineAt: schedule.rsvpDeadlineAt },
         next: { startAt: nextStartAt, endAt: nextEndAt, rsvpDeadlineAt: nextRsvpDeadlineAt },
+        placeChanged: isPlaceChanged(schedule, place),
       });
 
       // P1-10 fix (continued): capacity genuinely changed and already passed the reject-check
@@ -1095,6 +1116,7 @@ export class TeamSchedulesService {
       placeProvider: string | null;
       placeProviderId: string | null;
       attendance?: Array<{ status: string; userId: string }>;
+      internalMatch?: { id: string } | null;
     },
     matchProjectionByTeamMatchId: Map<string, MatchProjection> = new Map(),
     // 정원 산정 일원화 (M-F-team-schedule-attendance-orphan-cleanup fix): 팀을 나가거나
@@ -1120,6 +1142,7 @@ export class TeamSchedulesService {
       state: row.state,
       version: row.version,
       teamMatchId: row.teamMatchId,
+      internalMatchId: row.internalMatch?.id ?? null,
       place: toPlaceView(row),
       linkedMatch:
         row.type === V1ScheduleType.MATCH && row.teamMatchId
@@ -1159,6 +1182,7 @@ export class TeamSchedulesService {
       placeLongitude: number | null;
       placeProvider: string | null;
       placeProviderId: string | null;
+      internalMatch?: { id: string } | null;
     },
     matchConfirmed: boolean | null = null,
   ) {
@@ -1176,6 +1200,7 @@ export class TeamSchedulesService {
       state: row.state,
       version: row.version,
       teamMatchId: row.teamMatchId,
+      internalMatchId: row.internalMatch?.id ?? null,
       place: toPlaceView(row),
       matchConfirmed: row.type === V1ScheduleType.MATCH && row.teamMatchId ? matchConfirmed : null,
     };

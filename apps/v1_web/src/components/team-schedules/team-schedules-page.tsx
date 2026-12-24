@@ -425,7 +425,11 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
                     <Card style={{ padding: 'var(--spacing-4)' }}>
                       <div className={detailStyles.sectionHeading}><SectionTitle id={`${detailId}-manage`} title="운영 관리" compact /></div>
                       <div className={detailStyles.managementActions}>
-                        <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={manage.editHref}>일정 수정</Link>
+                        {manage.internalMatchHref ? (
+                          <Link className="tm-btn tm-btn-sm tm-btn-primary" href={manage.internalMatchHref}>팀 내 경기 보기</Link>
+                        ) : (
+                          <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={manage.editHref}>일정 수정</Link>
+                        )}
                         {/* 완료 처리는 항상 렌더한다 — canComplete가 false여도 버튼을 감추지 않고
                             disabled + 사유로 보여준다("버튼이 왜 안 되는지 항상 설명"). */}
                         <button
@@ -438,18 +442,20 @@ export function ScheduleDetailPageView({ model }: { model: ScheduleDetailViewMod
                           {manage.completePending ? '처리 중…' : '완료 처리'}
                         </button>
                         {/* 취소는 이 카드에서 유일한 파괴적 액션인데 ghost(배경 없음)라 평문처럼 보여
-                            형제 버튼들보다 오히려 덜 눌러 보였다. 테두리를 줘 버튼임이 드러나게 하되,
-                            꽉 찬 danger 로 만들면 수정·완료 처리보다 시선을 끌어 잘못 유도하므로
-                            outline 에 위험 색만 얹는다. */}
-                        <button
-                          type="button"
-                          className="tm-btn tm-btn-sm tm-btn-outline"
-                          style={{ color: 'var(--red700)' }}
-                          disabled={manage.cancelPending}
-                          onClick={manage.onCancel}
-                        >
-                          일정 취소
-                        </button>
+                              형제 버튼들보다 오히려 덜 눌러 보였다. 테두리를 줘 버튼임이 드러나게 하되,
+                              꽉 찬 danger 로 만들면 수정·완료 처리보다 시선을 끌어 잘못 유도하므로
+                              outline 에 위험 색만 얹는다. */}
+                        {manage.internalMatchHref ? null : (
+                          <button
+                            type="button"
+                            className="tm-btn tm-btn-sm tm-btn-outline"
+                            style={{ color: 'var(--red700)' }}
+                            disabled={manage.cancelPending}
+                            onClick={manage.onCancel}
+                          >
+                            일정 취소
+                          </button>
+                        )}
                       </div>
                       {!manage.canComplete && manage.completeDisabledReason ? (
                         <div id={`${detailId}-complete-reason`} className="tm-text-caption" style={{ marginTop: 'var(--spacing-2)' }} role="status">
@@ -1069,7 +1075,7 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
                 onChange={(e) => model.onFieldChange('endAt', e.target.value)}
               />
               {model.mode === 'edit' ? (
-                <div className="tm-text-caption">시작·종료 시각을 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.</div>
+                <div className="tm-text-caption">시작·종료 시각이나 장소를 바꾸고 저장하면 불참이라고 답하지 않은 팀원에게 알림이 가요.</div>
               ) : null}
             </div>
             {draft.type !== 'MATCH' ? (

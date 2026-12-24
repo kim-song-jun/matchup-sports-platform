@@ -57,7 +57,8 @@ const SCHEDULE_TYPE_LABELS: Record<V1ScheduleType, string> = {
   EVENT: '이벤트',
 };
 
-export function scheduleTypeLabel(type: V1ScheduleType): string {
+export function scheduleTypeLabel(type: V1ScheduleType, internalMatchId?: string | null): string {
+  if (internalMatchId) return '자체전';
   return SCHEDULE_TYPE_LABELS[type] ?? type;
 }
 
@@ -305,7 +306,7 @@ export function toScheduleListItemModel(schedule: V1TeamScheduleSummary, teamId:
     id: schedule.id,
     title: schedule.title,
     type: schedule.type,
-    typeLabel: scheduleTypeLabel(schedule.type),
+    typeLabel: scheduleTypeLabel(schedule.type, schedule.internalMatchId),
     state: schedule.state,
     stateLabel: display.stateLabel,
     stateTone: display.stateTone,
@@ -458,10 +459,11 @@ export function weekdayHeaders(): string[] {
   return WEEKDAY_HEADER;
 }
 
-export function scheduleTypeFilterOptions(): Array<{ value: 'all' | V1ScheduleType; label: string }> {
+export function scheduleTypeFilterOptions(): Array<{ value: 'all' | V1ScheduleType | 'INTERNAL'; label: string }> {
   return [
     { value: 'all', label: '전체' },
     { value: 'MATCH', label: '경기' },
+    { value: 'INTERNAL', label: '자체전' },
     { value: 'TRAINING', label: '훈련' },
     { value: 'EVENT', label: '이벤트' },
   ];

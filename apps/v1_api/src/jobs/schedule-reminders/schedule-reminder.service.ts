@@ -228,7 +228,11 @@ export class ScheduleReminderService {
     if (schedule === null || schedule.state !== 'SCHEDULED') return;
 
     const recipients = (await this.activeTeamMemberIds(tx, schedule.teamId, undefined, schedule.visibility === 'PRIVATE')).filter((userId) => userId !== actorUserId);
-    await this.deliverScheduleNotice(tx, claim, 'team_schedule_created', schedule, recipients);
+    const { internalMatchId } = claim.payload as { internalMatchId?: unknown };
+    await this.deliverScheduleNotice(
+      tx, claim, 'team_schedule_created', schedule, recipients, undefined,
+      typeof internalMatchId === 'string' ? internalMatchId : undefined,
+    );
   };
 
   /** 일정 취소(H1-schedule-cancelled): 받는 사람은 {@link scheduleAudience} 다. */
@@ -305,6 +309,8 @@ export class ScheduleReminderService {
     recipients: string[],
     /** `team_schedule_changed` 의 `{when}`(옛 → 새 시각). 나머지는 일정 시작 시각을 쓴다. */
     changeText?: string,
+    /** 투표 없이 바로 짠 팀 내 경기의 등록 알림 — 참석을 묻지 않고 편성 화면으로 보낸다. */
+    directMatchId?: string,
   ): Promise<void> {
     if (recipients.length === 0) return;
     const when = changeText ?? formatKstMonthDayTime(schedule.startAt);
@@ -312,6 +318,15 @@ export class ScheduleReminderService {
       ? { team: schedule.teamName, title: schedule.title, when, reason: schedule.cancelReason ?? undefined }
       : { team: schedule.teamName, title: schedule.title, when };
     const event = scheduleNotice(type, schedule.teamId, schedule.id, vars);
+    if (directMatchId !== undefined) {
+      event.title = '팀 내 경기 일정이 추가됐어요';
+      event.body = `"${schedule.teamName}" · ${when}. 팀 편성을 확인해 주세요.`;
+      event.deepLink = `/teams/${schedule.teamId}/internal-matches/${directMatchId}`;
+    }
+    // 응답이 마감된 일정(팀을 짠 팀 내 경기 포함)에는 참석을 다시 확인해 달라고 하지 않는다.
+    if (type === 'team_schedule_changed' && schedule.rsvpDeadlineAt !== null && schedule.rsvpDeadlineAt.getTime() <= Date.now()) {
+      event.body = event.body.replace(' 참석 여부를 다시 확인해 주세요.', '');
+    }
     await this.deliverDurableReminder(tx, claim, recipients, event, nightPushAllowed(new Date(), schedule.startAt));
   }
 

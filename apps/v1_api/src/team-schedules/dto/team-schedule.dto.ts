@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -34,8 +35,10 @@ export class ScheduleListQueryDto {
   to?: string;
 
   @IsOptional()
-  @IsEnum(V1ScheduleType)
-  type?: V1ScheduleType;
+  /** INTERNAL 은 저장 종류가 아니라 「팀 내 경기가 만든 일정」을 고르는 값이에요. */
+  @IsOptional()
+  @IsIn([...Object.values(V1ScheduleType), 'INTERNAL'])
+  type?: V1ScheduleType | 'INTERNAL';
 
   @IsOptional()
   @IsEnum(V1ScheduleState)

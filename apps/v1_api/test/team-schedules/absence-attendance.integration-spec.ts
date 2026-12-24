@@ -2,6 +2,7 @@ import { AbsenceAttendanceScanService } from '../../src/jobs/absence-attendance/
 import { MemberUnavailabilityService } from '../../src/games/roster/member-unavailability.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { syncAbsenceAttendance } from '../../src/team-schedules/absence-attendance';
+import { ABSENCE_REGISTERED_NOTIFICATION_TYPE } from '../../src/team-schedules/absence-notice';
 import { ScheduleAttendanceService } from '../../src/team-schedules/attendance.service';
 
 /** 결장 기간 자동 불참(2026-12-24): 등록·취소·나중에 생긴 일정·본인 재응답·정원. */
@@ -112,6 +113,29 @@ describe('결장 기간 자동 불참', () => {
     await prisma.v1TeamSchedule.update({ where: { id: later.id }, data: { startAt: inDays(8), endAt: inDays(8.1) } });
     await run();
     expect(await row(later.id)).toBeNull();
+  });
+
+  it('예전에 등록된 결장이 참석을 불참으로 바꾸면 스캔이 한 번만 알린다', async () => {
+    const training = await schedule();
+    await answer(ids.player, training.id, 'GOING');
+    // 등록 API 를 거치지 않아 알림도 응답 반영도 없던 결장.
+    const { id } = await prisma.v1TeamMemberUnavailability.create({
+      data: { teamId: ids.team, userId: ids.player, startsAt: inDays(0), endsAt: inDays(5), actorUserId: ids.owner, actorRole: 'TEAM_MANAGER' },
+    });
+    const scan = new AbsenceAttendanceScanService(prisma);
+    const run = () => prisma.$transaction((tx) => scan.scanHandler({} as never, tx));
+    const notices = () => prisma.v1OutboxEvent.findMany({ where: { aggregateId: id, type: ABSENCE_REGISTERED_NOTIFICATION_TYPE } });
+
+    await run();
+    expect(await row(training.id)).toMatchObject({ status: 'NOT_GOING', source: 'ABSENCE', absenceId: id });
+    expect((await notices()).map((notice) => notice.payload)).toEqual([{ unavailabilityId: id, goingChanged: 1 }]);
+
+    const moved = await schedule({ startAt: inDays(8), endAt: inDays(8.1) });
+    await answer(ids.player, moved.id, 'GOING');
+    await prisma.v1TeamSchedule.update({ where: { id: moved.id }, data: { startAt: inDays(3), endAt: inDays(3.1) } });
+    await run();
+    expect(await row(moved.id)).toMatchObject({ status: 'NOT_GOING', absenceId: id });
+    expect(await notices()).toHaveLength(1);
   });
 
   it('겹친 결장 중 하나를 취소해도 남은 기간이 덮으면 계속 불참이고, 원래 응답을 잃지 않는다', async () => {

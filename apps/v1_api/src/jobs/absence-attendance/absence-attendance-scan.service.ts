@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { syncAbsenceAttendance } from '../../team-schedules/absence-attendance';
+import { enqueueAbsenceRegisteredNotice } from '../../team-schedules/absence-notice';
 import type { GameOperationHandler } from '../v1-game-operations-worker.service';
 
 export const ABSENCE_ATTENDANCE_SCAN_TYPE = 'ABSENCE_ATTENDANCE_SCAN';
@@ -18,7 +19,9 @@ export class AbsenceAttendanceScanService {
   readonly scanHandler: GameOperationHandler = async (_claim, tx) => {
     const now = new Date();
     await this.prisma.$transaction((scheduleTx) => scheduleNextAbsenceAttendanceScan(scheduleTx, now));
-    await syncAbsenceAttendance(tx, {}, now);
+    const { goingChangedByAbsence } = await syncAbsenceAttendance(tx, {}, now);
+    // 매치·팀 활동까지 적용하기 전에 등록된 결장은 등록 알림이 없었다. 알림은 결장마다 하나라 이미 보낸 결장은 다시 안 간다.
+    for (const [absenceId, count] of goingChangedByAbsence) await enqueueAbsenceRegisteredNotice(tx, absenceId, count);
   };
 }
 

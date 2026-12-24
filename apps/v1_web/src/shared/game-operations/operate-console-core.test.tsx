@@ -1074,7 +1074,7 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
     });
   });
 
-  describe('두 번째 옐로 — 레드 기록 확인 시트 (MD-QA #81)', () => {
+  describe('두 번째 옐로 — 언제나 퇴장 (MD-QA #81)', () => {
     function yellow(sequence: number, participantId: string | null, overrides: Partial<GameEventRecord> = {}): GameEventRecord {
       return { ...goal(sequence), type: 'CARD', participantId, payload: { card: 'YELLOW' }, ...overrides } as GameEventRecord;
     }
@@ -1106,22 +1106,54 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       };
     }
 
-    it('같은 선수의 두 번째 옐로를 기록하면 레드도 기록할지 묻고, 확인하면 레드를 한 번 더 기록한다', async () => {
-      const submitEvent = await recordYellow([yellow(1, 'p-1')]);
+    it('같은 선수의 두 번째 옐로는 저장 전에 퇴장을 알리고, 확인하면 옐로와 레드를 차례로 기록한다', async () => {
+      gameWithPeriods('LIVE', [{ number: 1, state: 'LIVE', startedAt: '2026-08-07T00:00:00.000Z', endedAt: null }]);
+      const state = consoleState({ liveEvents: [yellow(1, 'p-1')], queue: { items: [queuedYellow('acked')] } });
+      state.submitEvent.mockResolvedValue('q-1');
+      testFixtures.operations.mockReturnValue(state);
+      render(<CoreHarness />);
+      fireEvent.click(screen.getByRole('button', { name: /^옐로카드/ }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+      const dialog = screen.getByRole('dialog', { name: '옐로 2장째라 퇴장이에요' });
+      expect(state.submitEvent).not.toHaveBeenCalled();
+      expect(within(dialog).queryByRole('button', { name: /옐로만/ })).toBeNull();
+      fireEvent.click(within(dialog).getByRole('button', { name: '퇴장 기록' }));
+      await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(2));
+      expect(state.submitEvent.mock.calls.map(([input]) => [input.participantId, input.sideId, input.payload])).toEqual([
+        ['p-1', 'side-home', { card: 'YELLOW' }],
+        ['p-1', 'side-home', { card: 'RED' }],
+      ]);
+    });
 
-      const sheet = await screen.findByRole('dialog');
-      expect(sheet).toHaveTextContent('정우진이 이 경기에서 옐로 2장이에요');
-      expect(sheet).toHaveTextContent('경고 누적 퇴장으로 레드카드도 기록할까요?');
-      // 옐로 자체는 시트가 뜨기 전에 이미 기록 요청이 나갔다.
-      expect(submitEvent).toHaveBeenCalledTimes(1);
-      expect(submitEvent).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'CARD', participantId: 'p-1', payload: { card: 'YELLOW' } }));
+    it('창을 닫거나 다른 선수로 돌아가면 아무것도 기록하지 않는다', () => {
+      gameWithPeriods('LIVE', [{ number: 1, state: 'LIVE', startedAt: '2026-08-07T00:00:00.000Z', endedAt: null }]);
+      const state = consoleState({ liveEvents: [yellow(1, 'p-1')] });
+      testFixtures.operations.mockReturnValue(state);
+      render(<CoreHarness />);
+      fireEvent.click(screen.getByRole('button', { name: /^옐로카드/ }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+      fireEvent.click(screen.getByRole('button', { name: '다른 선수' }));
+      expect(screen.getByRole('button', { name: 'select-player' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'select-player' }));
+      fireEvent.click(screen.getByRole('button', { name: '기록 그만두기' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(state.submitEvent).not.toHaveBeenCalled();
+    });
 
-      fireEvent.click(within(sheet).getByRole('button', { name: '레드도 기록' }));
-
-      await waitFor(() => expect(submitEvent).toHaveBeenCalledTimes(2));
-      expect(submitEvent).toHaveBeenLastCalledWith(
-        expect.objectContaining({ type: 'CARD', participantId: 'p-1', sideId: 'side-home', payload: { card: 'RED' } }),
-      );
+    it('퇴장이 빠진 채 옐로가 2장 이상이면 옐로를 더 받지 않고 레드만 기록한다', async () => {
+      gameWithPeriods('LIVE', [{ number: 1, state: 'LIVE', startedAt: '2026-08-07T00:00:00.000Z', endedAt: null }]);
+      const state = consoleState({ liveEvents: [yellow(1, 'p-1'), yellow(2, 'p-1'), yellow(3, 'p-1')] });
+      testFixtures.operations.mockReturnValue(state);
+      render(<CoreHarness />);
+      fireEvent.click(screen.getByRole('button', { name: /^옐로카드/ }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: '이미 옐로 3장이에요' })).getByRole('button', { name: '퇴장 기록' }));
+      await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(1));
+      expect(state.submitEvent).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p-1', payload: { card: 'RED' } }));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(state.submitEvent).toHaveBeenCalledTimes(1);
     });
 
     it('앞선 옐로가 아직 전송 중이면 확정될 때까지 기다렸다가 레드를 기록한다(같은 버전으로 둘을 적재하면 서버가 거절한다)', async () => {
@@ -1140,12 +1172,14 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       const { rerender } = render(<CoreHarness />);
       fireEvent.click(screen.getByRole('button', { name: /^옐로카드/ }));
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
-      const redButton = await screen.findByRole('button', { name: '레드도 기록' });
-      // 시트가 떠 있는 동안 방금 기록한 옐로가 큐에서 전송 중이다.
       const sending = consoleState({ liveEvents: [yellow(1, 'p-1')], queue: { items: [pendingYellowItem] }, submitEvent: state.submitEvent });
-      testFixtures.operations.mockReturnValue(sending);
-      rerender(<CoreHarness />);
-      fireEvent.click(redButton);
+      // 적재한 옐로는 큐에서 전송 중이다.
+      state.submitEvent.mockImplementation(async () => {
+        testFixtures.operations.mockReturnValue(sending);
+        rerender(<CoreHarness />);
+        return 'q-1';
+      });
+      fireEvent.click(screen.getByRole('button', { name: '퇴장 기록' }));
 
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       await act(async () => {
@@ -1177,12 +1211,14 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       const { rerender } = render(<CoreHarness />);
       fireEvent.click(screen.getByRole('button', { name: /^옐로카드/ }));
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
-      const redButton = await screen.findByRole('button', { name: '레드도 기록' });
-      testFixtures.operations.mockReturnValue(
-        consoleState({ liveEvents: [yellow(1, 'p-1')], queue: { items: [queuedYellow('sending')] }, submitEvent: state.submitEvent }),
-      );
-      rerender(<CoreHarness />);
-      fireEvent.click(redButton);
+      state.submitEvent.mockImplementation(async () => {
+        testFixtures.operations.mockReturnValue(
+          consoleState({ liveEvents: [yellow(1, 'p-1')], queue: { items: [queuedYellow('sending')] }, submitEvent: state.submitEvent }),
+        );
+        rerender(<CoreHarness />);
+        return 'q-1';
+      });
+      fireEvent.click(screen.getByRole('button', { name: '퇴장 기록' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
       testFixtures.operations.mockReturnValue(
@@ -1195,13 +1231,40 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       expect(state.submitEvent).not.toHaveBeenCalledWith(expect.objectContaining({ payload: { card: 'RED' } }));
     });
 
-    it('"옐로만 둘게요"를 고르면 레드를 기록하지 않는다', async () => {
-      const submitEvent = await recordYellow([yellow(1, 'p-1')]);
+    it('끊긴 채 기록하면 화면을 닫지 말라고 바로 알리고, 옐로가 확정되면 레드를 보낸다. 그사이 레드를 따로 적었으면 겹쳐 적지 않는다', async () => {
+      for (const alreadyRed of [false, true]) {
+        gameWithPeriods('LIVE', [{ number: 1, state: 'LIVE', startedAt: '2026-08-07T00:00:00.000Z', endedAt: null }]);
+        const state = consoleState({ connectionStatus: 'disconnected', liveEvents: [yellow(1, 'p-1')] });
+        testFixtures.operations.mockReturnValue(state);
+        const { rerender } = render(<CoreHarness />);
+        fireEvent.click(screen.getByRole('button', { name: /^옐로카드/ }));
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
+        state.submitEvent.mockImplementation(async () => {
+          testFixtures.operations.mockReturnValue(
+            consoleState({ connectionStatus: 'disconnected', liveEvents: [yellow(1, 'p-1')], queue: { items: [queuedYellow('queued')] }, submitEvent: state.submitEvent }),
+          );
+          rerender(<CoreHarness />);
+          return 'q-1';
+        });
+        fireEvent.click(screen.getByRole('button', { name: '퇴장 기록' }));
+        expect(await screen.findByText(/연결되면 옐로와 레드를 차례로 보내요/)).toBeInTheDocument();
+        expect(state.submitEvent).toHaveBeenCalledTimes(1);
 
-      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '옐로만 둘게요' }));
-
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      expect(submitEvent).toHaveBeenCalledTimes(1);
+        const events = [yellow(1, 'p-1'), yellow(2, 'p-1')];
+        testFixtures.operations.mockReturnValue(
+          consoleState({
+            liveEvents: alreadyRed ? [...events, yellow(3, 'p-1', { payload: { card: 'RED' } })] : events,
+            queue: { items: [queuedYellow('acked')] },
+            submitEvent: state.submitEvent,
+          }),
+        );
+        rerender(<CoreHarness />);
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(state.submitEvent).toHaveBeenCalledTimes(alreadyRed ? 1 : 2);
+        cleanup();
+      }
     });
 
     it('첫 옐로·다른 선수의 옐로·이미 레드가 있는 선수에게는 시트를 띄우지 않는다', async () => {
@@ -3018,7 +3081,14 @@ describe('OperateConsole — 경고 누적 퇴장 합친 줄의 고치기·취�
     });
   });
 
-  it('"레드카드만 취소"는 확인을 거쳐 레드만 되돌리고 옐로 2장은 남긴다', async () => {
+  const cancelVia = async (editName: string, sheetName: string, button: string) => {
+    fireEvent.click(screen.getAllByRole('button', { name: editName })[0]);
+    const dialog = await screen.findByRole('dialog', { name: sheetName });
+    fireEvent.click(within(dialog).getByRole('tab', { name: '기록 취소' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: button }));
+  };
+
+  it('퇴장을 취소하면 레드를 먼저, 이어서 두 번째 옐로를 함께 되돌린다 — 레드만 취소하는 길은 없다', async () => {
     const ops = consoleState({ liveEvents: [first, second, red] });
     ops.reverseEvent.mockResolvedValue(undefined);
     testFixtures.operations.mockReturnValue(ops);
@@ -3026,34 +3096,52 @@ describe('OperateConsole — 경고 누적 퇴장 합친 줄의 고치기·취�
 
     const dialog = await openMergedSheet();
     fireEvent.click(within(dialog).getByRole('tab', { name: '기록 취소' }));
-    expect(within(dialog).queryByRole('button', { name: '이 기록 취소하기' })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: '레드카드만 취소 (퇴장 취소)' }));
+    expect(within(dialog).queryByRole('button', { name: /레드카드만/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: '경고 누적 퇴장 취소하기' }));
 
-    const confirmDialog = await screen.findByRole('dialog', { name: '레드카드 기록을 취소할까요?' });
-    expect(confirmDialog).toHaveTextContent('옐로 2장은 그대로 남고 퇴장만 취소돼요');
-    fireEvent.click(within(confirmDialog).getByRole('button', { name: '레드 취소' }));
-
-    await waitFor(() => expect(ops.reverseEvent).toHaveBeenCalledTimes(1));
-    expect(ops.reverseEvent).toHaveBeenCalledWith({ eventId: 'event-3', reason: '레드카드 기록 취소' });
-  });
-
-  it('"옐로·레드 모두 취소"는 레드를 먼저, 이어서 두 번째 옐로를 되돌린다', async () => {
-    const ops = consoleState({ liveEvents: [first, second, red] });
-    ops.reverseEvent.mockResolvedValue(undefined);
-    testFixtures.operations.mockReturnValue(ops);
-    render(<CoreHarness />);
-
-    const dialog = await openMergedSheet();
-    fireEvent.click(within(dialog).getByRole('tab', { name: '기록 취소' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: '옐로·레드 모두 취소' }));
-
-    const confirmDialog = await screen.findByRole('dialog', { name: '두 번째 옐로와 레드를 모두 취소할까요?' });
-    expect(confirmDialog).toHaveTextContent('첫 번째 옐로는 그대로 남아요');
-    fireEvent.click(within(confirmDialog).getByRole('button', { name: '모두 취소' }));
+    const confirmDialog = await screen.findByRole('dialog', { name: '경고 누적 퇴장을 취소할까요?' });
+    expect(confirmDialog).toHaveTextContent('옐로카드와 레드카드가 함께 취소되고 옐로 1장이 남아요.');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: '함께 취소' }));
 
     await waitFor(() => expect(ops.reverseEvent).toHaveBeenCalledTimes(2));
     expect(ops.reverseEvent).toHaveBeenNthCalledWith(1, { eventId: 'event-3', reason: '레드카드 기록 취소' });
     expect(ops.reverseEvent).toHaveBeenNthCalledWith(2, { eventId: 'event-2', reason: '옐로카드 기록 취소' });
+  });
+
+  it('첫 번째 옐로를 취소하면 퇴장도 함께 취소된다고 알리고 레드부터 되돌린다', async () => {
+    const ops = consoleState({ liveEvents: [first, second, red] });
+    ops.reverseEvent.mockResolvedValue(undefined);
+    testFixtures.operations.mockReturnValue(ops);
+    render(<CoreHarness />);
+
+    await cancelVia('기록 고치기 (옐로카드)', '옐로카드 기록 고치기', '이 기록 취소하기');
+    const confirmDialog = await screen.findByRole('dialog', { name: '옐로카드 기록을 취소할까요?' });
+    expect(confirmDialog).toHaveTextContent('퇴장(레드카드)도 함께 취소되고 옐로 1장이 남아요.');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: '함께 취소' }));
+    await waitFor(() => expect(ops.reverseEvent.mock.calls.map(([input]) => input.eventId)).toEqual(['event-3', 'event-1']));
+  });
+
+  it('레드만 취소되고 옐로가 실패하면 남은 일을 알린다', async () => {
+    const ops = consoleState({ liveEvents: [first, second, red] });
+    ops.reverseEvent.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('서버가 바빠요.'));
+    testFixtures.operations.mockReturnValue(ops);
+    render(<CoreHarness />);
+
+    const dialog = await openMergedSheet();
+    fireEvent.click(within(dialog).getByRole('tab', { name: '기록 취소' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '경고 누적 퇴장 취소하기' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '경고 누적 퇴장을 취소할까요?' })).getByRole('button', { name: '함께 취소' }));
+    expect(await screen.findByText('레드카드는 취소했지만 옐로카드는 못 취소했어요. 기록 목록에서 옐로카드를 취소해 주세요.')).toBeInTheDocument();
+  });
+
+  it('단축키(Ctrl+Z)로 취소해도 경고 누적 퇴장은 옐로와 레드가 함께 취소된다', async () => {
+    const ops = consoleState({ liveEvents: [first, second, red] });
+    ops.reverseEvent.mockResolvedValue(undefined);
+    testFixtures.operations.mockReturnValue(ops);
+    render(<CoreHarness />);
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '경고 누적 퇴장을 취소할까요?' })).getByRole('button', { name: '함께 취소' }));
+    await waitFor(() => expect(ops.reverseEvent.mock.calls.map(([input]) => input.eventId)).toEqual(['event-3', 'event-2']));
   });
 
   it('합치지 않은 카드 한 장의 고치기 시트에는 함께 옮김 안내와 취소 선택지가 없다', async () => {
@@ -3777,7 +3865,7 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('두 번째 옐로: 옐로는 바로 저장, 레드 확인만 뜨고, 레드까지 기록하면 되돌리기는 레드 → 옐로 순서', async () => {
+  it('두 번째 옐로: 옐로와 레드를 함께 기록하고, 되돌리기는 레드 → 옐로 순서', async () => {
     const card = (id: string, clientEventId: string, color: 'YELLOW' | 'RED') =>
       recorded(id, clientEventId, { type: 'CARD', participantId: 'p-1', payload: { card: color } });
     const firstYellow = card('e-y1', 'c-y1', 'YELLOW');
@@ -3789,13 +3877,7 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     fireEvent.click(screen.getByRole('button', { name: '옐로카드' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
 
-    const sheet = await screen.findByRole('dialog', { name: '정우진이 이 경기에서 옐로 2장이에요' });
-    expect(state.submitEvent).toHaveBeenCalledTimes(1);
-    expect(state.submitEvent).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'CARD', payload: { card: 'YELLOW' } }));
-    // 레드를 물어보는 동안에는 아직 되돌리기 토스트를 띄우지 않는다.
-    expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull();
-
-    fireEvent.click(within(sheet).getByRole('button', { name: '레드도 기록' }));
+    fireEvent.click(screen.getByRole('button', { name: '퇴장 기록' }));
     await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(2));
     expect(state.submitEvent).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'CARD', payload: { card: 'RED' } }));
     expect(await screen.findByText('경고 누적 퇴장 · 강남 풋살 클럽 · 정우진 기록했어요')).toBeInTheDocument();
@@ -3813,7 +3895,7 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     expect(await screen.findByText('되돌렸어요')).toBeInTheDocument();
   });
 
-  it('두 번째 옐로의 레드도 서버에 가 있는 되돌리기가 끝난 뒤에 나간다 — 확인 창은 막히지 않는다', async () => {
+  it('두 번째 옐로와 레드도 서버에 가 있는 되돌리기가 끝난 뒤에 나간다', async () => {
     const card = (id: string, clientEventId: string, color: 'YELLOW' | 'RED') =>
       recorded(id, clientEventId, { type: 'CARD', participantId: 'p-1', payload: { card: color } });
     const firstYellow = card('e-y1', 'c-y1', 'YELLOW');
@@ -3828,15 +3910,14 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     advance(state, { liveEvents: [firstYellow, recorded('e9', 'c1')], queue: { items: [queuedEvent('q-1', 'acked', 'CARD')] } });
     rerender(<CoreHarness />);
 
-    // 옐로를 기록해 레드 확인 창이 뜬 사이, 골 되돌리기가 서버로 간다.
+    // 퇴장 확인 단계에 있는 사이, 골 되돌리기가 서버로 간다.
     fireEvent.click(screen.getByRole('button', { name: '옐로카드' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
-    const sheet = await screen.findByRole('dialog', { name: '정우진이 이 경기에서 옐로 2장이에요' });
     fireEvent.click(undo);
     await waitFor(() => expect(state.reverseEvent).toHaveBeenCalledTimes(1));
     const submittedBefore = state.submitEvent.mock.calls.length;
 
-    fireEvent.click(within(sheet).getByRole('button', { name: '레드도 기록' }));
+    fireEvent.click(screen.getByRole('button', { name: '퇴장 기록' }));
     expect(await screen.findByText('되돌리기를 마치면 바로 기록할게요.')).toBeInTheDocument();
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -3847,7 +3928,7 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
       reversal.resolve();
     });
 
-    await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(submittedBefore + 1));
+    await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(submittedBefore + 2));
     expect(state.submitEvent).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'CARD', payload: { card: 'RED' } }));
   });
 
@@ -3864,9 +3945,7 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     const { rerender } = render(<CoreHarness />);
     fireEvent.click(screen.getByRole('button', { name: '옐로카드' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
-    fireEvent.click(
-      within(await screen.findByRole('dialog', { name: '정우진이 이 경기에서 옐로 2장이에요' })).getByRole('button', { name: '레드도 기록' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: '퇴장 기록' }));
     const undo = await screen.findByRole('button', { name: '되돌리기' });
     advance(state, { liveEvents: [firstYellow, card('e-y2', 'q-1', 'YELLOW'), card('e-r', 'q-2', 'RED')] });
     rerender(<CoreHarness />);
@@ -3898,28 +3977,6 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(3));
     expect(state.submitEvent).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'GOAL' }));
     expect(state.reverseEvent.mock.invocationCallOrder[1]).toBeLessThan(state.submitEvent.mock.invocationCallOrder[2]);
-  });
-
-  it('두 번째 옐로에서 「옐로만 둘게요」를 고르면 옐로 하나만 되돌릴 수 있다', async () => {
-    const card = (id: string, clientEventId: string, color: 'YELLOW' | 'RED') =>
-      recorded(id, clientEventId, { type: 'CARD', participantId: 'p-1', payload: { card: color } });
-    const firstYellow = card('e-y1', 'c-y1', 'YELLOW');
-    const state = setup({ liveEvents: [firstYellow] });
-    state.submitEvent.mockResolvedValue('q-1');
-    const { rerender } = render(<CoreHarness />);
-
-    fireEvent.click(screen.getByRole('button', { name: '옐로카드' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'select-player' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '옐로만 둘게요' }));
-
-    expect(await screen.findByText('옐로카드 · 강남 풋살 클럽 · 정우진 기록했어요')).toBeInTheDocument();
-    advance(state, { liveEvents: [firstYellow, card('e-y2', 'q-1', 'YELLOW')] });
-    rerender(<CoreHarness />);
-    fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
-
-    await waitFor(() => expect(state.reverseEvent).toHaveBeenCalledWith({ eventId: 'e-y2', reason: '옐로카드 기록 되돌리기' }));
-    expect(state.reverseEvent).toHaveBeenCalledTimes(1);
-    expect(state.submitEvent).toHaveBeenCalledTimes(1);
   });
 
   // 활동 정보·휴대폰 인증 게이트는 api-client 가 안내 창을 따로 띄운다 — 콘솔 안 안내 줄에 같은 뜻을 한 번 더 싣지 않는다.
@@ -5184,17 +5241,19 @@ describe('OperateConsole — 카드의 팀 파울 선택(풋살)', () => {
     expect(await screen.findByText('팀 파울에 넣었어요. 연결되면 보내요')).toBeInTheDocument();
   });
 
-  it('두 번째 옐로도 묻고, 이어서 기록하는 레드는 묻지 않고 답도 싣지 않는다', async () => {
-    const acked = { ...queuedEvent('q-1', 'acked', 'CARD') };
-    const { ops } = setup({ liveEvents: [card(1, 'YELLOW', { teamFoul: false })], queue: { items: [acked] } });
-    ops.submitEvent.mockResolvedValue('q-1');
-    pickCard('옐로카드');
-    fireEvent.click(screen.getByRole('button', { name: /팀 파울에 넣기/ }));
-    const sheet = await screen.findByRole('dialog', { name: '정우진이 이 경기에서 옐로 2장이에요' });
-    expect(sheet).toHaveTextContent('이 레드는 팀 파울로 세지 않아요.');
-    fireEvent.click(within(sheet).getByRole('button', { name: '레드도 기록' }));
-    await waitFor(() => expect(ops.submitEvent).toHaveBeenCalledTimes(2));
-    expect(ops.submitEvent.mock.calls.map(([input]) => input.payload)).toEqual([{ card: 'YELLOW', teamFoul: true }, { card: 'RED' }]);
+  it('두 번째 옐로는 퇴장과 팀 파울을 한 창에서 묻고, 이어서 기록하는 레드에는 답을 싣지 않는다', async () => {
+    for (const [button, teamFoul] of [[/팀 파울에 넣고 퇴장/, true], [/넣지 않고 퇴장/, false]] as const) {
+      const { ops } = setup({ liveEvents: [card(1, 'YELLOW', { teamFoul: true })], queue: { items: [queuedEvent('q-1', 'acked', 'CARD')] } });
+      ops.submitEvent.mockResolvedValue('q-1');
+      pickCard('옐로카드');
+      const dialog = screen.getByRole('dialog', { name: '옐로 2장째라 퇴장이에요' });
+      expect(within(dialog).getByRole('button', { name: /팀 파울에 넣고 퇴장/ })).toHaveTextContent('1 → 2');
+      expect(ops.submitEvent).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button', { name: button }));
+      await waitFor(() => expect(ops.submitEvent).toHaveBeenCalledTimes(2));
+      expect(ops.submitEvent.mock.calls.map(([input]) => input.payload)).toEqual([{ card: 'YELLOW', teamFoul }, { card: 'RED' }]);
+      cleanup();
+    }
   });
 
   it('옐로가 이미 2장인 선수의 레드는 묻지 않는다', async () => {

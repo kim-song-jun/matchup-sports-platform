@@ -14,11 +14,13 @@ export interface TeamFoulOptionsProps {
   /** 지금 고른 값(고치기에서만). 처음 기록할 때는 아무것도 미리 고르지 않는다. */
   readonly selected?: boolean;
   readonly disabled?: boolean;
+  /** 두 번째 옐로 — 어느 쪽을 골라도 퇴장까지 함께 기록한다. */
+  readonly sendsOff?: boolean;
   readonly onSelect: (teamFoul: boolean) => void;
 }
 
 /** 카드가 팀 파울인지 고르는 두 칸. 심판 판정을 옮겨 적는 자리라 규칙을 외우지 않아도 되게 예를 함께 둔다. */
-export function TeamFoulOptions({ otherFouls, selected, disabled = false, onSelect }: TeamFoulOptionsProps) {
+export function TeamFoulOptions({ otherFouls, selected, disabled = false, sendsOff = false, onSelect }: TeamFoulOptionsProps) {
   return (
     <div role="group" aria-label="팀 파울 여부" className="flex flex-col gap-2.5">
       {OPTIONS.map(({ value, title, description }) => {
@@ -37,7 +39,9 @@ export function TeamFoulOptions({ otherFouls, selected, disabled = false, onSele
             }`}
           >
             <span className="min-w-0 flex-1 break-keep">
-              <span className="block text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{title}</span>
+              <span className="block text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
+                {sendsOff ? (value ? '팀 파울에 넣고 퇴장' : '넣지 않고 퇴장') : title}
+              </span>
               <span className="mt-0.5 block text-[length:var(--font-size-label)] text-[var(--text-body)]">{description}</span>
             </span>
             <span
@@ -52,6 +56,23 @@ export function TeamFoulOptions({ otherFouls, selected, disabled = false, onSele
   );
 }
 
+/** 고른 선수와 "다른 선수" 버튼 — 선수를 고른 뒤 이어지는 카드 질문들이 같은 줄을 쓴다. */
+export function PickedCardRow({ summary, onBack }: { readonly summary: string; readonly onBack: () => void }) {
+  return (
+    <div className="flex items-center gap-2 rounded-xl bg-[var(--surface-soft)] py-1.5 pl-3.5 pr-1.5">
+      <p
+        style={{ overflowWrap: 'anywhere' }}
+        className="min-w-0 flex-1 break-keep text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]"
+      >
+        {summary}
+      </p>
+      <Button size="md" variant="outline" onClick={onBack}>
+        다른 선수
+      </Button>
+    </div>
+  );
+}
+
 /**
  * 카드 선수를 고른 뒤 선수 목록 자리에 뜨는 질문(사용자 선택: A안). 답을 눌러야 카드가 저장된다.
  *
@@ -60,12 +81,15 @@ export function TeamFoulOptions({ otherFouls, selected, disabled = false, onSele
 export function TeamFoulQuestion({
   summary,
   otherFouls,
+  sendsOff = false,
   onBack,
   onSelect,
 }: {
   /** "옐로카드 · 7 박민재". */
   readonly summary: string;
   readonly otherFouls: number;
+  /** 두 번째 옐로라 퇴장까지 함께 기록하는 질문. */
+  readonly sendsOff?: boolean;
   readonly onBack: () => void;
   readonly onSelect: (teamFoul: boolean) => void;
 }) {
@@ -75,18 +99,13 @@ export function TeamFoulQuestion({
   }, []);
   return (
     <div ref={rootRef} className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-2 rounded-xl bg-[var(--surface-soft)] py-1.5 pl-3.5 pr-1.5">
-        <p
-          style={{ overflowWrap: 'anywhere' }}
-          className="min-w-0 flex-1 break-keep text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]"
-        >
-          {summary}
+      <PickedCardRow summary={summary} onBack={onBack} />
+      {sendsOff ? (
+        <p className="break-keep text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
+          옐로카드와 레드카드를 함께 기록해요. 이 반칙을 팀 파울에도 넣을까요?
         </p>
-        <Button size="md" variant="outline" onClick={onBack}>
-          다른 선수
-        </Button>
-      </div>
-      <TeamFoulOptions otherFouls={otherFouls} onSelect={onSelect} />
+      ) : null}
+      <TeamFoulOptions otherFouls={otherFouls} sendsOff={sendsOff} onSelect={onSelect} />
     </div>
   );
 }

@@ -108,6 +108,14 @@ full rankings. Since 2026-12-19 it follows the same access rule as
 members (`403 TEAM_RECORDS_HIDDEN`). Before that it was member-only
 (`403 PERMISSION_DENIED`). Players still need public record consent to be listed.
 
+The response also carries `member` (2026-12-24): `null` unless the caller is an
+active member of the team, even when 기록 공개 is on. Otherwise
+`{ viewerUserId, viewerRecordHidden, attendance[] }`, where
+`attendance` is `{ userId, nickname, profileHref, count }` sorted by count: the
+number of this team's schedules in the season that have ended, are not cancelled
+or `PRIVATE`, and that the member answered `GOING`. Only current active members
+are counted, and `type` does not apply (schedules have no category).
+
 ### Server-enforced visibility (matches the frozen output matrix exactly)
 
 Each fixture/game independently resolves `hidden | status_only | live |

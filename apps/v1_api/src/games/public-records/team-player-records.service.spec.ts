@@ -17,6 +17,9 @@ type ResultRow = {
 function buildPrisma(options: {
   team?: { id: string; recordsVisible: boolean } | null;
   membership?: { id: string } | null;
+  memberIds?: string[];
+  attendance?: { userId: string; count: number }[];
+  hiddenMatchIds?: string[];
   facts?: { gameId: string; revisionId: string }[];
   sides?: { id: string; gameId: string }[];
   results?: ResultRow[];
@@ -37,6 +40,9 @@ function buildPrisma(options: {
     })),
   );
   const sideFindMany = jest.fn().mockResolvedValue(options.sides ?? []);
+  const attendanceGroupBy = jest.fn().mockResolvedValue(
+    (options.attendance ?? []).map((row) => ({ userId: row.userId, _count: { _all: row.count } })),
+  );
   const prisma = {
     v1Team: {
       findFirst: jest.fn().mockResolvedValue(
@@ -45,7 +51,10 @@ function buildPrisma(options: {
     },
     v1TeamMembership: {
       findFirst: jest.fn().mockResolvedValue(options.membership === undefined ? { id: 'membership-1' } : options.membership),
+      findMany: jest.fn().mockResolvedValue((options.memberIds ?? []).map((userId) => ({ userId }))),
     },
+    v1ScheduleAttendance: { groupBy: attendanceGroupBy },
+    v1TeamMatch: { findMany: jest.fn().mockResolvedValue((options.hiddenMatchIds ?? []).map((id) => ({ id }))) },
     $queryRaw: queryRaw,
     v1GameSide: { findMany: sideFindMany },
     v1GameResultParticipant: { findMany: resultFindMany },
@@ -69,6 +78,7 @@ function buildPrisma(options: {
     resultFindMany,
     sideFindMany,
     membershipFindFirst: prisma.v1TeamMembership.findFirst,
+    attendanceGroupBy,
   };
 }
 
@@ -78,6 +88,31 @@ function sqlText(call: unknown[]): string {
 }
 
 describe('TeamPlayerRecordsService', () => {
+  it('팀원에게는 끝난 일정의 참석 수를 많은 순으로 준다 — 취소·비공개·안 끝난 일정은 빼고 현재 멤버만, 구분은 보지 않는다', async () => {
+    const { prisma, attendanceGroupBy } = buildPrisma({
+      memberIds: [viewer, 'u-2'],
+      attendance: [{ userId: viewer, count: 3 }, { userId: 'u-2', count: 7 }],
+      hiddenMatchIds: ['match-held'],
+      users: [{ id: 'u-2', profile: { nickname: '나래', displayName: null, deletedAt: null } }],
+    });
+    const result = await new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', { season: '2026', type: 'league' });
+
+    expect(result.member?.attendance.map((row) => [row.userId, row.count])).toEqual([['u-2', 7], [viewer, 3]]);
+    expect(result.member).toMatchObject({ viewerUserId: viewer, viewerRecordHidden: false });
+    expect(attendanceGroupBy.mock.calls[0][0].where).toEqual({
+      status: 'GOING',
+      userId: { in: [viewer, 'u-2'] },
+      schedule: {
+        teamId: 'team-1',
+        state: { not: 'CANCELLED' },
+        visibility: { not: 'PRIVATE' },
+        endAt: { lt: expect.any(Date) },
+        startAt: { gte: new Date('2025-12-31T15:00:00.000Z'), lt: new Date('2026-12-31T15:00:00.000Z') },
+        AND: [{ OR: [{ teamMatchId: null }, { teamMatchId: { notIn: ['match-held'] } }] }],
+      },
+    });
+  });
+
   it('팀이 없으면 404 를 돌려준다', async () => {
     const { prisma } = buildPrisma({ team: null });
     await expect(new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {})).rejects.toBeInstanceOf(
@@ -85,16 +120,18 @@ describe('TeamPlayerRecordsService', () => {
     );
   });
 
-  it('기록을 공개한 팀이면 비로그인·비회원도 본다 — 멤버십을 찾지 않는다', async () => {
-    const { prisma, queryRaw, membershipFindFirst } = buildPrisma({ membership: null, facts: [] });
+  it('기록을 공개한 팀이면 비로그인·비회원도 보지만 참석 기록은 받지 않는다', async () => {
+    const { prisma, queryRaw, membershipFindFirst, attendanceGroupBy } = buildPrisma({ membership: null, facts: [] });
     const service = new TeamPlayerRecordsService(prisma);
     await expect(service.getPlayerRecords(undefined, 'team-1', {})).resolves.toEqual({
       teamId: 'team-1',
       players: [],
       hiddenPlayerCount: 0,
+      member: null,
     });
-    await expect(service.getPlayerRecords(viewer, 'team-1', {})).resolves.toMatchObject({ players: [] });
     expect(membershipFindFirst).not.toHaveBeenCalled();
+    await expect(service.getPlayerRecords(viewer, 'team-1', {})).resolves.toMatchObject({ member: null });
+    expect(attendanceGroupBy).not.toHaveBeenCalled();
     expect(queryRaw).toHaveBeenCalledTimes(2);
   });
 
@@ -132,6 +169,7 @@ describe('TeamPlayerRecordsService', () => {
       teamId: 'team-1',
       players: [],
       hiddenPlayerCount: 0,
+      member: expect.objectContaining({ attendance: [] }),
     });
     expect(resultFindMany).not.toHaveBeenCalled();
   });

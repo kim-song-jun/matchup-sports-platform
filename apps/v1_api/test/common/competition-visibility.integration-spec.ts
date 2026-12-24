@@ -253,14 +253,16 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
   });
 
   it('팀 선수 기록(GET /teams/:id/player-records): 팀 전적과 같은 공개 규칙을 따르고, 공개 경기만 세며 구분·시즌 필터를 따른다', async () => {
-    type PlayerRecords = { players: Array<{ userId: string; appearances: number; goals: number; yellowCards: number }>; hiddenPlayerCount: number };
+    type PlayerRecords = { players: Array<{ userId: string; appearances: number; goals: number; yellowCards: number }>; hiddenPlayerCount: number; member: unknown };
     const all = (await get(`/teams/${teamA}/player-records`, ownerA).expect(200)).body.data as PlayerRecords;
     expect(all.hiddenPlayerCount).toBe(0);
     expect(all.players).toEqual([expect.objectContaining({ userId: player, appearances: PUBLIC.length, goals: PUBLIC.length, yellowCards: 0 })]);
 
     // 기록 공개(기본값)인 팀은 비로그인·다른 팀 사람도 같은 순위를 본다(2026-12-19 — 기록 탭 명예의 전당).
-    expect((await get(`/teams/${teamA}/player-records`).expect(200)).body.data).toEqual(all);
-    expect((await get(`/teams/${teamA}/player-records`, ownerB).expect(200)).body.data).toEqual(all);
+    // 참석 기록·내 정보(`member`)는 팀원에게만 간다(2026-12-24).
+    expect(all.member).toEqual({ viewerUserId: ownerA, viewerRecordHidden: false, attendance: [] });
+    expect((await get(`/teams/${teamA}/player-records`).expect(200)).body.data).toEqual({ ...all, member: null });
+    expect((await get(`/teams/${teamA}/player-records`, ownerB).expect(200)).body.data).toEqual({ ...all, member: null });
 
     // 기록 공개를 끄면 팀 전적과 같이 활동 팀원만 본다.
     await prisma.v1Team.update({ where: { id: teamA }, data: { recordsVisible: false } });

@@ -17,8 +17,8 @@ export class WidgetGamesQueryDto {
 }
 
 export class WidgetResponseDto {
-  @IsIn(['GOING', 'MAYBE', 'NOT_GOING'])
-  status!: 'GOING' | 'MAYBE' | 'NOT_GOING';
+  @IsIn(['GOING', 'NOT_GOING'])
+  status!: 'GOING' | 'NOT_GOING';
 }
 
 /** 실시간 카드가 받은 푸시 토큰(소문자 16진수, 앱이 그대로 보낸다). */

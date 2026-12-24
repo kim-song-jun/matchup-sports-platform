@@ -18,6 +18,7 @@ import {
   type TeamMatchLineupLockReason,
 } from '../games/core/team-match-lineup-window';
 import { PrismaService } from '../prisma/prisma.service';
+import { ANSWERED_ATTENDANCE, answeredStatus } from '../team-schedules/answered-attendance';
 import { FRIENDLY_DEFAULT_ROSTER_FROZEN, FRIENDLY_LINEUP_DRAFT_SAVED, readFriendlyEffectiveRoster, type FriendlyEffectiveSide } from '../games/roster/friendly-team-match-default-roster';
 import { parseLineupCatalog, parseLineupConfigForResponse } from '../tournaments/competition-config/competition-config.parse';
 import { findRejectedLineupPosition, rejectedLineupPositionMessage } from '../games/core/lineup-position';
@@ -65,7 +66,7 @@ export async function enqueueLineupIncludedNotice(tx: Transaction, lineupId: str
 }
 
 /** 팀 일정 응답(RSVP) — 참석명단 후보 행의 읽기 전용 칩. 명단 자격과 무관하다(H5 결정 A). */
-export type TeamMatchLineupRsvpStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
+export type TeamMatchLineupRsvpStatus = 'GOING' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
 
 function isSubmittedLineupState(state: V1GameLineupState | undefined): boolean {
   return state === V1GameLineupState.SUBMITTED || state === V1GameLineupState.LOCKED;
@@ -1052,7 +1053,7 @@ export class TeamMatchLineupService {
       }),
       tx.v1TeamSchedule.findFirst({
         where: { teamId: context.ownTeamId, teamMatchId: context.teamMatchId, state: { not: 'CANCELLED' } },
-        select: { attendance: { select: { userId: true, status: true } } },
+        select: { attendance: { where: ANSWERED_ATTENDANCE, select: { userId: true, status: true } } },
       }),
     ]);
     const rsvpByUserId = new Map(schedule?.attendance.map((row) => [row.userId, row.status] as const) ?? []);
@@ -1083,7 +1084,7 @@ export class TeamMatchLineupService {
       rsvpStatus:
         schedule === null
           ? null
-          : ((rsvpByUserId.get(membership.userId) ?? 'NO_RESPONSE') satisfies TeamMatchLineupRsvpStatus),
+          : ((answeredStatus(rsvpByUserId.get(membership.userId)) ?? 'NO_RESPONSE') satisfies TeamMatchLineupRsvpStatus),
       alsoOpponentMember: alsoOpponentIds.has(membership.userId),
     }));
   }

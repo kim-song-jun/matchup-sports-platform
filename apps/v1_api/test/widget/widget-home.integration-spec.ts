@@ -347,7 +347,7 @@ describe('위젯 홈 HTTP/DB 계약', () => {
   });
 
   it('위젯과 앱이 거의 동시에 눌러 버전이 바뀌어도 한 번 다시 읽어 저장한다', async () => {
-    await db.v1ScheduleAttendance.create({ data: { scheduleId: sched.deadline, userId: userB, status: 'MAYBE' } });
+    await db.v1ScheduleAttendance.create({ data: { scheduleId: sched.deadline, userId: userB, status: 'NOT_GOING' } });
     const attendance = app.get(ScheduleAttendanceService);
     const real = attendance.setMyAttendance.bind(attendance);
     let calls = 0;

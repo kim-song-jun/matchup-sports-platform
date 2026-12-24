@@ -5,8 +5,9 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma, V1GuestRecruitmentState, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
+import { Prisma, V1AttendanceSource, V1GuestRecruitmentState, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
+import { ANSWERED_ATTENDANCE } from './answered-attendance';
 import { hiddenTeamMatchIds, operatorTeamIds, privateScheduleHiddenWhere } from './schedule-visibility';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -479,7 +480,7 @@ export class TeamSchedulesService {
 
     const rows = await this.prisma.v1TeamSchedule.findMany({
       where,
-      include: { attendance: { select: { status: true, userId: true } }, internalMatch: { select: { id: true } } },
+      include: { attendance: { where: ANSWERED_ATTENDANCE, select: { status: true, userId: true } }, internalMatch: { select: { id: true } } },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -519,7 +520,7 @@ export class TeamSchedulesService {
     const schedule = await this.prisma.v1TeamSchedule.findFirst({
       where: { id: scheduleId, teamId, AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])] },
       include: {
-        attendance: true,
+        attendance: { where: ANSWERED_ATTENDANCE },
         internalMatch: { select: { id: true } },
         guestRecruitment: { include: { applications: { select: { state: true } } } },
       },
@@ -534,7 +535,8 @@ export class TeamSchedulesService {
       throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
     // 비공개(PRIVATE) 일정은 팀장·매니저만 — 일반 팀원에게도 있는지 드러내지 않는다.
-    if (schedule.visibility === V1ScheduleVisibility.PRIVATE && (await operatorTeamIds(this.prisma, user?.id, [teamId])).length === 0) {
+    const isOperator = isMember && (await operatorTeamIds(this.prisma, user?.id, [teamId])).length > 0;
+    if (schedule.visibility === V1ScheduleVisibility.PRIVATE && !isOperator) {
       throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: '삭제됐거나 볼 수 없는 일정이에요. 목록에서 다시 찾아 주세요.' });
     }
 
@@ -568,6 +570,8 @@ export class TeamSchedulesService {
               profileImageUrl: membership.user.profile?.profileImageUrl ?? null,
               status: row?.status ?? ('NO_RESPONSE' as const),
               waitlistPosition: row?.waitlistPosition ?? null,
+              // 팀장·매니저가 대신 정한 응답과 그 버전 — 다시 바꿀 수 있는 사람에게만 알린다.
+              ...(isOperator ? { proxied: row?.source === V1AttendanceSource.MANAGER, version: row?.version ?? 0 } : {}),
             };
           });
         })()
@@ -656,7 +660,7 @@ export class TeamSchedulesService {
           where: { ...where, state: group.state, ...(group.ended === undefined ? {} : { endAt: group.ended ? { lte: now } : { gt: now } }) },
           // Full attendance list (not filtered to the caller) — toSummary()'s goingCount/
           // waitlistedCount must reflect the schedule's real totals, not just the caller's own row.
-          include: { attendance: { select: { userId: true, status: true } }, internalMatch: { select: { id: true } } },
+          include: { attendance: { where: ANSWERED_ATTENDANCE, select: { userId: true, status: true } }, internalMatch: { select: { id: true } } },
           orderBy: [{ startAt: group.order }, { id: group.order }],
           take: remaining,
           ...(cursorId !== null && group.key === cursorKey ? { cursor: { id: cursorId }, skip: 1 } : {}),

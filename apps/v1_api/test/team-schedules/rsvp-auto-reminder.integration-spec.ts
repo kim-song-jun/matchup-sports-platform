@@ -149,10 +149,23 @@ describe('자동 리마인더', () => {
     expect(await reminderRows(created.id)).toHaveLength(1);
   });
 
-  it('전원이 응답했으면 아무에게도 보내지 않는다', async () => {
+  it('예전 「미정」 응답은 미응답이라 알림을 받는다', async () => {
     const created = await create({ rsvpDeadlineAt: at(24).toISOString() });
     await prisma.v1ScheduleAttendance.createMany({
       data: everyone.map((userId) => ({ scheduleId: created.id, userId, status: 'MAYBE' as const })),
+    });
+    const [row] = await reminderRows(created.id);
+
+    const worker = new ScheduleReminderService({} as never);
+    await prisma.$transaction((tx) => worker.rsvpDeadlineReminderHandler(claimOf(row) as never, tx));
+
+    expect(await recipientsOf(row.id)).toEqual([...everyone].sort());
+  });
+
+  it('전원이 응답했으면 아무에게도 보내지 않는다', async () => {
+    const created = await create({ rsvpDeadlineAt: at(24).toISOString() });
+    await prisma.v1ScheduleAttendance.createMany({
+      data: everyone.map((userId) => ({ scheduleId: created.id, userId, status: 'NOT_GOING' as const })),
     });
     const [row] = await reminderRows(created.id);
 

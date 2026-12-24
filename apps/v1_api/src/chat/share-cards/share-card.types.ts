@@ -59,7 +59,7 @@ export type ChatShareCardLive = {
 };
 
 /** `V1AttendanceStatus` 와 같은 값. `WAITLISTED` 는 서버가 정원에 따라 정하며 클라이언트가 보낼 수 없다. */
-export type ChatShareRsvpStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';
+export type ChatShareRsvpStatus = 'GOING' | 'NOT_GOING' | 'WAITLISTED';
 
 /**
  * 팀 방의 일정 카드에서 읽는 사람이 바로 응답할 수 있게 하는 값. 응답 자체는 `PUT /teams/:teamId/schedules/:scheduleId/attendance/me` 가 받고,

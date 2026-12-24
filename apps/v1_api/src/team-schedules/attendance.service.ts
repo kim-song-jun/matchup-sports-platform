@@ -1,9 +1,9 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type V1AttendanceSource } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { SetAttendanceDto } from './dto/attendance.dto';
+import type { SetAttendanceDto, SetProxyAttendanceDto } from './dto/attendance.dto';
 
 const ACTION = 'SCHEDULE_SET_ATTENDANCE';
 const RESOURCE_TYPE = 'V1_SCHEDULE_ATTENDANCE';
@@ -11,13 +11,12 @@ const IDEMPOTENCY_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 
 interface AttendanceCounts {
   going: number;
-  maybe: number;
   notGoing: number;
   waitlisted: number;
 }
 
 export interface SetAttendanceResponse {
-  status: 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';
+  status: 'GOING' | 'NOT_GOING' | 'WAITLISTED' | 'NO_RESPONSE';
   version: number;
   waitlistPosition: number | null;
   counts: AttendanceCounts;
@@ -51,7 +50,8 @@ export class ScheduleAttendanceService {
   }
 
   /**
-   * 팀장·매니저가 팀원의 참석을 **대신** 표시한다.
+   * 팀장·매니저가 팀원의 응답을 **대신** 정한다(참석·불참, 또는 미응답으로 되돌리기).
+   * 아직 답하지 않은 사람과, 팀장·매니저가 대신 정해 둔 사람만 된다 — 본인이 직접 답하면 그때부터 본인만 바꾼다.
    *
    * 리그 대진 생성이 팀일정을 함께 만들면서 라인업 저장에 출석 게이트가 걸리는데
    * (team-match-lineup.service.ts, "참석으로 응답한 팀원만"), 출석은 본인만 설정할 수
@@ -67,7 +67,7 @@ export class ScheduleAttendanceService {
     targetUserId: string,
     teamId: string,
     scheduleId: string,
-    dto: SetAttendanceDto,
+    dto: SetProxyAttendanceDto,
     idempotencyKey: string,
   ): Promise<SetAttendanceResponse> {
     // 본인 것을 이 경로로 부르는 것은 막지 않는다 — 결과가 같고, 화면이 자기 자신을
@@ -91,7 +91,7 @@ export class ScheduleAttendanceService {
     targetUserId: string,
     teamId: string,
     scheduleId: string,
-    dto: SetAttendanceDto,
+    dto: SetProxyAttendanceDto,
     idempotencyKey: string,
   ): Promise<SetAttendanceResponse> {
     return this.prisma.$transaction(async (tx) => {
@@ -226,31 +226,32 @@ export class ScheduleAttendanceService {
         where: { scheduleId_userId: { scheduleId, userId: targetUserId } },
       });
 
-      // 대리 응답은 "아직 답하지 않은 팀원을 대신 참석으로 표시한다"까지다 -- 이미 답한
-      // 사람의 의사를 팀장이 번복하는 것은 승인된 범위가 아니다. 화면은 미응답 줄에만
-      // 버튼을 내지만 화면만으로 지키면 반쪽이다: 출석은 라인업 자격을 결정하므로
-      // (team-match-lineup.service.ts 의 출석 게이트) 서버가 직접 막아야 한다.
+      // 예전 「미정」 행은 미응답이다 — 행이 있어도 화면은 버전을 모른 채 0 을 보낸다.
+      const unanswered = existing === null || existing.status === 'MAYBE';
+
+      // 대리 응답은 아직 답하지 않은 팀원과, 팀장·매니저가 대신 정해 둔 팀원까지다 -- 본인이
+      // 직접 답한 의사를 팀장이 번복하는 것은 승인된 범위가 아니다(2026-12-24 사용자 확정).
+      // 화면은 그런 사람을 목록에 내지 않지만 화면만으로 지키면 반쪽이라 서버가 직접 막는다.
       //
       // 재시도로 이 분기에 걸리는 일은 없다 -- 같은 키의 재시도는 위 replay 분기에서
       // 이미 돌아갔고, 여기까지 온 것은 그 키로 처음 들어온 요청이다.
       if (targetUserId !== actor.id) {
-        if (dto.status !== 'GOING') {
-          throw new ConflictException({
-            code: 'PROXY_ATTENDANCE_STATUS_NOT_ALLOWED',
-            message: '다른 팀원 대신 정할 수 있는 응답은 참석뿐이에요.',
-          });
-        }
-        if (existing !== null) {
+        if (!unanswered && existing.source === 'SELF') {
           throw new ConflictException({
             code: 'PROXY_ATTENDANCE_ALREADY_ANSWERED',
-            message: '이미 응답한 팀원의 참석 여부는 대신 바꿀 수 없어요.',
+            message: '본인이 직접 응답한 팀원의 참석 여부는 대신 바꿀 수 없어요.',
             details: { currentStatus: existing.status },
           });
         }
+      } else if (dto.status === 'NO_RESPONSE') {
+        throw new ConflictException({
+          code: 'ATTENDANCE_STATUS_NOT_ALLOWED',
+          message: '내 참석은 참석이나 불참으로만 정할 수 있어요.',
+        });
       }
 
       if (existing) {
-        if (existing.version !== dto.expectedVersion) {
+        if (existing.version !== dto.expectedVersion && !(unanswered && dto.expectedVersion === 0)) {
           throw new ConflictException({
             code: 'VERSION_CONFLICT',
             message: '다른 곳에서 먼저 참석 여부가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
@@ -269,7 +270,8 @@ export class ScheduleAttendanceService {
 
       const previousStatus = existing?.status ?? null;
       const previousWaitlistPosition = existing?.waitlistPosition ?? null;
-      let nextStatus: 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED' = dto.status;
+      const source: V1AttendanceSource = targetUserId === actor.id ? 'SELF' : 'MANAGER';
+      let nextStatus: SetAttendanceResponse['status'] = dto.status;
       // Default to the row's current position; the branches below only ever narrow this
       // to `null` (leaving the waitlist) or a freshly computed tail position (newly
       // joining it) — see the WAITLISTED handling immediately after the capacity check.
@@ -321,14 +323,19 @@ export class ScheduleAttendanceService {
       }
 
       let newVersion: number;
-      if (existing) {
+      if (nextStatus === 'NO_RESPONSE') {
+        // 미응답은 "행이 없음"이다 — 마감 알림·집계가 모두 그렇게 읽는다. 위 일정 행 잠금이 다른 응답을 막고 있다.
+        if (existing) await tx.v1ScheduleAttendance.delete({ where: { id: existing.id } });
+        newVersion = 0;
+      } else if (existing) {
         const updated = await tx.$executeRaw`
           UPDATE v1_schedule_attendance
           SET status = ${nextStatus}::"V1AttendanceStatus",
               waitlist_position = ${waitlistPosition},
+              source = ${source}::"V1AttendanceSource",
               version = version + 1,
               updated_at = CURRENT_TIMESTAMP
-          WHERE id = ${existing.id} AND version = ${dto.expectedVersion}
+          WHERE id = ${existing.id} AND version = ${existing.version}
         `;
         if (updated !== 1) {
           throw new ConflictException({
@@ -336,7 +343,7 @@ export class ScheduleAttendanceService {
             message: '처리하는 사이 참석 여부가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',
           });
         }
-        newVersion = dto.expectedVersion + 1;
+        newVersion = existing.version + 1;
       } else {
         await tx.v1ScheduleAttendance.create({
           data: {
@@ -344,6 +351,7 @@ export class ScheduleAttendanceService {
             userId: targetUserId,
             status: nextStatus,
             waitlistPosition,
+            source,
             version: 0,
           },
         });
@@ -351,7 +359,7 @@ export class ScheduleAttendanceService {
       }
 
       // Waitlist compaction on departure (Task 12 review W6): whenever the caller's own row
-      // LEAVES the waitlist — for any reason: switching to MAYBE/NOT_GOING while still
+      // LEAVES the waitlist — for any reason: switching to NOT_GOING/NO_RESPONSE while still
       // waitlisted, or taking an already-open GOING slot directly — every remaining WAITLISTED
       // row behind the departed position must shift down by one so positions stay contiguous
       // and unique. Without this, a later join computed a tail position from MAX() (or the old
@@ -381,7 +389,7 @@ export class ScheduleAttendanceService {
 
       // Waitlist promotion on vacancy (design extension beyond the literal frozen contract —
       // documented per user instruction #3, "pick the sensible option and document it"):
-      // when the caller's own prior status transitions AWAY from GOING (to MAYBE/NOT_GOING) on
+      // when the caller's own prior status transitions AWAY from GOING (to NOT_GOING/NO_RESPONSE) on
       // a capacity-bounded schedule, promote the lowest-waitlistPosition WAITLISTED row to
       // GOING and compact the remaining WAITLISTED positions down by one, so a freed slot is
       // never permanently stranded behind a waitlisted user.
@@ -461,11 +469,10 @@ export class ScheduleAttendanceService {
       WHERE a.schedule_id = ${scheduleId}
       GROUP BY a.status
     `;
-    const counts: AttendanceCounts = { going: 0, maybe: 0, notGoing: 0, waitlisted: 0 };
+    const counts: AttendanceCounts = { going: 0, notGoing: 0, waitlisted: 0 };
     for (const row of grouped) {
       const n = Number(row.count);
       if (row.status === 'GOING') counts.going = n;
-      else if (row.status === 'MAYBE') counts.maybe = n;
       else if (row.status === 'NOT_GOING') counts.notGoing = n;
       else if (row.status === 'WAITLISTED') counts.waitlisted = n;
     }

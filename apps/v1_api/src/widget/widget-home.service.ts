@@ -6,6 +6,7 @@ import { LIVE_COMPETITION_GAME_WHERE } from '../common/competition/competition-v
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
 import { effectivePublicVisibilityMode } from '../games/public-records/public-visibility';
 import { PrismaService } from '../prisma/prisma.service';
+import { ANSWERED_ATTENDANCE, answeredStatus } from '../team-schedules/answered-attendance';
 import { ScheduleAttendanceService, type SetAttendanceResponse } from '../team-schedules/attendance.service';
 import { visibleTeamMatchScheduleWhere } from '../team-schedules/team-schedules.service';
 import { privateScheduleHiddenWhere } from '../team-schedules/schedule-visibility';
@@ -29,7 +30,7 @@ import {
   tallyGameStats,
 } from './widget-home';
 
-export type WidgetResponseStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';
+export type WidgetResponseStatus = 'GOING' | 'NOT_GOING' | 'WAITLISTED';
 
 export interface WidgetLiveGame {
   gameId: string;
@@ -190,14 +191,14 @@ export class WidgetHomeService {
         where: this.pendingWhere(teamIds, userId, now, visible),
         orderBy: [{ rsvpDeadlineAt: { sort: 'asc', nulls: 'last' } }, { startAt: 'asc' }, { id: 'asc' }],
         take: WIDGET_PENDING_LIMIT,
-        include: { attendance: { where: { userId }, select: { status: true } } },
+        include: { attendance: { where: { userId, ...ANSWERED_ATTENDANCE }, select: { status: true } } },
       }),
       this.prisma.v1TeamSchedule.count({ where: this.pendingWhere(teamIds, userId, now, visible) }),
       this.prisma.v1TeamSchedule.findMany({
         where: { teamId: { in: teamIds }, state: V1ScheduleState.SCHEDULED, endAt: { gte: now }, AND: [visible] },
         orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
         take: WIDGET_SCHEDULE_LIMIT,
-        include: { attendance: { where: { userId }, select: { status: true } } },
+        include: { attendance: { where: { userId, ...ANSWERED_ATTENDANCE }, select: { status: true } } },
       }),
     ]);
     const rows = [...pending, ...schedules];
@@ -222,15 +223,15 @@ export class WidgetHomeService {
         competitionName: match?.competitionName ?? null,
         goingCount: going.get(row.id) ?? 0,
         capacity: row.capacity ?? mine?.memberCount ?? 0,
-        myResponse: row.attendance[0]?.status ?? null,
+        myResponse: answeredStatus(row.attendance[0]?.status),
         canRespond: (RESPONDABLE_TYPES as readonly V1ScheduleType[]).includes(row.type) && (row.rsvpDeadlineAt === null || row.rsvpDeadlineAt > now),
       };
     };
     return { generatedAt: now, live, lastResult, pendingCount, pending: pending.map(toItem), schedules: schedules.map(toItem) };
   }
 
-  /** 위젯에서 참석·불참·미정을 저장한다. 마감·정원 같은 규칙은 앱에서 누를 때와 같은 서비스를 그대로 탄다. */
-  async setResponse(userId: string, scheduleId: string, status: 'GOING' | 'MAYBE' | 'NOT_GOING'): Promise<SetAttendanceResponse> {
+  /** 위젯에서 참석·불참을 저장한다. 마감·정원 같은 규칙은 앱에서 누를 때와 같은 서비스를 그대로 탄다. */
+  async setResponse(userId: string, scheduleId: string, status: 'GOING' | 'NOT_GOING'): Promise<SetAttendanceResponse> {
     const [schedule, user] = await Promise.all([
       this.prisma.v1TeamSchedule.findUnique({ where: { id: scheduleId }, select: { id: true, teamId: true, type: true } }),
       this.prisma.v1User.findFirst({ where: { id: userId, accountStatus: 'active' }, select: { id: true, email: true, accountStatus: true, onboardingStatus: true } }),
@@ -274,7 +275,7 @@ export class WidgetHomeService {
       type: { in: [...RESPONDABLE_TYPES] },
       endAt: { gte: now },
       OR: [{ rsvpDeadlineAt: null }, { rsvpDeadlineAt: { gt: now } }],
-      attendance: { none: { userId } },
+      attendance: { none: { userId, ...ANSWERED_ATTENDANCE } },
       AND: [visible],
     };
   }

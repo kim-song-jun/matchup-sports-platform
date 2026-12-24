@@ -576,7 +576,7 @@ export class ScheduleReminderService {
 
   // No role filter: "every active team member (owner/manager/member)" per the reminder design —
   // all three roles are included, so the role column is not restricted here.
-  /** `unansweredScheduleId` 를 주면 그 일정에 응답 행이 없는 팀원만 돌려준다(단일 쿼리라 호출 순서가 그대로다). */
+  /** `unansweredScheduleId` 를 주면 그 일정에 답하지 않은 팀원(예전 「미정」 포함)만 돌려준다(단일 쿼리라 호출 순서가 그대로다). */
   private async activeTeamMemberIds(
     tx: Prisma.TransactionClient,
     teamId: string,
@@ -590,6 +590,7 @@ export class ScheduleReminderService {
       : Prisma.sql`AND NOT EXISTS (
           SELECT 1 FROM v1_schedule_attendance a
           WHERE a.schedule_id = ${unansweredScheduleId} AND a.user_id = membership.user_id
+            AND a.status <> 'MAYBE'::"V1AttendanceStatus"
         )`;
     const rows = await tx.$queryRaw<Array<{ userId: string }>>`
       SELECT membership.user_id AS "userId"

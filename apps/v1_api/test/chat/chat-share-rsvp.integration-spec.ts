@@ -66,8 +66,8 @@ describe('chat share card RSVP with PostgreSQL', () => {
     expect((await rsvpOf(ids.a))?.response).toBeNull();
 
     const version = (await rsvpOf(ids.b))!.response!.version;
-    await answer(ids.b, 'MAYBE', version).expect(200);
-    expect((await rsvpOf(ids.b))?.response).toEqual({ status: 'MAYBE', version: version + 1, waitlistPosition: null });
+    await answer(ids.b, 'NOT_GOING', version).expect(200);
+    expect((await rsvpOf(ids.b))?.response).toEqual({ status: 'NOT_GOING', version: version + 1, waitlistPosition: null });
     // 낡은 버전으로 다시 보내면 서버가 막는다 — 카드의 버전이 그 쓰기와 같은 값이라는 반증.
     expect((await answer(ids.b, 'GOING', version).expect(409)).body.code).toBe('VERSION_CONFLICT');
   });
@@ -75,7 +75,7 @@ describe('chat share card RSVP with PostgreSQL', () => {
   it('응답 마감이 지나면 open 이 꺼지고 내 답은 남으며, 서버 쓰기도 같은 이유로 거절한다', async () => {
     await prisma.v1TeamSchedule.update({ where: { id: schedule }, data: { rsvpDeadlineAt: new Date(Date.now() - 60_000) } });
 
-    expect(await rsvpOf(ids.b)).toMatchObject({ open: false, response: { status: 'MAYBE' } });
+    expect(await rsvpOf(ids.b)).toMatchObject({ open: false, response: { status: 'NOT_GOING' } });
     expect((await answer(ids.b, 'GOING', 1).expect(409)).body.code).toBe('RSVP_DEADLINE_PASSED');
 
     await prisma.v1TeamSchedule.update({ where: { id: schedule }, data: { rsvpDeadlineAt: null } });
@@ -107,6 +107,6 @@ describe('chat share card RSVP with PostgreSQL', () => {
   it('팀 방이 아닌 방에서는 그 팀의 팀원이어도 응답 칸이 없다', async () => {
     expect((await cardIn(matchRoom, ids.b)).rsvp).toBeNull();
     expect((await cardIn(matchRoom, ids.a)).rsvp).toBeNull();
-    expect((await rsvpOf(ids.b))?.response).toMatchObject({ status: 'MAYBE' });
+    expect((await rsvpOf(ids.b))?.response).toMatchObject({ status: 'NOT_GOING' });
   });
 });

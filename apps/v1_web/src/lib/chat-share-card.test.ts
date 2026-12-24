@@ -455,7 +455,6 @@ describe('toChatShareCardModel — 팀 방의 참석 응답', () => {
 
   it.each([
     ['GOING', '참석'],
-    ['MAYBE', '미정'],
     ['NOT_GOING', '불참'],
   ] as const)('%s 로 답한 사람: 그 버튼이 눌려 있고 다음 응답은 카드의 버전으로 보낸다', (status, label) => {
     const rsvp = schedule('scheduled', chatShareRsvpFixture({ response: { status, version: 3, waitlistPosition: null } }));
@@ -470,10 +469,10 @@ describe('toChatShareCardModel — 팀 방의 참석 응답', () => {
   });
 
   it('마감이 지난 일정: 버튼 없이 내 응답과 마감을 말한다', () => {
-    const answered = schedule('scheduled', chatShareRsvpFixture({ open: false, response: { status: 'MAYBE', version: 2, waitlistPosition: null } }));
+    const answered = schedule('scheduled', chatShareRsvpFixture({ open: false, response: { status: 'NOT_GOING', version: 2, waitlistPosition: null } }));
     const unanswered = schedule('scheduled', chatShareRsvpFixture({ open: false }));
 
-    expect(answered).toMatchObject({ open: false, selected: 'MAYBE', note: '내 응답: 미정 · 응답이 마감됐어요' });
+    expect(answered).toMatchObject({ open: false, selected: 'NOT_GOING', note: '내 응답: 불참 · 응답이 마감됐어요' });
     expect(unanswered).toMatchObject({ open: false, selected: null, note: '응답하지 않았어요 · 응답이 마감됐어요' });
   });
 

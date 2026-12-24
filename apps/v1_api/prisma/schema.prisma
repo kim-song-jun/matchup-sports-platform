@@ -543,9 +543,16 @@ enum V1ScheduleState {
 
 enum V1AttendanceStatus {
   GOING
+  /// 더는 받지 않는다. 예전 행은 미응답으로 읽는다(answered-attendance.ts).
   MAYBE
   NOT_GOING
   WAITLISTED
+}
+
+/// 참석 응답을 누가 정했나 — 팀장·매니저는 자기들이 대신 정한 것(MANAGER)만 다시 바꿀 수 있다.
+enum V1AttendanceSource {
+  SELF
+  MANAGER
 }
 
 enum V1GuestRecruitmentVisibility {
@@ -4350,6 +4357,7 @@ model V1ScheduleAttendance {
   userId           String             @map("user_id")
   status           V1AttendanceStatus
   waitlistPosition Int?               @map("waitlist_position")
+  source           V1AttendanceSource @default(SELF)
   version          Int                @default(0)
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @updatedAt @map("updated_at")

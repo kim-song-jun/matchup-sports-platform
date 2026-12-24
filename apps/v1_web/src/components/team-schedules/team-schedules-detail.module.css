@@ -15,8 +15,7 @@
 }
 
 .responseActions,
-.managementActions,
-.filters {
+.managementActions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacing-2);
@@ -44,65 +43,199 @@
   gap: var(--spacing-3);
 }
 
-.filters {
-  margin-bottom: var(--spacing-3);
+.attendanceHeadingActions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
 }
 
-.filterButton[aria-pressed='true'] {
-  background: var(--grey100);
+.settingsButton {
+  min-height: var(--size-control-sm);
+}
+
+.toneGoing { background: var(--green500); }
+.toneWaitlisted { background: var(--blue500); }
+.toneNoResponse { background: var(--orange500); }
+.toneNotGoing { background: var(--grey700); }
+
+.attendanceBar {
+  display: flex;
+  gap: 3px;
+  height: 8px;
+  margin-bottom: var(--spacing-2);
+}
+
+.attendanceBar i {
+  flex: 1 1 0;
+  min-width: 8px;
+  border-radius: var(--radius-pill);
+}
+
+.attendanceDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+}
+
+.attendanceTabs {
+  display: grid;
+  margin-bottom: var(--spacing-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.attendanceTabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  word-break: keep-all;
+}
+
+.attendanceTabs button[aria-selected='true'] {
+  border-color: var(--grey900);
   color: var(--text-strong);
-  border-color: var(--grey300);
+  font-weight: 700;
+}
+
+/* width 0 + min-width 100%: 옆으로 늘어선 목록 폭이 카드·화면을 밀어 넓히지 않게 한다. */
+.attendancePages {
+  display: flex;
+  width: 0;
+  min-width: 100%;
+  align-items: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.attendancePages::-webkit-scrollbar {
+  display: none;
+}
+
+.attendancePages > div {
+  flex: none;
+  width: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* 안 보이는 쪽은 높이를 차지하지 않는다 — 카드 높이가 보고 있는 목록만큼이다(넘기는 동안에는 그대로 비친다). */
+.attendancePages > div[inert] {
+  height: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .attendancePages {
+    scroll-behavior: smooth;
+  }
 }
 
 .attendeeList {
   display: grid;
-  gap: var(--spacing-1);
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--spacing-1) var(--spacing-3);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
 .attendeeRow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: var(--spacing-2) var(--spacing-3);
-  padding: var(--spacing-2) 0;
+  gap: var(--spacing-2);
+  min-width: 0;
+  min-height: 40px;
 }
 
 .attendeeName {
+  flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
-.attendeeStatus {
-  grid-column: 3;
-  grid-row: 1;
-  justify-self: end;
+.attendeeName > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.proxyButton {
-  grid-column: 2 / -1;
-  justify-self: end;
-  min-height: var(--size-control-sm);
-  padding: 0 var(--spacing-3);
-  white-space: nowrap;
+.attendeeName > span:first-child {
+  color: var(--text-strong);
 }
 
-@media (min-width: 640px) {
-  .attendeeRow {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-  }
+.attendeeEmpty {
+  margin: var(--spacing-2) 0;
+}
 
-  .attendeeStatus {
-    grid-column: 4;
-  }
+.moreButton {
+  margin-top: var(--spacing-3);
+}
 
-  .proxyButton {
-    grid-column: 3;
-    grid-row: 1;
-  }
+.sheetGuide {
+  margin: 0 0 var(--spacing-2);
+  line-height: 1.5;
+}
+
+.sheetList {
+  max-height: 46vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.sheetList li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: 64px;
+}
+
+.sheetList li + li {
+  border-top: 1px solid var(--border);
+}
+
+.sheetChoices {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 56px);
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--grey100);
+}
+
+.sheetChoices button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: none;
+  color: var(--text-muted);
+  word-break: keep-all;
+}
+
+.sheetChoices button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.sheetError {
+  margin-top: var(--spacing-3);
+}
+
+.sheetSave {
+  margin-top: var(--spacing-4);
 }
 
 @media (min-width: 1024px) {

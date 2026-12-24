@@ -6,7 +6,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { V1AttendanceStatus, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
+import { V1AttendanceSource, V1AttendanceStatus, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
@@ -34,6 +34,8 @@ const sideName = (sideNumber: number) => `${sideNumber}팀`;
 /** 참석 투표로 연 자체전이 팀 일정에 올라갈 때의 제목·길이. 일정 종류는 이벤트로 둔다(자체전과는 scheduleId 로 묶인다). */
 const VOTE_SCHEDULE_TITLE = '팀 내 경기';
 const VOTE_SCHEDULE_DURATION_MS = 2 * 60 * 60 * 1000;
+/** 운영진이 편성하며 남기는 참석은 대신 정한 응답이다 — 자기 자신만 본인 응답으로 남는다. */
+const answerSource = (actor: V1AuthUser, userId: string) => (userId === actor.id ? V1AttendanceSource.SELF : V1AttendanceSource.MANAGER);
 const isDirectMatch = (match: { createdAt: Date; formedAt: Date | null }) => match.formedAt?.getTime() === match.createdAt.getTime();
 
 /**
@@ -132,7 +134,7 @@ export class TeamInternalMatchesService {
         },
       });
       await tx.v1ScheduleAttendance.createMany({
-        data: allIds.map((userId) => ({ scheduleId: schedule.id, userId, status: V1AttendanceStatus.GOING })),
+        data: allIds.map((userId) => ({ scheduleId: schedule.id, userId, status: V1AttendanceStatus.GOING, source: answerSource(user, userId) })),
       });
       const match = await tx.v1TeamInternalMatch.create({
         // 만드는 순간이 곧 편성 확정이다 — createdAt 과 formedAt 이 같으면 투표 없이 만든 경기다(isDirectMatch).
@@ -324,7 +326,7 @@ export class TeamInternalMatchesService {
             data: { status: V1AttendanceStatus.GOING, waitlistPosition: null, version: { increment: 1 } },
           });
         } else {
-          await tx.v1ScheduleAttendance.create({ data: { scheduleId: match.scheduleId, userId, status: V1AttendanceStatus.GOING } });
+          await tx.v1ScheduleAttendance.create({ data: { scheduleId: match.scheduleId, userId, status: V1AttendanceStatus.GOING, source: answerSource(user, userId) } });
         }
       }
 

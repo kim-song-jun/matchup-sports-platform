@@ -50,7 +50,7 @@ export function TeamCompetitionEntryClient({ teamId, registrationId }: { teamId:
   const row = rows.find((candidate) => candidate.key === registrationId);
   const entry = entries.data?.items.find((candidate) => candidate.registrationId === registrationId);
 
-  const listHref = `/teams/${encodeURIComponent(teamId)}/competition-entries`;
+  const listHref = `/teams/${encodeURIComponent(teamId)}?tab=manage`;
   const pageHeader = (
     <div className="tm-desktop-page-head tm-show-desktop">
       <AppBackLink className="tm-desktop-back" fallbackHref={listHref}>
@@ -84,7 +84,7 @@ export function TeamCompetitionEntryClient({ teamId, registrationId }: { teamId:
         {pageHeader}
         <div className={styles.body}>
           <EmptyState title="찾을 수 없는 신청이에요" sub="취소됐거나 우리 팀의 신청이 아니에요. 목록에서 다시 골라 주세요." />
-          <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={listHref}>대회·리그 관리로</Link>
+          <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={listHref}>경기 관리로</Link>
         </div>
       </>
     );

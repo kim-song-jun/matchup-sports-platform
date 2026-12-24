@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type ComponentType, type ReactNode } from 'react';
-import { CalendarCheck, Inbox, MoreHorizontal, SlidersHorizontal, SquarePen, Trophy, Users } from 'lucide-react';
+import { Inbox, MoreHorizontal, SlidersHorizontal, SquarePen, Users } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { TeamRecruitmentMenuRow, TeamRecruitmentSheetHost } from './team-recruitment-sheet';
@@ -15,8 +15,7 @@ export function manageBadgeText(count: number): string {
 
 type MenuIcon = ComponentType<{ size?: number; strokeWidth?: number }>;
 
-/** 시트 줄의 안쪽 모양 — 대회·리그 관리 화면의 결장 기간 줄도 같은 모양을 쓴다. */
-export function MenuRowBody({ Icon, label, sub, badge, badgeLabel }: { Icon: MenuIcon; label: string; sub: ReactNode; badge?: number; badgeLabel?: string }) {
+function MenuRowBody({ Icon, label, sub, badge, badgeLabel }: { Icon: MenuIcon; label: string; sub: ReactNode; badge?: number; badgeLabel?: string }) {
   return (
     <>
       <span className="tm-team-ops-icon" aria-hidden="true">
@@ -27,7 +26,7 @@ export function MenuRowBody({ Icon, label, sub, badge, badgeLabel }: { Icon: Men
         <span className="tm-text-caption tm-team-ops-sub">{sub}</span>
       </span>
       {badge ? (
-        <span className="tm-badge tm-badge-blue" aria-label={badgeLabel ?? `${badge}건`}>{manageBadgeText(badge)}</span>
+        <span className="tm-badge tm-team-ops-count" aria-label={badgeLabel ?? `${badge}건`}>{manageBadgeText(badge)}</span>
       ) : null}
       <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
     </>
@@ -37,7 +36,7 @@ export function MenuRowBody({ Icon, label, sub, badge, badgeLabel }: { Icon: Men
 /**
  * 팀장·매니저의 ⋯ 팀 관리 메뉴(헤더 사진 오른쪽 위). 흩어져 있던 운영 기능의 입구를 한 시트에 모은다
  * (2026-12-21 사용자 확정). ⋯ 에는 처리할 일(가입 신청 + 받은 컨택) 숫자만 배지로 달고, 홈 본문에는 더하지 않는다.
- * 팀 일정 달력의 [만들기](훈련·이벤트·자체전·팀매치)와 역할을 나눈다 — 여기는 관리, 거기는 새로 만들기.
+ * 대회·리그·매치 관리는 경기 관리 탭이 맡는다(2026-12-24). 팀 일정 달력의 [만들기](훈련·이벤트·자체전·팀매치)와 역할을 나눈다 — 여기는 관리, 거기는 새로 만들기.
  */
 export function TeamManageMenu({ menu }: { menu: TeamManageMenuModel }) {
   const [open, setOpen] = useState(false);
@@ -61,13 +60,13 @@ export function TeamManageMenu({ menu }: { menu: TeamManageMenuModel }) {
       </button>
       <BottomSheet open={open} onClose={close} title="팀 관리">
         <div className="tm-team-manage-menu">
-          <div className="tm-text-caption tm-team-manage-group">사람</div>
+          <div className="tm-text-caption tm-team-manage-group">멤버</div>
           <div className="tm-team-ops-list">
             <Link className="tm-team-ops-row tm-pressable" href={menu.membersHref} data-sheet-exit onClick={close}>
               <MenuRowBody
                 Icon={Users}
                 label="멤버 관리"
-                sub={`멤버 ${menu.memberCount}명 · 가입 신청·초대·역할`}
+                sub={`멤버 ${menu.memberCount}명 · 가입 신청·결장·역할`}
                 badge={menu.pendingApplications}
                 badgeLabel={`기다리는 가입 신청 ${menu.pendingApplications}건`}
               />
@@ -85,15 +84,6 @@ export function TeamManageMenu({ menu }: { menu: TeamManageMenuModel }) {
                 setRecruitOpen(true);
               }}
             />
-          </div>
-          <div className="tm-text-caption tm-team-manage-group">경기</div>
-          <div className="tm-team-ops-list">
-            <Link className="tm-team-ops-row tm-pressable" href={menu.competitionEntriesHref} data-sheet-exit onClick={close}>
-              <MenuRowBody Icon={Trophy} label="대회·리그 관리" sub="신청 현황·참가 명단·경기별 출전" />
-            </Link>
-            <Link className="tm-team-ops-row tm-pressable" href={menu.matchManagementHref} data-sheet-exit onClick={close}>
-              <MenuRowBody Icon={CalendarCheck} label="매치 관리" sub="친선 매치 신청·명단·결과" />
-            </Link>
           </div>
           <div className="tm-text-caption tm-team-manage-group">컨택</div>
           <div className="tm-team-ops-list">

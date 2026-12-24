@@ -75,7 +75,7 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
-    // 팀 관리 시트 "대회·리그 관리" — 신청한 대회·리그 목록. 상세 화면은 따로 있어 탭바는 숨긴다.
+    // 옛 대회·리그 관리 목록 주소 — 팀 상세 경기 관리 탭으로 넘긴다.
     pattern: '/teams/:id/competition-entries',
     chrome: {
       title: '대회·리그 관리',
@@ -85,7 +85,7 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
-    // 팀 관리 시트 "매치 관리" — 친선 매치 처리 목록. 하단 탭바는 숨긴다.
+    // 옛 매치 관리 목록 주소 — 팀 상세 경기 관리 탭으로 넘긴다.
     pattern: '/teams/:id/match-management',
     chrome: {
       title: '매치 관리',
@@ -101,7 +101,7 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
       title: '대회·리그 관리',
       activeTab: 'teams',
       bottomNav: false,
-      backHref: (p) => `/teams/${p.id}/competition-entries`,
+      backHref: (p) => `/teams/${p.id}?tab=manage`,
     },
   },
   {

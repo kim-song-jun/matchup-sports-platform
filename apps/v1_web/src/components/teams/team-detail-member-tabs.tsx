@@ -20,7 +20,8 @@ import { TeamRecordsFilterBar, type TeamRecordFilterValue } from './team-records
 import { TEAM_RECORDS_HIDDEN_CODE, TeamRecordsLocked } from './team-records-locked';
 
 /**
- * 팀 상세의 탭 세 개 [홈 · 기록 · 정보](2026-12-18 사용자 확정). 팀원도 가입 전인 사람도 같은 탭을 보고 처음엔 모두 홈을 연다.
+ * 팀 상세의 탭 [홈 · 기록 · 정보](2026-12-18 사용자 확정). 팀원도 가입 전인 사람도 같은 탭을 보고 처음엔 모두 홈을 연다.
+ * 팀장·매니저에게만 [경기 관리]가 하나 더 있다(2026-12-24 사용자 확정) — 다른 사람이 그 주소로 들어오면 홈이다.
  * 고른 탭은 `?tab=` 으로 주소에 남겨, 경기 상세에 다녀와도 같은 탭으로 돌아온다. 예전 일정 탭 주소(`?tab=schedule`)는
  * 달력이 있는 홈으로, 회비 탭 주소(`?tab=fee`)는 가입 조건이 있는 정보로 읽는다.
  */
@@ -28,9 +29,12 @@ export const TEAM_DETAIL_TABS = [
   { key: 'home', label: '홈' },
   { key: 'records', label: '기록' },
   { key: 'info', label: '정보' },
+  { key: 'manage', label: '경기 관리' },
 ] as const;
 
 export type TeamDetailTabKey = (typeof TEAM_DETAIL_TABS)[number]['key'];
+
+const visibleTabs = (canManage: boolean) => TEAM_DETAIL_TABS.filter((tab) => canManage || tab.key !== 'manage');
 
 const DEFAULT_TAB: TeamDetailTabKey = 'home';
 
@@ -43,7 +47,7 @@ export function tabFromQuery(value: string | null): TeamDetailTabKey {
 }
 
 /** 지금 탭과 바꾸는 함수. 주소는 replace 로만 바꾼다 — 탭을 누를 때마다 뒤로가기 기록이 쌓이면 안 된다. */
-export function useTeamDetailTab() {
+export function useTeamDetailTab(canManage: boolean) {
   const searchParams = useSearchParams();
   const urlTab = tabFromQuery(searchParams.get('tab'));
   const [tab, setTab] = useState<TeamDetailTabKey>(urlTab);
@@ -55,7 +59,8 @@ export function useTeamDetailTab() {
     else url.searchParams.set('tab', next);
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);
-  return [tab, changeTab] as const;
+  // 권한은 화면을 연 뒤에야 확인된다 — 고른 탭은 그대로 두고 보여 줄 탭만 가른다.
+  return [tab === 'manage' && !canManage ? DEFAULT_TAB : tab, changeTab] as const;
 }
 
 /** 탭이 쓰는 id 묶음 — 탭 버튼과 패널을 서로 가리키게 한다. 모바일·데스크톱이 각자 하나씩 만든다. */
@@ -72,24 +77,27 @@ export function TeamDetailTabBar({
   active,
   onChange,
   ids,
+  canManage = false,
 }: {
   active: TeamDetailTabKey;
   onChange: (tab: TeamDetailTabKey) => void;
   ids: ReturnType<typeof useTeamDetailTabIds>;
+  canManage?: boolean;
 }) {
+  const tabs = visibleTabs(canManage);
   const refs = useRef(new Map<TeamDetailTabKey, HTMLButtonElement>());
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     event.preventDefault();
-    const index = TEAM_DETAIL_TABS.findIndex((tab) => tab.key === active);
-    const step = event.key === 'ArrowRight' ? 1 : TEAM_DETAIL_TABS.length - 1;
-    const next = TEAM_DETAIL_TABS[(index + step) % TEAM_DETAIL_TABS.length].key;
+    const index = tabs.findIndex((tab) => tab.key === active);
+    const step = event.key === 'ArrowRight' ? 1 : tabs.length - 1;
+    const next = tabs[(index + step) % tabs.length].key;
     onChange(next);
     refs.current.get(next)?.focus();
   };
   return (
     <div className="tm-team-detail-tabs" role="tablist" aria-label="팀 메뉴">
-      {TEAM_DETAIL_TABS.map((tab) => {
+      {tabs.map((tab) => {
         const selected = tab.key === active;
         return (
           <button
@@ -144,11 +152,13 @@ export function TeamDetailTabPanel({
   tab,
   ids,
   onChange,
+  canManage = false,
   children,
 }: {
   tab: TeamDetailTabKey;
   ids: ReturnType<typeof useTeamDetailTabIds>;
   onChange?: (next: TeamDetailTabKey) => void;
+  canManage?: boolean;
   children: ReactNode;
 }) {
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -167,8 +177,8 @@ export function TeamDetailTabPanel({
     const dx = touch.clientX - from.x;
     const dy = touch.clientY - from.y;
     if (Math.abs(dx) < SWIPE_MIN_DISTANCE_PX || Math.abs(dx) < Math.abs(dy) * SWIPE_HORIZONTAL_RATIO) return;
-    const index = TEAM_DETAIL_TABS.findIndex((item) => item.key === tab);
-    const next = TEAM_DETAIL_TABS[index + (dx < 0 ? 1 : -1)];
+    const tabs = visibleTabs(canManage);
+    const next = tabs[tabs.findIndex((item) => item.key === tab) + (dx < 0 ? 1 : -1)];
     if (next) onChange(next.key);
   };
   return (

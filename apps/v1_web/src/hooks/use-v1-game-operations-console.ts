@@ -37,6 +37,7 @@ import { reportClientError } from '@/lib/client-error-reporter';
 import { v1Keys } from '@/lib/query-keys';
 import type {
   AssignGoalAssistResult,
+  ChangeCardTeamFoulRequest,
   ChangeGameEventPlayerRequest,
   GameEventRecord,
   GameRealtimeAuthorization,
@@ -265,6 +266,7 @@ export interface UseV1GameOperationsConsoleResult {
    * 새 선수가 그 골의 어시스트였으면 서버가 어시스트를 비운다.
    */
   changeEventPlayer(input: { eventId: string; participantId: string }): Promise<void>;
+  changeCardTeamFoul(input: { eventId: string; teamFoul: boolean }): Promise<void>;
   /**
    * UX 감사 — `start`/`pause`/`resume`/`end`/`end-period`/`start-period`/
    * `revert-period` 커맨드는 항상 REST로만
@@ -1420,6 +1422,46 @@ export function useV1GameOperationsConsole(
     [gameId, realtimeAuthorizationReady, gameSnapshot, takeover, queryClient, advanceGameVersion],
   );
 
+  const changeCardTeamFoul = useCallback(
+    async (input: { eventId: string; teamFoul: boolean }) => {
+      const requiresLease = operationModeRef.current === 'tournament-leased';
+      const leaseToken = takeover.status === 'held' ? takeover.token : null;
+      if (
+        !isMountedRef.current ||
+        !writeAccessRef.current ||
+        !gameId ||
+        activeGameIdRef.current !== gameId ||
+        !gameSnapshot ||
+        (requiresLease && (
+          heldTakeoverGameIdRef.current !== gameId ||
+          !isTakeoverHeld(takeover) ||
+          takeoverStatusRef.current !== 'held' ||
+          leaseToken === null ||
+          takeoverTokenRef.current !== leaseToken
+        ))
+      ) {
+        throw new Error('경기 기록 권한이 없어 팀 파울을 바꿀 수 없어요.');
+      }
+      const clientEventId = randomUuid();
+      const result = await v1Post<{ gameId: string; state: GameState; version: number }>(
+        `/games/${gameId}/events/${input.eventId}/team-foul`,
+        {
+          expectedVersion: acceptedVersionRef.current,
+          clientEventId,
+          ...(requiresLease && leaseToken !== null ? { takeoverToken: leaseToken } : {}),
+          teamFoul: input.teamFoul,
+        } satisfies ChangeCardTeamFoulRequest,
+        { headers: { 'Idempotency-Key': clientEventId } },
+      );
+      if (!isMountedRef.current || activeGameIdRef.current !== gameId) return;
+      advanceGameVersion(result.version);
+      void queryClient.invalidateQueries({ queryKey: v1Keys.game(gameId) });
+      // 이미 받은 행의 팀 파울 여부가 바뀌므로 증분 이벤트로는 갱신되지 않는다 — 전체를 다시 읽는다.
+      resyncEventsRef.current?.();
+    },
+    [gameId, realtimeAuthorizationReady, gameSnapshot, takeover, queryClient, advanceGameVersion],
+  );
+
   // UX 감사 — REST 커맨드(start/pause/resume/end/end-period/start-period/
   // revert-period) 성공 응답을
   // 그 자리에서 gameSnapshot에 반영한다. 자세한 이유는
@@ -1452,6 +1494,7 @@ export function useV1GameOperationsConsole(
       correctEventTime,
       assignAssist,
       changeEventPlayer,
+      changeCardTeamFoul,
       applyCommandResult,
     }),
     [
@@ -1471,6 +1514,7 @@ export function useV1GameOperationsConsole(
       correctEventTime,
       assignAssist,
       changeEventPlayer,
+      changeCardTeamFoul,
       applyCommandResult,
     ],
   );
@@ -1592,6 +1636,12 @@ export function gameOperationsErrorMessage(code: string): string {
       return '지금 기록된 선수와 같아요. 다른 선수를 골라 주세요.';
     case 'EVENT_PLAYER_CARD_CONFLICT':
       return '다른 카드가 있는 선수의 카드는 바꿀 수 없어요. 기록을 취소하고 다시 기록해 주세요.';
+    case 'EVENT_TEAM_FOUL_CHANGE_NOT_LIVE':
+      return '경기 중에만 팀 파울 여부를 바꿀 수 있어요.';
+    case 'EVENT_TEAM_FOUL_NOT_CHANGEABLE':
+      return '팀 파울 여부를 바꿀 수 있는 카드가 아니에요. 경고 누적 퇴장은 두 번째 옐로카드에서 골라 주세요.';
+    case 'EVENT_TEAM_FOUL_UNCHANGED':
+      return '이미 그렇게 기록돼 있어요. 기록 목록을 새로 확인해 주세요.';
     case 'GAME_EVENT_NOT_FOUND':
       return '기록을 찾을 수 없어요. 기록 목록을 새로 확인해 주세요.';
     case 'GAME_PARTICIPANT_NOT_FOUND':
@@ -1642,6 +1692,9 @@ const NON_RETRYABLE_GAME_OPERATIONS_ERROR_CODES = new Set<string>([
   'EVENT_PLAYER_NOT_CHANGEABLE',
   'EVENT_PLAYER_UNCHANGED',
   'EVENT_PLAYER_CARD_CONFLICT',
+  'EVENT_TEAM_FOUL_CHANGE_NOT_LIVE',
+  'EVENT_TEAM_FOUL_NOT_CHANGEABLE',
+  'EVENT_TEAM_FOUL_UNCHANGED',
   'GAME_EVENT_NOT_FOUND',
   'GAME_PARTICIPANT_NOT_FOUND',
   'GAME_SIDE_NOT_FOUND',

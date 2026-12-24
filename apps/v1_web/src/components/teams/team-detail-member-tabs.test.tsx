@@ -364,6 +364,20 @@ describe('기록 탭 — 명예의 전당 시상대', () => {
     expect(within(hallOfFame()).getByRole('region', { name: /옆으로 넘기기/ })).toHaveAttribute('data-no-tab-swipe');
   });
 
+  it('공동 순위는 나 → 참석 많은 순으로 서고(첫 사람이 가운데), 다음 순위는 사람 수만큼 건너뛴다', () => {
+    const tied = [player('u-1', '가람', { goals: 5 }), player('u-2', '나래', { goals: 5 }), player('me', '하늘', { goals: 5 }), player('u-4', '라온', { goals: 3 })];
+    setTeamRecords();
+    setPlayers(tied, 0, member([['u-2', '나래', 9], ['u-1', '가람', 2], ['me', '하늘', 1]]));
+    const { unmount } = render(<TeamRecordsTab teamId="team-1" />);
+    expect(rows('득점왕')).toEqual(['1위하하늘나5골1', '1위나나래5골1', '1위가가람5골1', '4라온3골']);
+    unmount();
+
+    // 팀 밖에서는 참석 기록을 받지 않아 이름순이다.
+    setPlayers(tied);
+    render(<TeamRecordsTab teamId="team-1" />);
+    expect(rows('득점왕')).toEqual(['1위가가람5골1', '1위나나래5골1', '1위하하늘5골1', '4라온3골']);
+  });
+
   it('참석 기록은 팀원에게 보이고 횟수가 같으면 같은 순위다 — 구분을 고르지 않으면 안내도 없다', () => {
     setTeamRecords();
     setPlayers([], 0, member([['u-1', '가람', 7], ['u-2', '나래', 7], ['me', '나야', 3]]));

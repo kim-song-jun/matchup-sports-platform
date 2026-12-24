@@ -587,6 +587,23 @@ describe('Task 8 offline event retry service contract', () => {
     }
   });
 
+  it('끊겼다가 다시 보낸 기록도 팀 파울 여부는 카드에만 받는다', async () => {
+    const fixture = await createTask8RetryService();
+    const token = await grantTakeover(fixture.service, 'task8-retry-game');
+    try {
+      await expect(
+        retryEvent(
+          fixture.service,
+          'task8-retry-game',
+          retryInput('task8-team-foul', offlineImmutableEvent({ teamFoul: false }), 0, token),
+        ),
+      ).rejects.toMatchObject({ status: 422, response: { code: 'EVENT_INVALID' } });
+      expect(fixture.state.events).toEqual([]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it('Task 8 RED rejects a changed event with the original hash as OFFLINE_EVENT_REBASE_CONFLICT without mutation', async () => {
     const fixture = await createTask8RetryService();
     const originalEvent = immutableEvent({ source: 'offline' });

@@ -134,6 +134,7 @@ import type { CancelGameDto, GameCommandDto } from './dto/game-command.dto';
 import type {
   AppendGameEventDto,
   AssignGoalAssistDto,
+  ChangeCardTeamFoulDto,
   ChangeGameEventPlayerDto,
   CorrectGameEventTimeDto,
   ReverseGameEventDto,
@@ -144,6 +145,7 @@ import {
   overlayEventTimeCorrections,
 } from './core/event-time-corrections';
 import { changeEventPlayer } from './event-player-change';
+import { assertCardTeamFoulPayload, changeCardTeamFoul } from './event-team-foul-change';
 import { appendEventTimeCorrection, syncRevisionEventTimes } from './event-time-correction';
 import type {
   CreateGameResultRevisionDto,
@@ -362,6 +364,7 @@ export function gameAuthorizationAction(action: string): GameAuthorizationAction
       return 'event_reverse';
     // 기록된 사건의 선수를 바로잡는 일이라 취소·어시스트·시각 정정과 같은 권한 묶음이다.
     case 'event_player_change':
+    case 'event_team_foul_change':
       return 'event_reverse';
     case 'result_revision_create':
     case 'result_revision_submit':
@@ -1245,6 +1248,7 @@ export class GamesService {
               leagueId: true,
               fieldId: true,
               teamFoulThreshold: true,
+              sport: { select: { code: true } },
             },
           },
           sides: { orderBy: { sideKey: 'asc' } },
@@ -1319,6 +1323,8 @@ export class GamesService {
         teamFoulThreshold: resolveTeamFoulThreshold(
           competitionId === null ? teamMatch?.teamFoulThreshold : competition?.teamFoulThreshold,
         ),
+        // 카드를 기록할 때 팀 파울에 넣을지 물을지 — 풋살 규칙이라 풋살 경기에서만 묻는다.
+        cardTeamFoulChoice: teamMatch?.sport?.code.toLowerCase() === 'futsal',
       };
     });
   }
@@ -2190,6 +2196,7 @@ export class GamesService {
           await this.assertFriendlyTeamMatchLineupsReady(tx, game.id, [dto.participantId, dto.assistParticipantId,
             dto.type === V1GameEventType.SUBSTITUTION && typeof dto.payload.outParticipantId === 'string' ? dto.payload.outParticipantId : undefined]);
         }
+        assertCardTeamFoulPayload(dto.type, dto.payload);
         const references = await this.assertEventReferences(tx, game, dto);
         const sequence = game.lastSequence + 1;
         const createdEvent = await tx.v1GameEvent.create({
@@ -2360,6 +2367,7 @@ export class GamesService {
             await this.assertFriendlyTeamMatchLineupsReady(tx, game.id, [dto.participantId, dto.assistParticipantId,
               dto.type === V1GameEventType.SUBSTITUTION && typeof dto.payload.outParticipantId === 'string' ? dto.payload.outParticipantId : undefined]);
           }
+          assertCardTeamFoulPayload(dto.type, dto.payload);
           const references = await this.assertEventReferences(tx, game, dto);
           const sequence = game.lastSequence + 1;
           const createdEvent = await tx.v1GameEvent.create({
@@ -2887,6 +2895,45 @@ export class GamesService {
           sequence: changed.event.sequence,
           event: toPersistedGameEvent(changed.event),
           eventPlayerChange: { eventId: changed.event.id, participantId: dto.participantId, ...changed.change },
+        };
+      },
+    );
+  }
+
+  /**
+   * 경기 중 카드의 팀 파울 여부 바꾸기(운영 콘솔). 규칙은 `event-team-foul-change.ts` 에 있고, 경계는 `changeEventPlayer` 와 같다.
+   */
+  async changeCardTeamFoul(
+    user: V1AuthUser,
+    gameId: string,
+    eventId: string,
+    headerIdempotencyKey: string | undefined,
+    dto: ChangeCardTeamFoulDto,
+  ): Promise<GameEventAppendResult> {
+    return this.withCommand(
+      {
+        gameId,
+        action: 'event_team_foul_change',
+        actor: await this.resolveActor(this.prisma, gameId, user.id, 'event_reverse'),
+        expectedVersion: dto.expectedVersion,
+        headerIdempotencyKey,
+        bodyCommandId: dto.clientEventId,
+        takeoverToken: dto.takeoverToken,
+        payload: { eventId, ...dto },
+      },
+      async (tx, game, context) => {
+        this.requireTakeover(game.id, game.sourceType, context);
+        const changed = await changeCardTeamFoul(tx, { gameId, gameState: game.state, eventId, teamFoul: dto.teamFoul });
+        return {
+          gameId,
+          state: changed.state,
+          version: changed.version,
+          durableCommandId: context.durableCommandId,
+          replayed: false,
+          clientEventId: dto.clientEventId,
+          sequence: changed.event.sequence,
+          event: toPersistedGameEvent(changed.event),
+          cardTeamFoulChange: { eventId: changed.event.id, teamFoul: dto.teamFoul, ...changed.change },
         };
       },
     );

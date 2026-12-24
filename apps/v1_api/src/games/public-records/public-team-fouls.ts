@@ -36,6 +36,11 @@ function cardKindOf(payload: Prisma.JsonValue): 'RED' | 'YELLOW' | null {
   return 'YELLOW';
 }
 
+/** 운영자가 "팀 파울에 넣지 않기"를 고른 카드만 빠진다. 고른 값이 없는 카드(이전 기록·묻지 않는 종목)는 전처럼 센다. */
+function isCardTeamFoul(payload: Prisma.JsonValue): boolean {
+  return !(typeof payload === 'object' && payload !== null && !Array.isArray(payload) && (payload as Prisma.JsonObject).teamFoul === false);
+}
+
 /**
  * 어느 피리어드의 팀 파울을 보여 줄지 — 진행 중(LIVE)이면 그 피리어드, 하프타임·정규 시간 종료처럼 진행 중인 피리어드가
  * 없으면 가장 최근에 **시작한** 피리어드다(하프타임에는 방금 끝난 전반의 개수). 아직 시작한 피리어드가 없으면 null.
@@ -56,7 +61,7 @@ export function resolveTeamFoulPeriod(periods: readonly GamePeriodClockRow[]): n
  * 그대로 옮겼다.
  *
  * - FOUL 이벤트 1건 = 파울 1개. 되돌린(reverse) 이벤트는 세지 않는다.
- * - 카드(옐로·레드) 1장 = 파울 1개. 단, 한 선수가 옐로 2장을 받은 뒤 붙는 레드(경고 누적 퇴장)는 세지 않는다.
+ * - 카드(옐로·레드) 1장 = 파울 1개. 풋살은 기록할 때 넣을지 고르고, 넣지 않기로 한 카드(`payload.teamFoul === false`)는 세지 않는다. 단, 한 선수가 옐로 2장을 받은 뒤 붙는 레드(경고 누적 퇴장)는 세지 않는다.
  *   경고 누적은 경기 전체의 카드를 순서(sequence)대로 보고 판정하므로 장수를 세는 일은 피리어드 필터보다 먼저 한다.
  */
 export function tallyTeamFouls(
@@ -82,6 +87,7 @@ export function tallyTeamFouls(
           yellowsByParticipant.set(event.participantId, yellows + 1);
         }
       }
+      if (!isCardTeamFoul(event.payload)) continue;
     } else if (event.type !== 'FOUL') {
       continue;
     }

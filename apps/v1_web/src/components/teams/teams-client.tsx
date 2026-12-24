@@ -695,6 +695,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         frequency: query.data.profile.activityFrequency ?? null,
         types: query.data.profile.activityTypes ?? [],
         area: query.data.profile.activityAreaText?.trim() || null,
+        homePlace: query.data.profile.homePlace ?? null,
       },
       city: regionParts.city,
       county: regionParts.county,

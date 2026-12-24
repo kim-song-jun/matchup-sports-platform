@@ -10,6 +10,8 @@ import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { currentPath, settleHistory } from '@/test/history-router';
 import { TeamCreatePageClient } from './teams-form-client';
 
+// 홈구장 칸은 장소 검색(React Query)을 쓴다 — 칸 자체는 team-home-place.test.tsx 가 검증한다.
+vi.mock('./team-home-place-field', () => ({ TeamHomePlaceField: () => null }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),

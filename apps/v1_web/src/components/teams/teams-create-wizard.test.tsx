@@ -14,6 +14,8 @@ import {
 import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 
+// 홈구장 칸은 장소 검색(React Query)을 쓴다 — 칸 자체는 team-home-place.test.tsx 가 검증한다.
+vi.mock('./team-home-place-field', () => ({ TeamHomePlaceField: () => null }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: () => '/teams/new',

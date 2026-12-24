@@ -1145,6 +1145,15 @@ export function useV1UpdateTeam(teamId: string) {
                   joinPolicy: variables.joinPolicy,
                   memberGoalCount: variables.memberGoalCount ?? null,
                   membershipFee: variables.membershipFee ?? null,
+                  // 서버가 정리한 값은 아래 재조회가 채운다. 안 보낸 저장은 그대로 둔다.
+                  homePlace: variables.placeName === undefined ? current.profile.homePlace : variables.placeName === null ? null : {
+                    name: variables.placeName,
+                    address: variables.placeAddress ?? null,
+                    latitude: variables.placeLatitude ?? null,
+                    longitude: variables.placeLongitude ?? null,
+                    provider: variables.placeProvider ?? null,
+                    providerPlaceId: variables.placeProviderId ?? null,
+                  },
                 },
               }
             : current,

@@ -86,7 +86,9 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-22: additive V1TournamentAward.teamId + (team_id) index + FK (20261222090000_v1_tournament_award_team_id); M11 remains unchanged.
 # 2026-12-23: additive V1TeamRecruitment.gender nullable column (20261223100000_v1_team_recruitment_gender); M11 remains unchanged.
 # 2026-12-24: additive place_* nullable columns on V1TeamSchedule and V1TeamInternalMatch (20261224000000_v1_schedule_place); M11 remains unchanged.
-[[ ( "$schema_sha" == 75826363317ca8a92a9c50c679df52748d529073b5ce6473fc0cd4a27d5a6dbf \
+# 2026-12-24: additive place_* nullable columns on V1TeamProfile (20261224120000_v1_team_home_place); M11 remains unchanged.
+[[ ( "$schema_sha" == 4b573ef00caa9a14139c38d1b89a7ad40d41ee9d11eae5c1e76f5c9ce834d106 \
+  || "$schema_sha" == 75826363317ca8a92a9c50c679df52748d529073b5ce6473fc0cd4a27d5a6dbf \
   || "$schema_sha" == b7a2b79a72cbff6e7e2f956b619a38be93368e14667e26464c2155ccaebe5069 \
   || "$schema_sha" == c257669603d182d1a4c9d6bebdd533b3e4490461c7a309922234b73671282b98 \
   || "$schema_sha" == 50577963c9bb1a7e7afe72fb8622e4fb2e6e07b6ff24e66e1511f470211b66ab \

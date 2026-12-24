@@ -1111,6 +1111,8 @@ export type V1TeamDetail = {
     joinPolicy: string;
     memberGoalCount: number | null;
     membershipFee?: number | null;
+    /** 홈구장. 정하지 않았으면 null. */
+    homePlace?: V1PlaceView | null;
   };
   owner: {
     userId: string;
@@ -1295,7 +1297,7 @@ export type V1MyDissolvedTeams = {
   restoreWindowDays: number;
 };
 
-export type V1TeamMutationPayload = {
+export type V1TeamMutationPayload = V1SchedulePlacePayload & {
   sportId: string;
   regionId: string;
   name: string;

@@ -57,6 +57,7 @@ import { TeamParticipationSkeleton } from './team-participation-skeleton';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
 import { submittedTextLength } from '@/lib/create-form-limits';
+import { TeamHomePlaceField } from './team-home-place-field';
 import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH, teamTextLimitErrors } from './teams.limits';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
@@ -674,7 +675,7 @@ function formatDetailActivityDays(days: string[]) {
 /** 활동 정보 두 줄의 글자 — 선택지 라벨 단일 소스(이 파일의 ACTIVITY_*_OPTIONS)로 바꾼다. */
 function teamActivityRows(team: TeamDetailViewModel['team']): TeamActivityRows {
   const profile = team.activityProfile;
-  if (!profile) return { schedule: team.activity, types: '', region: team.region, area: '' };
+  if (!profile) return { schedule: team.activity, types: '', region: team.region, area: '', homePlace: null };
   const schedule = [
     formatDetailActivityDays(profile.days),
     labelFromOptions(ACTIVITY_TIME_SLOT_OPTIONS, profile.timeSlots).join('·'),
@@ -685,6 +686,7 @@ function teamActivityRows(team: TeamDetailViewModel['team']): TeamActivityRows {
     types: labelFromOptions(ACTIVITY_TYPE_OPTIONS, profile.types).join(', '),
     region: team.region,
     area: profile.area ?? '',
+    homePlace: profile.homePlace ?? null,
   };
 }
 
@@ -1001,6 +1003,7 @@ export function TeamFormPageView({
       <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
       <GenderRuleSelector value={team.genderRule} onChange={(value) => form?.onFieldChange('genderRule', value)} />
       <TeamMembershipFeeField value={team.membershipFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
+      <TeamHomePlaceField team={team} form={form} />
       <TeamActivityFields team={team} form={form} />
     </>
   );

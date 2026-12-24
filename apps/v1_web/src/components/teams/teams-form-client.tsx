@@ -18,6 +18,7 @@ import { labelToLevelCode } from '@/lib/v1-levels';
 import { formatProvinceWide, toTeamRegionOptions } from '@/lib/v1-regions';
 import type { V1TeamDetail, V1TeamMutationPayload } from '@/types/api';
 import { TeamCreateWizardView, type WizardStep } from './teams-create-wizard';
+import { placeFromView, toSchedulePlacePayload } from '@/lib/place';
 import { TeamDetailPageSkeleton, TeamFormPageView } from './teams-page';
 import { getRandomTeamLogoPreset } from '@/lib/team-logo-presets';
 import { teamTextLimitErrors } from './teams.limits';
@@ -548,6 +549,7 @@ function teamDraftFromDetail(detail: V1TeamDetail): TeamDraft {
     activityTimeSlots: profile.activityTimeSlots ?? [],
     activityTypes: profile.activityTypes ?? [],
     activityMemo: normalizeHydratedActivityMemo(profile),
+    homePlace: placeFromView(profile.homePlace),
     // 미정 정원을 숫자 하한으로 바꾸면 소개만 저장해도 모집 조건이 달라진다.
     capacity: profile.memberGoalCount == null ? 0 : Math.max(2, profile.memberGoalCount, detail.memberCount),
     membershipFee: profile.membershipFee ?? null,
@@ -608,6 +610,7 @@ function buildPayload(draft: TeamDraft, sportId: string, regionId: string, joinP
     joinPolicy,
     memberGoalCount: Number(draft.capacity) || null,
     membershipFee: draft.membershipFee,
+    ...toSchedulePlacePayload(draft.homePlace ?? null),
   };
 }
 

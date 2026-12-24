@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { PlaceFieldsDto } from '../../places/dto/place-fields.dto';
 
 const ACTIVITY_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const ACTIVITY_FREQUENCIES = ['weekly_1', 'weekly_2', 'weekly_3', 'weekly_4_plus', 'biweekly_1', 'irregular'] as const;
@@ -15,7 +16,8 @@ const ACTIVITY_TYPES = [
   'competitive',
 ] as const;
 
-export class MutateTeamDto {
+/** `place*` 칸은 홈구장. 안 보내면 그대로, `placeName: null` 이면 미정. */
+export class MutateTeamDto extends PlaceFieldsDto {
   @IsUUID()
   sportId!: string;
 

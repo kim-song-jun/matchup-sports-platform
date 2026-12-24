@@ -137,10 +137,17 @@ CAUTION:
 | `genderRule` | string | No |
 | `memberGoalCount` | number | No |
 | `membershipFee` | number(0~10,000,000) \| null | No |
+| `placeName` | string(≤100) \| null | No |
+| `placeAddress` | string(≤200) \| null | No |
+| `placeLatitude` / `placeLongitude` | number \| null | No |
+| `placeProvider` / `placeProviderId` | string \| null | No |
 
 - Activity profile fields are structured on `v1_team_profiles`: `activity_days`, `activity_frequency`, `activity_time_slots`, `activity_types`, and `member_goal_count`.
 - `memberGoalCount`는 팀 정원이다. `memberCount >= memberGoalCount`면 가입 신청, 가입 승인, 팀 초대, 초대 수락이 모두 `TEAM_FULL`로 실패한다. 정원은 현재 `memberCount`보다 낮게 수정할 수 없다.
 - `membershipFee`는 월 회비(원)로 표시용 정보다 — 가입 신청·승인 규칙에는 영향이 없다. `0`은 회비 없음, `null`은 정하지 않음이다. 수정(`PATCH`)에서 필드를 생략하면 저장된 값을 그대로 둔다(`null`을 보내야 지워진다).
+- `place*` 칸은 홈구장(팀당 1곳)이다. 생성 때 안 보내면 미정이다. 수정(`PATCH`)에서 장소 칸을 모두 생략하면 그대로 두고, `placeName`을 보내면 여섯 칸 전체를 바꾸며, `placeName: null`이면 미정이 된다.
+- `placeLatitude`·`placeLongitude`·`placeProvider`·`placeProviderId`는 넷 다 보내거나 넷 다 비운다(일부만 오면 `400 PLACE_SNAPSHOT_INCOMPLETE`). `placeName` 없이 다른 장소 칸만 보내면 `400 PLACE_NAME_REQUIRED`다.
+- 상세(`GET /teams/:teamId`)는 `profile.homePlace`로 `{ name, address, latitude, longitude, provider, providerPlaceId }`를 내려주고, 미정이면 `null`이다.
 - 새 팀은 기본 `membersVisibilityEnabled=true` / `members_visible=true`다.
 - **기록 공개(`recordsVisibilityEnabled`, 2026-12-18)**: `v1_teams.records_visible`(기본 `true`, NOT NULL)이고 `GET /teams/:id`·`PATCH /teams/:id` 응답에 `recordsVisibilityEnabled`로 내려간다. `PATCH`는 `recordsVisibilityEnabled?: boolean`을 받으며(owner·manager), 생략하면 지금 값을 그대로 둔다. 값이 바뀌면 `v1_status_change_logs`에 `records_visible`↔`records_hidden`(reason `records_visibility_changed_by_<role>`)을 남긴다. `false`면 `GET /teams/:id/records`가 그 팀 활동 멤버(owner·manager·member)가 아닌 요청에 `403 TEAM_RECORDS_HIDDEN`을 돌려준다. 선수 기록 `GET /teams/:id/player-records`도 같은 규칙이다(2026-12-19부터 — 켜져 있으면 비회원·비로그인도 본다). 팀 상세의 "최근 3개월 N경기" 숫자와 대회·리그 화면의 경기 정보는 이 설정과 무관하게 그대로 보인다. 선수 본인이 공개 동의한 개인 기록(`GET /users/:id/records`)은 **2026-12-21부터** 이 설정을 따른다 — `false`인 팀의 경기는 다른 사람(그 팀 활동 멤버 제외)에게 빠지고 본인에게만 보인다(`public-records.md`의 「개인 기록의 팀 필터」). 팀 정보 고치기 화면의 설명 문구도 이 범위(개인 기록 포함)에 맞춰져 있다.
 - `regionId`는 active city-level·district-level `v1_regions` 행을 받는다. city-level 행은 팀 UI에서 `{city} 전체`로 표시된다.

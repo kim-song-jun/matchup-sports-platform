@@ -22,6 +22,7 @@ import {
   TeamMembershipFeeField,
 } from './teams-page';
 import { submittedTextLength } from '@/lib/create-form-limits';
+import { TeamHomePlaceField } from './team-home-place-field';
 import { TEAM_ACTIVITY_MEMO_MAX_LENGTH, TEAM_INTRODUCTION_MAX_LENGTH, TEAM_NAME_MAX_LENGTH, teamTextLimitErrors } from './teams.limits';
 import type { TeamFormViewModel } from './teams.types';
 
@@ -151,7 +152,7 @@ export function TeamCreateWizardView({
   const canAdvance =
     step === 1 ? team.name.trim().length > 0 && !nameTaken && !limitErrors.name
     : step === 2 ? Boolean(form?.sportId) && !limitErrors.description
-    : step === 3 ? Boolean(form?.regionId) && !limitErrors.activityMemo
+    : step === 3 ? Boolean(form?.regionId) && !limitErrors.activityMemo && !limitErrors.homePlace
     : true;
   const submitting = Boolean(form?.submitting);
   const primaryDisabled = !form || submitting || !canAdvance;
@@ -483,6 +484,8 @@ function StepActivity({ team, form, onOpenRegion }: StepProps & { onOpenRegion: 
           ? `${form?.regionPrefilled ? '내 활동 지역으로 채웠어요. ' : ''}눌러서 바꿀 수 있어요. 팀 추천과 지역 검색에 쓰여요.`
           : '지역을 골라야 다음으로 넘어가요. 팀 추천과 지역 검색에 쓰여요.'}
       </div>
+
+      <TeamHomePlaceField team={team} form={form} />
 
       <div className="tm-team-wizard-divider" />
       <div className="tm-text-body-lg tm-team-wizard-section">

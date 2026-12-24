@@ -449,6 +449,18 @@ describe('TeamsService', () => {
       prisma.v1TeamProfile.upsert.mockResolvedValueOnce({ teamId: 'team-1' });
     };
 
+    it('홈구장: 장소 칸을 안 보낸 저장은 건드리지 않고, 이름이 null 이면 비운다', async () => {
+      const savedProfile = async (extra: Record<string, unknown>) => {
+        arrangeUpdate(true);
+        await service.update(owner, 'team-1', updatePayload(extra));
+        return prisma.v1TeamProfile.upsert.mock.calls.at(-1)![0].update;
+      };
+
+      expect(await savedProfile({})).not.toHaveProperty('placeName');
+      expect(await savedProfile({ placeName: null })).toMatchObject({ placeName: null, placeLatitude: null });
+      expect(await savedProfile({ placeName: ' 동네 운동장 ' })).toMatchObject({ placeName: '동네 운동장', placeProvider: null });
+    });
+
     it('끄면 recordsVisible=false로 저장하고 변경 이력을 남긴다', async () => {
       arrangeUpdate(true);
       prisma.v1Team.update.mockReset();

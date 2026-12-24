@@ -6632,6 +6632,12 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
   margin-top: var(--spacing-2);
 }
 
+/* 공용 제목은 padding 12px + margin 12px 라 본문과 24px 벌어진다 — 팀 상세에서는 8px 로 묶는다. */
+.tm-team-section .tm-section-title {
+  padding-bottom: 0;
+  margin-bottom: var(--spacing-2);
+}
+
 .tm-team-intro-text {
   margin: 0;
   line-height: 1.65;
@@ -6821,6 +6827,37 @@ html[data-v1-session="member"][data-list-hold-start]:not([data-list-region="none
 
 .tm-team-activity-sub {
   margin-top: 2px;
+}
+
+/* 홈구장 줄은 이름·주소 두 줄의 세로 가운데에 아이콘과 지도 링크를 맞춘다. */
+.tm-team-activity-row-center {
+  align-items: center;
+}
+
+.tm-team-activity-body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tm-team-home-place-label {
+  margin-right: var(--spacing-2);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* 44px 터치 영역 — 음수 여백으로 줄 높이는 늘리지 않는다. */
+.tm-team-home-place-map {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -12px;
+  color: var(--blue700);
+  font-size: var(--font-size-label);
+  font-weight: 600;
 }
 
 /* 정원이 다 찬 팀 — [정원 마감] 버튼 바로 위 한 줄 안내. 데스크톱 오른쪽 카드는 카드 gap 이 간격을 맡는다. */

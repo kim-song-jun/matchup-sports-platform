@@ -50,6 +50,7 @@ import { MyTeamsQueryDto, TeamsQueryDto } from './dto/teams-query.dto';
 import { buildDissolutionInfo, loadTeamArchivedBy } from './team-dissolution';
 import { recruitmentSummary } from './team-recruitment';
 import { publicTeamWhere } from './team-public-where';
+import { placeColumnsFromFields, toPlaceView } from '../places/place-snapshot';
 import { countRecentPlayedByTeam, recentThreeMonthsSince } from '../games/public-records/team-record-public-sql';
 
 /**
@@ -89,6 +90,12 @@ type TeamWithRelations = V1Team & {
     minSportLevel: { id: string; code: string; name: string; sortOrder: number; sportId: string } | null;
     maxSportLevel: { id: string; code: string; name: string; sortOrder: number; sportId: string } | null;
     genderRule: string | null;
+    placeName: string | null;
+    placeAddress: string | null;
+    placeLatitude: number | null;
+    placeLongitude: number | null;
+    placeProvider: string | null;
+    placeProviderId: string | null;
     memberGoalCount: number | null;
   } | null;
   memberships: Array<
@@ -319,6 +326,7 @@ export class TeamsService {
         joinPolicy: team.joinPolicy,
         memberGoalCount: team.profile?.memberGoalCount ?? null,
         membershipFee: team.profile?.membershipFee ?? null,
+        homePlace: team.profile ? toPlaceView(team.profile) : null,
       },
       owner: {
         userId: team.ownerUser.id,
@@ -419,6 +427,7 @@ export class TeamsService {
               genderRule: dto.genderRule ?? null,
               memberGoalCount: dto.memberGoalCount ?? null,
               membershipFee: dto.membershipFee ?? null,
+              ...placeColumnsFromFields(dto),
             },
           },
         },
@@ -482,6 +491,8 @@ export class TeamsService {
 
     await this.validateMasterRefs(dto.sportId, dto.regionId);
     this.assertMemberGoalFitsCurrentMembers(dto.memberGoalCount, team.memberCount);
+    // 칸을 안 보낸 저장(예전 클라이언트)은 undefined 라 홈구장을 그대로 둔다.
+    const homePlace = placeColumnsFromFields(dto);
     const updated = await this.prisma.$transaction(async (tx) => {
       // 이름·종목·지역이 그대로면 묻지 않는다 — 규칙 전부터 있던 중복 팀도 다른 항목은 고칠 수 있어야 한다.
       const nameTarget = { name: dto.name, sportId: dto.sportId, regionId: dto.regionId, excludeTeamId: team.id };
@@ -517,6 +528,7 @@ export class TeamsService {
           memberGoalCount: dto.memberGoalCount ?? null,
           // 예전 클라이언트가 이 칸을 모르고 저장해도 설정해 둔 회비를 지우지 않는다.
           membershipFee: dto.membershipFee,
+          ...homePlace,
         },
         create: {
           teamId: team.id,
@@ -534,6 +546,7 @@ export class TeamsService {
           genderRule: dto.genderRule ?? null,
           memberGoalCount: dto.memberGoalCount ?? null,
           membershipFee: dto.membershipFee ?? null,
+          ...homePlace,
         },
       });
 
@@ -2429,6 +2442,12 @@ export class TeamsService {
           logoUrl: true,
           coverImageUrl: true,
           description: true,
+          placeName: true,
+          placeAddress: true,
+          placeLatitude: true,
+          placeLongitude: true,
+          placeProvider: true,
+          placeProviderId: true,
           activityNote: true,
           activityDays: true,
           activityFrequency: true,

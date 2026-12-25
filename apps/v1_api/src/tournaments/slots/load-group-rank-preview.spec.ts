@@ -244,7 +244,7 @@ describe('loadGroupStandingSummaries', () => {
     expect(summaries.get('grp-b')?.qualification).toBeNull();
   });
 
-  it('결선 경기는 조별 단계가 아닌 경기만, 취소·보관·삭제된 경기는 빼고 읽는다', async () => {
+  it('결선 경기는 조별 단계·5·6위전이 아닌 경기만, 취소·보관·삭제된 경기는 빼고 읽는다', async () => {
     const { client, findGroups, findDetails } = summaryClient();
 
     await loadGroupStandingSummaries(client, 'tournament-1');
@@ -254,7 +254,7 @@ describe('loadGroupStandingSummaries', () => {
       expect.objectContaining({
         where: {
           tournamentId: 'tournament-1',
-          OR: [{ groupId: null }, { group: { is: { phase: { not: 'group' } } } }],
+          OR: [{ groupId: null }, { group: { is: { phase: { notIn: ['group', 'fifth_place'] } } } }],
           teamMatch: { is: { deletedAt: null, status: { notIn: ['cancelled', 'archived'] } } },
         },
       }),

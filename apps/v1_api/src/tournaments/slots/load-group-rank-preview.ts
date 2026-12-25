@@ -191,7 +191,8 @@ export type GroupStandingSummaryOptions = {
 
 /**
  * 공개 순위표용 조별 요약(공동 순위·진출 팀). 조별 단계(phase=group) 조만 대상이고,
- * 결선 경기(조별 단계가 아닌 경기)에 실제로 배정된 팀을 진출 팀의 근거로 쓴다.
+ * 결선 경기(조별 단계가 아닌 경기)에 실제로 배정된 팀을 진출 팀의 근거로 쓴다. 5·6위전은 결선에 오르지 못한
+ * 팀끼리의 경기라 근거가 아니다.
  */
 export async function loadGroupStandingSummaries(
   client: Prisma.TransactionClient,
@@ -217,7 +218,7 @@ export async function loadGroupStandingSummaries(
     const knockoutDetails = await client.v1TournamentMatchDetails.findMany({
       where: {
         tournamentId,
-        OR: [{ groupId: null }, { group: { is: { phase: { not: 'group' } } } }],
+        OR: [{ groupId: null }, { group: { is: { phase: { notIn: ['group', 'fifth_place'] } } } }],
         teamMatch: { is: { deletedAt: null, status: { notIn: ['cancelled', 'archived'] } } },
       },
       select: { homeRegistrationId: true, awayRegistrationId: true, group: { select: { bracketTrack: true } } },

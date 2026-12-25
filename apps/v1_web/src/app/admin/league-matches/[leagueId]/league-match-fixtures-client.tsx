@@ -660,6 +660,7 @@ export default function LeagueMatchFixturesClient({
   const leagueHasOfficialResult = series.fixtures.some((fixture) => fixture.resultStage === 'official');
   // 서버는 자리 방식 리그의 기존 「재생성」을 409 LEAGUE_SLOT_FIXTURES_USE_TEMPLATE 로 막는다 — 누르면 실패할 버튼을 미리 잠근다.
   const hasSlotFixtures = (series.slots?.length ?? 0) > 0;
+  const hasEmptySlot = series.slots?.some((slot) => slot.registrationId === null) ?? false;
 
   // 그룹 B 감사 결함 1: 참가팀 추가. EntityPicker의 onChange가 넘기는 item이 null이면
   // (검색 초기화 등) 아무것도 하지 않는다.
@@ -671,14 +672,16 @@ export default function LeagueMatchFixturesClient({
         onSuccess: (result) => {
           setTeamPickerValue(null);
           setTeamSearch('');
-          showToast(
-            !result.hasExistingFixtures
-              ? `${josa(item.label, ['을', '를'])} 추가했어요.`
+          const nextStep = !result.hasExistingFixtures
+            ? null
+            : hasEmptySlot
+              ? '일정에서 빈 자리에 넣어 주세요.'
               : leagueHasOfficialResult
-                ? `${josa(item.label, ['을', '를'])} 추가했어요. 확정된 결과가 있어 순위표에만 보여요.`
-                : `${josa(item.label, ['을', '를'])} 추가했어요. 대진에 반영하려면 표 아래 "대진 관리"에서 "대진 재생성"을 눌러 주세요.`,
-            'success',
-          );
+                ? '확정된 결과가 있어 순위표에만 보여요.'
+                : hasSlotFixtures
+                  ? '빈 자리가 없어 아직 경기가 없어요.'
+                  : '대진에 반영하려면 표 아래 "대진 관리"에서 "대진 재생성"을 눌러 주세요.';
+          showToast([`${josa(item.label, ['을', '를'])} 추가했어요.`, nextStep].filter(Boolean).join(' '), 'success');
         },
         onError: (error) => showToast(extractOperatorErrorMessage(error, '팀을 추가하지 못했어요.'), 'error'),
       },

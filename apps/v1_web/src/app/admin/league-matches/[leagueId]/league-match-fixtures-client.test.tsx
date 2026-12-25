@@ -2822,7 +2822,7 @@ describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
     placeName: '망원 유수지', status: 'matched', resultStage, gameState: 'ENDED', homeScore: 1, awayScore: 0,
   });
 
-  async function addTeamToLeague(resultStage: string) {
+  async function addTeamToLeague(resultStage: string, slots: unknown[] = []) {
     const addMutate = vi.fn((_body: unknown, options: { onSuccess: (result: { hasExistingFixtures: boolean }) => void }) =>
       options.onSuccess({ hasExistingFixtures: true }));
     useV1AddLeagueTeamMock.mockReturnValue({ mutate: addMutate, isPending: false } as never);
@@ -2833,7 +2833,7 @@ describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
         leagueId: 'league-1', isPublic: true, title: '마포 주말 리그', state: 'active', teamIds: ['t1', 't2'],
-        startsOn: '2026-09-01T00:00:00.000Z', recentVenues: [], fixtures: [fixture(resultStage)],
+        startsOn: '2026-09-01T00:00:00.000Z', recentVenues: [], fixtures: [fixture(resultStage)], slots,
       },
       isPending: false,
     } as never);
@@ -2860,6 +2860,19 @@ describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
 
     expect(screen.getByText(/서초 FC를 추가했어요\. 대진에 반영하려면/)).toBeInTheDocument();
     expect(screen.queryByText(/순위표에만 보여요/)).not.toBeInTheDocument();
+  });
+
+  // 자리 방식 리그에서는 「대진 재생성」이 막혀 있다.
+  const slot = (id: string, registrationId: string | null) => ({ id, kind: 'seed', groupId: null, sourceGroupId: null, position: 1, label: id, registrationId, teamName: null });
+
+  it.each([
+    ['빈 자리가 있으면 자리에 넣으라고', 'not_entered', [slot('s1', 'r-t1'), slot('s2', null)], '일정에서 빈 자리에 넣어 주세요.'],
+    ['확정된 결과가 있어도 빈 자리가 있으면 자리에 넣으라고', 'official', [slot('s1', 'r-t1'), slot('s2', null)], '일정에서 빈 자리에 넣어 주세요.'],
+    ['빈 자리가 없으면 경기가 없다고', 'not_entered', [slot('s1', 'r-t1'), slot('s2', 'r-t2')], '빈 자리가 없어 아직 경기가 없어요.'],
+  ])('자리 방식 리그에서는 %s 안내한다', async (_name, resultStage, slots, nextStep) => {
+    await addTeamToLeague(resultStage, slots);
+
+    expect(screen.getByText(`서초 FC를 추가했어요. ${nextStep}`)).toBeInTheDocument();
   });
 });
 

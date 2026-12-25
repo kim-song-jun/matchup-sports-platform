@@ -142,7 +142,7 @@ export function HomePopupDialog({ popup, location }: { popup: HomePopup | null; 
             </button>
           </div>
 
-          <div className="tm-text-micro" style={{ marginTop: 2, color: 'var(--text-subtle)' }}>
+          <div className="tm-text-micro" style={{ marginTop: 2, color: 'var(--text-muted)' }}>
             {popup.trailing}
           </div>
           <div

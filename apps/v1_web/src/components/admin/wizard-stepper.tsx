@@ -91,7 +91,7 @@ export function WizardStepper({
                       active
                         ? 'bg-[var(--blue500)] text-white'
                         : done
-                          ? 'bg-[var(--tint-emerald)] text-[var(--emerald700)]'
+                          ? 'bg-[var(--green50)] text-[var(--green700)]'
                           : 'tm-on-tint bg-[var(--grey200)] text-[var(--text-muted)]',
                     ].join(' ')}
                   >

@@ -165,7 +165,7 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
       </div>
     ) : pool ? (
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="편성 준비 상태">
-        <span className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-[var(--blue200)] bg-[var(--blue50)] px-3 py-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">
+        <span className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--blue50)] px-3 py-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">
           <span>{pool.name} · {pool.format === 'league' ? '풀리그' : '토너먼트'}</span>
           <AdminStatusPill status={poolReadiness(pool).status} label={poolReadiness(pool).label} />
         </span>

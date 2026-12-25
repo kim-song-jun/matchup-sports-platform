@@ -147,7 +147,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
                           setRejectReason('');
                           setMessage('');
                         }}
-                        className="text-[var(--red600)]"
+                        style={{ color: 'var(--red700)' }}
                       >
                         거절
                       </AdminButton>

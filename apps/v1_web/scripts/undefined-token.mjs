@@ -3,9 +3,16 @@
  * 브라우저는 이런 선언을 조용히 버린다 — 배경이면 투명, 글자색이면 상속색이 되어 오류 없이 화면만 깨진다.
  */
 
-/** 인라인 style 키·setProperty·next/font 의 `'--x'` 와 Tailwind 임의 속성 `[--x:...]` 로 소스가 직접 정의한 토큰. */
+const SOURCE_TOKEN_DEFINITIONS = [
+  /['"`](--[a-zA-Z][\w-]*)['"`](?:\s+as\s+\w+)?\s*\]?\s*:/g, // style={{ '--x': ... }}
+  /setProperty\(\s*['"`](--[a-zA-Z][\w-]*)/g,
+  /\bvariable:\s*['"`](--[a-zA-Z][\w-]*)/g, // next/font
+  /\[(--[a-zA-Z][\w-]*):/g, // Tailwind 임의 속성
+];
+
+/** 소스가 직접 정의한 토큰. 이름만 적힌 문자열은 정의로 치지 않는다. */
 export function collectSourceTokens(source) {
-  return [...source.matchAll(/['"`](--[a-zA-Z][\w-]*)['"`]|\[(--[a-zA-Z][\w-]*):/g)].map((m) => m[1] ?? m[2]);
+  return SOURCE_TOKEN_DEFINITIONS.flatMap((re) => [...source.matchAll(re)].map((m) => m[1]));
 }
 
 /** @returns {{ token: string, line: number }[]} */

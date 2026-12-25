@@ -109,13 +109,13 @@ function checkUndefinedTokens() {
       }
     }
   }
-  const sources = execSync('find src \\( -name "*.ts" -o -name "*.tsx" \\) ! -name "*.test.*"', { encoding: 'utf8' })
-    .split('\n').filter(Boolean).map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+  const sources = execSync('find src \\( -name "*.ts" -o -name "*.tsx" \\) ! -name "*.test.*"', { encoding: 'utf8' });
   // admin-density.css 처럼 화면이 직접 import 하는 CSS 는 globals.css 의 import 그래프 밖이라 따로 모은다.
   for (const f of cssFiles.split('\n').filter(Boolean)) for (const token of collectDefinedTokens(f)) defined.add(token);
-  for (const { text } of sources) for (const token of collectSourceTokens(text)) defined.add(token);
-  for (const { file, text } of sources) {
-    for (const { token, line } of findUndefinedTokenRefs(text, defined)) {
+  for (const file of sources.split('\n').filter(Boolean)) {
+    const text = readFileSync(file, 'utf8');
+    // 소스가 인라인으로 정의한 토큰은 그 화면 안에서만 상속되므로 같은 파일에서만 인정한다.
+    for (const { token, line } of findUndefinedTokenRefs(text, new Set([...defined, ...collectSourceTokens(text)]))) {
       violations.push(`[미정의 CSS 토큰] ${file}:${line}: var(${token}) — 정의된 토큰을 쓰거나 fallback 필요`);
     }
   }

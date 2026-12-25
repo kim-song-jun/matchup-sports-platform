@@ -25,5 +25,10 @@ describe('collectSourceTokens', () => {
   it('collects tokens the source defines itself', () => {
     const source = "<div style={{ '--gap': '4px' }} className=\"[--rail:240px] xl:[--gutter:1rem]\" />";
     expect(collectSourceTokens(source)).toEqual(['--gap', '--rail', '--gutter']);
+    expect(collectSourceTokens("root.style.setProperty('--offset', '4px'); localFont({ variable: '--font-x' });")).toEqual(['--offset', '--font-x']);
+  });
+
+  it('does not treat a bare token name as a definition', () => {
+    expect(collectSourceTokens("const label = '--danger'; const s = { color: 'var(--danger)' };")).toEqual([]);
   });
 });
